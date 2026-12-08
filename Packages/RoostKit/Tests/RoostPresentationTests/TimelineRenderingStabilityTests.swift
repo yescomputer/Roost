@@ -1,0 +1,202 @@
+import Foundation
+import Observation
+import RoostApplication
+import RoostIdentity
+import RoostPersistence
+import Testing
+
+@testable import RoostDomain
+@testable import RoostUI
+
+/// Values the timeline reads on every body pass are computed once and stay equal across passes,
+/// without changing what they mean.
+@MainActor struct TimelineRenderingStabilityTests {
+  private let owner = AccountRef(id: AccountID(userID: "reader"), sessionGeneration: 1)
+
+  private func post(text: String?, username: String? = "author") -> PostRowModel {
+    PostRowModel(
+      id: PostIdentity(postID: "12345"), owner: owner, revision: 1,
+      author: UserRowModel(
+        id: UserIdentity(userID: "42"), name: "Author", username: username, avatar: nil,
+        bio: nil, followers: nil, following: nil, available: true),
+      text: text.map(AttributedString.init), createdAt: nil, counts: [:], media: [],
+      quote: nil, repostedBy: nil, article: nil, available: true)
+  }
+
+  @Test func rowRevisionAndLinkMatchTheirDirectComputation() {
+    var row = post(text: "Hello 中文 👋")
+    let revision = RoostDomain.Translation.revision(of: "Hello 中文 👋")
+    let link = CanonicalLink.post(PostIdentity(postID: "12345"), username: "author")
+    #expect(row.textRevision == revision)
+    #expect(row.textRevision == revision)
+    #expect(row.canonicalLink == link)
+    #expect(row.draggingLink == link)
+    // A copy that changes another field keeps the same text, author and link.
+    row.viewer = [.liked: true]
+    #expect(row.textRevision == revision)
+    #expect(row.canonicalLink == link)
+    #expect(post(text: nil).textRevision == nil)
+    #expect(
+      post(text: "x", username: nil).canonicalLink
+        == CanonicalLink.post(PostIdentity(postID: "12345"), username: nil))
+  }
+
+  @Test func renderingIdentityComparesAndHashesLikeItsEntries() {
+    let home = QueryIdentity(account: owner.id, timeline: .home)
+    let list = QueryIdentity(account: owner.id, timeline: .list, owner: "7")
+    let a = TimelineRowRenderingIdentity.entry(EntryIdentity(query: home, entryID: "a"))
+    let same = TimelineRowRenderingIdentity.entry(EntryIdentity(query: home, entryID: "a"))
+    let other = TimelineRowRenderingIdentity.entry(EntryIdentity(query: home, entryID: "b"))
+    let otherQuery = TimelineRowRenderingIdentity.entry(EntryIdentity(query: list, entryID: "a"))
+    let focal = TimelineRowRenderingIdentity.focal(home, owner)
+    #expect(a == same && a.hashValue == same.hashValue)
+    #expect(a != other && a != otherQuery && a != focal)
+    #expect(focal == .focal(home, owner))
+    #expect(focal != .focal(list, owner))
+    #expect(focal != .focal(home, AccountRef(id: owner.id, sessionGeneration: 2)))
+    #expect(Set([a, same, other, otherQuery, focal]).count == 4)
+  }
+
+  nonisolated private static func tree(_ id: String) -> TimelineFeedback {
+    TimelineFeedback(
+      roots: [id],
+      actions: [
+        id: .init(
+          id: id, type: "SeeFewer", prompt: id, confirmation: id, childKeys: [], hasUndo: true,
+          encodedFeedbackRequest: nil, percentEncodedQuery: "")
+      ])
+  }
+
+  @Test func feedbackIndexFindsWhatAScanOfTheStateFound() {
+    let query = QueryIdentity(account: owner.id, timeline: .home, sort: "ranked")
+    var state = TimelineState(query: query)
+    state.generation = 3
+    let post = TimelineItemContent.post(.present(.init(postID: "1")), repost: nil)
+    func entry(_ id: String, _ content: TimelineEntryContent, _ tree: TimelineFeedback?)
+      -> TimelineEntry
+    {
+      TimelineEntry(
+        id: EntryIdentity(query: query, entryID: id), sortIndex: id, content: content,
+        feedback: tree)
+    }
+    state.entries = [
+      entry("plain", .item(post), Self.tree("plain")),
+      entry("plain", .item(post), Self.tree("duplicate")),
+      entry(
+        "module",
+        .module([
+          TimelineModuleItem(id: "c1", content: post, feedback: nil),
+          TimelineModuleItem(id: "c1", content: post, feedback: Self.tree("later")),
+          TimelineModuleItem(id: "c2", content: post, feedback: Self.tree("c2")),
+        ]), Self.tree("module")),
+      entry("bare", .item(post), nil),
+    ]
+    let index = TimelineFeedbackIndex(state)
+    func id(_ entryID: String) -> EntryIdentity { EntryIdentity(query: query, entryID: entryID) }
+    #expect(index.generation == 3)
+    #expect(index.tree(entry: id("plain"), child: nil) == Self.tree("plain"))
+    // A child of an entry that is not a module reads the entry's own tree, as before.
+    #expect(index.tree(entry: id("plain"), child: "c9") == Self.tree("plain"))
+    #expect(index.tree(entry: id("module"), child: nil) == Self.tree("module"))
+    #expect(index.tree(entry: id("module"), child: "c1") == nil)
+    #expect(index.tree(entry: id("module"), child: "c2") == Self.tree("c2"))
+    #expect(index.tree(entry: id("module"), child: "missing") == nil)
+    #expect(index.tree(entry: id("bare"), child: nil) == nil)
+    #expect(index.tree(entry: id("absent"), child: nil) == nil)
+    #expect(TimelineFeedbackIndex().generation == nil)
+    #expect(TimelineFeedbackIndex(state) == index)
+  }
+
+  private actor FeedbackSource: TimelineFeedbackServing {
+    func state(_ position: FeedbackPosition) async -> FeedbackState? {
+      FeedbackState(position: position, tree: TimelineRenderingStabilityTests.tree("root"))
+    }
+    func perform(_ position: FeedbackPosition, key: String?, undo: Bool, retryUnknown: Bool)
+      async -> FeedbackState?
+    { nil }
+  }
+
+  @Test func feedbackForOnePositionDoesNotInvalidateAnother() async {
+    let query = QueryIdentity(account: owner.id, timeline: .home, sort: "ranked")
+    let binding = TimelineBinding(slotID: UUID(), identity: UUID(), query: query, account: owner)
+    let first = FeedbackPosition(binding: binding, generation: 1, entryID: "first")
+    let second = FeedbackPosition(binding: binding, generation: 1, entryID: "second")
+    let model = TimelineFeedbackModel(source: FeedbackSource(), owner: owner)
+    #expect(model.state(at: first) == nil && !model.isBusy(first))
+    func notifications(during change: () async -> Void) async -> Int {
+      let changes = AsyncStream<Void>.makeStream()
+      withObservationTracking {
+        _ = model.state(at: first)
+        _ = model.isBusy(first)
+      } onChange: {
+        changes.continuation.yield(())
+      }
+      await change()
+      changes.continuation.finish()
+      var count = 0
+      for await _ in changes.stream { count += 1 }
+      return count
+    }
+    #expect(await notifications { await model.restore(second) } == 0)
+    #expect(model.state(at: second) == model.states[second] && model.states[second] != nil)
+    #expect(await notifications { await model.restore(first) } == 1)
+    #expect(model.state(at: first) == model.states[first] && model.states[first] != nil)
+    model.invalidate()
+    #expect(model.state(at: first) == nil && model.state(at: second) == nil)
+  }
+
+  @Test func pollRefreshAndFocalTranslationCompareByTheirReferences() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    func reader() throws -> TimelineReader {
+      TimelineReader(
+        store: TimelineStore(),
+        cache: try TimelineFileCache(root: root.appendingPathComponent(UUID().uuidString)),
+        source: UnconfiguredTimelineDataSource())
+    }
+    let shared = try reader()
+    let action = PollPostRefreshAction(reader: shared, owner: owner)
+    #expect(action == PollPostRefreshAction(reader: shared, owner: owner))
+    #expect(action != PollPostRefreshAction(reader: try reader(), owner: owner))
+    #expect(
+      action
+        != PollPostRefreshAction(
+          reader: shared, owner: AccountRef(id: owner.id, sessionGeneration: 2)))
+    let translation = PostTranslationModel()
+    let post = PostIdentity(postID: "1")
+    let focal = FocalPostTranslation(owner: owner, post: post, model: translation)
+    #expect(focal == FocalPostTranslation(owner: owner, post: post, model: translation))
+    #expect(focal != FocalPostTranslation(owner: owner, post: post, model: PostTranslationModel()))
+  }
+
+  @Test func routeOpenersFromTheSameStackAreEqualAndPushOnce() {
+    let stack = RouteStack()
+    let zoom = ReadingZoomNavigation()
+    let opener = RouteOpener(stack: stack, zoom: zoom, tab: .home, account: owner)
+    #expect(opener == RouteOpener(stack: stack, zoom: zoom, tab: .home, account: owner))
+    #expect(opener != RouteOpener(stack: RouteStack(), zoom: zoom, tab: .home, account: owner))
+    #expect(opener != RouteOpener(stack: stack, zoom: zoom, tab: .search, account: owner))
+    let route = AppRoute.post(PostIdentity(postID: "1"))
+    opener.open(route)
+    opener.open(route)
+    opener.open(route, zoomSource: nil)
+    #expect(stack.path == [route])
+    var opened: [AppRoute] = []
+    let closure = RouteOpener { opened.append($0) }
+    #expect(closure != RouteOpener { opened.append($0) })
+    closure.open(route, zoomSource: nil)
+    #expect(opened == [route])
+  }
+
+  @Test func openingErrorsCarryTheirMessageToShortcuts() {
+    #expect(
+      AppOpeningError.busy.localizedStringResource.key
+        == "Another opening request is waiting. Open Roost to finish it.")
+    #expect(
+      AppOpeningError.tooLarge.localizedStringResource.key
+        == "This text is too long to open in the editor.")
+    #expect(
+      AppOpeningError.tooLarge.errorDescription
+        == String(localized: AppOpeningError.tooLarge.localizedStringResource))
+  }
+}

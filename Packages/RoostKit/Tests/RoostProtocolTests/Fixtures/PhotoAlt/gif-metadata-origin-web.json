@@ -1,0 +1,19 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "X-MEDIA-02",
+  "payload": {
+    "request": {
+      "body": {
+        "alt_text": {
+          "text": "[redacted]"
+        },
+        "found_media_origin": {
+          "id": "synthetic-b2dc46942726736709bd01a7",
+          "provider": "giphy"
+        },
+        "media_id": "synthetic-de5243ada77279228857d6c0"
+      }
+    },
+    "response": "[redacted]"
+  }
+}

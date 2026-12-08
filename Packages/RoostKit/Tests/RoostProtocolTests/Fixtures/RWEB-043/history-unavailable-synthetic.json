@@ -1,0 +1,14 @@
+{
+  "contractID": "RWEB-043",
+  "provenance": "synthetic",
+  "payload": {
+    "data": {
+      "tweet_result_by_rest_id": {
+        "result": {
+          "__typename": "TweetUnavailable",
+          "message": "Synthetic unavailable history"
+        }
+      }
+    }
+  }
+}

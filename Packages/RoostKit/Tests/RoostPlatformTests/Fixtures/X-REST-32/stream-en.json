@@ -1,0 +1,444 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "X-REST-32",
+  "payload": [
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "entities": {
+          "hashtags": [
+            {
+              "indices": [
+                136,
+                141
+              ],
+              "text": "[redacted]"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "entities": {
+          "hashtags": [
+            {
+              "indices": [
+                142,
+                150
+              ],
+              "text": "[redacted]"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "entities": {
+          "hashtags": [
+            {
+              "indices": [
+                151,
+                158
+              ],
+              "text": "[redacted]"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "text": "[redacted]"
+      }
+    },
+    {
+      "result": {
+        "content_type": "POST",
+        "entities": {
+          "urls": [
+            {
+              "display_url": "[redacted]",
+              "expanded_url": "[redacted]",
+              "indices": [
+                189,
+                212
+              ],
+              "url": "[redacted]"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,422 @@
+#if canImport(UIKit)
+  import RoostApplication
+  import Foundation
+  import RoostDomain
+  import RoostIdentity
+  import RoostPlatform
+  import SwiftUI
+
+  struct OwnAvatar: Equatable {
+    let url: URL?
+    let owner: AccountRef
+    let scale: CGFloat
+  }
+  /// Owns the tab selection, so choosing a tab updates this view instead of the whole shell.
+  /// Rebuilding the shell recreates the actions every post reads from the environment and
+  /// redraws each post in every tab before the new tab can appear.
+  struct ReadingTabView<Tabs: TabContent<AppTab>>: View {
+    let navigation: SceneNavigation
+    /// Built by the shell; a new selection reuses these tabs as they are.
+    let tabs: Tabs
+    init(
+      navigation: SceneNavigation,
+      @TabContentBuilder<AppTab> tabs: () -> Tabs
+    ) {
+      self.navigation = navigation
+      self.tabs = tabs()
+    }
+    var body: some View {
+      let selected = navigation.selectedTab
+      // Choosing the tab already shown is a reselection, which leads back to the top.
+      TabView(selection: Binding(get: { selected }, set: { navigation.reselect($0) })) {
+        tabs
+      }
+      .tabViewStyle(.sidebarAdaptable)
+    }
+  }
+  /// The parts of a tab that follow the selection, read here for the same reason.
+  struct TabSelectionScope: ViewModifier {
+    let navigation: SceneNavigation
+    let tab: AppTab
+    let owner: AccountRef
+    let depth: Int
+    let uncovered: Bool
+    func body(content: Content) -> some View {
+      let shown = navigation.selectedTab == tab
+      let selected = uncovered && shown
+      // The drawer, a sheet, an alert or the browser pauses exposure and playback while the
+      // same tab stays active for reads, so closing one never refreshes the page.
+      let covered = shown && (!uncovered || navigation.drawerPresented)
+      content
+        .modifier(ReadingTabBarVisibility(owner: owner, tab: tab, depth: depth, enabled: selected))
+        .environment(\.timelinePageVisible, shown)
+        .environment(\.timelineOverlayPresented, covered)
+        .environment(
+          \.readingTopRequest, navigation.topRequest?.tab == tab ? navigation.topRequest : nil)
+    }
+  }
+  /// Evaluates its content in its own body, so the selection read there updates only this view.
+  struct Isolated<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
+  }
+  /// Keeps the account picture on the account's own profile picture. The profile is read once
+  /// when nothing saved knows the account, and again while the account drawer shows counts
+  /// older than a page's usual refresh age, as the profile page would be on opening.
+  struct OwnProfileSync: ViewModifier {
+    let profile: TimelinePageModel
+    let avatar: AccountAvatarModel
+    let source: OwnAvatar
+    let navigation: SceneNavigation
+    let uncovered: Bool
+    let reading: ReadingServices
+    @Environment(\.scenePhase) private var scenePhase
+    /// The account drawer is open over the tabs.
+    private var shown: Bool {
+      scenePhase == .active && uncovered && navigation.drawerPresented
+    }
+    func body(content: Content) -> some View {
+      content
+        .onChange(of: profile.phase, initial: true) {
+          // Nothing saved knows the account yet: read its profile once.
+          if profile.phase == .ready,
+            [.missing, .failed].contains(profile.cacheState)
+              || (profile.cacheState == .entityOnly && source.url == nil)
+          {
+            profile.load(.refresh)
+          }
+          refreshIfShown()
+        }
+        .onChange(of: shown) {
+          refreshIfShown()
+          if shown { avatar.retryIfMissing() }
+        }
+        .onChange(of: profile.state?.lastRefresh) { avatar.retryIfMissing() }
+        .onChange(of: scenePhase) {
+          profile.sceneActivity(scenePhase == .active, renderingID: profile.renderingID)
+          refreshIfShown()
+          if scenePhase == .active { avatar.retryIfMissing() }
+        }
+        .onChange(of: source, initial: true) {
+          avatar.show(
+            source.url, owner: source.owner, loader: reading.images,
+            environment: reading.network.environment, scale: source.scale)
+        }
+        .onChange(of: reading.network.path) {
+          profile.networkPath(reading.network.path, renderingID: profile.renderingID)
+          avatar.networkPath(reading.network.path)
+        }
+    }
+    private func refreshIfShown() {
+      if shown { profile.refreshIfOlder(than: TimelineRefreshGate()) }
+    }
+  }
+  /// Keeps the scene and the pinning model on the pinned set Home read, and reads it again after
+  /// a confirmed pin or unpin, so the strip shows what X holds.
+  struct PinnedSnapshot: Equatable {
+    let items: [PinnedTimelineItem]
+    let owner: AccountRef
+    let receipt: TimelineReadReceipt?
+    let failure: TimelineFailure?
+    let cooldownUntil: Date?
+  }
+  struct PinnedSync: ViewModifier {
+    let snapshot: PinnedSnapshot
+    let customItems: [PinnedTimelineItem]
+    let pinned: TimelinePageModel
+    let collections: CollectionServices
+    let navigation: SceneNavigation
+    func body(content: Content) -> some View {
+      content
+        .onChange(of: snapshot, initial: true) {
+          navigation.syncPinned((snapshot.items + customItems).map(\.id))
+          if snapshot.failure == .localThrottle {
+            collections.pinning.cooldown.adopt(pinned.cooldown)
+          }
+          collections.pinning.receive(
+            snapshot.items, owner: snapshot.owner, receipt: snapshot.receipt,
+            failure: snapshot.failure)
+        }
+        .onChange(of: customItems, initial: true) {
+          navigation.syncPinned((snapshot.items + customItems).map(\.id))
+        }
+        // The pinning model already holds the confirmed set; Home's tabs read X's entries in
+        // the background, after the write.
+        .onChange(of: collections.pinning.revision) { pinned.reload(notBefore: .now) }
+        .onChange(of: collections.pinning.freshRequests, initial: true) {
+          if let barrier = collections.pinning.requestedAt { pinned.reload(notBefore: barrier) }
+        }
+        // X unpins a list the account stops following; an unknown unfollow needs a read.
+        .onChange(of: collections.listFollows.lastChange) {
+          guard let change = collections.listFollows.lastChange, !change.following else { return }
+          if change.confirmed {
+            collections.pinning.removeLocally(.list(change.list))
+            pinned.reload(notBefore: .now)
+          } else {
+            collections.pinning.requestFresh()
+          }
+        }
+        .onChange(of: collections.listManagement.pinningReadAfter) {
+          if let barrier = collections.listManagement.pinningReadAfter {
+            collections.pinning.requestFresh(now: barrier)
+          }
+        }
+        .onChange(of: collections.listManagement.pinningNeedsCheck) {
+          if let barrier = collections.listManagement.pinningNeedsCheck {
+            collections.pinning.cooldown.adopt(collections.listManagement.cooldown)
+            collections.pinning.requireExplicitCheck(now: barrier)
+          }
+        }
+
+    }
+  }
+
+  /// Unified per-scene bottom notice host combining write failures (interactions, follows,
+  /// lists, communities, pinning, cache writes) and shell notices (failed deletion, media save,
+  /// post publication) into one single bottom safe-area inset so only one banner shows at a time.
+  final class FeedbackScope { var valid = true }
+  struct SceneNoticeHost<PublicationNotice: View>: ViewModifier {
+    let reader: TimelineReader
+    let actions: PostActionServices
+    let collections: CollectionServices
+    let account: AccountRef
+    let service: AccountService
+    /// Settings pages leave reading/write failures to the pages where they happened.
+    var includeWriteFailures = true
+    @ViewBuilder let publicationNotice: () -> PublicationNotice
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.readingServices.preferences) private var preferences
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var scope = FeedbackScope()
+    @State private var retrying = false
+    @State private var retryAttempt: UInt64 = 0
+    @State private var retriedPost: PostInteractionTarget?
+    @State private var retriedFollow: FollowTarget?
+    @State private var retryReadFailed = false
+    @State private var retryTask: Task<Void, Never>?
+    private var current: Bool {
+      scope.valid && scenePhase == .active && service.current?.isAccountVisible(account.id) == true
+        && service.current?.accounts.contains { $0.reference == account && $0.status == .ready }
+          == true
+    }
+    private var hasWriteFailure: Bool {
+      current && includeWriteFailures
+        && Self.hasWriteNotice(actions: actions, collections: collections, account: account)
+    }
+    func body(content: Content) -> some View {
+      content
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+          Isolated {
+            Group {
+              if hasWriteFailure {
+                writeFailureNotice
+              } else {
+                publicationNotice()
+              }
+            }
+            // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
+            .transition(
+              unsafe reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
+            )
+            .animation(
+              reduceMotion ? nil : .snappy(duration: 0.25),
+              value: Self.hasWriteNotice(
+                actions: actions, collections: collections, account: account))
+          }
+        }
+        // A change X did not confirm rolls back with one error tap, from the visible page only.
+        .sensoryFeedback(.error, trigger: actions.interactions.failureFeedback) { old, new in
+          new > old && current && includeWriteFailures && preferences?.haptics != false
+        }
+        .onAppear { if !scope.valid { scope = FeedbackScope() } }
+        .onDisappear {
+          scope.valid = false
+          retryTask?.cancel()
+          retryTask = nil
+        }
+    }
+    /// Whether a write-failure banner is active for the account, apart from page lifetime.
+    static func hasWriteNotice(
+      actions: PostActionServices, collections: CollectionServices, account: AccountRef
+    ) -> Bool {
+      actions.interactions.failure?.owner == account || actions.follows.failure?.owner == account
+        || collections.listFollows.failed || collections.memberships.failed
+        || (collections.pinning.failed && collections.pinning.owner == account)
+        || actions.interactions.cacheWriteFailures.contains(account)
+        || actions.deletion.cacheWriteFailures.contains(account)
+    }
+    @ViewBuilder private var writeFailureNotice: some View {
+      if let target = actions.interactions.failure, target.owner == account,
+        case .unknown = actions.interactions.state(target)
+      {
+        // X never answered: the only action reads X's state, and nothing is sent again.
+        FeedbackBanner(
+          message: retriedPost == target && retryReadFailed
+            ? String(localized: "The latest status couldn't be loaded. No new change was sent.")
+            : unknownMessage(target),
+          busy: retrying || actions.interactions.isChecking(target),
+          action: .init(title: "Check result", perform: { checkPost() }),
+          tone: .unknown,
+          dismiss: {
+            if actions.interactions.failure == target { actions.interactions.failure = nil }
+          }
+        )
+        .id(target).accessibilityIdentifier("interaction-unknown")
+      } else if let target = actions.interactions.failure, target.owner == account {
+        FeedbackBanner(
+          message: retryMessage(interactionMessage(target), retried: retriedPost == target),
+          busy: retrying, action: .init(title: "Retry", perform: { retryPost() }),
+          dismiss: {
+            if actions.interactions.failure == target { actions.interactions.failure = nil }
+          }
+        )
+        .id(target).accessibilityIdentifier("interaction-failure")
+      } else if let target = actions.follows.failure, target.owner == account {
+        FeedbackBanner(
+          message: retryMessage(
+            String(localized: "Following couldn't be updated."),
+            retried: retriedFollow == target),
+          busy: retrying, action: .init(title: "Retry", perform: { retryFollow() }),
+          dismiss: { if actions.follows.failure == target { actions.follows.failure = nil } }
+        )
+        .id(target).accessibilityIdentifier("follow-failure")
+      } else if collections.listFollows.failed {
+        FeedbackBanner(
+          message: String(localized: "The list couldn't be updated."),
+          action: .init(
+            title: "Read again",
+            perform: {
+              if current { collections.listFollows.refreshForRetry() }
+            }),
+          dismiss: { if current { collections.listFollows.failed = false } }
+        )
+        .accessibilityIdentifier("list-failure")
+      } else if collections.memberships.failed {
+        FeedbackBanner(
+          message: String(localized: "The community couldn't be updated."),
+          action: .init(
+            title: "Read again",
+            perform: {
+              if current { collections.memberships.refreshForRetry() }
+            }),
+          dismiss: { if current { collections.memberships.failed = false } }
+        )
+        .accessibilityIdentifier("community-failure")
+      } else if collections.pinning.failed, collections.pinning.owner == account {
+        FeedbackBanner(
+          message: String(localized: "Pinned timelines couldn't be updated."),
+          busy: collections.pinning.cooldown.waiting,
+          action: .init(
+            title: "Read again",
+            perform: {
+              if current {
+                collections.pinning.failed = false
+                collections.pinning.requestFresh()
+              }
+            }),
+          dismiss: { if current { collections.pinning.failed = false } }
+        )
+        .accessibilityIdentifier("pin-failure")
+      } else if actions.interactions.cacheWriteFailures.contains(account)
+        || actions.deletion.cacheWriteFailures.contains(account)
+      {
+        FeedbackBanner(
+          message: String(localized: "The offline copy could not be updated."),
+          dismiss: {
+            actions.interactions.dismissCacheFailure(for: account)
+            actions.deletion.dismissCacheFailure(for: account)
+          })
+      }
+    }
+
+    private func interactionMessage(_ target: PostInteractionTarget) -> String {
+      switch target.action {
+      case .like:
+        String(localized: "The like couldn't be updated.")
+      case .repost:
+        String(localized: "The repost couldn't be updated.")
+      case .bookmark:
+        String(localized: "The bookmark couldn't be updated.")
+      }
+    }
+    private func unknownMessage(_ target: PostInteractionTarget) -> String {
+      switch target.action {
+      case .like:
+        String(
+          localized:
+            "X didn't confirm the like. Its result is unknown and it won't be sent again.")
+      case .repost:
+        String(
+          localized:
+            "X didn't confirm the repost. Its result is unknown and it won't be sent again.")
+      case .bookmark:
+        String(
+          localized:
+            "X didn't confirm the bookmark. Its result is unknown and it won't be sent again.")
+      }
+    }
+    /// Reads X's state for an unknown result; nothing is written.
+    private func checkPost() {
+      guard current, !retrying, let target = actions.interactions.failure else { return }
+      retryAttempt &+= 1
+      let captured = scope
+      retrying = true
+      retryReadFailed = false
+      retriedPost = target
+      retryTask = Task {
+        let settled = await actions.interactions.checkResult(
+          target, read: { try await reader.postInteractionState($0) },
+          isCurrent: { captured.valid && current && !Task.isCancelled })
+        if captured.valid {
+          retrying = false
+          retryReadFailed = !settled
+        }
+      }
+    }
+    private func retryMessage(_ message: String, retried: Bool) -> String {
+      if retried && retryReadFailed {
+        return String(localized: "The latest status couldn't be loaded. No new change was sent.")
+      }
+      // One localized sentence pair: Chinese joins the two without the English space.
+      return retried && !retrying
+        ? String(localized: "The change still couldn't be completed after retrying. \(message)")
+        : message
+    }
+    private func retryPost() {
+      guard current, !retrying else { return }
+      retryAttempt &+= 1
+      let captured = scope
+      retrying = true
+      retryReadFailed = false
+      retriedPost = actions.interactions.failure
+      retryTask = Task {
+        let succeeded = await actions.interactions.retryFailure(
+          isCurrent: { captured.valid && current && !Task.isCancelled })
+        if captured.valid {
+          retrying = false
+          retryReadFailed = !succeeded
+        }
+      }
+    }
+    private func retryFollow() {
+      guard current, !retrying else { return }
+      retryAttempt &+= 1
+      let captured = scope
+      retrying = true
+      retryReadFailed = false
+      retriedFollow = actions.follows.failure
+      retryTask = Task {
+        let succeeded = await actions.follows.retryFailure(
+          isCurrent: { captured.valid && current && !Task.isCancelled })
+        if captured.valid {
+          retrying = false
+          retryReadFailed = !succeeded
+        }
+      }
+    }
+  }
+/// A community's posts in the account's chosen order, or its media; switching the order
+/// saves the preference, while Media is chosen only for this visit.
+/// A community's page as a profile's is: its header, then its sections (Latest, Top and
+/// Media), then the posts. Media's rows carry no header, so the page shows the one it read.
+#endif

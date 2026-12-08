@@ -1,0 +1,117 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-093",
+  "payload": {
+    "data": {
+      "explore_page": {
+        "body": {
+          "__typename": "SegmentedTimelines",
+          "initialTimeline": {
+            "id": "SYNTHETIC-first",
+            "labelText": "SYNTHETIC Explore",
+            "refreshIntervalSec": 1200,
+            "timeline": {
+              "timeline": {
+                "instructions": [
+                  {
+                    "type": "TimelineAddEntries",
+                    "entries": [
+                      {
+                        "entryId": "SYNTHETIC-trend",
+                        "sortIndex": "100",
+                        "content": {
+                          "entryType": "TimelineTimelineItem",
+                          "itemContent": {
+                            "__typename": "TimelineTrend",
+                            "itemType": "TimelineTrend",
+                            "name": "SYNTHETIC Maple news",
+                            "trend_metadata": {
+                              "domain_context": "SYNTHETIC context",
+                              "meta_description": "123 posts"
+                            },
+                            "trend_url": {
+                              "url": "twitter://trending/SYNTHETIC-story",
+                              "urlType": "DeepLink"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "entryId": "SYNTHETIC-frame",
+                        "sortIndex": "99",
+                        "content": {
+                          "entryType": "TimelineTimelineItem",
+                          "itemContent": {
+                            "itemType": "TimelineFrame",
+                            "payload": "SYNTHETIC-opaque-frame"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "timelines": [
+            {
+              "id": "SYNTHETIC-first",
+              "labelText": "SYNTHETIC Explore",
+              "refreshIntervalSec": 1200,
+              "timeline": {
+                "id": "SYNTHETIC-timeline-one",
+                "timeline": {
+                  "instructions": [
+                    {
+                      "type": "TimelineAddEntries",
+                      "entries": [
+                        {
+                          "entryId": "SYNTHETIC-trend",
+                          "sortIndex": "100",
+                          "content": {
+                            "entryType": "TimelineTimelineItem",
+                            "itemContent": {
+                              "__typename": "TimelineTrend",
+                              "itemType": "TimelineTrend",
+                              "name": "SYNTHETIC Maple news",
+                              "trend_metadata": {
+                                "domain_context": "SYNTHETIC context",
+                                "meta_description": "123 posts"
+                              },
+                              "trend_url": {
+                                "url": "twitter://trending/SYNTHETIC-story",
+                                "urlType": "DeepLink"
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "entryId": "SYNTHETIC-frame",
+                          "sortIndex": "99",
+                          "content": {
+                            "entryType": "TimelineTimelineItem",
+                            "itemContent": {
+                              "itemType": "TimelineFrame",
+                              "payload": "SYNTHETIC-opaque-frame"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "SYNTHETIC-second",
+              "labelText": "SYNTHETIC News",
+              "timeline": {
+                "id": "SYNTHETIC-timeline-two"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,155 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-008",
+  "payload": [
+    {
+      "id": "new",
+      "notification_icon": "recommendation_icon",
+      "icon": "old_icon",
+      "timestamp_ms": "2001-01-01T00:00:00.125Z",
+      "rich_message": {
+        "text": "Synthetic Reader",
+        "entities": [],
+        "rtl": false
+      },
+      "template": {
+        "__typename": "TimelineNotificationAggregateUserActions",
+        "from_users": [
+          {
+            "user_results": {
+              "result": {
+                "__typename": "User",
+                "rest_id": "SYNTHETIC-actor",
+                "legacy": {
+                  "name": "Synthetic Reader",
+                  "screen_name": "synthetic_reader"
+                }
+              }
+            }
+          }
+        ],
+        "target_objects": [
+          {
+            "tweet_results": {
+              "result": {
+                "__typename": "Tweet",
+                "rest_id": "SYNTHETIC-target",
+                "legacy": {
+                  "full_text": "Synthetic target body"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "system",
+      "notification_icon": "report_icon",
+      "timestamp_ms": "2001-01-01T00:00:00Z",
+      "rich_message": {
+        "text": "Synthetic account safety message",
+        "entities": []
+      },
+      "template": {
+        "from_users": [],
+        "target_objects": []
+      },
+      "notification_url": {
+        "url": "https://example.test/safety",
+        "urlType": "ExternalUrl"
+      }
+    },
+    {
+      "id": "unknown",
+      "notification_icon": "recommendation_icon",
+      "timestamp_ms": 1760000000000,
+      "rich_message": {
+        "text": "Synthetic unknown target",
+        "entities": []
+      },
+      "template": {
+        "from_users": [
+          {
+            "user_results": {
+              "result": {
+                "__typename": "User",
+                "rest_id": "SYNTHETIC-actor",
+                "legacy": {
+                  "name": "Synthetic Reader",
+                  "screen_name": "synthetic_reader"
+                }
+              }
+            }
+          }
+        ],
+        "target_objects": [
+          {
+            "result": {
+              "__typename": "FutureObject",
+              "rest_id": "SYNTHETIC-not-a-post"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "result",
+      "timestamp_ms": "1760000000000",
+      "rich_message": {
+        "text": "Synthetic wrapped post",
+        "entities": []
+      },
+      "template": {
+        "from_users": [],
+        "target_objects": [
+          {
+            "result": {
+              "__typename": "Tweet",
+              "rest_id": "SYNTHETIC-target",
+              "legacy": {
+                "full_text": "Synthetic target body"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "legacy",
+      "icon": "heart_icon",
+      "timestamp_ms": 1760000000000,
+      "rich_message": {
+        "text": "Synthetic legacy activity",
+        "entities": []
+      },
+      "template": {
+        "from_users": [
+          {
+            "user_results": {
+              "result": {
+                "__typename": "User",
+                "rest_id": "SYNTHETIC-actor",
+                "legacy": {
+                  "name": "Synthetic Reader",
+                  "screen_name": "synthetic_reader"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "target_tweets_results": [
+        {
+          "result": {
+            "__typename": "Tweet",
+            "rest_id": "SYNTHETIC-target",
+            "legacy": {
+              "full_text": "Synthetic target body"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

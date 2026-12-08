@@ -1,0 +1,16 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-033",
+  "payload": {
+    "data": {
+      "get_conversation_control_settings": {
+        "settings": [
+          {
+            "policy": "MyNetwork",
+            "available": false
+          }
+        ]
+      }
+    }
+  }
+}

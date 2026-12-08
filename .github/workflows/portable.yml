@@ -1,0 +1,38 @@
+{
+  "name": "Portable checks",
+  "on": {
+    "workflow_dispatch": {},
+    "push": { "branches": ["main"] },
+    "pull_request": { "branches": ["main"] }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "roost-portable-${{ github.ref }}",
+    "cancel-in-progress": true
+  },
+  "jobs": {
+    "portable": {
+      "name": "Static checks only",
+      "if": "${{ github.event_name == 'pull_request' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main') }}",
+      "runs-on": "ubuntu-latest",
+      "timeout-minutes": 5,
+      "steps": [
+        {
+          "name": "Check out repository",
+          "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+          "with": {
+            "persist-credentials": false,
+            "fetch-depth": 0
+          }
+        },
+        {
+          "name": "Run portable checks",
+          "shell": "bash",
+          "run": "python3 scripts/check-portable.py"
+        }
+      ]
+    }
+  }
+}

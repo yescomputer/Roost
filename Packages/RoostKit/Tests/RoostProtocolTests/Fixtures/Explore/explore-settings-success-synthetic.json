@@ -1,0 +1,12 @@
+{
+  "provenance": "synthetic",
+  "contractID": "X-REST-30",
+  "payload": {
+    "is_stories_available": false,
+    "is_unified_trends": true,
+    "places": [],
+    "use_current_location": true,
+    "use_fun_mode_stories": false,
+    "use_personalized_trends": true
+  }
+}

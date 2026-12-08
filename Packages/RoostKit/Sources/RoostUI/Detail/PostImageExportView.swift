@@ -1,0 +1,248 @@
+#if canImport(UIKit)
+  import RoostAppleBridges
+  import RoostApplication
+  import RoostMedia
+  import RoostPlatform
+  import RoostDomain
+  import SwiftUI
+
+  struct PostImageExportView: View {
+    let snapshot: PostImageSnapshot
+    let images: any ImageLoading
+    let environment: MediaEnvironment
+    let saver: MediaSaver
+    @State private var model = PostImageExportModel()
+    @State private var options = PostImageRenderOptions(
+      style: .system, includesTranslation: true, showsQRCode: true)
+    @Environment(\.readingServices.mediaAccessValidator) private var validator
+    @Environment(\.readingServices.sensitiveMediaSettings) private var sensitiveSettings
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.locale) private var locale
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
+    #if DEBUG
+      @Environment(\.readingDiagnostics.debugProbeSink) private var debugProbeSink
+
+      private func attachExportObservation() {
+        model.debugProbeSink = debugProbeSink
+      }
+    #else
+      private func attachExportObservation() {}
+    #endif
+
+    var body: some View {
+      NavigationStack {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 16) {
+            optionsBar
+            if snapshot.hasVideoOrGIF {
+              Text("Videos and GIFs appear as still images.")
+                .font(.footnote).foregroundStyle(.secondary)
+                .accessibilityIdentifier("post-image-static-preview-note")
+            }
+            if model.preparing {
+              ProgressView("Preparing sharing image…")
+                .accessibilityIdentifier("post-image-preparing")
+            }
+            if let artifact = model.artifact {
+              Image(artifact.image, scale: 1, label: Text("Post sharing image preview"))
+                .resizable().scaledToFit()
+                .accessibilityIdentifier("post-image-preview")
+              Text("Image: \(artifact.width) × \(artifact.height) pixels")
+                .font(.caption).accessibilityIdentifier("post-image-dimensions")
+            }
+            if let failure = model.failure { Text(failureMessage(failure)) }
+            if let failure = model.saveFailure {
+              Text(saveFailureMessage(failure)).accessibilityIdentifier("post-image-save-failed")
+              // Declined access is changed in Settings, as for saving from the gallery.
+              if failure == .notAllowed, let url = URL(string: UIApplication.openSettingsURLString)
+              {
+                Button("Open settings") { openURL(url) }
+                  .minimumTapTarget()
+                  .accessibilityIdentifier("post-image-open-settings")
+              }
+            }
+            if model.canRegenerate {
+              Button {
+                generate()
+              } label: {
+                Label("Generate again", systemImage: "arrow.clockwise")
+                  .minimumTapTarget()
+              }
+              .accessibilityIdentifier("post-image-regenerate")
+            }
+          }.padding(ReadingStyle.pageInset).frame(maxWidth: ReadingStyle.readingWidth)
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle("Share as Image").navigationBarTitleDisplayMode(.inline)
+        .safeAreaInset(edge: .bottom) {
+          if model.artifact != nil {
+            actions.padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8)
+              .frame(maxWidth: .infinity, alignment: .leading).background(.bar)
+          }
+        }
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) {
+            ModalCloseButton {
+              model.cancel()
+              dismiss()
+            }
+            .disabled(model.saving).accessibilityIdentifier("post-image-close")
+          }
+        }
+      }
+      .interactiveDismissDisabled(model.saving)
+      .task {
+        attachExportObservation()
+        generate()
+      }
+      .onDisappear { model.cancel() }
+      .onChange(of: sensitiveSettings?.settings(for: snapshot.owner)) {
+        model.cancel()
+        generate()
+      }
+      .onChange(of: options) {
+        guard !model.saving, !model.sharing, model.file == nil else { return }
+        generate()
+      }
+      .sheet(
+        item: Binding(
+          get: { model.file },
+          set: { value in if value == nil, let id = model.file?.id { model.shareFinished(id) } })
+      ) { file in
+        MediaFileShareSheet(file: file) { model.shareFinished(file.id) }
+      }
+      .onChange(of: scenePhase) {
+        if scenePhase == .background, model.file == nil, !model.saving {
+          model.suspendPreparation()
+        } else if scenePhase == .active, model.artifact == nil, !model.preparing,
+          model.failure == nil, !model.saving
+        {
+          generate()
+        }
+      }
+    }
+    private var actions: some View {
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 12) { actionButtons }
+        VStack(alignment: .leading, spacing: 8) { actionButtons }
+      }
+    }
+    @ViewBuilder private var actionButtons: some View {
+      if model.saving { ProgressView("Saving…") }
+      if model.sharing { ProgressView("Preparing media file…") }
+      if model.saved {
+        Label("Image saved", systemImage: "checkmark.circle")
+          .accessibilityIdentifier("post-image-saved")
+      }
+      Button {
+        model.save(snapshot, saver: saver, validateSources: sourceValidation)
+      } label: {
+        Label("Save image", systemImage: "square.and.arrow.down")
+          .minimumTapTarget()
+      }
+      .disabled(model.saving || model.sharing || model.saved || scenePhase != .active)
+      .accessibilityIdentifier("post-image-save")
+      Button {
+        model.share(snapshot, saver: saver, validateSources: sourceValidation)
+      } label: {
+        Label("Share image file", systemImage: "square.and.arrow.up")
+          .minimumTapTarget()
+      }
+      .disabled(model.saving || model.sharing || scenePhase != .active)
+      .accessibilityIdentifier("post-image-share")
+    }
+    private var sourceValidation: (@Sendable () async throws -> Void)? {
+      guard let validator else { return nil }
+      let sources = snapshot.sources
+      let owner = snapshot.owner
+      return {
+        for source in sources {
+          try await validator.imageSource(
+            source.post, owner: owner, includesMedia: source.includesMedia)
+        }
+      }
+    }
+    @ViewBuilder private var optionsBar: some View {
+      let disabled = model.saving || model.sharing || model.file != nil
+      VStack(alignment: .leading, spacing: 10) {
+        if dynamicType.isAccessibilitySize {
+          Picker("Poster theme", selection: $options.style) {
+            ForEach(PostImageStyle.allCases, id: \.self) { style in
+              Text(styleTitle(style)).tag(style)
+            }
+          }
+          .pickerStyle(.menu)
+          .disabled(disabled)
+          .accessibilityIdentifier("post-image-style")
+        } else {
+          Picker("Poster theme", selection: $options.style) {
+            ForEach(PostImageStyle.allCases, id: \.self) { style in
+              Text(styleTitle(style)).tag(style)
+            }
+          }
+          .pickerStyle(.segmented)
+          .disabled(disabled)
+          .accessibilityIdentifier("post-image-style")
+        }
+        if snapshot.canonicalURL != nil {
+          Toggle("Include QR code", isOn: $options.showsQRCode)
+            .disabled(disabled)
+            .accessibilityIdentifier("post-image-qr-toggle")
+        }
+        if snapshot.hasTranslation {
+          Toggle("Include translation", isOn: $options.includesTranslation)
+            .disabled(disabled)
+            .accessibilityIdentifier("post-image-translation-toggle")
+        }
+      }
+      .font(.subheadline)
+    }
+    private func styleTitle(_ style: PostImageStyle) -> LocalizedStringKey {
+      switch style {
+      case .system: "System"
+      case .light: "Light"
+      case .dark: "Dark"
+      case .paper: "Paper"
+      }
+    }
+    private func generate() {
+      model.generate(
+        snapshot, images: images, environment: environment, colorScheme: colorScheme,
+        dynamicType: dynamicType, locale: locale, layoutDirection: layoutDirection,
+        options: options, validateSources: sourceValidation)
+    }
+    private func failureMessage(_ failure: PostImageExportFailure) -> String {
+      switch failure {
+      case .tooMuchContent:
+        String(
+          localized:
+            "This post is too large for one complete sharing image. Share its link instead.")
+      case .assetBudgetExceeded:
+        String(
+          localized: "The images exceed the local memory budget. No sharing image was generated.")
+      case .renderingFailed, .encodingFailed:
+        String(localized: "The sharing image could not be generated. Please try again.")
+      case .visibilityRestricted:
+        String(localized: "X restricted this post. A sharing image cannot be generated.")
+      case .visibilityUnknown:
+        String(localized: "X did not confirm this post is visible. Try again.")
+      case .visibilityReadFailed:
+        String(localized: "Could not check this post's visibility. Try again.")
+      }
+    }
+    private func saveFailureMessage(_ failure: MediaSaveFailure) -> String {
+      switch failure {
+      case .notAllowed:
+        String(localized: "Photos access was declined. Allow adding photos in Settings.")
+      case .restricted: String(localized: "Adding photos is restricted on this device.")
+      case .visibilityReadFailed, .visibilityUnknown:
+        mediaSaveMessage(.failed(failure))
+      default: String(localized: "The image file could not be saved or prepared. Please try again.")
+      }
+    }
+  }
+#endif

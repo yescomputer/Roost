@@ -1,0 +1,74 @@
+import RoostDomain
+import RoostIdentity
+import RoostMedia
+import SwiftUI
+
+/// Directory membership and the fresh relationship are separate. Confirmed removal changes
+/// the shared relationship; the row stays until this directory is refreshed.
+struct RelationshipDirectoryRow: View {
+  let user: UserRowModel
+  let owner: AccountRef
+  let directory: RelationshipDirectory
+  let images: any ImageLoading
+  let environment: MediaEnvironment
+  @Environment(\.socialActions.userActions) private var actions
+  private var target: FollowTarget { FollowTarget(owner: owner, user: user.id) }
+  private var value: Bool? { directory == .blocked ? user.blocked : user.muted }
+  private var pending: Bool { actions?.pending.contains(target) == true }
+  private var failed: Bool { actions?.uncertain.contains(target) == true }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      NavigationLink(value: AppRoute.user(.id(user.id))) {
+        HStack(alignment: .top, spacing: ReadingStyle.columnSpacing) {
+          ReadingAvatar(url: user.avatar, owner: owner, images: images, environment: environment)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(user.name).font(ReadingStyle.name)
+            if let name = user.username {
+              Text("@\(name)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
+            }
+            if let bio = user.bio { Text(bio).font(ReadingStyle.metadata).lineLimit(2) }
+          }
+        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+          .contentShape(Rectangle())
+      }.buttonStyle(.plain).accessibilityIdentifier("relationship-directory-user")
+      if pending {
+        ProgressView()
+      } else if failed {
+        Text("Couldn't confirm account status.")
+          .font(.callout).foregroundStyle(.secondary)
+      } else if value == false {
+        Text(
+          directory == .blocked
+            ? String(localized: "No longer blocked")
+            : String(localized: "No longer muted")
+        )
+        .font(.callout).foregroundStyle(.secondary)
+      }
+      if let actions, actions.available, user.id.userID != owner.id.userID {
+        if value == true, !failed {
+          // Undone from the account's own menu, so it applies without a second question.
+          Button {
+            actions.change(directory == .blocked ? .unblock : .unmute, user: user, owner: owner)
+          } label: {
+            Text(directory == .blocked ? "Unblock" : "Unmute")
+              .minimumTapTarget()
+          }.disabled(pending)
+            .accessibilityIdentifier("relationship-directory-remove")
+        }
+        if failed {
+          Button {
+            actions.refresh(user: user, owner: owner)
+          } label: {
+            Text("Retry").minimumTapTarget()
+          }.disabled(pending)
+            .accessibilityIdentifier("relationship-directory-check")
+        }
+      }
+      if actions?.unsaved.contains(target) == true {
+        Text("The account status was confirmed, but could not be saved on this device.")
+          .font(.caption).foregroundStyle(.secondary)
+      }
+    }
+  }
+}

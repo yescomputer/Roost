@@ -1,0 +1,173 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "X-REST-05",
+  "payload": {
+    "data": {
+      "advertiser_account_service_levels": [],
+      "advertiser_account_type": "[redacted]",
+      "business_profile_state": "[redacted]",
+      "can_media_tag": true,
+      "contributors_enabled": false,
+      "created_at": "[redacted]",
+      "default_profile": false,
+      "default_profile_image": false,
+      "description": "[redacted]",
+      "entities": {
+        "description": {
+          "urls": [
+            {
+              "display_url": "[redacted]",
+              "expanded_url": "[redacted]",
+              "indices": [
+                59,
+                82
+              ],
+              "url": "[redacted]"
+            }
+          ]
+        },
+        "url": {
+          "urls": [
+            {
+              "display_url": "[redacted]",
+              "expanded_url": "[redacted]",
+              "indices": [
+                0,
+                23
+              ],
+              "url": "[redacted]"
+            }
+          ]
+        }
+      },
+      "fast_followers_count": 0,
+      "favourites_count": 1784,
+      "follow_request_sent": false,
+      "followed_by": false,
+      "followers_count": 772434,
+      "following": false,
+      "friends_count": 94,
+      "geo_enabled": false,
+      "has_custom_timelines": true,
+      "has_extended_profile": false,
+      "id": "synthetic-58fff26685eea79d79ed6ff0",
+      "id_str": "synthetic-58fff26685eea79d79ed6ff0",
+      "is_lifeline_institution": true,
+      "is_translation_enabled": false,
+      "is_translator": false,
+      "lang": null,
+      "listed_count": 9809,
+      "location": "[redacted]",
+      "media_count": 12119,
+      "muting": false,
+      "name": "[redacted]",
+      "normal_followers_count": 772434,
+      "notifications": false,
+      "pinned_tweet_ids": [],
+      "pinned_tweet_ids_str": [],
+      "profile_background_color": "[redacted]",
+      "profile_background_image_url": "[redacted]",
+      "profile_background_image_url_https": "[redacted]",
+      "profile_background_tile": false,
+      "profile_banner_url": "[redacted]",
+      "profile_image_url": "[redacted]",
+      "profile_image_url_https": "[redacted]",
+      "profile_link_color": "[redacted]",
+      "profile_sidebar_border_color": "[redacted]",
+      "profile_sidebar_fill_color": "[redacted]",
+      "profile_text_color": "[redacted]",
+      "profile_use_background_image": false,
+      "protected": false,
+      "require_some_consent": false,
+      "screen_name": "[redacted]",
+      "status": {
+        "contributors": null,
+        "coordinates": null,
+        "created_at": "[redacted]",
+        "entities": {
+          "hashtags": [],
+          "symbols": [],
+          "urls": [],
+          "user_mentions": [
+            {
+              "id": "synthetic-e1bdf1c3c73852bc5c31143d",
+              "id_str": "synthetic-e1bdf1c3c73852bc5c31143d",
+              "indices": [
+                3,
+                17
+              ],
+              "name": "[redacted]",
+              "screen_name": "[redacted]"
+            }
+          ]
+        },
+        "favorite_count": 0,
+        "favorited": false,
+        "geo": null,
+        "id": "synthetic-62ea00a1a6f69c8640489832",
+        "id_str": "synthetic-62ea00a1a6f69c8640489832",
+        "in_reply_to_screen_name": null,
+        "in_reply_to_status_id": null,
+        "in_reply_to_status_id_str": null,
+        "in_reply_to_user_id": null,
+        "in_reply_to_user_id_str": null,
+        "is_quote_status": false,
+        "lang": "[redacted]",
+        "place": null,
+        "retweet_count": 6,
+        "retweeted": false,
+        "retweeted_status": {
+          "contributors": null,
+          "coordinates": null,
+          "created_at": "[redacted]",
+          "entities": {
+            "hashtags": [],
+            "symbols": [],
+            "urls": [
+              {
+                "display_url": "[redacted]",
+                "expanded_url": "[redacted]",
+                "indices": [
+                  117,
+                  140
+                ],
+                "url": "[redacted]"
+              }
+            ],
+            "user_mentions": []
+          },
+          "favorite_count": 71,
+          "favorited": false,
+          "geo": null,
+          "id": "synthetic-5004ba1c7b6d1d077ae7ec97",
+          "id_str": "synthetic-5004ba1c7b6d1d077ae7ec97",
+          "in_reply_to_screen_name": null,
+          "in_reply_to_status_id": null,
+          "in_reply_to_status_id_str": null,
+          "in_reply_to_user_id": null,
+          "in_reply_to_user_id_str": null,
+          "is_quote_status": false,
+          "lang": "[redacted]",
+          "place": null,
+          "retweet_count": 6,
+          "retweeted": false,
+          "source": "[redacted]",
+          "supplemental_language": null,
+          "text": "[redacted]",
+          "truncated": true
+        },
+        "source": "[redacted]",
+        "supplemental_language": null,
+        "text": "[redacted]",
+        "truncated": false
+      },
+      "statuses_count": 27800,
+      "time_zone": null,
+      "translator_type": "[redacted]",
+      "url": "[redacted]",
+      "utc_offset": null,
+      "verified": false,
+      "withheld_in_countries": []
+    }
+  }
+}

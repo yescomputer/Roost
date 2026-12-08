@@ -1,0 +1,12 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-042",
+  "payload": {
+    "errors": [
+      {
+        "code": 32,
+        "message": "Synthetic unauthorized"
+      }
+    ]
+  }
+}

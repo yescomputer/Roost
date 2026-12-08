@@ -1,0 +1,25 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-045",
+  "observedRequest": {
+    "tweet_id": "synthetic-own-post"
+  },
+  "payload": {
+    "data": {
+      "favoriters_timeline": {
+        "timeline": {
+          "instructions": [
+            {
+              "type": "TimelineAddEntries",
+              "entries": []
+            },
+            {
+              "type": "TimelineTerminateTimeline",
+              "direction": "Bottom"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

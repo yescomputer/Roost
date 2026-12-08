@@ -1,0 +1,12 @@
+{
+  "provenance": "synthetic",
+  "contractID": "X-CARD-01",
+  "payload": {
+    "errors": [
+      {
+        "code": 88,
+        "message": "Synthetic refusal"
+      }
+    ]
+  }
+}

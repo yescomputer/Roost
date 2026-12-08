@@ -1,0 +1,651 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-053",
+  "payload": {
+    "data": {
+      "communityResults": {
+        "id": "synthetic-1aa643d121d50f05943f2f26",
+        "result": {
+          "__typename": "Community",
+          "id": "synthetic-213dbc258b42a9c3d6386b1a",
+          "members_slice": {
+            "items_results": [
+              {
+                "id": "synthetic-fe35736515dc36c2a710d4a7",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Member",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-dd43f2b433c2119694f83bc3",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-0b9ba5cbcef1ffdccc8550f3",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              },
+              {
+                "id": "synthetic-df2f8a6eb235bd8567dcd43d",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {
+                    "label": {
+                      "user_label_type": "[redacted]"
+                    }
+                  },
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Member",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-aa5569a87ed71a4e1e565235",
+                  "identity_profile_labels_highlighted_label": {
+                    "label": {
+                      "badge": {
+                        "url": "[redacted]"
+                      },
+                      "description": "[redacted]",
+                      "url": {
+                        "url": "[redacted]",
+                        "urlType": "[redacted]"
+                      },
+                      "userLabelDisplayType": "[redacted]",
+                      "userLabelType": "[redacted]"
+                    }
+                  },
+                  "is_blue_verified": true,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-5b3666d07a3563ace4165055",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              },
+              {
+                "id": "synthetic-a9262db993dbafcabf329cb6",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Member",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-e67b2b44f56e23521e6323c8",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-96298bc5a7b36ff1ecb64b92",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              },
+              {
+                "id": "synthetic-f92d6b93f8ba6fa72a9f784d",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Member",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-dfaf9ec8cc132361dee93591",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-7743d5c8c13873549c6f92fd",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              },
+              {
+                "id": "synthetic-4733f94d61ddb91514266ef3",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Member",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-4fd6ab82c46e429972bbd63e",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-8b5f3c1c74faec6234d33548",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              },
+              {
+                "id": "synthetic-caa55d3a7160783f004d1d83",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Member",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-fc66220317481091f2f52284",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-774c29af52ea034b29f1647f",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              },
+              {
+                "id": "synthetic-a64cb57a4ec3dbaf987074c1",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Member",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-b760796cce2058da315b5c37",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-a941aa2c9887b5deefc2a82a",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              },
+              {
+                "id": "synthetic-d6523adb6953e5989ff10ff3",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Member",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-ddf7d6aa0c22900a87c52c46",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-e693f85c654cabd6a936a8bf",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              },
+              {
+                "id": "synthetic-8156041ee4d5984c639bae56",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Member",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-8adbc24b3f561012f19a6615",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-058bc2fdbe0c81c40c3b9682",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              },
+              {
+                "id": "synthetic-638be064c9790f596a20cdee",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Member",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-ffefa6d898a92f61fa694ef9",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-a68a5776c65cbeb9f4769e11",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              },
+              {
+                "id": "synthetic-d918b68cbff73e6027b0fa79",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Member",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-d44171b0bf162aed38d078f0",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-23f7143e74f51d4605797472",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              },
+              {
+                "id": "synthetic-96aef816c7555f518916dc69",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Member",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-e67d719524e44edea81024a9",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-ad5c38c09e7f62304bd3b179",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              },
+              {
+                "id": "synthetic-1a7d1bbc09ae3160e91427f1",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Member",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-ad621ec7c66f579a0b001421",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-f954ed9c1386accc2394c6ca",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              },
+              {
+                "id": "synthetic-a31f46f4fa682459494e5a51",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Member",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-f844473595030a14d4c990b5",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": false,
+                  "privacy": {
+                    "protected": true
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-d2fd25cc3bc01bb82c32a728",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              },
+              {
+                "id": "synthetic-8b2a4bb1ba763dee7c7da0e7",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Member",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-d12075004d1a00cb57fbcd58",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-77b5776cf3b01bd0153cc87e",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              },
+              {
+                "id": "synthetic-7b4fb65c935af0f928024c59",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Member",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-a827b0ff9408397b3f89e737",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-3b4975d1acbc1c80753b2fc6",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              },
+              {
+                "id": "synthetic-91ba676d53a4ef77cf0b1085",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Member",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-64b09dffb45f5b5d7a110e35",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-33b9080f31a6d53a42a0fa30",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              },
+              {
+                "id": "synthetic-616d356c2a8446a5af6ce282",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Member",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-e974c674290f2f37333919a0",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-40aef60b1e7cc38077d11d2c",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              }
+            ],
+            "slice_info": {
+              "next_cursor": "synthetic-a6915abcfc2f81f0ec46435c"
+            }
+          }
+        }
+      }
+    }
+  }
+}

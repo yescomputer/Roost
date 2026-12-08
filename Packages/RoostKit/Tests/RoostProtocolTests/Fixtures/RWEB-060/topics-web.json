@@ -1,0 +1,184 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-060",
+  "payload": {
+    "data": {
+      "communityTopicResults": {
+        "community_topics": [
+          {
+            "subtopics": [
+              {
+                "topic_id": "synthetic-553c41f063fcdb2aabea130b",
+                "topic_name": "[redacted]"
+              },
+              {
+                "topic_id": "synthetic-c48aee831202640085550f9e",
+                "topic_name": "[redacted]"
+              },
+              {
+                "topic_id": "synthetic-8a48c462601837c282c37d22",
+                "topic_name": "[redacted]"
+              },
+              {
+                "topic_id": "synthetic-0e04c928ea8c090aa094ef6a",
+                "topic_name": "[redacted]"
+              }
+            ],
+            "topic_id": "synthetic-9f05779f78adff53b0039864",
+            "topic_name": "[redacted]"
+          },
+          {
+            "subtopics": [
+              {
+                "topic_id": "synthetic-d0988c6a3afc9b39950bdbcd",
+                "topic_name": "[redacted]"
+              },
+              {
+                "topic_id": "synthetic-3fab57d345b899412e9b2aaf",
+                "topic_name": "[redacted]"
+              }
+            ],
+            "topic_id": "synthetic-506e1faeed50e496b5244820",
+            "topic_name": "[redacted]"
+          },
+          {
+            "subtopics": [
+              {
+                "topic_id": "synthetic-b93cd41133f8529ef65398c6",
+                "topic_name": "[redacted]"
+              },
+              {
+                "topic_id": "synthetic-6c9ebb928f856806a6419ab3",
+                "topic_name": "[redacted]"
+              },
+              {
+                "topic_id": "synthetic-a874445ace68c114f0b86422",
+                "topic_name": "[redacted]"
+              },
+              {
+                "topic_id": "synthetic-2ee368083e8f37a42283d3c3",
+                "topic_name": "[redacted]"
+              },
+              {
+                "topic_id": "synthetic-962d91f49bd8198730a8d96c",
+                "topic_name": "[redacted]"
+              }
+            ],
+            "topic_id": "synthetic-0dec2c294300e9e622f80eee",
+            "topic_name": "[redacted]"
+          },
+          {
+            "subtopics": [
+              {
+                "topic_id": "synthetic-60b05ddd1f1ae848a6cb0baa",
+                "topic_name": "[redacted]"
+              },
+              {
+                "topic_id": "synthetic-892e346976c584be42a92bdf",
+                "topic_name": "[redacted]"
+              },
+              {
+                "topic_id": "synthetic-7529842f6c1e8c1b3059b509",
+                "topic_name": "[redacted]"
+              }
+            ],
+            "topic_id": "synthetic-8b48c9cba8c99cd100764e44",
+            "topic_name": "[redacted]"
+          },
+          {
+            "subtopics": [],
+            "topic_id": "synthetic-0e2633fa3fceb00b1e6a6ce8",
+            "topic_name": "[redacted]"
+          },
+          {
+            "subtopics": [],
+            "topic_id": "synthetic-ccd2be2dd4647bee141267f5",
+            "topic_name": "[redacted]"
+          },
+          {
+            "subtopics": [
+              {
+                "topic_id": "synthetic-2c8557d29f04dc818b08cdc2",
+                "topic_name": "[redacted]"
+              },
+              {
+                "topic_id": "synthetic-16fe2de0275f0763250a4e4b",
+                "topic_name": "[redacted]"
+              },
+              {
+                "topic_id": "synthetic-b2c948a17634691428a3e53e",
+                "topic_name": "[redacted]"
+              }
+            ],
+            "topic_id": "synthetic-2de496b978bb2d0abcf90a72",
+            "topic_name": "[redacted]"
+          },
+          {
+            "subtopics": [
+              {
+                "topic_id": "synthetic-2132e5869781802306a30f03",
+                "topic_name": "[redacted]"
+              },
+              {
+                "topic_id": "synthetic-58171d8b2854ad100fbaf6af",
+                "topic_name": "[redacted]"
+              }
+            ],
+            "topic_id": "synthetic-da31e69a6388f665e0ed2a39",
+            "topic_name": "[redacted]"
+          },
+          {
+            "subtopics": [],
+            "topic_id": "synthetic-a224aeaf653dd15d29272a1e",
+            "topic_name": "[redacted]"
+          },
+          {
+            "subtopics": [],
+            "topic_id": "synthetic-1f798ac9bb692e5a12652a8d",
+            "topic_name": "[redacted]"
+          },
+          {
+            "subtopics": [],
+            "topic_id": "synthetic-26b13fc3fe383f552553ea2d",
+            "topic_name": "[redacted]"
+          },
+          {
+            "subtopics": [],
+            "topic_id": "synthetic-6eeca9161436a2024a56936e",
+            "topic_name": "[redacted]"
+          },
+          {
+            "subtopics": [],
+            "topic_id": "synthetic-7316e4b6621c0a38870c29c5",
+            "topic_name": "[redacted]"
+          },
+          {
+            "subtopics": [],
+            "topic_id": "synthetic-3bfcfd3d4c5336a9570175b2",
+            "topic_name": "[redacted]"
+          },
+          {
+            "subtopics": [],
+            "topic_id": "synthetic-867c6302452d59ceb7ec0143",
+            "topic_name": "[redacted]"
+          },
+          {
+            "subtopics": [],
+            "topic_id": "synthetic-63593abe2d37595ee84b0a27",
+            "topic_name": "[redacted]"
+          },
+          {
+            "subtopics": [],
+            "topic_id": "synthetic-5043c66ed8be8ed0a4bb43f2",
+            "topic_name": "[redacted]"
+          },
+          {
+            "subtopics": [],
+            "topic_id": "synthetic-f5ae29f9e463f7ced41affdb",
+            "topic_name": "[redacted]"
+          }
+        ]
+      }
+    }
+  }
+}

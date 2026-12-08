@@ -1,0 +1,11 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-085",
+  "payload": {
+    "data": {
+      "user_preferences": {
+        "allow_video_downloads": true
+      }
+    }
+  }
+}

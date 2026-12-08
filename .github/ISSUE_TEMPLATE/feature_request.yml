@@ -1,0 +1,24 @@
+name: Feature Request / 功能建议
+description: Suggest an improvement or new feature for Roost.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation / 使用场景与动机
+      description: What problem does this solve? Note that Roost focuses on native iOS reading, posting, and post interactions without ads.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution / 期望方案
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered / 其他备选方案
+    validations:
+      required: false

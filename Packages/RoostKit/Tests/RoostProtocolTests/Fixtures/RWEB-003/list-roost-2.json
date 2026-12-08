@@ -1,0 +1,2028 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-003",
+  "omittedFields": [
+    "edit_control"
+  ],
+  "payload": {
+    "data": {
+      "list": {
+        "tweets_timeline": {
+          "timeline": {
+            "instructions": [
+              {
+                "entries": [
+                  {
+                    "content": {
+                      "__typename": "TimelineTimelineItem",
+                      "clientEventInfo": {
+                        "component": "[redacted]",
+                        "details": {
+                          "timelinesDetails": {
+                            "injectionType": "[redacted]"
+                          }
+                        },
+                        "element": "[redacted]"
+                      },
+                      "entryType": "TimelineTimelineItem",
+                      "itemContent": {
+                        "__typename": "TimelineTweet",
+                        "itemType": "TimelineTweet",
+                        "tweetDisplayType": "[redacted]",
+                        "tweet_results": {
+                          "result": {
+                            "__typename": "Tweet",
+                            "cashtag_attachments": [],
+                            "core": {
+                              "user_results": {
+                                "result": {
+                                  "__typename": "User",
+                                  "action_counts": {
+                                    "favorites_count": 99351
+                                  },
+                                  "affiliates_highlighted_label": {},
+                                  "avatar": {
+                                    "image_url": "[redacted]"
+                                  },
+                                  "banner": {
+                                    "image_url": "[redacted]"
+                                  },
+                                  "core": {
+                                    "created_at": "[redacted]",
+                                    "name": "[redacted]",
+                                    "screen_name": "[redacted]"
+                                  },
+                                  "follow_request_sent": false,
+                                  "has_graduated_access": true,
+                                  "id": "synthetic-ac17066693c5595632f2981f",
+                                  "is_blue_verified": true,
+                                  "location": {
+                                    "location": "[redacted]"
+                                  },
+                                  "media_permissions": {
+                                    "can_media_tag": true
+                                  },
+                                  "notifications_settings": {
+                                    "notifications_enabled": false
+                                  },
+                                  "parody_commentary_fan_label": "[redacted]",
+                                  "pinned_items": {},
+                                  "possibly_sensitive": false,
+                                  "privacy": {
+                                    "protected": false
+                                  },
+                                  "profile_bio": {
+                                    "description": "[redacted]",
+                                    "entities": {
+                                      "description": {}
+                                    }
+                                  },
+                                  "profile_description_language": "[redacted]",
+                                  "profile_image_shape": "[redacted]",
+                                  "profile_metadata": {
+                                    "profile_interstitial_type": "[redacted]"
+                                  },
+                                  "profile_translation": {
+                                    "translator_type": "[redacted]"
+                                  },
+                                  "relationship_counts": {
+                                    "followers": 19141,
+                                    "following": 358
+                                  },
+                                  "relationship_perspectives": {
+                                    "blocked_by": false,
+                                    "blocking": false,
+                                    "followed_by": false,
+                                    "following": false,
+                                    "live_following": false,
+                                    "muting": false
+                                  },
+                                  "rest_id": "synthetic-4aaba3f86ecd89ad30ebb9f2",
+                                  "super_follow_eligible": false,
+                                  "super_followed_by": false,
+                                  "super_following": false,
+                                  "tweet_counts": {
+                                    "media_tweets": 21154,
+                                    "tweets": 71483
+                                  },
+                                  "verification": {
+                                    "verified": false
+                                  },
+                                  "website": {
+                                    "url": "[redacted]"
+                                  }
+                                }
+                              }
+                            },
+                            "grok_analysis_button": true,
+                            "grok_annotations": {},
+                            "grok_translated_post_with_availability": {
+                              "is_available": false
+                            },
+                            "is_translatable": false,
+                            "legacy": {
+                              "bookmark_count": 0,
+                              "bookmarked": false,
+                              "conversation_id_str": "[redacted]",
+                              "created_at": "[redacted]",
+                              "display_text_range": [
+                                0,
+                                100
+                              ],
+                              "entities": {
+                                "hashtags": [
+                                  {
+                                    "indices": [
+                                      0,
+                                      12
+                                    ],
+                                    "text": "[redacted]"
+                                  }
+                                ],
+                                "media": [
+                                  {
+                                    "display_url": "[redacted]",
+                                    "expanded_url": "[redacted]",
+                                    "ext_media_availability": {
+                                      "status": "[redacted]"
+                                    },
+                                    "features": {
+                                      "large": {
+                                        "faces": []
+                                      },
+                                      "medium": {
+                                        "faces": []
+                                      },
+                                      "orig": {
+                                        "faces": []
+                                      },
+                                      "small": {
+                                        "faces": []
+                                      }
+                                    },
+                                    "id_str": "synthetic-0a8d0ff7b107c596c6179203",
+                                    "indices": [
+                                      101,
+                                      124
+                                    ],
+                                    "media_key": "[redacted]",
+                                    "media_results": {
+                                      "result": {
+                                        "media_key": "[redacted]"
+                                      }
+                                    },
+                                    "media_url_https": "[redacted]",
+                                    "original_info": {
+                                      "focus_rects": [
+                                        {
+                                          "h": 704,
+                                          "w": 1257,
+                                          "x": 0,
+                                          "y": 0
+                                        },
+                                        {
+                                          "h": 742,
+                                          "w": 742,
+                                          "x": 0,
+                                          "y": 0
+                                        },
+                                        {
+                                          "h": 742,
+                                          "w": 651,
+                                          "x": 20,
+                                          "y": 0
+                                        },
+                                        {
+                                          "h": 742,
+                                          "w": 371,
+                                          "x": 160,
+                                          "y": 0
+                                        },
+                                        {
+                                          "h": 742,
+                                          "w": 1257,
+                                          "x": 0,
+                                          "y": 0
+                                        }
+                                      ],
+                                      "height": 742,
+                                      "width": 1257
+                                    },
+                                    "sizes": {
+                                      "large": {
+                                        "h": 742,
+                                        "resize": "[redacted]",
+                                        "w": 1257
+                                      },
+                                      "medium": {
+                                        "h": 708,
+                                        "resize": "[redacted]",
+                                        "w": 1200
+                                      },
+                                      "small": {
+                                        "h": 401,
+                                        "resize": "[redacted]",
+                                        "w": 680
+                                      },
+                                      "thumb": {
+                                        "h": 150,
+                                        "resize": "[redacted]",
+                                        "w": 150
+                                      }
+                                    },
+                                    "type": "photo",
+                                    "url": "[redacted]"
+                                  }
+                                ],
+                                "user_mentions": [
+                                  {
+                                    "id_str": "synthetic-124f4cd58e46b4100f8263ed",
+                                    "indices": [
+                                      84,
+                                      100
+                                    ],
+                                    "name": "[redacted]",
+                                    "screen_name": "[redacted]"
+                                  }
+                                ]
+                              },
+                              "extended_entities": {
+                                "media": [
+                                  {
+                                    "display_url": "[redacted]",
+                                    "expanded_url": "[redacted]",
+                                    "ext_media_availability": {
+                                      "status": "[redacted]"
+                                    },
+                                    "features": {
+                                      "large": {
+                                        "faces": []
+                                      },
+                                      "medium": {
+                                        "faces": []
+                                      },
+                                      "orig": {
+                                        "faces": []
+                                      },
+                                      "small": {
+                                        "faces": []
+                                      }
+                                    },
+                                    "id_str": "synthetic-0a8d0ff7b107c596c6179203",
+                                    "indices": [
+                                      101,
+                                      124
+                                    ],
+                                    "media_key": "[redacted]",
+                                    "media_results": {
+                                      "result": {
+                                        "media_key": "[redacted]"
+                                      }
+                                    },
+                                    "media_url_https": "[redacted]",
+                                    "original_info": {
+                                      "focus_rects": [
+                                        {
+                                          "h": 704,
+                                          "w": 1257,
+                                          "x": 0,
+                                          "y": 0
+                                        },
+                                        {
+                                          "h": 742,
+                                          "w": 742,
+                                          "x": 0,
+                                          "y": 0
+                                        },
+                                        {
+                                          "h": 742,
+                                          "w": 651,
+                                          "x": 20,
+                                          "y": 0
+                                        },
+                                        {
+                                          "h": 742,
+                                          "w": 371,
+                                          "x": 160,
+                                          "y": 0
+                                        },
+                                        {
+                                          "h": 742,
+                                          "w": 1257,
+                                          "x": 0,
+                                          "y": 0
+                                        }
+                                      ],
+                                      "height": 742,
+                                      "width": 1257
+                                    },
+                                    "sizes": {
+                                      "large": {
+                                        "h": 742,
+                                        "resize": "[redacted]",
+                                        "w": 1257
+                                      },
+                                      "medium": {
+                                        "h": 708,
+                                        "resize": "[redacted]",
+                                        "w": 1200
+                                      },
+                                      "small": {
+                                        "h": 401,
+                                        "resize": "[redacted]",
+                                        "w": 680
+                                      },
+                                      "thumb": {
+                                        "h": 150,
+                                        "resize": "[redacted]",
+                                        "w": 150
+                                      }
+                                    },
+                                    "type": "photo",
+                                    "url": "[redacted]"
+                                  }
+                                ]
+                              },
+                              "favorite_count": 1,
+                              "favorited": false,
+                              "full_text": "[redacted]",
+                              "id_str": "synthetic-de1eeb1d094d376446d7bd6f",
+                              "is_quote_status": false,
+                              "lang": "[redacted]",
+                              "possibly_sensitive": false,
+                              "possibly_sensitive_editable": true,
+                              "quote_count": 0,
+                              "reply_count": 0,
+                              "retweet_count": 0,
+                              "retweeted": false,
+                              "user_id_str": "[redacted]"
+                            },
+                            "rest_id": "synthetic-de1eeb1d094d376446d7bd6f",
+                            "source": "[redacted]",
+                            "unmention_data": {},
+                            "views": {
+                              "count": "[redacted]",
+                              "state": "[redacted]"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "entryId": "synthetic-06dcfc1f661a957c3a6d1643",
+                    "sortIndex": "[redacted]"
+                  },
+                  {
+                    "content": {
+                      "__typename": "TimelineTimelineItem",
+                      "clientEventInfo": {
+                        "component": "[redacted]",
+                        "details": {
+                          "timelinesDetails": {
+                            "injectionType": "[redacted]"
+                          }
+                        },
+                        "element": "[redacted]"
+                      },
+                      "entryType": "TimelineTimelineItem",
+                      "itemContent": {
+                        "__typename": "TimelineTweet",
+                        "itemType": "TimelineTweet",
+                        "tweetDisplayType": "[redacted]",
+                        "tweet_results": {
+                          "result": {
+                            "__typename": "Tweet",
+                            "card": {
+                              "legacy": {
+                                "binding_values": [
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 335,
+                                        "url": "[redacted]",
+                                        "width": 640
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 150,
+                                        "url": "[redacted]",
+                                        "width": 225
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "string_value": "[redacted]",
+                                      "type": "STRING"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "string_value": "[redacted]",
+                                      "type": "STRING"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 320,
+                                        "url": "[redacted]",
+                                        "width": 481
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 202,
+                                        "url": "[redacted]",
+                                        "width": 386
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 426,
+                                        "url": "[redacted]",
+                                        "width": 640
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 202,
+                                        "url": "[redacted]",
+                                        "width": 386
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 335,
+                                        "url": "[redacted]",
+                                        "width": 640
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 67,
+                                        "url": "[redacted]",
+                                        "width": 100
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 426,
+                                        "url": "[redacted]",
+                                        "width": 640
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 426,
+                                        "url": "[redacted]",
+                                        "width": 640
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "scribe_key": "[redacted]",
+                                      "string_value": "[redacted]",
+                                      "type": "STRING"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 314,
+                                        "url": "[redacted]",
+                                        "width": 600
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_color_value": {
+                                        "palette": [
+                                          {
+                                            "percentage": 52.18,
+                                            "rgb": {
+                                              "blue": 199,
+                                              "green": 118,
+                                              "red": 81
+                                            }
+                                          },
+                                          {
+                                            "percentage": 12.51,
+                                            "rgb": {
+                                              "blue": 51,
+                                              "green": 42,
+                                              "red": 41
+                                            }
+                                          },
+                                          {
+                                            "percentage": 7.45,
+                                            "rgb": {
+                                              "blue": 72,
+                                              "green": 73,
+                                              "red": 180
+                                            }
+                                          },
+                                          {
+                                            "percentage": 4.05,
+                                            "rgb": {
+                                              "blue": 37,
+                                              "green": 101,
+                                              "red": 128
+                                            }
+                                          },
+                                          {
+                                            "percentage": 3.83,
+                                            "rgb": {
+                                              "blue": 35,
+                                              "green": 58,
+                                              "red": 73
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      "type": "IMAGE_COLOR"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "string_value": "[redacted]",
+                                      "type": "STRING"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_color_value": {
+                                        "palette": [
+                                          {
+                                            "percentage": 52.18,
+                                            "rgb": {
+                                              "blue": 199,
+                                              "green": 118,
+                                              "red": 81
+                                            }
+                                          },
+                                          {
+                                            "percentage": 12.51,
+                                            "rgb": {
+                                              "blue": 51,
+                                              "green": 42,
+                                              "red": 41
+                                            }
+                                          },
+                                          {
+                                            "percentage": 7.45,
+                                            "rgb": {
+                                              "blue": 72,
+                                              "green": 73,
+                                              "red": 180
+                                            }
+                                          },
+                                          {
+                                            "percentage": 4.05,
+                                            "rgb": {
+                                              "blue": 37,
+                                              "green": 101,
+                                              "red": 128
+                                            }
+                                          },
+                                          {
+                                            "percentage": 3.83,
+                                            "rgb": {
+                                              "blue": 35,
+                                              "green": 58,
+                                              "red": 73
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      "type": "IMAGE_COLOR"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 426,
+                                        "url": "[redacted]",
+                                        "width": 640
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 314,
+                                        "url": "[redacted]",
+                                        "width": 600
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_color_value": {
+                                        "palette": [
+                                          {
+                                            "percentage": 52.18,
+                                            "rgb": {
+                                              "blue": 199,
+                                              "green": 118,
+                                              "red": 81
+                                            }
+                                          },
+                                          {
+                                            "percentage": 12.51,
+                                            "rgb": {
+                                              "blue": 51,
+                                              "green": 42,
+                                              "red": 41
+                                            }
+                                          },
+                                          {
+                                            "percentage": 7.45,
+                                            "rgb": {
+                                              "blue": 72,
+                                              "green": 73,
+                                              "red": 180
+                                            }
+                                          },
+                                          {
+                                            "percentage": 4.05,
+                                            "rgb": {
+                                              "blue": 37,
+                                              "green": 101,
+                                              "red": 128
+                                            }
+                                          },
+                                          {
+                                            "percentage": 3.83,
+                                            "rgb": {
+                                              "blue": 35,
+                                              "green": 58,
+                                              "red": 73
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      "type": "IMAGE_COLOR"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 426,
+                                        "url": "[redacted]",
+                                        "width": 640
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "scribe_key": "[redacted]",
+                                      "string_value": "[redacted]",
+                                      "type": "STRING"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 426,
+                                        "url": "[redacted]",
+                                        "width": 640
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  }
+                                ],
+                                "card_platform": {
+                                  "platform": {
+                                    "audience": {
+                                      "name": "[redacted]"
+                                    },
+                                    "device": {
+                                      "name": "[redacted]",
+                                      "version": "[redacted]"
+                                    }
+                                  }
+                                },
+                                "name": "[redacted]",
+                                "url": "[redacted]",
+                                "user_refs_results": []
+                              },
+                              "rest_id": "synthetic-e1ccffd7d1dbdb42e563d740"
+                            },
+                            "cashtag_attachments": [],
+                            "core": {
+                              "user_results": {
+                                "result": {
+                                  "__typename": "User",
+                                  "action_counts": {
+                                    "favorites_count": 3282
+                                  },
+                                  "affiliates_highlighted_label": {},
+                                  "avatar": {
+                                    "image_url": "[redacted]"
+                                  },
+                                  "banner": {
+                                    "image_url": "[redacted]"
+                                  },
+                                  "core": {
+                                    "created_at": "[redacted]",
+                                    "name": "[redacted]",
+                                    "screen_name": "[redacted]"
+                                  },
+                                  "follow_request_sent": false,
+                                  "has_graduated_access": true,
+                                  "id": "synthetic-8b61e68e423979c4260d98b3",
+                                  "is_blue_verified": true,
+                                  "location": {
+                                    "location": "[redacted]"
+                                  },
+                                  "media_permissions": {
+                                    "can_media_tag": true
+                                  },
+                                  "notifications_settings": {
+                                    "notifications_enabled": false
+                                  },
+                                  "parody_commentary_fan_label": "[redacted]",
+                                  "pinned_items": {},
+                                  "possibly_sensitive": false,
+                                  "privacy": {
+                                    "protected": false
+                                  },
+                                  "professional": {
+                                    "category": [
+                                      {
+                                        "icon_name": "[redacted]",
+                                        "id": "synthetic-3977029c8b86268800f23ffe",
+                                        "name": "[redacted]"
+                                      }
+                                    ],
+                                    "professional_type": "[redacted]",
+                                    "rest_id": "synthetic-f67440b5a45e8069792d0a19"
+                                  },
+                                  "profile_bio": {
+                                    "description": "[redacted]",
+                                    "entities": {
+                                      "description": {},
+                                      "url": {
+                                        "urls": [
+                                          {
+                                            "display_url": "[redacted]",
+                                            "expanded_url": "[redacted]",
+                                            "indices": [
+                                              0,
+                                              23
+                                            ],
+                                            "url": "[redacted]"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "profile_description_language": "[redacted]",
+                                  "profile_image_shape": "[redacted]",
+                                  "profile_metadata": {
+                                    "profile_interstitial_type": "[redacted]"
+                                  },
+                                  "profile_translation": {
+                                    "translator_type": "[redacted]"
+                                  },
+                                  "relationship_counts": {
+                                    "followers": 1139461,
+                                    "following": 1179
+                                  },
+                                  "relationship_perspectives": {
+                                    "blocked_by": false,
+                                    "blocking": false,
+                                    "followed_by": false,
+                                    "following": false,
+                                    "live_following": false,
+                                    "muting": false
+                                  },
+                                  "rest_id": "synthetic-f0a66a969be0d9cb672fcc22",
+                                  "super_follow_eligible": false,
+                                  "super_followed_by": false,
+                                  "super_following": false,
+                                  "tweet_counts": {
+                                    "media_tweets": 71915,
+                                    "tweets": 313513
+                                  },
+                                  "verification": {
+                                    "verified": false
+                                  },
+                                  "website": {
+                                    "url": "[redacted]"
+                                  }
+                                }
+                              }
+                            },
+                            "grok_analysis_button": true,
+                            "grok_annotations": {},
+                            "grok_translated_post_with_availability": {
+                              "is_available": false
+                            },
+                            "is_translatable": false,
+                            "legacy": {
+                              "bookmark_count": 0,
+                              "bookmarked": false,
+                              "conversation_id_str": "[redacted]",
+                              "created_at": "[redacted]",
+                              "display_text_range": [
+                                0,
+                                107
+                              ],
+                              "entities": {
+                                "urls": [
+                                  {
+                                    "display_url": "[redacted]",
+                                    "expanded_url": "[redacted]",
+                                    "indices": [
+                                      84,
+                                      107
+                                    ],
+                                    "url": "[redacted]"
+                                  }
+                                ]
+                              },
+                              "favorite_count": 2,
+                              "favorited": false,
+                              "full_text": "[redacted]",
+                              "id_str": "synthetic-59c66c2a5f261e37881a67d8",
+                              "is_quote_status": false,
+                              "lang": "[redacted]",
+                              "possibly_sensitive": false,
+                              "possibly_sensitive_editable": true,
+                              "quote_count": 0,
+                              "reply_count": 0,
+                              "retweet_count": 0,
+                              "retweeted": false,
+                              "user_id_str": "[redacted]"
+                            },
+                            "rest_id": "synthetic-59c66c2a5f261e37881a67d8",
+                            "source": "[redacted]",
+                            "unmention_data": {},
+                            "views": {
+                              "count": "[redacted]",
+                              "state": "[redacted]"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "entryId": "synthetic-2461a5d8d52184bcc9cc8552",
+                    "sortIndex": "[redacted]"
+                  },
+                  {
+                    "content": {
+                      "__typename": "TimelineTimelineItem",
+                      "clientEventInfo": {
+                        "component": "[redacted]",
+                        "details": {
+                          "timelinesDetails": {
+                            "injectionType": "[redacted]"
+                          }
+                        },
+                        "element": "[redacted]"
+                      },
+                      "entryType": "TimelineTimelineItem",
+                      "itemContent": {
+                        "__typename": "TimelineTweet",
+                        "itemType": "TimelineTweet",
+                        "tweetDisplayType": "[redacted]",
+                        "tweet_results": {
+                          "result": {
+                            "__typename": "Tweet",
+                            "card": {
+                              "legacy": {
+                                "binding_values": [
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 419,
+                                        "url": "[redacted]",
+                                        "width": 800
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 150,
+                                        "url": "[redacted]",
+                                        "width": 267
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "string_value": "[redacted]",
+                                      "type": "STRING"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "string_value": "[redacted]",
+                                      "type": "STRING"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 320,
+                                        "url": "[redacted]",
+                                        "width": 569
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 202,
+                                        "url": "[redacted]",
+                                        "width": 386
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 720,
+                                        "url": "[redacted]",
+                                        "width": 1280
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 202,
+                                        "url": "[redacted]",
+                                        "width": 386
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 419,
+                                        "url": "[redacted]",
+                                        "width": 800
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 81,
+                                        "url": "[redacted]",
+                                        "width": 144
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 720,
+                                        "url": "[redacted]",
+                                        "width": 1280
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 720,
+                                        "url": "[redacted]",
+                                        "width": 1280
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "scribe_key": "[redacted]",
+                                      "string_value": "[redacted]",
+                                      "type": "STRING"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 314,
+                                        "url": "[redacted]",
+                                        "width": 600
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_color_value": {
+                                        "palette": [
+                                          {
+                                            "percentage": 81.53,
+                                            "rgb": {
+                                              "blue": 252,
+                                              "green": 253,
+                                              "red": 251
+                                            }
+                                          },
+                                          {
+                                            "percentage": 5.28,
+                                            "rgb": {
+                                              "blue": 84,
+                                              "green": 84,
+                                              "red": 84
+                                            }
+                                          },
+                                          {
+                                            "percentage": 4.63,
+                                            "rgb": {
+                                              "blue": 188,
+                                              "green": 226,
+                                              "red": 185
+                                            }
+                                          },
+                                          {
+                                            "percentage": 3.96,
+                                            "rgb": {
+                                              "blue": 239,
+                                              "green": 207,
+                                              "red": 125
+                                            }
+                                          },
+                                          {
+                                            "percentage": 0.76,
+                                            "rgb": {
+                                              "blue": 202,
+                                              "green": 157,
+                                              "red": 120
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      "type": "IMAGE_COLOR"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "string_value": "[redacted]",
+                                      "type": "STRING"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_color_value": {
+                                        "palette": [
+                                          {
+                                            "percentage": 81.53,
+                                            "rgb": {
+                                              "blue": 252,
+                                              "green": 253,
+                                              "red": 251
+                                            }
+                                          },
+                                          {
+                                            "percentage": 5.28,
+                                            "rgb": {
+                                              "blue": 84,
+                                              "green": 84,
+                                              "red": 84
+                                            }
+                                          },
+                                          {
+                                            "percentage": 4.63,
+                                            "rgb": {
+                                              "blue": 188,
+                                              "green": 226,
+                                              "red": 185
+                                            }
+                                          },
+                                          {
+                                            "percentage": 3.96,
+                                            "rgb": {
+                                              "blue": 239,
+                                              "green": 207,
+                                              "red": 125
+                                            }
+                                          },
+                                          {
+                                            "percentage": 0.76,
+                                            "rgb": {
+                                              "blue": 202,
+                                              "green": 157,
+                                              "red": 120
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      "type": "IMAGE_COLOR"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 720,
+                                        "url": "[redacted]",
+                                        "width": 1280
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 314,
+                                        "url": "[redacted]",
+                                        "width": 600
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_color_value": {
+                                        "palette": [
+                                          {
+                                            "percentage": 81.53,
+                                            "rgb": {
+                                              "blue": 252,
+                                              "green": 253,
+                                              "red": 251
+                                            }
+                                          },
+                                          {
+                                            "percentage": 5.28,
+                                            "rgb": {
+                                              "blue": 84,
+                                              "green": 84,
+                                              "red": 84
+                                            }
+                                          },
+                                          {
+                                            "percentage": 4.63,
+                                            "rgb": {
+                                              "blue": 188,
+                                              "green": 226,
+                                              "red": 185
+                                            }
+                                          },
+                                          {
+                                            "percentage": 3.96,
+                                            "rgb": {
+                                              "blue": 239,
+                                              "green": 207,
+                                              "red": 125
+                                            }
+                                          },
+                                          {
+                                            "percentage": 0.76,
+                                            "rgb": {
+                                              "blue": 202,
+                                              "green": 157,
+                                              "red": 120
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      "type": "IMAGE_COLOR"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 720,
+                                        "url": "[redacted]",
+                                        "width": 1280
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "scribe_key": "[redacted]",
+                                      "string_value": "[redacted]",
+                                      "type": "STRING"
+                                    }
+                                  },
+                                  {
+                                    "key": "[redacted]",
+                                    "value": {
+                                      "image_value": {
+                                        "height": 720,
+                                        "url": "[redacted]",
+                                        "width": 1280
+                                      },
+                                      "type": "IMAGE"
+                                    }
+                                  }
+                                ],
+                                "card_platform": {
+                                  "platform": {
+                                    "audience": {
+                                      "name": "[redacted]"
+                                    },
+                                    "device": {
+                                      "name": "[redacted]",
+                                      "version": "[redacted]"
+                                    }
+                                  }
+                                },
+                                "name": "[redacted]",
+                                "url": "[redacted]",
+                                "user_refs_results": []
+                              },
+                              "rest_id": "synthetic-d5ad8ee743f8122ccabab718"
+                            },
+                            "cashtag_attachments": [],
+                            "core": {
+                              "user_results": {
+                                "result": {
+                                  "__typename": "User",
+                                  "action_counts": {
+                                    "favorites_count": 2939
+                                  },
+                                  "affiliates_highlighted_label": {},
+                                  "avatar": {
+                                    "image_url": "[redacted]"
+                                  },
+                                  "banner": {
+                                    "image_url": "[redacted]"
+                                  },
+                                  "core": {
+                                    "created_at": "[redacted]",
+                                    "name": "[redacted]",
+                                    "screen_name": "[redacted]"
+                                  },
+                                  "follow_request_sent": false,
+                                  "has_graduated_access": true,
+                                  "id": "synthetic-8b157acadd1dbe7ed9975551",
+                                  "is_blue_verified": true,
+                                  "location": {
+                                    "location": "[redacted]"
+                                  },
+                                  "media_permissions": {
+                                    "can_media_tag": false
+                                  },
+                                  "notifications_settings": {
+                                    "notifications_enabled": false
+                                  },
+                                  "parody_commentary_fan_label": "[redacted]",
+                                  "pinned_items": {},
+                                  "possibly_sensitive": false,
+                                  "privacy": {
+                                    "protected": false
+                                  },
+                                  "profile_bio": {
+                                    "description": "[redacted]",
+                                    "entities": {
+                                      "description": {},
+                                      "url": {
+                                        "urls": [
+                                          {
+                                            "display_url": "[redacted]",
+                                            "expanded_url": "[redacted]",
+                                            "indices": [
+                                              0,
+                                              23
+                                            ],
+                                            "url": "[redacted]"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "profile_description_language": "[redacted]",
+                                  "profile_image_shape": "[redacted]",
+                                  "profile_metadata": {
+                                    "profile_interstitial_type": "[redacted]"
+                                  },
+                                  "profile_translation": {
+                                    "translator_type": "[redacted]"
+                                  },
+                                  "relationship_counts": {
+                                    "followers": 420234,
+                                    "following": 14212
+                                  },
+                                  "relationship_perspectives": {
+                                    "blocked_by": false,
+                                    "blocking": false,
+                                    "followed_by": false,
+                                    "following": false,
+                                    "live_following": false,
+                                    "muting": false
+                                  },
+                                  "rest_id": "synthetic-72b329cb5b56f4cf896d00d4",
+                                  "super_follow_eligible": false,
+                                  "super_followed_by": false,
+                                  "super_following": false,
+                                  "tweet_counts": {
+                                    "media_tweets": 35004,
+                                    "tweets": 303113
+                                  },
+                                  "verification": {
+                                    "verified": false
+                                  },
+                                  "website": {
+                                    "url": "[redacted]"
+                                  }
+                                }
+                              }
+                            },
+                            "grok_analysis_button": true,
+                            "grok_annotations": {},
+                            "grok_translated_post_with_availability": {
+                              "is_available": false
+                            },
+                            "is_translatable": false,
+                            "legacy": {
+                              "bookmark_count": 0,
+                              "bookmarked": false,
+                              "conversation_id_str": "[redacted]",
+                              "created_at": "[redacted]",
+                              "display_text_range": [
+                                0,
+                                188
+                              ],
+                              "entities": {
+                                "urls": [
+                                  {
+                                    "display_url": "[redacted]",
+                                    "expanded_url": "[redacted]",
+                                    "indices": [
+                                      165,
+                                      188
+                                    ],
+                                    "url": "[redacted]"
+                                  }
+                                ]
+                              },
+                              "favorite_count": 0,
+                              "favorited": false,
+                              "full_text": "[redacted]",
+                              "id_str": "synthetic-129d6a65855b50ce3321e209",
+                              "is_quote_status": false,
+                              "lang": "[redacted]",
+                              "possibly_sensitive": false,
+                              "possibly_sensitive_editable": true,
+                              "quote_count": 0,
+                              "reply_count": 0,
+                              "retweet_count": 0,
+                              "retweeted": false,
+                              "user_id_str": "[redacted]"
+                            },
+                            "rest_id": "synthetic-129d6a65855b50ce3321e209",
+                            "source": "[redacted]",
+                            "unmention_data": {},
+                            "views": {
+                              "count": "[redacted]",
+                              "state": "[redacted]"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "entryId": "synthetic-32eb52eaa4f01bc6f48b7aac",
+                    "sortIndex": "[redacted]"
+                  },
+                  {
+                    "content": {
+                      "__typename": "TimelineTimelineItem",
+                      "clientEventInfo": {
+                        "component": "[redacted]",
+                        "details": {
+                          "timelinesDetails": {
+                            "injectionType": "[redacted]"
+                          }
+                        },
+                        "element": "[redacted]"
+                      },
+                      "entryType": "TimelineTimelineItem",
+                      "itemContent": {
+                        "__typename": "TimelineTweet",
+                        "itemType": "TimelineTweet",
+                        "tweetDisplayType": "[redacted]",
+                        "tweet_results": {
+                          "result": {
+                            "__typename": "Tweet",
+                            "cashtag_attachments": [],
+                            "core": {
+                              "user_results": {
+                                "result": {
+                                  "__typename": "User",
+                                  "action_counts": {
+                                    "favorites_count": 41474
+                                  },
+                                  "affiliates_highlighted_label": {},
+                                  "avatar": {
+                                    "image_url": "[redacted]"
+                                  },
+                                  "banner": {
+                                    "image_url": "[redacted]"
+                                  },
+                                  "core": {
+                                    "created_at": "[redacted]",
+                                    "name": "[redacted]",
+                                    "screen_name": "[redacted]"
+                                  },
+                                  "follow_request_sent": false,
+                                  "has_graduated_access": true,
+                                  "id": "synthetic-b0258feb09d276e01115aa6f",
+                                  "is_blue_verified": false,
+                                  "location": {
+                                    "location": "[redacted]"
+                                  },
+                                  "media_permissions": {
+                                    "can_media_tag": true
+                                  },
+                                  "notifications_settings": {
+                                    "notifications_enabled": false
+                                  },
+                                  "parody_commentary_fan_label": "[redacted]",
+                                  "pinned_items": {},
+                                  "possibly_sensitive": false,
+                                  "privacy": {
+                                    "protected": false
+                                  },
+                                  "professional": {
+                                    "category": [],
+                                    "professional_type": "[redacted]",
+                                    "rest_id": "synthetic-4aa7f441ad2ff9b05f3fb562"
+                                  },
+                                  "profile_bio": {
+                                    "description": "[redacted]",
+                                    "entities": {
+                                      "description": {},
+                                      "url": {
+                                        "urls": [
+                                          {
+                                            "display_url": "[redacted]",
+                                            "expanded_url": "[redacted]",
+                                            "indices": [
+                                              0,
+                                              23
+                                            ],
+                                            "url": "[redacted]"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "profile_description_language": "[redacted]",
+                                  "profile_image_shape": "[redacted]",
+                                  "profile_metadata": {
+                                    "profile_interstitial_type": "[redacted]"
+                                  },
+                                  "profile_translation": {
+                                    "translator_type": "[redacted]"
+                                  },
+                                  "relationship_counts": {
+                                    "followers": 26320,
+                                    "following": 545
+                                  },
+                                  "relationship_perspectives": {
+                                    "blocked_by": false,
+                                    "blocking": false,
+                                    "followed_by": false,
+                                    "following": false,
+                                    "live_following": false,
+                                    "muting": false
+                                  },
+                                  "rest_id": "synthetic-be30b8ac4680df1268552043",
+                                  "super_follow_eligible": false,
+                                  "super_followed_by": false,
+                                  "super_following": false,
+                                  "tweet_counts": {
+                                    "media_tweets": 1755,
+                                    "tweets": 47736
+                                  },
+                                  "verification": {
+                                    "verified": false,
+                                    "verified_type": "[redacted]"
+                                  },
+                                  "website": {
+                                    "url": "[redacted]"
+                                  }
+                                }
+                              }
+                            },
+                            "grok_analysis_button": true,
+                            "grok_annotations": {},
+                            "grok_translated_post_with_availability": {
+                              "is_available": false
+                            },
+                            "is_translatable": false,
+                            "legacy": {
+                              "bookmark_count": 0,
+                              "bookmarked": false,
+                              "conversation_id_str": "[redacted]",
+                              "created_at": "[redacted]",
+                              "display_text_range": [
+                                0,
+                                140
+                              ],
+                              "entities": {
+                                "user_mentions": [
+                                  {
+                                    "id_str": "synthetic-c96fe3770b533d09293ae601",
+                                    "indices": [
+                                      3,
+                                      17
+                                    ],
+                                    "name": "[redacted]",
+                                    "screen_name": "[redacted]"
+                                  }
+                                ]
+                              },
+                              "favorite_count": 0,
+                              "favorited": false,
+                              "full_text": "[redacted]",
+                              "id_str": "synthetic-c63c71d8b3e4f2ff5ab6ffc5",
+                              "is_quote_status": false,
+                              "lang": "[redacted]",
+                              "quote_count": 0,
+                              "reply_count": 0,
+                              "retweet_count": 7,
+                              "retweeted": false,
+                              "retweeted_status_result": {
+                                "result": {
+                                  "__typename": "Tweet",
+                                  "cashtag_attachments": [],
+                                  "core": {
+                                    "user_results": {
+                                      "result": {
+                                        "__typename": "User",
+                                        "action_counts": {
+                                          "favorites_count": 11343
+                                        },
+                                        "affiliates_highlighted_label": {},
+                                        "avatar": {
+                                          "image_url": "[redacted]"
+                                        },
+                                        "banner": {
+                                          "image_url": "[redacted]"
+                                        },
+                                        "core": {
+                                          "created_at": "[redacted]",
+                                          "name": "[redacted]",
+                                          "screen_name": "[redacted]"
+                                        },
+                                        "follow_request_sent": false,
+                                        "has_graduated_access": true,
+                                        "id": "synthetic-71995a16c3c663d61685d5a9",
+                                        "is_blue_verified": false,
+                                        "location": {
+                                          "location": "[redacted]"
+                                        },
+                                        "media_permissions": {
+                                          "can_media_tag": true
+                                        },
+                                        "notifications_settings": {
+                                          "notifications_enabled": false
+                                        },
+                                        "parody_commentary_fan_label": "[redacted]",
+                                        "pinned_items": {
+                                          "tweet_ids_str": [
+                                            "[redacted]"
+                                          ]
+                                        },
+                                        "possibly_sensitive": false,
+                                        "privacy": {
+                                          "protected": false
+                                        },
+                                        "profile_bio": {
+                                          "description": "[redacted]",
+                                          "entities": {
+                                            "description": {
+                                              "urls": [
+                                                {
+                                                  "display_url": "[redacted]",
+                                                  "expanded_url": "[redacted]",
+                                                  "indices": [
+                                                    80,
+                                                    103
+                                                  ],
+                                                  "url": "[redacted]"
+                                                }
+                                              ]
+                                            },
+                                            "url": {
+                                              "urls": [
+                                                {
+                                                  "display_url": "[redacted]",
+                                                  "expanded_url": "[redacted]",
+                                                  "indices": [
+                                                    0,
+                                                    23
+                                                  ],
+                                                  "url": "[redacted]"
+                                                }
+                                              ]
+                                            }
+                                          }
+                                        },
+                                        "profile_description_language": "[redacted]",
+                                        "profile_image_shape": "[redacted]",
+                                        "profile_metadata": {
+                                          "profile_interstitial_type": "[redacted]"
+                                        },
+                                        "profile_translation": {
+                                          "translator_type": "[redacted]"
+                                        },
+                                        "relationship_counts": {
+                                          "followers": 348110,
+                                          "following": 793
+                                        },
+                                        "relationship_perspectives": {
+                                          "blocked_by": false,
+                                          "blocking": false,
+                                          "followed_by": false,
+                                          "following": false,
+                                          "live_following": false,
+                                          "muting": false
+                                        },
+                                        "rest_id": "synthetic-c96fe3770b533d09293ae601",
+                                        "super_follow_eligible": false,
+                                        "super_followed_by": false,
+                                        "super_following": false,
+                                        "tweet_counts": {
+                                          "media_tweets": 16361,
+                                          "tweets": 41972
+                                        },
+                                        "verification": {
+                                          "verified": false,
+                                          "verified_type": "[redacted]"
+                                        },
+                                        "website": {
+                                          "url": "[redacted]"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "grok_analysis_button": true,
+                                  "grok_translated_post_with_availability": {
+                                    "is_available": false
+                                  },
+                                  "is_translatable": false,
+                                  "legacy": {
+                                    "bookmark_count": 1,
+                                    "bookmarked": false,
+                                    "conversation_id_str": "[redacted]",
+                                    "created_at": "[redacted]",
+                                    "display_text_range": [
+                                      0,
+                                      254
+                                    ],
+                                    "entities": {
+                                      "media": [
+                                        {
+                                          "display_url": "[redacted]",
+                                          "expanded_url": "[redacted]",
+                                          "ext_media_availability": {
+                                            "status": "[redacted]"
+                                          },
+                                          "features": {
+                                            "large": {
+                                              "faces": []
+                                            },
+                                            "medium": {
+                                              "faces": []
+                                            },
+                                            "orig": {
+                                              "faces": []
+                                            },
+                                            "small": {
+                                              "faces": []
+                                            }
+                                          },
+                                          "id_str": "synthetic-e54cb38d9308d3a0d65a2bfa",
+                                          "indices": [
+                                            255,
+                                            278
+                                          ],
+                                          "media_key": "[redacted]",
+                                          "media_results": {
+                                            "result": {
+                                              "media_key": "[redacted]"
+                                            }
+                                          },
+                                          "media_url_https": "[redacted]",
+                                          "original_info": {
+                                            "focus_rects": [
+                                              {
+                                                "h": 538,
+                                                "w": 960,
+                                                "x": 0,
+                                                "y": 0
+                                              },
+                                              {
+                                                "h": 540,
+                                                "w": 540,
+                                                "x": 186,
+                                                "y": 0
+                                              },
+                                              {
+                                                "h": 540,
+                                                "w": 474,
+                                                "x": 219,
+                                                "y": 0
+                                              },
+                                              {
+                                                "h": 540,
+                                                "w": 270,
+                                                "x": 321,
+                                                "y": 0
+                                              },
+                                              {
+                                                "h": 540,
+                                                "w": 960,
+                                                "x": 0,
+                                                "y": 0
+                                              }
+                                            ],
+                                            "height": 540,
+                                            "width": 960
+                                          },
+                                          "sizes": {
+                                            "large": {
+                                              "h": 540,
+                                              "resize": "[redacted]",
+                                              "w": 960
+                                            },
+                                            "medium": {
+                                              "h": 540,
+                                              "resize": "[redacted]",
+                                              "w": 960
+                                            },
+                                            "small": {
+                                              "h": 383,
+                                              "resize": "[redacted]",
+                                              "w": 680
+                                            },
+                                            "thumb": {
+                                              "h": 150,
+                                              "resize": "[redacted]",
+                                              "w": 150
+                                            }
+                                          },
+                                          "type": "photo",
+                                          "url": "[redacted]"
+                                        }
+                                      ]
+                                    },
+                                    "extended_entities": {
+                                      "media": [
+                                        {
+                                          "display_url": "[redacted]",
+                                          "expanded_url": "[redacted]",
+                                          "ext_media_availability": {
+                                            "status": "[redacted]"
+                                          },
+                                          "features": {
+                                            "large": {
+                                              "faces": []
+                                            },
+                                            "medium": {
+                                              "faces": []
+                                            },
+                                            "orig": {
+                                              "faces": []
+                                            },
+                                            "small": {
+                                              "faces": []
+                                            }
+                                          },
+                                          "id_str": "synthetic-e54cb38d9308d3a0d65a2bfa",
+                                          "indices": [
+                                            255,
+                                            278
+                                          ],
+                                          "media_key": "[redacted]",
+                                          "media_results": {
+                                            "result": {
+                                              "media_key": "[redacted]"
+                                            }
+                                          },
+                                          "media_url_https": "[redacted]",
+                                          "original_info": {
+                                            "focus_rects": [
+                                              {
+                                                "h": 538,
+                                                "w": 960,
+                                                "x": 0,
+                                                "y": 0
+                                              },
+                                              {
+                                                "h": 540,
+                                                "w": 540,
+                                                "x": 186,
+                                                "y": 0
+                                              },
+                                              {
+                                                "h": 540,
+                                                "w": 474,
+                                                "x": 219,
+                                                "y": 0
+                                              },
+                                              {
+                                                "h": 540,
+                                                "w": 270,
+                                                "x": 321,
+                                                "y": 0
+                                              },
+                                              {
+                                                "h": 540,
+                                                "w": 960,
+                                                "x": 0,
+                                                "y": 0
+                                              }
+                                            ],
+                                            "height": 540,
+                                            "width": 960
+                                          },
+                                          "sizes": {
+                                            "large": {
+                                              "h": 540,
+                                              "resize": "[redacted]",
+                                              "w": 960
+                                            },
+                                            "medium": {
+                                              "h": 540,
+                                              "resize": "[redacted]",
+                                              "w": 960
+                                            },
+                                            "small": {
+                                              "h": 383,
+                                              "resize": "[redacted]",
+                                              "w": 680
+                                            },
+                                            "thumb": {
+                                              "h": 150,
+                                              "resize": "[redacted]",
+                                              "w": 150
+                                            }
+                                          },
+                                          "type": "photo",
+                                          "url": "[redacted]"
+                                        }
+                                      ]
+                                    },
+                                    "favorite_count": 17,
+                                    "favorited": false,
+                                    "full_text": "[redacted]",
+                                    "id_str": "synthetic-2ee80175aa6773b84e6e9742",
+                                    "is_quote_status": false,
+                                    "lang": "[redacted]",
+                                    "possibly_sensitive": false,
+                                    "possibly_sensitive_editable": true,
+                                    "quote_count": 1,
+                                    "reply_count": 0,
+                                    "retweet_count": 7,
+                                    "retweeted": false,
+                                    "user_id_str": "[redacted]"
+                                  },
+                                  "rest_id": "synthetic-2ee80175aa6773b84e6e9742",
+                                  "source": "[redacted]",
+                                  "unmention_data": {},
+                                  "views": {
+                                    "count": "[redacted]",
+                                    "state": "[redacted]"
+                                  }
+                                }
+                              },
+                              "user_id_str": "[redacted]"
+                            },
+                            "rest_id": "synthetic-c63c71d8b3e4f2ff5ab6ffc5",
+                            "source": "[redacted]",
+                            "unmention_data": {},
+                            "views": {
+                              "count": "[redacted]",
+                              "state": "[redacted]"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "entryId": "synthetic-1d1db6b7442175367acc65b3",
+                    "sortIndex": "[redacted]"
+                  },
+                  {
+                    "content": {
+                      "__typename": "TimelineTimelineCursor",
+                      "cursorType": "Top",
+                      "entryType": "TimelineTimelineCursor",
+                      "value": "[redacted]"
+                    },
+                    "entryId": "synthetic-d6b33945676b830ace410cd1",
+                    "sortIndex": "[redacted]"
+                  },
+                  {
+                    "content": {
+                      "__typename": "TimelineTimelineCursor",
+                      "cursorType": "Bottom",
+                      "entryType": "TimelineTimelineCursor",
+                      "value": "[redacted]"
+                    },
+                    "entryId": "synthetic-a16941b21eadbd7685b4a1a1",
+                    "sortIndex": "[redacted]"
+                  }
+                ],
+                "type": "TimelineAddEntries"
+              }
+            ],
+            "metadata": {
+              "scribeConfig": {
+                "page": "[redacted]"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

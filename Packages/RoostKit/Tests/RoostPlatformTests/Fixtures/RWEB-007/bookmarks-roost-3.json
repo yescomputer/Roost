@@ -1,0 +1,14 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-007",
+  "payload": {
+    "data": {
+      "bookmark_timeline_v2": {
+        "timeline": {
+          "instructions": [],
+          "responseObjects": {}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-045",
+  "observedRequest": {
+    "tweet_id": "synthetic-own-post"
+  },
+  "payload": {
+    "data": {}
+  }
+}

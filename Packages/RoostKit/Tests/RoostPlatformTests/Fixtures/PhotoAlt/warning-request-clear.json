@@ -1,0 +1,17 @@
+{
+  "provenance": "synthetic",
+  "contractID": "X-MEDIA-02",
+  "payload": {
+    "request": {
+      "variables": {
+        "allow_download_status": {
+          "allow_download": "true"
+        },
+        "media_id": "synthetic-media",
+        "alt_text": {
+          "text": "SYNTHETIC description"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,145 @@
+{
+  "configurations": [
+    {
+      "id": "9C7A46A7-0519-4A5C-861E-6415F2C66C36",
+      "name": "Standard",
+      "options": {}
+    }
+  ],
+  "defaultOptions": {
+    "targetForVariableExpansion": {
+      "containerPath": "container:Roost.xcodeproj",
+      "identifier": "C07F27BA30627371007B8A0F",
+      "name": "Roost"
+    },
+    "environmentVariableEntries": [
+      {
+        "key": "ROOST_TEST_MODE",
+        "value": "1"
+      }
+    ]
+  },
+  "testTargets": [
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:Roost.xcodeproj",
+        "identifier": "C07F27C730627373007B8A0F",
+        "name": "RoostTests"
+      }
+    },
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:Packages/RoostKit",
+        "identifier": "RoostContractsTests",
+        "name": "RoostContractsTests"
+      }
+    },
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:Packages/RoostKit",
+        "identifier": "RoostCredentialsTests",
+        "name": "RoostCredentialsTests"
+      }
+    },
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:Packages/RoostKit",
+        "identifier": "RoostDiagnosticsTests",
+        "name": "RoostDiagnosticsTests"
+      }
+    },
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:Packages/RoostKit",
+        "identifier": "RoostDomainTests",
+        "name": "RoostDomainTests"
+      }
+    },
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:Packages/RoostKit",
+        "identifier": "RoostIdentityTests",
+        "name": "RoostIdentityTests"
+      }
+    },
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:Packages/RoostKit",
+        "identifier": "RoostLinksTests",
+        "name": "RoostLinksTests"
+      }
+    },
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:Packages/RoostKit",
+        "identifier": "RoostMediaTests",
+        "name": "RoostMediaTests"
+      }
+    },
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:Packages/RoostKit",
+        "identifier": "RoostNetworkingTests",
+        "name": "RoostNetworkingTests"
+      }
+    },
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:Packages/RoostKit",
+        "identifier": "RoostPersistenceTests",
+        "name": "RoostPersistenceTests"
+      }
+    },
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:Packages/RoostKit",
+        "identifier": "RoostPlatformTests",
+        "name": "RoostPlatformTests"
+      }
+    },
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:Packages/RoostKit",
+        "identifier": "RoostPresentationTests",
+        "name": "RoostPresentationTests"
+      }
+    },
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:Packages/RoostKit",
+        "identifier": "RoostProtocolTests",
+        "name": "RoostProtocolTests"
+      }
+    },
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:Packages/RoostKit",
+        "identifier": "RoostShareTests",
+        "name": "RoostShareTests"
+      }
+    },
+    {
+      "parallelizable": false,
+      "target": {
+        "containerPath": "container:Packages/RoostKit",
+        "identifier": "RoostTextTests",
+        "name": "RoostTextTests"
+      }
+    }
+  ],
+  "version": 1
+}

@@ -1,0 +1,48 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "XGQL-398",
+  "observedRequest": {
+    "tweet_id": "synthetic-9e232ab028a95b03a210dec5"
+  },
+  "payload": {
+    "data": {
+      "search_by_raw_query": {
+        "search_timeline": {
+          "timeline": {
+            "instructions": [
+              {
+                "entries": [
+                  {
+                    "content": {
+                      "__typename": "TimelineTimelineCursor",
+                      "cursorType": "Top",
+                      "entryType": "TimelineTimelineCursor",
+                      "value": "[redacted]"
+                    },
+                    "entryId": "synthetic-dade6ef87a6e60e6030eb437",
+                    "sortIndex": "[redacted]"
+                  },
+                  {
+                    "content": {
+                      "__typename": "TimelineTimelineCursor",
+                      "cursorType": "Bottom",
+                      "entryType": "TimelineTimelineCursor",
+                      "value": "[redacted]"
+                    },
+                    "entryId": "synthetic-f70d81e3782d55b099097c59",
+                    "sortIndex": "[redacted]"
+                  }
+                ],
+                "type": "TimelineAddEntries"
+              },
+              {
+                "direction": "Bottom",
+                "type": "TimelineTerminateTimeline"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-054",
+  "payload": {
+    "data": {
+      "communityResults": {
+        "result": {
+          "__typename": "Community",
+          "moderators_slice": {
+            "items_results": [],
+            "slice_info": {}
+          }
+        }
+      }
+    }
+  }
+}

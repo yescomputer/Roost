@@ -1,0 +1,132 @@
+{
+  "provenance": "synthetic",
+  "payload": {
+    "legacy": {
+      "name": "summary_large_image",
+      "url": "https://example.invalid/cards/walk",
+      "binding_values": [
+        {
+          "key": "photo_image_full_size_large",
+          "value": {
+            "type": "IMAGE",
+            "image_value": {
+              "url": "https://example.invalid/images/photo_image_full_size_large.jpg",
+              "width": 800,
+              "height": 419,
+              "alt": "Trees reflected in the water"
+            }
+          }
+        },
+        {
+          "key": "thumbnail_image",
+          "value": {
+            "type": "IMAGE",
+            "image_value": {
+              "url": "https://example.invalid/images/thumbnail_image.jpg",
+              "width": 267,
+              "height": 150,
+              "alt": "Trees reflected in the water"
+            }
+          }
+        },
+        {
+          "key": "description",
+          "value": {
+            "type": "STRING",
+            "string_value": "Notes from a quiet afternoon outside."
+          }
+        },
+        {
+          "key": "domain",
+          "value": {
+            "type": "STRING",
+            "string_value": "example.invalid"
+          }
+        },
+        {
+          "key": "thumbnail_image_large",
+          "value": {
+            "type": "IMAGE",
+            "image_value": {
+              "url": "https://example.invalid/images/thumbnail_image_large.jpg",
+              "width": 569,
+              "height": 320,
+              "alt": "Trees reflected in the water"
+            }
+          }
+        },
+        {
+          "key": "summary_photo_image_large",
+          "value": {
+            "type": "IMAGE",
+            "image_value": {
+              "url": "https://example.invalid/images/summary_photo_image_large.jpg",
+              "width": 800,
+              "height": 419,
+              "alt": "Trees reflected in the water"
+            }
+          }
+        },
+        {
+          "key": "photo_image_full_size_alt_text",
+          "value": {
+            "type": "STRING",
+            "string_value": "Trees reflected in the water"
+          }
+        },
+        {
+          "key": "vanity_url",
+          "value": {
+            "type": "STRING",
+            "string_value": "example.invalid"
+          }
+        },
+        {
+          "key": "photo_image_full_size",
+          "value": {
+            "type": "IMAGE",
+            "image_value": {
+              "url": "https://example.invalid/images/photo_image_full_size.jpg",
+              "width": 600,
+              "height": 314,
+              "alt": "Trees reflected in the water"
+            }
+          }
+        },
+        {
+          "key": "summary_photo_image_alt_text",
+          "value": {
+            "type": "STRING",
+            "string_value": "Trees reflected in the water"
+          }
+        },
+        {
+          "key": "title",
+          "value": {
+            "type": "STRING",
+            "string_value": "A walk beside the water"
+          }
+        },
+        {
+          "key": "summary_photo_image",
+          "value": {
+            "type": "IMAGE",
+            "image_value": {
+              "url": "https://example.invalid/images/summary_photo_image.jpg",
+              "width": 600,
+              "height": 314,
+              "alt": "Trees reflected in the water"
+            }
+          }
+        },
+        {
+          "key": "card_url",
+          "value": {
+            "type": "STRING",
+            "string_value": "https://example.invalid/cards/walk"
+          }
+        }
+      ]
+    }
+  }
+}

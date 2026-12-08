@@ -1,0 +1,11 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "XGQL-154",
+  "payload": {
+    "data": {
+      "update_pinned_timelines": {
+        "pinned_timelines": []
+      }
+    }
+  }
+}

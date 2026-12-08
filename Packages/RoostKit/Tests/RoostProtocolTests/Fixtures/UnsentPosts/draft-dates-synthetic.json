@@ -1,0 +1,53 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-063",
+  "payload": {
+    "data": {
+      "viewer": {
+        "draft_list": {
+          "response_data": [
+            {
+              "rest_id": "SYNTHETIC-created",
+              "tweet_create_request": {
+                "type": "PostTweetRequest",
+                "status": "Synthetic saved note",
+                "media_ids": [],
+                "thread_tweets": []
+              },
+              "created_at": "2001-01-01T00:00:00.125Z"
+            },
+            {
+              "rest_id": "SYNTHETIC-updated",
+              "tweet_create_request": {
+                "type": "PostTweetRequest",
+                "status": "Synthetic saved note",
+                "media_ids": [],
+                "thread_tweets": []
+              },
+              "updated_at_ms": 978307260000
+            },
+            {
+              "rest_id": "SYNTHETIC-missing",
+              "tweet_create_request": {
+                "type": "PostTweetRequest",
+                "status": "Synthetic saved note",
+                "media_ids": [],
+                "thread_tweets": []
+              }
+            },
+            {
+              "rest_id": "SYNTHETIC-invalid",
+              "tweet_create_request": {
+                "type": "PostTweetRequest",
+                "status": "Synthetic saved note",
+                "media_ids": [],
+                "thread_tweets": []
+              },
+              "created_at": "not-a-date"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

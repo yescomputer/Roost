@@ -1,0 +1,27 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-060",
+  "payload": {
+    "data": {
+      "communityTopicResults": {
+        "community_topics": [
+          {
+            "topic_id": "SYNTHETIC-1",
+            "topic_name": "Synthetic",
+            "subtopics": []
+          },
+          {
+            "topic_id": "SYNTHETIC-1",
+            "topic_name": "Again",
+            "subtopics": []
+          },
+          {
+            "topic_id": "SYNTHETIC-2",
+            "topic_name": "Other",
+            "subtopics": []
+          }
+        ]
+      }
+    }
+  }
+}

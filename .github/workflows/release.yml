@@ -1,0 +1,222 @@
+name: Release Unsigned IPA
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roost-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and verify unsigned IPA
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - name: Check out tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Select verified Xcode 27 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          selected=$(python3 - <<'PY'
+          import plistlib, re
+          from pathlib import Path
+
+          apps = sorted(Path('/Applications').glob('Xcode*.app'))
+          def parsed(path):
+              resolved = path.resolve()
+              is_prerelease = bool(re.search(r'(?i)(beta|rc|release[_ -]?candidate)', resolved.name))
+              info_path = resolved / 'Contents/Info.plist'
+              version = (0, 0, 0)
+              if info_path.is_file():
+                  short = str(plistlib.loads(info_path.read_bytes()).get('CFBundleShortVersionString', ''))
+                  match = re.search(r'(\d+)(?:\.(\d+))?(?:\.(\d+))?', short)
+                  if match:
+                      version = tuple(int(part or 0) for part in match.groups())
+              return (version[0] >= 27, not is_prerelease, version, resolved.name)
+
+          candidates = [p for p in apps if parsed(p)[0]]
+          if not candidates:
+              raise SystemExit('FAIL: Xcode 27+ is required on the runner')
+          chosen = max(candidates, key=parsed).resolve()
+          print(chosen)
+          PY
+          )
+          echo "Selecting $selected"
+          sudo xcode-select -s "$selected/Contents/Developer"
+          ./scripts/bootstrap.sh
+
+      - name: Verify release tag matches MARKETING_VERSION
+        shell: bash
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          TAG="$REF_NAME"
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "FAIL: Release tag '$TAG' must start with 'v' followed by a semantic version" >&2
+            exit 1
+          fi
+          TAG_VERSION="${TAG#v}"
+          BASE_VERSION="${TAG_VERSION%%-*}"
+          CONFIG_VERSION=$(awk -F= '/^MARKETING_VERSION[[:space:]]*=/{gsub(/[[:space:]]/,"",$2); print $2}' Config/Signing.xcconfig)
+          if [ "$BASE_VERSION" != "$CONFIG_VERSION" ]; then
+            echo "FAIL: Tag base version ($BASE_VERSION) does not match Config/Signing.xcconfig MARKETING_VERSION ($CONFIG_VERSION)" >&2
+            exit 1
+          fi
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+          echo "RELEASE_BASE_VERSION=$BASE_VERSION" >> "$GITHUB_ENV"
+
+      - name: Run portable checks, lint & host tests
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          python3 scripts/check-portable.py
+          ./scripts/lint.sh
+          ./scripts/test-core.sh --timeout 900
+
+      - name: Build and verify unsigned Release archive and IPA
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK_DIR="$RUNNER_TEMP/roost-release"
+          rm -rf "$WORK_DIR"
+          mkdir -p "$WORK_DIR/export" "$WORK_DIR/stage/Payload"
+
+          python3 scripts/check-release.py --begin "$WORK_DIR"
+          xcodebuild archive \
+            -project Roost.xcodeproj \
+            -scheme Roost \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$WORK_DIR/Roost.xcarchive" \
+            -derivedDataPath .build/ReleaseDerivedData \
+            CODE_SIGNING_ALLOWED=NO
+
+          python3 scripts/string_catalogs.py
+          python3 scripts/check-release.py "$WORK_DIR/Roost.xcarchive" \
+            --source-record "$WORK_DIR/release-source.json"
+
+          python3 - "$WORK_DIR/Roost.xcarchive/Products/Applications/Roost.app/Info.plist" "$RELEASE_BASE_VERSION" <<'PY'
+          import plistlib, sys
+          from pathlib import Path
+          info = plistlib.loads(Path(sys.argv[1]).read_bytes())
+          actual = info.get('CFBundleShortVersionString')
+          if actual != sys.argv[2]:
+              raise SystemExit(f'FAIL: Archive CFBundleShortVersionString ({actual}) != tag base version ({sys.argv[2]})')
+          PY
+
+          APP_GROUP=$(xcodebuild -showBuildSettings -project Roost.xcodeproj -target Roost -configuration Release -sdk iphoneos \
+            | awk -F= '/^[[:space:]]*ROOST_APP_GROUP[[:space:]]*=/{gsub(/[[:space:]]/,"",$2); print $2; exit}')
+          if [[ ! "$APP_GROUP" == group.* ]]; then
+            echo "FAIL: Could not resolve ROOST_APP_GROUP ($APP_GROUP)" >&2
+            exit 1
+          fi
+
+          python3 - "$APP_GROUP" "$WORK_DIR" <<'PY'
+          import sys
+          from pathlib import Path
+          app_group, work_dir = sys.argv[1], Path(sys.argv[2])
+          for src, dst in [
+              ('Roost/Roost.entitlements', 'Roost.entitlements'),
+              ('RoostShareExtension/RoostShareExtension.entitlements', 'RoostShareExtension.entitlements'),
+          ]:
+              text = Path(src).read_text(encoding='utf-8').replace('$(ROOST_APP_GROUP)', app_group)
+              (work_dir / dst).write_text(text, encoding='utf-8')
+          PY
+
+          cp -R "$WORK_DIR/Roost.xcarchive/Products/Applications/Roost.app" "$WORK_DIR/stage/Payload/Roost.app"
+
+          codesign --force --sign - --entitlements "$WORK_DIR/RoostShareExtension.entitlements" \
+            "$WORK_DIR/stage/Payload/Roost.app/PlugIns/RoostShareExtension.appex"
+          codesign --force --sign - \
+            "$WORK_DIR/stage/Payload/Roost.app/PlugIns/RoostActionExtension.appex"
+          codesign --force --sign - --entitlements "$WORK_DIR/Roost.entitlements" \
+            "$WORK_DIR/stage/Payload/Roost.app"
+
+          codesign --verify --deep --strict "$WORK_DIR/stage/Payload/Roost.app"
+          python3 - "$WORK_DIR/stage/Payload/Roost.app" "$APP_GROUP" <<'PY'
+          import plistlib, subprocess, sys
+          from pathlib import Path
+          app, expected_group = Path(sys.argv[1]), sys.argv[2]
+          for target in [app, app / 'PlugIns/RoostShareExtension.appex']:
+              raw = subprocess.check_output(['codesign', '-d', '--entitlements', '-', '--xml', str(target)])
+              ent = plistlib.loads(raw)
+              groups = ent.get('com.apple.security.application-groups')
+              if groups != [expected_group]:
+                  raise SystemExit(f'FAIL: {target.name} embedded App Groups {groups!r} != [{expected_group!r}]')
+          PY
+
+          IPA_NAME="Roost-${RELEASE_TAG}-unsigned.ipa"
+          (cd "$WORK_DIR/stage" && zip -r -y "$WORK_DIR/export/$IPA_NAME" Payload >/dev/null)
+
+          python3 scripts/check-release.py --export-directory "$WORK_DIR/export" \
+            --source-record "$WORK_DIR/release-source.json"
+
+          (cd "$WORK_DIR/export" && shasum -a 256 "$IPA_NAME" > "${IPA_NAME}.sha256")
+
+      - name: Transfer verified release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: unsigned-ipa
+          path: ${{ runner.temp }}/roost-release/export/
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    name: Publish verified release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Download release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: unsigned-ipa
+          path: release-files
+
+      - name: Publish GitHub Release
+        shell: bash
+        working-directory: release-files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_IS_PRERELEASE: ${{ contains(github.ref_name, '-') }}
+        run: |
+          set -euo pipefail
+          IPA_PATH="Roost-${RELEASE_TAG}-unsigned.ipa"
+          SHA_PATH="${IPA_PATH}.sha256"
+          actual=$(sha256sum "$IPA_PATH")
+          expected=$(cat "$SHA_PATH")
+          if [[ "$actual" != "$expected" ]]; then
+            echo "FAIL: Downloaded IPA does not match its checksum" >&2
+            exit 1
+          fi
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "FAIL: Release $RELEASE_TAG already exists; refusing to overwrite published release artifacts" >&2
+            exit 1
+          fi
+          TAG_COMMIT=$(gh api "repos/${GITHUB_REPOSITORY}/commits/refs/tags/${RELEASE_TAG}" --jq '.sha')
+          if [ "$TAG_COMMIT" != "$GITHUB_SHA" ]; then
+            echo "FAIL: Remote tag $RELEASE_TAG points to $TAG_COMMIT, expected $GITHUB_SHA" >&2
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" "$IPA_PATH" "$SHA_PATH" \
+            --verify-tag \
+            --title "Roost $RELEASE_TAG" \
+            --generate-notes \
+            --prerelease="$RELEASE_IS_PRERELEASE"

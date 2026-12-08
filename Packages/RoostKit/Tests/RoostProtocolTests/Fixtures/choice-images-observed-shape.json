@@ -1,0 +1,213 @@
+{
+  "provenance": "synthetic",
+  "contractID": "XGQL-440",
+  "payload": {
+    "legacy": {
+      "name": "1906814671912599552:poll_choice_images",
+      "url": "card://synthetic-independent-read",
+      "binding_values": [
+        {
+          "key": "choice1_label",
+          "value": {
+            "type": "STRING",
+            "string_value": "Synthetic choice1_label"
+          }
+        },
+        {
+          "key": "choice2_image",
+          "value": {
+            "type": "IMAGE",
+            "image_value": {
+              "width": 280,
+              "height": 280,
+              "url": "https://example.invalid/choice2_image.jpg"
+            }
+          }
+        },
+        {
+          "key": "choice_count",
+          "value": {
+            "type": "STRING",
+            "string_value": "2"
+          }
+        },
+        {
+          "key": "choice2_label",
+          "value": {
+            "type": "STRING",
+            "string_value": "Synthetic choice2_label"
+          }
+        },
+        {
+          "key": "choice2_image_original",
+          "value": {
+            "type": "IMAGE",
+            "image_value": {
+              "width": 1254,
+              "height": 1254,
+              "url": "https://example.invalid/choice2_image_original.jpg"
+            }
+          }
+        },
+        {
+          "key": "end_datetime_utc",
+          "value": {
+            "type": "STRING",
+            "string_value": "2099-10-04T08:00:00Z"
+          }
+        },
+        {
+          "key": "counts_are_final",
+          "value": {
+            "type": "BOOLEAN",
+            "boolean_value": false
+          }
+        },
+        {
+          "key": "choice1_image_large",
+          "value": {
+            "type": "IMAGE",
+            "image_value": {
+              "width": 420,
+              "height": 420,
+              "url": "https://example.invalid/choice1_image_large.jpg"
+            }
+          }
+        },
+        {
+          "key": "choice2_count",
+          "value": {
+            "type": "STRING",
+            "string_value": "0"
+          }
+        },
+        {
+          "key": "choice2_image_small",
+          "value": {
+            "type": "IMAGE",
+            "image_value": {
+              "width": 100,
+              "height": 100,
+              "url": "https://example.invalid/choice2_image_small.jpg"
+            }
+          }
+        },
+        {
+          "key": "choice1_count",
+          "value": {
+            "type": "STRING",
+            "string_value": "0"
+          }
+        },
+        {
+          "key": "choice1_image",
+          "value": {
+            "type": "IMAGE",
+            "image_value": {
+              "width": 280,
+              "height": 280,
+              "url": "https://example.invalid/choice1_image.jpg"
+            }
+          }
+        },
+        {
+          "key": "last_updated_datetime_utc",
+          "value": {
+            "type": "STRING",
+            "string_value": "2099-10-04T08:00:00Z"
+          }
+        },
+        {
+          "key": "duration_minutes",
+          "value": {
+            "type": "STRING",
+            "string_value": "1440"
+          }
+        },
+        {
+          "key": "choice3_count",
+          "value": {
+            "type": "STRING",
+            "string_value": "0"
+          }
+        },
+        {
+          "key": "choice4_count",
+          "value": {
+            "type": "STRING",
+            "string_value": "0"
+          }
+        },
+        {
+          "key": "choice1_image_x_large",
+          "value": {
+            "type": "IMAGE",
+            "image_value": {
+              "width": 1254,
+              "height": 1254,
+              "url": "https://example.invalid/choice1_image_x_large.jpg"
+            }
+          }
+        },
+        {
+          "key": "api",
+          "value": {
+            "type": "STRING",
+            "string_value": "capi://passthrough/1"
+          }
+        },
+        {
+          "key": "choice2_image_x_large",
+          "value": {
+            "type": "IMAGE",
+            "image_value": {
+              "width": 1254,
+              "height": 1254,
+              "url": "https://example.invalid/choice2_image_x_large.jpg"
+            }
+          }
+        },
+        {
+          "key": "choice1_image_original",
+          "value": {
+            "type": "IMAGE",
+            "image_value": {
+              "width": 1254,
+              "height": 1254,
+              "url": "https://example.invalid/choice1_image_original.jpg"
+            }
+          }
+        },
+        {
+          "key": "choice2_image_large",
+          "value": {
+            "type": "IMAGE",
+            "image_value": {
+              "width": 420,
+              "height": 420,
+              "url": "https://example.invalid/choice2_image_large.jpg"
+            }
+          }
+        },
+        {
+          "key": "card_url",
+          "value": {
+            "type": "STRING",
+            "string_value": "https://example.invalid/image-poll"
+          }
+        },
+        {
+          "key": "choice1_image_small",
+          "value": {
+            "type": "IMAGE",
+            "image_value": {
+              "width": 100,
+              "height": 100,
+              "url": "https://example.invalid/choice1_image_small.jpg"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

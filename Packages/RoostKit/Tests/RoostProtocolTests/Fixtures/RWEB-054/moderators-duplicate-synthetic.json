@@ -1,0 +1,51 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-054",
+  "payload": {
+    "data": {
+      "communityResults": {
+        "result": {
+          "__typename": "Community",
+          "moderators_slice": {
+            "items_results": [
+              {
+                "result": {
+                  "__typename": "User",
+                  "rest_id": "SYNTHETIC-member-1",
+                  "community_role": "Admin",
+                  "core": {
+                    "name": "Synthetic Member",
+                    "screen_name": "synthetic_member_1"
+                  }
+                }
+              },
+              {
+                "result": {
+                  "__typename": "User",
+                  "rest_id": "SYNTHETIC-member-1",
+                  "community_role": "Admin",
+                  "core": {
+                    "name": "Synthetic Member",
+                    "screen_name": "synthetic_member_1"
+                  }
+                }
+              },
+              {
+                "result": {
+                  "__typename": "User",
+                  "rest_id": "SYNTHETIC-member-2",
+                  "community_role": "Moderator",
+                  "core": {
+                    "name": "Synthetic Member",
+                    "screen_name": "synthetic_member_2"
+                  }
+                }
+              }
+            ],
+            "slice_info": {}
+          }
+        }
+      }
+    }
+  }
+}

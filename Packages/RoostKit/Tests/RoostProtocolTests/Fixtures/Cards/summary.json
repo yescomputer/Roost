@@ -1,0 +1,68 @@
+{
+  "provenance": "synthetic",
+  "payload": {
+    "legacy": {
+      "name": "summary",
+      "url": "https://example.invalid/cards/walk",
+      "binding_values": [
+        {
+          "key": "thumbnail_image",
+          "value": {
+            "type": "IMAGE",
+            "image_value": {
+              "url": "https://example.invalid/images/thumbnail_image.jpg",
+              "width": 144,
+              "height": 144
+            }
+          }
+        },
+        {
+          "key": "description",
+          "value": {
+            "type": "STRING",
+            "string_value": "Notes from a quiet afternoon outside."
+          }
+        },
+        {
+          "key": "domain",
+          "value": {
+            "type": "STRING",
+            "string_value": "example.invalid"
+          }
+        },
+        {
+          "key": "thumbnail_image_large",
+          "value": {
+            "type": "IMAGE",
+            "image_value": {
+              "url": "https://example.invalid/images/thumbnail_image_large.jpg",
+              "width": 420,
+              "height": 420
+            }
+          }
+        },
+        {
+          "key": "vanity_url",
+          "value": {
+            "type": "STRING",
+            "string_value": "example.invalid"
+          }
+        },
+        {
+          "key": "title",
+          "value": {
+            "type": "STRING",
+            "string_value": "A walk beside the water"
+          }
+        },
+        {
+          "key": "card_url",
+          "value": {
+            "type": "STRING",
+            "string_value": "https://example.invalid/cards/walk"
+          }
+        }
+      ]
+    }
+  }
+}

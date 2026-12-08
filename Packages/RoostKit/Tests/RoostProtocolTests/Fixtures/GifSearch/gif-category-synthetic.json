@@ -1,0 +1,76 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-061",
+  "payload": {
+    "request": {
+      "variables": {
+        "category": "trending"
+      }
+    },
+    "response": {
+      "data": {
+        "gif_enumerate_category_slice": {
+          "items": [
+            {
+              "alt_text": "Alpha GIF",
+              "full_image": {
+                "height": 400,
+                "still_image_url": "https://media3.giphy.com/media/v1.synthetic/alpha/giphy_s.gif",
+                "url": "https://media3.giphy.com/media/v1.synthetic/alpha/giphy.gif",
+                "width": 480
+              },
+              "id": "giphy_alpha",
+              "preview_image": {
+                "height": 400,
+                "still_image_url": "https://media3.giphy.com/media/v1.synthetic/alpha/giphy_s.gif",
+                "url": "https://media3.giphy.com/media/v1.synthetic/alpha/giphy.gif",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "GIPHY",
+                "id": "giphy"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "https://media3.giphy.com/media/v1.synthetic/alpha/200_s.gif",
+                  "url": "https://media3.giphy.com/media/v1.synthetic/alpha/200_d.gif",
+                  "width": 320
+                }
+              ]
+            },
+            {
+              "alt_text": "Beta GIF",
+              "full_image": {
+                "height": 400,
+                "still_image_url": "https://media0.giphy.com/media/v1.synthetic/beta/giphy_s.gif",
+                "url": "https://media0.giphy.com/media/v1.synthetic/beta/giphy.gif",
+                "width": 480
+              },
+              "id": "giphy_beta",
+              "preview_image": {
+                "height": 400,
+                "still_image_url": "https://media0.giphy.com/media/v1.synthetic/beta/giphy_s.gif",
+                "url": "https://media0.giphy.com/media/v1.synthetic/beta/giphy.gif",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "GIPHY",
+                "id": "giphy"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "https://media0.giphy.com/media/v1.synthetic/beta/200_s.gif",
+                  "url": "https://media0.giphy.com/media/v1.synthetic/beta/200_d.gif",
+                  "width": 320
+                }
+              ]
+            }
+          ],
+          "slice_info": {}
+        }
+      }
+    }
+  }
+}

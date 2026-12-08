@@ -1,0 +1,11 @@
+{
+  "provenance": "synthetic",
+  "contractID": "X-MEDIA-02",
+  "payload": {
+    "httpStatus": 200,
+    "bodyBytes": 3,
+    "json": {
+      "ok": true
+    }
+  }
+}

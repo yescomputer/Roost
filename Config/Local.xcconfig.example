@@ -1,0 +1,7 @@
+// Copy this file to Config/Local.xcconfig (gitignored) to build and sign Roost
+// with your own Apple Developer Team and bundle identifier prefix.
+//
+// Example:
+// ROOST_DEVELOPMENT_TEAM = ABCDE12345
+// ROOST_BUNDLE_ID_PREFIX = com.example.roost
+// ROOST_APP_GROUP = group.$(ROOST_BUNDLE_ID_PREFIX)

@@ -1,0 +1,638 @@
+#if canImport(UIKit)
+  import RoostApplication
+  public import RoostUI
+  import Foundation
+  public import SwiftUI
+  public import RoostDomain
+  import RoostIdentity
+  import RoostPlatform
+  import RoostMedia
+  import UIKit
+
+  public struct RoostRootView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.readingDiagnostics.appOpeningRequests) private var openingRequests
+    @Environment(\.openURL) private var systemOpenURL
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
+    private let model: ApplicationModel
+    private let postWindow: PostWindowRoute?
+    private let isPostWindow: Bool
+    @State private var navigation = SceneNavigation()
+    @State private var sceneID = UUID()
+    @State private var openedPostWindow: PostWindowBinding?
+    @State private var deferredIncomingURLs: [URL] = []
+    @State private var managingAccounts = false
+    public init(model: ApplicationModel) {
+      self.model = model
+      postWindow = nil
+      isPostWindow = false
+    }
+    public init(model: ApplicationModel, postWindow: PostWindowRoute?) {
+      self.model = model
+      self.postWindow = postWindow
+      isPostWindow = true
+    }
+    private var selectedAccount: AccountSessionSnapshot? {
+      guard let snapshot = model.service?.current else { return nil }
+      if isPostWindow {
+        guard case .ready(let reference) = PostWindowAdmission.resolve(postWindow, in: snapshot)
+        else { return nil }
+        return snapshot.accounts.first { $0.reference == reference }
+      }
+      return snapshot.accounts.first {
+        $0.id == snapshot.activeAccount && $0.status != .signingOut
+      }
+    }
+    private var postWindowReady: Bool {
+      guard let postWindow, let account = selectedAccount?.reference else { return false }
+      return openedPostWindow == PostWindowBinding(route: postWindow, account: account)
+    }
+
+    @ViewBuilder private var postWindowStatus: some View {
+      switch PostWindowAdmission.resolve(postWindow, in: model.service?.current) {
+      case .loading:
+        ProgressView("Loading accounts…")
+      case .unavailable:
+        ContentUnavailableView(
+          "Post window unavailable", systemImage: "rectangle.badge.exclamationmark",
+          description: Text(
+            "The original account is unavailable. Reopen the post from an account you choose.")
+        )
+        .accessibilityIdentifier("post-window-unavailable")
+      case .ready:
+        ProgressView("Loading…")
+      }
+    }
+
+    private var takesOpeningRequests: Bool {
+      !isPostWindow && openingRequests?.takesRequests(in: sceneID) == true
+    }
+    private func bringMainWindowForwardIfNeeded() {
+      guard !isPostWindow, scenePhase == .active else { return }
+      openingRequests?.bringForward(mainWindow: sceneID)
+    }
+    private struct MainWindowNeed: Equatable {
+      let request: UUID?
+      let mainWindowOpen: Bool
+      let active: Bool
+    }
+    /// A shortcut can bring a post window to the front, which never takes the request; it shows
+    /// the main window that was active last, or opens one when none is open. When none is open
+    /// yet, a short wait lets a main window that is still connecting, as on a cold launch with
+    /// restored windows, take the request first.
+    private func showMainWindowIfNeeded() async {
+      guard isPostWindow, supportsMultipleWindows, scenePhase == .active,
+        openingRequests?.pending != nil
+      else { return }
+      if openingRequests?.mainWindows.isEmpty == true {
+        do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+      }
+      switch openingRequests?.claimMainWindow() {
+      case .open: openWindow(id: AppOpeningRequests.mainWindowID)
+      case .show(let show): show()
+      case nil: break
+      }
+    }
+
+    public var body: some View {
+      Group {
+        if let service = model.service, model.state == .ready {
+          if isPostWindow, !postWindowReady || model.reading == nil {
+            postWindowStatus
+          } else if let reading = model.reading, let account = selectedAccount {
+            if let scope = reading.scope(ifPresentFor: account.reference) {
+              ReadingShell(
+                account: account.reference, service: service, features: scope,
+                navigation: navigation, synthetic: model.usesSyntheticLogin,
+                managingAccounts: $managingAccounts
+              )
+              .id(account.reference)
+            } else {
+              ProgressView("Loading…")
+            }
+          } else {
+            makeAccountManagementView(service: service)
+          }
+        } else {
+          NavigationStack {
+            ApplicationLoadingView(
+              state: model.state, stage: model.loadStage,
+              cancel: model.cancelStartup,
+              retry: { Task { await model.start(retry: true) } })
+          }
+        }
+      }
+      .preferredColorScheme(model.preferences?.appearance.colorScheme)
+      .tint(model.preferences?.accentColor.color ?? .accentColor)
+      .readingTypography(model.preferences?.textSize ?? .standard)
+      .environment(
+        \.readingDisplay,
+        ReadingDisplayScope(
+          imageQuality: model.preferences?.imageQuality.mediaPreference ?? .auto,
+          density: model.preferences?.readingDensity ?? .comfortable,
+          lineHeight: model.preferences?.lineHeight ?? .standard,
+          accent: model.preferences?.accentColor.color ?? .accentColor,
+          pageBackground: model.preferences?.appearance.pageBackground,
+          mediaSize: model.preferences?.mediaSize ?? .standard)
+      )
+      .transformEnvironment(\.readingDiagnostics) {
+        $0.metricArchive = model.metricArchive
+        $0.diagnosticExporter = model.diagnosticExporter
+        // Only the main window that became active last sees opening requests; post windows and
+        // other main windows never take one.
+        $0.appOpeningRequests = takesOpeningRequests ? openingRequests : nil
+      }
+      .modifier(RootObservationModifier(model: model))
+      .task { await model.start() }
+      .background {
+        if !isPostWindow {
+          SceneSessionReader { session in
+            openingRequests?.register(mainWindow: sceneID) {
+              UIApplication.shared.activateSceneSession(
+                for: UISceneSessionActivationRequest(session: session))
+            }
+          }
+          .frame(width: 0, height: 0)
+        }
+      }
+      .onAppear { bringMainWindowForwardIfNeeded() }
+      .task(
+        id: MainWindowNeed(
+          request: isPostWindow ? openingRequests?.pending?.id : nil,
+          mainWindowOpen: openingRequests?.mainWindows.isEmpty == false,
+          active: scenePhase == .active)
+      ) { await showMainWindowIfNeeded() }
+      .onChange(of: scenePhase) {
+        bringMainWindowForwardIfNeeded()
+        if scenePhase == .background {
+          Task { _ = await model.reading?.flushMediaAccesses() }
+        } else if scenePhase == .active {
+          model.schedulePostReadyMaintenanceIfNeeded()
+        }
+      }
+      .onChange(of: model.pendingRoute, initial: true) {
+        drainPendingIncomingRoutes()
+      }
+      .onChange(of: model.reading != nil, initial: true) {
+        drainPendingIncomingRoutes()
+      }
+      .onDisappear {
+        if !isPostWindow { openingRequests?.remove(mainWindow: sceneID) }
+        if isPostWindow, let service = model.service {
+          let id = sceneID
+          Task { await service.unregisterWindowAccount(sceneID: id) }
+        }
+      }
+      // Per-scene navigation and window admission bind here; process-wide account synchronization
+      // is owned solely by ApplicationModel so multiple windows never duplicate maintenance sweeps.
+      .task(
+        id: ReadingSync(
+          revision: model.service?.current?.revision,
+          reading: model.reading.map(ObjectIdentifier.init), postWindow: postWindow)
+      ) {
+        if model.service?.current != nil {
+          let reference = selectedAccount?.reference
+          if isPostWindow, let service = model.service {
+            if let reference {
+              await service.registerWindowAccount(reference.id, sceneID: sceneID)
+            } else {
+              await service.unregisterWindowAccount(sceneID: sceneID)
+            }
+          }
+          let boundReference = selectedAccount?.reference
+          if let reading = model.reading, let boundReference {
+            _ = reading.scope(for: boundReference)
+          }
+          navigation.bind(boundReference)
+          if !isPostWindow { openingRequests?.bind(boundReference) }
+          if isPostWindow, let postWindow, let boundReference {
+            let binding = PostWindowBinding(route: postWindow, account: boundReference)
+            if openedPostWindow != binding {
+              navigation.open(.route(.post(postWindow.post)))
+              openedPostWindow = binding
+            }
+          } else {
+            openedPostWindow = nil
+          }
+        }
+      }
+      .onOpenURL { url in
+        guard !isPostWindow || selectedAccount != nil else { return }
+        if model.reading == nil {
+          deferredIncomingURLs.append(url)
+        } else {
+          openIncomingURL(url)
+        }
+      }
+      .environment(
+        \.openURL,
+        OpenURLAction { url in
+          let resolution = LinkResolver.resolve(url)
+          if let fallback = unavailableWebFallback(for: resolution, originalURL: url) {
+            if fallback == url { return .systemAction }
+            systemOpenURL(fallback)
+            return .handled
+          }
+          switch resolution {
+          case .externalWeb: return .systemAction
+          case .unsupported: return .discarded
+          default:
+            guard !isPostWindow || selectedAccount != nil else { return .discarded }
+            navigation.open(resolution, inPlace: true)
+            return .handled
+          }
+        }
+      )
+      .sheet(isPresented: $managingAccounts) {
+        if let service = model.service {
+          let activeReading = selectedAccount.flatMap {
+            model.reading?.scope(ifPresentFor: $0.reference)?.reading
+          }
+          makeAccountManagementView(service: service, reading: activeReading)
+        }
+      }
+    }
+
+    private func drainPendingIncomingRoutes() {
+      guard model.reading != nil else { return }
+      if !isPostWindow, let url = model.takePendingRoute() {
+        openIncomingURL(url)
+      }
+      guard !deferredIncomingURLs.isEmpty else { return }
+      let queued = deferredIncomingURLs
+      deferredIncomingURLs.removeAll()
+      for url in queued {
+        openIncomingURL(url)
+      }
+    }
+
+    private func openIncomingURL(_ url: URL) {
+      let resolution = LinkResolver.resolve(url)
+      if let fallback = unavailableWebFallback(for: resolution, originalURL: url) {
+        systemOpenURL(fallback)
+        return
+      }
+      navigation.open(resolution)
+    }
+
+    private func unavailableWebFallback(
+      for resolution: LinkResolution, originalURL: URL
+    ) -> URL? {
+      let canUseChat = model.reading?.availability.canUseChat ?? false
+      let canListenSpaces =
+        (model.reading?.availability.canListenSpaces ?? false)
+        && (model.reading?.reading.audioSpaces.isAvailable ?? false)
+      return UnavailableRouteFallback.webURL(
+        for: resolution, originalURL: originalURL,
+        canUseChat: canUseChat, canListenSpaces: canListenSpaces)
+    }
+
+    private func makeAccountManagementView(
+      service: AccountService, reading: ReadingServices? = nil
+    ) -> AccountManagementView {
+      RootObservationModifier.accountManagementView(
+        model: model, service: service, reading: reading)
+    }
+  }
+
+  private struct RootObservationModifier: ViewModifier {
+    let model: ApplicationModel
+    #if DEBUG
+      func body(content: Content) -> some View {
+        content.transformEnvironment(\.readingDiagnostics) {
+          $0.debugProbeSink = model.debugProbeSink
+        }
+      }
+
+      static func accountManagementView(
+        model: ApplicationModel, service: AccountService, reading: ReadingServices?
+      ) -> AccountManagementView {
+        AccountManagementView(
+          service: service, synthetic: model.usesSyntheticLogin, reading: reading,
+          debugLogin: model.debugLogin)
+      }
+    #else
+      func body(content: Content) -> some View { content }
+
+      static func accountManagementView(
+        model: ApplicationModel, service: AccountService, reading: ReadingServices?
+      ) -> AccountManagementView {
+        AccountManagementView(
+          service: service, synthetic: model.usesSyntheticLogin, reading: reading)
+      }
+    #endif
+  }
+
+  private struct PostWindowBinding: Equatable {
+    let route: PostWindowRoute
+    let account: AccountRef
+  }
+
+  /// What the reading environment was last brought up to date with.
+  private struct ReadingSync: Hashable {
+    let revision: UInt64?
+    let reading: ObjectIdentifier?
+    let postWindow: PostWindowRoute?
+  }
+
+  struct AccountManagementView: View {
+    let service: AccountService
+    let synthetic: Bool
+    let reading: ReadingServices?
+    @State private var profiles: [AccountID: UserRecord] = [:]
+    @State private var login: LoginPresentation? = nil
+    @State private var removing: AccountSessionSnapshot? = nil
+    /// The confirmation names the account as its row does, so a second account can't be
+    /// removed by mistake, even when neither has a username or a picture.
+    private var removalTitle: Text {
+      guard let removing, let accounts = service.current?.accounts else {
+        return Text("Remove this account?")
+      }
+      if let username = username(removing) { return Text("Remove @\(username) from this device?") }
+      return Text("Remove \(distinguishingName(removing, among: accounts)) from this device?")
+    }
+    private func username(_ account: AccountSessionSnapshot) -> String? {
+      profiles[account.id]?.username ?? account.registration.username
+    }
+    private func displayName(_ account: AccountSessionSnapshot) -> String? {
+      profiles[account.id]?.name ?? account.registration.displayName
+    }
+    /// What tells this account apart from the others: its username, else a display name no
+    /// other account shares, else the end of its account number on this device.
+    private func distinguishingName(
+      _ account: AccountSessionSnapshot, among accounts: [AccountSessionSnapshot]
+    ) -> String {
+      if let username = username(account) { return "@" + username }
+      if let name = displayName(account),
+        accounts.filter({ displayName($0) == name }).count == 1
+      {
+        return name
+      }
+      // Four digits, or as many more as it takes to differ from the other accounts.
+      let others = accounts.filter { $0.id != account.id }.map(\.id.userID)
+      let id = account.id.userID
+      let length =
+        (4..<max(4, id.count)).first { length in
+          !others.contains { $0.hasSuffix(id.suffix(length)) }
+        } ?? id.count
+      return String(localized: "Account ending in \(String(id.suffix(length)))")
+    }
+    /// The row's second line names the account when it has no username to show.
+    private func fallbackLine(
+      _ account: AccountSessionSnapshot, among accounts: [AccountSessionSnapshot]
+    ) -> String? {
+      guard username(account) == nil else { return nil }
+      let name = distinguishingName(account, among: accounts)
+      return name == displayName(account) ? nil : name
+    }
+    @State private var errorMessage: String? = nil
+    @Environment(\.isPresented) private var isPresented
+    @Environment(\.dismiss) private var dismiss
+    #if DEBUG
+      let debugLogin: CompositionDebugLoginConfiguration
+      init(
+        service: AccountService, synthetic: Bool, reading: ReadingServices? = nil,
+        debugLogin: CompositionDebugLoginConfiguration = CompositionDebugLoginConfiguration()
+      ) {
+        self.service = service
+        self.synthetic = synthetic
+        self.reading = reading
+        self.debugLogin = debugLogin
+      }
+      private func makeLoginPresentation(lease: LoginLease) -> LoginPresentation {
+        LoginPresentation(
+          lease: lease, service: service, synthetic: synthetic, debugLogin: debugLogin)
+      }
+    #else
+      init(service: AccountService, synthetic: Bool, reading: ReadingServices? = nil) {
+        self.service = service
+        self.synthetic = synthetic
+        self.reading = reading
+      }
+      private func makeLoginPresentation(lease: LoginLease) -> LoginPresentation {
+        LoginPresentation(lease: lease, service: service, synthetic: synthetic)
+      }
+    #endif
+
+    var body: some View {
+      NavigationStack {
+        Group {
+          if let snapshot = service.current, !snapshot.accounts.isEmpty {
+            List {
+              if synthetic {
+                Section {
+                  Label("Local UI test session", systemImage: "testtube.2").font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+              }
+              Section {
+                ForEach(snapshot.accounts) { account in
+                  HStack {
+                    Button {
+                      // Choosing another account closes the panel on its Home; a failure keeps
+                      // the panel open behind its alert.
+                      let switching = snapshot.activeAccount != account.id
+                      Task {
+                        let selected = await perform { try await service.select(account.id) }
+                        if selected, switching, isPresented { dismiss() }
+                      }
+                    } label: {
+                      HStack(spacing: ReadingStyle.columnSpacing) {
+                        AccountPanelAvatar(
+                          owner: account.reference,
+                          url: profiles[account.id]?.avatarURL, reading: reading)
+                        VStack(alignment: .leading, spacing: 4) {
+                          Text(
+                            profiles[account.id]?.name ?? account.registration.displayName
+                              ?? account.registration.username ?? String(localized: "Account")
+                          )
+                          .font(ReadingStyle.name)
+                          if let username = username(account) {
+                            Text("@\(username)").font(ReadingStyle.metadata).foregroundStyle(
+                              .secondary)
+                          } else if let line = fallbackLine(account, among: snapshot.accounts) {
+                            Text(line).font(ReadingStyle.metadata).foregroundStyle(.secondary)
+                              .accessibilityIdentifier("account-fallback-name-\(account.id.userID)")
+                          }
+                          if let status = status(account) {
+                            Text(status).font(.caption).foregroundStyle(Color.secondary)
+                          }
+                        }
+                        // A button centres wrapped lines; a long name stays in line with its status.
+                        .multilineTextAlignment(.leading)
+                        Spacer()
+                        if snapshot.activeAccount == account.id {
+                          Image(systemName: "checkmark").foregroundStyle(.tint)
+                        }
+                      }.contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).foregroundStyle(.primary)
+                    .accessibilityAddTraits(snapshot.activeAccount == account.id ? .isSelected : [])
+                    .accessibilityIdentifier("select-account-\(account.id.userID)")
+                    Menu {
+                      Button("Sign in again") { beginLogin(target: account.id) }
+                      Button("Remove from this device", role: .destructive) { removing = account }
+                    } label: {
+                      Image(systemName: "ellipsis").frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityIdentifier("account-actions-\(account.id.userID)")
+                  }
+                  .disabled(service.isMutating)
+                }
+              }
+              if service.hasPendingCleanup {
+                Section {
+                  Text("Some local cleanup is pending. Roost will retry when it next opens.").font(
+                    .callout)
+                }
+              }
+            }
+            .accessibilityIdentifier("accounts-list")
+          } else {
+            VStack(spacing: 16) {
+              RoostAppIcon(size: 72)
+              Text("Roost").font(.title.bold())
+              Text("Open-source, free, native, ad-free")
+                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .accessibilityIdentifier("welcome-purpose")
+
+              Button("Sign In with X") { beginLogin() }
+                .buttonStyle(.borderedProminent).controlSize(.large)
+                .disabled(service.isMutating)
+                .accessibilityIdentifier("add-account-empty")
+            }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+          }
+        }
+        .navigationTitle(isPresented ? Text("Accounts") : Text(""))
+        .navigationBarTitleDisplayMode(.inline)
+        .presentationDetents([.medium, .large])
+        .toolbar {
+          if let snapshot = service.current, !snapshot.accounts.isEmpty {
+            ToolbarItem(placement: .topBarTrailing) {
+              Button("Add account", systemImage: "person.badge.plus") { beginLogin() }
+                .disabled(service.isMutating)
+                .accessibilityIdentifier("add-account")
+            }
+          }
+          // Opened over the reading tabs, the sheet offers an explicit way back.
+          if isPresented {
+            ToolbarItem(placement: .confirmationAction) {
+              doneButton.disabled(service.isMutating).accessibilityIdentifier("accounts-done")
+            }
+          }
+        }
+        .task(id: service.current?.revision) {
+          guard let reading, let accounts = service.current?.accounts else { return }
+          var saved = profiles
+          for account in accounts {
+            if let profile = try? await reading.reader.cachedProfile(owner: account.reference) {
+              saved[account.id] = profile
+            }
+          }
+          guard !Task.isCancelled else { return }
+          let current = Set(service.current?.accounts.map(\.id) ?? [])
+          profiles = saved.filter { current.contains($0.key) }
+        }
+        .sheet(item: $login) { presentation in
+          LoginSheet(presentation: presentation) {
+            presentation.stop()
+            Task {
+              await service.endLogin(presentation.lease)
+              beginLogin(target: presentation.lease.target)
+            }
+          }
+        }
+        .alert(
+          removalTitle,
+          isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+          presenting: removing
+        ) { account in
+          Button("Remove from this device", role: .destructive) {
+            Task { await perform { try await service.remove(account.id) } }
+          }
+        } message: { account in
+          if service.current?.activeAccount == account.id {
+            Text(
+              "This is the account you're using now. This removes its saved session, drafts, attachments, history, settings, local filters and caches from this device. Other sessions on X are not affected."
+            )
+          } else {
+            Text(
+              "This removes this account’s saved session, drafts, attachments, history, settings, local filters and caches from this device. Other sessions on X are not affected."
+            )
+          }
+        }
+        .alert(
+          "Account change failed",
+          isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
+        ) {
+          Button("OK", role: .cancel) {}
+        } message: {
+          Text(errorMessage ?? String(localized: "Please try again."))
+        }
+      }
+    }
+
+    /// From iOS 26 the sheet finishes with the system confirm button; a tinted text button there
+    /// does not keep enough contrast in the dark appearance.
+    private var doneButton: some View { ModalDoneButton { dismiss() } }
+    private func beginLogin(target: AccountID? = nil) {
+      Task {
+        await perform {
+          let lease = try await service.beginLogin(target: target)
+          login = makeLoginPresentation(lease: lease)
+        }
+      }
+    }
+
+    /// Whether the change was saved; a failure says why in the panel's alert.
+    @discardableResult
+    private func perform(_ action: () async throws -> Void) async -> Bool {
+      do {
+        try await action()
+        return true
+      } catch AccountServiceError.busy {
+        errorMessage = String(localized: "Another account change is being saved. Please try again.")
+      } catch {
+        errorMessage = String(
+          localized: "The account could not be changed. Your saved data has been kept.")
+      }
+      return false
+    }
+
+    private func status(_ account: AccountSessionSnapshot) -> String? {
+      switch account.status {
+      case .ready: nil
+      case .initializing: String(localized: "Preparing account…")
+      case .recoverableInvalidSession:
+        account.diagnostic == .credentialUnavailable
+          ? String(localized: "Unlock your device to continue")
+          : String(localized: "This account needs attention")
+      case .signingOut: String(localized: "Removing account…")
+      }
+    }
+  }
+
+  /// Reports the window scene's session once the view joins a window, so another window can
+  /// bring this one to the front.
+  private struct SceneSessionReader: UIViewRepresentable {
+    let found: @MainActor (UISceneSession) -> Void
+    func makeUIView(context: Context) -> ReaderView { ReaderView(found: found) }
+    func updateUIView(_ view: ReaderView, context: Context) { view.found = found }
+
+    final class ReaderView: UIView {
+      var found: @MainActor (UISceneSession) -> Void
+      init(found: @escaping @MainActor (UISceneSession) -> Void) {
+        self.found = found
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+      }
+      required init?(coder: NSCoder) { return nil }
+      override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if let session = window?.windowScene?.session { found(session) }
+      }
+    }
+  }
+#endif

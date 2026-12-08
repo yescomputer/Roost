@@ -1,0 +1,14 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-064",
+  "payload": {
+    "response": {
+      "errors": [
+        {
+          "code": 186,
+          "message": "SYNTHETIC refusal"
+        }
+      ]
+    }
+  }
+}

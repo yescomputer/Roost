@@ -1,0 +1,42 @@
+# Privacy Policy / 隐私说明
+
+Roost is a local-first, ad-free third-party iOS / iPadOS client for X. There is no Roost backend server, no advertising SDK, and no analytics telemetry.
+
+Roost 是本地优先、无广告的第三方 iOS / iPadOS X 客户端。本项目不设任何中转服务器，不集成广告 SDK，也不收集任何使用遥测数据。
+
+---
+
+## 1. Account Sessions & Credentials / 账号会话与凭据
+
+- When you sign in via the in-app WebKit login flow, session cookies and credentials are stored **exclusively on your device** in the iOS Keychain and a per-account isolated `WKWebsiteDataStore` (`WKWebsiteDataStore(forIdentifier:)`).
+- Roost never transmits your password, cookies, CSRF tokens, or account identifiers to any Roost-operated server.
+- **Removing an account** from Roost deletes its Keychain credentials, isolated WebKit data store, cached timelines, and local media cache on that device. **Unsent local drafts and draft attachments are kept on-device** so they can be restored if you sign back into the same account; you can delete drafts individually inside the Drafts screen. Because iOS does not guarantee that uninstalling an app erases Keychain items, **remove all accounts inside Roost before uninstalling the app** if you want to clear both saved sessions (Keychain) and all remaining sandbox data (including local drafts and attachments).
+
+## 2. Network Connections / 网络通信边界
+
+All network requests go directly from your device without passing through any Roost proxy or backend:
+
+| Destination | Purpose | Default State |
+| --- | --- | --- |
+| `x.com`, `api.x.com`, `upload.x.com`, `caps.x.com`, `*.twimg.com` | Reading timelines/posts, media loading, and user-initiated actions on X using your own signed-in session. | Active while signed in |
+| `accounts.google.com`, `appleid.apple.com` | Optional third-party SSO sign-in flows allowed inside the isolated WebKit login sheet if you choose Google or Apple sign-in on X. | Only if selected during sign-in |
+| `api.github.com`, `raw.githubusercontent.com` | Checking `yescomputer/Roost` Releases for newer versions (unauthenticated, no account data sent) and fetching user-configured public filter rule lists from GitHub. | Release check **disabled on launch by default**; manual check in *About*; rule lists only when configured |
+| `hardlabor.ai` | Fetching the public `/api/listed` handle list for the hard-labor filter in *Local filters*, about once a day (unauthenticated, no X account data sent). | **Enabled by default**; stops when turned off |
+| `media0.giphy.com` – `media3.giphy.com` | Loading GIF preview media only when browsing or selecting GIFs inside the composer. | Only on user action |
+| External websites you open | Links you tap inside posts open in the in-app browser (`SFSafariViewController`) or your system browser according to your preference. | Only on user action |
+
+## 3. On-Device Data & Shared Container / 本机数据与共享容器
+
+- **Local storage**: Cached timelines, reading history, bookmarks, local filters, drafts, and preferences are stored locally in SwiftData / UserDefaults inside the app sandbox.
+- **Share Extension (`ShareInbox`)**: Items shared from other apps are staged in the App Group container (`group.<bundle-id>`) as temporary files with iOS file protection, imported into your active account's drafts when Roost opens, and then deleted from the shared container. No credentials or account databases are stored in the App Group.
+- **Photos permission**: Roost requests **Add Only** (`NSPhotoLibraryAddUsageDescription`) when saving media you explicitly choose; it never reads your full photo library.
+- **Face ID / Touch ID (`NSFaceIDUsageDescription`)**: Used strictly on-device to authorize diagnostic bundle exports.
+
+## 4. Diagnostics & MetricKit / 本机诊断数据
+
+- Roost subscribes to Apple's on-device `MetricKit` summaries and local structured logs (`OSLog`) strictly on your device to help debug performance or crash issues.
+- **Nothing is uploaded automatically.** Exporting a diagnostic bundle requires explicit user action and device authentication (Face ID / Touch ID / passcode), and automatically strips account identifiers, device names, and credentials.
+
+## 5. Questions / 反馈
+
+If you notice any unexpected network request, credential leak, or privacy/security vulnerability, please report it **privately** following [SECURITY.md](SECURITY.md) rather than posting sensitive details publicly. For general, non-sensitive questions about this policy, you may open a public GitHub issue.

@@ -1,0 +1,88 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-054",
+  "payload": {
+    "data": {
+      "communityResults": {
+        "id": "synthetic-a6e8e372a3ef2a58abc1f441",
+        "result": {
+          "__typename": "Community",
+          "id": "synthetic-aab9eb91b4f982bae778fc23",
+          "moderators_slice": {
+            "items_results": [
+              {
+                "id": "synthetic-f7f34e1e276c590fc90cbd57",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Admin",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-dbac62c997b4a6456a19a136",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-5677b58a0e62889a457d0b8d",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              },
+              {
+                "id": "synthetic-d850e84f74397048332da808",
+                "result": {
+                  "__typename": "User",
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "community_role": "Moderator",
+                  "core": {
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "id": "synthetic-047b416a8416f4394d5853ab",
+                  "identity_profile_labels_highlighted_label": {},
+                  "is_blue_verified": true,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "relationship_perspectives": {
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false
+                  },
+                  "rest_id": "synthetic-1888105d34971cb9dd2c7ad2",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "verification": {
+                    "verified": false
+                  }
+                }
+              }
+            ],
+            "slice_info": {}
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-066",
+  "payload": {
+    "response": {
+      "data": {
+        "tweet": {
+          "rest_id": "synthetic-65e3a2fd74b1439e8c720656"
+        }
+      }
+    }
+  }
+}

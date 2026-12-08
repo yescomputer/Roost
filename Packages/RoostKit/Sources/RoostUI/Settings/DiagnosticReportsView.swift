@@ -1,0 +1,275 @@
+import Foundation
+import RoostDiagnostics
+import SwiftUI
+
+struct DiagnosticReportsView: View {
+  let archive: MetricArchive
+  @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.readingDiagnostics.diagnosticExporter) private var exporter
+  @State private var reports: [MetricReport] = []
+  @State private var recentEvents: [ControlledLogEvent] = []
+  @State private var loading = true
+  @State private var loadFailed = false
+  @State private var exportFailed = false
+  @State private var exportRequest: UUID?
+  @State private var sharing: DiagnosticExportFile?
+  @State private var prepared: DiagnosticExportFile?
+  @State private var authenticationFailed = false
+  @State private var omittedReports = 0
+  @State private var logsUnavailable = false
+
+  var body: some View {
+    List {
+      Section {
+        Text("Reports stay on this device until you export them.")
+        if loading { ProgressView("Loading…") }
+        if loadFailed {
+          Text("Diagnostic reports could not be read.").foregroundStyle(.secondary)
+          Button("Retry") { Task { await load() } }
+        } else if !loading, reports.isEmpty {
+          ContentUnavailableView(
+            "No diagnostic reports yet", systemImage: "chart.xyaxis.line",
+            description: Text(
+              exporter == nil
+                ? String(
+                  localized: "Reports arrive periodically. A new installation may have none.")
+                : String(
+                  localized:
+                    "You can still export device and version information and available app events.")
+            )
+          )
+          .accessibilityIdentifier("diagnostics-empty")
+        }
+      }
+      if !reports.isEmpty {
+        Section("Saved reports") {
+          ForEach(reports) { report in
+            NavigationLink {
+              DiagnosticReportDetail(report: report)
+            } label: {
+              VStack(alignment: .leading, spacing: 4) {
+                if let date = report.archivedAt {
+                  ReadingDate(date: date, exact: true, includesTime: true)
+                }
+                Text(title(report.status)).foregroundStyle(.secondary)
+              }
+            }
+            .accessibilityIdentifier("diagnostic-report")
+          }
+        }
+      }
+      if !recentEvents.isEmpty {
+        Section("Recent app events") {
+          ForEach(Array(recentEvents.suffix(25).reversed().enumerated()), id: \.offset) {
+            _, entry in
+            VStack(alignment: .leading, spacing: 2) {
+              Text(verbatim: "\(entry.category.rawValue) · \(entry.event.rawValue)")
+                .font(.subheadline.monospaced())
+              ReadingDate(
+                date: Date(timeIntervalSince1970: entry.timestamp), exact: true,
+                includesTime: true
+              )
+              .font(.caption).foregroundStyle(.secondary)
+            }
+            .accessibilityIdentifier("diagnostic-recent-event")
+          }
+        }
+      }
+      if exporter != nil {
+        Section {
+          if exportRequest != nil { ProgressView("Preparing diagnostics…") }
+          if logsUnavailable {
+            Text("App events could not be read. The export includes the other diagnostics.")
+          }
+          if omittedReports > 0 {
+            LabeledContent("Reports omitted from export", value: omittedReports, format: .number)
+          }
+          if authenticationFailed {
+            Text("Device authentication is required to export diagnostics.")
+          }
+          if exportFailed { Text("Diagnostics could not be exported. Please try again.") }
+        } footer: {
+          Text(
+            "Exports include redacted metrics, controlled app events, and device and version information. Unreadable or oversized reports are omitted."
+          )
+        }
+      }
+    }
+    .navigationTitle("Diagnostics")
+    .toolbar {
+      ToolbarItem(placement: .primaryAction) {
+        if exporter != nil {
+          Button("Export diagnostics", systemImage: "square.and.arrow.up") {
+            exportRequest = UUID()
+          }
+          .disabled(exportRequest != nil || prepared != nil)
+          .accessibilityIdentifier("export-diagnostics")
+        }
+      }
+    }
+    .accessibilityIdentifier("diagnostics-page")
+    .task { await load() }
+    .refreshable { await load() }
+    .task(id: exportRequest) {
+      guard let request = exportRequest, let exporter else { return }
+      defer { if exportRequest == request { exportRequest = nil } }
+      authenticationFailed = false
+      exportFailed = false
+      do {
+        let file = try await exporter.prepare()
+        guard !Task.isCancelled, exportRequest == request else {
+          await exporter.discard(file)
+          return
+        }
+        prepared = file
+        omittedReports = file.omittedReports
+        logsUnavailable = !file.logsAvailable
+        exportFailed = false
+        authenticationFailed = false
+        sharing = file
+      } catch DiagnosticExportFailure.cancelled {
+        // Cancelling authentication does not create or share a bundle.
+      } catch DiagnosticExportFailure.authenticationUnavailable {
+        if !Task.isCancelled { authenticationFailed = true }
+      } catch { if !Task.isCancelled { exportFailed = true } }
+    }
+    .sheet(item: $sharing, onDismiss: discardExport) { file in
+      DiagnosticShareSheet(url: file.url) { sharing = nil }
+    }
+    .onDisappear { exportRequest = nil }
+    .onChange(of: scenePhase) { if scenePhase == .background { exportRequest = nil } }
+  }
+
+  private func discardExport() {
+    guard let prepared, let exporter else { return }
+    self.prepared = nil
+    Task { await exporter.discard(prepared) }
+  }
+
+  private func load() async {
+    loading = true
+    defer { loading = false }
+    recentEvents = DiagnosticEventBuffer.shared.snapshot().events
+    do {
+      let result = try await archive.reports()
+      try Task.checkCancellation()
+      reports = result
+      loadFailed = false
+    } catch { if !Task.isCancelled { loadFailed = true } }
+  }
+
+  private func title(_ status: MetricReportStatus) -> LocalizedStringKey {
+    switch status {
+    case .summarized: "Performance summary"
+    case .legacy: "Redacted report without a numeric summary"
+    case .unsupportedSummary: "Numeric summary could not be read"
+    case .unreadable: "Report unavailable"
+    }
+  }
+}
+
+private struct DiagnosticReportDetail: View {
+  let report: MetricReport
+  var body: some View {
+    List {
+      if let summary = report.summary {
+        Section {
+          LabeledContent("Period start") {
+            ReadingDate(
+              date: Date(timeIntervalSince1970: summary.periodStart), exact: true,
+              includesTime: true)
+          }
+          LabeledContent("Period end") {
+            ReadingDate(
+              date: Date(timeIntervalSince1970: summary.periodEnd), exact: true, includesTime: true)
+          }
+          if summary.includesMultipleAppVersions {
+            Text("This report includes more than one app version.")
+          }
+        } header: {
+          Text("Reporting period").foregroundStyle(Color.primary)
+        }
+        Section {
+          if let value = summary.cpuSeconds {
+            LabeledContent(
+              "CPU time (s)", value: value, format: .number.precision(.fractionLength(2)))
+          }
+          if let value = summary.peakMemoryBytes {
+            LabeledContent(
+              "Peak memory (MiB)", value: value / 1_048_576,
+              format: .number.precision(.fractionLength(1)))
+          }
+          if let value = summary.scrollHitchRatio {
+            LabeledContent(
+              "Scroll hitch ratio", value: value, format: .percent.precision(.fractionLength(2)))
+          }
+          if let histogram = summary.firstDraw {
+            LabeledContent("Launch samples", value: histogram.sampleCount, format: .number)
+            if let bound = histogram.upperBoundSeconds(percentile: 95) {
+              LabeledContent(
+                "First draw P95 upper bound (s)", value: bound,
+                format: .number.precision(.fractionLength(3))
+              )
+              .accessibilityIdentifier("metric-first-draw")
+            }
+          }
+          if let histogram = summary.resume {
+            LabeledContent("Resume samples", value: histogram.sampleCount, format: .number)
+            if let bound = histogram.upperBoundSeconds(percentile: 95) {
+              LabeledContent(
+                "Resume P95 upper bound (s)", value: bound,
+                format: .number.precision(.fractionLength(3)))
+            }
+          }
+        } header: {
+          Text("Measurements").foregroundStyle(Color.primary)
+        }
+        Section {
+          Text(
+            "Percentiles show histogram bucket upper bounds. First draw does not measure when cached posts become readable."
+          )
+          Text(
+            "Missing measurements are not zero. These reports do not automatically establish that performance targets were met."
+          )
+        }.font(.footnote).foregroundStyle(Color.primary)
+      } else if report.status == .unreadable {
+        ContentUnavailableView("Report unavailable", systemImage: "doc.badge.ellipsis")
+      } else {
+        ContentUnavailableView(
+          "Numeric summary unavailable", systemImage: "chart.xyaxis.line",
+          description: Text(
+            "A readable redacted report can still be included in the diagnostic export."))
+      }
+    }
+    .navigationTitle("Report")
+    .accessibilityIdentifier("diagnostic-detail")
+  }
+}
+
+#if canImport(UIKit)
+  import UIKit
+
+  private struct DiagnosticShareSheet: UIViewControllerRepresentable {
+    let url: URL
+    let finished: @MainActor @Sendable () -> Void
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+      let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+      controller.completionWithItemsHandler = { _, _, _, _ in
+        Task { @MainActor in finished() }
+      }
+      return controller
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+  }
+#else
+  private struct DiagnosticShareSheet: View {
+    let url: URL
+    let finished: @MainActor @Sendable () -> Void
+    var body: some View {
+      VStack {
+        ShareLink("Share diagnostics", item: url)
+        Button("Done", action: finished)
+      }.padding()
+    }
+  }
+#endif

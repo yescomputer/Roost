@@ -1,0 +1,24 @@
+{
+  "provenance": "synthetic",
+  "contractID": "XGQL-154",
+  "payload": {
+    "data": {
+      "update_pinned_timelines": {
+        "pinned_timelines": [
+          {
+            "__typename": "TagPinnedTimeline",
+            "tag": "synthetic-ai",
+            "name": "Artificial Intelligence",
+            "tab_label": "AI"
+          },
+          {
+            "__typename": "ListPinnedTimeline",
+            "list": {
+              "id_str": "synthetic-list"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

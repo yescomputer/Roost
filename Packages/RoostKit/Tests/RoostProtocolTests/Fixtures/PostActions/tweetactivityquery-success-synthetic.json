@@ -1,0 +1,26 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-073",
+  "payload": {
+    "tweet_result_by_rest_id": {
+      "result": {
+        "datapoints_grid": [
+          {
+            "metric_type": "Impressions",
+            "metric_value": 9
+          },
+          {
+            "metric_type": "DetailExpands"
+          },
+          {
+            "metric_type": "ProfileVisits"
+          },
+          {
+            "metric_type": "Follows",
+            "metric_value": 0
+          }
+        ]
+      }
+    }
+  }
+}

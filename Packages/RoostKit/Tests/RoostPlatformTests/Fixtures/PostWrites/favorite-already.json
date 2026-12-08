@@ -1,0 +1,12 @@
+{
+  "provenance": "synthetic",
+  "contractID": "XGQL-339",
+  "payload": {
+    "errors": [
+      {
+        "code": 139,
+        "message": "SYNTHETIC business error"
+      }
+    ]
+  }
+}

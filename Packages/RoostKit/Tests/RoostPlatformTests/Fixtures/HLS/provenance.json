@@ -1,0 +1,8 @@
+{
+  "provenance": "synthetic",
+  "contractID": "MEDIA-01",
+  "payload": {
+    "generator": "ffmpeg lavfi testsrc2 160x90 at 10 fps, sine 440 Hz, 3 seconds; H.264/AAC",
+    "purpose": "Offline HLS VOD export, baseline and B-frame AVC/AAC TS, fragmented MP4 and separate audio verification"
+  }
+}

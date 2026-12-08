@@ -1,0 +1,21 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-069",
+  "payload": {
+    "viewer": {
+      "user_results": {
+        "result": {
+          "rest_id": "SYNTHETIC-owner",
+          "sensitive_media_settings": {
+            "can_user_allow_sensitive_content": true,
+            "sensitive_media_settings": {
+              "view_adult_content": "Warn",
+              "view_other_content": "Warn",
+              "view_violent_content": "Warn"
+            }
+          }
+        }
+      }
+    }
+  }
+}

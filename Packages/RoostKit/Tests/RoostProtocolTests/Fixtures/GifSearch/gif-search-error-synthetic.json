@@ -1,0 +1,19 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-062",
+  "payload": {
+    "request": {
+      "variables": {
+        "query": "roost"
+      }
+    },
+    "response": {
+      "errors": [
+        {
+          "code": 88,
+          "message": "Rate limit exceeded"
+        }
+      ]
+    }
+  }
+}

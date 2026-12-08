@@ -1,0 +1,429 @@
+import RoostDomain
+import RoostIdentity
+import SwiftUI
+
+/// The account's own filter rules. A refused rule is not saved, and the reason says what to
+/// change; rule lists from GitHub are listed with the commit they were last verified at.
+struct FilterSettingsView: View {
+  let filters: FilterRulesModel
+  let owner: AccountRef
+  private struct Editor: Identifiable {
+    let id = UUID()
+    let rule: FilterRule?
+  }
+  @State private var editor: Editor?
+  /// Rule lists are fetched and verified again if re-added, so removing one asks first.
+  @State private var removingRuleLists: Set<String> = []
+  #if os(iOS)
+    @State private var editMode = EditMode.inactive
+  #endif
+
+  var body: some View {
+    Form {
+      switch filters.state {
+      case .loading, .idle:
+        ProgressView("Loading filters…")
+      case .failed:
+        Section {
+          Text("Filters could not be read. Posts are shown without them until they load.")
+          Button("Retry") { filters.retry() }
+        }
+      case .ready:
+        Section {
+          NavigationLink("Feed Keywords") {
+            KeywordFilterSettingsView(filters: filters, owner: owner, scope: .feed)
+          }
+          .accessibilityIdentifier("open-feed-keywords")
+          NavigationLink("Reply Keywords") {
+            KeywordFilterSettingsView(filters: filters, owner: owner, scope: .replies)
+          }
+          .accessibilityIdentifier("open-reply-keywords")
+        }
+        .disabled(filters.owner != owner)
+        hardLaborSection
+        rulesSection
+        bundlesSection
+        if !filters.unreadableSources.isEmpty {
+          Text("Some filters were saved by a newer version of Roost and are not applied.")
+            .foregroundStyle(.secondary)
+        }
+        if !filters.storedRejections.isEmpty {
+          Text("Some saved filters could not be applied: \(filters.storedRejections.count).")
+            .foregroundStyle(.secondary)
+        }
+      }
+      if filters.saving { ProgressView("Saving…") }
+      if filters.saveFailed {
+        Text("The filters could not be saved. Your previous filters are still applied.")
+          .foregroundStyle(.secondary)
+      }
+    }
+    .navigationTitle("Local filters")
+    #if os(iOS)
+      .navigationBarTitleDisplayMode(.inline)
+    #endif
+    .toolbar {
+      #if os(iOS)
+        ToolbarItem(placement: .primaryAction) {
+          EditButton().disabled(
+            (filters.local.isEmpty && filters.bundles.isEmpty) || filters.saving
+          )
+          .accessibilityIdentifier("edit-local-filters")
+        }
+      #endif
+      ToolbarItem(placement: .primaryAction) {
+        Button("Add Filter", systemImage: "plus") { editor = Editor(rule: nil) }
+          .disabled(filters.state != .ready || filters.saving || filters.owner != owner)
+          .accessibilityIdentifier("open-add-filter")
+      }
+    }
+    .sheet(item: $editor) { request in
+      FilterRuleEditor(filters: filters, owner: owner, rule: request.rule)
+    }
+    .alert(
+      removingRuleLists.count == 1 ? "Remove this rule list?" : "Remove these rule lists?",
+      isPresented: Binding(
+        get: { !removingRuleLists.isEmpty }, set: { if !$0 { removingRuleLists = [] } }),
+      presenting: removingRuleLists.isEmpty ? nil : removingRuleLists
+    ) { ids in
+      Button("Remove", role: .destructive) {
+        for id in ids { filters.removeRuleList(id) }
+        removingRuleLists = []
+      }.accessibilityIdentifier("rule-list-remove-confirm")
+      Button("Cancel", role: .cancel) { removingRuleLists = [] }
+    } message: { _ in
+      Text("Its rules stop applying. Adding it again reads and verifies the file again.")
+    }
+    #if os(iOS)
+      .environment(\.editMode, $editMode)
+      .onChange(of: filters.local.isEmpty && filters.bundles.isEmpty) { _, empty in
+        if empty { editMode = .inactive }
+      }
+    #endif
+    .accessibilityIdentifier("filter-settings")
+  }
+
+  private var hardLaborSection: some View {
+    Section {
+      Toggle(
+        "Collapse accounts on the hardlabor.ai list",
+        isOn: Binding(
+          get: { filters.hardLabor.enabled },
+          set: { value in
+            Task { await filters.setHardLaborEnabled(value, owner: owner) }
+          })
+      )
+      .disabled(
+        filters.state != .ready || filters.saving || filters.owner != owner
+          || filters.unreadableSources.contains(HardLaborFilterList.sourceID)
+      )
+      .accessibilityIdentifier("hard-labor-toggle")
+      if filters.hardLabor.enabled || !filters.hardLabor.handles.isEmpty
+        || filters.hardLaborActivity == .updating || filters.hardLaborStatus != nil
+      {
+        HStack {
+          VStack(alignment: .leading, spacing: 2) {
+            if let updatedAt = filters.hardLabor.updatedAt, !filters.hardLabor.handles.isEmpty {
+              Text(
+                "Accounts: \(filters.hardLabor.handles.count) · Updated \(updatedAt.formatted(date: .abbreviated, time: .shortened))"
+              )
+              .font(.caption).foregroundStyle(.secondary)
+            } else if !filters.hardLabor.handles.isEmpty {
+              Text("Accounts: \(filters.hardLabor.handles.count)")
+                .font(.caption).foregroundStyle(.secondary)
+            } else if filters.hardLaborActivity == .updating {
+              Text("Fetching hardlabor.ai list…")
+                .font(.caption).foregroundStyle(.secondary)
+            } else {
+              Text("Not synced yet.")
+                .font(.caption).foregroundStyle(.secondary)
+            }
+            if let status = filters.hardLaborStatus,
+              let message = Self.hardLaborMessage(
+                status, hasCachedHandles: !filters.hardLabor.handles.isEmpty)
+            {
+              Text(message).font(.caption)
+                .foregroundStyle(Self.hardLaborStatusIsError(status) ? .red : Color.secondary)
+                .accessibilityIdentifier("hard-labor-status")
+            }
+          }
+          Spacer()
+          if filters.hardLaborActivity == .updating {
+            ProgressView()
+          } else if filters.hardLabor.enabled, filters.canFetchHardLabor {
+            Button("Update") { Task { await filters.updateHardLabor() } }
+              .buttonStyle(.borderless)
+              .disabled(filters.state != .ready || filters.owner != owner)
+              .accessibilityIdentifier("update-hard-labor")
+          }
+        }
+      }
+    } header: {
+      Text(verbatim: "hard-labor")
+    } footer: {
+      Text(
+        "Collapses posts and replies from accounts on the hardlabor.ai list behind a notice you can tap to show. While on, Roost fetches the public handle list about once a day; nothing from your X account is sent."
+      )
+    }
+  }
+
+  private static func hardLaborStatusIsError(_ outcome: FilterRulesModel.HardLaborOutcome) -> Bool {
+    switch outcome {
+    case .failed, .saveFailed: true
+    case .enabled, .disabled, .updated, .unreadable, .discarded: false
+    }
+  }
+
+  static func hardLaborMessage(
+    _ outcome: FilterRulesModel.HardLaborOutcome, hasCachedHandles: Bool
+  ) -> String? {
+    switch outcome {
+    case .enabled, .disabled, .discarded, .unreadable:
+      return nil
+    case .updated(let count):
+      return String(localized: "Updated (\(count) accounts).")
+    case .saveFailed:
+      return String(
+        localized:
+          "The hard-labor list could not be saved. The previous version is still in use.")
+    case .failed(let failure):
+      let reason: String
+      switch failure {
+      case .empty:
+        reason = String(localized: "hardlabor.ai returned an empty list.")
+      case .tooLarge:
+        reason = String(localized: "The hardlabor.ai list is larger than 2 MB.")
+      case .rateLimited:
+        reason = String(
+          localized: "hardlabor.ai is limiting requests right now. Try again later.")
+      case .network:
+        reason = String(
+          localized: "hardlabor.ai could not be reached. Check your connection.")
+      case .unexpectedResponse:
+        reason = String(
+          localized: "hardlabor.ai sent a response Roost does not understand.")
+      case .cancelled:
+        reason = String(localized: "The check was cancelled.")
+      }
+      return hasCachedHandles
+        ? String(localized: "\(reason) The previous version is still in use.") : reason
+    }
+  }
+
+  private var rulesSection: some View {
+    Section("Your filters") {
+      if filters.local.isEmpty {
+        Text("No filters yet.").foregroundStyle(.secondary)
+      }
+      ForEach(filters.local) { rule in
+        Button {
+          editor = Editor(rule: rule)
+        } label: {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(rule.expression.source).font(.body.monospaced())
+            Text(summary(rule)).font(.caption).foregroundStyle(.secondary)
+          }.frame(maxWidth: .infinity, minHeight: 45, alignment: .leading)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+          .disabled(filters.saving || filters.owner != owner)
+          .accessibilityIdentifier("local-filter-rule-" + rule.id)
+      }.onDelete { indices in
+        filters.remove(Set(indices.map { filters.local[$0].id }))
+      }
+
+    }
+  }
+
+  private var bundlesSection: some View {
+    Section {
+      if filters.bundles.isEmpty {
+        Text("No rule lists yet.").foregroundStyle(.secondary)
+      }
+      ForEach(filters.bundles, id: \.manifest.source.id) { bundle in
+        RuleListRow(filters: filters, bundle: bundle)
+          .contextMenu {
+            Button("Remove Rule List", systemImage: "trash", role: .destructive) {
+              removingRuleLists = [bundle.manifest.source.id]
+            }
+          }
+      }.onDelete { indices in
+        removingRuleLists = Set(indices.map { filters.bundles[$0].manifest.source.id })
+      }.deleteDisabled(filters.saving || filters.owner != owner)
+      if filters.canFetchRuleLists {
+        NavigationLink("Add Rule List…") { AddRuleListView(filters: filters, owner: owner) }
+          .disabled(filters.saving || filters.owner != owner)
+          .accessibilityIdentifier("open-add-rule-list")
+      }
+    } header: {
+      Text("Rule lists")
+    } footer: {
+      Text(
+        "A rule list is a file in a public GitHub repository, read at a fixed commit. If a check fails, the version in use stays."
+      )
+    }
+  }
+
+  private func summary(_ rule: FilterRule) -> String {
+    let kind =
+      rule.expression.kind == .keyword
+      ? String(localized: "Words") : String(localized: "Pattern")
+    let action =
+      rule.action == .hide ? String(localized: "hides") : String(localized: "collapses")
+    let scope =
+      rule.fields == .text
+      ? String(localized: "post text") : String(localized: "text, names and usernames")
+    return "\(kind) · \(action) · \(scope)"
+  }
+
+  static func message(_ rejection: FilterRuleRejection) -> String {
+    switch rejection {
+    case .empty: String(localized: "Enter a word, phrase or pattern.")
+    case .matchesEmptyText:
+      String(localized: "This pattern can match empty text, so it would hide every post.")
+    case .unsupported(let construct, let offset):
+      String(
+        localized:
+          "“\(construct)” at position \(offset + 1) means different things in different apps. Rewrite the pattern without it."
+      )
+    case .invalidSyntax(let offset):
+      String(localized: "The pattern is incomplete or malformed near position \(offset + 1).")
+    case .tooComplex:
+      String(
+        localized:
+          "The pattern is too long or repeats a repetition, which could make filtering slow.")
+    case .duplicateIdentity: String(localized: "This filter already exists.")
+    }
+  }
+}
+
+private struct FilterRuleEditor: View {
+  let filters: FilterRulesModel
+  let owner: AccountRef
+  let rule: FilterRule?
+  @Environment(\.dismiss) private var dismiss
+  @State private var text: String
+  @State private var kind: FilterExpression.Kind
+  @State private var ignoresCase: Bool
+  @State private var action: FilterAction
+  @State private var fields: FilterFields
+  @State private var saving = false
+  @State private var outcome: FilterRulesModel.RuleSaveOutcome?
+  @State private var confirmingDiscard = false
+
+  init(filters: FilterRulesModel, owner: AccountRef, rule: FilterRule?) {
+    self.filters = filters
+    self.owner = owner
+    self.rule = rule
+    _text = State(initialValue: rule?.expression.source ?? "")
+    _kind = State(initialValue: rule?.expression.kind ?? .keyword)
+    _ignoresCase = State(initialValue: rule?.expression.caseInsensitive ?? true)
+    _action = State(initialValue: rule?.action ?? .hide)
+    _fields = State(initialValue: rule?.fields ?? .text)
+  }
+  /// The same emptiness rule the compiler applies, so the primary action stays disabled until
+  /// there is something to save, like the other add sheets.
+  private var isEmpty: Bool {
+    kind == .keyword ? text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty : text.isEmpty
+  }
+  /// Typed text, or anything that differs from the rule as it was opened, asks before closing.
+  private var hasChanges: Bool {
+    guard let rule else { return !isEmpty }
+    return text != rule.expression.source || kind != rule.expression.kind
+      || ignoresCase != rule.expression.caseInsensitive || action != rule.action
+      || fields != rule.fields
+  }
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          TextField(
+            kind == .keyword ? String(localized: "Word or phrase") : String(localized: "Pattern"),
+            text: $text
+          )
+          .autocorrectionDisabled()
+          #if os(iOS)
+            .textInputAutocapitalization(.never)
+          #endif
+          .accessibilityIdentifier("filter-text")
+          Picker("Match", selection: $kind) {
+            Text("Words").tag(FilterExpression.Kind.keyword)
+            Text("Pattern").tag(FilterExpression.Kind.pattern)
+          }.categoryPickerStyle().accessibilityIdentifier("filter-kind")
+          Toggle("Ignore case", isOn: $ignoresCase)
+          Toggle(
+            "Also match names and usernames",
+            isOn: Binding(
+              get: { !fields.intersection([.authorName, .authorHandle]).isEmpty },
+              set: { fields = $0 ? .all : .text }))
+          Picker("When matched", selection: $action) {
+            Text("Hide the post").tag(FilterAction.hide)
+            Text("Collapse with a notice").tag(FilterAction.warn)
+          }
+        } footer: {
+          if kind == .pattern {
+            // What it is and an example first; the supported syntax after. The example is
+            // checked in FilterRuleTests.
+            Text(
+              "A pattern is a regular expression, for matching more than one spelling. For example, colou?r matches “color” and “colour”. Supported: ., ^, $, [ranges], \\d \\w \\s, groups, | and repeats."
+            )
+          }
+        }.disabled(saving)
+        if saving { ProgressView("Saving…") }
+        if let rejection = filters.rejection {
+          Label(FilterSettingsView.message(rejection), systemImage: "exclamationmark.triangle")
+            .foregroundStyle(.red).accessibilityIdentifier("filter-rejection")
+        }
+        if outcome == .failed || outcome == .discarded {
+          Text("The filters could not be saved. Your previous filters are still applied.")
+        } else if outcome == .changed {
+          Text("This filter changed. Close and reopen it before editing.")
+        }
+      }
+      .navigationTitle(
+        rule == nil ? String(localized: "Add Filter") : String(localized: "Edit filter")
+      )
+      #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+      #endif
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          Button("Cancel") {
+            if hasChanges { confirmingDiscard = true } else { dismiss() }
+          }.disabled(saving)
+        }
+        ToolbarItem(placement: .confirmationAction) {
+          Button(rule == nil ? String(localized: "Add") : String(localized: "Save")) {
+            saving = true
+            Task {
+              outcome = await filters.saveRule(
+                FilterExpression(kind: kind, source: text, caseInsensitive: ignoresCase),
+                action: action, fields: fields, replacing: rule, owner: owner)
+              saving = false
+              if outcome == .saved { dismiss() }
+            }
+          }
+          .primaryConfirmation()
+          .disabled(
+            saving || isEmpty || filters.saving || filters.state != .ready
+              || filters.owner != owner
+          )
+          .accessibilityIdentifier(rule == nil ? "add-filter" : "save-filter")
+        }
+      }
+      .interactiveDismissDisabled(saving || hasChanges)
+      .alert("Discard changes?", isPresented: $confirmingDiscard) {
+        Button("Discard changes", role: .destructive) { dismiss() }
+        Button("Keep editing", role: .cancel) {}
+      }
+      .onChange(of: text) {
+        filters.clearRejection()
+        outcome = nil
+      }
+      .onChange(of: kind) {
+        filters.clearRejection()
+        outcome = nil
+      }
+      .onAppear { filters.clearRejection() }
+    }
+  }
+}

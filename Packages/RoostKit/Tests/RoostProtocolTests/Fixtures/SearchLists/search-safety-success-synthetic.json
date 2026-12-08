@@ -1,0 +1,8 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-078",
+  "payload": {
+    "optInBlocking": true,
+    "optInFiltering": true
+  }
+}

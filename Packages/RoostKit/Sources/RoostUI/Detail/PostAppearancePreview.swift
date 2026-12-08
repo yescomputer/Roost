@@ -1,0 +1,95 @@
+import Foundation
+import RoostDomain
+import RoostIdentity
+import RoostMedia
+import SwiftUI
+
+/// Release-safe, local display data. It has no image, card, media or translation resource.
+nonisolated enum PostAppearancePreviewData {
+  static let owner = AccountRef(id: AccountID(userID: "appearance-preview"), sessionGeneration: 1)
+  static var post: PostRowModel {
+    PostRowModel(
+      id: PostIdentity(postID: "appearance-preview-post"), owner: owner, revision: 1,
+      author: UserRowModel(
+        id: UserIdentity(userID: "appearance-preview"), name: "Roost", username: "roost",
+        avatar: nil, bio: nil, followers: nil, following: nil, verified: true, available: true),
+      text: AttributedString(
+        String(
+          localized: "Appearance preview text",
+          defaultValue: "A quiet afternoon with a good book.\n读几页书，享受一段安静的时间。")), createdAt: nil,
+      counts: [.replies: 123, .reposts: 4567, .likes: 12345, .views: 1_234_567],
+      media: [], quote: nil, repostedBy: nil, article: nil, available: true,
+      translatable: true)
+  }
+}
+
+/// Even a future accidental image reference cannot make this preview use a transport.
+private actor AppearancePreviewImages: ImageLoading {
+  func validateAccess(_ access: ImageAccess) throws { throw ImageLoadError.unavailable }
+  func preview(_ request: ImageRequest) -> LoadedImage? { nil }
+  func load(_ request: ImageRequest) throws -> LoadedImage { throw ImageLoadError.unavailable }
+}
+
+struct PostAppearancePreview: View {
+  let preferences: PreferencesModel
+  private static let images = AppearancePreviewImages()
+  var body: some View {
+    TimelinePostView(
+      post: PostAppearancePreviewData.post, images: Self.images,
+      environment: MediaEnvironment(isExpensive: false, isConstrained: false, isLowPower: false),
+      previewOnly: true, openMedia: { _, _ in }
+    )
+    .transformEnvironment(\.readingServices) {
+      $0.preferences = preferences
+      $0.postTranslator = nil
+    }
+    .transformEnvironment(\.readingDisplay) {
+      $0.lineHeight = preferences.lineHeight
+      $0.mediaSize = preferences.mediaSize
+      $0.density = preferences.readingDensity
+    }
+    .readingTypography(preferences.textSize)
+    .padding(.top, ReadingLayout(preferences.readingDensity).rowTop)
+    .padding(.bottom, ReadingLayout(preferences.readingDensity).rowBottom)
+    .transformEnvironment(\.postActions) {
+      $0.interactions = nil
+      $0.compose = nil
+      $0.pollVoting = nil
+    }
+    .environment(\.openRoute, nil)
+    .padding(.vertical, 8)
+    .accessibilityIdentifier("post-appearance-preview")
+  }
+}
+
+/// A fixed reference while editing on roomy screens; the same preview scrolls at large sizes.
+struct AppearanceSettingsForm<Content: View>: View {
+  let preferences: PreferencesModel
+  @ViewBuilder let content: Content
+  @Environment(\.dynamicTypeSize) private var typeSize
+  var body: some View {
+    GeometryReader { geometry in
+      let pinned =
+        geometry.size.height >= 650 && !typeSize.isAccessibilitySize
+        && preferences.textSize == .standard
+      Form {
+        if !pinned {
+          Section("Preview") {
+            PostAppearancePreview(preferences: preferences)
+              .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+              .listRowBackground(Color.clear)
+          }
+        }
+        content
+      }
+      .safeAreaInset(edge: .top, spacing: 0) {
+        if pinned {
+          PostAppearancePreview(preferences: preferences)
+            .padding(.vertical, 12).readingColumn()
+            .background(.background)
+            .overlay(alignment: .bottom) { Divider() }
+        }
+      }
+    }
+  }
+}

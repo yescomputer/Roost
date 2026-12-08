@@ -1,0 +1,79 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "XGQL-437",
+  "payload": {
+    "data": {
+      "user_result_by_screen_name": {
+        "id": "synthetic-3e39c0854b94c95046b6f7d1",
+        "result": {
+          "__typename": "User",
+          "about_profile": {
+            "account_based_in": "[redacted]",
+            "affiliate_username": "[redacted]",
+            "created_country_accurate": true,
+            "learn_more_url": "[redacted]",
+            "location_accurate": true,
+            "source": "[redacted]",
+            "username_changes": {
+              "count": "[redacted]",
+              "last_changed_at_msec": "[redacted]"
+            }
+          },
+          "affiliates_highlighted_label": {
+            "label": {
+              "badge": {
+                "url": "[redacted]"
+              },
+              "description": "[redacted]",
+              "url": {
+                "url": "[redacted]",
+                "urlType": "[redacted]"
+              },
+              "userLabelDisplayType": "[redacted]",
+              "userLabelType": "[redacted]"
+            }
+          },
+          "avatar": {
+            "image_url": "[redacted]"
+          },
+          "core": {
+            "created_at": "[redacted]",
+            "name": "[redacted]",
+            "screen_name": "[redacted]"
+          },
+          "id": "synthetic-fc4704680239c96e7b035da4",
+          "identity_profile_labels_highlighted_label": {
+            "label": {
+              "badge": {
+                "url": "[redacted]"
+              },
+              "description": "[redacted]",
+              "url": {
+                "url": "[redacted]",
+                "urlType": "[redacted]"
+              },
+              "userLabelDisplayType": "[redacted]",
+              "userLabelType": "[redacted]"
+            }
+          },
+          "is_blue_verified": true,
+          "privacy": {
+            "protected": false
+          },
+          "profile_image_shape": "[redacted]",
+          "rest_id": "synthetic-e53a884ac69732594298ac43",
+          "verification": {
+            "verified": false
+          },
+          "verification_info": {
+            "id": "synthetic-ade824e0714926e31166c76a",
+            "is_identity_verified": false,
+            "reason": {
+              "verified_since_msec": "[redacted]"
+            }
+          }
+        }
+      }
+    }
+  }
+}

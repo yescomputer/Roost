@@ -1,0 +1,167 @@
+{
+  "schemaVersion": 1,
+  "scope": "Declared aliases used by the current normalizer, not a complete server schema",
+  "paths": {
+    "entryID": [
+      [
+        "entry_id"
+      ],
+      [
+        "entryId"
+      ]
+    ],
+    "entrySort": [
+      [
+        "sort_index"
+      ],
+      [
+        "sortIndex"
+      ]
+    ],
+    "itemContent": [
+      [
+        "content"
+      ],
+      [
+        "itemContent"
+      ]
+    ],
+    "postResults": [
+      [
+        "tweet_results"
+      ],
+      [
+        "tweetResults"
+      ]
+    ],
+    "cursorType": [
+      [
+        "cursor_type"
+      ],
+      [
+        "cursorType"
+      ]
+    ],
+    "remoteID": [
+      [
+        "rest_id"
+      ],
+      [
+        "id_str"
+      ]
+    ],
+    "userName": [
+      [
+        "core",
+        "name"
+      ],
+      [
+        "legacy",
+        "name"
+      ],
+      [
+        "name"
+      ]
+    ],
+    "userHandle": [
+      [
+        "core",
+        "screen_name"
+      ],
+      [
+        "legacy",
+        "screen_name"
+      ],
+      [
+        "screen_name"
+      ]
+    ],
+    "userAvatar": [
+      [
+        "avatar",
+        "image_url"
+      ],
+      [
+        "legacy",
+        "profile_image_url_https"
+      ],
+      [
+        "profile_image_url_https"
+      ]
+    ],
+    "userBio": [
+      [
+        "profile_bio",
+        "description"
+      ],
+      [
+        "legacy",
+        "description"
+      ],
+      [
+        "description"
+      ]
+    ],
+    "postAuthor": [
+      [
+        "core",
+        "user_results"
+      ],
+      [
+        "user"
+      ]
+    ],
+    "postText": [
+      [
+        "details",
+        "full_text"
+      ],
+      [
+        "legacy",
+        "full_text"
+      ],
+      [
+        "full_text"
+      ],
+      [
+        "text"
+      ]
+    ],
+    "postQuote": [
+      [
+        "quotedPostResults"
+      ],
+      [
+        "quoted_tweet_results"
+      ],
+      [
+        "quoted_status_result"
+      ]
+    ],
+    "postRepost": [
+      [
+        "legacy",
+        "repostedStatusResults"
+      ],
+      [
+        "legacy",
+        "retweeted_status_results"
+      ],
+      [
+        "legacy",
+        "retweeted_status_result"
+      ],
+      [
+        "retweeted_status_results"
+      ]
+    ],
+    "postMedia": [
+      [
+        "media_entities"
+      ],
+      [
+        "media_entities2"
+      ]
+    ]
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "provenance": "synthetic",
+  "contractID": "X-CARD-01",
+  "payload": {
+    "card": {
+      "binding_values": {
+        "api": {
+          "string_value": "capi://passthrough/1",
+          "type": "STRING"
+        },
+        "card_url": {
+          "string_value": "https://example.invalid/poll",
+          "type": "STRING"
+        },
+        "choice1_count": {
+          "string_value": "40",
+          "type": "STRING"
+        },
+        "choice1_label": {
+          "string_value": "Option 1",
+          "type": "STRING"
+        },
+        "choice2_count": {
+          "string_value": "31",
+          "type": "STRING"
+        },
+        "choice2_label": {
+          "string_value": "Option 2",
+          "type": "STRING"
+        },
+        "counts_are_final": {
+          "boolean_value": false,
+          "type": "BOOLEAN"
+        },
+        "duration_minutes": {
+          "string_value": "1440",
+          "type": "STRING"
+        },
+        "end_datetime_utc": {
+          "string_value": "2099-10-03T08:00:00Z",
+          "type": "STRING"
+        },
+        "last_updated_datetime_utc": {
+          "string_value": "2099-10-03T08:00:00Z",
+          "type": "STRING"
+        },
+        "selected_choice": {
+          "string_value": "1",
+          "type": "STRING"
+        }
+      },
+      "card_platform": {
+        "platform": {
+          "audience": {
+            "bucket": null,
+            "name": "production"
+          },
+          "device": {
+            "name": "Swift",
+            "version": "12"
+          }
+        }
+      },
+      "card_type_url": "https://example.invalid/card-type",
+      "name": "poll2choice_text_only",
+      "url": "card://synthetic-poll"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "provenance": "synthetic",
+  "contractID": "X-REST-01",
+  "payload": {
+    "universal_quality_filtering_enabled": "disabled",
+    "display_sensitive_media": false
+  }
+}

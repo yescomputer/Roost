@@ -1,0 +1,61 @@
+{
+  "provenance": "synthetic",
+  "contractID": "XGQL-373",
+  "payload": {
+    "data": {
+      "tweet": {
+        "result": {
+          "rest_id": "synthetic-root",
+          "timeline_response": {
+            "timeline": {
+              "instructions": [
+                {
+                  "type": "TimelineAddEntries",
+                  "entries": [
+                    {
+                      "entryId": "synthetic-hidden-reply",
+                      "sortIndex": "20",
+                      "content": {
+                        "__typename": "TimelineTimelineItem",
+                        "itemContent": {
+                          "__typename": "TimelineTweet",
+                          "tweet_results": {
+                            "result": {
+                              "__typename": "Tweet",
+                              "rest_id": "synthetic-reply",
+                              "core": {
+                                "user_results": {
+                                  "result": {
+                                    "__typename": "User",
+                                    "rest_id": "synthetic-person",
+                                    "core": {
+                                      "name": "Synthetic person",
+                                      "screen_name": "synthetic_person"
+                                    }
+                                  }
+                                }
+                              },
+                              "legacy": {
+                                "id_str": "synthetic-reply",
+                                "user_id_str": "synthetic-person",
+                                "full_text": "Synthetic hidden reply",
+                                "conversation_id_str": "synthetic-root",
+                                "in_reply_to_status_id_str": "synthetic-root",
+                                "in_reply_to_user_id_str": "synthetic-owner",
+                                "entities": {}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

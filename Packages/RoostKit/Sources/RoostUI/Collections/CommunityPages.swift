@@ -1,0 +1,258 @@
+#if os(iOS)
+  import RoostDomain
+  import RoostIdentity
+  import SwiftUI
+
+  /// The account's Communities: the communities it joined, posts from them, and Explore across
+  /// communities by topic. Each visited section keeps its own page, as a profile's sections do.
+  struct CommunitiesPage: View {
+    private enum Section: Hashable { case joined, posts, explore }
+    let account: AccountRef
+    let reading: ReadingServices
+    @Environment(\.openRoute) private var openRoute
+    @Environment(\.timelinePageVisible) private var active
+    @State private var section = Section.joined
+    @State private var feedSort = "recent"
+    @State private var topic: String?
+    @State private var visited: Set<QueryIdentity> = []
+    @State private var topics = TimelinePageModel()
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var selected: QueryIdentity {
+      switch section {
+      case .joined:
+        QueryIdentity(account: account.id, timeline: .communities, owner: account.id.userID)
+      case .posts:
+        QueryIdentity(
+          account: account.id, timeline: .communitiesFeed, owner: account.id.userID,
+          sort: feedSort)
+      case .explore:
+        QueryIdentity(
+          account: account.id, timeline: .communitiesExplore, owner: account.id.userID,
+          child: topic)
+      }
+    }
+    private var topicQuery: QueryIdentity {
+      QueryIdentity(account: account.id, timeline: .communityTopics, owner: account.id.userID)
+    }
+
+    var body: some View {
+      VStack(spacing: 0) {
+        Picker("Communities", selection: $section) {
+          Text("Joined").tag(Section.joined)
+          Text("Posts").tag(Section.posts)
+          Text("Explore").tag(Section.explore)
+        }
+        .categoryPickerStyle().padding(.top, 6).readingColumn()
+        .accessibilityIdentifier("communities-section")
+        if section == .posts {
+          Picker("Sort posts", selection: $feedSort) {
+            Text("Most recent").tag("recent")
+            Text("Trending").tag("trending")
+          }
+          .categoryPickerStyle().padding(.top, 6).readingColumn()
+          .accessibilityIdentifier("communities-feed-sort")
+        }
+        if section == .explore { topicChips.padding(.top, 6) }
+        ZStack {
+          ForEach(Array(visited).sorted { key($0) < key($1) }, id: \.self) { query in
+            TimelinePageView(
+              query: query, account: account, reader: reading.reader, images: reading.images,
+              environment: reading.network.environment, seen: reading.seen
+            )
+            .ownsNavigationChrome(false)
+            .environment(\.timelinePageVisible, active && selected == query)
+            .opacity(selected == query ? 1 : 0)
+            .allowsHitTesting(selected == query)
+            .accessibilityHidden(selected != query)
+          }
+        }
+        .padding(.top, 6)
+      }
+      .stackedTimelineNavigation(query: nil, account: account)
+      .toolbar {
+        ToolbarItem(placement: .primaryAction) {
+          Button {
+            openRoute?.open(.communityDiscovery)
+          } label: {
+            Label("Discover communities", systemImage: "safari")
+          }
+          .accessibilityIdentifier("communities-discover")
+        }
+      }
+      .onChange(of: selected, initial: true) { visited.insert(selected) }
+      .onChange(of: section) {
+        guard section == .explore, !topics.owns(query: topicQuery, account: account) else {
+          return
+        }
+        topics.start(
+          query: topicQuery, account: account, reader: reading.reader, exposureActive: false,
+          sceneActive: scenePhase == .active, path: reading.network.path)
+      }
+      .onChange(of: scenePhase) {
+        topics.sceneActivity(scenePhase == .active, renderingID: topics.renderingID)
+      }
+    }
+
+    private func key(_ query: QueryIdentity) -> String {
+      [query.timeline.rawValue, query.sort, query.child ?? ""].joined(separator: "\u{1F}")
+    }
+
+    /// X's topics for Explore; All shows every community's popular posts.
+    private var topicChips: some View {
+      let names: [TopicTimelineSummary] =
+        topics.owns(query: topicQuery, account: account)
+        ? topics.rows.flatMap(\.children).compactMap {
+          if case .topic(let topic) = $0.content { topic } else { nil }
+        } : []
+      return ScrollView(.horizontal) {
+        HStack(spacing: 8) {
+          chip(String(localized: "All"), id: nil)
+          ForEach(names, id: \.id) { chip($0.name, id: $0.id) }
+          if topics.phase == .opening || topics.state?.loads[.refresh].isLoading == true {
+            ProgressView()
+          }
+        }
+        .padding(.horizontal, ReadingStyle.pageInset)
+      }
+      .scrollIndicators(.hidden)
+      .accessibilityIdentifier("communities-topics")
+    }
+
+    /// Regular-size capsules with a 30 pt title reach a 44 pt touch height.
+    private func chipTitle(_ title: String) -> some View {
+      Text(title).frame(minHeight: 30)
+    }
+
+    @ViewBuilder private func chip(_ title: String, id: String?) -> some View {
+      if topic == id {
+        Button {
+          topic = id
+        } label: {
+          chipTitle(title)
+        }.buttonStyle(.borderedProminent)
+      } else {
+        Button {
+          topic = id
+        } label: {
+          chipTitle(title)
+        }.buttonStyle(.bordered)
+      }
+    }
+  }
+
+  /// A community's members, or its moderators.
+  struct CommunityMembersPage: View {
+    let account: AccountRef
+    let community: String
+    let reading: ReadingServices
+    @Environment(\.timelinePageVisible) private var active
+    @State private var moderators = false
+    @State private var visited: Set<Bool> = [false]
+
+    var body: some View {
+      VStack(spacing: 0) {
+        Picker("Members", selection: $moderators) {
+          Text("All").tag(false)
+          Text("Moderators").tag(true)
+        }
+        .categoryPickerStyle().padding(.vertical, 6).readingColumn()
+        .accessibilityIdentifier("community-members-mode")
+        ZStack {
+          ForEach(Array(visited).sorted { !$0 && $1 }, id: \.self) { moderators in
+            TimelinePageView(
+              query: query(moderators), account: account, reader: reading.reader,
+              images: reading.images, environment: reading.network.environment,
+              seen: reading.seen
+            )
+            .ownsNavigationChrome(false)
+            .environment(\.timelinePageVisible, active && self.moderators == moderators)
+            .opacity(self.moderators == moderators ? 1 : 0)
+            .allowsHitTesting(self.moderators == moderators)
+            .accessibilityHidden(self.moderators != moderators)
+          }
+        }
+      }
+      .stackedTimelineNavigation(query: nil, account: account)
+      .onChange(of: moderators) { visited.insert(moderators) }
+    }
+
+    private func query(_ moderators: Bool) -> QueryIdentity {
+      QueryIdentity(
+        account: account.id, timeline: .communityMembers, owner: community,
+        child: moderators ? "moderators" : nil)
+    }
+  }
+
+  /// X's own search within one community, by relevance or recency. It covers the community on
+  /// X, unlike the search of loaded posts on the community's page.
+  struct CommunitySearchPage: View {
+    let account: AccountRef
+    let community: String
+    let reading: ReadingServices
+    @State private var text: String
+    @State private var submitted: String
+    @State private var sort = "top"
+    @FocusState private var focused: Bool
+
+    init(account: AccountRef, community: String, initialQuery: String?, reading: ReadingServices) {
+      self.account = account
+      self.community = community
+      self.reading = reading
+      _text = State(initialValue: initialQuery ?? "")
+      _submitted = State(initialValue: initialQuery ?? "")
+    }
+
+    var body: some View {
+      VStack(spacing: 0) {
+        HStack(spacing: 8) {
+          // Clearing empties the field for a new word; the results stay until it is searched.
+          CapsuleSearchField(
+            Text("Search this community"), text: $text, focus: $focused,
+            fieldIdentifier: "community-search-text",
+            clearIdentifier: "community-search-text-clear", submit: submit,
+            clear: {
+              text = ""
+              focused = true
+            })
+          Button(action: submit) {
+            Text("Search").minimumTapTarget()
+          }
+          .fixedSize()
+        }
+        .padding(.vertical, 6)
+        .readingColumn()
+        Picker("Sort", selection: $sort) {
+          Text("Top").tag("top")
+          Text("Latest").tag("latest")
+        }
+        .categoryPickerStyle().padding(.vertical, 6).readingColumn()
+        .accessibilityIdentifier("community-search-sort")
+        if submitted.isEmpty {
+          ContentUnavailableView(
+            "Search this community", systemImage: "magnifyingglass",
+            description: Text("X searches this community’s posts.")
+          )
+          .frame(maxHeight: .infinity)
+        } else {
+          TimelinePageView(
+            query: QueryIdentity(
+              account: account.id, timeline: .communitySearch, owner: community, sort: sort,
+              filter: submitted),
+            account: account, reader: reading.reader, images: reading.images,
+            environment: reading.network.environment, seen: reading.seen
+          )
+          // A new search or order replaces the page's query in place, as any page input does.
+        }
+      }
+      .onAppear { if submitted.isEmpty { focused = true } }
+    }
+
+    private func submit() {
+      let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !value.isEmpty, value.utf8.count <= 512 else { return }
+      focused = false
+      submitted = value
+    }
+  }
+#endif

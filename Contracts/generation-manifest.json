@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "counts": {
+    "supplements": 98,
+    "reviewed": 190,
+    "enabled": 190
+  },
+  "inputs": {
+    "Contracts/enabled.json": "19d94c17a23c9370c0fb954db5a6d7d5388fdb8e0845150a44c72fae6c248afb",
+    "Contracts/normalization-map.json": "abc705f3a231e77b0d15f6496f5cf7dfc999c526f2a232d3329597fa0a30e0a6",
+    "Contracts/planned.json": "ebd7263588c938da82a239e85f1020b09145f73c91c075484d1486679c16c72a",
+    "Contracts/reviewed.json": "aec90a5a76c91134b0dbf681c600d3a227baba90a6217c30284d256864e6e208",
+    "Contracts/supplements.json": "250e752085001de5f09f4a07aec5671a7ce8b061a54199c5b476ce00cc03cb26"
+  }
+}

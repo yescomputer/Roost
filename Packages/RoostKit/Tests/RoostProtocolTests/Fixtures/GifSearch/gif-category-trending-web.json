@@ -1,0 +1,1722 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-061",
+  "payload": {
+    "request": {
+      "variables": {
+        "category": "trending"
+      }
+    },
+    "response": {
+      "data": {
+        "gif_enumerate_category_slice": {
+          "items": [
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-6f042a6952c7ed05d7eaefdb",
+              "preview_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                },
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 408,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 408
+              },
+              "id": "synthetic-8b955311c60f608268d1383d",
+              "preview_image": {
+                "height": 408,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 408
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                },
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 216,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 216
+              },
+              "id": "synthetic-5c10a735a9d8311a88254383",
+              "preview_image": {
+                "height": 216,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 216
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                },
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 375,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 499
+              },
+              "id": "synthetic-de072224d1604ed82dbc1e60",
+              "preview_image": {
+                "height": 375,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 499
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 266
+                },
+                {
+                  "height": 150,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 280,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 250
+              },
+              "id": "synthetic-8ac2c489805460ab0f126d74",
+              "preview_image": {
+                "height": 280,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 250
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 178
+                },
+                {
+                  "height": 224,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 375,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 500
+              },
+              "id": "synthetic-a357e5e322ac4d9bb490be38",
+              "preview_image": {
+                "height": 375,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 500
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 268
+                },
+                {
+                  "height": 150,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 270,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-0bac73fa7a3cf81d01073380",
+              "preview_image": {
+                "height": 270,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 350
+                },
+                {
+                  "height": 114,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 320,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-b223dc82556bfd69667a34bd",
+              "preview_image": {
+                "height": 320,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 300
+                },
+                {
+                  "height": 134,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 200,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 400
+              },
+              "id": "synthetic-758c35af08c2539466490673",
+              "preview_image": {
+                "height": 200,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 400
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 400
+                },
+                {
+                  "height": 100,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 478,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-fb11836e82db3fa831f6e2cc",
+              "preview_image": {
+                "height": 478,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                },
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-36dfcd3ef08d2661e5abcfdc",
+              "preview_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                },
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 366,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 376
+              },
+              "id": "synthetic-559ae91b7f0a74ddc8eb391c",
+              "preview_image": {
+                "height": 366,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 376
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 206
+                },
+                {
+                  "height": 194,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 290,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 400
+              },
+              "id": "synthetic-40cfa579aa45e98792624218",
+              "preview_image": {
+                "height": 290,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 400
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 276
+                },
+                {
+                  "height": 146,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 254,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-3fb43a59525fceda8bf19ba3",
+              "preview_image": {
+                "height": 254,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 378
+                },
+                {
+                  "height": 106,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 348,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-efb132dd22207ccc2c12821a",
+              "preview_image": {
+                "height": 348,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 276
+                },
+                {
+                  "height": 146,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 296,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 296
+              },
+              "id": "synthetic-fb14305ef8e1fe698257b3e3",
+              "preview_image": {
+                "height": 296,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 296
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                },
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 476,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-49b81a6a1037dee103a3e84c",
+              "preview_image": {
+                "height": 476,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 202
+                },
+                {
+                  "height": 198,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 450,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 457
+              },
+              "id": "synthetic-46800488e31515c2eca4bbef",
+              "preview_image": {
+                "height": 450,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 457
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 202
+                },
+                {
+                  "height": 198,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 313,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 500
+              },
+              "id": "synthetic-e4d5f8dd2e7fe4c1221afa9d",
+              "preview_image": {
+                "height": 313,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 500
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 320
+                },
+                {
+                  "height": 124,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 364,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 500
+              },
+              "id": "synthetic-e2073b08e298b7b1b416c461",
+              "preview_image": {
+                "height": 364,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 500
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 274
+                },
+                {
+                  "height": 146,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 476,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-1c07525fa66ae5a9d58f3f44",
+              "preview_image": {
+                "height": 476,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 202
+                },
+                {
+                  "height": 198,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-830ab25aa2732998190cac1c",
+              "preview_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                },
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 450,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 450
+              },
+              "id": "synthetic-0556b08c3b88f4bc98d7c3d0",
+              "preview_image": {
+                "height": 450,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 450
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                },
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 450,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 450
+              },
+              "id": "synthetic-cc56e979162ab996bd236539",
+              "preview_image": {
+                "height": 450,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 450
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                },
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 450,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 450
+              },
+              "id": "synthetic-ebbba0aa022ab3de89df278a",
+              "preview_image": {
+                "height": 450,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 450
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                },
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 145,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 169
+              },
+              "id": "synthetic-62da0abedb62cce8f6618f58",
+              "preview_image": {
+                "height": 145,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 169
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 234
+                },
+                {
+                  "height": 172,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 317,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 500
+              },
+              "id": "synthetic-e5720293acd4ab2a1e67f373",
+              "preview_image": {
+                "height": 317,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 500
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 316
+                },
+                {
+                  "height": 126,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 258,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-7fe36bd99536fbf2a96446d7",
+              "preview_image": {
+                "height": 258,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 372
+                },
+                {
+                  "height": 108,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 286,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-8f743ff6ee08416e056691a8",
+              "preview_image": {
+                "height": 286,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 336
+                },
+                {
+                  "height": 120,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 270
+              },
+              "id": "synthetic-e056bf0a4c061f1aef38b4bf",
+              "preview_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 270
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 112
+                },
+                {
+                  "height": 356,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 308,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 288
+              },
+              "id": "synthetic-6b4eb983d73102e3edb9db43",
+              "preview_image": {
+                "height": 308,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 288
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 188
+                },
+                {
+                  "height": 214,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 356,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-2c39676802b1a83a8d8d1b94",
+              "preview_image": {
+                "height": 356,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 270
+                },
+                {
+                  "height": 148,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 400,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-95f421c6d73f069021484f61",
+              "preview_image": {
+                "height": 400,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 240
+                },
+                {
+                  "height": 166,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 432,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-78e951b761075a21fd964b2f",
+              "preview_image": {
+                "height": 432,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 222
+                },
+                {
+                  "height": 180,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 408,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 330
+              },
+              "id": "synthetic-328eb68b030f01a48f367429",
+              "preview_image": {
+                "height": 408,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 330
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 162
+                },
+                {
+                  "height": 248,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 328
+              },
+              "id": "synthetic-0fc7485a424159d8e6782a20",
+              "preview_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 328
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 136
+                },
+                {
+                  "height": 294,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-7982cee45abeef2d77a71582",
+              "preview_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                },
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 268,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 374
+              },
+              "id": "synthetic-e268d91b721715cee5872781",
+              "preview_image": {
+                "height": 268,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 374
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 280
+                },
+                {
+                  "height": 144,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 412
+              },
+              "id": "synthetic-da3d19ccb11486418c22d8c5",
+              "preview_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 412
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 170
+                },
+                {
+                  "height": 234,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 500,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 500
+              },
+              "id": "synthetic-e807b526c0393de57d34041e",
+              "preview_image": {
+                "height": 500,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 500
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                },
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-4f3cf2a6f86f613040a45b2d",
+              "preview_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                },
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 360,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 468
+              },
+              "id": "synthetic-2a6dd0dc8e60062ce65c9664",
+              "preview_image": {
+                "height": 360,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 468
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 260
+                },
+                {
+                  "height": 154,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 470,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-bdb2790f017a9b5de64df0ec",
+              "preview_image": {
+                "height": 470,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 204
+                },
+                {
+                  "height": 196,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 353,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 500
+              },
+              "id": "synthetic-96dd25eaa9b3746b67495971",
+              "preview_image": {
+                "height": 353,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 500
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 284
+                },
+                {
+                  "height": 140,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 450,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 450
+              },
+              "id": "synthetic-34d86b20d7d4e7fad481c74a",
+              "preview_image": {
+                "height": 450,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 450
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                },
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 430,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 430
+              },
+              "id": "synthetic-d130ce3bd592119f907e5800",
+              "preview_image": {
+                "height": 430,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 430
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                },
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 498,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 376
+              },
+              "id": "synthetic-88c1adc09e354d820b1bda6a",
+              "preview_image": {
+                "height": 498,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 376
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 152
+                },
+                {
+                  "height": 264,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-2e2710b0207d003f56b51787",
+              "preview_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                },
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-3359d47b93dcd4e980c58806",
+              "preview_image": {
+                "height": 480,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                },
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            },
+            {
+              "alt_text": "[redacted]",
+              "full_image": {
+                "height": 476,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "id": "synthetic-4d4c6c8e9e2829594ffb6ec9",
+              "preview_image": {
+                "height": 476,
+                "still_image_url": "[redacted]",
+                "url": "[redacted]",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "[redacted]",
+                "id": "synthetic-30b0a2bc8014284462e2f357"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 202
+                },
+                {
+                  "height": 198,
+                  "still_image_url": "[redacted]",
+                  "url": "[redacted]",
+                  "width": 200
+                }
+              ]
+            }
+          ],
+          "slice_info": {
+            "next_cursor": "synthetic-6e2eb4682fd21cb148ba6a4b"
+          }
+        }
+      }
+    }
+  }
+}

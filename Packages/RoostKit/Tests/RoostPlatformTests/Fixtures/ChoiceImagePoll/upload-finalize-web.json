@@ -1,0 +1,16 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "X-MEDIA-01",
+  "payload": {
+    "expires_after_secs": 86400,
+    "image": {
+      "h": 1254,
+      "image_type": "[redacted]",
+      "w": 1254
+    },
+    "media_id": "synthetic-612b2b767fcc4854adad71aa",
+    "media_id_string": "synthetic-612b2b767fcc4854adad71aa",
+    "media_key": "synthetic-f18b9b9803da63196af04bff",
+    "size": 490486
+  }
+}

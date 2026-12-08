@@ -1,0 +1,89 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-024",
+  "payload": {
+    "data": {
+      "user": {
+        "result": {
+          "__typename": "User",
+          "timeline": {
+            "timeline": {
+              "instructions": [
+                {
+                  "type": "TimelineAddEntries",
+                  "entries": [
+                    {
+                      "entryId": "synthetic-entry",
+                      "sortIndex": "20",
+                      "content": {
+                        "__typename": "TimelineTimelineItem",
+                        "itemContent": {
+                          "__typename": "TimelineTweet",
+                          "tweet_results": {
+                            "result": {
+                              "__typename": "Tweet",
+                              "rest_id": "synthetic-post",
+                              "core": {
+                                "user_results": {
+                                  "result": {
+                                    "__typename": "User",
+                                    "rest_id": "synthetic-person",
+                                    "core": {
+                                      "name": "Synthetic Reader",
+                                      "screen_name": "synthetic_reader"
+                                    },
+                                    "profile_bio": {
+                                      "description": "Synthetic directory user"
+                                    },
+                                    "privacy": {
+                                      "protected": false
+                                    }
+                                  }
+                                }
+                              },
+                              "legacy": {
+                                "full_text": "Synthetic profile post",
+                                "entities": {},
+                                "created_at": "Mon Oct 05 12:00:00 +0000 2026",
+                                "extended_entities": {
+                                  "media": [
+                                    {
+                                      "id_str": "synthetic-video",
+                                      "type": "video",
+                                      "media_url_https": "https://example.invalid/preview.png",
+                                      "video_info": {
+                                        "variants": [
+                                          {
+                                            "content_type": "video/mp4",
+                                            "url": "https://example.invalid/video.mp4"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "entryId": "synthetic-bottom",
+                      "sortIndex": "1",
+                      "content": {
+                        "__typename": "TimelineTimelineCursor",
+                        "cursorType": "Bottom",
+                        "value": "synthetic-next"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

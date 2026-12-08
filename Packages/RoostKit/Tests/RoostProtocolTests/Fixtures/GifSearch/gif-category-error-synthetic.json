@@ -1,0 +1,19 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-061",
+  "payload": {
+    "request": {
+      "variables": {
+        "category": "trending"
+      }
+    },
+    "response": {
+      "errors": [
+        {
+          "code": 32,
+          "message": "Could not authenticate you"
+        }
+      ]
+    }
+  }
+}

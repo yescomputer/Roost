@@ -1,0 +1,20 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-062",
+  "payload": {
+    "request": {
+      "variables": {
+        "query": "noresult",
+        "cursor": "go50c50"
+      }
+    },
+    "response": {
+      "data": {
+        "gif_search_slice": {
+          "items": [],
+          "slice_info": {}
+        }
+      }
+    }
+  }
+}

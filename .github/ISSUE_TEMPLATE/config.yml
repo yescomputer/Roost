@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability (Private Report)
+    url: https://github.com/yescomputer/Roost/security/advisories/new
+    about: Report security or privacy vulnerabilities privately. Never post credentials or cookies in public issues.

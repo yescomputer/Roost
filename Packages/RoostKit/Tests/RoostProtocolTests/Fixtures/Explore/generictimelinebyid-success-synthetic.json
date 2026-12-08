@@ -1,0 +1,50 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-094",
+  "payload": {
+    "data": {
+      "timeline": {
+        "timeline": {
+          "instructions": [
+            {
+              "type": "TimelineAddEntries",
+              "entries": [
+                {
+                  "entryId": "SYNTHETIC-trend",
+                  "sortIndex": "100",
+                  "content": {
+                    "entryType": "TimelineTimelineItem",
+                    "itemContent": {
+                      "__typename": "TimelineTrend",
+                      "itemType": "TimelineTrend",
+                      "name": "SYNTHETIC Maple news",
+                      "trend_metadata": {
+                        "domain_context": "SYNTHETIC context",
+                        "meta_description": "123 posts"
+                      },
+                      "trend_url": {
+                        "url": "twitter://trending/SYNTHETIC-story",
+                        "urlType": "DeepLink"
+                      }
+                    }
+                  }
+                },
+                {
+                  "entryId": "SYNTHETIC-frame",
+                  "sortIndex": "99",
+                  "content": {
+                    "entryType": "TimelineTimelineItem",
+                    "itemContent": {
+                      "itemType": "TimelineFrame",
+                      "payload": "SYNTHETIC-opaque-frame"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

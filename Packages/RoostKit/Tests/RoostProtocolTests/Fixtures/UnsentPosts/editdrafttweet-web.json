@@ -1,0 +1,11 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "XGQL-334",
+  "payload": {
+    "response": {
+      "data": {
+        "drafttweet_put": "Done"
+      }
+    }
+  }
+}

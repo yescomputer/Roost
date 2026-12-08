@@ -1,0 +1,950 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "XGQL-317",
+  "evidenceLayer": "official-full-envelope",
+  "payload": {
+    "data": {
+      "create_tweet": {
+        "tweet_results": {
+          "result": {
+            "cashtag_attachments": [],
+            "core": {
+              "user_results": {
+                "result": {
+                  "__typename": "User",
+                  "action_counts": {
+                    "favorites_count": 1
+                  },
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "banner": {
+                    "image_url": "[redacted]"
+                  },
+                  "core": {
+                    "created_at": "[redacted]",
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "has_graduated_access": false,
+                  "id": "synthetic-186c806abff46bd655dff892",
+                  "is_blue_verified": false,
+                  "location": {
+                    "location": "[redacted]"
+                  },
+                  "media_permissions": {
+                    "can_media_tag": true
+                  },
+                  "notifications_settings": {
+                    "notifications_enabled": false
+                  },
+                  "parody_commentary_fan_label": "[redacted]",
+                  "pinned_items": {},
+                  "possibly_sensitive": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "profile_bio": {
+                    "description": "[redacted]",
+                    "entities": {
+                      "description": {}
+                    }
+                  },
+                  "profile_image_shape": "[redacted]",
+                  "profile_metadata": {
+                    "profile_interstitial_type": "[redacted]"
+                  },
+                  "profile_translation": {
+                    "translator_type": "[redacted]"
+                  },
+                  "relationship_counts": {
+                    "followers": 0,
+                    "following": 0
+                  },
+                  "relationship_perspectives": {
+                    "blocked_by": false,
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false,
+                    "live_following": false,
+                    "muting": false
+                  },
+                  "rest_id": "synthetic-d0e15ceb35022479a6c700ba",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "tweet_counts": {
+                    "media_tweets": 4,
+                    "tweets": 5
+                  },
+                  "verification": {
+                    "verified": false
+                  },
+                  "verified_user_profiles": {
+                    "super_follows_user_profile": {
+                      "is_active": false
+                    }
+                  },
+                  "website": {
+                    "url": "[redacted]"
+                  }
+                }
+              }
+            },
+            "edit_control": {
+              "edit_tweet_ids": [
+                "synthetic-cb04dff8d7195234f2e35f61"
+              ],
+              "editable_until_msecs": "[redacted]",
+              "edits_remaining": "[redacted]",
+              "is_edit_eligible": true
+            },
+            "grok_analysis_button": true,
+            "grok_annotations": {},
+            "grok_translated_post_with_availability": {
+              "is_available": false
+            },
+            "is_translatable": true,
+            "legacy": {
+              "bookmark_count": 0,
+              "bookmarked": false,
+              "conversation_id_str": "synthetic-cb04dff8d7195234f2e35f61",
+              "created_at": "[redacted]",
+              "display_text_range": [
+                0,
+                20
+              ],
+              "entities": {
+                "media": [
+                  {
+                    "additional_media_info": {
+                      "monetizable": false
+                    },
+                    "allow_download_status": {
+                      "allow_download": true
+                    },
+                    "display_url": "[redacted]",
+                    "expanded_url": "[redacted]",
+                    "ext_media_availability": {
+                      "status": "[redacted]"
+                    },
+                    "id_str": "synthetic-ccd96b5fedb8baff7e5a3875",
+                    "indices": [
+                      21,
+                      44
+                    ],
+                    "media_key": "synthetic-258267d4a412bf4103b87eba",
+                    "media_results": {
+                      "result": {
+                        "media_key": "synthetic-258267d4a412bf4103b87eba"
+                      }
+                    },
+                    "media_url_https": "[redacted]",
+                    "original_info": {
+                      "focus_rects": [],
+                      "height": 32,
+                      "width": 64
+                    },
+                    "sizes": {
+                      "large": {
+                        "h": 32,
+                        "resize": "[redacted]",
+                        "w": 64
+                      },
+                      "medium": {
+                        "h": 32,
+                        "resize": "[redacted]",
+                        "w": 64
+                      },
+                      "small": {
+                        "h": 32,
+                        "resize": "[redacted]",
+                        "w": 64
+                      },
+                      "thumb": {
+                        "h": 32,
+                        "resize": "[redacted]",
+                        "w": 32
+                      }
+                    },
+                    "type": "video",
+                    "url": "[redacted]",
+                    "video_info": {
+                      "aspect_ratio": [
+                        2,
+                        1
+                      ],
+                      "duration_millis": 1000,
+                      "variants": [
+                        {
+                          "content_type": "[redacted]",
+                          "url": "[redacted]"
+                        },
+                        {
+                          "bitrate": 288000,
+                          "content_type": "[redacted]",
+                          "url": "[redacted]"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "allow_download_status": {
+                      "allow_download": true
+                    },
+                    "display_url": "[redacted]",
+                    "expanded_url": "[redacted]",
+                    "ext_alt_text": "[redacted]",
+                    "ext_media_availability": {
+                      "status": "[redacted]"
+                    },
+                    "features": {
+                      "large": {
+                        "faces": []
+                      },
+                      "medium": {
+                        "faces": []
+                      },
+                      "orig": {
+                        "faces": []
+                      },
+                      "small": {
+                        "faces": []
+                      }
+                    },
+                    "id_str": "synthetic-9e865fe1b0c10a67fd5acf7e",
+                    "indices": [
+                      21,
+                      44
+                    ],
+                    "media_key": "synthetic-56f257aa1351b063ed5a68f1",
+                    "media_results": {
+                      "result": {
+                        "media_key": "synthetic-56f257aa1351b063ed5a68f1"
+                      }
+                    },
+                    "media_url_https": "[redacted]",
+                    "original_info": {
+                      "focus_rects": [
+                        {
+                          "h": 9,
+                          "w": 16,
+                          "x": 0,
+                          "y": 0
+                        },
+                        {
+                          "h": 16,
+                          "w": 16,
+                          "x": 0,
+                          "y": 0
+                        },
+                        {
+                          "h": 16,
+                          "w": 14,
+                          "x": 0,
+                          "y": 0
+                        },
+                        {
+                          "h": 16,
+                          "w": 8,
+                          "x": 0,
+                          "y": 0
+                        },
+                        {
+                          "h": 16,
+                          "w": 16,
+                          "x": 0,
+                          "y": 0
+                        }
+                      ],
+                      "height": 16,
+                      "width": 16
+                    },
+                    "sizes": {
+                      "large": {
+                        "h": 16,
+                        "resize": "[redacted]",
+                        "w": 16
+                      },
+                      "medium": {
+                        "h": 16,
+                        "resize": "[redacted]",
+                        "w": 16
+                      },
+                      "small": {
+                        "h": 16,
+                        "resize": "[redacted]",
+                        "w": 16
+                      },
+                      "thumb": {
+                        "h": 16,
+                        "resize": "[redacted]",
+                        "w": 16
+                      }
+                    },
+                    "type": "photo",
+                    "url": "[redacted]"
+                  }
+                ]
+              },
+              "extended_entities": {
+                "media": [
+                  {
+                    "additional_media_info": {
+                      "monetizable": false
+                    },
+                    "allow_download_status": {
+                      "allow_download": true
+                    },
+                    "display_url": "[redacted]",
+                    "expanded_url": "[redacted]",
+                    "ext_media_availability": {
+                      "status": "[redacted]"
+                    },
+                    "id_str": "synthetic-ccd96b5fedb8baff7e5a3875",
+                    "indices": [
+                      21,
+                      44
+                    ],
+                    "media_key": "synthetic-258267d4a412bf4103b87eba",
+                    "media_results": {
+                      "result": {
+                        "media_key": "synthetic-258267d4a412bf4103b87eba"
+                      }
+                    },
+                    "media_url_https": "[redacted]",
+                    "original_info": {
+                      "focus_rects": [],
+                      "height": 32,
+                      "width": 64
+                    },
+                    "sizes": {
+                      "large": {
+                        "h": 32,
+                        "resize": "[redacted]",
+                        "w": 64
+                      },
+                      "medium": {
+                        "h": 32,
+                        "resize": "[redacted]",
+                        "w": 64
+                      },
+                      "small": {
+                        "h": 32,
+                        "resize": "[redacted]",
+                        "w": 64
+                      },
+                      "thumb": {
+                        "h": 32,
+                        "resize": "[redacted]",
+                        "w": 32
+                      }
+                    },
+                    "type": "video",
+                    "url": "[redacted]",
+                    "video_info": {
+                      "aspect_ratio": [
+                        2,
+                        1
+                      ],
+                      "duration_millis": 1000,
+                      "variants": [
+                        {
+                          "content_type": "[redacted]",
+                          "url": "[redacted]"
+                        },
+                        {
+                          "bitrate": 288000,
+                          "content_type": "[redacted]",
+                          "url": "[redacted]"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "allow_download_status": {
+                      "allow_download": true
+                    },
+                    "display_url": "[redacted]",
+                    "expanded_url": "[redacted]",
+                    "ext_alt_text": "[redacted]",
+                    "ext_media_availability": {
+                      "status": "[redacted]"
+                    },
+                    "features": {
+                      "large": {
+                        "faces": []
+                      },
+                      "medium": {
+                        "faces": []
+                      },
+                      "orig": {
+                        "faces": []
+                      },
+                      "small": {
+                        "faces": []
+                      }
+                    },
+                    "id_str": "synthetic-9e865fe1b0c10a67fd5acf7e",
+                    "indices": [
+                      21,
+                      44
+                    ],
+                    "media_key": "synthetic-56f257aa1351b063ed5a68f1",
+                    "media_results": {
+                      "result": {
+                        "media_key": "synthetic-56f257aa1351b063ed5a68f1"
+                      }
+                    },
+                    "media_url_https": "[redacted]",
+                    "original_info": {
+                      "focus_rects": [
+                        {
+                          "h": 9,
+                          "w": 16,
+                          "x": 0,
+                          "y": 0
+                        },
+                        {
+                          "h": 16,
+                          "w": 16,
+                          "x": 0,
+                          "y": 0
+                        },
+                        {
+                          "h": 16,
+                          "w": 14,
+                          "x": 0,
+                          "y": 0
+                        },
+                        {
+                          "h": 16,
+                          "w": 8,
+                          "x": 0,
+                          "y": 0
+                        },
+                        {
+                          "h": 16,
+                          "w": 16,
+                          "x": 0,
+                          "y": 0
+                        }
+                      ],
+                      "height": 16,
+                      "width": 16
+                    },
+                    "sizes": {
+                      "large": {
+                        "h": 16,
+                        "resize": "[redacted]",
+                        "w": 16
+                      },
+                      "medium": {
+                        "h": 16,
+                        "resize": "[redacted]",
+                        "w": 16
+                      },
+                      "small": {
+                        "h": 16,
+                        "resize": "[redacted]",
+                        "w": 16
+                      },
+                      "thumb": {
+                        "h": 16,
+                        "resize": "[redacted]",
+                        "w": 16
+                      }
+                    },
+                    "type": "photo",
+                    "url": "[redacted]"
+                  }
+                ]
+              },
+              "favorite_count": 0,
+              "favorited": false,
+              "full_text": "[redacted]",
+              "id_str": "synthetic-cb04dff8d7195234f2e35f61",
+              "is_quote_status": true,
+              "lang": "[redacted]",
+              "possibly_sensitive": false,
+              "possibly_sensitive_editable": true,
+              "quote_count": 0,
+              "quoted_status_id_str": "synthetic-ca6a2bf66b21c444b4e566f2",
+              "quoted_status_permalink": {
+                "display": "[redacted]",
+                "expanded": "[redacted]",
+                "url": "[redacted]"
+              },
+              "reply_count": 0,
+              "retweet_count": 0,
+              "retweeted": false,
+              "user_id_str": "synthetic-d0e15ceb35022479a6c700ba"
+            },
+            "quoted_status_result": {
+              "result": {
+                "__typename": "Tweet",
+                "card": {
+                  "legacy": {
+                    "binding_values": [
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "string_value": "[redacted]",
+                          "type": "STRING"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "image_value": {
+                            "height": 280,
+                            "url": "[redacted]",
+                            "width": 280
+                          },
+                          "type": "IMAGE"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "string_value": "[redacted]",
+                          "type": "STRING"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "string_value": "[redacted]",
+                          "type": "STRING"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "image_value": {
+                            "height": 1254,
+                            "url": "[redacted]",
+                            "width": 1254
+                          },
+                          "type": "IMAGE"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "string_value": "[redacted]",
+                          "type": "STRING"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "boolean_value": true,
+                          "type": "BOOLEAN"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "image_value": {
+                            "height": 420,
+                            "url": "[redacted]",
+                            "width": 420
+                          },
+                          "type": "IMAGE"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "string_value": "[redacted]",
+                          "type": "STRING"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "image_value": {
+                            "height": 100,
+                            "url": "[redacted]",
+                            "width": 100
+                          },
+                          "type": "IMAGE"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "string_value": "[redacted]",
+                          "type": "STRING"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "image_value": {
+                            "height": 280,
+                            "url": "[redacted]",
+                            "width": 280
+                          },
+                          "type": "IMAGE"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "string_value": "[redacted]",
+                          "type": "STRING"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "string_value": "[redacted]",
+                          "type": "STRING"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "string_value": "[redacted]",
+                          "type": "STRING"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "string_value": "[redacted]",
+                          "type": "STRING"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "image_value": {
+                            "height": 1254,
+                            "url": "[redacted]",
+                            "width": 1254
+                          },
+                          "type": "IMAGE"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "string_value": "[redacted]",
+                          "type": "STRING"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "image_value": {
+                            "height": 1254,
+                            "url": "[redacted]",
+                            "width": 1254
+                          },
+                          "type": "IMAGE"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "image_value": {
+                            "height": 1254,
+                            "url": "[redacted]",
+                            "width": 1254
+                          },
+                          "type": "IMAGE"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "image_color_value": {
+                            "palette": [
+                              {
+                                "percentage": 30.43,
+                                "rgb": {
+                                  "blue": 64,
+                                  "green": 148,
+                                  "red": 182
+                                }
+                              },
+                              {
+                                "percentage": 20.43,
+                                "rgb": {
+                                  "blue": 133,
+                                  "green": 171,
+                                  "red": 212
+                                }
+                              },
+                              {
+                                "percentage": 12.24,
+                                "rgb": {
+                                  "blue": 48,
+                                  "green": 134,
+                                  "red": 214
+                                }
+                              },
+                              {
+                                "percentage": 9.23,
+                                "rgb": {
+                                  "blue": 223,
+                                  "green": 220,
+                                  "red": 212
+                                }
+                              },
+                              {
+                                "percentage": 8.87,
+                                "rgb": {
+                                  "blue": 42,
+                                  "green": 79,
+                                  "red": 100
+                                }
+                              }
+                            ]
+                          },
+                          "type": "IMAGE_COLOR"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "image_color_value": {
+                            "palette": [
+                              {
+                                "percentage": 47.8,
+                                "rgb": {
+                                  "blue": 154,
+                                  "green": 186,
+                                  "red": 222
+                                }
+                              },
+                              {
+                                "percentage": 25.03,
+                                "rgb": {
+                                  "blue": 56,
+                                  "green": 88,
+                                  "red": 138
+                                }
+                              },
+                              {
+                                "percentage": 11.65,
+                                "rgb": {
+                                  "blue": 106,
+                                  "green": 171,
+                                  "red": 233
+                                }
+                              },
+                              {
+                                "percentage": 4.32,
+                                "rgb": {
+                                  "blue": 14,
+                                  "green": 33,
+                                  "red": 67
+                                }
+                              },
+                              {
+                                "percentage": 4.06,
+                                "rgb": {
+                                  "blue": 222,
+                                  "green": 235,
+                                  "red": 241
+                                }
+                              }
+                            ]
+                          },
+                          "type": "IMAGE_COLOR"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "image_value": {
+                            "height": 420,
+                            "url": "[redacted]",
+                            "width": 420
+                          },
+                          "type": "IMAGE"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "scribe_key": "[redacted]",
+                          "string_value": "[redacted]",
+                          "type": "STRING"
+                        }
+                      },
+                      {
+                        "key": "[redacted]",
+                        "value": {
+                          "image_value": {
+                            "height": 100,
+                            "url": "[redacted]",
+                            "width": 100
+                          },
+                          "type": "IMAGE"
+                        }
+                      }
+                    ],
+                    "card_platform": {
+                      "platform": {
+                        "audience": {
+                          "name": "[redacted]"
+                        },
+                        "device": {
+                          "name": "[redacted]",
+                          "version": "[redacted]"
+                        }
+                      }
+                    },
+                    "name": "[redacted]",
+                    "url": "card://synthetic-193366038b8036f39b97350e",
+                    "user_refs_results": []
+                  },
+                  "rest_id": "synthetic-193366038b8036f39b97350e"
+                },
+                "core": {
+                  "user_results": {
+                    "result": {
+                      "__typename": "User",
+                      "action_counts": {
+                        "favorites_count": 1
+                      },
+                      "affiliates_highlighted_label": {},
+                      "avatar": {
+                        "image_url": "[redacted]"
+                      },
+                      "banner": {
+                        "image_url": "[redacted]"
+                      },
+                      "core": {
+                        "created_at": "[redacted]",
+                        "name": "[redacted]",
+                        "screen_name": "[redacted]"
+                      },
+                      "follow_request_sent": false,
+                      "has_graduated_access": false,
+                      "id": "synthetic-186c806abff46bd655dff892",
+                      "is_blue_verified": false,
+                      "location": {
+                        "location": "[redacted]"
+                      },
+                      "media_permissions": {
+                        "can_media_tag": true
+                      },
+                      "notifications_settings": {
+                        "notifications_enabled": false
+                      },
+                      "parody_commentary_fan_label": "[redacted]",
+                      "pinned_items": {},
+                      "possibly_sensitive": false,
+                      "privacy": {
+                        "protected": false
+                      },
+                      "profile_bio": {
+                        "description": "[redacted]",
+                        "entities": {
+                          "description": {}
+                        }
+                      },
+                      "profile_image_shape": "[redacted]",
+                      "profile_metadata": {
+                        "profile_interstitial_type": "[redacted]"
+                      },
+                      "profile_translation": {
+                        "translator_type": "[redacted]"
+                      },
+                      "relationship_counts": {
+                        "followers": 0,
+                        "following": 0
+                      },
+                      "relationship_perspectives": {
+                        "blocked_by": false,
+                        "blocking": false,
+                        "followed_by": false,
+                        "following": false,
+                        "live_following": false,
+                        "muting": false
+                      },
+                      "rest_id": "synthetic-d0e15ceb35022479a6c700ba",
+                      "super_follow_eligible": false,
+                      "super_followed_by": false,
+                      "super_following": false,
+                      "tweet_counts": {
+                        "media_tweets": 4,
+                        "tweets": 5
+                      },
+                      "verification": {
+                        "verified": false
+                      },
+                      "verified_user_profiles": {
+                        "super_follows_user_profile": {
+                          "is_active": false
+                        }
+                      },
+                      "website": {
+                        "url": "[redacted]"
+                      }
+                    }
+                  }
+                },
+                "edit_control": {
+                  "edit_tweet_ids": [
+                    "synthetic-ca6a2bf66b21c444b4e566f2"
+                  ],
+                  "editable_until_msecs": "[redacted]",
+                  "edits_remaining": "[redacted]",
+                  "is_edit_eligible": false
+                },
+                "grok_analysis_button": true,
+                "grok_translated_post_with_availability": {
+                  "is_available": false
+                },
+                "is_translatable": false,
+                "legacy": {
+                  "bookmark_count": 0,
+                  "bookmarked": false,
+                  "conversation_id_str": "synthetic-ca6a2bf66b21c444b4e566f2",
+                  "created_at": "[redacted]",
+                  "display_text_range": [
+                    0,
+                    58
+                  ],
+                  "entities": {},
+                  "favorite_count": 1,
+                  "favorited": true,
+                  "full_text": "[redacted]",
+                  "id_str": "synthetic-ca6a2bf66b21c444b4e566f2",
+                  "is_quote_status": false,
+                  "lang": "[redacted]",
+                  "quote_count": 1,
+                  "reply_count": 1,
+                  "retweet_count": 0,
+                  "retweeted": false,
+                  "user_id_str": "synthetic-d0e15ceb35022479a6c700ba"
+                },
+                "rest_id": "synthetic-ca6a2bf66b21c444b4e566f2",
+                "unmention_data": {},
+                "views": {
+                  "count": "[redacted]",
+                  "state": "[redacted]"
+                }
+              }
+            },
+            "rest_id": "synthetic-cb04dff8d7195234f2e35f61",
+            "unmention_data": {},
+            "unmention_info": {},
+            "views": {
+              "state": "[redacted]"
+            }
+          }
+        }
+      }
+    }
+  }
+}

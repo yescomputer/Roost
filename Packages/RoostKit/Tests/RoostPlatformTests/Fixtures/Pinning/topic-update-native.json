@@ -1,0 +1,21 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "XGQL-154",
+  "payload": {
+    "data": {
+      "update_pinned_timelines": {
+        "pinned_timelines": [
+          {
+            "__typename": "TagPinnedTimeline",
+            "description": "[redacted]",
+            "icon_name": "[redacted]",
+            "name": "[redacted]",
+            "scribe": "[redacted]",
+            "tab_label": "[redacted]",
+            "tag": "synthetic-abf4e0b5553aac4553cd3a98"
+          }
+        ]
+      }
+    }
+  }
+}

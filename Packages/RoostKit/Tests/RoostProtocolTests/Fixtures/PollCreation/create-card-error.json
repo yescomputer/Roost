@@ -1,0 +1,8 @@
+{
+  "contractID": "RWEB-019",
+  "provenance": "synthetic",
+  "payload": {
+    "status": "ERROR",
+    "card_uri": "card://synthetic-not-confirmed"
+  }
+}

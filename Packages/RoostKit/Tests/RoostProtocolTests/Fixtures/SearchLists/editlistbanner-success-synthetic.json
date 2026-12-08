@@ -1,0 +1,19 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-083",
+  "payload": {
+    "data": {
+      "list": {
+        "id_str": "SYNTHETIC_LIST",
+        "mode": "Private",
+        "name": "SYNTHETIC list",
+        "member_count": 0,
+        "user_results": {
+          "result": {
+            "rest_id": "SYNTHETIC_OWNER"
+          }
+        }
+      }
+    }
+  }
+}

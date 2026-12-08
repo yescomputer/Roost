@@ -1,0 +1,30 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-050",
+  "payload": {
+    "data": {
+      "user": {
+        "result": {
+          "__typename": "User",
+          "timeline": {
+            "timeline": {
+              "instructions": [
+                {
+                  "type": "TimelineClearCache"
+                },
+                {
+                  "type": "TimelineAddEntries",
+                  "entries": []
+                },
+                {
+                  "type": "TimelineTerminateTimeline",
+                  "direction": "Bottom"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

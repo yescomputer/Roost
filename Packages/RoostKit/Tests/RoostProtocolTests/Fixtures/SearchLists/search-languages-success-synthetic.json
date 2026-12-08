@@ -1,0 +1,24 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-079",
+  "payload": {
+    "data": {
+      "supported_languages": {
+        "supported_languages": [
+          {
+            "code": "en",
+            "name": "SYNTHETIC English",
+            "local_name": "SYNTHETIC English",
+            "status": "production"
+          },
+          {
+            "code": "ur",
+            "name": "SYNTHETIC Urdu",
+            "local_name": "SYNTHETIC Urdu",
+            "status": "beta"
+          }
+        ]
+      }
+    }
+  }
+}

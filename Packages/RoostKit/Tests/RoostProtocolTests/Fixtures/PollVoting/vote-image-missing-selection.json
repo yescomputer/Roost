@@ -1,0 +1,245 @@
+{
+  "provenance": "synthetic",
+  "contractID": "X-CARD-01",
+  "payload": {
+    "card": {
+      "url": "card://synthetic-image-vote-four",
+      "name": "1906814671912599552:poll_choice_images",
+      "card_type_url": "https://example.invalid/card-type",
+      "binding_values": {
+        "api": {
+          "type": "STRING",
+          "string_value": "capi://passthrough/1"
+        },
+        "card_url": {
+          "type": "STRING",
+          "string_value": "https://example.invalid/poll"
+        },
+        "choice1_count": {
+          "type": "STRING",
+          "string_value": "177"
+        },
+        "choice1_image": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice1_image.png",
+            "width": 258,
+            "height": 387
+          }
+        },
+        "choice1_image_color": {
+          "type": "IMAGE_COLOR"
+        },
+        "choice1_image_large": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice1_image_large.png",
+            "width": 258,
+            "height": 387
+          }
+        },
+        "choice1_image_original": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice1_image_original.png",
+            "width": 258,
+            "height": 387
+          }
+        },
+        "choice1_image_small": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice1_image_small.png",
+            "width": 258,
+            "height": 387
+          }
+        },
+        "choice1_image_x_large": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice1_image_x_large.png",
+            "width": 258,
+            "height": 387
+          }
+        },
+        "choice1_label": {
+          "type": "STRING",
+          "string_value": "Option 1"
+        },
+        "choice2_count": {
+          "type": "STRING",
+          "string_value": "1178"
+        },
+        "choice2_image": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice2_image.png",
+            "width": 596,
+            "height": 335
+          }
+        },
+        "choice2_image_color": {
+          "type": "IMAGE_COLOR"
+        },
+        "choice2_image_large": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice2_image_large.png",
+            "width": 596,
+            "height": 335
+          }
+        },
+        "choice2_image_original": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice2_image_original.png",
+            "width": 596,
+            "height": 335
+          }
+        },
+        "choice2_image_small": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice2_image_small.png",
+            "width": 596,
+            "height": 335
+          }
+        },
+        "choice2_image_x_large": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice2_image_x_large.png",
+            "width": 596,
+            "height": 335
+          }
+        },
+        "choice2_label": {
+          "type": "STRING",
+          "string_value": "Option 2"
+        },
+        "choice3_count": {
+          "type": "STRING",
+          "string_value": "207"
+        },
+        "choice3_image": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice3_image.png",
+            "width": 365,
+            "height": 547
+          }
+        },
+        "choice3_image_color": {
+          "type": "IMAGE_COLOR"
+        },
+        "choice3_image_large": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice3_image_large.png",
+            "width": 365,
+            "height": 547
+          }
+        },
+        "choice3_image_original": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice3_image_original.png",
+            "width": 365,
+            "height": 547
+          }
+        },
+        "choice3_image_small": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice3_image_small.png",
+            "width": 365,
+            "height": 547
+          }
+        },
+        "choice3_image_x_large": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice3_image_x_large.png",
+            "width": 365,
+            "height": 547
+          }
+        },
+        "choice3_label": {
+          "type": "STRING",
+          "string_value": "Option 3"
+        },
+        "choice4_count": {
+          "type": "STRING",
+          "string_value": "340"
+        },
+        "choice4_image": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice4_image.png",
+            "width": 387,
+            "height": 516
+          }
+        },
+        "choice4_image_color": {
+          "type": "IMAGE_COLOR"
+        },
+        "choice4_image_large": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice4_image_large.png",
+            "width": 387,
+            "height": 516
+          }
+        },
+        "choice4_image_original": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice4_image_original.png",
+            "width": 387,
+            "height": 516
+          }
+        },
+        "choice4_image_small": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice4_image_small.png",
+            "width": 387,
+            "height": 516
+          }
+        },
+        "choice4_image_x_large": {
+          "type": "IMAGE",
+          "image_value": {
+            "url": "https://example.invalid/choice4_image_x_large.png",
+            "width": 387,
+            "height": 516
+          }
+        },
+        "choice4_label": {
+          "type": "STRING",
+          "string_value": "Option 4"
+        },
+        "choice_count": {
+          "type": "STRING",
+          "string_value": "4"
+        },
+        "counts_are_final": {
+          "type": "BOOLEAN",
+          "boolean_value": false
+        },
+        "duration_minutes": {
+          "type": "STRING",
+          "string_value": "1440"
+        },
+        "end_datetime_utc": {
+          "type": "STRING",
+          "string_value": "2099-10-05T00:20:18Z"
+        },
+        "last_updated_datetime_utc": {
+          "type": "STRING",
+          "string_value": "2099-10-05T00:20:18Z"
+        }
+      }
+    }
+  }
+}

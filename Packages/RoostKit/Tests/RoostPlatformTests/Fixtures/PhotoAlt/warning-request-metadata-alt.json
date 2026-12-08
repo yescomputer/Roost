@@ -1,0 +1,20 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "X-MEDIA-02",
+  "payload": {
+    "request": {
+      "variables": {
+        "allow_download_status": {
+          "allow_download": "true"
+        },
+        "alt_text": {
+          "text": "[redacted]"
+        },
+        "media_id": "[redacted]",
+        "sensitive_media_warning": [
+          "other"
+        ]
+      }
+    }
+  }
+}

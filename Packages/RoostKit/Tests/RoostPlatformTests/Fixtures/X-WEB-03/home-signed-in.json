@@ -1,0 +1,13 @@
+{
+  "provenance": "synthetic",
+  "contractID": "X-WEB-03",
+  "payload": {
+    "document": "<!DOCTYPE html><html dir=\"ltr\" lang=\"en\"><head><meta charset=\"utf-8\" /><meta name=\"twitter-site-verification\" content=\"SYNTHETIC-verification\" /><link rel=\"preload\" as=\"script\" crossorigin=\"anonymous\" href=\"https://abs.twimg.com/responsive-web/client-web/vendor.5e7a1c0deb.js\" nonce=\"SYNTHETIC\"/><link rel=\"preload\" as=\"script\" crossorigin=\"anonymous\" href=\"https://abs.twimg.com/responsive-web/client-web/i18n/en.5e7a1c0dec.js\" nonce=\"SYNTHETIC\"/><link rel=\"preload\" as=\"script\" crossorigin=\"anonymous\" href=\"https://abs.twimg.com/responsive-web/client-web/main.5e7a1c0dea.js\" nonce=\"SYNTHETIC\"/><script type=\"text/javascript\" charset=\"utf-8\" nonce=\"SYNTHETIC\" crossorigin=\"anonymous\" src=\"https://abs.twimg.com/responsive-web/client-web/vendor.5e7a1c0deb.js\"></script><script type=\"text/javascript\" charset=\"utf-8\" nonce=\"SYNTHETIC\" crossorigin=\"anonymous\" src=\"https://abs.twimg.com/responsive-web/client-web/i18n/en.5e7a1c0dec.js\"></script><script type=\"text/javascript\" charset=\"utf-8\" nonce=\"SYNTHETIC\" crossorigin=\"anonymous\" src=\"https://abs.twimg.com/responsive-web/client-web/main.5e7a1c0dea.js\"></script></head><body><div id=\"react-root\"></div><script type=\"text/javascript\" charset=\"utf-8\" nonce=\"SYNTHETIC\">window.__INITIAL_STATE__={\"optimist\":[],\"entities\":{\"users\":{\"entities\":{\"900009\":{\"id_str\":\"900009\",\"user_id\":\"900009\",\"screen_name\":\"synthetic_other\"}}}},\"featureSwitch\":{\"defaultConfig\":{\"responsive_web_graphql_timeline_navigation_enabled\":{\"value\":true}}},\"settings\":{\"remote\":{\"settings\":{\"screen_name\":\"synthetic_reader\",\"note\":\"braces { } and \\\"quotes\\\" in text\"}}},\"session\":{\"country\":\"US\",\"isActiveCreator\":false,\"language\":\"en\",\"user_id\":\"900002\"}};window.__META_DATA__={\"env\":\"prod\"};</script></body></html>",
+    "mainScript": "var a=1;const F=()=>\"Bearer AAAAAAAAAAAAAAAAAAAAASYNTHETIC%3DSyntheticWebClientToken0123456789\";function b(){return \"Bearer short\"}",
+    "expected": {
+      "script": "https://abs.twimg.com/responsive-web/client-web/main.5e7a1c0dea.js",
+      "session": "900002",
+      "bearerLength": 66
+    }
+  }
+}

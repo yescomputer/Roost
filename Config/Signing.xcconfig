@@ -1,0 +1,12 @@
+// Shared signing, bundle identity, and version defaults for Roost.
+// To customize for local device signing or a fork without modifying tracked files,
+// copy Config/Local.xcconfig.example to Config/Local.xcconfig (gitignored).
+
+ROOST_BUNDLE_ID_PREFIX = yes.computer.roost
+ROOST_APP_GROUP = group.$(ROOST_BUNDLE_ID_PREFIX)
+ROOST_DEVELOPMENT_TEAM =
+DEVELOPMENT_TEAM = $(ROOST_DEVELOPMENT_TEAM)
+MARKETING_VERSION = 1.0.0
+CURRENT_PROJECT_VERSION = 1
+
+#include? "Local.xcconfig"

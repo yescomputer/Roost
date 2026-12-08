@@ -1,0 +1,265 @@
+import Foundation
+import RoostDomain
+import RoostIdentity
+import RoostMedia
+import SwiftUI
+
+/// X's birth date audiences in the interface language. A value X adds later stays as sent.
+nonisolated enum BirthdateVisibilityLabel {
+  static func text(_ value: String) -> String {
+    switch value.lowercased() {
+    case "self": String(localized: "Only you")
+    case "mutualfollow": String(localized: "You follow each other")
+    case "followers": String(localized: "Your followers")
+    case "following": String(localized: "People you follow")
+    case "public": String(localized: "Public")
+    default: value
+    }
+  }
+}
+
+struct ProfileEditorView: View {
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.locale) private var locale
+  @State private var model: ProfileEditorModel
+  private let images: any ImageLoading
+  private let environment: MediaEnvironment
+  private enum Field: Hashable { case name, bio, location, website }
+  @FocusState private var focused: Field?
+  private struct PhotoSheet: Identifiable {
+    let slot: ProfileImageSlot
+    var id: String { slot.rawValue }
+  }
+  @State private var photoSheet: PhotoSheet?
+  @State private var removingBanner = false
+  @State private var confirmingDiscard = false
+  @State private var statusHeight: CGFloat = 44
+  init(
+    owner: AccountRef, username: String, editor: any OwnProfileEditing, images: any ImageLoading,
+    environment: MediaEnvironment
+  ) {
+    self.images = images
+    self.environment = environment
+    _model = State(
+      initialValue: ProfileEditorModel(owner: owner, username: username, editor: editor))
+  }
+  var body: some View {
+    NavigationStack {
+      Form {
+        if model.baseline != nil {
+          #if canImport(UIKit)
+            if model.avatarAvailable || model.bannerAvailable {
+              Section {
+                if let baseline = model.baseline {
+                  VStack(alignment: .leading, spacing: 0) {
+                    if let url = URL(string: baseline.banner),
+                      let resource = try? ImageVariantResolver.resolve(url)
+                    {
+                      MediaPreviewTile(aspectRatio: 3) {
+                        RemoteImage(
+                          request: ImageRequest(
+                            resource: resource, access: .account(model.owner),
+                            environment: environment, maximumDimension: 1000), loader: images,
+                          contentMode: .fill)
+                      }.accessibilityIdentifier("profile-edit-banner-preview")
+                    }
+                    ReadingAvatar(
+                      url: URL(string: baseline.avatar), owner: model.owner,
+                      images: images, environment: environment, diameter: ReadingStyle.profileAvatar
+                    )
+                    .padding(3).background(.background, in: Circle())
+                    .padding(.top, baseline.banner.isEmpty ? 0 : -40)
+                    // The row has no inset so the banner reaches the edges; the avatar keeps it.
+                    .padding(.leading, ReadingStyle.pageInset)
+                    .accessibilityIdentifier("profile-edit-avatar-preview")
+                  }.listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 8, trailing: 0))
+                }
+                if model.avatarAvailable {
+                  Button("Edit avatar") {
+                    photoSheet = PhotoSheet(slot: .avatar)
+                  }
+                  .disabled(!model.canEditImages(.avatar)).accessibilityIdentifier(
+                    "profile-edit-avatar")
+                }
+                if model.bannerAvailable {
+                  Button("Edit banner") {
+                    photoSheet = PhotoSheet(slot: .banner)
+                  }
+                  .disabled(!model.canEditImages(.banner)).accessibilityIdentifier(
+                    "profile-edit-banner")
+                  if model.canRemoveBanner {
+                    Button("Remove banner", role: .destructive) { removingBanner = true }
+                      .accessibilityIdentifier("profile-edit-remove-banner")
+                  }
+                }
+              }
+            }
+          #endif
+          // The four texts form one group, each named above its field.
+          Section {
+            field("Name", count: count(model.fields.name, maximum: 50, field: .name)) {
+              TextField("Name", text: $model.fields.name).focused($focused, equals: .name)
+                .accessibilityIdentifier("profile-edit-name")
+            }
+            field("Bio", count: count(model.fields.bio, maximum: 160, field: .bio)) {
+              TextField("Bio", text: $model.fields.bio, axis: .vertical).lineLimit(3...8).focused(
+                $focused, equals: .bio
+              ).accessibilityIdentifier("profile-edit-bio")
+            }
+            field(
+              "Location", count: count(model.fields.location, maximum: 30, field: .location)
+            ) {
+              TextField("Location", text: $model.fields.location).focused(
+                $focused, equals: .location
+              ).accessibilityIdentifier("profile-edit-location")
+            }
+            field("Website", count: count(model.fields.website, maximum: 100, field: .website)) {
+              websiteField.focused($focused, equals: .website)
+            }
+          }.disabled(!model.canEditFields)
+          if let birthdate = model.baseline?.birthdate {
+            // X limits birth date changes, so the date and its audiences are shown, not edited.
+            Section {
+              if let date = ReadingDateFormat.birthday(
+                year: birthdate.year, month: birthdate.month, day: birthdate.day, locale: locale)
+              {
+                Text(verbatim: date).accessibilityIdentifier("profile-birthday-value")
+              }
+              LabeledContent(
+                "Day and month visibility",
+                value: BirthdateVisibilityLabel.text(birthdate.visibility))
+              LabeledContent(
+                "Year visibility", value: BirthdateVisibilityLabel.text(birthdate.yearVisibility))
+            } header: {
+              Text("Birth date")
+            } footer: {
+              Text(
+                "Birth date editing is unavailable because X limits changes. Your saved date and visibility are preserved."
+              ).accessibilityIdentifier("profile-birthday-read-only")
+            }
+          }
+          if !ProfileEditValidation.valid(model.fields), model.canEditFields {
+            Text("Check the field lengths and enter a complete http or https website address.")
+              .foregroundStyle(.secondary)
+          }
+        }
+      }
+      .accessibilityIdentifier("profile-edit-form")
+      .scrollDismissesKeyboard(.interactively)
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        if model.phase != .ready && !(model.phase == .saved && model.hasUnsavedChanges) {
+          ScrollView {
+            status.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+              .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { statusHeight = $0 }
+          }.frame(height: min(statusHeight, 180)).background(.bar)
+        }
+      }
+      .onChange(of: model.phase) { if model.phase == .saved { focused = nil } }
+      .navigationTitle("Edit profile")
+      #if canImport(UIKit)
+        .navigationBarTitleDisplayMode(.inline)
+      #endif
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          Button(action: close) {
+            if model.phase == .saved && !model.hasUnsavedChanges {
+              Text("Done")
+            } else {
+              Text("Cancel")
+            }
+          }
+          // Reading the profile never holds the sheet; only a save under way does.
+          .disabled(model.phase == .saving).accessibilityIdentifier("profile-edit-cancel")
+        }
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Save") { Task { await model.save() } }
+            .primaryConfirmation()
+            .disabled(!model.canSave).accessibilityIdentifier("profile-edit-save")
+        }
+      }
+      .interactiveDismissDisabled(model.phase == .saving || model.hasUnsavedChanges)
+      .alert(
+        "Discard profile changes?", isPresented: $confirmingDiscard
+      ) {
+        Button("Discard changes", role: .destructive) { dismiss() }
+        Button("Keep editing", role: .cancel) {}
+      } message: {
+        Text("Your unsaved profile changes will be lost.")
+      }
+      .alert(
+        "Remove the banner from your X profile?", isPresented: $removingBanner
+      ) {
+        Button("Remove banner", role: .destructive) {
+          Task { await model.saveImage(.removeBanner) }
+        }
+        Button("Cancel", role: .cancel) {}
+      }
+      .task { await model.load() }
+      #if canImport(UIKit)
+        .sheet(item: $photoSheet) { selection in
+          ProfilePhotoEditor(model: model, slot: selection.slot)
+        }
+      #endif
+    }
+  }
+  private func close() {
+    if model.hasUnsavedChanges { confirmingDiscard = true } else { dismiss() }
+  }
+  @ViewBuilder private var websiteField: some View {
+    #if canImport(UIKit)
+      TextField("Website", text: $model.fields.website).keyboardType(.URL)
+        .textInputAutocapitalization(.never).autocorrectionDisabled()
+        .accessibilityIdentifier("profile-edit-website")
+    #else
+      TextField("Website", text: $model.fields.website).autocorrectionDisabled()
+        .accessibilityIdentifier("profile-edit-website")
+    #endif
+  }
+  /// One text of the profile, named above its field, with its length near the limit.
+  private func field<Input: View, Count: View>(
+    _ title: LocalizedStringKey, count: Count, @ViewBuilder input: () -> Input
+  ) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(title).font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+      input()
+      count
+    }
+    .padding(.vertical, 2)
+  }
+  @ViewBuilder private func count(_ text: String, maximum: Int, field: Field) -> some View {
+    if focused == field || text.utf16.count >= maximum - 10 {
+      Text("\(text.utf16.count) / \(maximum) characters").font(.caption).foregroundStyle(.secondary)
+    }
+  }
+  @ViewBuilder private var status: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      switch model.phase {
+      case .loading: ProgressView("Loading profile")
+      case .ready: EmptyView()
+      case .saving: ProgressView("Saving profile")
+      case .saved:
+        Label {
+          Text("Profile saved and confirmed").accessibilityIdentifier("profile-edit-saved")
+        } icon: {
+          Image(systemName: "checkmark.circle")
+        }
+        if !model.cacheSaved { Text("Saved on X. The local profile cache could not be updated.") }
+      case .changed:
+        Text("Your profile changed while you were editing. Reload it before saving.")
+        Button("Reload profile") { Task { await model.load() } }
+      case .unavailable:
+        Text("The profile could not be loaded or saved. Reload it to review the current values.")
+        Button("Reload profile") { Task { await model.load() } }
+      case .notSaved:
+        Text("The profile was not saved. Your edits are kept; try saving again.")
+          .accessibilityIdentifier("profile-edit-not-saved")
+      case .uncertain:
+        Text(
+          "The previous save has an unknown result. Read the current profile before starting another edit."
+        )
+        Button("Read and use current profile") { Task { await model.useCurrent() } }
+          .accessibilityIdentifier("profile-edit-confirm-current")
+      }
+    }.font(.callout)
+  }
+}

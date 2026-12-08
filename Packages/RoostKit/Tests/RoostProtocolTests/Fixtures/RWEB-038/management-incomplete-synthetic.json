@@ -1,0 +1,9 @@
+{
+  "contractID": "RWEB-038",
+  "provenance": "synthetic",
+  "payload": {
+    "data": {
+      "tweet_moderate_put": null
+    }
+  }
+}

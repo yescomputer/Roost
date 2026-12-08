@@ -1,0 +1,51 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-062",
+  "payload": {
+    "request": {
+      "variables": {
+        "query": "roost",
+        "cursor": "go50c50"
+      }
+    },
+    "response": {
+      "data": {
+        "gif_search_slice": {
+          "items": [
+            {
+              "alt_text": "Gamma GIF",
+              "full_image": {
+                "height": 400,
+                "still_image_url": "https://media2.giphy.com/media/v1.synthetic/gamma/giphy_s.gif",
+                "url": "https://media2.giphy.com/media/v1.synthetic/gamma/giphy.gif",
+                "width": 480
+              },
+              "id": "giphy_gamma",
+              "preview_image": {
+                "height": 400,
+                "still_image_url": "https://media2.giphy.com/media/v1.synthetic/gamma/giphy_s.gif",
+                "url": "https://media2.giphy.com/media/v1.synthetic/gamma/giphy.gif",
+                "width": 480
+              },
+              "provider": {
+                "display_name": "GIPHY",
+                "id": "giphy"
+              },
+              "thumbnail_images": [
+                {
+                  "height": 200,
+                  "still_image_url": "https://media2.giphy.com/media/v1.synthetic/gamma/200_s.gif",
+                  "url": "https://media2.giphy.com/media/v1.synthetic/gamma/200_d.gif",
+                  "width": 320
+                }
+              ]
+            }
+          ],
+          "slice_info": {
+            "next_cursor": "go100c50"
+          }
+        }
+      }
+    }
+  }
+}

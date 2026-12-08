@@ -1,0 +1,4260 @@
+{
+  "schemaVersion": 2,
+  "endpoints": [
+    {
+      "reviewed": "RWEB-036.web.1",
+      "digest": "c6808045a1ba7a4dc751928d6badb55d920a2b1f4da33eafb4f2f5efe67dbd72",
+      "enabledAt": "2026-10-07",
+      "probe": "post-management",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-036/management-empty-web.json",
+          "sha256": "c0a1707e9ca998351757b8fea6254c5567b3e560fa7069f4765b8c8d14ba8fe2"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-036/management-nonempty-synthetic.json",
+          "sha256": "3eda3c723c5d3eaec7b3a9af0891cb27cbdd7beca5a9657dac6141c403219b3e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-036/management-error-synthetic.json",
+          "sha256": "4861f97e86aac01a8dc923bbc5c2d97e86346b49f711bb3a21231333207b6d9a"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-037.web.1",
+      "digest": "0781ce93d6e478f881e62123f6c0310baaac26987a727e6e718425a76b17c5bc",
+      "enabledAt": "2026-10-07",
+      "probe": "post-management",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-037/management-empty-web.json",
+          "sha256": "15c4a5cfe8239b67b43694f545221d912cff970c6ffd7f20742ab30497f54623"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-037/management-nonempty-synthetic.json",
+          "sha256": "318779956ef79fbdcd087628915fbb2f1c8ca0b1876a5979db1d838a2806b309"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-037/management-error-synthetic.json",
+          "sha256": "0121290c2f0c67d0d7d23aafa31b17e0ead5cd7482784329a2e63725ccf19ee9"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-WEB-03.web.1",
+      "digest": "49092184447f057e83aea639e3bf03c5fcd280a73ab2e2cf33919b1608fb8b8f",
+      "enabledAt": "2026-09-26",
+      "probe": "session-and-material",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/X-WEB-03/home-signed-in.json",
+          "sha256": "bc0e9285ab548f5c918deacb26e86f98362ff72e9754e2e02830bde66950c90c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/X-WEB-03/home-without-session.json",
+          "sha256": "3385032c68eaa1532991cf56c861a9e6eb7f44e4779c93ce9ff4d84897247bc5"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/X-WEB-03/home-two-main-scripts.json",
+          "sha256": "bb18b87622f1df684291276f4974e281d984e4e70ac4f8e4ac5e3d3f92ee69a1"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-351.web.1",
+      "digest": "0af833a79a947cc76b8c4d063de80e38bc8db53f6bbecc6c6f44117c1069b88f",
+      "enabledAt": "2026-09-26",
+      "probe": "timelines",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-351/home-web.json",
+          "sha256": "5a5b19e3d9eadd3c98033000842c0dc3033ce6b834104427fe7a490ec06602ac"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-351/home-roost-older-1.json",
+          "sha256": "778c6091515295d8c07b7c69d4a0589009313bc5001f6035d14c0a888433e435"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-351/home-roost-older-2.json",
+          "sha256": "9dffdb7e55ab58031950750d9e54f1a55afc9d78739af249cb1b5e48ddb86325"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-440.web.1",
+      "digest": "7d30b009ff637ceeac441134df1946b8678b9457f98bd0230e07e039c76fe923",
+      "enabledAt": "2026-09-26",
+      "probe": "posts",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-440/detail-web.json",
+          "sha256": "a384f649373a17c97f4bf94ad9a4ef3a322ff4a8bf3b5c6baa269b1dcd698b76"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-440/thread-roost-1.json",
+          "sha256": "3edc780be0a839eacd477a1dfa01fb7d9644e905a89d586ccd57ba98f11d8784"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-440/thread-roost-2.json",
+          "sha256": "ca1a1a35fab83f0f5fa7e0bcdafbf431e669db7d8cd1fb58434cef39dcffff94"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-440/thread-roost-3.json",
+          "sha256": "7b0a2ab94505302c2c3d292f35049237be39dccfd01e405cf25442632cf90ed3"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-001.web.1",
+      "digest": "8f9f9a6579132e244265430ee65f87055fa88f81340c9eed07b7d83598677eff",
+      "enabledAt": "2026-09-26",
+      "probe": "timelines",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-001/following-web.json",
+          "sha256": "83a0e329422a67837960fb3ea5a0eb3f5e537d598faf7720563faa92a4e6016e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-001/following-roost-1.json",
+          "sha256": "68894b4f6699c9e6b52f1e3a8381db0a086cc8570e756076ed6b86a51b049199"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-001/following-roost-2.json",
+          "sha256": "ea89a8bd09d8da0cc859d12d5e47e76603f13a15c350eae443e56468dac87d11"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-002.web.1",
+      "digest": "a6f18e297afdb93a6e3401a16d253eeca1b48a03f75d82390ae8b3f1712e4830",
+      "enabledAt": "2026-09-26",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-002/lists-web.json",
+          "sha256": "738da68b01271103c7971234a2cdd5f029870b703cc5b8425b3eafeee5a6707e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-002/lists-roost-1.json",
+          "sha256": "b03d74410ac509a958191209cb287cf66c8cb505d8f340695ea5dad2bb498463"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-002/lists-roost-2.json",
+          "sha256": "cc3bb63505fc74ab7a1c6fef4c2ff0b7cddeeb01318c803ac172a59a44119116"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-003.web.1",
+      "digest": "8918e8bdde1fcd894dc56b15f5028ec86af323f8a63e6aba3ae8ab879ea02704",
+      "enabledAt": "2026-09-26",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-003/list-web.json",
+          "sha256": "c05355a80e2ece93146e40baadfc733f7380e28556c1acee4d59d4e7f6a8ecd7"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-003/list-roost-1.json",
+          "sha256": "4db34f3c9c904fd3bb44b02ed1fbf364bd723b4950db457e1a84499e3c5124af"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-003/list-roost-2.json",
+          "sha256": "76187d0f88bf88e892560308a146d9988b0369fe6e8ee774f68792c4d921c761"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-004.web.1",
+      "digest": "1754b386d4a9eedef4d21249f7a4cbf2387b385ce5a52ef5f5a7f2ec16486d62",
+      "enabledAt": "2026-09-26",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-004/community-top-web.json",
+          "sha256": "703b9bca5fb55f671cc0a19e1d991f3bad8ed2ed8b28226bc8b505b3982c8eb3"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-004/community-latest-web.json",
+          "sha256": "4553da5cd70d35ebc8fb863eca9d4b934d1cc5eebf2b5047ccd206697c61acea"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-004/community-roost-latest.json",
+          "sha256": "5ef53dbd661bc530a7a548d1d0f530661a4eefff1976a208af75ce808f3c0ee7"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-004/community-roost-older.json",
+          "sha256": "8422b628c9980e4efbefe87e9058743a5bc9c85c99433f74e43c11da58d25b02"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-REST-01.web.1",
+      "digest": "9a7b7c086d491a332b75f8e7a67f97528c95f2f76c96257868bb2e804c152632",
+      "enabledAt": "2026-09-26",
+      "probe": "muted-words-notification-filters",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-REST-01/settings-web.json",
+          "sha256": "ce8322350d7b581237de0b6a11ade1177954785745338ea02e15f584c2880467"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-REST-01/settings-roost-1.json",
+          "sha256": "72fa125fa0b757e2bab85861d5f095cd1fefe53db691de392c856b4b60ea67c0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-REST-01/settings-roost-2.json",
+          "sha256": "72fa125fa0b757e2bab85861d5f095cd1fefe53db691de392c856b4b60ea67c0"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-398.web.1",
+      "digest": "02f47255d1653af0e0fe2ab7b765b22d725ad06b449d7f036d2e44d2cce32373",
+      "enabledAt": "2026-09-26",
+      "probe": "search-notifications",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-398/search-latest-roost.json",
+          "sha256": "a9a4b712f09753163e716c123c45a28d8ab57f6472daa86d5f7bd18e3b44a53c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-398/search-latest-web.json",
+          "sha256": "90b44ef202978bc80fd536543f84f3dc0c8519123b1c82c2be4b58a96e2402b9"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-398/search-people-roost.json",
+          "sha256": "3890ca7be0c244ef14419c3735580117c7ddb8e1a0a4f62cd5833c4a06f9be73"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-398/search-people-web.json",
+          "sha256": "eee9be0a7956e72bb401d36da210877591815380f205cc24d365d0d04a4f1846"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-398/search-photos-older-roost.json",
+          "sha256": "9727b8c2c50905b896dcfe95c246f6e84db07d1c247b926fca01051dd335a155"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-398/search-photos-roost.json",
+          "sha256": "adc74ebf40f0d75e17152807ee140b9ef022185e366be7fd9360055a4dc091d6"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-398/search-photos-web.json",
+          "sha256": "3cb4a1f94a116352d2723ca40b4679ca297d061f05d2d764b3d7c88e79d01082"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-398/search-top-roost.json",
+          "sha256": "17bbf4fc9f322e056ec30d74f4d53857ebf5c4d402d9eb8a09f584f3bcd44be1"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-398/search-top-web.json",
+          "sha256": "7731f67b8de98e13252181e94fac129bc7a1d9a3590c621593a460b217b7058a"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-398/search-videos-older-roost.json",
+          "sha256": "5386b8ac416e752b94a095b7d952b52ff809a40b057da54aa794b10b3dc4acfe"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-398/search-videos-roost.json",
+          "sha256": "8f0741becac108f8dd5a953b2b398d5b2c2f1609c50cd44e5cc7b2d69ab1259c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-398/search-videos-web.json",
+          "sha256": "d7cd707d89ce94443f9f2a3c722ff0e2c3751dd5b28a8bf4fc29cce0e3355657"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/XGQL-398/search-latest-delta.json",
+          "sha256": "8730123cd38746070bd32a2f3e73bfd89077650ffec51dc1416fdda5bf3552d2"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-398/search-top-older-1-roost.json",
+          "sha256": "5838fe408029a85a94553ddb1f09ecbf6904fd7c270aef94790c98fef36c1b81"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-398/search-top-older-2-roost.json",
+          "sha256": "c90a82a1895c81cefa811d64897e50a6e38a3bdd41421c4d9cea5ee05e82dd9f"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-438.web.1",
+      "digest": "724ebd2859594d3c1813b8c64b0c4cc1c14c73c092992f639cd9daf1d7250c95",
+      "enabledAt": "2026-09-26",
+      "probe": "profiles",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-438/profile-id-roost-1.json",
+          "sha256": "cc1be85f7896556abfed698f45b9facdda3d0352480b8c20e29c69ece80914b5"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-438/profile-id-roost-2.json",
+          "sha256": "b77b91c75c5665414ef168460ed3562b50eab1d0cf82942dd9ce8ff0297e4215"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-438/profile-id-roost-3.json",
+          "sha256": "698820a2e952c6a84197e084e1ecfa68ecb08783aa9759ae8269efe928d5265f"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-438/profile-id-web-1.json",
+          "sha256": "7868630043a30dc9c534182bef49f57087e610d0ffc6441868492cad9e0d0c05"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-438/profile-id-web-2.json",
+          "sha256": "979ddc07d92dff23b80c74eead483c8ad1f139713cd977777e9da69a8ca92c69"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-438/profile-id-web-3.json",
+          "sha256": "d69ecfe9ee6ac10685b753ccd0ff6adb29a6d379f62eb7e042f82a8cd00b5fc0"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-439.web.1",
+      "digest": "1c3a94ea896d284155877a44b7daf1c67ade7c48957bda164ae2b631b71ef663",
+      "enabledAt": "2026-09-26",
+      "probe": "profiles",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-439/profile-public-roost-1.json",
+          "sha256": "4c28af09693a38b11643b11f6ba88727fd1f9d8aaa582e4fd2da0dda4516f1e3"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-439/profile-public-roost-2.json",
+          "sha256": "0365f80ac461b79bf3e608833ba6260af166406d972ff1721eecd07b0ac85b78"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-439/profile-roost-1.json",
+          "sha256": "d019209e1d261f7adc7f3aeea89969951708816ad0ae11328def200541c4aa9d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-439/profile-roost-2.json",
+          "sha256": "e0d03cc8b6630c9f907bc33e1e174c395208691b445322828ea56ede754df2fa"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-439/profile-web-2.json",
+          "sha256": "05ade5f70c4339d519be56efbbc26caea260b1086062544afcf6d4c7b0fdda59"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-439/profile-web.json",
+          "sha256": "0c53ffdb8ea5edc3115264cd1ab258bcd8c9d8b7067dc97f642a33b2f45decbf"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-006.web.1",
+      "digest": "f045bc55db4b738d8cb5627394f5d8fdd0f31a0d46d5144aba22e5cdaf148ae9",
+      "enabledAt": "2026-09-26",
+      "probe": "profiles",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-006/profile-public-roost-1.json",
+          "sha256": "51f952d4713e05b2859f6c7e72ef2d708bce9de67bea7be0a649690913f625be"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-006/profile-public-roost-2.json",
+          "sha256": "cc4ed4846a0d30809e2bbd69969ccba516474f0f04f60c1f0ab8e3611b9588e4"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-006/profile-public-web-1.json",
+          "sha256": "1ad973daca2f8b775dc3ec34f53ea82293d2ab04236cc563f499041bbb40b85a"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-006/profile-public-web-2.json",
+          "sha256": "c2b1a81454006f6541c4d1387aadd346b266ebe8be874c6bba7bf3f63dbf9af6"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-006/profile-roost-1.json",
+          "sha256": "ba98f4d64beb8387129b3fb1019534fa58980ced4db1ce37493cdea7fde73612"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-006/profile-roost-2.json",
+          "sha256": "f253b89d968dd11f6abae3e34df55a8eafa24416d4863d4e61832025a0136342"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-006/profile-web.json",
+          "sha256": "8a63db204f5a2316f077c8a65fc27d9c9fbb6c013921f8c8bd87c732ee3673d0"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-007.web.1",
+      "digest": "b95dadc787665a31f144a495a177525e4c4832a162674dc856b3bebca48f3db3",
+      "enabledAt": "2026-09-28",
+      "probe": "posts",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/RWEB-007/bookmarks-roost-1.json",
+          "sha256": "545d45591123caf5d7dc34b7324cb4d06da5d5d001322d2e74c320f6b4505052"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/RWEB-007/bookmarks-roost-2.json",
+          "sha256": "545d45591123caf5d7dc34b7324cb4d06da5d5d001322d2e74c320f6b4505052"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/RWEB-007/bookmarks-roost-3.json",
+          "sha256": "545d45591123caf5d7dc34b7324cb4d06da5d5d001322d2e74c320f6b4505052"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/RWEB-007/bookmarks-web.json",
+          "sha256": "545d45591123caf5d7dc34b7324cb4d06da5d5d001322d2e74c320f6b4505052"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/RWEB-007/bookmarks-post-roost-1.json",
+          "sha256": "c49252a5e9e764782e2ce7857a0eebaec8c3fe100fb17ddae9cb77e46d54b6d0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/RWEB-007/bookmarks-post-roost-2.json",
+          "sha256": "771c0c95ccc5f3e7d21bbaba115f50e42233236f3ed62a8c1158c72e607166f3"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/RWEB-007/bookmarks-post-roost-3.json",
+          "sha256": "508d64be91299f66b2d3d762ebdd18deae5c66ab35e2414f2f21d7dc9d7de1ca"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/RWEB-007/bookmarks-post-web.json",
+          "sha256": "5abe2c3f48df9392bfd2c7326decfd29d937ecbf2742109b593b57891b87f53d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/RWEB-007/bookmarks-end-roost-1.json",
+          "sha256": "9e1b6282a2a5e8639f4e55def19455db5f6fa341c42ec21b64d0d0630d228b7b"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/RWEB-007/bookmarks-end-web.json",
+          "sha256": "c28e4cabe44aa395af876fe143624cdae28a122120eb3676be8260b8dac09480"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-008.web.1",
+      "digest": "b41345409a7ceb3bcf9f8131f002ddbecd9cb986510ebd68f0da2b9ab94b338f",
+      "enabledAt": "2026-09-26",
+      "probe": "search-notifications",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/RWEB-008/notifications-roost-1.json",
+          "sha256": "9e7ff8a706c7906fe9b6042339a78fca9b1f0c9d0264f728117976209c791d00"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/RWEB-008/notifications-roost-2.json",
+          "sha256": "3e2055cd705afbddd089a6f835e201cc2de11ff9de98948b9771436f445952db"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/RWEB-008/notifications-roost-3.json",
+          "sha256": "5cd496126499e6b46850e1d06d28581b46ba0e7ba3c6cf1b1eca644cb7a267c3"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/RWEB-008/notifications-web.json",
+          "sha256": "a8e8e04db84514f5402d8edd7526811fb1df1b3a96d2fb021aae7e5a5462abee"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-REST-32.web.1",
+      "digest": "75e14ef7ed2dde19a66e08c6f899208fd914aa288cdc13475239fb4acc081a96",
+      "enabledAt": "2026-09-28",
+      "probe": "posts",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/X-REST-32/stream-en.json",
+          "sha256": "245e3135b5a5a4072601212a3f43b27fb2f517b0332abc11990ce847ecb87a9a"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/X-REST-32/stream-en-entities.json",
+          "sha256": "bc452b05306153540defec9ff86a1be3f334aca9ff8ddaa06f2ad7061ee5c109"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/X-REST-32/stream-zh.json",
+          "sha256": "02ff540b9e421e3f0cc0a342a4dbbf840bdc7238de8f8e581283c3ff2e8fedb4"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/X-REST-32/stream-single-line.json",
+          "sha256": "43bbd50c347844756d844f6b7bf1c877ebca803a4acc58f2e5a5f2d60a5445eb"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/X-REST-32/stream-trailing-error.json",
+          "sha256": "31e14454a7a39f67ac6238d53a5ee8a0df376002cc444dcf76358aa0eb54e144"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-339.web.1",
+      "digest": "ed0e4ccfd2ae0225b893c1ba96acba2b49609f157c6bfd2b6a226e63d5ff3f59",
+      "enabledAt": "2026-09-28",
+      "probe": "posts",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PostWrites/favorite-roost-1.json",
+          "sha256": "856fa8989454e987d5a3c75fdd2c8983f2098d507fc2039eafd7708f33109d5e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PostWrites/favorite-roost-2.json",
+          "sha256": "856fa8989454e987d5a3c75fdd2c8983f2098d507fc2039eafd7708f33109d5e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PostWrites/favorite-already.json",
+          "sha256": "48908e44afa5718f23b4c5dcb37ff5e70539f9a92495d1d6f38753ca8c552fb3"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-150.web.1",
+      "digest": "3d6a8aaa4e3af7d02de4409cabcb17b620a38f56b534e39d57959c5187bbe25f",
+      "enabledAt": "2026-09-28",
+      "probe": "posts",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PostWrites/unfavorite-roost-1.json",
+          "sha256": "225cbc1a8b8937741447bf6b7bd129850210bf983b0f84e371fa3452ed48a9b1"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PostWrites/unfavorite-web.json",
+          "sha256": "225cbc1a8b8937741447bf6b7bd129850210bf983b0f84e371fa3452ed48a9b1"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PostWrites/unfavorite-139.json",
+          "sha256": "b8a738c4955a7a458ed3c7d342d69b8d05646a1901c370e7646b6191a6762ece"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-316.web.1",
+      "digest": "5781ecc7f952f11a6484ac7cb0d03e3e17b3692e950c58140742eb220dc8f8ac",
+      "enabledAt": "2026-09-28",
+      "probe": "posts",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PostWrites/retweet-roost-1.json",
+          "sha256": "9f6ba107fee1f371fdc0488bc9767e13c7527bc976fd1edbeb1c49e23e56315a"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PostWrites/retweet-roost-2.json",
+          "sha256": "d73831d7429da1bc62156944bb56a1cb4e63fd93f439c101582b4626561bdc1a"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PostWrites/retweet-139.json",
+          "sha256": "ced8f3b2e20e8f43a4b6042492c82eff25c085a7176ce0f616317853a8e86259"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-323.web.1",
+      "digest": "ef1f2ca09e17adcf0f9d2de58b8244704e9b97c38d74e3d2bc7e3a981accaff6",
+      "enabledAt": "2026-09-28",
+      "probe": "posts",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PostWrites/unretweet-roost-1.json",
+          "sha256": "d5426a2f7365e9f37acbaa529d163cbd204ea9387e48950837dcb5dad573fcb0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PostWrites/unretweet-roost-2.json",
+          "sha256": "3c5bb0e98d6681b48fbf45969e7d48a231f267f28bdaf7eadb45d4021b5c1f7f"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PostWrites/unretweet-web.json",
+          "sha256": "ce8b3b97541060ba216c67053f90c0b9af1e205a4eb7009788496b73329da01e"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-009.web.1",
+      "digest": "07fe982ada3145fd0ccf5af9afd57048f6be050d0e3dc46d5c8a8d079e9e7bba",
+      "enabledAt": "2026-09-28",
+      "probe": "posts",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PostWrites/bookmark-roost-1.json",
+          "sha256": "c1a023dd7f841c02c2e56240d3e6eadd4a3c8361c4480f3c1ee4a36fcd94fb12"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PostWrites/bookmark-roost-2.json",
+          "sha256": "c1a023dd7f841c02c2e56240d3e6eadd4a3c8361c4480f3c1ee4a36fcd94fb12"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PostWrites/bookmark-already.json",
+          "sha256": "de1f644e7388e0441fc4414f12e7fe44cf6d7bc2c94dcebc46ad3bffc25424a9"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-010.web.1",
+      "digest": "fc3f6de0e0866c1baf2d9688306b7d4b00ff43361f6081e6e40fa5da3d572dab",
+      "enabledAt": "2026-09-28",
+      "probe": "posts",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PostWrites/unbookmark-roost-1.json",
+          "sha256": "5faa89b9503bdfd7d1ea9678087219624a8e2717a0e9bcfa007943ca34450a71"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PostWrites/unbookmark-web.json",
+          "sha256": "5faa89b9503bdfd7d1ea9678087219624a8e2717a0e9bcfa007943ca34450a71"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PostWrites/unbookmark-139.json",
+          "sha256": "ceb1c22dbaee93e01d9fc9b3dff20b20dd17e096f6586977e0c99fa4fdb3b2eb"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-317.web.1",
+      "digest": "d748cf0e85ce0db93abcaf556b7099e36fc0c20c25a4827879c161eb199d7d07",
+      "enabledAt": "2026-09-30",
+      "probe": "publishing",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Publishing/create-post-roost.json",
+          "sha256": "9bfba510a77ff8070ad6777a4449ca042f2828570cc03cd0d99ce43fa3847ef9"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Publishing/create-reply-roost.json",
+          "sha256": "126d700e16261456b2555ff30a1dfd61b0da67a38ec7411afa6be6b3028a0ba7"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Publishing/create-quote-roost.json",
+          "sha256": "73e72eff172a91d9424681f3b8f4dcb3d5b71f71bc62e6d35b406fb24fe0e712"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Publishing/create-post-web.json",
+          "sha256": "a47dcc1b9b70ad3a3551af823722ee7d71cb7c6e8ce6820789f0c700aae8aed4"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Publishing/create-photo-web.json",
+          "sha256": "cb5fa044ac5198170ee033a8eaed27918b8799fa29e4dea8d2a0b44da9f1ca41"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Publishing/create-photo-roost.json",
+          "sha256": "104be6bc48f1f7d98f6e208b74b1ab8c7d695d779ccef5e9cd947c6a9b97f2ec"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-324.web.1",
+      "digest": "dfb687ac015930f485576fb8a25ad296e6fcd64308b1603c45d162421841fe3a",
+      "enabledAt": "2026-09-28",
+      "probe": "publishing",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Publishing/delete-roost.json",
+          "sha256": "90902c077d5e70f49af7e09cba90ac0c74e9d90a309ed18eac0a93a6431bd5ff"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Publishing/delete-web.json",
+          "sha256": "90902c077d5e70f49af7e09cba90ac0c74e9d90a309ed18eac0a93a6431bd5ff"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Publishing/delete-error.json",
+          "sha256": "9a92acef1f4cb4f93703618c334075990478b67fc84960c9e3a467385c888364"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-REST-09.web.1",
+      "digest": "ceb57bcc90589f3f1c40e945244c1b0409a81521cf49470afec0f95ecd883958",
+      "enabledAt": "2026-09-28",
+      "probe": "profiles",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Following/follow-roost-1.json",
+          "sha256": "a6a2b89560a6069d5749467e441ca4df0567eec2c62aa3b1b448cd78a57b0df5"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Following/follow-roost-2.json",
+          "sha256": "a9bac4a54f255f152fbca748cdf8ffb82c9f153f941c823f54879e2da404c2cf"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Following/follow-web.json",
+          "sha256": "6e5ff7208a290e3d60feb53e52942b1b2dfe090a0d88854afbafa0527bca4ffd"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-REST-10.web.1",
+      "digest": "50f2007c918dc90158398594d4b6fbd5f9edc2468235d16c3fed6592696b331c",
+      "enabledAt": "2026-09-28",
+      "probe": "profiles",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Following/unfollow-roost-1.json",
+          "sha256": "51bdf05224fc102e685ed207b2732d00d55f072d8bbff4e34f68ef08aa9a0144"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Following/unfollow-web.json",
+          "sha256": "fd127d24ccf10d4da309c3bb997279ae4bae646d00f85d76e0a23998387e8ebe"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Following/unfollow-error.json",
+          "sha256": "0d585574ecd96642c763f05954a01a3d6e6f9af2de3c6708f006fc982b298dc6"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-005.web.1",
+      "digest": "0dd0523af0598a6067a1f8b663cfcd12996bd49ac74b99495693af41799c2769",
+      "enabledAt": "2026-09-28",
+      "probe": "timelines",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-005/pinned-roost-1.json",
+          "sha256": "530be624321b12ad17253b444a21b81b95456996a7b9f5aea25e635068178cb3"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-005/pinned-roost-2.json",
+          "sha256": "afdd87bc18f0215b41f0c34aed2c1e25995d2dc6ed2beee6c5a35f4bb965f890"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-005/pinned-roost-3.json",
+          "sha256": "a9b2efadf82569e44f284d339825cb915eaf67bca0bef6aebae957f5f7425300"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-005/pinned-web.json",
+          "sha256": "a2f2e45d3576f4a5423bde442940774eed6aebdbe6215e948655f0ea11eac453"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-005/pinned-list-web.json",
+          "sha256": "8ce5f310a701995703c0be84be13a02162365263dbab8ba095bc079182ce6ff0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-005/pinned-list-roost-1.json",
+          "sha256": "3af029c60e4f3888077676bd153b45c4b1af2836677a878caad30a48768cb508"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-005/pinned-list-roost-2.json",
+          "sha256": "b198cdc3750a37228f31265287202e1d8efcae63e30d52caee093a4e6cfdf6e7"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-005/pinned-list-roost-3.json",
+          "sha256": "c83ee3303ea46a0c1d7369dc6e0c3d44f316a4b9e15e2a5aebd8534c8822e72a"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-378.web.1",
+      "digest": "ca026548d62a27d55b214223b7505b26f0359ea0c7f72a47b69b321d0239f6aa",
+      "enabledAt": "2026-09-28",
+      "probe": "timelines",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Pinning/pin-web.json",
+          "sha256": "840fc9ca096f29183c5a3d4146f379688555f1c06f29a66712eb69b2296d1b66"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Pinning/pin-web-again.json",
+          "sha256": "4de1fd9ad1c9e5d61b4131be03f273a1bc6ee084345cc481438501edfd92a46f"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Pinning/pin-roost-1.json",
+          "sha256": "451651d049e46e5c5a8db26c6b20e0bfcfd3f226959e9714b1807640a0f01dc9"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Pinning/pin-roost-2.json",
+          "sha256": "ebf4409acf7c394a2111971833aa7bfbfd89c997780127a66f0ff9885dfc5a5f"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Pinning/pin-roost-3.json",
+          "sha256": "fa8998dddde6a33e780bf9e4dcb4d81439bd72d04b3e59892b44d9a98f991880"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Pinning/pin-list-web.json",
+          "sha256": "7f639ea9726d2bdbb84b5828b0e588d2f3e129616a695ba033b911b08e0aecbd"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Pinning/pin-list-roost-1.json",
+          "sha256": "27acea87a349279e9d81536ad7c5f1b0794a5d210c509750c4455e66104fd714"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Pinning/pin-list-roost-2.json",
+          "sha256": "fd7673feed77e72018177bb0e3d8ff0e3ab9e2f96bcc11d14880486f30860793"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-154.web.1",
+      "digest": "c1082b931e4d41a991ad05fe5c5a50ddb6b78b5fbd81db031b893c8087ab809d",
+      "enabledAt": "2026-09-28",
+      "probe": "timelines",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Pinning/unpin-web.json",
+          "sha256": "2ee6b0b12b266c93a7178d6ab9ae0ff67ab0bf5e2227c64892684d5a9d82cdc0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Pinning/unpin-roost-1.json",
+          "sha256": "2ee6b0b12b266c93a7178d6ab9ae0ff67ab0bf5e2227c64892684d5a9d82cdc0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Pinning/update-error.json",
+          "sha256": "4cc5a0f5c7f121f67c060346cb97bac5df8409c60220f7a846317b66dbad053b"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Pinning/update-roost-1.json",
+          "sha256": "c2d2f38e100999cedd8febff2d94965977dd797959e54dd9ca58acab5a41626d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Pinning/update-list-web.json",
+          "sha256": "0726911db324a4ddc6a40524b80ec01b2f1c9a1258b37385cbee29b21243b7a2"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Pinning/update-list-roost-1.json",
+          "sha256": "9615be2f91fc59c1d8eeae2df9dac164032b88698cd9e7bb542371a92b3e96f7"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-011.web.1",
+      "digest": "bbf4c6c05f6e339b820b2414aef9c723e3daac3ae559b949417a798f514a0dcb",
+      "enabledAt": "2026-09-28",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-011/communities-roost-1.json",
+          "sha256": "33f28a96f61bdbe5017e87878e3047342e07f352e4d1732db01c39bcf06edadc"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-011/communities-roost-2.json",
+          "sha256": "95d459b25bec906c98ddb3d6d48a13e2a224b70a6e1f6c467a24b701f3795091"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-011/communities-roost-3.json",
+          "sha256": "3d1d1f304e5fe48252401a8edb568a5f23e32dc81289c6113be7aff064d60d7c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-011/communities-web.json",
+          "sha256": "b90e3b224a571f214bac7190f800484b8e48d40f1b805b39cc961bada2580344"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-012.web.1",
+      "digest": "a83e241dc4889f7155c2c2b61854a6d16f8056b705dba1a41b2d8df83bd93f57",
+      "enabledAt": "2026-09-28",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-012/list-web-1.json",
+          "sha256": "3ff0d84a61996be115c2fcdee349fb4670db952afe72f61b1b05dd78d73ad13f"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-012/list-web-2.json",
+          "sha256": "b4fcbbd3acfff735690a6cca7f2b39b9d75394285db1667651b48fc4c0702aca"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-012/list-roost-1.json",
+          "sha256": "8b1b3f1b5240e64ac71be7d99d5af6a046d81db77eded35ac635a13d4eb9f31c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-012/list-roost-2.json",
+          "sha256": "d909b75b7be0e3283a52cde657272e8bfe0b83027ca3fc3239888a6cb7e75c1a"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-012/list-roost-3.json",
+          "sha256": "2d3825e81e6529917c7f1d7dc063256863e8faf39f2d3350be843823ec1fd1e1"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-012/list-roost-4.json",
+          "sha256": "deb8487e7cd8cfb9555c3ac9b43dca5712529042cb7a7ef95abd14d224c44a0f"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-013.web.1",
+      "digest": "2fe3b189420286bee2a84fd2468fa8236a6908fe6eaa2478c28308e87fcdfe26",
+      "enabledAt": "2026-09-29",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/ListFollowing/follow-web.json",
+          "sha256": "090c1376d4e4a9061a9a5c03eaa890a3a984ef30d779c8a6cfd628fff7c153f3"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/ListFollowing/follow-roost-1.json",
+          "sha256": "4ff57a72c0219ba522a2afaea20459fae602ce5aae4485078004af8839264025"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/ListFollowing/follow-roost-2.json",
+          "sha256": "4fa1c58487cd17b4cbca34a41c73396a8d9441a0ee115d0504c78dbb80cbc44b"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-014.web.1",
+      "digest": "199dd0296bbb719b5c6a6aa5172ec62d334d62e0e068f2c51969741357b91ff6",
+      "enabledAt": "2026-09-29",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/ListFollowing/unfollow-web.json",
+          "sha256": "833097ad0e5980a65a4110ede6826c5543abfbb579191765ba5758d5dc93580f"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/ListFollowing/unfollow-roost-1.json",
+          "sha256": "92791e815784ff1c6d2823ecac8f09b5101e656c1ac02a9e1871e65a92381bb4"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/ListFollowing/unfollow-roost-2.json",
+          "sha256": "705b50df929262db1159662bb39c068a29945a508161ded769eed693bcf6252b"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-015.web.1",
+      "digest": "1717cc620f8dea5b73c0e8dc3339aff864b6c0e42d194fb3bc3d30b612b88ec7",
+      "enabledAt": "2026-09-29",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-015/community-web.json",
+          "sha256": "990eea4273b82b6c2be7aaead89deee306f85613bf69230c0c6fea398f36e18c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-015/community-roost-1.json",
+          "sha256": "867e312234116e47cde4a905dc1600b1c6a66f0d90a23e01de844599a4b65fef"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-015/community-roost-2.json",
+          "sha256": "46501bee3e334ef65d1100fa6ca47dcb87f263288aa1096862398bd9355c1498"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-015/community-roost-3.json",
+          "sha256": "0edd85a635008c07e7c75677908ca8319cd7444482c5b77dfbe8378d8f6eebd6"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-015/community-roost-4.json",
+          "sha256": "0c249cc6fec233f1f24f8c3b6d6a2793676f1963e3f9c92b1164a2c1b6ee4cff"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-016.web.1",
+      "digest": "61ede94317779544dbaa3d4d8ee84873bae0ee184140235452d59801aab6b927",
+      "enabledAt": "2026-09-29",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/CommunityMembership/join-web.json",
+          "sha256": "8f48a43e299e506964b98e382516e9e404a1d8ae9c7801d839fe5a8bd4a5f0e8"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/CommunityMembership/join-roost-1.json",
+          "sha256": "8a7fc758b412a8b42621bf38fec8efe24bac9d2d169da8cb37032c31b0493c4f"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/CommunityMembership/join-roost-2.json",
+          "sha256": "004f16653dc29d298ef59f00c412a55209972f11995d6eea51a31d82cbee7f24"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-017.web.1",
+      "digest": "fdec4b130dc95a6b02e595967e0adeef54c74e69e0ca63cc4c47f4dde2f101c3",
+      "enabledAt": "2026-09-29",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/CommunityMembership/leave-web.json",
+          "sha256": "2c3df6e50d2e6f9f4a76dd4f6192f2967d182acf59ea2de676b4b25d8342b2a4"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/CommunityMembership/leave-roost-1.json",
+          "sha256": "594dfa8b9e1f9f9ff8b25fc60ec96bda5b05bf43fbcca0df6d6ed4af8910ffb6"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/CommunityMembership/leave-roost-2.json",
+          "sha256": "06b40a0eb0e003761a2909b103bcc1f9e1649ce5dce4ad2952a845d2d0a85c7b"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-MEDIA-01.web.1",
+      "digest": "c5cc5f8b959545bb117e2e74bd7ea3bbf305818e057a718c62372e2b58c53ec3",
+      "enabledAt": "2026-09-30",
+      "probe": "publishing",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/init-web.json",
+          "sha256": "fd640ae03744103ce015f99efb1992683255f6ca0d6f1176fa494bcd75fa599d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/finalize-web.json",
+          "sha256": "5c2d1e185bc4d77591e2418f7dc920b6db239f5f83b688d2ff16f35d75965a47"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/init-roost-1.json",
+          "sha256": "a6096537ca96f3eecb65f956dfe054b15800c1377ef45eb7e5e2e723dc149fda"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/finalize-roost-1.json",
+          "sha256": "b739c8905e6da822695cfaaa90d447c5bafe0ff2bab78fe8945e394674df75e0"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-MEDIA-02.web.1",
+      "digest": "08229959d63ecddda6690a855779e0836c5817eb208cd1ffea4b72b2d6246dbc",
+      "enabledAt": "2026-09-30",
+      "probe": "publishing",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PhotoAlt/web-empty.json",
+          "sha256": "ab21229627e5cfdb8f97081a23bd21873396650e319e2d3118377b4b91e56ce0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PhotoAlt/roost-empty.json",
+          "sha256": "e6e6486e568df8cf25b4cbdd16ff21dffaa4a0ba4972a0819fb3b198d0cd8e88"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PhotoAlt/metadata-error.json",
+          "sha256": "5249f0a2572d3934a6746ccba5bbee8c9a698eb84f3aefdb007173222a7577c4"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-MEDIA-01.web.2",
+      "digest": "956329fc5d06c680ac9d925662e61f62e7923733320e9fdd02847663bf098ecd",
+      "enabledAt": "2026-10-02",
+      "probe": "publishing",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/gif-finalize-roost.json",
+          "sha256": "5898cb7123a65961044a1758b2416a53f2ad755c40aea817e596617344bd2c32"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/gif-finalize-web.json",
+          "sha256": "1ab3238cefbe28a282eac08aa19eafd4a4a40745ce6e40368b316abac0dc08e8"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/gif-init-roost.json",
+          "sha256": "ef6cf3ad91159447b23d7ea6a9965f422eb026b77d0a42372789e7ef42548a43"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/gif-init-web.json",
+          "sha256": "48c7dfe96065b8b671cff45d7fc21a69fb606c5bf805d8a585068af81c728fcc"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/gif-status-roost.json",
+          "sha256": "a2a5440b418ca36738b46d8fb9232c1f1102a491368f13356d7cbb9bea3b8ec5"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/gif-status-web.json",
+          "sha256": "ed39af67bb872ed8f448a4e7419a46392ddcae2b9443f58cfec59b3cb701fc76"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-MEDIA-01.web.3",
+      "digest": "6c0f4223bc8e664d31c3a04673f4f466044955144fa58dabe59127e5224f8337",
+      "enabledAt": "2026-10-02",
+      "probe": "publishing",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/gif-finalize-roost.json",
+          "sha256": "5898cb7123a65961044a1758b2416a53f2ad755c40aea817e596617344bd2c32"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/gif-finalize-web.json",
+          "sha256": "1ab3238cefbe28a282eac08aa19eafd4a4a40745ce6e40368b316abac0dc08e8"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/gif-init-roost.json",
+          "sha256": "ef6cf3ad91159447b23d7ea6a9965f422eb026b77d0a42372789e7ef42548a43"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/gif-init-web.json",
+          "sha256": "48c7dfe96065b8b671cff45d7fc21a69fb606c5bf805d8a585068af81c728fcc"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/gif-status-roost.json",
+          "sha256": "a2a5440b418ca36738b46d8fb9232c1f1102a491368f13356d7cbb9bea3b8ec5"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/gif-status-web.json",
+          "sha256": "ed39af67bb872ed8f448a4e7419a46392ddcae2b9443f58cfec59b3cb701fc76"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-MEDIA-01.web.4",
+      "digest": "f32644c3ea87f031fcf93b58be82e17993d92b6b6d4f1880ab49b40ad4e91377",
+      "enabledAt": "2026-10-02",
+      "probe": "publishing",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-finalize-large-web.json",
+          "sha256": "01723bda27a433f8fd72919ffa529911cbf69552930124f4057dc9de32ebf61c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-finalize-roost.json",
+          "sha256": "b81bb7eb63112147760b2914c65b4fdd3ecf93c0bf4605bb78d687f0edc8adeb"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-finalize-small-web.json",
+          "sha256": "a206a5365ad1f0184ad97c8bae0909964e2bd79785f1d66be7fc98d59b7e3bb7"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-init-large-web.json",
+          "sha256": "61144432eb11ede0329e260260f3ac444a8ecf7e94e4e1d88883666163dda7f2"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-init-roost.json",
+          "sha256": "03249ec9def35cc7b3923b33048d9a19f607d91c718e770ad81fd059d63daf00"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-init-small-web.json",
+          "sha256": "58de8dfe42ba821b25fc4284972fc5ff4fd62d4256012c8ac51872dd97b46ec6"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-status-large-web.json",
+          "sha256": "44512961ab2edbfb91a3546ce4209d745b23efe3690c3bb66730c6f9da009012"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-status-roost.json",
+          "sha256": "478633ec491425ea89a2f0101f244e3c3204f7e2b374bae945899a8348be982a"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-status-small-web.json",
+          "sha256": "c268a313bfa0841172cc6e792f53272a960e1261792cd65580d8e8c02a4bd1f0"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-MEDIA-01.web.5",
+      "digest": "9305b3fb795933590f9a49e130dd6394678fea4e95e0b21aa8a19e90515d8431",
+      "enabledAt": "2026-10-02",
+      "probe": "publishing",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-finalize-multipart-roost.json",
+          "sha256": "56feb7c670b4cef974ca3c121ce3fe3440b614b68a7b42eee1580e14a0288742"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-finalize-multipart-web.json",
+          "sha256": "1d8b1de5e31f1786589d34f3e32fc88c7a651bffdf5eb344b4425061839967d4"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-init-multipart-roost.json",
+          "sha256": "364d6915d79374b832d84b1402785dad32d3dffc71fa750398c657653b4327d2"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-init-multipart-web.json",
+          "sha256": "649c101b232f2a6a1dc8e1a2d15fb620d2ba8006ace47e309bede7f2d323317a"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-status-multipart-roost.json",
+          "sha256": "b8beab94ec9a923a8ff2da0a75e3aee8fbc5199e915b9ba743c0924fc68bdcba"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-status-multipart-web.json",
+          "sha256": "d6b2866759d7091a1ca5bab99516d53ad4e9434000976760ffd20ac055cf7a7e"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-018.web.1",
+      "digest": "fccfcfc74d6fff6acd4ff3dba25c6f71aca938a6f66efc979246e2811730a9bf",
+      "enabledAt": "2026-10-02",
+      "probe": "timelines",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-018/catalog-probe.json",
+          "sha256": "a2b369d4ca8e99420e0731fb34ec62169c36a854ffe2117576b325f92f1b273a"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-018/catalog-empty.json",
+          "sha256": "f818714c86cb419ce7077b8a1e67347e217cf6f55f50d178d16a52ac5669cfd8"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-018/catalog-duplicate.json",
+          "sha256": "02c4260b5b4348e6f527f82ad3aa98ff0a87ddd6fefa9c372cfbb8f2f67df203"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-351.web.2",
+      "digest": "9abe2441b04d5ec5e5ed5fe10b787d3d1665c5c3ed797fe28a1a7092a8aade67",
+      "enabledAt": "2026-10-02",
+      "probe": "timelines",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-351/home-snoozed-first.json",
+          "sha256": "4c6600db69b0c76e4ff20d715bbdb382efa9fb368486105ff25313a62fcdb651"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-351/home-snoozed-older.json",
+          "sha256": "362f9c101b15ca6acfb6c4e6247d12f7b396cb5ff1f6041510d3f83f09ec7fee"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-351/home-snoozed-refresh.json",
+          "sha256": "0f6543c714e33d12800a822dd970e843ac8a525e09d404db2d2e71fb34848f13"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-019.web.1",
+      "digest": "39f49509116f85b37607b02d5f239d82e15ef60dddb883a190d561b087bd3fd3",
+      "enabledAt": "2026-10-02",
+      "probe": "polls",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollCreation/create-card-error.json",
+          "sha256": "b5ae6ffa1a52396bdd4a7a742e42bc970650df1c7982af081f4cd10b2d5bebff"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollCreation/create-card-missing-uri.json",
+          "sha256": "af7056a18dcd9f9af156352a898121b172138b9543bde2bca52be77c80f0e10d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollCreation/create-card-roost.json",
+          "sha256": "ef9471e202c21f07c046edab676e51ac398e526afdcea1460ff69babd660138c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollCreation/create-card-web.json",
+          "sha256": "2cc6507a426e6b586930427c2911836bd1ca64f3d8b6c286ac1541dfa6e0b13f"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-317.web.2",
+      "digest": "48a72b1f5138f90eb84c92d214e342994ba05e3e7ea03f98f9a364785190d3e7",
+      "enabledAt": "2026-10-02",
+      "probe": "polls",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PollPublishing/create-poll-missing-card.json",
+          "sha256": "448d4a251893ce4d8effd66b4124e8233a8a78a98bb9b82f361c5b95e9d87780"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PollPublishing/create-poll-roost.json",
+          "sha256": "f96e091934b30fe7944c6cd253de20aad7dcf665acaa51d05b2dd1456d387bed"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PollPublishing/create-poll-synthetic.json",
+          "sha256": "3d38f0a7786af19bfc6455ea6ef973c437e884e9cb84418031668fef7c37c45b"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PollPublishing/create-poll-wrong-card.json",
+          "sha256": "64dfcd317f42a6aba6fcf1b49e46a66d2142dd40fd3409116cd108d82b153194"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-019.web.2",
+      "digest": "a59017bdc8faa81a19b634ba377a9ef7eedc9a6377cd5043a109f3a96b3707bd",
+      "enabledAt": "2026-10-03",
+      "probe": "polls",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollCreation/create-card-three-web.json",
+          "sha256": "b09b25c83d8d283640129366046182a07e1344ad5f49024beda288ef8e6cdcbc"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollCreation/create-card-three-roost.json",
+          "sha256": "15fe68b1d700dd0e4e325301c0b054bd5ff781e8ed3b2759262a2995f7322cc2"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollCreation/create-card-missing-uri.json",
+          "sha256": "af7056a18dcd9f9af156352a898121b172138b9543bde2bca52be77c80f0e10d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollCreation/create-card-error.json",
+          "sha256": "b5ae6ffa1a52396bdd4a7a742e42bc970650df1c7982af081f4cd10b2d5bebff"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-019.web.3",
+      "digest": "c2ceb0e3571e2af5c06ffe957696c2730c1427f5f232811789867b433d131a45",
+      "enabledAt": "2026-10-03",
+      "probe": "polls",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollCreation/create-card-four-web.json",
+          "sha256": "417ae93277db912adf72409b5aa5a7573dfd35db5adcdc87ae01a0bc0d546323"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollCreation/create-card-four-roost.json",
+          "sha256": "0bef5e1b6e470049c72da39768ff5687c6ca9370c375abff7280503f51d33031"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollCreation/create-card-missing-uri.json",
+          "sha256": "af7056a18dcd9f9af156352a898121b172138b9543bde2bca52be77c80f0e10d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollCreation/create-card-error.json",
+          "sha256": "b5ae6ffa1a52396bdd4a7a742e42bc970650df1c7982af081f4cd10b2d5bebff"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-019.web.4",
+      "digest": "64f1c23cc9140a2a3f2ec9bd843fb3f402696deb97bd3667e22106c169ebbde3",
+      "enabledAt": "2026-10-03",
+      "probe": "polls",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollCreation/create-card-duration-web.json",
+          "sha256": "10ebc89c98e096860a28e01054bbf846a23379ee791414fc65bab6c501868f80"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollCreation/create-card-duration-roost.json",
+          "sha256": "171c169057c1cd66f7a9f95aea32fdaf998db7e5860f096b996b7b231ce76b0d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollCreation/create-card-missing-uri.json",
+          "sha256": "af7056a18dcd9f9af156352a898121b172138b9543bde2bca52be77c80f0e10d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollCreation/create-card-error.json",
+          "sha256": "b5ae6ffa1a52396bdd4a7a742e42bc970650df1c7982af081f4cd10b2d5bebff"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-CARD-01.web.1",
+      "digest": "084b9cc823d54fb488057ae83b4304c7924c5b59d8b109f03d9a245d3d96d1f9",
+      "enabledAt": "2026-10-03",
+      "probe": "polls",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollVoting/vote-web.json",
+          "sha256": "7f7f1610b520785317df896b3fd3c32288e17137ce45a4c21faecb630f6f56e0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollVoting/vote-roost.json",
+          "sha256": "ba5e03c21e70fd45689a8727ab1589e304687deddb304cf9e515760e4b332321"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollVoting/vote-missing-selection.json",
+          "sha256": "cd0745fcd9fffef6148dc1b3dd25add4fe1fb465b1e8bcd732f59cf8b6b38a76"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollVoting/vote-error.json",
+          "sha256": "de30f9c457940945069681b23c2b53448a4d2d364c6c34cf0c1a3252c8dd0acb"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-REST-05.web.1",
+      "digest": "90e42290ce85c72c711ef4a01da84dd7c443ac3d213e1e14193fc81bf0caf4b7",
+      "enabledAt": "2026-10-03",
+      "probe": "post-management",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/UserActions/block-web.json",
+          "sha256": "d27a5b996d2e5cb6bd3454d33f6840400d0f9bda34e51dd26f5307dc560bc8e2"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/UserActions/block-roost.json",
+          "sha256": "886ffbda9e56f236436ae859656a93b447d0205bad3971c47a6ceca0d9f3fb67"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/UserActions/block-error.json",
+          "sha256": "0af3dc87db6ef23730e2b1c1415f8c53964722a492cc1bafe24d850325cd6eb9"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-REST-06.web.1",
+      "digest": "c27d5d19d2afdf442aaa250d77aabff0d36de70da19169c21a446d75556c8615",
+      "enabledAt": "2026-10-03",
+      "probe": "post-management",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/UserActions/unblock-web.json",
+          "sha256": "2a0d084b7fb7fa89c240291b8764972dadb609623173acc25a469ea56aec2cc0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/UserActions/unblock-roost.json",
+          "sha256": "2a0d084b7fb7fa89c240291b8764972dadb609623173acc25a469ea56aec2cc0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/UserActions/unblock-error.json",
+          "sha256": "19d394865d8dde602056bafb3cd42c7d5f5fefcc05a7c2d0c088f1af902a22f0"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-REST-07.web.1",
+      "digest": "874dab74d16ca86a1f4cdcc189961a4b2aafed3851d659ccedbd1903b470916f",
+      "enabledAt": "2026-10-03",
+      "probe": "post-management",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/UserActions/mute-web.json",
+          "sha256": "1c22558e3450f4ef65a668bc5e369883633d3b9faa8989df667aa895821e32f2"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/UserActions/mute-roost.json",
+          "sha256": "4bb6d71731b47c4f264d1f78dd6c94dc1e59ea7c61ccfc71865a3183b5f7e8b2"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/UserActions/mute-error.json",
+          "sha256": "f0ce17efa9208f1fe1cf273751c57f55c77dc24ef00631a3cc3e96415ad68943"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-REST-08.web.1",
+      "digest": "ffec21986e5e7edca182abdf2c06a13e89a79fe09bbf94bf70fddbf6efc342e1",
+      "enabledAt": "2026-10-03",
+      "probe": "post-management",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/UserActions/unmute-web.json",
+          "sha256": "18a49fb6614c672f582f8da04c02c7da9af8166cdb06c7164d7a82bd34d2a358"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/UserActions/unmute-roost.json",
+          "sha256": "ad4e40b4b5b597c46022af60560245029a0fe7c1e7de8b51621c83fa561985cf"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/UserActions/unmute-error.json",
+          "sha256": "e5f852f6cd891b90c11deae52267fe0c8f722104ec84bd02371f009ba75858d9"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-MEDIA-01.web.6",
+      "digest": "d786064ffa42d2bf4038adce422afc8b5f595d904bb384f8d2cf81e80880821c",
+      "enabledAt": "2026-10-03",
+      "probe": "publishing",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-init-ordinary-web.json",
+          "sha256": "de27da096bb512ba397ec704726d8b1893155d13f72742a4437d1f700e25b501"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-finalize-ordinary-web.json",
+          "sha256": "bedcd6b94a94142365e19fda8ccb2fb3ead0a6b7fc3437527f80a5abf258a048"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-status-ordinary-web.json",
+          "sha256": "b684828b5df86603bfd061531318b471344937cc1e0ba55cd98b5690fa310e57"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-init-ordinary-roost.json",
+          "sha256": "150c92034205b32158b8d544d0fa3a97be497187536d019f938a6ac3e56e7427"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-finalize-ordinary-roost.json",
+          "sha256": "9daf85d1be800fe33308a233ed71f7cc4914e9d6084a4843d867908898b6a151"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MediaUpload/video-status-ordinary-roost.json",
+          "sha256": "50ef90af877b9a642932d775cbe4f26467a8f31dc5a249135cc03a6bf714ec32"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-020.web.1",
+      "digest": "abcc39453f822cab0ea48d817aedc325767fef5fc4a4ac44cae35e669d60df63",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/CommunityApproval/request-web.json",
+          "sha256": "cb90c0cc1104ba57dd1ce60d73e68cb4d53e8f724d9479716bbfd620d753225e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/CommunityApproval/request-wrong-target.json",
+          "sha256": "a98b1171cdda1cabcfdc1edf26c1e62e8694bef03909399cc1c156503cd6ddac"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/CommunityApproval/request-not-pending.json",
+          "sha256": "60494a2f6c519be239f3ffd5c60b0274f1e4c90ee85191db5cf04b1e0afc7c8e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/CommunityApproval/request-error.json",
+          "sha256": "991f63f66eb7ec099bf5bb1a274a7c8f04bfb72a35f32cfdd25cbaf094ee5c3a"
+        }
+      ],
+      "probe": "lists-communities"
+    },
+    {
+      "reviewed": "X-MEDIA-01.web.7",
+      "digest": "854b75416adb9cf128147b2f288bc87efe40eafa5ee5855e7c83ded90a05fa2e",
+      "enabledAt": "2026-10-04",
+      "probe": "polls",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/ChoiceImagePoll/upload-init-web.json",
+          "sha256": "33a250a4a92bc54a2cd7db1cd9c0157dbc46f6f99ad61b73ba3d1771886e1419"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/ChoiceImagePoll/upload-append-web.json",
+          "sha256": "6cba2552a9be7cf1d1470df4d6dd8e792902679afafbb3efd4d09912acf0feb5"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/ChoiceImagePoll/upload-finalize-web.json",
+          "sha256": "e5fc7281b116955a8afdca7241090ba47e0a49a57084b97645ea2a2b6c0c7c7d"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-019.web.5",
+      "digest": "9d4a2d2e9f3035cebbeaf5777e36965af416c8c120bfe7b290d6017cd2745dcf",
+      "enabledAt": "2026-10-04",
+      "probe": "polls",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/ChoiceImagePoll/card-confirmed.json",
+          "sha256": "0e415de6fe30171ac6ffec66b490800eb611d9edca102c751eb58274afd90b89"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/ChoiceImagePoll/card-rejected.json",
+          "sha256": "72cadfe7d5302bac6f26f3eef312849b7d76479496e90d55def4df2a78cff5bf"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/ChoiceImagePoll/card-missing-uri.json",
+          "sha256": "4d88c9782fcb7a270fa1237e4ec6b3dbadabe1e8c0addc08585fbddde7a280fc"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-317.web.3",
+      "digest": "8b8eca06c2a7499c6c2054bc5283cb339e6c7cd0748491fbeb45d358f15be1ca",
+      "enabledAt": "2026-10-04",
+      "probe": "polls",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/ChoiceImagePoll/post-confirmed.json",
+          "sha256": "1e8358c22cc814fceb287531a6f441c70e218b96c7690da1b25e7c39d2efd6cb"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/ChoiceImagePoll/post-missing-id.json",
+          "sha256": "1c4695c0444f2b0ae84bb9bbc7c9709c55bc1b1de78978a41a4133d8760a9fa0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/ChoiceImagePoll/post-wrong-card.json",
+          "sha256": "770357c098b072744de2da296481d0a1e2aeda07e348f8bdd2d5a46f694d91a4"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-CARD-01.web.2",
+      "digest": "2cc5a9fa9dfd39a8de5c11c2200c41158ddec0dce252d109302616d881aea8c7",
+      "enabledAt": "2026-10-04",
+      "probe": "polls",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollVoting/vote-image-web.json",
+          "sha256": "759729086f5a474b3842ae7d0f3e5f643abc9e89b79909eae29e5ab11fc82a01"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollVoting/vote-image-missing-selection.json",
+          "sha256": "df2ea2b1b5c7317bb6d8ac20588cb8839b42cda260598a054ad4e0b246c21e32"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PollVoting/vote-image-different-image.json",
+          "sha256": "8fbb825feb3befb2a01e3dbc11fdb9336d0358b44fbd017d8fa60727d7c45dfd"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-021.web.1",
+      "digest": "0bbe1c53f35636f300677760a836ec0c407031bb2f3f8ed37668e61fd4cad39d",
+      "enabledAt": "2026-10-05",
+      "probe": "timelines",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-021/topic-directory-web.json",
+          "sha256": "7f69d84819ef869b443c71b6d3fceb6d49cc2afbf8f71dcdf579b4352de0c1b8"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-021/topic-directory-native.json",
+          "sha256": "e6c0065cb842dc60aa3f99d4f75c470468f377e0b3299c752e81c0d41af7a9a8"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-021/topic-directory-duplicate.json",
+          "sha256": "193fbf9051e53c94ac2404c1a9a76744269c1ad6c1701b59c6a7718fe64c30b1"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-021/topic-directory-unknown.json",
+          "sha256": "7496b03820d37d9779d04a8603d848c547fc0ea74b8a9263e90350a6b7e4d73b"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-021/pin-directory-lists-communities-web.json",
+          "sha256": "23d1d4000bd39615bf888c9195ec54a6fb47568889f5871a4f14e0f26080a70e"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-154.web.2",
+      "digest": "33bd16bc71070198a30540633eb1614e5ec4abcee5ec0394d71ef604bb5737f4",
+      "enabledAt": "2026-10-05",
+      "probe": "timelines",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Pinning/topic-update-web.json",
+          "sha256": "8ecae122e6065ab67bbc0efa70eb6d39660b29dc987df5724672046201a52260"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Pinning/topic-update-native.json",
+          "sha256": "f1ee0853f0fa49fea075dd09eb4f641d6d9865a216a71fef5fe3b05fddf88923"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Pinning/topic-update-mixed.json",
+          "sha256": "2dabae9c4a040ecd32cfda030b940b7d484f5023c718afaf7ccf125e845c6ec3"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/Pinning/topic-update-wrong.json",
+          "sha256": "5ea5108a24b4d42547685d47db46a578ebfef40b64b061a49e77d54cf870aef6"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-351.web.3",
+      "digest": "e9701e2d3ac8ec5d5f12a2d07818f1982bf3adf56201bf44df754690d951b20c",
+      "enabledAt": "2026-10-05",
+      "probe": "timelines",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-351/topic-home-web.json",
+          "sha256": "3b957b3917aa9e4ac5d380cf88e5822256345e6adc67e4ed9802b6d739c036e9"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-351/topic-home-native.json",
+          "sha256": "981dfa3fe37380c6084067b2ec7dc972486ff567f44f9ba1fae99eae90a1f5aa"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-351/topic-home-empty.json",
+          "sha256": "aad2edeec81e7909ea9131b3c28455e2c3f092ac9cd0584ffcd36ea848e34465"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-351/topic-home-malformed.json",
+          "sha256": "355ca6031977fb6b47b66dcd0da6bc19bb272619449934fef88c4d74a9393e20"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-022.web.1",
+      "digest": "461eab502a9f7d8e0eb92ebd9f7a2f3bbc88bbf818162e6a40e9cc54efe9149b",
+      "enabledAt": "2026-10-06",
+      "probe": "profiles",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-022/profile-empty-web.json",
+          "sha256": "97ffee09dc7732d0a08ae540847aabb305ce494511ca775359940d39fc212604"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-022/profile-public-web.json",
+          "sha256": "0b8f0ad6b49258250846856fafbf6dc32cb56a83d1f6a2a030cbd276a9da61a6"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-022/profile-public-older-web.json",
+          "sha256": "fe264ffba6d1a11966b78bdb22cb416fd2d6492799796312e7052b4a411b0ac1"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-023.web.1",
+      "digest": "127d02733bc6e62288d4fd36d179ec4e65e598cfe512a9ae3c0010d47fb2b1d6",
+      "enabledAt": "2026-10-06",
+      "probe": "profiles",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-023/profile-empty-web.json",
+          "sha256": "485479b8a79bd8387f3d72c64afd5a68fe724028b7397a68e629a28e3ccbe931"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-023/profile-public-web.json",
+          "sha256": "1e81411e76d3b319b6991a962af90f64e44c23244ca8c254db6908ac5ab409a4"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-023/profile-public-older-web.json",
+          "sha256": "a55dd5299a416cb9ec0de3cadecd266b55bcf7bf84f1c5cf779f38a3465fe5b7"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-024.web.1",
+      "digest": "17288ddbcae835389aef2b52f5aca2d66088a7c64fe6ae4a20359dc58095fe07",
+      "enabledAt": "2026-10-06",
+      "probe": "profiles",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-024/profile-empty-web.json",
+          "sha256": "e3db23bc73dca2fc84c3c0bf2665724b8ecc6d76e28d4135561336203edffc27"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-024/profile-public-web.json",
+          "sha256": "d6443d66b3d6d7e2071aadee3a469da3aa835d34aade91d80222df17665e3809"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-024/profile-public-older-web.json",
+          "sha256": "97394f4f16d3a3b1e4fa0d43ff8e47da97c893f14cf89da96859313d0ea31d7c"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-025.web.1",
+      "digest": "2a80530a12073c839660b8bb6ad171b11ae678781d9d193dd501d1e0830908d0",
+      "enabledAt": "2026-10-06",
+      "probe": "profiles",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-025/profile-empty-web.json",
+          "sha256": "3bd9f398ea956bc919090b7d7b5261bbbc0583b590eb68dfa2f2d78f0e0e40ed"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-025/profile-public-web.json",
+          "sha256": "67b0ad0a69b4c53802d512d09c55d74c4d98078ebbd3d6eaa74bb62e7eec33cd"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-025/profile-nonempty-synthetic.json",
+          "sha256": "9740cce181b040017f742ecce981bee728eb7dbf21299cfc0aa39ca85449418b"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-026.web.1",
+      "digest": "b041fc85a03323dc66f9eec1d8ba2c20682a30f3feb9c50b65051a691e23bb2c",
+      "enabledAt": "2026-10-06",
+      "probe": "profiles",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-026/profile-empty-web.json",
+          "sha256": "72f7480386841b87f379d5d43e2548ff356fc7d2a6c40cd9b2b8185767f31517"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-026/profile-public-web.json",
+          "sha256": "fb3fb08f64af97690f1b97d49466ef02ebe6f8cad4d099cd70a89b7bf9f5bc02"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-026/profile-nonempty-synthetic.json",
+          "sha256": "9edcd1e7c5f2a302bca5903007122666676296006bee89ffb519dc06838b2a17"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-027.web.1",
+      "digest": "126947cd401729457ab5e646a8a36eae6554bca4fc8e42ee8547177a9674b82f",
+      "enabledAt": "2026-10-06",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-027/list-missing-id-synthetic.json",
+          "sha256": "a4532bda747558297b008ba58934251a83010939925318bb24173054c15a880e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-027/list-unknown-privacy-synthetic.json",
+          "sha256": "5f81dd5b94821b716654cd1f1b04434f92b5c74e8e6c9154d2bddfc945fa0d4e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-027/list-web.json",
+          "sha256": "b1840f07b313c3531066a25e72aba26bb38acd5e6100fef3e1b612a957573bce"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-028.web.1",
+      "digest": "03a47ffd2eeb09860ac0978b5c8c7e4114219707399a825df308726ceb46dc2e",
+      "enabledAt": "2026-10-06",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-028/members-empty-web.json",
+          "sha256": "089e5ac59529858c532d9bdf8d48625ad72be6c0a083a67f2f78673dc217a830"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-028/members-one-web.json",
+          "sha256": "fdbda6d426a28825036fc50d53f76a170ab0606dab2659563d36e64cf13d116f"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-028/members-page-1-web.json",
+          "sha256": "b9ff286c2b7f465fb1f650efc281243477c6896cb871ff63898736c9222ee42e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-028/members-page-2-web.json",
+          "sha256": "dd7a79bfc78d87bdac69834d79db64fbb6b1efd76980f34040d9f7a643f026c3"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-028/members-unavailable-synthetic.json",
+          "sha256": "47c73034ba9b1f5024c1ee0093e7208657ec19c15a77b31241542502679f2ddf"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-028/members-wrong-subject-synthetic.json",
+          "sha256": "74decf8e332ad0686c9e1290c696ee2c7c52051e7a70a6b38a1a454ccc42aa3d"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-029.web.1",
+      "digest": "a0f8f07cd8c6b8dff94d998b01eaad1061d9e8d656b9fc7da827f9a964a7e05f",
+      "enabledAt": "2026-10-06",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-029/list-missing-id-synthetic.json",
+          "sha256": "bc7bb7584631ddd592b849b278b9287b9628184bd25fe820237d9d0e4fbd64f0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-029/list-unknown-privacy-synthetic.json",
+          "sha256": "9930d2b8d801d8428b83c6a3144c36e5b3b9c5d7a0b9f9a193c3ad2207560161"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-029/list-web.json",
+          "sha256": "51613f094a640e641e24fed2636d9272b9b75555ac511786b920b42059e5d592"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-030.web.1",
+      "digest": "022f5ad2866e02d2370e8201359a9d6d8dc3bad9a223c4ee0447b1b1fe9f071b",
+      "enabledAt": "2026-10-06",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-030/list-missing-id-synthetic.json",
+          "sha256": "5f4cb5cf0d7d7a0844cc6bd7d5979594ab7bbef331a00bd3cc2d4a6d9885087c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-030/list-unknown-privacy-synthetic.json",
+          "sha256": "13a12bdd3937af30773b3eb86950ad1aa2215862d4f565b0c2f3981d31f0e4bb"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-030/list-web.json",
+          "sha256": "32f3c61913035cee31271fd0b5820c7e6731d8372e5eb861fd8086d4a0a5bde6"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-031.web.1",
+      "digest": "856ddfc540225ddc386736637655378f38ab58f537bd60a743edde245fc7b8d6",
+      "enabledAt": "2026-10-06",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-031/list-missing-id-synthetic.json",
+          "sha256": "fd98eab3237e5589c37c688dc004f300636d94022345d2d2713168374b769be1"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-031/list-unknown-privacy-synthetic.json",
+          "sha256": "88250439c8454c19e6fb3910d5741c92d96c98013e550ebecc48b9bb949a8afe"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-031/list-web.json",
+          "sha256": "c03ff87d65fbc84b439cde489b4f21d4f81baa716a1763077e6e7761206752cc"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-032.web.1",
+      "digest": "3884a06c41cdc644394050c29ce3481afcc5fcbc81d5439721743c28bbd34672",
+      "enabledAt": "2026-10-06",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-032/delete-missing-ack-synthetic.json",
+          "sha256": "04d37fe2b6c416bbbdfb5e43117c7f57f8ab25b048720a5f7cbe00647272539e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-032/delete-not-done-synthetic.json",
+          "sha256": "62f5d009646b2b4058657a911e5e158a346888ded754922e55018c5f57c93ceb"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-032/delete-web.json",
+          "sha256": "45b7da0769be4a2359140fd31962605bc87f0c67988e29755c7e95f5897dcde4"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-317.web.4",
+      "digest": "108639de7edbaa80160d3094708978b2ee58e9880c83187a57c3f58978ccca19",
+      "enabledAt": "2026-10-06",
+      "probe": "publishing",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedMedia/official-create.json",
+          "sha256": "e06392269f73d24ec37e56a3bbf72007c262cd72a0f2974a11e610887ce79665"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedMedia/native-create.json",
+          "sha256": "633cf6616c752d6152eec4bac648b04d12178553875d6da28e830bdab61d94ce"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedMedia/missing-id.json",
+          "sha256": "6f7462f9128afa25d032e30b352f08cdbd0ffd749c034f43c30031ae4f3241cd"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedMedia/rejected.json",
+          "sha256": "678ad016a709c595fdfe1aba3b0762bdbd18432a0d8d47c52e3a1b78743b4944"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-317.web.5",
+      "digest": "29b6ee1623a60b4b29846e1fd75f3ce6032e36a87f3de35df920e72530281771",
+      "enabledAt": "2026-10-06",
+      "probe": "publishing",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/CommunityPosts/official-create.json",
+          "sha256": "4a643345c1938ec91f1f34f8ae869c7d434cf393ba3a2956e59f22d47a405e0c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/CommunityPosts/missing-id.json",
+          "sha256": "da0186f881d3b2570d76b19794daec70288d233391c0e362c675590004f57180"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/CommunityPosts/rejected.json",
+          "sha256": "6096a6b3ecbd0879028df3d5eab654b2281c371e8f7e8df0174882b5451c9891"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-033.web.1",
+      "digest": "37f066de8fd6d7c31f37cce32721cd8c43bb5a9194098aaf352d4baecfa55a87",
+      "enabledAt": "2026-10-07",
+      "probe": "post-management",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-033/capability-web.json",
+          "sha256": "5f30a23e07096de322c9de6935e660d88f0aa5cece4594037b0d8784a083183f"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-033/capability-unavailable-synthetic.json",
+          "sha256": "e589ba768cbd594b10694d4c6fe25a89bcb27fd69afd43fce7f46859c67acd95"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-033/management-error-synthetic.json",
+          "sha256": "0320fa3f9ddc84682ce62f2a81bde0e776482952d48c3064121d28197b312862"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-034.web.1",
+      "digest": "8fb37c380144a314d691941b8029b2f81a00db2e79500efbbb9c194539db1e2a",
+      "enabledAt": "2026-10-07",
+      "probe": "post-management",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-034/management-ack-web.json",
+          "sha256": "e898d77c20688465118b42512d025d9bd3568020d126bac0575e5a62e1cc8798"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-034/management-incomplete-synthetic.json",
+          "sha256": "8170ad77f12fa78023c658c5a3ace99e60b4f19c93206751342ae553c0d8e4ea"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-034/management-error-synthetic.json",
+          "sha256": "64b605860f6c133cacf52f4562b506daa8f6bd848ae2ce2fe552d4206ea7087d"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-035.web.1",
+      "digest": "0ae2229b57d0f6836d911fde7044dc4ed0ebb49a66e585e3b741b3871f94c2a2",
+      "enabledAt": "2026-10-07",
+      "probe": "post-management",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-035/management-ack-web.json",
+          "sha256": "f17d9e02ed81f08243def02192fb37b7b55ba64dba24374948443bece0a5e53e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-035/management-incomplete-synthetic.json",
+          "sha256": "edc162be81584344c10185e324c092689663b6a41fc921dd4085f55ab7b97c7a"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-035/management-error-synthetic.json",
+          "sha256": "be1da8b6948d40fb21ebe2707ef567b7071c2729c0a90a132d4c1a656902995e"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-373.web.1",
+      "digest": "abc15647b36b9022bfb4ab10c74f072632489d7c439fa17d6d2ca0823846f82a",
+      "enabledAt": "2026-10-07",
+      "probe": "post-management",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-373/management-empty-web.json",
+          "sha256": "5b0cb3a1d87d66773e50235ecf7626e9362798b71d9dfe1b5bebedd0348d6fdf"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-373/management-nonempty-synthetic.json",
+          "sha256": "a996d66e5f4c56c7ec688225e51caa5acd82376b46335d721c18ad93cd8aace7"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-373/management-error-synthetic.json",
+          "sha256": "57909ad8bdaef69b63e961eee81bae08fa18d11e46f5218d15c5c9e40e1147e9"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-379.web.1",
+      "digest": "684e2e9ddc9560211473fd5a5d14032f92013729344ca9149de94480e1293293",
+      "enabledAt": "2026-10-07",
+      "probe": "post-management",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-379/management-ack-web.json",
+          "sha256": "185dea0d861a4f75c240b5ce110784c210596481983a4b2b423b5db08c3cb1ab"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-379/management-incomplete-synthetic.json",
+          "sha256": "38acf47c6d3cf42f3797339f0706c344a88dd220f8a6c1746455f4ba6052622b"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-379/management-error-synthetic.json",
+          "sha256": "a85e8296712145d172d9e3a6e79ee51cb2cb1a779f314848ba35eb914b89470b"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-153.web.1",
+      "digest": "7e232f7337fc0479890bab267ecec83f7061b6b69c283dd39fe1086efce2ce59",
+      "enabledAt": "2026-10-07",
+      "probe": "post-management",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-153/management-ack-web.json",
+          "sha256": "47e3c5e20d1cef545f1a1a3ce67820aff69f312a7ea2119c88ed8a40c3f12e51"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-153/management-incomplete-synthetic.json",
+          "sha256": "ad130ebeefeecd3aecc79c3ee9f0baad85cee7aead539a01add25271688ec79b"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-153/management-error-synthetic.json",
+          "sha256": "23dc537ae92790fdc65b24ddd18eb9df61767c78643827a1941befe25b630f73"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-038.web.1",
+      "digest": "c34d5b7b4a744ba31c5fa9a39029bc6fbc34e64240b6cb03c3b895421c414982",
+      "enabledAt": "2026-10-07",
+      "probe": "post-management",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-038/management-ack-web.json",
+          "sha256": "008539ee404aaf2a842c33b06f7cd6e96b386534ff89e3ba2658a950ad9a0baf"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-038/management-incomplete-synthetic.json",
+          "sha256": "83745635d901b441f9ac030476be68348366bae86360f2f5595f97c859626af0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-038/management-error-synthetic.json",
+          "sha256": "07835f6c7851e2e684f83f5f03f12a086e23bb3259368b6c1d17cd8cfec86cb9"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-039.web.1",
+      "digest": "e912198ad6510f00c94404ce4044a9982a58c9a13ff3213b2e02a561c98bbc92",
+      "enabledAt": "2026-10-07",
+      "probe": "post-management",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-039/management-ack-web.json",
+          "sha256": "0c71d95eaaa73079c0f898c53219aaef663513a8a9b76d052150b15821ab3911"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-039/management-incomplete-synthetic.json",
+          "sha256": "2c60393fa7f7be8a91f80ce094ff9ddd9d61a4bac51652f71d907e8fb9d76c6f"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-039/management-error-synthetic.json",
+          "sha256": "fb554eee1c3e0a4b50603c62320773ea3f2af2bc131d577cebd5761d0588d98f"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-440.web.2",
+      "digest": "59bdbe21aa636036c702205ac9466e217751fd66babd8dfa5d0a4abf6e04d2a5",
+      "enabledAt": "2026-10-08",
+      "probe": "posts",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-440/reply-recent-first.json",
+          "sha256": "75681ea83f2654ef91db210682d307875541a1783be0135698a20faab2d6782b"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-440/reply-recent-older.json",
+          "sha256": "e3d74088cc9928dca3a4775151bfe6c0372fe57f4f0e58485740a5b5788930ce"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-440/reply-likes-first.json",
+          "sha256": "91d896ee72bee2934502df9142bd1dfe2a8561676a86f43afcd008e99eb3a351"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-440/reply-likes-older.json",
+          "sha256": "000cc9a0d6796664e4fc939f7c560f83597a39ab241015fef748c3d9119c5fb1"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-040.web.1",
+      "digest": "6d803c10765dece9ab8429be3d6d3817e577b0a3709f123f6f08774df7b12a11",
+      "enabledAt": "2026-10-09",
+      "probe": "posts",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-040/likes-empty-web.json",
+          "sha256": "8f4eac9b6a30147ab60dea57bdea11e266ed74d67d91893551b59eaa5db62271"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-040/likes-nonempty-synthetic.json",
+          "sha256": "272727c82c78f4a04b14da54c1b3bf61717bfd631aeac4bcd3a830270d133ccb"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-040/likes-nonempty-web.json",
+          "sha256": "ad82beef71221ebc25631fc0126d596ec68a9a5ea5fe39704060b6cb4e7622c8"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-040/likes-older-empty-web.json",
+          "sha256": "60d3a53df09ceedb58d7d063e1825f64e175d36bc10d7042fb2ea345df957200"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-040/likes-unavailable-synthetic.json",
+          "sha256": "60242f430cf49c1929fb0154b501ed0c7058b396949b54859a1f41efcef6f981"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-041.web.1",
+      "digest": "6720110d29389e5272ad44bb9536b7f05b1b9643918b65b435a876fa846e3b13",
+      "enabledAt": "2026-10-09",
+      "probe": "profiles",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-041/articles-first-web.json",
+          "sha256": "d64bf8a64d96af8f09cae4ad2340341adbf849afe78dfcbdde5cae48fac67015"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-041/articles-older-web.json",
+          "sha256": "36fc20cacd92052469af4f2656a43e334262432d871f0c4bb8df7650600aadb9"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-041/articles-unavailable-synthetic.json",
+          "sha256": "02e0649c2120ff7d98e86e37696768fee6c9ef3f9b18bdfa7eb65556803ad105"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-REST-02.web.1",
+      "digest": "c5457c2c0357149b18d195cfacd10b90b6d8180f7507a157cc30a04817d61b3e",
+      "enabledAt": "2026-10-09",
+      "probe": "profiles",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-REST-02/profile-bio-web.json",
+          "sha256": "e72fc3b7c17467158883a78ff908f185cf1fdad1141517b46d5d79f4606d7ca6"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-REST-02/profile-error-synthetic.json",
+          "sha256": "e1f6c3aca058b48872102fd045cc6229d798072df7c000fc5855b9bae9a1b726"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-REST-02/profile-incomplete-synthetic.json",
+          "sha256": "dcd761c1a5ace62d3b6600f1c2594460c677a9f6fb384c1e726b08d2f5b179f9"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-REST-02/profile-website-clear-web.json",
+          "sha256": "e72fc3b7c17467158883a78ff908f185cf1fdad1141517b46d5d79f4606d7ca6"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-REST-02/profile-website-set-web.json",
+          "sha256": "58d10ad48b6466a99145855dfcfeea864fddca906da00ce05aefa34bff936aff"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-439.web.2",
+      "digest": "2260d3473139ad4d508add9e4505820fd3adde095162a85e06e53158e852f380",
+      "enabledAt": "2026-10-09",
+      "probe": "profiles",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-439/profile-edit-bio-web.json",
+          "sha256": "7804b0bf38f9c9618553a95042099c7f263b0c1c493446a8bc4a154767839fce"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-439/profile-edit-owner-synthetic.json",
+          "sha256": "6c167d3a432cee740c3964e26e404c91e20802715252e31c8c1df612e79a311e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-439/profile-edit-website-clear-web.json",
+          "sha256": "7804b0bf38f9c9618553a95042099c7f263b0c1c493446a8bc4a154767839fce"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-439/profile-edit-website-set-web.json",
+          "sha256": "26acb0e6169903d5b902e067281f696fa74c164b16588322e570ead4701f2fea"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-MEDIA-01.web.8",
+      "digest": "1c73668c3a36fa5b43b8baa22671f39093e5f1c26a4202b564ce4a7f4f74fdd7",
+      "enabledAt": "2026-10-09",
+      "probe": "profiles",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-MEDIA-01/profile-append-web.json",
+          "sha256": "41b9e8552487a1804ad2dc278fd204f87d4549c20650b39e22f88060eebbf829"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-MEDIA-01/profile-finalize-web.json",
+          "sha256": "b9a93aafac3498a944116e7d7d22a9fc21035bf9337f3da8a65db92b5ee50d95"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-MEDIA-01/profile-init-web.json",
+          "sha256": "b06b7650c3a066782ef6b1207662cceab55ec0b8e1d769939b0e90618e2c35d8"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-REST-03.web.1",
+      "digest": "04fcac82a76c589aade4c003dd5e0739c65832bc48299be52c336a0b612f925d",
+      "enabledAt": "2026-10-09",
+      "probe": "profiles",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-REST-03/avatar-ack-web.json",
+          "sha256": "96b96bc1c9889d5f17dd5ed551c4c322ea7b244deee9b4e01e4f168fde5ac37b"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-REST-03/avatar-error-synthetic.json",
+          "sha256": "2bd1840021f0680b96d0368825c242042f0d130c611706b599c13ba544e213aa"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-REST-03/avatar-incomplete-synthetic.json",
+          "sha256": "258093fb3ee1c33fdb5957959e9a80eca35950670cd396e4065ff3a2e148f6bd"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-MEDIA-01.web.9",
+      "digest": "16eb169e489c0681790a7af8344e8fd6a7cfafb4b9bf3bf31aac2e9c0aa7dae9",
+      "enabledAt": "2026-10-09",
+      "probe": "profiles",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-MEDIA-01/banner-append-web.json",
+          "sha256": "41b9e8552487a1804ad2dc278fd204f87d4549c20650b39e22f88060eebbf829"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-MEDIA-01/banner-finalize-web.json",
+          "sha256": "5326cf0375cd6ac303d9ac9ba25dcc74c0138f07fcde4d88d861e6d2822d137e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-MEDIA-01/banner-init-web.json",
+          "sha256": "8d48037d59244d35bac79d5dd9c64b898da583051a8094d33ceda255807069cd"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-REST-04.web.1",
+      "digest": "2b9be882bac4493f583eb88eff58cffa0128c1388cbc178ba7fe666766a0f0e4",
+      "enabledAt": "2026-10-09",
+      "probe": "profiles",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-REST-04/banner-ack-web.json",
+          "sha256": "210b843dd3ac046eba18b34a24305c53b4fea92782852936a5c106e6c45b5a06"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-REST-04/banner-dimensions-web.json",
+          "sha256": "30f5f0183c0c6237d4b312e2655c2ba9da1dc95948701f1093a87149658dd185"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/X-REST-04/banner-incomplete-synthetic.json",
+          "sha256": "891421bb5bce834198c5f01fd6bb894a6ef0779d995a307deb5f4f02f31d308c"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-042.web.1",
+      "digest": "03757a484c9536f5470973dccbcfeb880af05da095dc35acd47f142930d5c929",
+      "enabledAt": "2026-10-09",
+      "probe": "profiles",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-042/banner-remove-error-synthetic.json",
+          "sha256": "5f9cd0d6ac05dbcab1dfbad88e29ee9746feb2a269d199d0391e0c46eff9cb4c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-042/banner-remove-incomplete-synthetic.json",
+          "sha256": "d49e1a1856498e1e516bc612f597406995cfe76f196449902c204a50f690f993"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-042/banner-remove-web.json",
+          "sha256": "729738f56aede211ca1781f901ca6b309e056817c42726a744b76a67c3cb225b"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-043.web.1",
+      "digest": "2280bda35afa29a703fc90fc65c3c920d677f0c73b4a33adc6d2f642850ebf26",
+      "enabledAt": "2026-10-09",
+      "probe": "posts",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-043/edited-metadata-web.json",
+          "sha256": "1d4aef7a0746638c30c37d3d7abe9a646a506f803d5e7b4749508b51d7772f0e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-043/history-two-versions-web.json",
+          "sha256": "5128686a6cfd637c06968728ad3ae6c910ca2f14fccab2b55163ee9b83113f63"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-043/history-unavailable-synthetic.json",
+          "sha256": "484463fa01e31ba6497135aa25aaeff4e8b5c049d8986f3def5dbd5306629daf"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-317.web.6",
+      "digest": "d0e0f707d9454f8b8c46dda6411b159efe64f1ef206ce1e935d092168f0a8e3d",
+      "enabledAt": "2026-10-09",
+      "probe": "publishing",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedMedia/official-three-create.json",
+          "sha256": "b0b69dcff3444bd2bcb07543dc1f18cc02ab6dd8d6f84ebe775cbea94e095750"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedMedia/official-four-create.json",
+          "sha256": "42feeee1caec2519111c648a367569207081a994794b9e57cd7955060a997265"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedMedia/native-three-create.json",
+          "sha256": "49bf8d84c41e54012d6b4ee8ee92be51ba32502d7ea2caf0e4781ec73898d047"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedMedia/native-four-create.json",
+          "sha256": "9cec32cea7d1e931f9c9d94f0cbe2bc698691ad46f82fd3f961e00950915f0b2"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedMedia/missing-id.json",
+          "sha256": "6f7462f9128afa25d032e30b352f08cdbd0ffd749c034f43c30031ae4f3241cd"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedMedia/rejected.json",
+          "sha256": "678ad016a709c595fdfe1aba3b0762bdbd18432a0d8d47c52e3a1b78743b4944"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-398.web.2",
+      "digest": "d3c1d0d980c0307b7a26d02634273c20b7d410dda2bdf1fc49b34f61be5dac07",
+      "enabledAt": "2026-10-09",
+      "probe": "posts",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-398/quotes-empty-web.json",
+          "sha256": "9cf76c464e106c382d2973cad220255e268ebc15fd47c78ce9a1c3f93c238581"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-398/quotes-counted-empty-web.json",
+          "sha256": "7bbdb2a4aaa38cd82b8f6a29b16e9d9c6c43dcc5540e6444c925ee764689a684"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-398/quotes-nonempty-synthetic.json",
+          "sha256": "7255e60f23388529e04e73734e1abf343de605630973177ea3fb0046caa1b5a5"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-398/quotes-nonempty-web.json",
+          "sha256": "b6cc204fd7fe749d018a1e160949c4da2a5f1014891edd1c28d28624a299be3a"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-044.web.1",
+      "digest": "3277fb8b655e12893fc26df6041dcc9808a2cc02f307a2f1b81c366a31decdcd",
+      "enabledAt": "2026-10-09",
+      "probe": "posts",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-044/reposts-empty-web.json",
+          "sha256": "06eec841f081299b1541188e7829144a5b8db8e36b63494cb812ee9723e58010"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-044/reposts-first-web.json",
+          "sha256": "1dd9f724270e4f463767bd4adb145d4b23b59712ed4e3a391d92a4be8ceca2c9"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-044/reposts-next-web.json",
+          "sha256": "1e096523f1295ab849102232778ad937d3827bf8c8e91458f8562035566645fa"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-045.web.1",
+      "digest": "5df8300806855cf020023b9480c74472596dba15d668281b49ad7221c7d126e6",
+      "enabledAt": "2026-10-09",
+      "probe": "posts",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-045/likes-nonempty-web.json",
+          "sha256": "d8654450858c35cd18adbd65186789dce87cc4cf71f7a89a9c9a8ded8dc22e9c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-045/likes-empty-synthetic.json",
+          "sha256": "a5f073a95f9d1bac147e0b1b238483060ae23ff104d03cfa3207123943251db6"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-045/likes-missing-root-synthetic.json",
+          "sha256": "014300c0fc3030d81b351d076b1abde06884682fc214010dad646f1366142aac"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-317.web.7",
+      "digest": "bcbe32fdb12bcdec3c44ff0dc11e91c2a3892d8a2b1cc714010f1ead2b38f049",
+      "enabledAt": "2026-10-09",
+      "probe": "publishing",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedMedia/quote-two-own-create.json",
+          "sha256": "3cc8439270f718939297e279044d83c65671e4fd90cccae764f247472265a0e9"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedMedia/quote-three-create.json",
+          "sha256": "27706b271d368c96ed57fdeac1235e37aa432db93c7fd14b69954d619200dfd1"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedMedia/quote-four-create.json",
+          "sha256": "80e1977e1ac4188c53a40b32b9a00e2c13b6316b98b3a7164de18bc9d7044bfb"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedMedia/quote-two-foreign-profile-create.json",
+          "sha256": "06a638342420989c8d518740b20880daed2e666491cc36179f034c1ba706f0d3"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-317.web.8",
+      "digest": "773a1f347d4406cbce1f79d922d4d2aa29acc5e84afbe9dbd8b6713c54b681a4",
+      "enabledAt": "2026-10-09",
+      "probe": "publishing",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedMedia/self-reply-two-create.json",
+          "sha256": "b6ace5981617e72364ce20277b12b0aeae3f7078f82d22ceef2a33f334ec5208"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedMedia/self-reply-three-create.json",
+          "sha256": "afbd5fa1447b8e5cf54c5b3f2d3bf4b6d9d932b50a9b2f1fa7cc41a7ec296af7"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedMedia/self-reply-four-create.json",
+          "sha256": "3e0e15c2f3549f29c4218abe207efe2dd6ce865ba4ac98d7c232343e921e6c3c"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-317.web.9",
+      "digest": "9ba263bbe7bba5272cef01fc7b0041378cc333cc07565f410cb419aedd64d484",
+      "enabledAt": "2026-10-09",
+      "probe": "publishing",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedThreads/two-three-root-create.json",
+          "sha256": "852f0faf0cbe43ad3df8cf795e3ea1845b1a2b825bddb2114db29ae466c3e81a"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedThreads/four-two-root-create.json",
+          "sha256": "c8e26e2f678c383e5a0d3585843f49fefd95d20d65d1d3dc8221232bf4db80a6"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedThreads/three-four-root-create.json",
+          "sha256": "1fbcee7ecce72b7f6563e14d79c097623198ad32522e9cfe78bdf8518134ae29"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-317.web.10",
+      "digest": "a49fa72685c0cf9404f966d70468cf394e64cf6ac60bc8e258a85fede682aba4",
+      "enabledAt": "2026-10-09",
+      "probe": "publishing",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedThreads/two-three-child-create.json",
+          "sha256": "031613316237ef89357bad1bd5ef9e359ff8e3e505493ba3435817dedbb03258"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedThreads/four-two-child-create.json",
+          "sha256": "5f50c17a7b8754597fcab979c1e155516fb731a9915072cecce9355095906d23"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/MixedThreads/three-four-child-create.json",
+          "sha256": "4296daded6cf654ad63de5002e35c70cbabbd93b93d24e6ef28045b639d970ee"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-046.web.1",
+      "digest": "b6b9a86fbef76427a5f2b376ea28dc30786476f3cd38112f5563a7a922bd1c27",
+      "enabledAt": "2026-10-19",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-046/followers-first-web.json",
+          "sha256": "de51168d215ff32a18aa2bd411af5840f28e6a77689f5c975a255fc306c8eb89"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-046/followers-list-item-synthetic.json",
+          "sha256": "b46e5fdc842cecb57fc5ff0b6973ee0f983a9d138f980a1c7f9cee30b39205a4"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-046/followers-next-web.json",
+          "sha256": "12a3e84cea29a18423eb43ad5c323ba0a8d25130fa5d4c03072dc938ff6256c3"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-047.web.1",
+      "digest": "9d4295579835b51e5afd128ce10cb11189e97c0edab445b83a901b5b3af6dd40",
+      "enabledAt": "2026-10-19",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-047/suggested-first-web.json",
+          "sha256": "d39d2403d638e12ca22088d364ef73e63083061fa8d4f9978a25a2146db2dea2"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-047/suggested-list-item-synthetic.json",
+          "sha256": "09b8a800a7ebc0ccac479d3496657425bff2cc6d6dfe0f95c19051ba290a9646"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-047/suggested-next-web.json",
+          "sha256": "e1f8ccceac60ba05eeb3b695865a08f7748e5d00d588de7292f73cc8e62e38ae"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-048.web.1",
+      "digest": "dadaa69d0755d1aa95a36523d2fae2e33e9fac5c65cd34a1cfaa4a762eb3ded6",
+      "enabledAt": "2026-10-19",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-048/discovery-empty-synthetic.json",
+          "sha256": "2f4a38026000f234f72239a7eee5cbe41fdcb08882fd92ea555b4e4b206dd64d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-048/discovery-user-item-synthetic.json",
+          "sha256": "58b339d9407602a08f87f9a43cc0238454f0b8e494d9dff71e0f584c4386a1f7"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-048/discovery-web.json",
+          "sha256": "0e62da1a08d4618358ed07a3b78174ca57071716bdce51e208ec036d8c7259aa"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-049.web.1",
+      "digest": "4a7aa8928059654201619a99b00ef71de35870ef6f059e71326002bbeb00ffc0",
+      "enabledAt": "2026-10-19",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-049/memberships-first-web.json",
+          "sha256": "2c61d8d875ce2ec0573d40b5fbe487ae61e50f9e5ed5b3055c7e98dc49021df8"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-049/memberships-next-web.json",
+          "sha256": "6e13934cca82143e9abb220fd74cc231c66458997c1cac7c1a5f00ae00595fcb"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-049/memberships-own-empty-web.json",
+          "sha256": "21944bf18e4885ff9d77a235ebda0296cb5b501a074bc6d2279342c63e3de842"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-050.web.1",
+      "digest": "cf352580e8b0e547d6f54d013d71818f553c19ea13531bd6f160a9d85b62eb19",
+      "enabledAt": "2026-10-19",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-050/combined-empty-synthetic.json",
+          "sha256": "18e511b9c81d4c3761e8a8f3728944716b3ba0951eb40adb87c177dd4fd1fbf6"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-050/combined-user-item-synthetic.json",
+          "sha256": "61e2ec05293318122b27f1d5ff019fd014399afa9e838c01b123bd9443010029"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-050/combined-web.json",
+          "sha256": "d307d85eca970ab2b0534f2627921e8b239d305a7af6a50d6b5331082b6b9e96"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-051.web.1",
+      "digest": "d46a114960afb2e707f9078f5cc9b6b62311d7dc3ca8c95c00a338ae7b2ae767",
+      "enabledAt": "2026-10-19",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-051/ownerships-member-synthetic.json",
+          "sha256": "20b58139fb8195663545345109fa125c489a58b7aeaf40c8daf8ce3be3b8264c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-051/ownerships-missing-timeline-synthetic.json",
+          "sha256": "aba15b6b37bc995fd5a4b672c16ae1fd7e32f46192858e9243eeab7c23aa02cd"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-051/ownerships-web.json",
+          "sha256": "c7f853c781ca005d3b39ba1f43195c28d4ea6b0963f3c9536b20113657c619e5"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-052.web.1",
+      "digest": "43fae78011fb04e8a191226a414488b0ff8e3fc9bcaf7eb696d9eb2b3e60f024",
+      "enabledAt": "2026-10-19",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-052/media-first-web.json",
+          "sha256": "7b81ed325d777bd5fa0228a2bc8675243c83080b8f775cd5961a554400adf7ec"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-052/media-list-item-synthetic.json",
+          "sha256": "230614ea8f1308374097877e487ec9bcb212ff3c1fb709b834dbe3cdbf769563"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-052/media-next-web.json",
+          "sha256": "512400a00635e16fcbc4937d71f8dc8e03db1e3c8498e28609ebcd382deb554d"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-053.web.1",
+      "digest": "f410453e46b4888ba8956c6f0bb0c5dfd7cf4bb5c742588e258f8530959968bb",
+      "enabledAt": "2026-10-19",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-053/members-first-web.json",
+          "sha256": "dfcfc36d2e8b6d5942b57d2409d47de4194b30fa322a89be6f63d1259dc84326"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-053/members-missing-slice-synthetic.json",
+          "sha256": "f06e9c88bd9074a0a953fe0224887f208cabd7905d16acf342cf2002b712dfa5"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-053/members-next-web.json",
+          "sha256": "bcb72bef02722dbbeaaed4aabee85de5ee59fa20d0363d91f682166669d645df"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-054.web.1",
+      "digest": "88d6460235e557c1c0ce66c5696b1406873cddac1ac33e673f211d264534cfbe",
+      "enabledAt": "2026-10-19",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-054/moderators-duplicate-synthetic.json",
+          "sha256": "98fd507fc46fb47122686db46feb57a982aa88951e7b4bf3bc549fb3f1c3fadf"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-054/moderators-empty-synthetic.json",
+          "sha256": "6d73d7533b14209c9d8fc0ad8c986874c3bf28afdba8b43202b364898ef63e56"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-054/moderators-web.json",
+          "sha256": "f88520a22303416a9ebbd3f7cfc65e087b44ea6999eb08d1fc04a1a9b78b4bf3"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-055.web.1",
+      "digest": "4473988843fa858bd09dac07cbb160a5a1c3fdef99cb668a2e58d63713c56cbf",
+      "enabledAt": "2026-10-19",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-055/search-latest-web.json",
+          "sha256": "ec55bd17348f5e7cd3d75b300d0aef9a5d557648b89d5f0f6717ec526c61641c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-055/search-top-web.json",
+          "sha256": "97be14929e99951d88b85dc9e52ae1ef419b90862f752b7b816905cd7d698f8c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-055/search-user-item-synthetic.json",
+          "sha256": "fb996851a309a177512127ecf8ab98a2f5f8b08ec89b1830b22ce026e0a2fca3"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-056.web.1",
+      "digest": "7d4105dcb681e3408caa33fc3d1726f63151805d3eeba4f644beb4e03f366e53",
+      "enabledAt": "2026-10-19",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-056/recent-first-web.json",
+          "sha256": "3004065cd680b5b8fe5f0ebd0a6667d07f1ae537a675719a5d9003738f60fcee"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-056/recent-list-item-synthetic.json",
+          "sha256": "62aee6a1bf308f35a4f09d696841d72569a278335dd5f4867e44be2c40c44c0f"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-056/recent-next-web.json",
+          "sha256": "f04546e0e584ce4a6af400190798188beacb0662a1c2bada9e7a01e369400194"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-057.web.1",
+      "digest": "02fab04250ce9b3c505db268286e64bd1ed8ce1eec427f187ccf59e01490bed4",
+      "enabledAt": "2026-10-19",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-057/trending-empty-web.json",
+          "sha256": "143cb5e6356555000962c3bb09659fbc3b4a9092b0961d987123478a2025eed9"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-057/trending-module-web.json",
+          "sha256": "62c13ccac482edf413fbdba38885f6bfd043ff1aa0b71fde8301d48a5a18e880"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-057/trending-next-empty-web.json",
+          "sha256": "e7ccd19de9810eea0449667e574f0ed75e0c3413f822170ae57b81e23ef99023"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-058.web.1",
+      "digest": "93dc69530feee7babdd83a84d94d561f61722f436cc494b7c412353543ef9b9f",
+      "enabledAt": "2026-10-19",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-058/explore-first-web.json",
+          "sha256": "8a28a0141a7793ae781ac8b13ba03291ae7e94e75e627f914aad89b0708c4b7a"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-058/explore-next-web.json",
+          "sha256": "e213ad43e1047f56df8618f03d1e50f6b129a6d660072b6f85faf45912932613"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-058/explore-topic-web.json",
+          "sha256": "992f1baa3545883cae299bdb83d2262eae5b77027dcc37d6ebbca42dda511c80"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-059.web.1",
+      "digest": "eff4fec8782c22ef39254c0007df68bb105d5e00192890823965117fdcf62b11",
+      "enabledAt": "2026-10-19",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-059/discovery-empty-synthetic.json",
+          "sha256": "f581f0913f75b361616f980037b6f1cc8e3c276684f77e1cced54bfd3b9d9ccd"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-059/discovery-user-item-synthetic.json",
+          "sha256": "48dc42a3f6e3edf001073eda5ef35e1769fce72a05a1dda8a83852a0b0ad642f"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-059/discovery-web.json",
+          "sha256": "a99e19640785b37c80445095c53225108dedbd278922a5d39c3567664850dae0"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-060.web.1",
+      "digest": "6f7662af9802373063fa7690346ced9e8c8e14591ca4f8582549c4c5ddd3d7a1",
+      "enabledAt": "2026-10-19",
+      "probe": "lists-communities",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-060/topics-duplicate-synthetic.json",
+          "sha256": "fc781d089627049aff1c95aa5b95747b03f57acaf2fecdd8a589bb37a65f853e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-060/topics-missing-root-synthetic.json",
+          "sha256": "478cc36d9c119d7143ac08830f49f2b1ce1c8be0e7dad357c5615f2e3cd9f579"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-060/topics-web.json",
+          "sha256": "253a35f991b331d9866a9bca9862c0b18096c06d89195666b1db7df826f08ef5"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-317.web.12",
+      "digest": "2f040e0982a635257c3ff9305abb121c0e34d35906986f3c213f3525ee8393f4",
+      "enabledAt": "2026-10-19",
+      "probe": "post-options",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/CreateTweetOptions/create-ai-only.json",
+          "sha256": "a00251c9f121c90f4ff035b300ceb4fa04ea483a4be45599e1c52094d7c39d80"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/CreateTweetOptions/create-both-disclosures.json",
+          "sha256": "237c5fb6984673bf5681a2c17c40eb0c3b66d9091ac82ad811a4e5086543f8df"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/CreateTweetOptions/create-media-warning-all.json",
+          "sha256": "4a4741d7b7bd7731bb07be290bf4976939744d9a4c034aa4c1a484a8edd69246"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/CreateTweetOptions/create-media-warning.json",
+          "sha256": "b260eeeeb157745be0332c6ee8d6d0fb736f85b6c114a976befe0b18594651b2"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/CreateTweetOptions/create-paid-only.json",
+          "sha256": "410d65303eadeea04bd70203bb98a630eb3bb3ae355b037fc4ce9772cf3d3a37"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/CreateTweetOptions/create-reply-community.json",
+          "sha256": "686c7e91fe4eedf3fb24eba70f016bbd5869c9accb35c20ccd5c69749e0cae7d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/CreateTweetOptions/create-reply-everyone.json",
+          "sha256": "3a5e3fc619a20b0529ee3f323bac4c1289bcaf1ea7a33737b9588b5fdbb97dbd"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/CreateTweetOptions/create-reply-mentioned.json",
+          "sha256": "237c5fb6984673bf5681a2c17c40eb0c3b66d9091ac82ad811a4e5086543f8df"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/CreateTweetOptions/create-reply-network.json",
+          "sha256": "2a29f960cac6d49438872f38773cecd3fce30ab1e4f530917777080d2caac716"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/CreateTweetOptions/create-reply-verified.json",
+          "sha256": "0691fcf14ea0b49bafa6ecd39244c777667953ed5a0da47f455e75676187ca75"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-034.web.2",
+      "digest": "c7bb3eb754694dc53221fa3f5f6082d1f4f1a19f96864256ec36a5644d94ee82",
+      "enabledAt": "2026-10-19",
+      "probe": "post-options",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-034/management-ack-web.json",
+          "sha256": "e898d77c20688465118b42512d025d9bd3568020d126bac0575e5a62e1cc8798"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-034/management-community-ack-synthetic.json",
+          "sha256": "1f332f699a53786d2a27e726ac8d64169d80e03ad1b864512247ab4ca08e8f36"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-034/management-error-synthetic.json",
+          "sha256": "64b605860f6c133cacf52f4562b506daa8f6bd848ae2ce2fe552d4206ea7087d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-034/management-incomplete-synthetic.json",
+          "sha256": "8170ad77f12fa78023c658c5a3ace99e60b4f19c93206751342ae553c0d8e4ea"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-034/management-malformed-synthetic.json",
+          "sha256": "dc15f436d8f95e9b4dbe95f0cf3d5cffcd44e00967484f4532360ea88ac6714d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-034/management-not-eligible-synthetic.json",
+          "sha256": "79ad5f2f8e0d7fb296921c9562d1f55c835264f67a1acdf774977b64526a5bc4"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-118.web.1",
+      "digest": "a460f25024eacd2a4580fb845b940bca8750956c419caaff21ef987c0e9eb03b",
+      "enabledAt": "2026-10-19",
+      "probe": "post-options",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-118/disclosure-ack-web.json",
+          "sha256": "d9e7211da2f84f4638100de2331ba393fc5cabace0ab674f034c005d2c2dd7f0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-118/disclosure-error-synthetic.json",
+          "sha256": "43a218b175f34eacf46818b2c00c7a94d37c9116e814d4c328acd1e3ce6ce785"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-118/disclosure-incomplete-synthetic.json",
+          "sha256": "0b77a71e923637e62bae15e3227ddcb10d0fb357b4c27b668a6da77b170d9cf0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ContentDisclosure/add-disclosure-ai.json",
+          "sha256": "bd3beb2dbee2c31ad88490db9c9bd892232c258b4a0ec69a96483a81ca86917b"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ContentDisclosure/add-disclosure-both.json",
+          "sha256": "75904aed025cccf7a39c600dbc26211abe8dc4ca4d2617368d5d90036176a85e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ContentDisclosure/add-disclosure-paid.json",
+          "sha256": "71fe745574d36e3314c8a1adad18a45e0c97c899a9d40e0438f129a0026f529c"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-119.web.1",
+      "digest": "5160f614c85cd1d70ebf1c9b94f383123994b7b1d8b53756acd7f8113be2cf76",
+      "enabledAt": "2026-10-19",
+      "probe": "post-options",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-119/disclosure-ack-web.json",
+          "sha256": "097637e32f5a92e8b8d4df2a6609a8bb6305b7ec14d0c3637d7570806b6bae57"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-119/disclosure-error-synthetic.json",
+          "sha256": "df75454cf2618cc1c48a93f78fb60a0b1dfcc15e5686e7fe8cc5777a72ed615c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/XGQL-119/disclosure-incomplete-synthetic.json",
+          "sha256": "5daec0da923222e0e993ecde050c352904b6d6007b996876e8e54c520b070412"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ContentDisclosure/delete-disclosure.json",
+          "sha256": "4762a398c37990ed41ef70d324522aff17a791ea8ba83c996012e1527100e582"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-MEDIA-02.web.2",
+      "digest": "ff231993f45fe9fb2b23dc24cf6cce5e2cc87f04bc2530df43b76d8af64b9d2e",
+      "enabledAt": "2026-10-19",
+      "probe": "post-options",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PhotoAlt/warning-empty-web.json",
+          "sha256": "3b86c2f0b5efd436c570d07ae0a7932bd84d550ee4a378ca7083f84107ffcb53"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PhotoAlt/warning-error-synthetic.json",
+          "sha256": "5249f0a2572d3934a6746ccba5bbee8c9a698eb84f3aefdb007173222a7577c4"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PhotoAlt/warning-nonempty-synthetic.json",
+          "sha256": "3c222df1efde2c6f31295bcb6b61d325ea683092b512a46c1567403383d2caba"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PhotoAlt/warning-request-clear.json",
+          "sha256": "f0f4558b4c64db46f1baed4e8161b3ddc28b85731eb140fbbf8e4511ee5387d3"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PhotoAlt/warning-request-metadata-alt.json",
+          "sha256": "c45434ac688611305ee2bed7e696177a537c6df18c9762fb3aed6188b46ef104"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/PhotoAlt/warning-request-metadata.json",
+          "sha256": "80706c29f2beabcf31b7924faa4a814d117a7742646251ab35dd2b3e05ec43f5"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-REST-24.web.1",
+      "digest": "232fa6986820966f22ff2f1a3f8ab79e901a391dc1f7362e4ce1cf4639004a9f",
+      "enabledAt": "2026-10-20",
+      "probe": "post-options",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Typeahead/typeahead-mention-web.json",
+          "sha256": "1a53313ce682df625b02a66f533782d71424a5c09415ad299f8eab76a0855710"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Typeahead/typeahead-users-synthetic.json",
+          "sha256": "8d667e9722ab584b2086984e2c80945c0ab8e6b58e0ddde97e7e0d600d36cfd6"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Typeahead/typeahead-empty-synthetic.json",
+          "sha256": "c384e3107df4738a6a0eaac659bfbea6124ebec3f99ce5c9f80fcc70cee2d121"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Typeahead/typeahead-error-synthetic.json",
+          "sha256": "f1f689083ccf9d62ba11e9b3a33569db012784d7749e2c49463df55a14d427c4"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-061.web.1",
+      "digest": "b7f43d1b91f2744a822fe68da2d7cfc25424b5e3dec7f341e88210e5b382eac4",
+      "enabledAt": "2026-10-20",
+      "probe": "post-options",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/GifSearch/gif-category-trending-web.json",
+          "sha256": "8dd8a97cce2d48ba41d08b1db3f451a9aca90f77aae61b69e3a10d98495ab77b"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/GifSearch/gif-category-synthetic.json",
+          "sha256": "df4f7c9e23dd4c48dcadef345fc852db2cc2302f7f8a19ad2ac28e5c27ec113d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/GifSearch/gif-category-empty-synthetic.json",
+          "sha256": "e4d6cdbe8261e63a039f72a23b2674c8a5786b0d1538d3785aac4f90a5aae6ab"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/GifSearch/gif-category-error-synthetic.json",
+          "sha256": "ee6737fe8e65fea8fbaf2b0d95b39e8a4b78d695e8bcb59fd30a720f04c05115"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-062.web.1",
+      "digest": "456567d49b1a0c9d55590c3d00c8b79d611d74d95950ae9b2cf1952dbc71c3b6",
+      "enabledAt": "2026-10-20",
+      "probe": "post-options",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/GifSearch/gif-search-first-web.json",
+          "sha256": "0164039da078d7da9a49bea905f5d9d59e84711a8ffa7f995476538d0b20e531"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/GifSearch/gif-search-second-synthetic.json",
+          "sha256": "03fdd8e798074d56e5e84b0d2b01ba551fdc519cbb0c5e65941e6960370fda03"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/GifSearch/gif-search-empty-synthetic.json",
+          "sha256": "9b2c6f155dad1e68f362648c2eb69a18c15a1177926ad31eec117ed2af1dd5f6"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/GifSearch/gif-search-error-synthetic.json",
+          "sha256": "e8f9671dd99b80a699b38afefb0d25264063dad7944e263e9c62b99c20529740"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-MEDIA-01.web.10",
+      "digest": "7b8fa3faf6fc1ae71afc4e1261b79bab61b74b7e5840bc2b71564a6bb673a4f4",
+      "enabledAt": "2026-10-20",
+      "probe": "post-options",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/MediaUpload/gif-source-init-web.json",
+          "sha256": "1194c0adfc376e83193a776c81224753d61932fe2fabc41c86137e17196f6a76"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/MediaUpload/gif-source-init-synthetic.json",
+          "sha256": "a6de1fcb154b67f4d23cf89237717bd01f1d053a0384d507bab5f62f29bc9973"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/MediaUpload/gif-source-init-missing-synthetic.json",
+          "sha256": "79d6036fdb78083141412a2646219399afdbcf15503e19fcc3b5414a18f5b6bb"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/MediaUpload/gif-source-init-error-synthetic.json",
+          "sha256": "dfe9635289b7023778377d4f4a560c2d30b172b3d79d3337cd4a08e41c6c989d"
+        }
+      ]
+    },
+    {
+      "reviewed": "X-MEDIA-02.web.3",
+      "digest": "91b46ec5c89ed4c15e5aac6275a3cf82baaef4b3fe44f3de373b84c25bc318ce",
+      "enabledAt": "2026-10-20",
+      "probe": "post-options",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PhotoAlt/gif-metadata-origin-web.json",
+          "sha256": "c38b0206a24c39b5e83a3ca7c9881e4be9aeaf16c6484b177950b5998a43cf77"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PhotoAlt/gif-metadata-origin-synthetic.json",
+          "sha256": "d022dc37f680906bf09cf2840de112b18f196ef6065cf04b275d52e622ea08b3"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PhotoAlt/gif-metadata-missing-synthetic.json",
+          "sha256": "31349284c1e4709921a6bfb2a299249954b8352a831e04cf97a22ef61a8ec916"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PhotoAlt/gif-metadata-error-synthetic.json",
+          "sha256": "42316334792f80107ff9eadfeec8df479ee83e67f2d02e58f3a980fa719de4fb"
+        }
+      ]
+    },
+    {
+      "reviewed": "XGQL-317.web.13",
+      "digest": "4f00ec69028a65cec0d8c83dbaf13755ccec0eaed0074ed0600ecee14c53dae6",
+      "enabledAt": "2026-10-20",
+      "probe": "post-options",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/CreateTweetOptions/create-tagged-photo-web.json",
+          "sha256": "1c7442256f8381484e0956451225f7c823a01a43b1c8765d3f731288adeccb1e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/CreateTweetOptions/create-tagged-photo-synthetic.json",
+          "sha256": "328def07de76e51808db33af72e6a7b6a957eff3a69503971dc4471d0ef76266"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/CreateTweetOptions/create-post-video-synthetic.json",
+          "sha256": "f0e8cf2c601cf65ee5ec6aeac224f897a22d11f646696568dfd82b3f1af89ba0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/CreateTweetOptions/create-tagged-rejected-synthetic.json",
+          "sha256": "e80ede9cbebad29110e87966cc73ed1c252f298d06bce500d514acba44640034"
+        }
+      ]
+    },
+    {
+      "reviewed": "RWEB-063.web.1",
+      "digest": "805c433ea009fd53c165b7492ad4c98fa7b8235177c89d6cf0454e69102a3a3e",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/fetchdrafttweets-web.json",
+          "sha256": "466f3c8b491e73cc4a5a0d5bf0f168d2f1e253a7610f9467160239ed97c51b73"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/fetchdrafttweets-missing-synthetic.json",
+          "sha256": "0f8b3bd72c494ae46662d1aee25682f427cf01db1b996eeac0aa32377b5a8235"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/fetchdrafttweets-error-synthetic.json",
+          "sha256": "6b56814367b78aae93bb0bcbef54b327ce1a1726330f4f4be3d3e12323ab40bd"
+        }
+      ],
+      "probe": "unsent-posts"
+    },
+    {
+      "reviewed": "XGQL-422.web.1",
+      "digest": "d20af5e3fb0030872b7fb4608f753f9eb18b3b027900371a2b7ab7316c861da1",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/createdrafttweet-web.json",
+          "sha256": "f46e5832640bd130f1d1d9edea0c9dfbe7e74b2eefc11cbbad55d0cfd329551a"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/createdrafttweet-missing-synthetic.json",
+          "sha256": "48e77ee267769031c8282f9f0c37248a1aaaca0c14bb93368886d39636df3e6d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/createdrafttweet-error-synthetic.json",
+          "sha256": "c7d0f267d628400d44ded3c12a424c5c47d88c9b374717569056d33112a0945e"
+        }
+      ],
+      "probe": "unsent-posts"
+    },
+    {
+      "reviewed": "XGQL-334.web.1",
+      "digest": "a8a5e3d1192d08e68e04eff02ec041c9e2107df001f2ba1975323aaf14cb4529",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/editdrafttweet-web.json",
+          "sha256": "1bd122e03d7ec28f5597fc7c3a1fe2e85e1968df5de1865c5a7d1ca01a970d55"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/editdrafttweet-missing-synthetic.json",
+          "sha256": "00809b758ad4bd192f8bdf046c251c4d46b4367cd83bfab16b941820cb794d80"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/editdrafttweet-error-synthetic.json",
+          "sha256": "4fb9674c45ac3d546c9e53e8b9ad122c197b091297d4320d3d45e09a077953d6"
+        }
+      ],
+      "probe": "unsent-posts"
+    },
+    {
+      "reviewed": "RWEB-064.web.1",
+      "digest": "3128f93e37e531af502d72ca4e4b648c2686557c66685d9a93f55bb2528e1b09",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/deletedrafttweets-web.json",
+          "sha256": "19c2b5e065fbe67e07217998e6e17ddf6c5e7a6d2e69919bdab0872e9a845990"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/deletedrafttweets-missing-synthetic.json",
+          "sha256": "4c2d8bbaa3cd02374db2376283f570f92897df33f7b31dec92cb1383a4e6d289"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/deletedrafttweets-error-synthetic.json",
+          "sha256": "5ec2df1d36132c7d8e9cd6178745aaa78af7907b45896d6fe903500d8f3bcdbb"
+        }
+      ],
+      "probe": "unsent-posts"
+    },
+    {
+      "reviewed": "XGQL-322.web.1",
+      "digest": "cf8930b3caf4bd46c57fc117fb3a3e22ad9ba35b6a87d8a7df8dcc7f9cb488a1",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/deletedrafttweet-web.json",
+          "sha256": "352cd56b2a2cfe102f639942b9adea27193551a9525cb316b5d8acf2d9ecb0d8"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/deletedrafttweet-missing-synthetic.json",
+          "sha256": "0e0914ecd3097f23bff556f2dfb26129c3dfb8a037e5c639d6c33d6eb4aefb0c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/deletedrafttweet-error-synthetic.json",
+          "sha256": "cec290d45bf21541a2fa9b84b35f68310500c3ebcc241aa32b679c60f9a6d890"
+        }
+      ],
+      "probe": "unsent-posts"
+    },
+    {
+      "reviewed": "RWEB-065.web.1",
+      "digest": "c2a890e9bced6cb4746cfe9b1b40bf598de752d473683589a5abbe8bd7df4878",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/fetchscheduledtweets-web.json",
+          "sha256": "70e146adc99e4515aa8c3695b53e73b3f11ce0883f48e2c6d254f5d733f12b59"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/fetchscheduledtweets-missing-synthetic.json",
+          "sha256": "2b1a9e7d93774b1102c0b424ce879d5ffe20954567d7c99a624240cb11ac1a8a"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/fetchscheduledtweets-error-synthetic.json",
+          "sha256": "93a6991679c435b2ba244b3c1af870a3543625100bf56bb73e3203c2e91b9275"
+        }
+      ],
+      "probe": "unsent-posts"
+    },
+    {
+      "reviewed": "RWEB-066.web.1",
+      "digest": "bf80676e28d0f89e249bb7cd604d32e1a147fb5108204b7d6d98af512045dfe8",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/createscheduledtweet-web.json",
+          "sha256": "d90678d087db004212b40e33668f1e24bf7355bf452c7112c6e1fdd50fb1d917"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/createscheduledtweet-missing-synthetic.json",
+          "sha256": "2258cc92180d5523fcc160aee4ec6a6fddba4d830cab2693d1248e52ad19521c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/createscheduledtweet-error-synthetic.json",
+          "sha256": "d55eceb627cd8d4e5701f4abd7425cb50031f474993cbe0d416718d1a6583192"
+        }
+      ],
+      "probe": "unsent-posts"
+    },
+    {
+      "reviewed": "RWEB-067.web.1",
+      "digest": "cb763acef209db0a01ceb17c09890cbdf2d163900f538124c2293a7b1403f87a",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/editscheduledtweet-web.json",
+          "sha256": "5144b45b58a3975d8791e90e3c7e1cfec5d78ff19b71816f1902d1c6fc955b0e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/editscheduledtweet-missing-synthetic.json",
+          "sha256": "2e8a1da01cb9dd60ee4c75bc233d9975a4d97f52387aaebcec84e2a7198df4a0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/editscheduledtweet-error-synthetic.json",
+          "sha256": "59bea4de5f9d27e87eaf33b3ef043f7fc034c41cae6c8361cfa9f973aa43b295"
+        }
+      ],
+      "probe": "unsent-posts"
+    },
+    {
+      "reviewed": "RWEB-068.web.1",
+      "digest": "ba8d2a48afe29eb2a247f6c30e5c5fb31d1f9416c9b76c82432c12014c1dd6e0",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/deletescheduledtweet-web.json",
+          "sha256": "542748a134ae642aa67a00d8fcb7bcd83522a5a199270b57da158e11bfd415c7"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/deletescheduledtweet-missing-synthetic.json",
+          "sha256": "41fcf1182c2379b730dccb71f204fa78a86bb16640759e019be63e04baa89ed8"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/UnsentPosts/deletescheduledtweet-error-synthetic.json",
+          "sha256": "a7ba1e28d00d70a6a0a65410dca23be2bd67ad862ba71d2925a21818fd679f80"
+        }
+      ],
+      "probe": "unsent-posts"
+    },
+    {
+      "reviewed": "X-REST-01.web.2",
+      "digest": "d424d13c186dd39439c20df5cfe8afb944135eb653c92671aed8fb0d78a4e14f",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SensitiveSettings/sensitive-account-success-synthetic.json",
+          "sha256": "785cfc2a89f373066557ae878ac4febff1e7d0ecd020089fa3cb4573aba85926"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SensitiveSettings/sensitive-account-missing-synthetic.json",
+          "sha256": "cb885ec41113b1097cda5eac4e41d954d20be99f622ac51de3679f2e703a5b68"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SensitiveSettings/sensitive-account-error-synthetic.json",
+          "sha256": "67bda5024980cc783ec566bb513be9df5a3ead5c7e1514bb4119e5995f234b25"
+        }
+      ],
+      "probe": "post-management"
+    },
+    {
+      "reviewed": "RWEB-069.web.1",
+      "digest": "554d265478f4828fcde003f17a0e8a0a9f70e325d67c62972899f6d2d33f1612",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SensitiveSettings/sensitive-policy-success-synthetic.json",
+          "sha256": "5fea51e6c6578121ced9a370b87df74c7490f754e1587e111b8c989b470cbbad"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SensitiveSettings/sensitive-policy-missing-synthetic.json",
+          "sha256": "973a750cb2d2a90fec799cd45d99cc4169c650cc10616dcc2f49489f2e9a7ffe"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SensitiveSettings/sensitive-policy-error-synthetic.json",
+          "sha256": "52fc1189ae43501dee876aa1f100c1d8a6326a02fd087270398adfce44df2b77"
+        }
+      ],
+      "probe": "post-management"
+    },
+    {
+      "reviewed": "RWEB-070.web.1",
+      "digest": "729c881e3702c0a6fade26fbdda96b98786a0f0e6586dd38136951426474ad17",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PostActions/timelinefeedback-success-synthetic.json",
+          "sha256": "951603e9297c772ec3a54e0ab5fda85ba11c4e0216c073b8ea158919b418ed8d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PostActions/timelinefeedback-missing-synthetic.json",
+          "sha256": "e4d8d58d55f523ed6db333dba3b1a05abfadfd88a9789223a72366f6721c8861"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PostActions/timelinefeedback-error-synthetic.json",
+          "sha256": "ab1da57438914eab8359085bf68a14567e9a6a98e93df5e26e58a30a84944135"
+        }
+      ],
+      "probe": "post-management"
+    },
+    {
+      "reviewed": "RWEB-071.web.1",
+      "digest": "39afc4e0d55cdfe2b75d412256720f3227aed3c2f50101afd66ed34dfca27b08",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PostActions/muteconversation-success-synthetic.json",
+          "sha256": "d1f3833f1520fcc48edaed355cee624ed068164f4039c9d9a027818e347a7911"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PostActions/muteconversation-missing-synthetic.json",
+          "sha256": "2ac4d9cc41fbe8d78053b3a2883699b1aad85fde8f296d3ed2862a76c5f1b84c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PostActions/muteconversation-error-synthetic.json",
+          "sha256": "2aa553870d1417d3589c510a73d308875a9be851688bae6eede5db9d18d80451"
+        }
+      ],
+      "probe": "post-management"
+    },
+    {
+      "reviewed": "RWEB-072.web.1",
+      "digest": "b55ce9bbe0058ecde2ed0ba5ba22ac5396cf2fa6d5ee7dd1cb50c891420e1b3f",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PostActions/unmuteconversation-success-synthetic.json",
+          "sha256": "26e5786ea4174b175efd17945b43513db71f37fa3338c050261f8d03f48efd36"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PostActions/unmuteconversation-missing-synthetic.json",
+          "sha256": "f2b89ba1d929f9f8954e6b3b4750561cbdb0995f2b12080aad9352a7e619788c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PostActions/unmuteconversation-error-synthetic.json",
+          "sha256": "dab84cb4fc39c0254ddcc47600d4c9a99d0dcdb72311a60ab755e12b9f07dcb9"
+        }
+      ],
+      "probe": "post-management"
+    },
+    {
+      "reviewed": "RWEB-073.web.1",
+      "digest": "be086a1908acd7b1c0ac8fc74aaf859bb6d74945ae30faec4302b1d3ea08e0d7",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PostActions/tweetactivityquery-success-synthetic.json",
+          "sha256": "778aafe920cedb5f3e41f11423d353489dc330f97f7a15efdc5cadac6065ad9a"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PostActions/tweetactivityquery-missing-synthetic.json",
+          "sha256": "9cb50c1287af30460fecc139ed3f6e1e896d19bcaf3982f68b60319aabfcd420"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PostActions/tweetactivityquery-error-synthetic.json",
+          "sha256": "c02b4e6d79e3d1c0f427d095643cc6a917dd5aa785bee32f1f3e0ef80176f4df"
+        }
+      ],
+      "probe": "post-management"
+    },
+    {
+      "reviewed": "X-REST-01.web.3",
+      "digest": "8819367c34d10746ba16339aff1d77d1aece93e10a4677e8ab209838ec791b63",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PostActions/account-settings-success-synthetic.json",
+          "sha256": "cd1f2369f5b224dbefeea60d184e377446caa6b3cc1065ce17d4eae22ec9c18d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PostActions/account-settings-missing-synthetic.json",
+          "sha256": "cb885ec41113b1097cda5eac4e41d954d20be99f622ac51de3679f2e703a5b68"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/PostActions/account-settings-error-synthetic.json",
+          "sha256": "67bda5024980cc783ec566bb513be9df5a3ead5c7e1514bb4119e5995f234b25"
+        }
+      ],
+      "probe": "post-management"
+    },
+    {
+      "reviewed": "RWEB-074.web.1",
+      "digest": "e890ebe9d3bff14d9e80b2df78fcdfaecefa6409a9862db7bb584e337832524c",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/friendshiplookup-success-synthetic.json",
+          "sha256": "28925518c6b3d055ed6bc5821df36be8370b9099c88f6ddde30a0f8da5252e8c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/friendshiplookup-missing-synthetic.json",
+          "sha256": "baede635552881fdb9aa8794f8717bf9a1764ae29650d9e3bebfd79cbb29b3d0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/friendshiplookup-error-synthetic.json",
+          "sha256": "bcd6c742ee9b014b0c4def6dba860f93894579d1a759d8ee10b789f232eebc4a"
+        }
+      ],
+      "probe": "profiles"
+    },
+    {
+      "reviewed": "RWEB-075.web.1",
+      "digest": "4be14cf7176513fcf11fffedae49ac59056930826964d8b0ae95867839cb83e6",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/userrepoststimeline-web.json",
+          "sha256": "7d87cddcd0fe12d9ff165bd46ff6e4505e85e0908a7944e17e70f3a562ae89ef"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/userrepoststimeline-missing-synthetic.json",
+          "sha256": "60d021ad80a612280ddf0cde2aa30d1dcaa1ed38ca6eec22c3f937f4d41d9901"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/userrepoststimeline-error-synthetic.json",
+          "sha256": "467c82861f8e24d5ea54c7046b93f4bed0b814dfda4a8aa0d368b208a75997d3"
+        }
+      ],
+      "probe": "profiles"
+    },
+    {
+      "reviewed": "RWEB-076.web.1",
+      "digest": "4525407df418e679be7acec5b11ccc65d4da5a1db7c00f084c064427b27fa89a",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/blueverifiedfollowers-web.json",
+          "sha256": "269511805f7952339d088d8459d18d954d1a09380ef610fc215fd0f0059063e8"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/blueverifiedfollowers-missing-synthetic.json",
+          "sha256": "36a94a6a155eee39d06b67711b78dee09c93db43c3575a8d75f374c8d4522cac"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/blueverifiedfollowers-error-synthetic.json",
+          "sha256": "92f3809d2c9a64ea3016b3e77e2d87f3c1da7293d24fb85ff17cbda7e7c8afa3"
+        }
+      ],
+      "probe": "profiles"
+    },
+    {
+      "reviewed": "RWEB-077.web.1",
+      "digest": "8ec1112d38b6e7d3e18c14cff3e51c8b053ea68cef324185e107af66bed7dc99",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/followersyouknow-web.json",
+          "sha256": "0650127501628b83cf76dc7ed7950e9fbc0aa72744047d25d80fe74eff74f77d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/followersyouknow-missing-synthetic.json",
+          "sha256": "0a3f1b820feacdb89d43c88988bb9a220b291b9508b6f23c3d4c43da0224cd74"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/followersyouknow-error-synthetic.json",
+          "sha256": "bd56ebe8376bbc64542970af3c00bf69ef8425d0e17635483e2dbf7a964bb089"
+        }
+      ],
+      "probe": "profiles"
+    },
+    {
+      "reviewed": "XGQL-437.web.1",
+      "digest": "43560298b562343342819ffb01d6b27e2722412ed306d15300c843a4b5a99998",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/aboutaccountquery-web.json",
+          "sha256": "84e21a22e2fdd9369463e4a07924bed5996d87fee3ffd600bb66b8fac27e4523"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/aboutaccountquery-missing-synthetic.json",
+          "sha256": "6d1f0a2a9e4d12e6abd3dcbdc07e194587dce10255f1372760325d5f51e00120"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/aboutaccountquery-error-synthetic.json",
+          "sha256": "55ec3f6f3b0e1533e6127df03cb548f82829a09118edf795f1c17d84d65f43f0"
+        }
+      ],
+      "probe": "profiles"
+    },
+    {
+      "reviewed": "X-REST-13.web.1",
+      "digest": "ade6ad81dd9e133f04eaec2956da92d67d0baf9b28bf9035a9a16a04b0d07c43",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/friends-following-list-web.json",
+          "sha256": "d2e87e7e0145abdeb13d579e4b4966a10b18d50326e53596edf4aa978d3687e5"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/friends-following-list-missing-synthetic.json",
+          "sha256": "10928356633e24f975355e3e171bb2125cd258d0b5c6723304259702017820b4"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/friends-following-list-error-synthetic.json",
+          "sha256": "ef9d423403ccef5f71374f8d0c3d95654fe9759acd29d857d4cd4c7444c81b40"
+        }
+      ],
+      "probe": "profiles"
+    },
+    {
+      "reviewed": "X-REST-12.web.1",
+      "digest": "92e4fa61bf221c342e0e2f16d474957d07c289bca293b439826e48adb9ebe23d",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/friendships-update-web.json",
+          "sha256": "2627a2a1928182400b4d68fb842251f79c789cac1b8f1ad9275e90d3f4a5fc3c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/friendships-update-missing-synthetic.json",
+          "sha256": "8edc1275b5a69d4ad1c147d8e891df3e81f33b85839ca22f9b03f4a53dd8c254"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/ProfileRelations/friendships-update-error-synthetic.json",
+          "sha256": "d76ed84130f3d40e09b2c9e25f4e829a44d3b3c6a78c8b59d6e1dbff0d788021"
+        }
+      ],
+      "probe": "profiles"
+    },
+    {
+      "reviewed": "RWEB-078.web.1",
+      "digest": "f1f02215cefbe98e60b2d11d9ab84fe6840205e0e016290281bc046cfc03c45b",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/search-safety-success-synthetic.json",
+          "sha256": "fa0835c86e189f6d45bdccac37c72ac89507f90121ab4ba31c345e41b17721e0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/search-safety-missing-synthetic.json",
+          "sha256": "a14326e36aae7fb5f5d0233d87f405143f2a38b64cfea6be0fee68af4a9748b8"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/search-safety-error-synthetic.json",
+          "sha256": "802308a4e3f5c8f24f3b3498dcdc2a4e16bd9501bbbb124e40948afb40be0d00"
+        }
+      ],
+      "probe": "search-notifications"
+    },
+    {
+      "reviewed": "XGQL-398.web.3",
+      "digest": "d1fb799cc6bbb735c4036141936fa6b007d588b15d932ccd614df7df2c501ca4",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/list-search-web.json",
+          "sha256": "571f7bc74ef96d2c152c4f4752e17a8dd34a1e07e4f2b4ea73d597b00d3f1a9b"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/list-search-missing-synthetic.json",
+          "sha256": "c0fb29de26dacf011b9ffbceb35912c1a17f8a3e0be19496600c970ded2f90d5"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/list-search-error-synthetic.json",
+          "sha256": "5d01440a51c75c2bbd947591baee677182d9436fd3c04c836061f9251efafe56"
+        }
+      ],
+      "probe": "search-notifications"
+    },
+    {
+      "reviewed": "RWEB-079.web.1",
+      "digest": "ead6cb9b9d199f1433403e4ecbffc9c5ee0b0be1d64dd7a1fba114d259fe1512",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/search-languages-success-synthetic.json",
+          "sha256": "95b58480ea50201fe4423d8355b23d6f1dcee0a00265aa778e971f2981258f0e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/search-languages-missing-synthetic.json",
+          "sha256": "a98bbde6a54c7f9cf926718e3c0139d1086549f557619ceb75b9db963b405029"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/search-languages-error-synthetic.json",
+          "sha256": "e8e91aab89fcab448d46a65f17fce210f897701b5cc9fc3dd89091c629f63c90"
+        }
+      ],
+      "probe": "search-notifications"
+    },
+    {
+      "reviewed": "RWEB-008.web.2",
+      "digest": "e00ae89a1803edd7c73089ec91b77cae4bdb4a99f2e76f1450d51f5bd2fe8bf9",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/notification-mentions-web.json",
+          "sha256": "0866b4a65107bd117a765809d9c5f9c2df6cd468681d25e98ce0948d5585e946"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/notification-mentions-missing-synthetic.json",
+          "sha256": "98ee3a91d262e23b702f08cc3436b542357374a1c69fbbdd0d39ba8fefd35840"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/notification-mentions-error-synthetic.json",
+          "sha256": "00aa1baec0569a7b3c10af5d1dbaecc349d06e124ef7fa4b78b084d66c9fa52d"
+        }
+      ],
+      "probe": "search-notifications"
+    },
+    {
+      "reviewed": "XGQL-250.web.1",
+      "digest": "521014ef98776da3be429f92417844847bcadbb5298572560b2d020f713812c3",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/bookmark-search-web.json",
+          "sha256": "b056c1155e1a15657f8ad8509b650f247d043bb8bbf4864b96e0be23bfbff303"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/bookmark-search-missing-synthetic.json",
+          "sha256": "77dedb6f2fe6f088ba137bccf9aa28479a0eae14f6c1f375d8552b041b125a1d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/bookmark-search-error-synthetic.json",
+          "sha256": "f3f57440c4df9bea58def9a559bacdd38e1cfe63e4057839ae81d8b1a8cd1016"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/bookmark-search-nonempty-web.json",
+          "sha256": "336020e7781701eed0afc8957a50f7cb94e80dd4af62ce0a0216b16566a3c24b"
+        }
+      ],
+      "probe": "search-notifications"
+    },
+    {
+      "reviewed": "RWEB-081.web.1",
+      "digest": "7bb445f1898698b6a22714476c565d8d8e3f23d6ddea6724250c1ab247fd2766",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/mutelist-success-synthetic.json",
+          "sha256": "bd7b9043c5aad9d1b60b3476f1449267ce1a96d7e734d874c4e82cebd3c40418"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/mutelist-missing-synthetic.json",
+          "sha256": "75259bea802dcd270d07e40c079dc7a3790d0ee7c75520cee6d3d39288262302"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/mutelist-error-synthetic.json",
+          "sha256": "1fb936bed48eed5f1a6e3b20c3e82e864d1c7ec7e1d6b7463caf9ff9e35a29d2"
+        }
+      ],
+      "probe": "lists-communities"
+    },
+    {
+      "reviewed": "RWEB-082.web.1",
+      "digest": "5ad5a4b5fd3b85f80ff9dd0d70484220f5586ac503f159137f40a58f0d00e104",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/unmutelist-success-synthetic.json",
+          "sha256": "d3d00d3c9cc2a892ae0867fd883d2c8065717ab4c0fb1d07ba4ac3749c6bd5f9"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/unmutelist-missing-synthetic.json",
+          "sha256": "63f731b6dd64af223e1eb058810df5b60f29fbf2771ed037f30a1e6c17e2999f"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/unmutelist-error-synthetic.json",
+          "sha256": "a834b29fd5a8f9f1cc12adf27865637fbb390038e711ecbef080b34e7e799562"
+        }
+      ],
+      "probe": "lists-communities"
+    },
+    {
+      "reviewed": "RWEB-083.web.1",
+      "digest": "83ecddfdcc9497f5bd21139bdedcf4e2befeb926cc65f86851c6e1fbbff94a82",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/editlistbanner-success-synthetic.json",
+          "sha256": "88ac6c6a0d08468778eb3bd771dc5988c0e5145058ab1cac9ff16fd9f5f2c83e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/editlistbanner-missing-synthetic.json",
+          "sha256": "67ea8ac727bf325b734611881bc89efee65764e0c70c4c815c473ba9877e9712"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/editlistbanner-error-synthetic.json",
+          "sha256": "f0f9ce358f063b21cf69871d97b30b0fabb4a60b3d08173949c741b0fa668f75"
+        }
+      ],
+      "probe": "lists-communities"
+    },
+    {
+      "reviewed": "RWEB-084.web.1",
+      "digest": "4b09ae778eb9bc01e6d0450b52b480ad0fb362b8fa2be075d072ecd86bb5bdb6",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/deletelistbanner-success-synthetic.json",
+          "sha256": "5cf6cacb066c1420aa7c5c3b78d9d1de529f5349dc2ce90f592d5cc54d68b017"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/deletelistbanner-missing-synthetic.json",
+          "sha256": "3f92f6dd1def7aacaa225e270d2744078f8ec79c92cfb81a282ed0de7943073a"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/deletelistbanner-error-synthetic.json",
+          "sha256": "e3e961db29be0c638bbb12bef305b1200590ab18cf7ebbb8f04060af015ac1c8"
+        }
+      ],
+      "probe": "lists-communities"
+    },
+    {
+      "reviewed": "RWEB-085.web.1",
+      "digest": "5ea86b98c211160c4bdb614504b42a36d5eb14a6dad12c0d565e21ecc62a63de",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/fetchdownloadsettingallowedquery-success-synthetic.json",
+          "sha256": "8db6f22d66b81134ab0b3da9711b59b2599782d4d1b27c0033ea8c84d8f296d2"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/fetchdownloadsettingallowedquery-missing-synthetic.json",
+          "sha256": "8cb7bcfea891205f6a172d5f4cc754669d657d795f7dcb0ae0e630cdedab676e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/fetchdownloadsettingallowedquery-error-synthetic.json",
+          "sha256": "cfebafd18fa48ef88d977bee3ac65a88b224bc010bfb590aef7e7dadba8bf952"
+        }
+      ],
+      "probe": "search-notifications"
+    },
+    {
+      "reviewed": "RWEB-080.web.1",
+      "digest": "6a2698259f7e839e0712ed4d5eb7db3326761c27cfff50c15b256abbda837340",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/searchsafety-success-synthetic.json",
+          "sha256": "bd765de9088e137a81aff1f2a5a16b05069280903b5edc68b5cf2d2b5feecdb1"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/searchsafety-missing-synthetic.json",
+          "sha256": "ea92e4660ff02e401a7b5ad4f4fee3c2ebeb46cdff1adf10678425d86e5db831"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/searchsafety-error-synthetic.json",
+          "sha256": "0efaa77a2ae12fb9109a9e555e3667612b108452ccae467c382bb19314a08b51"
+        }
+      ],
+      "probe": "search-notifications"
+    },
+    {
+      "reviewed": "X-MEDIA-01.web.11",
+      "digest": "a597ae37fcea216b8e0948d00f76702d72c4b4fb8fe946ac66349c586fffb415",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/list-banner-init-success-synthetic.json",
+          "sha256": "c3322cf92f8d383c2baca505bd97b01c2cee75d526c8c323c4749eacc6e39d81"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/list-banner-finalize-missing-synthetic.json",
+          "sha256": "23dace94bd7f1f66aaf4a244faaf40aa0ca88966d6f435f21aa51dba44280525"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/list-banner-status-pending-synthetic.json",
+          "sha256": "65ed274103712eee66cdeff1e2da12b5f1898a829afbc306e29f1ee3137ce2da"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/list-banner-init-error-synthetic.json",
+          "sha256": "76d953747f70d529d85d233e00adb47e37e6f97252fadbc86f54b1d0051d7ac4"
+        }
+      ],
+      "probe": "lists-communities"
+    },
+    {
+      "reviewed": "RWEB-008.web.3",
+      "digest": "24d93e67005f3bd4dfdb2b44249a663a36e2c741c6b339037012738d19bad87d",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/notification-all-web.json",
+          "sha256": "2971cd8b8411d86704dcb7a71cde8186705a319b98fbba1d7bf31b82bc021718"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/notification-all-missing-synthetic.json",
+          "sha256": "98ee3a91d262e23b702f08cc3436b542357374a1c69fbbdd0d39ba8fefd35840"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/SearchLists/notification-all-error-synthetic.json",
+          "sha256": "00aa1baec0569a7b3c10af5d1dbaecc349d06e124ef7fa4b78b084d66c9fa52d"
+        }
+      ],
+      "probe": "search-notifications"
+    },
+    {
+      "reviewed": "RWEB-086.web.1",
+      "digest": "32c5f013ac69919f4e432c64a8b89f7a2850518c420d0b2990868e8b33640bfa",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/mutedkeywordslist-success-synthetic.json",
+          "sha256": "4e527c143bb79b05d6043e1b7f9fd946dda3bfd60447a4fd38df0c7213e3c508"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/mutedkeywordslist-missing-synthetic.json",
+          "sha256": "5de7730cfb31fa00bedbb71ec0284bd714307ba214ff32f5bdb1f05d0cc703cd"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/mutedkeywordslist-error-synthetic.json",
+          "sha256": "dcc6fd9912572ed85a11c4098bb481f17e6bde2291f248301c7cf689cc27a156"
+        }
+      ],
+      "probe": "muted-words-notification-filters"
+    },
+    {
+      "reviewed": "RWEB-087.web.1",
+      "digest": "c96252c386114082e302905b96d8b3aaf88ac8bf63f8c9aea0910d3faae3de41",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/discouragedkeywords-success-synthetic.json",
+          "sha256": "0ff8c5317409468316d9c22e144740da8be992d40b3392a6d79d1e04b4d5cb06"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/discouragedkeywords-missing-synthetic.json",
+          "sha256": "beb05846a11f65bfb6fb97f8b46d303b0e6b21b806dc4410bded794ad83566bb"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/discouragedkeywords-error-synthetic.json",
+          "sha256": "495b36a9d3c9df8d88c65be8ca61f43f1a4755cd76dcf68234f6a07d8e4e536f"
+        }
+      ],
+      "probe": "muted-words-notification-filters"
+    },
+    {
+      "reviewed": "X-REST-23.web.1",
+      "digest": "222a2b728e2ccb011af29a62beb26333cfa293a9d6ffafc0524012eb48273de4",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/advanced_filters-success-synthetic.json",
+          "sha256": "35f9aa2b34f3f486f5bed311d89e9c508577a241f5c2e05ab85b38a538a3de70"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/advanced_filters-missing-synthetic.json",
+          "sha256": "89c1908c5c1231d3f40307c146f48cdacc928346755fae298f089752c1651cfa"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/advanced_filters-error-synthetic.json",
+          "sha256": "59408379695c1276831adacb06a086db802dacec99e9228d72d0bad7095607d0"
+        }
+      ],
+      "probe": "muted-words-notification-filters"
+    },
+    {
+      "reviewed": "RWEB-091.web.1",
+      "digest": "a34ab843ff9a0887a8bf3bd7a1e753c85f9f99d15f526f9f84929e17ee6fd4eb",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/notificationsettingsmodalquery-success-synthetic.json",
+          "sha256": "7ed3b246b80ec572dd7a97fa238c61a3d6623280b35af0940309bd9e173027e2"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/notificationsettingsmodalquery-missing-synthetic.json",
+          "sha256": "9a2c68e74bd007370f0810688679e007fe37295927a2a53491c2980bc065812c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/notificationsettingsmodalquery-error-synthetic.json",
+          "sha256": "e53e3fa1cee70780d64113e6597001306edfe0d7ef63ffc0857a226b4d22b739"
+        }
+      ],
+      "probe": "muted-words-notification-filters"
+    },
+    {
+      "reviewed": "RWEB-092.web.1",
+      "digest": "2ad8ff65c7e2c1aa00c5f7f413ce23b9696fb62dc584b6a092d84e8d2b1b6924",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/communitiesmembershipsslice-success-synthetic.json",
+          "sha256": "2359bdd70e5f7cb82872a44ff0327f1a1776a2024d75538e7778ea1ef271b547"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/communitiesmembershipsslice-missing-synthetic.json",
+          "sha256": "9904673e8d22980f8d75f84654298e7cd3480ae3eadc23f5265c31de58e601a5"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/communitiesmembershipsslice-error-synthetic.json",
+          "sha256": "2d1448baf40d48a225a3e72e8058eba2d5c3c5719ac420872f1355122c8cb53c"
+        }
+      ],
+      "probe": "muted-words-notification-filters"
+    },
+    {
+      "reviewed": "RWEB-088.web.1",
+      "digest": "fba3cc044647de5f2fabc030dfd3ba46afd2d1d2b2a104f615645f0797dd3fa6",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/mutedkeywordscreate-write-success-synthetic.json",
+          "sha256": "41ba177a4a76322faadf1fa2bc54d3538a5c7a75a17f7d9672257f6ed7ff5fb0"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/mutedkeywordscreate-write-missing-synthetic.json",
+          "sha256": "48f2d8a6ff2b4f2a735f188422ee9d1bc8282dd09d10ac5fde1002976438f060"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/mutedkeywordscreate-write-error-synthetic.json",
+          "sha256": "e93a8d52e912d0faf64568de0dbd9d9e41a6005011e0eb4d63e8d2169fb5ff68"
+        }
+      ],
+      "probe": "muted-words-notification-filters"
+    },
+    {
+      "reviewed": "RWEB-089.web.2",
+      "digest": "3469eddb8aea1901e3c0f42904c6c44a9f227aaac2e041db716f414d9eb84176",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/mutedkeywordsupdate-write-success-synthetic.json",
+          "sha256": "857669da5aa23875ec534aca31fcebafd02db4bcc7b3755fa93b8ddca662a499"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/mutedkeywordsupdate-write-missing-synthetic.json",
+          "sha256": "a0a4dbda863bd25943de7f7c4b2bf7d75add1ae1a0c7c4cb6e13870188608f6c"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/mutedkeywordsupdate-write-error-synthetic.json",
+          "sha256": "ec8dae423d4995716effd014405ac1e7acbfdc12017aebbaa90fb348006784ad"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/mutedkeywordsupdate-extend-success-synthetic.json",
+          "sha256": "33fe171baceeeece3fab79ab4e85114d446e9ca11b00badeb0b082d0a0388a47"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/mutedkeywordsupdate-preserve-success-synthetic.json",
+          "sha256": "ad2cf81981f6dcb504b1928fd17550998d9047af708985ea6af151d18c12e063"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/mutedkeywordsupdate-permanent-success-synthetic.json",
+          "sha256": "12ca1720bd03fcdf7c66b82ebe122a343a539c508ca540e45581d67fa09a6dc4"
+        }
+      ],
+      "probe": "muted-words-notification-filters"
+    },
+    {
+      "reviewed": "RWEB-090.web.1",
+      "digest": "ee699104cc75b50750eb43605c35e25a7c48f5c3e9a7638cd45d5b659a662584",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/mutedkeywordsdestroy-write-success-synthetic.json",
+          "sha256": "4805d31bdae37159be293d1991b38494a6f96bb4d2b909667a0b8e0c7fd96e71"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/mutedkeywordsdestroy-write-missing-synthetic.json",
+          "sha256": "ceba47223be3d783bf7e57dbea6a07eb40c5fd6476ec6f21901c4db32f5b82d1"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/mutedkeywordsdestroy-write-error-synthetic.json",
+          "sha256": "93d7bc9c71e8ef9a96c8016187087c30bbae9f70b510eff363964a9492f75c7e"
+        }
+      ],
+      "probe": "muted-words-notification-filters"
+    },
+    {
+      "reviewed": "X-REST-01.web.4",
+      "digest": "93e7ad94c7f50ec02d2b34277a5685cf802721735a0c6e0fb85ad12603757beb",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/account-settings-write-success-synthetic.json",
+          "sha256": "de002f391145b4016fde4f12f7a3f37a1657c751516f57f967a248e7e7b1a638"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/account-settings-write-missing-synthetic.json",
+          "sha256": "cb885ec41113b1097cda5eac4e41d954d20be99f622ac51de3679f2e703a5b68"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/account-settings-write-error-synthetic.json",
+          "sha256": "9fe53e272516407ed1be738e252369408e1adbebe91fec535cedf04397666aca"
+        }
+      ],
+      "probe": "muted-words-notification-filters"
+    },
+    {
+      "reviewed": "X-REST-23.web.2",
+      "digest": "e4cf5c7be3f157b6b31b02996e297e6d421aad42716397c74ab5820fc7bc4168",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/advanced_filters-write-success-synthetic.json",
+          "sha256": "35f9aa2b34f3f486f5bed311d89e9c508577a241f5c2e05ab85b38a538a3de70"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/advanced_filters-write-missing-synthetic.json",
+          "sha256": "89c1908c5c1231d3f40307c146f48cdacc928346755fae298f089752c1651cfa"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/NotificationFilters/advanced_filters-write-error-synthetic.json",
+          "sha256": "4c2e5ea055218e40485cba80ff95d493e693b35d91d1199841f4081e5ec54cfe"
+        }
+      ],
+      "probe": "muted-words-notification-filters"
+    },
+    {
+      "reviewed": "X-REST-30.web.1",
+      "digest": "6eeb5a9d2a0040eda98770e16945f269a04c3a4323113754155ae1c62e7e3c8d",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/explore-settings-success-synthetic.json",
+          "sha256": "aeb3071fbeb16d20524753b3301eafd34f395dfa3f897a01cf8701b2fb28f14f"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/explore-settings-missing-synthetic.json",
+          "sha256": "94854201645d7d21718207405095c1f6778cee12121978ac1b9d0d9dbb2766e1"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/explore-settings-error-synthetic.json",
+          "sha256": "c9e554ce8cf43459e70a1803d725dc96bf1d257730e0825560c08cac77d5a8d7"
+        }
+      ],
+      "probe": "explore"
+    },
+    {
+      "reviewed": "RWEB-093.web.1",
+      "digest": "b2e2bdda511649c06bcd5a1a071b259ff726739f97b91c2261c2f2be0ddab211",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/explorepage-success-synthetic.json",
+          "sha256": "873d69b5d62d7296e7fd38238b34ca140193f7843b659becfa947e11ec7477fb"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/explorepage-missing-synthetic.json",
+          "sha256": "bffd6f3278af6e57e02095c3341700cb64f636528888fc19a91ae728d05dd75d"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/explorepage-error-synthetic.json",
+          "sha256": "61ceb3a2cb894fcdf3e5e0cd24d32555aae1b9ead555fd82fe260be049d5fbb9"
+        }
+      ],
+      "probe": "explore"
+    },
+    {
+      "reviewed": "RWEB-094.web.1",
+      "digest": "8da13d4eb09fc806b53a8917126d5905794c24a245cb5d27f4b0136f6a31ddd6",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/generictimelinebyid-success-synthetic.json",
+          "sha256": "a53d0c3f3b820f206a2b1a2c04e34202029581b3fce6c3f1aed94234486c7568"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/generictimelinebyid-missing-synthetic.json",
+          "sha256": "7a10f01639202f65a663659c072042d24dd3f725c892a84506a41d3639530ad3"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/generictimelinebyid-error-synthetic.json",
+          "sha256": "7ecb23d8987141ddab9b5d983a60979e8ea634ad71f8a70cc9d968c2542460ed"
+        }
+      ],
+      "probe": "explore"
+    },
+    {
+      "reviewed": "RWEB-095.web.1",
+      "digest": "af424998418f8b72d20f105a66ee625d73de9fa92a2e4a6a4afbdabb06e84a80",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/aitrendbyrestid-success-synthetic.json",
+          "sha256": "bfbe0e9a86453fd807795c60fd2063a7a7005d7ddcab2ea92397cf3ae1bdab6e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/aitrendbyrestid-missing-synthetic.json",
+          "sha256": "f1814f13e9bcb578f8c28279a62f607866802eb35d70a346e59d62f8b774d44e"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/aitrendbyrestid-error-synthetic.json",
+          "sha256": "37d2dc55b2280d3dc0f20e243a2f1341dd96dc4a91ea6a5f6dbbfbe9476cb2b0"
+        }
+      ],
+      "probe": "explore"
+    },
+    {
+      "reviewed": "RWEB-097.web.1",
+      "digest": "25a9d974ad4ae061c34262c95f6fd4505b9dbb50e128fdf4066b7066803e88a6",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/explorelocations-success-synthetic.json",
+          "sha256": "54e8aadec65d94188e6ede7ded898be7aa11bd129d8abad1a5b16d046c9c683b"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/explorelocations-missing-synthetic.json",
+          "sha256": "0b2ce50ad183f03937e7ef41748a49b41adab7d31374f8514bce46e89d3f2dec"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/explorelocations-error-synthetic.json",
+          "sha256": "2d58c6841a2099ed40149cbbd1185b1c799c07be35a590d90fa7f9994d8072fb"
+        }
+      ],
+      "probe": "explore"
+    },
+    {
+      "reviewed": "RWEB-098.web.1",
+      "digest": "4c21d000b2ccb4135551843a38f2242a1cc559fae1ed7dbd82f99464be7ed720",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/connecttabtimeline-success-synthetic.json",
+          "sha256": "6eb9bc0fa705e5f5decf020c90708811d63d53ac6273e998e24aab8f2ba44935"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/connecttabtimeline-missing-synthetic.json",
+          "sha256": "0ce295b9cbcfdec935ad4cc573acd06870dc36c7ed0b4d71e3d761b28097d493"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/connecttabtimeline-error-synthetic.json",
+          "sha256": "c4bd3951ac3cb4b233c87244eb91a5c465f4f2ee2913cddcf8124c6792b827d3"
+        }
+      ],
+      "probe": "explore"
+    },
+    {
+      "reviewed": "RWEB-098.web.2",
+      "digest": "7b12ad399276efc303a91beaa6e7f41032e25caffe7065ef02bb6457161c14f6",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/connecttabtimeline-2-success-synthetic.json",
+          "sha256": "6eb9bc0fa705e5f5decf020c90708811d63d53ac6273e998e24aab8f2ba44935"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/connecttabtimeline-2-missing-synthetic.json",
+          "sha256": "0ce295b9cbcfdec935ad4cc573acd06870dc36c7ed0b4d71e3d761b28097d493"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/connecttabtimeline-2-error-synthetic.json",
+          "sha256": "c4bd3951ac3cb4b233c87244eb91a5c465f4f2ee2913cddcf8124c6792b827d3"
+        }
+      ],
+      "probe": "explore"
+    },
+    {
+      "reviewed": "X-REST-31.web.1",
+      "digest": "93a8532b358b0fb6eb587eba0a3c6137301909d39161e06e84f6a94359989920",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/set_explore_settings-success-synthetic.json",
+          "sha256": "eda02fc825fe021ae2ea3a33d0d28b6782706ed874b2847981e3f076d774cfe2"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/set_explore_settings-missing-synthetic.json",
+          "sha256": "13ffec6d2f3ae3f4e5c84de13c21579652084d6635100fdc7d30fc1e1decbcd7"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/set_explore_settings-error-synthetic.json",
+          "sha256": "3bd307b882cb92df7cef3fde97df97ee1f371e09ffdf1b719981f32b7faff065"
+        }
+      ],
+      "probe": "explore"
+    },
+    {
+      "reviewed": "RWEB-096.web.1",
+      "digest": "a05f4c7dbb1c5dd728c6385a4db0f4919ac142e58960346fbaad5c3def47e0dd",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/trendfeedback-1-success-synthetic.json",
+          "sha256": "3305221823c131fab98f0863a10089f48bcfafa3798d28f9bf02d3f5923e0589"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/trendfeedback-1-missing-synthetic.json",
+          "sha256": "1ba9667e4f44ce8f4e4bebe14ed1dc3840f62d7478c08874067f7f908824ac42"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/trendfeedback-1-error-synthetic.json",
+          "sha256": "9fc6e6d8788a90878fe473987667fce47549a94678abb2ea08cf02a32847146c"
+        }
+      ],
+      "probe": "explore"
+    },
+    {
+      "reviewed": "RWEB-096.web.2",
+      "digest": "39f69b8b74b7766f54e69c4815fb54237aa91ce9d5dfc5a8f52faf4912455984",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/trendfeedback-2-success-synthetic.json",
+          "sha256": "3305221823c131fab98f0863a10089f48bcfafa3798d28f9bf02d3f5923e0589"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/trendfeedback-2-missing-synthetic.json",
+          "sha256": "1ba9667e4f44ce8f4e4bebe14ed1dc3840f62d7478c08874067f7f908824ac42"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/trendfeedback-2-error-synthetic.json",
+          "sha256": "9fc6e6d8788a90878fe473987667fce47549a94678abb2ea08cf02a32847146c"
+        }
+      ],
+      "probe": "explore"
+    },
+    {
+      "reviewed": "RWEB-096.web.3",
+      "digest": "e30e8d1ee77ad5812ceb3860b90df47a15fae1d9d3278df89fee5b258573354e",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/trendfeedback-3-success-synthetic.json",
+          "sha256": "3305221823c131fab98f0863a10089f48bcfafa3798d28f9bf02d3f5923e0589"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/trendfeedback-3-missing-synthetic.json",
+          "sha256": "1ba9667e4f44ce8f4e4bebe14ed1dc3840f62d7478c08874067f7f908824ac42"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/trendfeedback-3-error-synthetic.json",
+          "sha256": "9fc6e6d8788a90878fe473987667fce47549a94678abb2ea08cf02a32847146c"
+        }
+      ],
+      "probe": "explore"
+    },
+    {
+      "reviewed": "RWEB-096.web.4",
+      "digest": "a2bb1d4026f80fbac367dc955cddd770ae9fcbc9ea8f23e1a928ec8ed03436a3",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/trendfeedback-4-success-synthetic.json",
+          "sha256": "3305221823c131fab98f0863a10089f48bcfafa3798d28f9bf02d3f5923e0589"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/trendfeedback-4-missing-synthetic.json",
+          "sha256": "1ba9667e4f44ce8f4e4bebe14ed1dc3840f62d7478c08874067f7f908824ac42"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/trendfeedback-4-error-synthetic.json",
+          "sha256": "9fc6e6d8788a90878fe473987667fce47549a94678abb2ea08cf02a32847146c"
+        }
+      ],
+      "probe": "explore"
+    },
+    {
+      "reviewed": "RWEB-096.web.5",
+      "digest": "e46d3f77682c0ef6ac42c9b8b530e88283aa79d69968f4e640d90c8974618d1e",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/trendfeedback-5-success-synthetic.json",
+          "sha256": "3305221823c131fab98f0863a10089f48bcfafa3798d28f9bf02d3f5923e0589"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/trendfeedback-5-missing-synthetic.json",
+          "sha256": "1ba9667e4f44ce8f4e4bebe14ed1dc3840f62d7478c08874067f7f908824ac42"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/trendfeedback-5-error-synthetic.json",
+          "sha256": "9fc6e6d8788a90878fe473987667fce47549a94678abb2ea08cf02a32847146c"
+        }
+      ],
+      "probe": "explore"
+    },
+    {
+      "reviewed": "RWEB-096.web.6",
+      "digest": "6236bf9036c447a55b46162982e14f92d376de0a636f3d959a1683a876ade102",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/trendfeedback-6-success-synthetic.json",
+          "sha256": "3305221823c131fab98f0863a10089f48bcfafa3798d28f9bf02d3f5923e0589"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/trendfeedback-6-missing-synthetic.json",
+          "sha256": "1ba9667e4f44ce8f4e4bebe14ed1dc3840f62d7478c08874067f7f908824ac42"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/Explore/trendfeedback-6-error-synthetic.json",
+          "sha256": "9fc6e6d8788a90878fe473987667fce47549a94678abb2ea08cf02a32847146c"
+        }
+      ],
+      "probe": "explore"
+    }
+  ]
+}

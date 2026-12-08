@@ -1,0 +1,20 @@
+{
+  "provenance": "synthetic",
+  "contractID": "X-MEDIA-01",
+  "payload": {
+    "request": {
+      "query": {
+        "command": "INIT",
+        "media_category": "tweet_gif",
+        "media_type": "image/gif",
+        "source_url": "https://media3.giphy.com/media/v1.synthetic/alpha/giphy.gif"
+      }
+    },
+    "response": {
+      "expires_after_secs": 86400,
+      "media_id": "SYNTHETIC-MEDIA-1",
+      "media_id_string": "SYNTHETIC-MEDIA-1",
+      "media_key": "16_SYNTHETIC-MEDIA-1"
+    }
+  }
+}

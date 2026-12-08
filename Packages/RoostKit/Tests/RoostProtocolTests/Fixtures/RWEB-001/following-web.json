@@ -1,0 +1,44 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-001",
+  "payload": {
+    "data": {
+      "home": {
+        "home_timeline_urt": {
+          "instructions": [
+            {
+              "entries": [
+                {
+                  "content": {
+                    "__typename": "TimelineTimelineCursor",
+                    "cursorType": "Top",
+                    "entryType": "TimelineTimelineCursor",
+                    "value": "[redacted]"
+                  },
+                  "entryId": "synthetic-90d813986741850f14db7025",
+                  "sortIndex": "[redacted]"
+                },
+                {
+                  "content": {
+                    "__typename": "TimelineTimelineCursor",
+                    "cursorType": "Bottom",
+                    "entryType": "TimelineTimelineCursor",
+                    "value": "[redacted]"
+                  },
+                  "entryId": "synthetic-64a5f92fc385693780c1cca8",
+                  "sortIndex": "[redacted]"
+                }
+              ],
+              "type": "TimelineAddEntries"
+            }
+          ],
+          "metadata": {
+            "scribeConfig": {
+              "page": "[redacted]"
+            }
+          }
+        }
+      }
+    }
+  }
+}

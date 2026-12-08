@@ -1,0 +1,25 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-048",
+  "payload": {
+    "data": {
+      "list_discovery_list_mixer_timeline": {
+        "timeline": {
+          "instructions": [
+            {
+              "type": "TimelineClearCache"
+            },
+            {
+              "type": "TimelineAddEntries",
+              "entries": []
+            },
+            {
+              "type": "TimelineTerminateTimeline",
+              "direction": "Bottom"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

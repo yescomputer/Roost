@@ -1,0 +1,52 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-098",
+  "payload": {
+    "data": {
+      "connect_tab_timeline": {
+        "timeline": {
+          "instructions": [
+            {
+              "type": "TimelineAddEntries",
+              "entries": [
+                {
+                  "entryId": "SYNTHETIC-users",
+                  "sortIndex": "90",
+                  "content": {
+                    "entryType": "TimelineTimelineModule",
+                    "header": {
+                      "text": "SYNTHETIC Suggested for you"
+                    },
+                    "items": [
+                      {
+                        "entryId": "SYNTHETIC-user-child",
+                        "item": {
+                          "itemContent": {
+                            "itemType": "TimelineUser",
+                            "user_results": {
+                              "result": {
+                                "__typename": "User",
+                                "rest_id": "SYNTHETIC-user",
+                                "core": {
+                                  "name": "SYNTHETIC User",
+                                  "screen_name": "SYNTHETICuser"
+                                },
+                                "relationship_perspectives": {
+                                  "following": false
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

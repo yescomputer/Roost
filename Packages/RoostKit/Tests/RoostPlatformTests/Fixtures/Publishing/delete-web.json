@@ -1,0 +1,11 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "XGQL-324",
+  "payload": {
+    "data": {
+      "delete_tweet": {
+        "tweet_results": {}
+      }
+    }
+  }
+}

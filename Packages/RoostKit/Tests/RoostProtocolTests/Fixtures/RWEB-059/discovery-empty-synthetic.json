@@ -1,0 +1,27 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-059",
+  "payload": {
+    "data": {
+      "viewer": {
+        "community_discovery_timeline": {
+          "timeline": {
+            "instructions": [
+              {
+                "type": "TimelineClearCache"
+              },
+              {
+                "type": "TimelineAddEntries",
+                "entries": []
+              },
+              {
+                "type": "TimelineTerminateTimeline",
+                "direction": "Bottom"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

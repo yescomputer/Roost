@@ -1,0 +1,85 @@
+{
+  "provenance": "synthetic",
+  "contractID": "XGQL-398",
+  "observedRequest": {
+    "tweet_id": "synthetic-focal"
+  },
+  "payload": {
+    "data": {
+      "search_by_raw_query": {
+        "search_timeline": {
+          "timeline": {
+            "instructions": [
+              {
+                "type": "TimelineAddEntries",
+                "entries": [
+                  {
+                    "entryId": "synthetic-quote-entry",
+                    "sortIndex": "1",
+                    "content": {
+                      "entryType": "TimelineTimelineItem",
+                      "itemContent": {
+                        "itemType": "TimelineTweet",
+                        "tweet_results": {
+                          "result": {
+                            "__typename": "Tweet",
+                            "rest_id": "synthetic-quote",
+                            "core": {
+                              "user_results": {
+                                "result": {
+                                  "__typename": "User",
+                                  "rest_id": "synthetic-author",
+                                  "legacy": {
+                                    "name": "Synthetic author",
+                                    "screen_name": "synthetic"
+                                  }
+                                }
+                              }
+                            },
+                            "legacy": {
+                              "full_text": "Synthetic quote",
+                              "id_str": "synthetic-quote",
+                              "conversation_id_str": "synthetic-quote",
+                              "quoted_status_id_str": "synthetic-focal"
+                            },
+                            "quoted_tweet_results": {
+                              "result": {
+                                "__typename": "Tweet",
+                                "rest_id": "synthetic-focal",
+                                "core": {
+                                  "user_results": {
+                                    "result": {
+                                      "__typename": "User",
+                                      "rest_id": "synthetic-author",
+                                      "legacy": {
+                                        "name": "Synthetic author",
+                                        "screen_name": "synthetic"
+                                      }
+                                    }
+                                  }
+                                },
+                                "legacy": {
+                                  "full_text": "Synthetic quote",
+                                  "id_str": "synthetic-focal",
+                                  "conversation_id_str": "synthetic-focal"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "TimelineTerminateTimeline",
+                "direction": "Bottom"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

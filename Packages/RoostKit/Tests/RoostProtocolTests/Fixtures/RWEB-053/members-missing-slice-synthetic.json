@@ -1,0 +1,13 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-053",
+  "payload": {
+    "data": {
+      "communityResults": {
+        "result": {
+          "__typename": "Community"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Roost cannot open this page. Choose a supported X link in Safari.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost cannot open this page. Choose a supported X link in Safari."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost 无法打开此页面，请在 Safari 中选择支持的 X 链接。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

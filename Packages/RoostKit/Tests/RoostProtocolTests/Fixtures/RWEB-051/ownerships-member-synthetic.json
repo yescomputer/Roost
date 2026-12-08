@@ -1,0 +1,91 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-051",
+  "payload": {
+    "data": {
+      "user": {
+        "result": {
+          "__typename": "User",
+          "timeline": {
+            "timeline": {
+              "instructions": [
+                {
+                  "type": "TimelineClearCache"
+                },
+                {
+                  "type": "TimelineAddEntries",
+                  "entries": [
+                    {
+                      "entryId": "list-SYNTHETIC-1",
+                      "sortIndex": "99",
+                      "content": {
+                        "entryType": "TimelineTimelineItem",
+                        "__typename": "TimelineTimelineItem",
+                        "itemContent": {
+                          "itemType": "TimelineTwitterList",
+                          "__typename": "TimelineTwitterList",
+                          "list": {
+                            "id_str": "SYNTHETIC-list-1",
+                            "name": "Synthetic List",
+                            "mode": "Private",
+                            "member_count": 1,
+                            "subscriber_count": 0,
+                            "following": false,
+                            "user_results": {
+                              "result": {
+                                "__typename": "User",
+                                "rest_id": "SYNTHETIC-account",
+                                "core": {
+                                  "screen_name": "synthetic_owner"
+                                }
+                              }
+                            },
+                            "is_member": true
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "entryId": "list-SYNTHETIC-2",
+                      "sortIndex": "98",
+                      "content": {
+                        "entryType": "TimelineTimelineItem",
+                        "__typename": "TimelineTimelineItem",
+                        "itemContent": {
+                          "itemType": "TimelineTwitterList",
+                          "__typename": "TimelineTwitterList",
+                          "list": {
+                            "id_str": "SYNTHETIC-list-2",
+                            "name": "Synthetic List",
+                            "mode": "Private",
+                            "member_count": 1,
+                            "subscriber_count": 0,
+                            "following": false,
+                            "user_results": {
+                              "result": {
+                                "__typename": "User",
+                                "rest_id": "SYNTHETIC-account",
+                                "core": {
+                                  "screen_name": "synthetic_owner"
+                                }
+                              }
+                            },
+                            "is_member": false
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "TimelineTerminateTimeline",
+                  "direction": "Bottom"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-067",
+  "payload": {
+    "response": {
+      "data": {
+        "scheduledtweet_put": "Done"
+      }
+    }
+  }
+}

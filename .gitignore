@@ -1,0 +1,58 @@
+# macOS
+.DS_Store
+._*
+
+# Xcode / SwiftPM local build and user state
+.build/
+.airbuild/
+.ci-destination.local
+DerivedData/
+build/
+xcuserdata/
+*.xcuserstate
+*.xcresult/
+*.xcarchive/
+*.dSYM/
+*.ipa
+
+# Python local state
+__pycache__/
+*.py[cod]
+.venv/
+
+# Local secrets and signing material
+Config/Local.xcconfig
+.env
+.env.*
+!.env.example
+!.env.sample
+*.p12
+*.p8
+*.mobileprovision
+*.pem
+*.har
+*.pcap
+*.pcapng
+
+# Local AI / Agent / Skill / MCP configuration
+AGENTS.md
+AGENTS.override.md
+CLAUDE.md
+CLAUDE.local.md
+GEMINI.md
+.mcp.json
+mcp.json
+.agent/
+.agents/
+.claude/
+.codex/
+.cursor/
+.cursorrules
+.windsurf/
+.windsurfrules
+.gemini/
+.antigravity/
+.opencode/
+opencode.json
+.github/copilot-instructions.md
+.github/instructions/

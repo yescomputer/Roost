@@ -1,0 +1,573 @@
+import Foundation
+package import RoostDomain
+import RoostIdentity
+import RoostMedia
+package import SwiftUI
+
+/// Row dates share one year boundary; exact contexts retain their clock time.
+nonisolated enum ReadingDateFormat: Equatable, Sendable {
+  case relative, monthDay, fullDate
+  static let relativeWindow: TimeInterval = 7 * 86_400
+  static func style(for date: Date, now: Date, calendar: Calendar = .current) -> Self {
+    guard calendar.isDate(date, equalTo: now, toGranularity: .year) else { return .fullDate }
+    return now.timeIntervalSince(date) < relativeWindow ? .relative : .monthDay
+  }
+  static func absolute(
+    _ date: Date, now: Date = .now, includesTime: Bool = false, alwaysYear: Bool = true,
+    locale: Locale = .current, calendar: Calendar = .current
+  ) -> String {
+    var format = Date.FormatStyle().month(.abbreviated).day()
+    if alwaysYear || !calendar.isDate(date, equalTo: now, toGranularity: .year) {
+      format = format.year()
+    }
+    if includesTime { format = format.hour().minute() }
+    format.locale = locale
+    format.calendar = calendar
+    format.timeZone = calendar.timeZone
+    return date.formatted(format)
+  }
+  static func narrowRelative(_ date: Date, locale: Locale) -> Date.AnchoredRelativeFormatStyle {
+    Date.AnchoredRelativeFormatStyle(
+      anchor: date, allowedFields: [.minute, .hour, .day], presentation: .named,
+      unitsStyle: .narrow, locale: locale)
+  }
+  static func monthAndYear(_ date: Date, locale: Locale = .current) -> String {
+    date.formatted(.dateTime.month(.wide).year().locale(locale))
+  }
+  /// A birthday is a Gregorian civil date, not an instant in the device's time zone.
+  static func birthday(year: Int64, month: Int64, day: Int64, locale: Locale = .current) -> String?
+  {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    let parts = DateComponents(year: Int(year), month: Int(month), day: Int(day))
+    guard let date = calendar.date(from: parts),
+      calendar.dateComponents([.year, .month, .day], from: date) == parts
+    else { return nil }
+    return absolute(date, locale: locale, calendar: calendar)
+  }
+}
+
+struct ReadingDate: View {
+  let date: Date
+  var exact = false
+  var includesTime = false
+  @Environment(\.locale) private var locale
+  @Environment(\.calendar) private var calendar
+  @Environment(\.timeZone) private var timeZone
+  var body: some View {
+    let now = Date.now
+    let shownCalendar = {
+      var value = self.calendar
+      value.timeZone = timeZone
+      return value
+    }()
+    if !exact, ReadingDateFormat.style(for: date, now: now, calendar: shownCalendar) == .relative {
+      // Narrow units ("5m ago", "5分钟前") leave the name its room; the text keeps updating.
+      Text(.currentDate, format: ReadingDateFormat.narrowRelative(min(date, now), locale: locale))
+    } else {
+      Text(
+        verbatim: ReadingDateFormat.absolute(
+          date, now: now, includesTime: includesTime, alwaysYear: exact,
+          locale: locale, calendar: shownCalendar))
+    }
+  }
+}
+
+/// Shared reading geometry. Visible marks stay compact; actions keep at least 44 pt bounds.
+package enum ReadingStyle {
+  package static let pageInset: CGFloat = 20
+  package static let columnSpacing: CGFloat = 8
+  package static let componentSpacing: CGFloat = 6
+  package static let rowTop: CGFloat = 12
+  package static let rowBottom: CGFloat = 6
+  package static let avatar: CGFloat = 40
+  package static let profileAvatar: CGFloat = 80
+  /// Corner sizes, smallest to largest: badges laid over media, controls such as poll choices,
+  /// media, and cards and floating panels. Something nested inside a card follows the card's
+  /// corner, so the two curves stay concentric. Cards keep their hairline in every appearance.
+  package static let badgeRadius: CGFloat = 6
+  package static let controlRadius: CGFloat = 10
+  package static let mediaRadius: CGFloat = 12
+  package static let cardRadius: CGFloat = 16
+  /// The padding `readingCard()` puts between a card's edge and its content.
+  package static let cardInset: CGFloat = 12
+  /// A corner inside another, `inset` from its edge: the outer radius less the inset, and never
+  /// tighter than a badge's.
+  package static func concentric(in outer: CGFloat = cardRadius, inset: CGFloat = cardInset)
+    -> CGFloat
+  {
+    max(badgeRadius, outer - inset)
+  }
+  package static let mediaMaximumHeight: CGFloat = 450
+  package static let readingWidth: CGFloat = 680
+  package static let name = Font.subheadline.weight(.semibold)
+  package static let metadata = Font.footnote
+}
+
+/// Post text sizes from one Dynamic Type source times the in-app text size. The author's name
+/// and the metadata keep their proportion to the text, so the hierarchy holds at every step.
+package nonisolated struct ReadingTypography: Equatable, Sendable {
+  var bodySize: CGFloat = 17
+  var nameSize: CGFloat = 15
+  var metadataSize: CGFloat = 13
+  /// A focused post reads a step larger, as the title 3 style did beside body text.
+  var detailSize: CGFloat { (bodySize * 20 / 17).rounded() }
+  var body: Font { .system(size: bodySize) }
+  var detail: Font { .system(size: detailSize) }
+  var name: Font { .system(size: nameSize, weight: .semibold) }
+  /// Quoted text and card summaries share the name's size.
+  var secondary: Font { .system(size: nameSize) }
+  var metadata: Font { .system(size: metadataSize) }
+  package init() {}
+  package init(textSize: ReadingTextSize, body: CGFloat, name: CGFloat, metadata: CGFloat) {
+    let scale = CGFloat(textSize.scale)
+    bodySize = (body * scale).rounded()
+    nameSize = (name * scale).rounded()
+    metadataSize = (metadata * scale).rounded()
+  }
+}
+
+private struct ReadingTypographyModifier: ViewModifier {
+  let textSize: ReadingTextSize
+  @ScaledMetric(relativeTo: .body) private var bodyBase: CGFloat = 17
+  @ScaledMetric(relativeTo: .subheadline) private var nameBase: CGFloat = 15
+  @ScaledMetric(relativeTo: .footnote) private var metadataBase: CGFloat = 13
+  func body(content: Content) -> some View {
+    content.transformEnvironment(\.readingDisplay) {
+      $0.typography = ReadingTypography(
+        textSize: textSize, body: bodyBase, name: nameBase, metadata: metadataBase)
+    }
+  }
+}
+
+/// Line spacing for reading text from the chosen line height and the text's script.
+private struct ReadingLineSpacing: ViewModifier {
+  let cjk: Bool
+  let size: CGFloat?
+  let article: Bool
+  @Environment(\.readingDisplay.lineHeight) private var lineHeight
+  @Environment(\.readingDisplay.typography) private var typography
+  func body(content: Content) -> some View {
+    content.lineSpacing(
+      CGFloat(
+        lineHeight.spacing(
+          size: Double(size ?? typography.bodySize), cjk: cjk, article: article)))
+  }
+}
+
+/// Comfortable preserves the existing spacing. Text size and tap targets remain independent.
+nonisolated struct ReadingLayout: Equatable {
+  let density: ReadingDensity
+  init(_ density: ReadingDensity) { self.density = density }
+  var rowTop: CGFloat {
+    switch density {
+    case .compact: 6
+    case .comfortable: 12
+    case .spacious: 20
+    }
+  }
+  var rowBottom: CGFloat {
+    switch density {
+    case .compact: 4
+    case .comfortable: 6
+    case .spacious: 14
+    }
+  }
+  var componentSpacing: CGFloat {
+    switch density {
+    case .compact: 4
+    case .comfortable: 6
+    case .spacious: 10
+    }
+  }
+  var columnSpacing: CGFloat {
+    switch density {
+    case .compact: 6
+    case .comfortable: 8
+    case .spacious: 12
+    }
+  }
+  var moduleSpacing: CGFloat {
+    switch density {
+    case .compact: 8
+    case .comfortable: 12
+    case .spacious: 20
+    }
+  }
+}
+
+nonisolated struct PostBodyLayout {
+  let collapse: Bool
+  let lines: Int
+  let expanded: Bool
+  let history: Bool
+  let accessibility: Bool
+  var canCollapse: Bool { collapse && !expanded && !history && !accessibility }
+  func lineLimit(revealed: Bool) -> Int? { canCollapse && !revealed ? lines : nil }
+}
+
+/// A quoted card caps long text independently from the outer post's body limit. At accessibility
+/// text sizes the full quoted text renders without truncation, so no collapse control is needed.
+nonisolated struct QuoteBodyLayout: Equatable {
+  static let defaultLineLimit = 4
+  let previewOnly: Bool
+  let history: Bool
+  let accessibility: Bool
+  var canCollapse: Bool { !accessibility }
+  var canToggleInPlace: Bool { canCollapse && !previewOnly && !history }
+  func lineLimit(revealed: Bool) -> Int? { canCollapse && !revealed ? Self.defaultLineLimit : nil }
+}
+
+// What colour and chevrons say, on every page:
+// 1. The accent marks text that acts when tapped: links, inline actions and a menu's current
+//    value. Text that does nothing when tapped is never accent.
+// 2. A row that opens another page or expands in place is a disclosure row: a primary label, an
+//    optional secondary value and a tertiary chevron, pointing right to navigate (as a
+//    `NavigationLink` row) and down or up to expand (`DisclosureRowStyle`). Neither the label
+//    nor the chevron takes the accent.
+// 3. A row that picks a value reads as the settings pages' menu pickers: a primary label, and the
+//    value in the accent with an up-and-down chevron (`MenuPickerLabel`); a menu that is only
+//    its value, such as a sort order, draws that value the same way (`MenuValueLabel`).
+// 4. Sibling buttons in one row share one button style and height; at most one is prominent.
+// 5. Destructive actions stay red; a dimmed look means disabled and nothing else.
+
+/// A section that expands in place, drawn as a disclosure row. The system group's chevron stays
+/// in the primary colour whatever the tint, so the row draws its own header.
+struct DisclosureRowStyle: DisclosureGroupStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      DisclosureRowHeader(isExpanded: configuration.$isExpanded) { configuration.label }
+      if configuration.isExpanded {
+        // Several views in the content keep the system group's spacing between them.
+        VStack(alignment: .leading) { configuration.content }
+      }
+    }
+  }
+}
+
+/// The header of a disclosure row: the label in the primary colour and a tertiary chevron
+/// pointing down, or up once open. In a list, where each option keeps a row of its own, it
+/// heads the rows it reveals, and the row's own height replaces the 44 pt minimum.
+struct DisclosureRowHeader<Label: View>: View {
+  @Binding var isExpanded: Bool
+  var minHeight: CGFloat? = 44
+  @ViewBuilder let label: Label
+  var body: some View {
+    Button {
+      withAnimation { isExpanded.toggle() }
+    } label: {
+      HStack(spacing: ReadingStyle.columnSpacing) {
+        label.foregroundStyle(Color.primary)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+          .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+          .accessibilityHidden(true)
+      }
+      .frame(minHeight: minHeight).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    // The drawn chevron is hidden from VoiceOver, so the state is spoken as the row's value.
+    .accessibilityValue(isExpanded ? Text("Expanded") : Text("Collapsed"))
+  }
+}
+
+extension DisclosureGroupStyle where Self == DisclosureRowStyle {
+  static var row: DisclosureRowStyle { DisclosureRowStyle() }
+}
+
+/// A menu's label drawn as a settings menu picker row: the title in the primary colour, and the
+/// current value with an up-and-down chevron in the accent. A hierarchical style inside a menu
+/// label is a shade of the tint, so the title takes a concrete colour.
+struct MenuPickerLabel<Title: View, Value: View>: View {
+  @ViewBuilder let title: Title
+  @ViewBuilder let value: Value
+  var body: some View {
+    HStack(spacing: ReadingStyle.columnSpacing) {
+      title.foregroundStyle(Color.primary)
+      Spacer(minLength: 12)
+      MenuValueLabel { value }
+    }
+    .frame(minHeight: 44).contentShape(Rectangle())
+  }
+}
+
+/// A menu's label that is only its current value, such as an order above the rows it sorts: the
+/// value and an up-and-down chevron in the accent, at full strength, across at least 44 pt.
+/// A secondary style inside a menu label is a faded tint that reads as disabled, so callers set
+/// no style of their own on it.
+struct MenuValueLabel<Value: View>: View {
+  @ViewBuilder let value: Value
+  var body: some View {
+    HStack(spacing: 4) {
+      value
+      Image(systemName: "chevron.up.chevron.down").font(.caption)
+    }
+    .foregroundStyle(.tint)
+    .frame(minHeight: 44).contentShape(Rectangle())
+  }
+}
+
+/// Reading actions occupy their full visible 44 pt row, without nearby-button hit expansion.
+struct ReadingActionButton: View {
+  @Environment(\.readingDisplay.accent) private var readingAccent
+  let title: String
+  var image: String? = nil
+  let identifier: String
+  /// A link set at the end of a line of text takes that text's size.
+  var titleSize: CGFloat? = nil
+  let action: () -> Void
+  var body: some View {
+    #if canImport(UIKit)
+      BoundedPostButton(
+        count: title, image: image, tint: readingAccent, pending: false, selected: false,
+        identifier: identifier, contentStyle: .reading, titleSize: titleSize, action: action
+      ).fixedSize()
+    #else
+      Button(action: action) {
+        HStack(spacing: 4) {
+          if let image { Image(systemName: image) }
+          Text(title).font(titleSize.map { .system(size: $0) })
+        }.frame(minWidth: 44, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+      }.buttonStyle(.plain).foregroundStyle(.tint).accessibilityIdentifier(identifier)
+    #endif
+  }
+  /// The width one line of this title takes at a text size, to place it against that text.
+  static func titleWidth(_ title: String, size: CGFloat) -> CGFloat {
+    #if canImport(UIKit)
+      let font = UIFont.systemFont(ofSize: size)
+    #else
+      let font = NSFont.systemFont(ofSize: size)
+    #endif
+    return ceil((title as NSString).size(withAttributes: [.font: font]).width)
+  }
+}
+
+/// A stable avatar frame for images, missing URLs and image-loading states.
+struct ReadingAvatar: View {
+  let url: URL?
+  let owner: AccountRef
+  let images: any ImageLoading
+  let environment: MediaEnvironment
+  var diameter: CGFloat = ReadingStyle.avatar
+  @Environment(\.displayScale) private var scale
+
+  var body: some View {
+    Group {
+      if let url, let resource = try? ImageVariantResolver.resolve(url) {
+        RemoteImage(
+          request: ImageRequest(
+            resource: resource, access: .account(owner), environment: environment,
+            maximumDimension: max(1, Int(diameter * scale))), loader: images,
+          contentMode: .fill, avatarDiameter: diameter)
+      } else {
+        Image(systemName: "person.crop.circle.fill").resizable().scaledToFit()
+          .foregroundStyle(.secondary)
+      }
+    }
+    .frame(width: diameter, height: diameter).clipShape(Circle())
+    .overlay { Circle().strokeBorder(.separator.opacity(0.7), lineWidth: 1 / max(1, scale)) }
+  }
+}
+
+/// A one-pixel inner edge, so white or black images keep their outline on a matching page.
+private struct MediaHairline: ViewModifier {
+  let cornerRadius: CGFloat
+  @Environment(\.displayScale) private var scale
+  func body(content: Content) -> some View {
+    content.overlay {
+      RoundedRectangle(cornerRadius: cornerRadius)
+        .strokeBorder(.separator.opacity(0.7), lineWidth: 1 / max(1, scale))
+        .allowsHitTesting(false)
+    }
+  }
+}
+
+private struct CategoryPickerStyle: ViewModifier {
+  func body(content: Content) -> some View {
+    FittedSegments {
+      content.pickerStyle(.segmented)
+    } fallback: {
+      content.pickerStyle(.menu)
+    }
+  }
+}
+
+/// Fixed categories as segments across the offered width while every title fits at its natural
+/// size; otherwise, and always at accessibility sizes, the fallback (a current-value menu).
+/// `ViewThatFits` measures the segments at their ideal width and then gives them the whole row.
+struct FittedSegments<Segments: View, Fallback: View>: View {
+  @ViewBuilder let segments: Segments
+  @ViewBuilder let fallback: Fallback
+  @Environment(\.dynamicTypeSize) private var dynamicType
+  var body: some View {
+    if dynamicType.isAccessibilitySize {
+      fallback
+    } else {
+      ViewThatFits(in: .horizontal) {
+        segments
+        fallback
+      }
+    }
+  }
+}
+
+extension View {
+  /// The column timeline rows use: the page inset, at most the reading width, centred beyond it.
+  func readingColumn() -> some View {
+    padding(.horizontal, ReadingStyle.pageInset)
+      .frame(maxWidth: ReadingStyle.readingWidth, alignment: .leading).frame(maxWidth: .infinity)
+  }
+
+  /// A small text control keeps its look but answers taps across at least 44×44 pt.
+  /// Apply it to a button's label, where the button measures its tappable area.
+  func minimumTapTarget(alignment: Alignment = .center) -> some View {
+    frame(minWidth: 44, minHeight: 44, alignment: alignment).contentShape(Rectangle())
+  }
+
+  /// Fixed categories fill the row as a segmented control. When their titles do not fit, and at
+  /// accessibility sizes where they grow with the text, the same picker becomes a menu.
+  func categoryPickerStyle() -> some View { modifier(CategoryPickerStyle()) }
+
+  /// Post text sizes for the in-app text size; apply once near the root.
+  package func readingTypography(_ textSize: ReadingTextSize) -> some View {
+    modifier(ReadingTypographyModifier(textSize: textSize))
+  }
+
+  /// The reader's line spacing for this text at `size`, or at the post text size when nil.
+  /// Only the first few hundred characters decide its script.
+  func readingLineSpacing(
+    _ text: some StringProtocol, size: CGFloat? = nil, article: Bool = false
+  ) -> some View {
+    readingLineSpacing(
+      cjk: ReadingLineHeight.isCJKDominant(text.prefix(400)), size: size, article: article)
+  }
+  func readingLineSpacing(
+    _ text: AttributedString, size: CGFloat? = nil, article: Bool = false
+  ) -> some View {
+    readingLineSpacing(String(text.characters.prefix(400)), size: size, article: article)
+  }
+  /// The same spacing for a text whose script a row model already read.
+  func readingLineSpacing(cjk: Bool, size: CGFloat? = nil, article: Bool = false) -> some View {
+    modifier(ReadingLineSpacing(cjk: cjk, size: size, article: article))
+  }
+
+  func mediaHairline(cornerRadius: CGFloat = ReadingStyle.mediaRadius) -> some View {
+    modifier(MediaHairline(cornerRadius: cornerRadius))
+  }
+
+  /// Badges laid over media read white on a dark scrim with a faint white edge, in either
+  /// appearance, so they hold against light and dark images alike.
+  func mediaBadge<S: InsettableShape>(in shape: S) -> some View {
+    foregroundStyle(.white)
+      .background(Color.black.opacity(0.68), in: shape)
+      .overlay { shape.strokeBorder(.white.opacity(0.2), lineWidth: 0.5).allowsHitTesting(false) }
+      .environment(\.colorScheme, .dark)
+  }
+
+  func readingCard() -> some View {
+    padding(ReadingStyle.cardInset)
+      .background(
+        .quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius)
+      )
+      .overlay { RoundedRectangle(cornerRadius: ReadingStyle.cardRadius).stroke(.quaternary) }
+  }
+}
+
+/// Liquid Glass belongs only to controls fixed on screen above the content: the Home strip,
+/// the composer's tools and full-screen media controls. Rows, cards, badges and banners that
+/// scroll with the content keep plain materials. Before iOS 26 these controls use a material.
+enum FloatingGlass {
+  /// A control over the page's content.
+  case regular
+  /// A control over video or photos: clear glass over a 35% dim, so it stays legible.
+  case overMedia
+}
+
+private struct FloatingGlassModifier<S: Shape>: ViewModifier {
+  let shape: S
+  let style: FloatingGlass
+  let tint: Color?
+  let interactive: Bool
+  func body(content: Content) -> some View {
+    glass(content)
+      // Controls over media read light on dark in either appearance.
+      .environment(\.colorScheme, style == .overMedia ? .dark : colorScheme)
+  }
+  @Environment(\.colorScheme) private var colorScheme
+  @ViewBuilder private func glass(_ content: Content) -> some View {
+    #if os(iOS)
+      if #available(iOS 26, *) {
+        switch style {
+        case .regular:
+          content.glassEffect(glass(.regular), in: shape)
+        case .overMedia:
+          content.background(.black.opacity(0.35), in: shape)
+            .glassEffect(glass(.clear), in: shape)
+        }
+      } else {
+        content.background(.regularMaterial, in: shape)
+      }
+    #else
+      content.background(.regularMaterial, in: shape)
+    #endif
+  }
+  #if os(iOS)
+    @available(iOS 26, *)
+    private func glass(_ base: Glass) -> Glass {
+      var glass = base
+      if let tint { glass = glass.tint(tint) }
+      if interactive { glass = glass.interactive() }
+      return glass
+    }
+  #endif
+}
+
+/// A page with a bar of its own over the top of its scrolling content, or one at accessibility
+/// text sizes, ends that content at a hard edge, so text never shows through the bar's titles.
+/// The style changes in place, so the scroll view keeps its identity and position.
+private struct TopBarScrollEdge: ViewModifier {
+  let hard: Bool
+  func body(content: Content) -> some View {
+    #if os(iOS)
+      if #available(iOS 26, *) {
+        content.scrollEdgeEffectStyle(hard ? .hard : .automatic, for: .top)
+      } else {
+        content
+      }
+    #else
+      content
+    #endif
+  }
+}
+
+extension View {
+  func topBarScrollEdge(_ hard: Bool = true) -> some View {
+    modifier(TopBarScrollEdge(hard: hard))
+  }
+}
+
+/// Lets neighbouring glass shapes blend as one group where the system supports it.
+struct FloatingGlassGroup<Content: View>: View {
+  var spacing: CGFloat? = nil
+  @ViewBuilder let content: Content
+  var body: some View {
+    #if os(iOS)
+      if #available(iOS 26, *) {
+        GlassEffectContainer(spacing: spacing) { content }
+      } else {
+        content
+      }
+    #else
+      content
+    #endif
+  }
+}
+
+extension View {
+  func floatingGlass<S: Shape>(
+    in shape: S, style: FloatingGlass = .regular, tint: Color? = nil, interactive: Bool = false
+  ) -> some View {
+    modifier(
+      FloatingGlassModifier(shape: shape, style: style, tint: tint, interactive: interactive))
+  }
+}

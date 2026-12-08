@@ -1,0 +1,11 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-064",
+  "payload": {
+    "response": {
+      "data": {
+        "draft_tweets_batch_delete": "Done"
+      }
+    }
+  }
+}

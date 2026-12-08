@@ -1,0 +1,16 @@
+#!/bin/bash
+# Prevent deleting main, keep private strings out of every pushed commit and run portable checks.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+remote_name="${1:-origin}"
+while read -r _local oid remote _; do
+  if [ "$remote" = refs/heads/main ] && [ "$oid" = 0000000000000000000000000000000000000000 ]; then
+    echo 'FAIL: never delete main' >&2
+    exit 1
+  fi
+  if [ "$oid" != 0000000000000000000000000000000000000000 ]; then
+    # Commits not yet on any of the remote's tracking branches, including force-pushed rewrites.
+    python3 scripts/check-private-strings.py --commits "$oid" --not --remotes="$remote_name"
+  fi
+done
+exec python3 scripts/check-portable.py

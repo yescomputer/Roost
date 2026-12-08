@@ -1,0 +1,102 @@
+#if canImport(UIKit)
+  import RoostDomain
+  import RoostIdentity
+  import SwiftUI
+
+  /// Who is posting, as every editor shows it above the text: the post composer, the thread
+  /// editor and the editor for X drafts and scheduled posts share this header, so moving between
+  /// them reads as one editor.
+  struct ComposerAccountHeader: View {
+    @Environment(\.dynamicTypeSize) private var dynamicType
+    /// The account visible in the shell; another owner's snapshot falls back to a neutral label.
+    let account: ComposerAccount?
+    let owner: AccountRef
+    var body: some View {
+      let identity = account?.owner == owner ? account : nil
+      let layout =
+        dynamicType.isAccessibilitySize
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+        : AnyLayout(HStackLayout(spacing: 10))
+      layout {
+        Group {
+          if let picture = identity?.picture {
+            Image(decorative: picture, scale: 1).resizable().scaledToFill()
+          } else {
+            Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary)
+          }
+        }.frame(width: 40, height: 40).clipShape(Circle())
+        VStack(alignment: .leading, spacing: 2) {
+          Text(identity?.name ?? String(localized: "Your account")).font(ReadingStyle.name)
+            .accessibilityIdentifier("composer-account-name")
+            .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
+          if let username = identity?.username {
+            Text("@\(username)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
+              .accessibilityIdentifier("composer-account-username")
+              .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
+          }
+        }
+      }
+    }
+  }
+
+  extension ComposerAccountHeader {
+    /// The header as the first row of a grouped list or form: on the page background, not in a
+    /// card, and on the same leading edge as the composer's header.
+    func listRow() -> some View {
+      frame(maxWidth: .infinity, alignment: .leading)
+        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+  }
+
+  extension ComposerRemainingCount {
+    /// The count as it sits in an editor's bottom tools, beside its secondary actions.
+    func inEditorTools() -> some View {
+      lineLimit(1).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
+        .accessibilityShowsLargeContentViewer()
+    }
+  }
+
+  extension Text {
+    /// A one-word text action in the tools, such as Drafts or Edit: one line at its full width,
+    /// never wrapped inside the word or cut short, with at least a 44 pt target. The target is
+    /// fixed too, so a crowded row cannot narrow it under its text.
+    func composerToolLabel() -> some View {
+      lineLimit(1).frame(minWidth: 44, minHeight: 44).fixedSize().contentShape(Rectangle())
+    }
+  }
+
+  extension View {
+    /// The floating capsule under an editor that holds its tools, the remaining count and its
+    /// secondary actions, so the navigation bar keeps only close, a centred title and the primary
+    /// action. A sibling of the scrolling content, it rides above the keyboard.
+    ///
+    /// The row keeps one line at every text size: its text stops growing at the first
+    /// accessibility size, the count and text actions keep their full width on one line, and an
+    /// editor whose tools would not fit folds its insert tools into one menu (the post editor does
+    /// so at accessibility sizes and in compact height) rather than squeezing a label.
+    func composerToolCapsule(identifier: String) -> some View {
+      padding(.horizontal, 12).padding(.vertical, 4)
+        // The tools are chrome: they stop growing at the first accessibility size, and a
+        // long press on one shows it in the large content viewer instead.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .floatingGlass(in: Capsule())
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(identifier)
+    }
+
+    /// The bar that takes the tools' place while a post waits before sending. It is chrome under
+    /// the editor like the capsule, so its text stops growing at the same size: at the largest
+    /// sizes in landscape a full-size bar would push its own Send now button and the editor's
+    /// header off screen. Its buttons show in the large content viewer instead. The bar keeps its
+    /// own height; the scrolling editor above it gives way.
+    func composerSendDelayBar() -> some View {
+      padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true).background(.bar)
+    }
+  }
+#endif

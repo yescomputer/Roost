@@ -1,0 +1,23 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-040",
+  "payload": {
+    "data": {
+      "user": {
+        "result": {
+          "__typename": "User",
+          "timeline": {
+            "timeline": {
+              "instructions": [],
+              "metadata": {
+                "scribeConfig": {
+                  "page": "[redacted]"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "contractID": "RWEB-028",
+  "provenance": "synthetic",
+  "payload": {
+    "data": {
+      "list": {
+        "id_str": "another-list"
+      }
+    }
+  }
+}

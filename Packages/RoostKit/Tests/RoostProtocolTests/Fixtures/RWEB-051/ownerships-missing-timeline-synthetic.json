@@ -1,0 +1,13 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-051",
+  "payload": {
+    "data": {
+      "user": {
+        "result": {
+          "__typename": "User"
+        }
+      }
+    }
+  }
+}

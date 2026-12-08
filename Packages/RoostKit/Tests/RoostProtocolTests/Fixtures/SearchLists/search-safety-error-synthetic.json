@@ -1,0 +1,11 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-078",
+  "payload": {
+    "errors": [
+      {
+        "code": 88
+      }
+    ]
+  }
+}

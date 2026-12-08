@@ -1,0 +1,31 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-023",
+  "payload": {
+    "data": {
+      "user": {
+        "result": {
+          "__typename": "User",
+          "timeline": {
+            "timeline": {
+              "instructions": [
+                {
+                  "type": "TimelineClearCache"
+                },
+                {
+                  "direction": "Top",
+                  "type": "TimelineTerminateTimeline"
+                }
+              ],
+              "metadata": {
+                "scribeConfig": {
+                  "page": "[redacted]"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

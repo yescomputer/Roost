@@ -1,0 +1,67 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "X-REST-24",
+  "payload": {
+    "request": {
+      "query": {
+        "context_text": "[redacted]",
+        "include_ext_is_blue_verified": "1",
+        "include_ext_profile_image_shape": "1",
+        "include_ext_verified_type": "1",
+        "q": "[redacted]",
+        "result_type": "topics",
+        "src": "compose",
+        "topic_type": "hashtag"
+      }
+    },
+    "response": {
+      "cashtags": [],
+      "completed_in": 0,
+      "events": [],
+      "hashtags": [],
+      "lists": [],
+      "num_results": 7,
+      "oneclick": [],
+      "ordered_sections": [],
+      "query": "[redacted]",
+      "topics": [
+        {
+          "inline": false,
+          "tokens": "[redacted]",
+          "topic": "[redacted]"
+        },
+        {
+          "inline": false,
+          "tokens": "[redacted]",
+          "topic": "[redacted]"
+        },
+        {
+          "inline": false,
+          "tokens": "[redacted]",
+          "topic": "[redacted]"
+        },
+        {
+          "inline": false,
+          "tokens": "[redacted]",
+          "topic": "[redacted]"
+        },
+        {
+          "inline": false,
+          "tokens": "[redacted]",
+          "topic": "[redacted]"
+        },
+        {
+          "inline": false,
+          "tokens": "[redacted]",
+          "topic": "[redacted]"
+        },
+        {
+          "inline": false,
+          "tokens": "[redacted]",
+          "topic": "[redacted]"
+        }
+      ],
+      "users": []
+    }
+  }
+}

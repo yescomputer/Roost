@@ -1,0 +1,14 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "XGQL-118",
+  "payload": {
+    "request": {
+      "variables": {
+        "advertising_disclosure": {
+          "is_paid_promotion": true
+        },
+        "tweet_id": "[redacted]"
+      }
+    }
+  }
+}

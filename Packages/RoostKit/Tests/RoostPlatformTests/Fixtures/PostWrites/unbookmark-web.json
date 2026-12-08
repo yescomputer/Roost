@@ -1,0 +1,9 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-010",
+  "payload": {
+    "data": {
+      "tweet_bookmark_delete": "Done"
+    }
+  }
+}

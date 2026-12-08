@@ -1,0 +1,933 @@
+{
+  "schemaVersion": 1,
+  "note": "Operations observed in X's web client maintained as Roost execution records with stable RWEB IDs.",
+  "operations": [
+    {
+      "id": "RWEB-001",
+      "name": "HomeLatestTimeline",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "timelines"
+      ]
+    },
+    {
+      "id": "RWEB-002",
+      "name": "ListsManagementPageTimeline",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-003",
+      "name": "ListLatestTweetsTimeline",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-004",
+      "name": "CommunityTweetsTimeline",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-005",
+      "name": "PinnedTimelines",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "timelines"
+      ]
+    },
+    {
+      "id": "RWEB-006",
+      "name": "UserOriginalsTimeline",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "profiles"
+      ]
+    },
+    {
+      "id": "RWEB-007",
+      "name": "Bookmarks",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "posts"
+      ]
+    },
+    {
+      "id": "RWEB-008",
+      "name": "NotificationsTimeline",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "search-notifications"
+      ]
+    },
+    {
+      "id": "RWEB-009",
+      "name": "CreateBookmark",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "posts"
+      ]
+    },
+    {
+      "id": "RWEB-010",
+      "name": "DeleteBookmark",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "posts"
+      ]
+    },
+    {
+      "id": "RWEB-011",
+      "name": "CarouselQuery",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-012",
+      "name": "ListByRestId",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-013",
+      "name": "ListSubscribe",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-014",
+      "name": "ListUnsubscribe",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-015",
+      "name": "CommunitiesFetchOneQuery",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-016",
+      "name": "JoinCommunity",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-017",
+      "name": "LeaveCommunity",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-018",
+      "name": "SnoozeTagsSheetQuery",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "timelines"
+      ]
+    },
+    {
+      "id": "RWEB-019",
+      "name": "CreatePollCard",
+      "channel": "web",
+      "operationType": "mutation",
+      "transport": "http",
+      "method": "POST",
+      "url": "https://caps.x.com/v2/cards/create.json",
+      "evidence": [
+        "polls"
+      ]
+    },
+    {
+      "id": "RWEB-020",
+      "name": "RequestToJoinCommunity",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-021",
+      "name": "PinnedTimelinesManagementSheetQuery",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "timelines"
+      ]
+    },
+    {
+      "id": "RWEB-022",
+      "name": "UserRepliesTimeline",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "profiles"
+      ]
+    },
+    {
+      "id": "RWEB-023",
+      "name": "UserPhotoTimeline",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "profiles"
+      ]
+    },
+    {
+      "id": "RWEB-024",
+      "name": "UserVideoTimeline",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "profiles"
+      ]
+    },
+    {
+      "id": "RWEB-025",
+      "name": "Followers",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "profiles"
+      ]
+    },
+    {
+      "id": "RWEB-026",
+      "name": "Following",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "profiles"
+      ]
+    },
+    {
+      "id": "RWEB-027",
+      "name": "CreateList",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-028",
+      "name": "ListMembers",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-029",
+      "name": "UpdateList",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-030",
+      "name": "ListAddMember",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-031",
+      "name": "ListRemoveMember",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-032",
+      "name": "DeleteList",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-033",
+      "name": "ConversationControlsQuery",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "post-management"
+      ]
+    },
+    {
+      "id": "RWEB-034",
+      "name": "ConversationControlChange",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "post-management"
+      ]
+    },
+    {
+      "id": "RWEB-035",
+      "name": "ConversationControlDelete",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "post-management"
+      ]
+    },
+    {
+      "id": "RWEB-036",
+      "name": "BlockedAccountsAll",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "post-management"
+      ]
+    },
+    {
+      "id": "RWEB-037",
+      "name": "MutedAccounts",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "post-management"
+      ]
+    },
+    {
+      "id": "RWEB-038",
+      "name": "ModerateTweet",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "post-management"
+      ]
+    },
+    {
+      "id": "RWEB-039",
+      "name": "UnmoderateTweet",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "post-management"
+      ]
+    },
+    {
+      "id": "RWEB-040",
+      "name": "Likes",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "posts"
+      ]
+    },
+    {
+      "id": "RWEB-041",
+      "name": "UserArticlesTweets",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "profiles"
+      ]
+    },
+    {
+      "id": "RWEB-042",
+      "name": "RemoveProfileBanner",
+      "channel": "web",
+      "operationType": "mutation",
+      "transport": "http",
+      "method": "POST",
+      "url": "https://api.x.com/1.1/account/remove_profile_banner.json",
+      "evidence": [
+        "profiles"
+      ]
+    },
+    {
+      "id": "RWEB-043",
+      "name": "TweetEditHistory",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "posts"
+      ]
+    },
+    {
+      "id": "RWEB-044",
+      "name": "Retweeters",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "posts"
+      ]
+    },
+    {
+      "id": "RWEB-045",
+      "name": "Favoriters",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "posts"
+      ]
+    },
+    {
+      "id": "RWEB-046",
+      "name": "ListSubscribers",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-047",
+      "name": "ListEditRecommendedUsers",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-048",
+      "name": "ListsDiscovery",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-049",
+      "name": "ListMemberships",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-050",
+      "name": "CombinedLists",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-051",
+      "name": "ListOwnerships",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-052",
+      "name": "CommunityMediaTimeline",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-053",
+      "name": "membersSliceTimeline_Query",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-054",
+      "name": "moderatorsSliceTimeline_Query",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-055",
+      "name": "CommunityTweetSearchModuleQuery",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-056",
+      "name": "CommunitiesMainPageTimeline",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-057",
+      "name": "CommunitiesRankedTimeline",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-058",
+      "name": "CommunitiesExploreTimeline",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-059",
+      "name": "CommunityDiscoveryTimeline",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-060",
+      "name": "TopicCarouselQuery",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-061",
+      "name": "GifEnumerateCategory",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "post-options"
+      ]
+    },
+    {
+      "id": "RWEB-062",
+      "name": "GifSearch",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "post-options"
+      ]
+    },
+    {
+      "id": "RWEB-063",
+      "name": "FetchDraftTweets",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "unsent-posts"
+      ]
+    },
+    {
+      "id": "RWEB-064",
+      "name": "DeleteDraftTweets",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "unsent-posts"
+      ]
+    },
+    {
+      "id": "RWEB-065",
+      "name": "FetchScheduledTweets",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "unsent-posts"
+      ]
+    },
+    {
+      "id": "RWEB-066",
+      "name": "CreateScheduledTweet",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "unsent-posts"
+      ]
+    },
+    {
+      "id": "RWEB-067",
+      "name": "EditScheduledTweet",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "unsent-posts"
+      ]
+    },
+    {
+      "id": "RWEB-068",
+      "name": "DeleteScheduledTweet",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "unsent-posts"
+      ]
+    },
+    {
+      "id": "RWEB-069",
+      "name": "SensitiveMediaSettingsQuery",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "post-management"
+      ]
+    },
+    {
+      "id": "RWEB-070",
+      "name": "TimelineFeedback",
+      "channel": "web",
+      "operationType": "mutation",
+      "transport": "http",
+      "method": "POST",
+      "url": "https://x.com/i/api/2/timeline/feedback.json",
+      "evidence": [
+        "post-management"
+      ]
+    },
+    {
+      "id": "RWEB-071",
+      "name": "MuteConversation",
+      "channel": "web",
+      "operationType": "mutation",
+      "transport": "http",
+      "method": "POST",
+      "url": "https://x.com/i/api/1.1/mutes/conversations/create.json",
+      "evidence": [
+        "post-management"
+      ]
+    },
+    {
+      "id": "RWEB-072",
+      "name": "UnmuteConversation",
+      "channel": "web",
+      "operationType": "mutation",
+      "transport": "http",
+      "method": "POST",
+      "url": "https://x.com/i/api/1.1/mutes/conversations/destroy.json",
+      "evidence": [
+        "post-management"
+      ]
+    },
+    {
+      "id": "RWEB-073",
+      "name": "TweetActivityQuery",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "post-management"
+      ]
+    },
+    {
+      "id": "RWEB-074",
+      "name": "FriendshipLookup",
+      "channel": "web",
+      "operationType": "query",
+      "transport": "http",
+      "method": "GET",
+      "url": "https://x.com/i/api/1.1/friendships/list.json",
+      "evidence": [
+        "profiles"
+      ]
+    },
+    {
+      "id": "RWEB-075",
+      "name": "UserRepostsTimeline",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "profiles"
+      ]
+    },
+    {
+      "id": "RWEB-076",
+      "name": "BlueVerifiedFollowers",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "profiles"
+      ]
+    },
+    {
+      "id": "RWEB-077",
+      "name": "FollowersYouKnow",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "profiles"
+      ]
+    },
+    {
+      "id": "RWEB-078",
+      "name": "SearchSafetyReadonly",
+      "channel": "web",
+      "operationType": "query",
+      "transport": "http",
+      "method": "GET",
+      "url": "https://x.com/i/api/1.1/strato/column/User/{viewer}/search/searchSafetyReadonly",
+      "evidence": [
+        "search-notifications"
+      ]
+    },
+    {
+      "id": "RWEB-079",
+      "name": "SupportedLanguages",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "search-notifications"
+      ]
+    },
+    {
+      "id": "RWEB-081",
+      "name": "MuteList",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-082",
+      "name": "UnmuteList",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-083",
+      "name": "EditListBanner",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-084",
+      "name": "DeleteListBanner",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "lists-communities"
+      ]
+    },
+    {
+      "id": "RWEB-085",
+      "name": "fetchDownloadSettingAllowedQuery",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "search-notifications"
+      ]
+    },
+    {
+      "id": "RWEB-080",
+      "name": "SearchSafety",
+      "channel": "web",
+      "operationType": "mutation",
+      "transport": "http",
+      "method": "POST",
+      "url": "https://x.com/i/api/1.1/strato/column/User/{viewer}/search/searchSafety",
+      "evidence": [
+        "search-notifications"
+      ]
+    },
+    {
+      "id": "RWEB-086",
+      "name": "MutedKeywordsList",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "muted-words-notification-filters"
+      ],
+      "transport": "http",
+      "method": "GET",
+      "url": "https://x.com/i/api/1.1/mutes/keywords/list.json"
+    },
+    {
+      "id": "RWEB-087",
+      "name": "DiscouragedKeywords",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "muted-words-notification-filters"
+      ],
+      "transport": "http",
+      "method": "GET",
+      "url": "https://x.com/i/api/1.1/mutes/keywords/discouraged.json"
+    },
+    {
+      "id": "RWEB-091",
+      "name": "NotificationSettingsModalQuery",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "muted-words-notification-filters"
+      ]
+    },
+    {
+      "id": "RWEB-092",
+      "name": "CommunitiesMembershipsSlice",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "muted-words-notification-filters"
+      ]
+    },
+    {
+      "id": "RWEB-088",
+      "name": "MutedKeywordsCreate",
+      "channel": "web",
+      "operationType": "mutation",
+      "transport": "http",
+      "method": "POST",
+      "url": "https://x.com/i/api/1.1/mutes/keywords/create.json",
+      "evidence": [
+        "muted-words-notification-filters"
+      ]
+    },
+    {
+      "id": "RWEB-089",
+      "name": "MutedKeywordsUpdate",
+      "channel": "web",
+      "operationType": "mutation",
+      "transport": "http",
+      "method": "POST",
+      "url": "https://x.com/i/api/1.1/mutes/keywords/update.json",
+      "evidence": [
+        "muted-words-notification-filters"
+      ]
+    },
+    {
+      "id": "RWEB-090",
+      "name": "MutedKeywordsDestroy",
+      "channel": "web",
+      "operationType": "mutation",
+      "transport": "http",
+      "method": "POST",
+      "url": "https://x.com/i/api/1.1/mutes/keywords/destroy.json",
+      "evidence": [
+        "muted-words-notification-filters"
+      ]
+    },
+    {
+      "id": "RWEB-093",
+      "name": "ExplorePage",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "explore"
+      ]
+    },
+    {
+      "id": "RWEB-094",
+      "name": "GenericTimelineById",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "explore"
+      ]
+    },
+    {
+      "id": "RWEB-095",
+      "name": "AiTrendByRestId",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "explore"
+      ]
+    },
+    {
+      "id": "RWEB-096",
+      "name": "TrendFeedback",
+      "channel": "web",
+      "operationType": "mutation",
+      "evidence": [
+        "explore"
+      ],
+      "transport": "http",
+      "method": "POST",
+      "url": "https://x.com/i/api/2/guide/insert_feedback/{feedbackKey}.json"
+    },
+    {
+      "id": "RWEB-097",
+      "name": "ExploreLocations",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "explore"
+      ],
+      "transport": "http",
+      "method": "GET",
+      "url": "https://x.com/i/api/2/guide/explore_locations_with_auto_complete.json"
+    },
+    {
+      "id": "RWEB-098",
+      "name": "ConnectTabTimeline",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "explore"
+      ]
+    }
+  ]
+}

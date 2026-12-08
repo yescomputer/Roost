@@ -1,0 +1,12 @@
+{
+  "provenance": "synthetic",
+  "contractID": "X-REST-02",
+  "payload": {
+    "errors": [
+      {
+        "code": 32,
+        "message": "Synthetic authorization failed"
+      }
+    ]
+  }
+}

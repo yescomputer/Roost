@@ -1,0 +1,14 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-071",
+  "payload": {
+    "id_str": "SYNTHETIC-post",
+    "created_at": "Wed Oct 21 01:00:00 +0000 2026",
+    "text": "SYNTHETIC text",
+    "truncated": false,
+    "favorited": false,
+    "retweeted": false,
+    "favorite_count": 0,
+    "retweet_count": 0
+  }
+}

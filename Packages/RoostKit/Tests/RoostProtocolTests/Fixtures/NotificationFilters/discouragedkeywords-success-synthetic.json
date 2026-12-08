@@ -1,0 +1,11 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-087",
+  "payload": {
+    "discouraged_keywords": [
+      "the",
+      "and"
+    ],
+    "lang": "en"
+  }
+}

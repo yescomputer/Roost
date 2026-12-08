@@ -1,0 +1,9 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-035",
+  "payload": {
+    "data": {
+      "tweet_conversation_control_delete": "Done"
+    }
+  }
+}

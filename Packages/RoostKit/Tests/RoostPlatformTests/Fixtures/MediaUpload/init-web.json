@@ -1,0 +1,10 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "X-MEDIA-01",
+  "payload": {
+    "media_id": "synthetic-c83dc50978ff08097669e157",
+    "media_id_string": "synthetic-c83dc50978ff08097669e157",
+    "expires_after_secs": 86400,
+    "media_key": "synthetic-c100904479fa345a7edd5f3d"
+  }
+}

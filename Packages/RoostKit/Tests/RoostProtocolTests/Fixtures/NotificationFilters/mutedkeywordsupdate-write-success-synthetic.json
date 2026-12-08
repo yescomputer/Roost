@@ -1,0 +1,23 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-089",
+  "payload": {
+    "muted_keywords": [
+      {
+        "id": "SYNTHETIC-opaque-new",
+        "keyword": "SYNTHETIC-tamarisk",
+        "created_at": "1792627599028",
+        "valid_from": null,
+        "valid_until": "1792713999023",
+        "mute_surfaces": [
+          "home_timeline",
+          "tweet_replies",
+          "notifications"
+        ],
+        "mute_options": [
+          "exclude_following_accounts"
+        ]
+      }
+    ]
+  }
+}

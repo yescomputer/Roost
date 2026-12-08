@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 2,
+  "description": "Monotonic architecture ratchet enforced by scripts/check-source-boundaries.py. Counts may only stay at or below these ceilings and tighten as waves complete.",
+  "ceilings": {
+    "ui_imports_live": 0,
+    "ui_imports_protocol": 0,
+    "ui_imports_persistence": 0,
+    "ui_imports_networking": 0,
+    "ui_imports_contracts": 0,
+    "ui_imports_credentials": 0,
+    "ui_task_detached": 0,
+    "unchecked_sendable": 0,
+    "nonisolated_unsafe": 0,
+    "force_cast_as_bang": 0,
+    "max_file_lines_ui": 837,
+    "max_file_lines_live": 602,
+    "max_file_lines_test": 2569,
+    "bare_endpoint_ids": 0,
+    "config_override_slots": 0,
+    "ui_mutable_owners": 6,
+    "ui_activate_funcs": 1,
+    "ui_env_entries": 19,
+    "debug_blocks": 57
+  }
+}

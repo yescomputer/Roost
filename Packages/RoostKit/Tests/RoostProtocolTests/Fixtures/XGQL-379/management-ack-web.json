@@ -1,0 +1,12 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "XGQL-379",
+  "payload": {
+    "data": {
+      "pin_tweet": {
+        "added_tweet_to_highlights": false,
+        "message": "[redacted]"
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-033",
+  "payload": {
+    "data": {
+      "get_conversation_control_settings": {
+        "settings": [
+          {
+            "available": true,
+            "policy": "MyNetwork"
+          }
+        ]
+      }
+    }
+  }
+}

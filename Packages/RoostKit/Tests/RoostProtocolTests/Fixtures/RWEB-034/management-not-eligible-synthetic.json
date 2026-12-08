@@ -1,0 +1,16 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-034",
+  "payload": {
+    "data": {},
+    "errors": [
+      {
+        "code": 496,
+        "message": "Synthetic not eligible",
+        "path": [
+          "tweet_conversation_control_put"
+        ]
+      }
+    ]
+  }
+}

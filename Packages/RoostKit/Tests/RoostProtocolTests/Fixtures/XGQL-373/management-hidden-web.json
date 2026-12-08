@@ -1,0 +1,60 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "XGQL-373",
+  "payload": {
+    "data": {
+      "tweet": {
+        "result": {
+          "timeline_response": {
+            "timeline": {
+              "instructions": [
+                {
+                  "type": "TimelineAddEntries",
+                  "entries": [
+                    {
+                      "entryId": "synthetic-d63ed40d7ecf23546b65e169",
+                      "sortIndex": "[redacted]",
+                      "content": {
+                        "__typename": "TimelineTimelineItem",
+                        "itemContent": {
+                          "__typename": "TimelineTweet",
+                          "tweet_results": {
+                            "result": {
+                              "__typename": "Tweet",
+                              "rest_id": "synthetic-d62a71d1d8da26930ebda5d0",
+                              "core": {
+                                "user_results": {
+                                  "result": {
+                                    "__typename": "User",
+                                    "rest_id": "synthetic-d06502c6527fe1760f3d64e0",
+                                    "core": {
+                                      "name": "[redacted]",
+                                      "screen_name": "[redacted]"
+                                    }
+                                  }
+                                }
+                              },
+                              "legacy": {
+                                "id_str": "synthetic-d62a71d1d8da26930ebda5d0",
+                                "user_id_str": "synthetic-d06502c6527fe1760f3d64e0",
+                                "conversation_id_str": "synthetic-fa37f1e8a6283cb506dc5c87",
+                                "in_reply_to_status_id_str": "synthetic-fa37f1e8a6283cb506dc5c87",
+                                "in_reply_to_user_id_str": "synthetic-513b2ab6ad851e5b7f9c7db7",
+                                "full_text": "[redacted]",
+                                "entities": {}
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

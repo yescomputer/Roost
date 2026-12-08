@@ -1,0 +1,13 @@
+{
+  "provenance": "synthetic",
+  "contractID": "XGQL-053",
+  "payload": {
+    "data": {
+      "timeline_response": {
+        "timeline": {
+          "instructions": "not-an-array"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,91 @@
+name: iOS CI
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roost-ios-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Lint, Host Tests, Simulator Build & Unsigned Archive
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Select verified Xcode 27 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          selected=$(python3 - <<'PY'
+          import plistlib, re
+          from pathlib import Path
+
+          apps = sorted(Path('/Applications').glob('Xcode*.app'))
+          def parsed(path):
+              resolved = path.resolve()
+              is_prerelease = bool(re.search(r'(?i)(beta|rc|release[_ -]?candidate)', resolved.name))
+              info_path = resolved / 'Contents/Info.plist'
+              version = (0, 0, 0)
+              if info_path.is_file():
+                  short = str(plistlib.loads(info_path.read_bytes()).get('CFBundleShortVersionString', ''))
+                  match = re.search(r'(\d+)(?:\.(\d+))?(?:\.(\d+))?', short)
+                  if match:
+                      version = tuple(int(part or 0) for part in match.groups())
+              return (version[0] >= 27, not is_prerelease, version, resolved.name)
+
+          candidates = [p for p in apps if parsed(p)[0]]
+          if not candidates:
+              raise SystemExit('FAIL: Xcode 27+ is required on the runner')
+          chosen = max(candidates, key=parsed).resolve()
+          print(chosen)
+          PY
+          )
+          echo "Selecting $selected"
+          sudo xcode-select -s "$selected/Contents/Developer"
+          ./scripts/bootstrap.sh
+
+      - name: Run portable checks (macOS standalone)
+        shell: bash
+        run: python3 scripts/check-portable.py
+
+      - name: Check formatting
+        shell: bash
+        run: ./scripts/lint.sh
+
+      - name: Run host unit tests
+        timeout-minutes: 18
+        shell: bash
+        run: ./scripts/test-core.sh --timeout 900
+
+      - name: Build iOS Simulator target and UI tests
+        timeout-minutes: 12
+        shell: bash
+        run: ./scripts/build.sh
+
+      - name: Run iOS Simulator unit tests
+        timeout-minutes: 20
+        shell: bash
+        run: ./scripts/test-ios.sh Roost-Unit
+
+      - name: Validate unsigned Release archive
+        timeout-minutes: 15
+        shell: bash
+        run: ./scripts/archive.sh --unsigned
+
+      - name: Print workspace status on failure
+        if: failure()
+        shell: bash
+        run: git status --short

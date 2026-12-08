@@ -1,0 +1,66 @@
+{
+  "provenance": "synthetic",
+  "contractID": "XGQL-053",
+  "payload": {
+    "data": {
+      "timeline_response": {
+        "timeline": {
+          "instructions": [
+            {
+              "__typename": "TimelineAddEntries",
+              "entries": [
+                {
+                  "entry_id": "post-entry-1",
+                  "sort_index": "90071992547409931234",
+                  "content": {
+                    "__typename": "TimelineTimelineItem",
+                    "content": {
+                      "__typename": "TimelineTweet",
+                      "tweet_results": {
+                        "result": {
+                          "__typename": "Tweet",
+                          "rest_id": "synthetic-post-1",
+                          "details": {
+                            "full_text": "A synthetic post with @reader",
+                            "created_at_ms": 1700000000000
+                          },
+                          "core": {
+                            "user_results": {
+                              "result": {
+                                "__typename": "User",
+                                "rest_id": "synthetic-user-1",
+                                "core": {
+                                  "name": "Synthetic author",
+                                  "screen_name": "reader"
+                                }
+                              }
+                            }
+                          },
+                          "counts": {
+                            "favorite_count": 2
+                          },
+                          "perspective": {
+                            "favorited": false
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "entry_id": "bottom",
+                  "sort_index": "0",
+                  "content": {
+                    "__typename": "TimelineTimelineCursor",
+                    "cursor_type": "Bottom",
+                    "value": "opaque-next-cursor"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

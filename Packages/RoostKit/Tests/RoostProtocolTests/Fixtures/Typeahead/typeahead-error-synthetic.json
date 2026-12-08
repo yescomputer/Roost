@@ -1,0 +1,24 @@
+{
+  "provenance": "synthetic",
+  "contractID": "X-REST-24",
+  "payload": {
+    "request": {
+      "query": {
+        "include_ext_is_blue_verified": "1",
+        "include_ext_profile_image_shape": "1",
+        "include_ext_verified_type": "1",
+        "q": "roost",
+        "result_type": "users",
+        "src": "compose"
+      }
+    },
+    "response": {
+      "errors": [
+        {
+          "code": 88,
+          "message": "Rate limit exceeded"
+        }
+      ]
+    }
+  }
+}

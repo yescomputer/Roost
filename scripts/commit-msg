@@ -1,0 +1,5 @@
+#!/bin/bash
+# Reject a commit whose message or staged changes contain a private string; values are not printed.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+exec python3 scripts/check-private-strings.py --message-file "$1"

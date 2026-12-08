@@ -1,0 +1,510 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "XGQL-440",
+  "omittedFields": [
+    "edit_control"
+  ],
+  "payload": {
+    "__typename": "Tweet",
+    "birdwatch_pivot": {
+      "callToAction": {
+        "destinationUrl": "[redacted]",
+        "prompt": "[redacted]",
+        "title": "[redacted]"
+      },
+      "destinationUrl": "[redacted]",
+      "footer": {
+        "entities": [
+          {
+            "fromIndex": 83,
+            "ref": {
+              "type": "TimelineUrl",
+              "url": "[redacted]",
+              "urlType": "[redacted]"
+            },
+            "toIndex": 96
+          }
+        ],
+        "text": "[redacted]"
+      },
+      "footerIconType": "[redacted]",
+      "iconType": "[redacted]",
+      "note": {
+        "grok_translated_community_note_with_availability": {
+          "is_available": false
+        },
+        "is_community_note_translatable": false,
+        "language": "[redacted]",
+        "rest_id": "synthetic-50507f604c1dce51e49776d3"
+      },
+      "shorttitle": "[redacted]",
+      "subtitle": {
+        "entities": [
+          {
+            "fromIndex": 267,
+            "ref": {
+              "type": "TimelineUrl",
+              "url": "[redacted]",
+              "urlType": "[redacted]"
+            },
+            "toIndex": 297
+          },
+          {
+            "fromIndex": 298,
+            "ref": {
+              "type": "TimelineUrl",
+              "url": "[redacted]",
+              "urlType": "[redacted]"
+            },
+            "toIndex": 328
+          },
+          {
+            "fromIndex": 329,
+            "ref": {
+              "type": "TimelineUrl",
+              "url": "[redacted]",
+              "urlType": "[redacted]"
+            },
+            "toIndex": 350
+          }
+        ],
+        "text": "[redacted]"
+      },
+      "title": "[redacted]",
+      "visualStyle": "[redacted]"
+    },
+    "cashtag_attachments": [],
+    "core": {
+      "user_results": {
+        "result": {
+          "__typename": "User",
+          "action_counts": {
+            "favorites_count": 9350
+          },
+          "affiliates_highlighted_label": {},
+          "avatar": {
+            "image_url": "[redacted]"
+          },
+          "banner": {
+            "image_url": "[redacted]"
+          },
+          "core": {
+            "created_at": "[redacted]",
+            "name": "[redacted]",
+            "screen_name": "[redacted]"
+          },
+          "follow_request_sent": false,
+          "has_graduated_access": true,
+          "id": "synthetic-e8ec6d4f00a62a300949b9a2",
+          "is_blue_verified": true,
+          "location": {
+            "location": "[redacted]"
+          },
+          "media_permissions": {
+            "can_media_tag": true
+          },
+          "notifications_settings": {
+            "notifications_enabled": false
+          },
+          "parody_commentary_fan_label": "[redacted]",
+          "pinned_items": {},
+          "possibly_sensitive": false,
+          "privacy": {
+            "protected": false
+          },
+          "profile_bio": {
+            "description": "[redacted]",
+            "entities": {
+              "description": {
+                "urls": [
+                  {
+                    "display_url": "[redacted]",
+                    "expanded_url": "[redacted]",
+                    "indices": [
+                      112,
+                      135
+                    ],
+                    "url": "[redacted]"
+                  }
+                ]
+              },
+              "url": {
+                "urls": [
+                  {
+                    "display_url": "[redacted]",
+                    "expanded_url": "[redacted]",
+                    "indices": [
+                      0,
+                      23
+                    ],
+                    "url": "[redacted]"
+                  }
+                ]
+              }
+            }
+          },
+          "profile_description_language": "[redacted]",
+          "profile_image_shape": "[redacted]",
+          "profile_metadata": {
+            "profile_interstitial_type": "[redacted]"
+          },
+          "profile_translation": {
+            "translator_type": "[redacted]"
+          },
+          "relationship_counts": {
+            "followers": 66093,
+            "following": 20
+          },
+          "relationship_perspectives": {
+            "blocked_by": false,
+            "blocking": false,
+            "followed_by": false,
+            "following": false,
+            "live_following": false,
+            "muting": false
+          },
+          "rest_id": "synthetic-66e0bf6c499f5174c79e1b57",
+          "super_follow_eligible": false,
+          "super_followed_by": false,
+          "super_following": false,
+          "tweet_counts": {
+            "media_tweets": 1144,
+            "tweets": 8999
+          },
+          "verification": {
+            "verified": false
+          },
+          "website": {
+            "url": "[redacted]"
+          }
+        }
+      }
+    },
+    "grok_analysis_button": true,
+    "grok_annotations": {
+      "is_image_editable_by_grok": false
+    },
+    "grok_translated_post_with_availability": {
+      "is_available": false
+    },
+    "has_birdwatch_notes": true,
+    "is_translatable": false,
+    "legacy": {
+      "bookmark_count": 1642,
+      "bookmarked": false,
+      "conversation_id_str": "synthetic-a124e12cd58390eb22f8c87f",
+      "created_at": "[redacted]",
+      "display_text_range": [
+        0,
+        275
+      ],
+      "entities": {
+        "media": [
+          {
+            "allow_download_status": {
+              "allow_download": true
+            },
+            "display_url": "[redacted]",
+            "expanded_url": "[redacted]",
+            "ext_media_availability": {
+              "status": "[redacted]"
+            },
+            "features": {
+              "large": {
+                "faces": [
+                  {
+                    "h": 133,
+                    "w": 133,
+                    "x": 21,
+                    "y": 81
+                  }
+                ]
+              },
+              "medium": {
+                "faces": [
+                  {
+                    "h": 78,
+                    "w": 78,
+                    "x": 12,
+                    "y": 47
+                  }
+                ]
+              },
+              "orig": {
+                "faces": [
+                  {
+                    "h": 137,
+                    "w": 137,
+                    "x": 22,
+                    "y": 83
+                  }
+                ]
+              },
+              "small": {
+                "faces": [
+                  {
+                    "h": 44,
+                    "w": 44,
+                    "x": 7,
+                    "y": 26
+                  }
+                ]
+              }
+            },
+            "id_str": "synthetic-bd8134e6c1fcc6209da65617",
+            "indices": [
+              276,
+              299
+            ],
+            "media_key": "synthetic-84ab0d5ecb18dfa0486b5b24",
+            "media_results": {
+              "result": {
+                "media_key": "synthetic-84ab0d5ecb18dfa0486b5b24"
+              }
+            },
+            "media_url_https": "[redacted]",
+            "original_info": {
+              "focus_rects": [
+                {
+                  "h": 1174,
+                  "w": 2096,
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "h": 1686,
+                  "w": 1686,
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "h": 1686,
+                  "w": 1479,
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "h": 1686,
+                  "w": 843,
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "h": 1686,
+                  "w": 2096,
+                  "x": 0,
+                  "y": 0
+                }
+              ],
+              "height": 1686,
+              "width": 2096
+            },
+            "sizes": {
+              "large": {
+                "h": 1647,
+                "resize": "[redacted]",
+                "w": 2048
+              },
+              "medium": {
+                "h": 965,
+                "resize": "[redacted]",
+                "w": 1200
+              },
+              "small": {
+                "h": 547,
+                "resize": "[redacted]",
+                "w": 680
+              },
+              "thumb": {
+                "h": 150,
+                "resize": "[redacted]",
+                "w": 150
+              }
+            },
+            "type": "photo",
+            "url": "[redacted]"
+          }
+        ]
+      },
+      "extended_entities": {
+        "media": [
+          {
+            "allow_download_status": {
+              "allow_download": true
+            },
+            "display_url": "[redacted]",
+            "expanded_url": "[redacted]",
+            "ext_media_availability": {
+              "status": "[redacted]"
+            },
+            "features": {
+              "large": {
+                "faces": [
+                  {
+                    "h": 133,
+                    "w": 133,
+                    "x": 21,
+                    "y": 81
+                  }
+                ]
+              },
+              "medium": {
+                "faces": [
+                  {
+                    "h": 78,
+                    "w": 78,
+                    "x": 12,
+                    "y": 47
+                  }
+                ]
+              },
+              "orig": {
+                "faces": [
+                  {
+                    "h": 137,
+                    "w": 137,
+                    "x": 22,
+                    "y": 83
+                  }
+                ]
+              },
+              "small": {
+                "faces": [
+                  {
+                    "h": 44,
+                    "w": 44,
+                    "x": 7,
+                    "y": 26
+                  }
+                ]
+              }
+            },
+            "id_str": "synthetic-bd8134e6c1fcc6209da65617",
+            "indices": [
+              276,
+              299
+            ],
+            "media_key": "synthetic-84ab0d5ecb18dfa0486b5b24",
+            "media_results": {
+              "result": {
+                "media_key": "synthetic-84ab0d5ecb18dfa0486b5b24"
+              }
+            },
+            "media_url_https": "[redacted]",
+            "original_info": {
+              "focus_rects": [
+                {
+                  "h": 1174,
+                  "w": 2096,
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "h": 1686,
+                  "w": 1686,
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "h": 1686,
+                  "w": 1479,
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "h": 1686,
+                  "w": 843,
+                  "x": 0,
+                  "y": 0
+                },
+                {
+                  "h": 1686,
+                  "w": 2096,
+                  "x": 0,
+                  "y": 0
+                }
+              ],
+              "height": 1686,
+              "width": 2096
+            },
+            "sizes": {
+              "large": {
+                "h": 1647,
+                "resize": "[redacted]",
+                "w": 2048
+              },
+              "medium": {
+                "h": 965,
+                "resize": "[redacted]",
+                "w": 1200
+              },
+              "small": {
+                "h": 547,
+                "resize": "[redacted]",
+                "w": 680
+              },
+              "thumb": {
+                "h": 150,
+                "resize": "[redacted]",
+                "w": 150
+              }
+            },
+            "type": "photo",
+            "url": "[redacted]"
+          }
+        ]
+      },
+      "favorite_count": 6454,
+      "favorited": false,
+      "full_text": "[redacted]",
+      "id_str": "synthetic-a124e12cd58390eb22f8c87f",
+      "is_quote_status": false,
+      "lang": "[redacted]",
+      "possibly_sensitive": false,
+      "possibly_sensitive_editable": true,
+      "quote_count": 325,
+      "reply_count": 463,
+      "retweet_count": 622,
+      "retweeted": false,
+      "user_id_str": "synthetic-66e0bf6c499f5174c79e1b57"
+    },
+    "note_tweet": {
+      "is_expandable": true,
+      "note_tweet_results": {
+        "result": {
+          "entity_set": {
+            "hashtags": [],
+            "smarttags": [],
+            "symbols": [],
+            "urls": [
+              {
+                "display_url": "[redacted]",
+                "expanded_url": "[redacted]",
+                "indices": [
+                  292,
+                  315
+                ],
+                "url": "[redacted]"
+              }
+            ],
+            "user_mentions": []
+          },
+          "id": "synthetic-231501b9d018143f52a3fed3",
+          "richtext": {
+            "richtext_tags": []
+          },
+          "text": "[redacted]"
+        }
+      }
+    },
+    "quick_promote_eligibility": {
+      "eligibility": "[redacted]"
+    },
+    "rest_id": "synthetic-a124e12cd58390eb22f8c87f",
+    "unmention_data": {},
+    "views": {
+      "count": "[redacted]",
+      "state": "[redacted]"
+    }
+  }
+}

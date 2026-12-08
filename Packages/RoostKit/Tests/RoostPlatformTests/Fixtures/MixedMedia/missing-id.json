@@ -1,0 +1,15 @@
+{
+  "provenance": "synthetic",
+  "contractID": "XGQL-317",
+  "payload": {
+    "data": {
+      "create_tweet": {
+        "tweet_results": {
+          "result": {
+            "__typename": "Tweet"
+          }
+        }
+      }
+    }
+  }
+}

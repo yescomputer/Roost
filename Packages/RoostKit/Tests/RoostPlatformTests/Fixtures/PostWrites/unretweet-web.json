@@ -1,0 +1,15 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "XGQL-323",
+  "payload": {
+    "data": {
+      "unretweet": {
+        "source_tweet_results": {
+          "result": {
+            "rest_id": "synthetic-9874e97e90001f9f9ca875f3"
+          }
+        }
+      }
+    }
+  }
+}

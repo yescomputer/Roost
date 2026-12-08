@@ -1,0 +1,36 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "X-REST-12",
+  "payload": {
+    "relationship": {
+      "source": {
+        "all_replies": false,
+        "blocked_by": false,
+        "blocking": false,
+        "can_dm": false,
+        "can_media_tag": null,
+        "followed_by": false,
+        "following": true,
+        "following_received": null,
+        "following_requested": false,
+        "id": "synthetic-a8c7b35d9e683590b70bec7a",
+        "id_str": "synthetic-a8c7b35d9e683590b70bec7a",
+        "live_following": false,
+        "marked_spam": false,
+        "muting": false,
+        "notifications_enabled": false,
+        "screen_name": "[redacted]",
+        "want_retweets": true
+      },
+      "target": {
+        "followed_by": true,
+        "following": false,
+        "following_received": false,
+        "following_requested": null,
+        "id": "synthetic-2375078591833eb2ebdba769",
+        "id_str": "synthetic-2375078591833eb2ebdba769",
+        "screen_name": "[redacted]"
+      }
+    }
+  }
+}

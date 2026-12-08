@@ -1,0 +1,12 @@
+{
+  "provenance": "synthetic",
+  "contractID": "X-REST-10",
+  "payload": {
+    "errors": [
+      {
+        "code": 34,
+        "message": "SYNTHETIC business error"
+      }
+    ]
+  }
+}

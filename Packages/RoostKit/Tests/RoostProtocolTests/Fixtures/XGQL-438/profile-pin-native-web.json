@@ -1,0 +1,19 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "XGQL-438",
+  "payload": {
+    "data": {
+      "user": {
+        "result": {
+          "__typename": "User",
+          "rest_id": "synthetic-513b2ab6ad851e5b7f9c7db7",
+          "pinned_items": {
+            "tweet_ids_str": [
+              "synthetic-fa37f1e8a6283cb506dc5c87"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

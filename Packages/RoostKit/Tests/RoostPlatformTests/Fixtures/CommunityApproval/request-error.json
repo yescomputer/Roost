@@ -1,0 +1,36 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-020",
+  "payload": {
+    "data": {
+      "community_join_request_create": {
+        "__typename": "CommunityJoinRequest",
+        "user_relationship": {
+          "community_results": {
+            "result": {
+              "__typename": "Community",
+              "id_str": "synthetic-community-target",
+              "role": "NonMember",
+              "join_policy": "RestrictedJoinRequestsRequireModeratorApproval",
+              "actions": {
+                "join_action_result": {
+                  "__typename": "CommunityJoinActionUnavailable",
+                  "reason": "ViewerRequestPending"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "errors": [
+      {
+        "code": 214,
+        "message": "SYNTHETIC business rejection",
+        "path": [
+          "community_join_request_create"
+        ]
+      }
+    ]
+  }
+}

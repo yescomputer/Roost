@@ -1,0 +1,7 @@
+{
+  "provenance": "synthetic",
+  "contractID": "X-MEDIA-01",
+  "payload": {
+    "errors": [{ "code": 324, "message": "SYNTHETIC rejected image" }]
+  }
+}

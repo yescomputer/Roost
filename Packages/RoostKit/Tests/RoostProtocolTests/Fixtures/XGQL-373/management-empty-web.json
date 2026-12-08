@@ -1,0 +1,23 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "XGQL-373",
+  "payload": {
+    "data": {
+      "tweet": {
+        "result": {
+          "__typename": "Tweet",
+          "timeline_response": {
+            "timeline": {
+              "instructions": [
+                {
+                  "entries": [],
+                  "type": "TimelineAddEntries"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

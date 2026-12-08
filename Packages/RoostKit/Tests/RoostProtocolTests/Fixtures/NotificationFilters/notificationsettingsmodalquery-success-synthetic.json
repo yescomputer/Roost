@@ -1,0 +1,23 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-091",
+  "payload": {
+    "data": {
+      "communityResults": {
+        "result": {
+          "notification_settings": [
+            {
+              "notification_type": "PinnedTweet",
+              "notification_setting": "Enabled"
+            },
+            {
+              "notification_type": "SpaceStarted",
+              "notification_setting": "Enabled"
+            }
+          ],
+          "id": "Q29tbXVuaXR5OlNZTlRIRVRJQy1jb21tdW5pdHk="
+        }
+      }
+    }
+  }
+}

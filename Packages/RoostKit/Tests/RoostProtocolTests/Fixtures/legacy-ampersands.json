@@ -1,0 +1,23 @@
+{
+  "provenance": "synthetic",
+  "payload": {
+    "__typename": "Tweet",
+    "rest_id": "SYNTHETIC-ENCODED-POST",
+    "legacy": {
+      "full_text": "😀 A &amp; B @reader https://t.co/example",
+      "entities": {
+        "user_mentions": [
+          { "indices": [12, 19], "screen_name": "reader", "id_str": "SYNTHETIC-READER" }
+        ],
+        "urls": [
+          {
+            "indices": [20, 40],
+            "url": "https://t.co/example",
+            "expanded_url": "https://example.test/read",
+            "display_url": "example.test/read"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-035",
+  "payload": {
+    "data": null,
+    "errors": [
+      {
+        "message": "Synthetic refusal",
+        "code": 403
+      }
+    ]
+  }
+}

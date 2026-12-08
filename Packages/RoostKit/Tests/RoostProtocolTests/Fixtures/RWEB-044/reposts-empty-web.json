@@ -1,0 +1,39 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-044",
+  "observedRequest": {
+    "tweet_id": "synthetic-32d7869db68774e7cded2baa"
+  },
+  "payload": {
+    "data": {
+      "retweeters_timeline": {
+        "timeline": {
+          "instructions": [
+            {
+              "type": "TimelineClearCache"
+            },
+            {
+              "entries": [
+                {
+                  "content": {
+                    "__typename": "TimelineTimelineCursor",
+                    "cursorType": "Bottom",
+                    "entryType": "TimelineTimelineCursor",
+                    "value": "synthetic-383abc92ee748dabd2b9cecd"
+                  },
+                  "entryId": "synthetic-b339a0def3538aeebb5d94cf",
+                  "sortIndex": "[redacted]"
+                }
+              ],
+              "type": "TimelineAddEntries"
+            },
+            {
+              "direction": "Bottom",
+              "type": "TimelineTerminateTimeline"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

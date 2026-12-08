@@ -1,0 +1,30 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "X-REST-32",
+  "payload": [
+    {
+      "result": {
+        "content_type": "POST",
+        "entities": {
+          "hashtags": [
+            {
+              "indices": [
+                52,
+                64
+              ],
+              "text": "[redacted]"
+            },
+            {
+              "indices": [
+                65,
+                73
+              ],
+              "text": "[redacted]"
+            }
+          ]
+        },
+        "text": "[redacted]"
+      }
+    }
+  ]
+}

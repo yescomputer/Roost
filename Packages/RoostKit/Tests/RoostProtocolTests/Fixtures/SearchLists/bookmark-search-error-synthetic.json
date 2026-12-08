@@ -1,0 +1,11 @@
+{
+  "provenance": "synthetic",
+  "contractID": "XGQL-250",
+  "payload": {
+    "errors": [
+      {
+        "code": 186
+      }
+    ]
+  }
+}

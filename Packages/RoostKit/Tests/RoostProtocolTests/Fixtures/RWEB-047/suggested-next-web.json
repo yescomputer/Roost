@@ -1,0 +1,36 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-047",
+  "payload": {
+    "data": {
+      "list": {
+        "recommended_users": {
+          "timeline": {
+            "instructions": [
+              {
+                "entries": [
+                  {
+                    "content": {
+                      "__typename": "TimelineTimelineCursor",
+                      "cursorType": "Bottom",
+                      "entryType": "TimelineTimelineCursor",
+                      "value": "synthetic-0642c5b3c382323256a19f59"
+                    },
+                    "entryId": "synthetic-c553e440c853b7f63c5b3f3c",
+                    "sortIndex": "[redacted]"
+                  }
+                ],
+                "type": "TimelineAddEntries"
+              }
+            ],
+            "metadata": {
+              "scribeConfig": {
+                "page": "[redacted]"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

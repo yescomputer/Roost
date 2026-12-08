@@ -1,0 +1,403 @@
+import RoostDomain
+import RoostIdentity
+import SwiftUI
+
+@MainActor func readingPreferenceToggle(
+  key: RoostDomain.PreferenceKey, preferences: PreferencesModel,
+  owner: AccountRef? = nil
+) -> some View {
+  // The title is already localized; it is shown as is rather than looked up again as a key.
+  PreferenceToggle(
+    title: Text(verbatim: preferenceTitle(key)), key: key, preferences: preferences, owner: owner)
+}
+
+struct PreferenceToggle: View {
+  let title: Text
+  let key: RoostDomain.PreferenceKey
+  let preferences: PreferencesModel
+  let owner: AccountRef?
+  init(
+    _ title: LocalizedStringKey, key: RoostDomain.PreferenceKey, preferences: PreferencesModel,
+    owner: AccountRef? = nil
+  ) {
+    self.init(title: Text(title), key: key, preferences: preferences, owner: owner)
+  }
+  init(
+    title: Text, key: RoostDomain.PreferenceKey, preferences: PreferencesModel,
+    owner: AccountRef? = nil
+  ) {
+    self.title = title
+    self.key = key
+    self.preferences = preferences
+    self.owner = owner
+  }
+  var body: some View {
+    Toggle(
+      isOn: Binding(
+        get: { preferences.enabled(key, owner: owner) },
+        set: { preferences.set(key, value: $0 ? "on" : "off", owner: owner) })
+    ) { title }
+    .disabled(!preferences.canWrite(key, owner: owner))
+    .accessibilityIdentifier("setting-" + key.rawValue)
+  }
+}
+
+struct PostDisplaySettingsView: View {
+  let preferences: PreferencesModel
+  var body: some View {
+    AppearanceSettingsForm(preferences: preferences) {
+      Section {
+        Picker(
+          preferenceTitle(.textSize),
+          selection: Binding(
+            get: { preferences.textSize }, set: { preferences.set(.textSize, value: $0.rawValue) })
+        ) {
+          ForEach(ReadingTextSize.allCases, id: \.self) { size in
+            Text(preferenceValue(.textSize, size.rawValue)).tag(size)
+          }
+        }.disabled(!preferences.canWrite(.textSize)).accessibilityIdentifier("setting-text-size")
+        Picker(
+          preferenceTitle(.readingDensity),
+          selection: Binding(
+            get: { preferences.readingDensity },
+            set: { preferences.set(.readingDensity, value: $0.rawValue) })
+        ) {
+          ForEach(ReadingDensity.allCases, id: \.self) { density in
+            Text(preferenceValue(.readingDensity, density.rawValue)).tag(density)
+          }
+        }.disabled(!preferences.canWrite(.readingDensity))
+          .accessibilityIdentifier("setting-readingDensity")
+        Picker(
+          preferenceTitle(.lineHeight),
+          selection: Binding(
+            get: { preferences.lineHeight },
+            set: { preferences.set(.lineHeight, value: $0.rawValue) })
+        ) {
+          ForEach(ReadingLineHeight.allCases, id: \.self) { height in
+            Text(preferenceValue(.lineHeight, height.rawValue)).tag(height)
+          }
+        }.disabled(!preferences.canWrite(.lineHeight))
+          .accessibilityIdentifier("setting-lineHeight")
+        Picker(
+          preferenceTitle(.mediaSize),
+          selection: Binding(
+            get: { preferences.mediaSize },
+            set: { preferences.set(.mediaSize, value: $0.rawValue) })
+        ) {
+          ForEach(MediaSize.allCases, id: \.self) { size in
+            Text(preferenceValue(.mediaSize, size.rawValue)).tag(size)
+          }
+        }.disabled(!preferences.canWrite(.mediaSize))
+          .accessibilityIdentifier("setting-mediaSize")
+        readingPreferenceToggle(key: .collapseLongPosts, preferences: preferences)
+        if preferences.collapseLongPosts {
+          Stepper(
+            value: Binding(
+              get: { preferences.postLineLimit },
+              set: { preferences.set(.postLineLimit, value: String($0)) }),
+            in: PostLineLimit.range
+          ) {
+            Text("Show up to \(preferences.postLineLimit) lines")
+          }.disabled(!preferences.canWrite(.postLineLimit))
+            .accessibilityIdentifier("setting-postLineLimit")
+        }
+      } footer: {
+        Text("Long posts can be expanded in the feed. Post details always show the full text.")
+      }
+      Section {
+        Picker(
+          preferenceTitle(.countDisplay),
+          selection: Binding(
+            get: { preferences.countDisplay },
+            set: { preferences.set(.countDisplay, value: $0.rawValue) })
+        ) {
+          Text(preferenceValue(.countDisplay, CountDisplay.compact.rawValue)).tag(
+            CountDisplay.compact)
+          Text(preferenceValue(.countDisplay, CountDisplay.full.rawValue)).tag(CountDisplay.full)
+        }.disabled(!preferences.canWrite(.countDisplay)).accessibilityIdentifier(
+          "setting-countDisplay")
+        NavigationLink(value: AppRoute.setting(.postActions)) {
+          LabeledContent("Post action bar") {
+            Text(verbatim: "\(preferences.effectiveTimelineActionArrangement.visibleActions.count)")
+          }
+        }
+        .accessibilityIdentifier("open-post-actions-settings")
+        readingPreferenceToggle(key: .showAuthorHandle, preferences: preferences)
+        readingPreferenceToggle(key: .showVerificationBadge, preferences: preferences)
+      } footer: {
+        Text("Sharing remains available in the post menu.")
+      }
+      Section {
+        readingPreferenceToggle(key: .previewTranslation, preferences: preferences)
+        readingPreferenceToggle(key: .automaticTranslation, preferences: preferences)
+      } header: {
+        Text("Translation")
+      } footer: {
+        Text(
+          "Use X’s built-in translation for visible posts. When automatic translation is off, tap Show translation below a post. Show original returns to the post’s text."
+        )
+      }
+      PreferencesStatus(preferences: preferences)
+    }.navigationTitle("Post display")
+  }
+}
+
+struct PostActionBarSettingsView: View {
+  let preferences: PreferencesModel
+
+  private var arrangement: TimelineActionArrangement {
+    preferences.effectiveTimelineActionArrangement
+  }
+  private var writable: Bool { preferences.canWrite(.timelineActionArrangement) }
+
+  var body: some View {
+    AppearanceSettingsForm(preferences: preferences) {
+      Section {
+        // Always in edit mode: drag handles to reorder, with the same moves in each row's menu
+        // and as VoiceOver actions; the switch shows or hides the action.
+        ForEach(Array(arrangement.order.enumerated()), id: \.element) { index, action in
+          Toggle(
+            isOn: Binding(
+              get: { arrangement.isVisible(action) },
+              set: { visible in
+                if let next = arrangement.setting(action, visible: visible) {
+                  preferences.setTimelineActionArrangement(next)
+                }
+              })
+          ) {
+            Label(timelinePostActionTitle(action), systemImage: timelinePostActionSymbol(action))
+              .foregroundStyle(arrangement.isVisible(action) ? .primary : .secondary)
+          }
+          .disabled(!writable || (arrangement.isVisible(action) && !arrangement.canHide(action)))
+          .accessibilityIdentifier("post-action-toggle-" + action.rawValue)
+          .contextMenu {
+            if writable { moveActions(action, index: index) }
+          }
+          .accessibilityActions {
+            if writable { moveActions(action, index: index) }
+          }
+          .moveDisabled(!writable)
+          .deleteDisabled(true)
+        }
+        .onMove { source, destination in
+          guard writable,
+            let next = arrangement.moving(fromOffsets: source, toOffset: destination)
+          else { return }
+          preferences.setTimelineActionArrangement(next)
+        }
+      } header: {
+        Text("Visible actions and order")
+      } footer: {
+        Text(
+          "Choose which buttons appear below posts in timelines and their order. At least one action stays visible."
+        )
+      }
+
+      Section {
+        Button("Reset action bar") {
+          preferences.setTimelineActionArrangement(.defaultValue)
+        }
+        .disabled(!writable || arrangement.isDefault)
+        .accessibilityIdentifier("post-actions-reset")
+      }
+
+      PreferencesStatus(preferences: preferences)
+    }
+    .alwaysEditing(writable)
+    .accessibilityIdentifier("post-actions-settings")
+    .navigationTitle("Post action bar")
+  }
+
+  @ViewBuilder private func moveActions(_ action: TimelinePostAction, index: Int) -> some View {
+    if index > 0 {
+      Button("Move up", systemImage: "chevron.up") {
+        if let next = arrangement.moving(action, by: -1) {
+          preferences.setTimelineActionArrangement(next)
+        }
+      }
+      .accessibilityIdentifier("post-action-move-up-" + action.rawValue)
+    }
+    if index < arrangement.order.count - 1 {
+      Button("Move down", systemImage: "chevron.down") {
+        if let next = arrangement.moving(action, by: 1) {
+          preferences.setTimelineActionArrangement(next)
+        }
+      }
+      .accessibilityIdentifier("post-action-move-down-" + action.rawValue)
+    }
+  }
+}
+
+/// How Roost moves between pages: where links open, when saved pages refresh, what tapping
+/// Home again does and which bars give way to reading.
+struct BrowsingSettingsView: View {
+  let preferences: PreferencesModel
+  var body: some View {
+    Form {
+      Section {
+        readingPreferenceToggle(key: .inAppBrowser, preferences: preferences)
+      } footer: {
+        Text(
+          "When enabled, web pages use Safari inside Roost. The browser's account may differ from your Roost account."
+        )
+      }
+      Section {
+        readingPreferenceToggle(key: .automaticRefresh, preferences: preferences)
+      } footer: {
+        if preferences.automaticRefresh {
+          Text("Saved pages refresh automatically when needed. Your reading position is kept.")
+        } else {
+          Text("Saved pages stay until you refresh them manually.")
+        }
+      }
+      Section {
+        Picker(
+          preferenceTitle(.homeReselection),
+          selection: Binding(
+            get: { preferences.homeReselection },
+            set: { preferences.set(.homeReselection, value: $0.rawValue) })
+        ) {
+          Text(preferenceValue(.homeReselection, HomeReselection.topThenRefresh.rawValue)).tag(
+            HomeReselection.topThenRefresh)
+          Text(preferenceValue(.homeReselection, HomeReselection.topAndRefresh.rawValue)).tag(
+            HomeReselection.topAndRefresh)
+          Text(preferenceValue(.homeReselection, HomeReselection.topThenReturn.rawValue)).tag(
+            HomeReselection.topThenReturn)
+        }.disabled(!preferences.canWrite(.homeReselection)).accessibilityIdentifier(
+          "setting-homeReselection")
+        Picker(
+          preferenceTitle(.homeChrome),
+          selection: Binding(
+            get: { preferences.homeChrome },
+            set: { preferences.set(.homeChrome, value: $0.rawValue) })
+        ) {
+          Text(preferenceValue(.homeChrome, HomeChrome.never.rawValue)).tag(HomeChrome.never)
+          Text(preferenceValue(.homeChrome, HomeChrome.title.rawValue)).tag(HomeChrome.title)
+          Text(preferenceValue(.homeChrome, HomeChrome.titleAndTabs.rawValue)).tag(
+            HomeChrome.titleAndTabs)
+        }.disabled(!preferences.canWrite(.homeChrome)).accessibilityIdentifier("setting-homeChrome")
+        readingPreferenceToggle(key: .hideHomeComposer, preferences: preferences)
+      } footer: {
+        Text(
+          "Scroll up to show the bars. They stay visible with Reduce Motion. With Home compose buttons hidden, you can still start a post from menus."
+        )
+      }
+      PreferencesStatus(preferences: preferences)
+    }.navigationTitle("Browsing and navigation")
+  }
+}
+
+struct PostingSettingsView: View {
+  let preferences: PreferencesModel
+  var body: some View {
+    Form {
+      Section {
+        readingPreferenceToggle(key: .confirmLike, preferences: preferences)
+        readingPreferenceToggle(key: .confirmFollow, preferences: preferences)
+        readingPreferenceToggle(key: .confirmPost, preferences: preferences)
+      } header: {
+        Text("Confirm before acting")
+      } footer: {
+        Text("Review the account and target before sending. Cancelling makes no change on X.")
+      }
+      Section {
+        Picker(
+          preferenceTitle(.postSendDelay),
+          selection: Binding(
+            get: { preferences.postSendDelay },
+            set: { preferences.set(.postSendDelay, value: $0.rawValue) })
+        ) {
+          ForEach(PostSendDelay.allCases, id: \.self) { delay in
+            Text(preferenceValue(.postSendDelay, delay.rawValue)).tag(delay)
+          }
+        }.disabled(!preferences.canWrite(.postSendDelay)).accessibilityIdentifier(
+          "setting-postSendDelay")
+      } footer: {
+        Text(
+          "Waiting replaces the post confirmation. Leaving Roost pauses the wait and keeps your draft."
+        )
+      }
+      Section {
+        readingPreferenceToggle(key: .haptics, preferences: preferences)
+      } footer: {
+        Text(
+          "A light tap when you like, repost or bookmark. Results play only after X confirms them."
+        )
+      }
+      PreferencesStatus(preferences: preferences)
+    }.navigationTitle("Posting and interactions")
+  }
+}
+
+struct PlaybackSettingsView: View {
+  let preferences: PreferencesModel
+  var body: some View {
+    Form {
+      Section {
+        Picker(
+          preferenceTitle(.mediaAutoplay),
+          selection: Binding(
+            get: { preferences.mediaAutoplay },
+            set: { preferences.set(.mediaAutoplay, value: $0.rawValue) })
+        ) {
+          Text(preferenceValue(.mediaAutoplay, MediaAutoplay.wifi.rawValue)).tag(MediaAutoplay.wifi)
+          Text(preferenceValue(.mediaAutoplay, MediaAutoplay.always.rawValue)).tag(
+            MediaAutoplay.always)
+          Text(preferenceValue(.mediaAutoplay, MediaAutoplay.never.rawValue)).tag(
+            MediaAutoplay.never)
+        }.disabled(!preferences.canWrite(.mediaAutoplay)).accessibilityIdentifier(
+          "setting-mediaAutoplay")
+      } footer: {
+        Text("Videos start muted. Autoplay pauses in Low Power and Low Data Mode.")
+      }
+      Section {
+        Picker(
+          preferenceTitle(.videoQuality),
+          selection: Binding(
+            get: { preferences.videoQuality },
+            set: { preferences.set(.videoQuality, value: $0.rawValue) })
+        ) {
+          Text(preferenceValue(.videoQuality, VideoQuality.auto.rawValue)).tag(VideoQuality.auto)
+          Text(preferenceValue(.videoQuality, VideoQuality.high.rawValue)).tag(VideoQuality.high)
+          Text(preferenceValue(.videoQuality, VideoQuality.standard.rawValue)).tag(
+            VideoQuality.standard)
+          Text(preferenceValue(.videoQuality, VideoQuality.low.rawValue)).tag(VideoQuality.low)
+        }.disabled(!preferences.canWrite(.videoQuality)).accessibilityIdentifier(
+          "setting-videoQuality")
+      } footer: {
+        Text("Streaming adjusts to your connection. Saved videos keep the download quality.")
+      }
+      Section {
+        Picker(
+          preferenceTitle(.imageQuality),
+          selection: Binding(
+            get: { preferences.imageQuality },
+            set: { preferences.set(.imageQuality, value: $0.rawValue) })
+        ) {
+          Text(preferenceValue(.imageQuality, SavedImageQuality.auto.rawValue)).tag(
+            SavedImageQuality.auto)
+          Text(preferenceValue(.imageQuality, SavedImageQuality.small.rawValue)).tag(
+            SavedImageQuality.small)
+          Text(preferenceValue(.imageQuality, SavedImageQuality.medium.rawValue)).tag(
+            SavedImageQuality.medium)
+          Text(preferenceValue(.imageQuality, SavedImageQuality.large.rawValue)).tag(
+            SavedImageQuality.large)
+          Text(preferenceValue(.imageQuality, SavedImageQuality.original.rawValue)).tag(
+            SavedImageQuality.original)
+        }.disabled(!preferences.canWrite(.imageQuality)).accessibilityIdentifier(
+          "setting-image-quality")
+      } footer: {
+        Text("Automatic adapts to your connection and Low Power Mode.")
+      }
+      Section {
+        readingPreferenceToggle(key: .closeVideoAtEnd, preferences: preferences)
+        readingPreferenceToggle(
+          key: .landscapeVideoFullscreen,
+          preferences: preferences)
+      } footer: {
+        Text("Videos stay open at the end while you share, save or use picture in picture.")
+      }
+      PreferencesStatus(preferences: preferences)
+    }.navigationTitle("Playback and media")
+  }
+}

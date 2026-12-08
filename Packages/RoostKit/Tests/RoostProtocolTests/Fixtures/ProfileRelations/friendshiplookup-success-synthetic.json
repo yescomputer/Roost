@@ -1,0 +1,18 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-074",
+  "payload": [
+    {
+      "relationship": {
+        "source": {
+          "id_str": "SYNTHETIC-owner",
+          "following": true,
+          "want_retweets": true
+        },
+        "target": {
+          "id_str": "SYNTHETIC-target"
+        }
+      }
+    }
+  ]
+}

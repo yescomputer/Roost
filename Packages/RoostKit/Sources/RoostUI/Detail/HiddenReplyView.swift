@@ -1,0 +1,73 @@
+import RoostDomain
+import RoostIdentity
+import SwiftUI
+
+struct HiddenReplyView: View {
+  let target: HiddenReplyTarget
+  let model: HiddenReplyModel
+  @Environment(\.dismiss) private var dismiss
+  @State private var confirmed = false
+  var body: some View {
+    NavigationStack {
+      Form {
+        if model.pending.contains(target) { ProgressView("Checking hidden reply status…") }
+        if let value = model.values[target] {
+          switch value.state {
+          case .hidden:
+            Text("This reply appears in the hidden replies directory.")
+            change(false)
+          case .visible:
+            Text("The hidden replies directory is empty.")
+            change(true)
+          case .unknown:
+            Text("This reply's hidden status could not be confirmed from the first page.")
+            change(true)
+            change(false)
+          }
+        }
+        Text("Anyone can still find hidden replies through the hidden replies page.")
+          .font(.footnote).foregroundStyle(.secondary)
+        if model.failed.contains(target) {
+          Text("Couldn't confirm the change. Check again before trying another change.")
+        }
+        Button("Check hidden reply status") {
+          confirmed = false
+          Task { await model.refresh(target) }
+        }
+        .disabled(model.pending.contains(target)).accessibilityIdentifier("hidden-reply-check")
+        if confirmed {
+          Label("Hidden reply status confirmed on X", systemImage: "checkmark.circle")
+            .accessibilityIdentifier("hidden-reply-confirmed")
+        }
+        if model.cacheFailed.contains(target) {
+          Text("The reply status was confirmed, but saved pages could not be updated.")
+        }
+      }
+      .navigationTitle("Manage reply")
+      #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+      #endif
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          ModalCloseButton { dismiss() }.disabled(model.saving.contains(target))
+        }
+      }
+    }.interactiveDismissDisabled(model.saving.contains(target))
+      .task(id: target) { await model.refresh(target) }
+      .accessibilityIdentifier("hidden-reply-sheet")
+  }
+  private func change(_ hidden: Bool) -> some View {
+    // Hiding is undone from the same button, so it applies at once.
+    Button {
+      confirmed = false
+      Task { confirmed = await model.change(hidden, target: target) }
+    } label: {
+      Text(
+        hidden
+          ? String(localized: "Hide reply") : String(localized: "Unhide reply")
+      ).frame(minHeight: 44)
+    }.disabled(model.pending.contains(target))
+      .accessibilityIdentifier("hidden-reply-change")
+  }
+}
+struct HiddenReplyPresentation { let open: (HiddenReplyTarget) -> Void }

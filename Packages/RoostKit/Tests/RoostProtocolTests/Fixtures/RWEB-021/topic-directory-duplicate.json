@@ -1,0 +1,24 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-021",
+  "payload": {
+    "data": {
+      "pinnable_timelines": {
+        "pinnable_timelines": [
+          {
+            "__typename": "TagPinnedTimeline",
+            "tag": "synthetic-ai",
+            "name": "Artificial Intelligence",
+            "tab_label": "AI"
+          },
+          {
+            "__typename": "TagPinnedTimeline",
+            "tag": "synthetic-ai",
+            "name": "Artificial Intelligence",
+            "tab_label": "AI"
+          }
+        ]
+      }
+    }
+  }
+}

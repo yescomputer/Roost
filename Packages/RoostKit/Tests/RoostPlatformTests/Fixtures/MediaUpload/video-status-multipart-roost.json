@@ -1,0 +1,18 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "X-MEDIA-01",
+  "payload": {
+    "expires_after_secs": 1295999,
+    "media_id": "synthetic-de8f119b6c4105db312a67cb",
+    "media_id_string": "synthetic-de8f119b6c4105db312a67cb",
+    "media_key": "synthetic-bbf196c9742be625e3802ceb",
+    "processing_info": {
+      "progress_percent": 100,
+      "state": "succeeded"
+    },
+    "size": 16804594,
+    "video": {
+      "video_type": "[redacted]"
+    }
+  }
+}

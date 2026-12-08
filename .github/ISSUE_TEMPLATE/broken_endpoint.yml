@@ -1,0 +1,37 @@
+name: Broken X API Endpoint / X 接口失效反馈
+description: Report a timeline, search, or action failure likely caused by an X GraphQL operation ID or schema change.
+title: "[Endpoint]: "
+labels: ["bug", "contracts"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Privacy reminder / 隐私提醒**：只需提供接口名称、状态码或复现功能，**严禁粘贴 Cookie、`Authorization`、CSRF Token 或未脱敏的响应正文**。
+        Never paste cookies, `Authorization` headers, CSRF tokens, or unredacted responses.
+  - type: input
+    id: feature
+    attributes:
+      label: Affected screen or action / 受影响的页面或操作
+      placeholder: e.g. Home Following timeline, Bookmarks, Create Poll
+    validations:
+      required: true
+  - type: input
+    id: operation
+    attributes:
+      label: Contract ID or operation name (if known) / 合同 ID 或操作名（可选）
+      placeholder: e.g. HomeTimeline / XGQL-351.web.1
+    validations:
+      required: false
+  - type: textarea
+    id: symptoms
+    attributes:
+      label: Observed behavior & HTTP status / 现象与错误提示
+    validations:
+      required: true
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Privacy check / 隐私确认
+      options:
+        - label: I confirm no cookies, tokens, or unredacted captures are included.
+          required: true

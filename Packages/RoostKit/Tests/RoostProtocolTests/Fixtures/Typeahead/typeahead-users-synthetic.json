@@ -1,0 +1,61 @@
+{
+  "provenance": "synthetic",
+  "contractID": "X-REST-24",
+  "payload": {
+    "request": {
+      "query": {
+        "context_text": "",
+        "include_ext_is_blue_verified": "1",
+        "include_ext_profile_image_shape": "1",
+        "include_ext_verified_type": "1",
+        "q": "roost",
+        "result_type": "users",
+        "src": "compose"
+      }
+    },
+    "response": {
+      "cashtags": [],
+      "completed_in": 0,
+      "events": [],
+      "hashtags": [],
+      "lists": [],
+      "num_results": 2,
+      "oneclick": [],
+      "ordered_sections": [],
+      "query": "roost",
+      "topics": [],
+      "users": [
+        {
+          "can_media_tag": true,
+          "ext_is_blue_verified": false,
+          "id": "1001",
+          "id_str": "1001",
+          "inline": false,
+          "is_blocked": false,
+          "is_protected": false,
+          "location": "",
+          "name": "Roost Bird",
+          "profile_image_url": "https://pbs.twimg.com/a_normal.jpg",
+          "profile_image_url_https": "https://pbs.twimg.com/a_normal.jpg",
+          "screen_name": "roost_bird",
+          "verified": false
+        },
+        {
+          "can_media_tag": false,
+          "ext_is_blue_verified": false,
+          "id": "1002",
+          "id_str": "1002",
+          "inline": false,
+          "is_blocked": false,
+          "is_protected": false,
+          "location": "",
+          "name": "Roost Archive",
+          "profile_image_url": "https://pbs.twimg.com/a_normal.jpg",
+          "profile_image_url_https": "https://pbs.twimg.com/a_normal.jpg",
+          "screen_name": "RoostArchive",
+          "verified": false
+        }
+      ]
+    }
+  }
+}

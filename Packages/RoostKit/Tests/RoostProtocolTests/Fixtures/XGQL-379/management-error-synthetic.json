@@ -1,0 +1,13 @@
+{
+  "provenance": "synthetic",
+  "contractID": "XGQL-379",
+  "payload": {
+    "data": null,
+    "errors": [
+      {
+        "message": "Synthetic refusal",
+        "code": 403
+      }
+    ]
+  }
+}

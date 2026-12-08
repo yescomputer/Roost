@@ -1,0 +1,9 @@
+{
+  "contractID": "RWEB-032",
+  "provenance": "synthetic",
+  "payload": {
+    "data": {
+      "list_delete": "FutureResult"
+    }
+  }
+}

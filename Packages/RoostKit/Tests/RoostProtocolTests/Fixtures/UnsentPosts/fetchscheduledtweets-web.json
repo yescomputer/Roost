@@ -1,0 +1,56 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-065",
+  "payload": {
+    "response": {
+      "data": {
+        "viewer": {
+          "scheduled_tweet_list": [
+            {
+              "media_entities": [
+                {
+                  "media_info": {
+                    "__typename": "ApiImage",
+                    "original_img_height": 200,
+                    "original_img_url": "[redacted]",
+                    "original_img_width": 320
+                  },
+                  "media_key": "synthetic-e46a1e1925643977aa7b0aa7"
+                }
+              ],
+              "rest_id": "synthetic-9c2f4f45809346a0cac8dc38",
+              "scheduling_info": {
+                "execute_at": 4102444800000,
+                "state": "Scheduled"
+              },
+              "tweet_create_request": {
+                "auto_populate_reply_metadata": false,
+                "content_disclosure_options": {
+                  "advertising_disclosure": {
+                    "is_paid_promotion": true
+                  },
+                  "ai_generated_disclosure": {
+                    "ai_generated_detection_source": "UserDeclared",
+                    "has_ai_generated_media": true
+                  }
+                },
+                "exclude_reply_user_ids": [],
+                "media_ids": [],
+                "status": "[redacted]",
+                "thread_tweets": [
+                  {
+                    "media_ids": [
+                      "synthetic-fd73a35c0369b9930ff4cf8e"
+                    ],
+                    "status": "[redacted]"
+                  }
+                ],
+                "type": "PostTweetRequest"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

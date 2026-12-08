@@ -1,0 +1,11 @@
+{
+  "provenance": "synthetic",
+  "contractID": "X-MEDIA-01",
+  "payload": {
+    "media_id_string": "SYNTHETIC-media",
+    "processing_info": {
+      "state": "pending",
+      "check_after_secs": 0
+    }
+  }
+}

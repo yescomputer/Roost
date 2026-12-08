@@ -1,0 +1,30 @@
+{
+  "configurations": [
+    {
+      "id": "9C7A46A7-0519-4A5C-861E-6415F2C66C36",
+      "name": "Standard",
+      "options": {}
+    }
+  ],
+  "defaultOptions": {
+    "targetForVariableExpansion": {
+      "containerPath": "container:Roost.xcodeproj",
+      "identifier": "C07F27BA30627371007B8A0F",
+      "name": "Roost"
+    }
+  },
+  "testTargets": [
+    {
+      "parallelizable": false,
+      "skippedTests": [
+        "RoostPerfTests"
+      ],
+      "target": {
+        "containerPath": "container:Roost.xcodeproj",
+        "identifier": "C07F27D130627373007B8A0F",
+        "name": "RoostUITests"
+      }
+    }
+  ],
+  "version": 1
+}

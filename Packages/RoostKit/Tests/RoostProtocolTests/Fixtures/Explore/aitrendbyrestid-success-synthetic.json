@@ -1,0 +1,41 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-095",
+  "payload": {
+    "data": {
+      "ai_trend_by_rest_id": {
+        "result": {
+          "rest_id": "SYNTHETIC-story",
+          "contexts": {
+            "topics": [
+              "SYNTHETIC topic"
+            ]
+          },
+          "page": {
+            "article": {
+              "title": "SYNTHETIC story",
+              "article_text": {
+                "text": "SYNTHETIC summary"
+              }
+            },
+            "disclaimer": "SYNTHETIC disclaimer",
+            "post_timelines": [
+              {
+                "label": "Top",
+                "post_timeline": {
+                  "id": "SYNTHETIC-top"
+                }
+              },
+              {
+                "label": "Latest",
+                "post_timeline": {
+                  "id": "SYNTHETIC-latest"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-023",
+  "payload": {
+    "data": {
+      "user": {
+        "result": {
+          "__typename": "UserUnavailable",
+          "reason": "Synthetic unavailable account"
+        }
+      }
+    }
+  }
+}

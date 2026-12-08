@@ -1,0 +1,11 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "XGQL-119",
+  "payload": {
+    "request": {
+      "variables": {
+        "tweet_id": "[redacted]"
+      }
+    }
+  }
+}

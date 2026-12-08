@@ -1,0 +1,14 @@
+{
+  "provenance": "synthetic",
+  "contractID": "XGQL-334",
+  "payload": {
+    "response": {
+      "errors": [
+        {
+          "code": 186,
+          "message": "SYNTHETIC refusal"
+        }
+      ]
+    }
+  }
+}

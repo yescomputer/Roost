@@ -1,0 +1,26 @@
+{
+  "contractID": "XGQL-317",
+  "provenance": "synthetic",
+  "payload": {
+    "cardCreation": {
+      "status": "OK",
+      "card_uri": "card://synthetic-card"
+    },
+    "publication": {
+      "data": {
+        "create_tweet": {
+          "tweet_results": {
+            "result": {
+              "rest_id": "synthetic-post",
+              "card": {
+                "legacy": {
+                  "url": "card://other-card"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

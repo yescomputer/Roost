@@ -1,0 +1,62 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-018",
+  "payload": {
+    "data": {
+      "viewer_v2": {
+        "timeline_filters": [
+          {
+            "filter_type": "Topic",
+            "filters": [
+              {
+                "icon_name": "[redacted]",
+                "label": "[redacted]",
+                "value": "synthetic-ad129f766459481a15eec43a"
+              },
+              {
+                "icon_name": "[redacted]",
+                "label": "[redacted]",
+                "value": "synthetic-711c721b88cc9bd8b1270cdc"
+              },
+              {
+                "icon_name": "[redacted]",
+                "label": "[redacted]",
+                "value": "synthetic-d253b576ba9ba0f309e84f9e"
+              },
+              {
+                "icon_name": "[redacted]",
+                "label": "[redacted]",
+                "value": "synthetic-61b8401825cd52648189deb0"
+              },
+              {
+                "icon_name": "[redacted]",
+                "label": "[redacted]",
+                "value": "synthetic-e775b8ae4725349af766af22"
+              },
+              {
+                "icon_name": "[redacted]",
+                "label": "[redacted]",
+                "value": "synthetic-d296c009766b7af0e47d4cb9"
+              },
+              {
+                "icon_name": "[redacted]",
+                "label": "[redacted]",
+                "value": "synthetic-f508056b3911558381478e8c"
+              },
+              {
+                "icon_name": "[redacted]",
+                "label": "[redacted]",
+                "value": "synthetic-1779a02496bc001559353685"
+              },
+              {
+                "icon_name": "[redacted]",
+                "label": "[redacted]",
+                "value": "synthetic-2fcd45e1689fb3c9bf51a11b"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

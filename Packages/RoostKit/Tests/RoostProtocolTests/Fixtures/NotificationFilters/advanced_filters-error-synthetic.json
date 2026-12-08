@@ -1,0 +1,12 @@
+{
+  "provenance": "synthetic",
+  "contractID": "X-REST-23",
+  "payload": {
+    "errors": [
+      {
+        "code": 34,
+        "message": "Synthetic refusal"
+      }
+    ]
+  }
+}

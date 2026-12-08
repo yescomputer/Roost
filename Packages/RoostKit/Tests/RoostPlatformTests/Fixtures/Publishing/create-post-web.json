@@ -1,0 +1,138 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "XGQL-317",
+  "omittedFields": [
+    "edit_control"
+  ],
+  "payload": {
+    "data": {
+      "create_tweet": {
+        "tweet_results": {
+          "result": {
+            "cashtag_attachments": [],
+            "core": {
+              "user_results": {
+                "result": {
+                  "__typename": "User",
+                  "action_counts": {
+                    "favorites_count": 1
+                  },
+                  "affiliates_highlighted_label": {},
+                  "avatar": {
+                    "image_url": "[redacted]"
+                  },
+                  "banner": {
+                    "image_url": "[redacted]"
+                  },
+                  "core": {
+                    "created_at": "[redacted]",
+                    "name": "[redacted]",
+                    "screen_name": "[redacted]"
+                  },
+                  "follow_request_sent": false,
+                  "has_graduated_access": false,
+                  "id": "synthetic-7c08a37e44e2b5503775188c",
+                  "is_blue_verified": false,
+                  "location": {
+                    "location": "[redacted]"
+                  },
+                  "media_permissions": {
+                    "can_media_tag": true
+                  },
+                  "notifications_settings": {
+                    "notifications_enabled": false
+                  },
+                  "parody_commentary_fan_label": "[redacted]",
+                  "pinned_items": {},
+                  "possibly_sensitive": false,
+                  "privacy": {
+                    "protected": false
+                  },
+                  "profile_bio": {
+                    "description": "[redacted]",
+                    "entities": {
+                      "description": {}
+                    }
+                  },
+                  "profile_image_shape": "[redacted]",
+                  "profile_metadata": {
+                    "profile_interstitial_type": "[redacted]"
+                  },
+                  "profile_translation": {
+                    "translator_type": "[redacted]"
+                  },
+                  "relationship_counts": {
+                    "followers": 0,
+                    "following": 0
+                  },
+                  "relationship_perspectives": {
+                    "blocked_by": false,
+                    "blocking": false,
+                    "followed_by": false,
+                    "following": false,
+                    "live_following": false,
+                    "muting": false
+                  },
+                  "rest_id": "synthetic-e6fcead5d01e951695812731",
+                  "super_follow_eligible": false,
+                  "super_followed_by": false,
+                  "super_following": false,
+                  "tweet_counts": {
+                    "media_tweets": 0,
+                    "tweets": 3
+                  },
+                  "verification": {
+                    "verified": false
+                  },
+                  "verified_user_profiles": {
+                    "super_follows_user_profile": {
+                      "is_active": false
+                    }
+                  },
+                  "website": {
+                    "url": "[redacted]"
+                  }
+                }
+              }
+            },
+            "grok_analysis_button": true,
+            "grok_annotations": {},
+            "grok_translated_post_with_availability": {
+              "is_available": false
+            },
+            "is_translatable": false,
+            "legacy": {
+              "bookmark_count": 0,
+              "bookmarked": false,
+              "conversation_id_str": "[redacted]",
+              "created_at": "[redacted]",
+              "display_text_range": [
+                0,
+                106
+              ],
+              "entities": {},
+              "favorite_count": 0,
+              "favorited": false,
+              "full_text": "[redacted]",
+              "id_str": "synthetic-01c8abdbf670d194db10cd9e",
+              "is_quote_status": false,
+              "lang": "[redacted]",
+              "quote_count": 0,
+              "reply_count": 0,
+              "retweet_count": 0,
+              "retweeted": false,
+              "user_id_str": "[redacted]"
+            },
+            "rest_id": "synthetic-01c8abdbf670d194db10cd9e",
+            "source": "[redacted]",
+            "unmention_data": {},
+            "unmention_info": {},
+            "views": {
+              "state": "[redacted]"
+            }
+          }
+        }
+      }
+    }
+  }
+}

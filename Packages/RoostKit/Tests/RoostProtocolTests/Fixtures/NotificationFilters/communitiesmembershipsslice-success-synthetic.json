@@ -1,0 +1,18 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-092",
+  "payload": {
+    "data": {
+      "viewer": {
+        "user_results": {
+          "result": {
+            "community_memberships_slice": {
+              "items_results": [],
+              "slice_info": {}
+            }
+          }
+        }
+      }
+    }
+  }
+}

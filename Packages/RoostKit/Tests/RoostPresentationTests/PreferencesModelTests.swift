@@ -1,0 +1,610 @@
+import Foundation
+import Observation
+import RoostDomain
+import RoostIdentity
+import RoostPersistence
+import Testing
+
+@testable import RoostUI
+
+struct PreferencesModelTests {
+  @Test @MainActor func timelineTypeChoicesRestoreWithoutCrossingListsAccountsOrSessions()
+    async throws
+  {
+    let database = try await PersistenceActor.open(inMemory: true)
+    let a = try await install("filter-a", database: database)
+    let b = try await install("filter-b", database: database)
+    let store = PreferenceStore(persistence: database)
+    let preferences = PreferencesModel(store: store)
+    await preferences.loadDevice()
+    preferences.select(a)
+    try await ready(preferences)
+    let list = QueryIdentity(account: a.id, timeline: .list, owner: "list-a")
+    let other = QueryIdentity(account: a.id, timeline: .list, owner: "list-b")
+    preferences.setHiddenPostTypes([.reposts], for: list, owner: a)
+    preferences.setHiddenPostTypes([.media], for: other, owner: a)
+    await preferences.flush()
+    let restored = PreferencesModel(store: store)
+    restored.select(a)
+    try await ready(restored)
+    #expect(restored.hiddenPostTypes(for: list, owner: a) == [.reposts])
+    #expect(restored.hiddenPostTypes(for: other, owner: a) == [.media])
+    restored.select(b)
+    try await ready(restored)
+    restored.setHiddenPostTypes([.quotes], for: list, owner: a)
+    await restored.flush()
+    #expect(restored.hiddenPostTypes(for: list, owner: b).isEmpty)
+    restored.select(a)
+    try await ready(restored)
+    #expect(restored.hiddenPostTypes(for: list, owner: a) == [.reposts])
+    restored.setHiddenPostTypes([], for: list, owner: a)
+    await restored.flush()
+    #expect(restored.hiddenPostTypes(for: list, owner: a).isEmpty)
+    #expect(restored.hiddenPostTypes(for: other, owner: a) == [.media])
+  }
+  @Test @MainActor func previewsUseTheSameKeySpecificNamesAsSettings() {
+    #expect(preferenceValue(.homeSort, "latest") == String(localized: "Following"))
+    #expect(preferenceValue(.searchFilter, "latest") == String(localized: "Latest"))
+    #expect(preferenceValue(.textSize, "large") == String(localized: "Larger"))
+    #expect(preferenceValue(.imageQuality, "large") == String(localized: "Large"))
+    #expect(preferenceValue(.textSize, "extraLarge") == String(localized: "Largest"))
+    #expect(preferenceValue(.textSize, "medium") == String(localized: "Slightly larger"))
+    #expect(preferenceValue(.textSize, "larger") == String(localized: "Much larger"))
+    #expect(preferenceValue(.lineHeight, "compact") == String(localized: "Tight"))
+    #expect(preferenceValue(.lineHeight, "relaxed") == String(localized: "Relaxed"))
+    #expect(preferenceValue(.appearance, "dim") == String(localized: "Dim"))
+    #expect(preferenceValue(.appearance, "paper") == String(localized: "Paper"))
+    #expect(preferenceValue(.accentColor, "system") == String(localized: "Blue"))
+    #expect(preferenceValue(.accentColor, "teal") == String(localized: "Teal"))
+    #expect(preferenceValue(.mediaSize, "compact") == String(localized: "Compact media"))
+    // Dim and paper are pages of the dark and light schemes; the others keep the system page.
+    #expect(
+      AppAppearance.dim.colorScheme == AppAppearance.dark.colorScheme
+        && AppAppearance.paper.colorScheme == AppAppearance.light.colorScheme)
+    #expect(AppAppearance.allCases.filter { $0.pageBackground != nil } == [.dim, .paper])
+  }
+  private func install(_ id: String, database: PersistenceActor) async throws -> AccountRef {
+    let owner = AccountRef(id: AccountID(userID: id), sessionGeneration: 1)
+    let context = UUID()
+    let metadata = AccountMetadata(
+      registration: AccountRegistration(id: owner.id, loginContextID: context),
+      credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
+      vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1))
+    try await database.beginLogin(account: owner.id, contextID: context)
+    try await database.installLogin(metadata)
+    try await database.commitLogin(contextID: context)
+    try await database.finishLoginCleanup(contextID: context)
+    return owner
+  }
+  @MainActor private func ready(_ model: PreferencesModel) async throws {
+    while model.accountState == .loading {
+      try Task.checkCancellation()
+      let pair = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+      withObservationTracking {
+        _ = model.accountState
+      } onChange: {
+        pair.continuation.yield(())
+        pair.continuation.finish()
+      }
+      for await _ in pair.stream { break }
+    }
+  }
+  @Test @MainActor func transferPreviewsThenAppliesAndUndoesOneTransaction() async throws {
+    let store = PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true))
+    let preferences = PreferencesModel(store: store)
+    await preferences.loadDevice()
+    let transfer = PreferenceTransferModel(preferences: preferences, owner: nil)
+    try transfer.prepare([.appearance: "dark", .textSize: "large"])
+    #expect(preferences.appearance == .system && transfer.preview?.values.count == 2)
+    await transfer.apply()
+    #expect(preferences.appearance == .dark && preferences.textSize == .large)
+    #expect(transfer.applied && transfer.undo != nil)
+    await transfer.undoImport()
+    #expect(preferences.appearance == .system && preferences.textSize == .standard)
+    try transfer.prepare([.appearance: "dark", .textSize: "large"])
+    await transfer.apply()
+    preferences.set(.textSize, value: "extraLarge")
+    await preferences.flush()
+    await transfer.undoImport()
+    #expect(
+      transfer.failed && preferences.textSize == .extraLarge && preferences.appearance == .dark)
+  }
+
+  @Test @MainActor func replySortDefaultsRestoreForOnlyTheirOwningAccount() async throws {
+    let database = try await PersistenceActor.open(inMemory: true)
+    let a = try await install("reply-order-a", database: database)
+    let b = try await install("reply-order-b", database: database)
+    let store = PreferenceStore(persistence: database)
+    let model = PreferencesModel(store: store)
+    await model.loadDevice()
+    model.select(a)
+    try await ready(model)
+    #expect(model.replySort(for: a) == .relevance)
+    model.set(.replySort, value: "recent", owner: a)
+    await model.flush()
+    let restored = PreferencesModel(store: store)
+    await restored.loadDevice()
+    restored.select(a)
+    try await ready(restored)
+    #expect(restored.replySort(for: a) == .recent)
+    restored.select(b)
+    try await ready(restored)
+    #expect(restored.replySort(for: b) == .relevance)
+    restored.set(.replySort, value: "likes", owner: a)
+    await restored.flush()
+    #expect(restored.replySort(for: b) == .relevance)
+    restored.select(a)
+    try await ready(restored)
+    #expect(restored.replySort(for: a) == .recent)
+  }
+  @Test @MainActor func postingAndBrowsingResetsLeaveEachOthersValuesIntact() async throws {
+    let store = PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true))
+    let preferences = PreferencesModel(store: store)
+    await preferences.loadDevice()
+    preferences.set(.inAppBrowser, value: "on")
+    preferences.set(.hideHomeComposer, value: "on")
+    preferences.set(.confirmLike, value: "on")
+    preferences.set(.confirmFollow, value: "on")
+    preferences.set(.confirmPost, value: "on")
+    preferences.set(.postSendDelay, value: "10")
+    preferences.set(.haptics, value: "off")
+    await preferences.flush()
+    let transfer = PreferenceTransferModel(preferences: preferences, owner: nil)
+    func defaults(_ group: PreferenceGroup) -> [PreferenceKey: String] {
+      Dictionary(uniqueKeysWithValues: group.keys.map { ($0, $0.defaultValue) })
+    }
+    try transfer.prepare(defaults(.browsing))
+    await transfer.apply()
+    // Hiding Home's compose buttons is on Browsing and navigation, so it resets with that page.
+    #expect(
+      !preferences.inAppBrowser && !preferences.hideHomeComposer && preferences.confirmLike
+        && preferences.confirmFollow && preferences.confirmPost)
+    #expect(preferences.postSendDelay.rawValue == "10")
+    preferences.set(.inAppBrowser, value: "on")
+    await preferences.flush()
+    try transfer.prepare(defaults(.posting))
+    #expect(Set(try #require(transfer.preview).values.keys) == Set(PreferenceGroup.posting.keys))
+    await transfer.apply()
+    #expect(
+      preferences.inAppBrowser && !preferences.confirmLike && !preferences.confirmFollow
+        && !preferences.confirmPost)
+    #expect(preferences.postSendDelay == .off && preferences.haptics)
+  }
+
+  @Test @MainActor func homeReadingPreferencesRestoreWithoutCrossingAccountScopes() async throws {
+    let database = try await PersistenceActor.open(inMemory: true)
+    let a = try await install("home-policy-a", database: database)
+    let b = try await install("home-policy-b", database: database)
+    let store = PreferenceStore(persistence: database)
+    let model = PreferencesModel(store: store)
+    await model.loadDevice()
+    model.select(a)
+    try await ready(model)
+    #expect(model.automaticRefresh && model.hideRecommendedFollows && !model.deduplicateHome)
+    #expect(model.homeChrome == .titleAndTabs && model.homeReselection == .topThenRefresh)
+    model.set(.automaticRefresh, value: "off")
+    model.set(.homeChrome, value: "never")
+    model.set(.homeReselection, value: "topThenReturn")
+    model.set(.deduplicateHome, value: "on", owner: a)
+    model.set(.hideRecommendedFollows, value: "off", owner: a)
+    await model.flush()
+    let reopened = PreferencesModel(store: store)
+    await reopened.loadDevice()
+    reopened.select(a)
+    try await ready(reopened)
+    #expect(!reopened.automaticRefresh && reopened.homeReselection == .topThenReturn)
+    #expect(reopened.homeChrome == .never)
+    #expect(
+      reopened.readingProjection(for: a, home: true)
+        == ReadingProjectionOptions(hideRecommendedFollows: false, deduplicate: true))
+    #expect(!reopened.readingProjection(for: a, home: false).deduplicate)
+    reopened.select(b)
+    try await ready(reopened)
+    #expect(reopened.readingProjection(for: b, home: true) == ReadingProjectionOptions())
+    #expect(reopened.homeChrome == .never && !reopened.automaticRefresh)
+  }
+
+  @Test @MainActor func playbackPreferencesRestoreTypedDefaultsAndSavedChoices() async throws {
+    let database = try await PersistenceActor.open(inMemory: true)
+    let store = PreferenceStore(persistence: database)
+    let model = PreferencesModel(store: store)
+    await model.loadDevice()
+    #expect(model.mediaAutoplay == .wifi && model.videoQuality == .auto)
+    #expect(!model.closeVideoAtEnd && !model.landscapeVideoFullscreen)
+    model.set(.mediaAutoplay, value: "never")
+    model.set(.videoQuality, value: "low")
+    model.set(.closeVideoAtEnd, value: "on")
+    model.set(.landscapeVideoFullscreen, value: "on")
+    await model.flush()
+    let restored = PreferencesModel(store: store)
+    await restored.loadDevice()
+    #expect(restored.mediaAutoplay == .never && restored.videoQuality == .low)
+    #expect(restored.closeVideoAtEnd && restored.landscapeVideoFullscreen)
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func readingDisplayPreferencesRestoreAndHiddenHomeNeverRequestsRanked() async throws {
+    let database = try await PersistenceActor.open(inMemory: true)
+    let a = try await install("reading-A", database: database)
+    let b = try await install("reading-B", database: database)
+    let store = PreferenceStore(persistence: database)
+    let model = PreferencesModel(store: store)
+    await model.loadDevice()
+    model.select(a)
+    try await ready(model)
+    for key in [PreferenceKey.inAppBrowser, .showShare, .showViews, .hideHomeComposer] {
+      #expect(!model.enabled(key))
+      model.set(key, value: "on")
+    }
+    #expect(model.enabled(.automaticTranslation))
+    model.set(.automaticTranslation, value: "off")
+    model.setTopicExclusions(["kept-topic"], owner: a)
+    model.set(.hideForYou, value: "on", owner: a)
+    #expect(model.homeQuery(for: a)?.sort == "latest")
+    #expect(model.homeQuery(for: a)?.excludedTopicIDs.isEmpty == true)
+    await model.flush()
+    let reopened = PreferencesModel(store: store)
+    await reopened.loadDevice()
+    reopened.select(a)
+    try await ready(reopened)
+    #expect(reopened.hidesForYou(for: a))
+    #expect(reopened.showShare && reopened.showViews && reopened.inAppBrowser)
+    #expect(reopened.previewTranslation && !reopened.automaticTranslation)
+    #expect(reopened.homeSort(for: a) == .latest)
+    reopened.select(b)
+    #expect(reopened.homeQuery(for: b) == nil)
+    try await ready(reopened)
+    #expect(!reopened.hidesForYou(for: b))
+    #expect(reopened.showShare)
+    reopened.set(.hideForYou, value: "on", owner: a)
+    #expect(!reopened.hidesForYou(for: b))
+    reopened.select(a)
+    try await ready(reopened)
+    reopened.set(.hideForYou, value: "off", owner: a)
+    await reopened.flush()
+    #expect(reopened.homeQuery(for: a)?.excludedTopicIDs == ["kept-topic"])
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func notificationAttentionFollowsReadsVisibleEntriesRestartAndAccountIsolation() async throws {
+    let database = try await PersistenceActor.open(inMemory: true)
+    let a = try await install("attention-A", database: database)
+    let b = try await install("attention-B", database: database)
+    let store = PreferenceStore(persistence: database)
+    let preferences = PreferencesModel(store: store)
+    preferences.select(a)
+    try await ready(preferences)
+    let attention = NotificationAttention(owner: a)
+    var state = TimelineState(query: QueryIdentity(account: a.id, timeline: .notifications))
+    state.fetchedAt = Date(timeIntervalSince1970: 200)
+    state.unreadEntries = ["first": true, "second": true]
+    attention.update(state, owner: a)
+    #expect(attention.hasNew(owner: a, preferences: preferences))
+    preferences.viewedNotifications(["first", "first"], owner: a)
+    #expect(attention.hasNew(owner: a, preferences: preferences))
+    preferences.viewedNotifications(["second"], owner: a)
+    #expect(!attention.hasNew(owner: a, preferences: preferences))
+    #expect(state.unreadEntries == ["first": true, "second": true])
+    await preferences.flush()
+    // A late startup cache cannot replace the notification page's newer read.
+    var stale = state
+    stale.fetchedAt = Date(timeIntervalSince1970: 100)
+    stale.unreadEntries = ["obsolete-cache": true]
+    attention.update(stale, owner: a)
+    #expect(!attention.hasNew(owner: a, preferences: preferences))
+    let reopened = PreferencesModel(store: store)
+    reopened.select(a)
+    try await ready(reopened)
+    #expect(!attention.hasNew(owner: a, preferences: reopened))
+    state.fetchedAt = Date(timeIntervalSince1970: 300)
+    state.unreadEntries["new"] = true
+    attention.update(state, owner: a)
+    #expect(attention.hasNew(owner: a, preferences: reopened))
+    reopened.select(b)
+    try await ready(reopened)
+    reopened.viewedNotifications(["new"], owner: a)
+    #expect(reopened.notificationViews.ids.isEmpty)
+    #expect(!attention.hasNew(owner: b, preferences: reopened))
+    #expect(PreferenceKey.notificationViews.accepts(.account(a.id)))
+    #expect(!PreferenceKey.notificationViews.accepts(.device))
+    #expect(!PreferenceKey.notificationViews.accepts("[1]"))
+  }
+
+  @Test @MainActor func quickChangesPersistTheLatestIntentWithoutReplacingOtherKeys() async throws {
+    let store = PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true))
+    let model = PreferencesModel(store: store)
+    await model.loadDevice()
+    model.set(.appearance, value: "light")
+    model.set(.appearance, value: "dark")
+    model.set(.appearance, value: "light")
+    model.set(.imageQuality, value: "original")
+    await model.flush()
+    #expect(model.appearance == .light)
+    #expect(model.imageQuality == .original)
+    #expect(model.saving == false)
+    #expect(model.writeFailed == false)
+    let saved = try await store.read(.device)
+    #expect(saved.value(.appearance) == "light")
+    #expect(saved.value(.imageQuality) == "original")
+  }
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func changingAccountsCannotDisplayOrWriteThePreviousAccountsPreferences() async throws {
+    let database = try await PersistenceActor.open(inMemory: true)
+    let a = try await install("A", database: database)
+    let b = try await install("B", database: database)
+    let store = PreferenceStore(persistence: database)
+    _ = try await store.write("latest", key: .homeSort, scope: .account(a.id), owner: a)
+    let model = PreferencesModel(store: store)
+    await model.loadDevice()
+    model.select(a)
+    model.select(b)
+    try await ready(model)
+    #expect(model.account == b)
+    #expect(model.homeSort(for: b) == .ranked)
+    #expect(!model.canWrite(.homeSort, owner: a))
+    model.set(.homeSort, value: "ranked", owner: a)
+    model.set(.appearance, value: "dark")
+    await model.flush()
+    #expect(try await store.read(.account(a.id), owner: a).value(.homeSort) == "latest")
+    #expect(try await store.read(.device).value(.appearance) == "dark")
+  }
+}
+
+private actor DelayedPreferences: PreferenceStoring {
+  private var value = "system"
+  private var pauseRead = false
+  private var pauseWrite = false
+  private var readWaiter: CheckedContinuation<Void, Never>?
+  private var writeWaiter: CheckedContinuation<Void, Never>?
+  private let events = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(8))
+  func synchronize(_ owner: AccountRef) {}
+  func prepare() {
+    pauseRead = true
+    pauseWrite = true
+  }
+  func started() -> AsyncStream<String> { events.stream }
+  func read(_ scope: PreferenceScope, owner: AccountRef?) async -> PreferenceSnapshot {
+    let result = PreferenceSnapshot(scope: scope, values: [.appearance: value])
+    if pauseRead {
+      pauseRead = false
+      await withCheckedContinuation {
+        readWaiter = $0
+        events.continuation.yield("read")
+      }
+    }
+    return result
+  }
+  func write(_ value: String, key: PreferenceKey, scope: PreferenceScope, owner: AccountRef?) async
+    -> PreferenceSnapshot
+  {
+    if pauseWrite {
+      pauseWrite = false
+      await withCheckedContinuation {
+        writeWaiter = $0
+        events.continuation.yield("write")
+      }
+    }
+    self.value = value
+    return PreferenceSnapshot(scope: scope, values: [.appearance: value])
+  }
+  func releaseWrite() {
+    writeWaiter?.resume()
+    writeWaiter = nil
+  }
+  func releaseRead() {
+    readWaiter?.resume()
+    readWaiter = nil
+  }
+}
+
+extension PreferencesModelTests {
+  @Test(.timeLimit(.minutes(1))) @MainActor func lateReadCannotRollBackANewerSavedPreference()
+    async throws
+  {
+    let store = DelayedPreferences()
+    let model = PreferencesModel(store: store)
+    await model.loadDevice()
+    await store.prepare()
+    var events = await store.started().makeAsyncIterator()
+    model.set(.appearance, value: "dark")
+    #expect(await events.next() == "write")
+    let reload = Task { await model.loadDevice() }
+    #expect(await events.next() == "read")
+    await store.releaseWrite()
+    await model.flush()
+    #expect(model.appearance == .dark)
+    await store.releaseRead()
+    await reload.value
+    #expect(model.appearance == .dark)
+    #expect(model.deviceState == .ready)
+  }
+}
+
+private actor TopicPreferences: PreferenceStoring {
+  private var values: [PreferenceScope: [PreferenceKey: String]] = [:]
+  private var readFails = false
+  private var writeFails = false
+  private var issues: [PreferenceIssue] = []
+  func synchronize(_ owner: AccountRef) {}
+  func configure(readFails: Bool = false, writeFails: Bool = false, issues: [PreferenceIssue] = [])
+  {
+    self.readFails = readFails
+    self.writeFails = writeFails
+    self.issues = issues
+  }
+  func read(_ scope: PreferenceScope, owner: AccountRef?) throws -> PreferenceSnapshot {
+    if readFails { throw PreferenceError.changed }
+    return PreferenceSnapshot(
+      scope: scope, values: values[scope] ?? [:], issues: issues)
+  }
+  func write(_ value: String, key: PreferenceKey, scope: PreferenceScope, owner: AccountRef?)
+    throws -> PreferenceSnapshot
+  {
+    values[scope, default: [:]][key] = value
+    // Model the uncertain outcome where persistence committed but the subsequent read failed.
+    if writeFails { throw PreferenceError.changed }
+    issues = []
+    return try read(scope, owner: owner)
+  }
+}
+
+extension PreferencesModelTests {
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func topicSelectionsPublishOnlyAfterSaveAndNeverCrossAccounts() async throws {
+    let store = TopicPreferences()
+    let model = PreferencesModel(store: store)
+    let a = AccountRef(id: AccountID(userID: "A"), sessionGeneration: 1)
+    let b = AccountRef(id: AccountID(userID: "B"), sessionGeneration: 1)
+    model.select(a)
+    #expect(model.topicExclusions(for: a) == nil)
+    try await ready(model)
+    #expect(model.topicExclusions(for: a)?.ids == [])
+    model.setTopicExclusions(["SYNTHETIC-B", "SYNTHETIC-A"], owner: a)
+    #expect(model.topicExclusions(for: a)?.ids == [])
+    await model.flush()
+    #expect(model.topicExclusions(for: a)?.ids == ["SYNTHETIC-A", "SYNTHETIC-B"])
+    #expect(model.homeQuery(for: a)?.excludedTopicIDs == ["SYNTHETIC-A", "SYNTHETIC-B"])
+    #expect(model.homeQuery(for: b) == nil)
+    model.set(.homeSort, value: "latest", owner: a)
+    #expect(model.homeQuery(for: a)?.excludedTopicIDs == [])
+    await model.flush()
+    model.select(b)
+    #expect(model.topicExclusions(for: a) == nil && model.topicExclusions(for: b) == nil)
+    try await ready(model)
+    model.setTopicExclusions(["SYNTHETIC-C"], owner: a)
+    await model.flush()
+    #expect(model.topicExclusions(for: b)?.ids == [])
+    model.select(a)
+    try await ready(model)
+    #expect(model.topicExclusions(for: a)?.ids == ["SYNTHETIC-A", "SYNTHETIC-B"])
+    model.setTopicExclusions([], owner: a)
+    await model.flush()
+    #expect(model.topicExclusions(for: a)?.ids == [])
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func uncertainTopicWriteBlocksQueriesUntilPreferencesAreReloaded() async throws {
+    let store = TopicPreferences()
+    let model = PreferencesModel(store: store)
+    let owner = AccountRef(id: AccountID(userID: "A"), sessionGeneration: 1)
+    model.select(owner)
+    try await ready(model)
+    await store.configure(writeFails: true)
+    model.setTopicExclusions(["SYNTHETIC-A"], owner: owner)
+    await model.flush()
+    #expect(model.writeFailed && model.topicExclusions(for: owner) == nil)
+    #expect(model.homeQuery(for: owner) == nil)
+    await store.configure()
+    model.retryAccount()
+    try await ready(model)
+    #expect(model.topicExclusions(for: owner)?.ids == ["SYNTHETIC-A"])
+  }
+
+  @Test(arguments: [PreferenceIssue.Reason.invalidValue, .unsupportedVersion])
+  @MainActor func topicIssuesDoNotEnableAnUnfilteredQuery(reason: PreferenceIssue.Reason)
+    async throws
+  {
+    let store = TopicPreferences()
+    await store.configure(issues: [.init(key: .topicExclusions, reason: reason)])
+    let model = PreferencesModel(store: store)
+    let owner = AccountRef(id: AccountID(userID: "A"), sessionGeneration: 1)
+    model.select(owner)
+    try await ready(model)
+    #expect(model.topicExclusions(for: owner) == nil)
+    #expect(model.homeQuery(for: owner) == nil)
+    model.set(.homeSort, value: "latest", owner: owner)
+    #expect(model.homeQuery(for: owner)?.excludedTopicIDs == [])
+    #expect(model.canWrite(.topicExclusions, owner: owner) == (reason == .invalidValue))
+    if reason == .invalidValue {
+      model.setTopicExclusions([], owner: owner)
+      await model.flush()
+      #expect(model.topicExclusions(for: owner)?.ids == [])
+    }
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func failedTopicReadStaysUnavailableUntilRetrySucceeds() async throws {
+    let store = TopicPreferences()
+    await store.configure(readFails: true)
+    let model = PreferencesModel(store: store)
+    let owner = AccountRef(id: AccountID(userID: "A"), sessionGeneration: 1)
+    model.select(owner)
+    try await ready(model)
+    #expect(model.accountState == .failed && model.topicExclusions(for: owner) == nil)
+    #expect(!model.canWrite(.topicExclusions, owner: owner))
+    await store.configure()
+    model.retryAccount()
+    try await ready(model)
+    #expect(model.topicExclusions(for: owner)?.ids == [])
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func tabBarConfigurationPersistsValidatesAndRoundTripsThroughDeviceBackup() async throws {
+    let store = PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true))
+    let model = PreferencesModel(store: store)
+    await model.loadDevice()
+    #expect(model.tabBarConfiguration == .defaultValue)
+
+    let custom = try #require(
+      TabBarConfiguration([.home, .messages, .lists, .communities]))
+    model.setTabBarConfiguration(custom)
+    #expect(model.tabBarConfiguration == custom)
+    await model.flush()
+
+    let encoded = try PreferenceTransfer.encode(model.transferSnapshot())
+    let decoded = try PreferenceTransfer.decode(encoded)
+    #expect(decoded.scope == .device)
+    #expect(decoded.values[.tabBarTabs] == "home,messages,lists,communities")
+
+    // Invalid tab configurations are rejected and cannot corrupt the current bar.
+    model.set(.tabBarTabs, value: "home")
+    model.set(.tabBarTabs, value: "home,home")
+    model.set(.tabBarTabs, value: "home,search,notifications,bookmarks,messages,lists")
+    model.set(.tabBarTabs, value: "home,me")
+    #expect(model.tabBarConfiguration == custom)
+
+    let restoredStore = PreferenceStore(
+      persistence: try await PersistenceActor.open(inMemory: true))
+    let restored = PreferencesModel(store: restoredStore)
+    await restored.loadDevice()
+    let before = try restored.transferSnapshot()
+    _ = try await restored.applyTransfer(decoded.values, expected: before, owner: nil)
+    #expect(restored.tabBarConfiguration == custom)
+  }
+
+  /// A bar saved or exported with a tab this version no longer has reads without it, and what
+  /// is imported, read or written afterwards is the bar as it reads.
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func tabBarFromAnOlderVersionDropsUnknownTabsOnImportReadAndWrite() async throws {
+    let file = Data(
+      #"{"format":"roost-preferences","version":1,"scope":"device","values":{"tabBarTabs":"home,search,notifications,bookmarks,me"}}"#
+        .utf8)
+    let imported = try PreferenceTransfer.decode(file)
+    #expect(imported.values[.tabBarTabs] == "home,search,notifications,bookmarks")
+    let tooFew = Data(
+      #"{"format":"roost-preferences","version":1,"scope":"device","values":{"tabBarTabs":"home,me"}}"#
+        .utf8)
+    #expect(throws: PreferenceTransferError.invalidValue) {
+      try PreferenceTransfer.decode(tooFew)
+    }
+
+    let persistence = try await PersistenceActor.open(inMemory: true)
+    let store = PreferenceStore(persistence: persistence)
+    // Written by an older version that still had the tab.
+    let saved = try await store.write(
+      "lists,me,home", key: .tabBarTabs, scope: .device)
+    #expect(saved.value(.tabBarTabs) == "lists,home")
+    let read = try await store.read(.device)
+    #expect(read.value(.tabBarTabs) == "lists,home" && read.issues.isEmpty)
+    let model = PreferencesModel(store: store)
+    await model.loadDevice()
+    #expect(model.tabBarConfiguration.tabs == [.lists, .home])
+    let exported = try PreferenceTransfer.decode(
+      PreferenceTransfer.encode(model.transferSnapshot()))
+    #expect(exported.values[.tabBarTabs] == "lists,home")
+    // Applying a backup stores the bar as it reads too.
+    let applied = try await store.apply(
+      [.tabBarTabs: "search,home,me"], expected: try await store.read(.device))
+    #expect(applied.value(.tabBarTabs) == "search,home")
+  }
+}

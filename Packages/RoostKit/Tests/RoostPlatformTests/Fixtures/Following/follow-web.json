@@ -1,0 +1,96 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "X-REST-09",
+  "payload": {
+    "id": "synthetic-b19078efff92c77d02010816",
+    "id_str": "synthetic-b19078efff92c77d02010816",
+    "name": "[redacted]",
+    "screen_name": "[redacted]",
+    "location": "[redacted]",
+    "description": "[redacted]",
+    "url": "[redacted]",
+    "entities": {
+      "url": {
+        "urls": [
+          {
+            "url": "[redacted]",
+            "expanded_url": "[redacted]",
+            "display_url": "[redacted]",
+            "indices": [
+              0,
+              23
+            ]
+          }
+        ]
+      },
+      "description": {
+        "urls": [
+          {
+            "url": "[redacted]",
+            "expanded_url": "[redacted]",
+            "display_url": "[redacted]",
+            "indices": [
+              78,
+              101
+            ]
+          }
+        ]
+      }
+    },
+    "protected": false,
+    "followers_count": 15141,
+    "fast_followers_count": 0,
+    "normal_followers_count": 15141,
+    "friends_count": 609,
+    "listed_count": 208,
+    "created_at": "[redacted]",
+    "favourites_count": 8868,
+    "utc_offset": null,
+    "time_zone": null,
+    "geo_enabled": true,
+    "verified": false,
+    "statuses_count": 2194,
+    "media_count": 201,
+    "lang": null,
+    "contributors_enabled": false,
+    "is_translator": false,
+    "is_translation_enabled": false,
+    "profile_background_color": "[redacted]",
+    "profile_background_image_url": "[redacted]",
+    "profile_background_image_url_https": "[redacted]",
+    "profile_background_tile": false,
+    "profile_image_url": "[redacted]",
+    "profile_image_url_https": "[redacted]",
+    "profile_banner_url": "[redacted]",
+    "profile_link_color": "[redacted]",
+    "profile_sidebar_border_color": "[redacted]",
+    "profile_sidebar_fill_color": "[redacted]",
+    "profile_text_color": "[redacted]",
+    "profile_use_background_image": false,
+    "has_extended_profile": true,
+    "default_profile": false,
+    "default_profile_image": false,
+    "pinned_tweet_ids": [],
+    "pinned_tweet_ids_str": [],
+    "has_custom_timelines": true,
+    "can_dm": null,
+    "can_media_tag": true,
+    "following": false,
+    "follow_request_sent": false,
+    "notifications": false,
+    "muting": false,
+    "blocking": false,
+    "blocked_by": false,
+    "want_retweets": false,
+    "advertiser_account_type": "[redacted]",
+    "advertiser_account_service_levels": [],
+    "profile_interstitial_type": "[redacted]",
+    "business_profile_state": "[redacted]",
+    "translator_type": "[redacted]",
+    "withheld_in_countries": [],
+    "followed_by": false,
+    "ext_profile_image_shape": "[redacted]",
+    "ext_is_blue_verified": true,
+    "require_some_consent": false
+  }
+}

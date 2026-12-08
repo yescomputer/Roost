@@ -1,0 +1,52 @@
+{
+  "provenance": "synthetic",
+  "contractID": "XGQL-439",
+  "payload": {
+    "data": {
+      "user": {
+        "result": {
+          "__typename": "User",
+          "rest_id": "synthetic-owner",
+          "core": {
+            "name": "Synthetic profile",
+            "screen_name": "synthetic_owner"
+          },
+          "profile_bio": {
+            "description": "Synthetic bio",
+            "entities": {
+              "url": {
+                "urls": [
+                  {
+                    "url": "https://example.invalid/short",
+                    "expanded_url": "https://example.invalid/profile"
+                  }
+                ]
+              }
+            }
+          },
+          "location": {
+            "location": ""
+          },
+          "website": {
+            "url": "https://example.invalid/short"
+          },
+          "avatar": {
+            "image_url": ""
+          },
+          "banner": {
+            "image_url": ""
+          },
+          "legacy_extended_profile": {
+            "birthdate": {
+              "day": 1,
+              "month": 2,
+              "year": 1990,
+              "visibility": "self",
+              "year_visibility": "self"
+            }
+          }
+        }
+      }
+    }
+  }
+}

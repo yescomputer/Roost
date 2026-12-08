@@ -1,0 +1,284 @@
+[
+  {
+    "url": "https://x.com/",
+    "openingLink": "roost://home",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "tab", "tab": "home" }
+  },
+  {
+    "url": "https://www.twitter.com/home",
+    "openingLink": "roost://home",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "tab", "tab": "home" }
+  },
+  {
+    "url": "https://x.com/notifications",
+    "openingLink": "roost://notifications",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "tab", "tab": "notifications" }
+  },
+  {
+    "url": "https://x.com/i/bookmarks",
+    "openingLink": "roost://bookmarks",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "tab", "tab": "bookmarks" }
+  },
+  {
+    "url": "https://x.com/settings",
+    "openingLink": "roost://settings",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "settings" }
+  },
+  {
+    "url": "https://x.com/search",
+    "openingLink": "roost://search",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "tab", "tab": "search" }
+  },
+  {
+    "url": "https://x.com/search?q=swiftui&f=live",
+    "openingLink": "roost://search?q=swiftui&f=live",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "search", "query": "swiftui", "filter": "live" }
+  },
+  {
+    "url": "https://x.com/reader/status/000999999999999999999999999999999999",
+    "openingLink": "roost://post/000999999999999999999999999999999999",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "post", "id": "000999999999999999999999999999999999" }
+  },
+  {
+    "url": "https://twitter.com/i/web/status/000999999999999999999999999999999999",
+    "openingLink": "roost://post/000999999999999999999999999999999999",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "post", "id": "000999999999999999999999999999999999" }
+  },
+  {
+    "url": "https://www.x.com/a/status/123/photo/2?s=20#tracking",
+    "openingLink": "roost://post/123/photo/2",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "postPhoto", "id": "123", "index": 1 }
+  },
+  {
+    "url": "https://mobile.x.com/a/statuses/456/video/1",
+    "openingLink": "roost://post/456/video/1",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "postVideo", "id": "456", "index": 0 }
+  },
+  {
+    "url": "https://x.com/ABC_1",
+    "openingLink": "roost://user?name=abc_1",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "userName", "username": "abc_1" }
+  },
+  {
+    "url": "https://x.com/i/user/000123",
+    "openingLink": "roost://user?id=000123",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "userID", "id": "000123" }
+  },
+  {
+    "url": "https://x.com/i/lists/list-opaque",
+    "openingLink": "roost://list/list-opaque",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "list", "id": "list-opaque" }
+  },
+  {
+    "url": "https://x.com/i/communities/community-opaque",
+    "openingLink": "roost://community/community-opaque",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "community", "id": "community-opaque" }
+  },
+  {
+    "url": "https://x.com/messages",
+    "openingLink": "roost://messages",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "messages" }
+  },
+  {
+    "url": "https://x.com/chat",
+    "openingLink": "roost://messages",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "messages" }
+  },
+  {
+    "url": "https://twitter.com/direct_messages",
+    "openingLink": "roost://messages",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "messages" }
+  },
+  {
+    "url": "https://x.com/i/chat",
+    "openingLink": "roost://messages",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "messages" }
+  },
+  {
+    "url": "https://x.com/i/chat/group-opaque",
+    "openingLink": "roost://chat/group-opaque",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "conversation", "id": "group-opaque" }
+  },
+  {
+    "url": "https://twitter.com/direct_messages?conversation_id=opaque-group",
+    "openingLink": "roost://chat/opaque-group",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "conversation", "id": "opaque-group" }
+  },
+  {
+    "url": "https://x.com/messages/000123-000456",
+    "openingLink": "roost://chat/000123-000456",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "conversation", "id": "000123-000456" }
+  },
+  {
+    "url": "https://x.com/i/spaces/1vOGwMNP",
+    "openingLink": "roost://space/1vOGwMNP",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "space", "id": "1vOGwMNP" }
+  },
+  {
+    "url": "https://x.com/i/spaces/1vOGwMNP/peek",
+    "openingLink": "roost://space/1vOGwMNP",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "space", "id": "1vOGwMNP" }
+  },
+  {
+    "url": "https://x.com/i/broadcasts/1ZkJzQWP",
+    "openingLink": "roost://broadcast/1ZkJzQWP",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "broadcast", "id": "1ZkJzQWP" }
+  },
+  {
+    "url": "roost://messages",
+    "openingLink": null,
+    "actionAcceptedDeeplink": true,
+    "resolution": { "kind": "messages" }
+  },
+  {
+    "url": "roost://chat/group-opaque",
+    "openingLink": null,
+    "actionAcceptedDeeplink": true,
+    "resolution": { "kind": "conversation", "id": "group-opaque" }
+  },
+  {
+    "url": "roost://space/1vOGwMNP",
+    "openingLink": null,
+    "actionAcceptedDeeplink": true,
+    "resolution": { "kind": "space", "id": "1vOGwMNP" }
+  },
+  {
+    "url": "roost://broadcast/1ZkJzQWP",
+    "openingLink": null,
+    "actionAcceptedDeeplink": true,
+    "resolution": { "kind": "broadcast", "id": "1ZkJzQWP" }
+  },
+  {
+    "url": "https://x.com/messages/compose",
+    "openingLink": null,
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "externalWeb" }
+  },
+  {
+    "url": "https://x.com/messages?recipient_id=000123&text=hello",
+    "openingLink": null,
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "externalWeb" }
+  },
+  {
+    "url": "https://x.com/i/chat/pin",
+    "openingLink": null,
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "externalWeb" }
+  },
+  {
+    "url": "https://x.com/i/spaces/create",
+    "openingLink": null,
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "externalWeb" }
+  },
+  {
+    "url": "https://x.com/i/broadcasts/scheduled",
+    "openingLink": null,
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "externalWeb" }
+  },
+  {
+    "url": "https://x.com/intent/post",
+    "openingLink": null,
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "externalWeb" }
+  },
+  {
+    "url": "https://x.com.evil.invalid/a/status/1",
+    "openingLink": null,
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "externalWeb" }
+  },
+  {
+    "url": "https://x.com:8443/a/status/1",
+    "openingLink": null,
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "externalWeb" }
+  },
+  {
+    "url": "https://x.com/search?q=one&q=two",
+    "openingLink": null,
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "externalWeb" }
+  },
+  {
+    "url": "https://x.com/a/status/1/photo/0",
+    "openingLink": null,
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "externalWeb" }
+  },
+  {
+    "url": "https://reader:password@x.com/a/status/1",
+    "openingLink": null,
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "unsupported" }
+  },
+  {
+    "url": "https://x.com/a%2Fb/status/1",
+    "openingLink": null,
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "unsupported" }
+  },
+  {
+    "url": "https://x.com/i/chat/a%2Fb",
+    "openingLink": null,
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "unsupported" }
+  },
+  {
+    "url": "javascript:alert(1)",
+    "openingLink": null,
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "unsupported" }
+  },
+  {
+    "url": "file:///tmp/private",
+    "openingLink": null,
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "unsupported" }
+  },
+  {
+    "url": "roost://direct_messages?recipient_id=000123",
+    "openingLink": null,
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "unsupported" }
+  },
+  {
+    "url": "roost://messages?conversation_id=opaque-group",
+    "openingLink": null,
+    "actionAcceptedDeeplink": true,
+    "resolution": { "kind": "unsupported" }
+  },
+  {
+    "url": "roost://unknown?command=delete",
+    "openingLink": null,
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "unsupported" }
+  }
+]

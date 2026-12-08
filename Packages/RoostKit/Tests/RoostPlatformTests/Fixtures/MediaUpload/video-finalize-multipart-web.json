@@ -1,0 +1,15 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "X-MEDIA-01",
+  "payload": {
+    "expires_after_secs": 1296000,
+    "media_id": "synthetic-9ce235350cf8367c939e13de",
+    "media_id_string": "synthetic-9ce235350cf8367c939e13de",
+    "media_key": "synthetic-e5ad62d88737adf8d147ea04",
+    "processing_info": {
+      "check_after_secs": 1,
+      "state": "pending"
+    },
+    "size": 22396397
+  }
+}

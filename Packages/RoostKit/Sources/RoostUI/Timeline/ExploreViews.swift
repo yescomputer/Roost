@@ -1,0 +1,456 @@
+import Foundation
+public import RoostDomain
+import RoostIdentity
+import SwiftUI
+
+@MainActor public struct ExploreFeatures {
+  public let source: (any ExploreDiscovering)?
+  public let settings: ExploreSettingsModel
+  public let locations: ExploreLocationsModel
+  public let feedback: TrendFeedbackModel
+
+  package init(
+    source: (any ExploreDiscovering)?,
+    settings: ExploreSettingsModel,
+    locations: ExploreLocationsModel,
+    feedback: TrendFeedbackModel
+  ) {
+    self.source = source
+    self.settings = settings
+    self.locations = locations
+    self.feedback = feedback
+  }
+}
+
+struct ExplorePage: View {
+  let account: AccountRef
+  let reading: ReadingServices
+  @State private var model: ExplorePageModel
+  /// The shown section's posts; Refresh reads them again in place, keeping the page.
+  @State private var timeline = TimelinePageModel()
+  init(account: AccountRef, reading: ReadingServices) {
+    self.account = account
+    self.reading = reading
+    _model = State(initialValue: ExplorePageModel(owner: account))
+  }
+  private func query(_ value: ExploreOverview, _ selected: ExploreSegment) -> QueryIdentity {
+    selected.id == value.initialID
+      ? QueryIdentity(account: account.id, timeline: .explore)
+      : QueryIdentity(
+        account: account.id, timeline: .exploreSegment, owner: selected.id,
+        child: selected.timelineID)
+  }
+  var body: some View {
+    VStack(spacing: 0) {
+      if let value = model.value, let selected = model.selection {
+        if value.segments.count > 1 {
+          // The current value of a menu is what a tap changes, so it takes the accent.
+          Menu {
+            Picker("Explore segment", selection: Binding(get: { selected.id }, set: model.select)) {
+              ForEach(value.segments) { segment in
+                Text(verbatim: segment.label).tag(segment.id)
+              }
+            }
+          } label: {
+            MenuValueLabel { Text(verbatim: selected.label) }
+          }.accessibilityIdentifier("explore-segments")
+        } else if selected.label.localizedCaseInsensitiveCompare(String(localized: "Explore"))
+          != .orderedSame
+        {
+          // A lone section only says its name when the title doesn't already.
+          Text(verbatim: selected.label).font(.headline).frame(minHeight: 45)
+        }
+        TimelinePageView(
+          query: query(value, selected),
+          account: account, reader: reading.reader, images: reading.images,
+          environment: reading.network.environment, seen: reading.seen, model: timeline
+        )
+        TrendFeedbackHistoryView(model: reading.explore?.feedback, owner: account)
+      } else if model.loading {
+        ProgressView("Loading…")
+      }
+      if model.failed {
+        ContentUnavailableView {
+          Label("Could not load Explore", systemImage: "wifi.exclamationmark")
+        } description: {
+          Text("Check your connection, then try again.")
+        } actions: {
+          Button {
+            Task { await load() }
+          } label: {
+            Text("Retry")
+          }
+          .failureRetryStyle().disabled(model.loading).accessibilityIdentifier("explore-retry")
+        }
+        .accessibilityElement(children: .contain).accessibilityIdentifier("explore-read-error")
+      }
+    }
+    // One title: inline in the bar, with the section choice under it instead of a second
+    // large heading.
+    .navigationTitle("Explore")
+    #if os(iOS)
+      .navigationBarTitleDisplayMode(.inline)
+    #endif
+    .toolbar {
+      ToolbarItem(placement: .primaryAction) {
+        if let features = reading.explore {
+          NavigationLink {
+            ExploreSettingsView(
+              model: features.settings, locations: features.locations, owner: account)
+          } label: {
+            Label("Explore settings", systemImage: "gearshape")
+          }
+          .tint(.primary)
+          .accessibilityIdentifier("open-explore-settings")
+        }
+      }
+      ToolbarItem(placement: .primaryAction) {
+        Button("Refresh", systemImage: "arrow.clockwise") { Task { await refresh() } }
+          .tint(.primary)
+          .disabled(model.loading).accessibilityIdentifier("explore-refresh")
+      }
+    }
+    // Coming back from a pushed trend, post or settings keeps the loaded page and its place.
+    .task(id: account) {
+      await model.loadIfNeeded(owner: account, source: reading.explore?.source)
+    }
+  }
+  private func load() async { await model.load(owner: account, source: reading.explore?.source) }
+  /// Reads the sections again, then the shown section's posts in place.
+  private func refresh() async {
+    await load()
+    guard let value = model.value, let selected = model.selection,
+      timeline.owns(query: query(value, selected), account: account)
+    else { return }
+    await timeline.refresh()
+  }
+}
+
+struct NewsStoryView: View {
+  let id: String
+  let account: AccountRef
+  let reading: ReadingServices
+  @State private var model: NewsStoryModel
+  @State private var timeline = TimelinePageModel()
+  init(id: String, account: AccountRef, reading: ReadingServices) {
+    self.id = id
+    self.account = account
+    self.reading = reading
+    _model = State(initialValue: NewsStoryModel(owner: account))
+  }
+  private struct Target: Hashable {
+    let id: String
+    let owner: AccountRef
+  }
+  var body: some View {
+    VStack(spacing: 0) {
+      if let story = model.value, let selected = model.selection {
+        // The summary scrolls with the posts and the story's tabs pin under the bar, as a
+        // community page's header and sections do; a fixed-height summary box left a gap or
+        // scrolled on its own.
+        TimelinePageView(
+          query: query(selected),
+          account: account, reader: reading.reader, images: reading.images,
+          environment: reading.network.environment, seen: reading.seen, model: timeline
+        )
+        .ownerHeader { summary(story).padding(.horizontal, ReadingStyle.pageInset) }
+        .sectionControls {
+          Picker("Story posts", selection: Binding(get: { selected.id }, set: model.select)) {
+            ForEach(story.timelines) { timeline in Text(verbatim: timeline.label).tag(timeline.id) }
+          }.categoryPickerStyle().accessibilityIdentifier("news-story-tabs")
+        }
+      } else if let story = model.value {
+        ScrollView {
+          VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+            summary(story)
+            Text("No posts to show").accessibilityIdentifier("news-story-empty")
+          }.padding().frame(maxWidth: ReadingStyle.readingWidth, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+      } else if model.loading {
+        ProgressView("Loading…")
+      }
+      if model.failed {
+        ContentUnavailableView {
+          Label("Could not load this story", systemImage: "wifi.exclamationmark")
+        } description: {
+          Text("Check your connection, then try again.")
+        } actions: {
+          Button {
+            Task { await load() }
+          } label: {
+            Text("Retry")
+          }
+          .failureRetryStyle().disabled(model.loading).accessibilityIdentifier("news-story-retry")
+        }
+        .accessibilityElement(children: .contain).accessibilityIdentifier("news-story-error")
+      }
+    }.navigationTitle("News story")
+      .toolbar {
+        Button("Refresh", systemImage: "arrow.clockwise") { Task { await refresh() } }
+          .disabled(model.loading).accessibilityIdentifier("news-story-refresh")
+      }
+      // Coming back from a pushed post or profile keeps the story and its place.
+      .task(id: Target(id: id, owner: account)) {
+        await model.loadIfNeeded(id: id, owner: account, source: reading.explore?.source)
+      }
+  }
+  private func query(_ selected: ExploreSegment) -> QueryIdentity {
+    QueryIdentity(account: account.id, timeline: .newsStory, owner: id, child: selected.timelineID)
+  }
+  private func refresh() async {
+    await load()
+    guard let selected = model.selection, timeline.owns(query: query(selected), account: account)
+    else { return }
+    await timeline.refresh()
+  }
+  private func summary(_ story: ExploreStory) -> some View {
+    VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+      if let title = story.title { Text(verbatim: title).font(.title2).bold() }
+      if !story.topics.isEmpty {
+        Text(verbatim: story.topics.joined(separator: " · ")).font(.caption)
+      }
+      if let summary = story.summary {
+        Text(verbatim: summary).textSelection(.enabled).accessibilityIdentifier(
+          "news-story-summary")
+      } else {
+        Text("No summary is available.").accessibilityIdentifier("news-story-summary-missing")
+      }
+      Text(
+        verbatim: story.disclaimer
+          ?? String(localized: "Generated by Grok. It may contain errors.")
+      )
+      .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier(
+        "news-story-disclaimer")
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+  private func load() async {
+    await model.load(id: id, owner: account, source: reading.explore?.source)
+  }
+}
+
+struct ConnectPeopleView: View {
+  let account: AccountRef
+  let reading: ReadingServices
+  @State private var creators = false
+  var body: some View {
+    VStack(spacing: 0) {
+      Picker("People", selection: $creators) {
+        Text("Suggested for you").tag(false)
+        Text("Creators for you").tag(true)
+      }.categoryPickerStyle().frame(minHeight: 44).padding(.vertical, 8).readingColumn()
+        .accessibilityIdentifier("connect-people-tabs")
+      TimelinePageView(
+        query: QueryIdentity(
+          account: account.id, timeline: .connectPeople, child: creators ? "creators" : nil),
+        account: account, reader: reading.reader, images: reading.images,
+        environment: reading.network.environment, seen: reading.seen)
+    }.navigationTitle("Discover people")
+  }
+}
+
+struct ExploreSettingsView: View {
+  let model: ExploreSettingsModel
+  let locations: ExploreLocationsModel
+  let owner: AccountRef
+  var body: some View {
+    Form {
+      if let value = model.value {
+        Toggle(
+          isOn: Binding(
+            get: { value.useCurrentLocation },
+            set: { enabled in Task { await model.change(.currentLocation, to: enabled) } })
+        ) {
+          HStack(spacing: 8) {
+            Text("Show content in this location")
+            if model.isPending(.currentLocation) { ProgressView().controlSize(.small) }
+          }
+        }
+        .disabled(!model.canChange("use_current_location"))
+        .accessibilityIdentifier("explore-current-location")
+        Text("X decides your current location. Roost does not request location access.")
+          .font(.caption).foregroundStyle(.secondary)
+        Toggle(
+          isOn: Binding(
+            get: { value.usePersonalizedTrends },
+            set: { enabled in Task { await model.change(.personalizedTrends, to: enabled) } })
+        ) {
+          HStack(spacing: 8) {
+            Text("Personalized trends")
+            if model.isPending(.personalizedTrends) { ProgressView().controlSize(.small) }
+          }
+        }
+        .disabled(!model.canChange("use_personalized_trends"))
+        .accessibilityIdentifier("explore-personalized-trends")
+        Section {
+          if value.places.isEmpty {
+            Text("No selected location").accessibilityIdentifier("explore-places-empty")
+          } else {
+            ForEach(Array(value.places.enumerated()), id: \.offset) { _, place in
+              Text(verbatim: place.at(["name"])?.stringValue ?? "")
+                .accessibilityIdentifier("explore-selected-location")
+            }
+          }
+          NavigationLink("Choose a location") {
+            ExploreLocationsView(model: locations, settings: model, owner: owner)
+          }.disabled(!model.canChooseLocation)
+            .accessibilityIdentifier("open-explore-locations")
+          if !value.places.isEmpty {
+            Button("Clear selected locations") { Task { await model.clearPlaces() } }
+              .disabled(!model.canChange("places")).accessibilityIdentifier("explore-clear-places")
+          }
+        } header: {
+          Text("Locations")
+        } footer: {
+          if value.useCurrentLocation {
+            Text("Turn off current location to choose a location.")
+              .accessibilityIdentifier("explore-location-disabled-reason")
+          }
+        }
+      } else {
+        Text("Explore settings are unknown.").accessibilityIdentifier("explore-settings-unknown")
+      }
+      Section {
+        ExploreSettingsWriteStatus(model: model)
+        if model.placesRecovery == .available {
+          Button("Undo location change") { Task { await model.undoPlaces() } }
+            .disabled(!model.canChange("places")).accessibilityIdentifier("explore-undo-location")
+        }
+        if model.placesRecovery == .conflict {
+          Text("Explore settings changed on X. Undo is unavailable.")
+            .accessibilityIdentifier("explore-places-conflict")
+        }
+        if model.placesRecovery == .awaitingRead {
+          Text("Read from X to check whether the location change took effect.")
+            .accessibilityIdentifier("explore-places-awaiting-read")
+        }
+        if model.loading || model.placeBusy { ProgressView("Loading…") }
+        if model.failed {
+          Text("Could not read Explore settings.").accessibilityIdentifier("explore-settings-error")
+        }
+        if !model.loading,
+          model.failed || model.value == nil || model.result?.outcome == .unknown
+            || model.placesRecovery == .awaitingRead || model.placesRecovery == .conflict
+        {
+          Button("Retry") { Task { await model.load() } }
+            .disabled(model.busy || model.cooldown.waiting)
+            .accessibilityIdentifier("explore-settings-refresh")
+        }
+      }
+    }.navigationTitle("Explore settings")
+      .task(id: owner) {
+        guard !Task.isCancelled else { return }
+        await model.loadIfNeeded()
+      }
+      .refreshable { await model.load() }
+
+  }
+}
+
+struct ExploreLocationsView: View {
+  let model: ExploreLocationsModel
+  let settings: ExploreSettingsModel
+  let owner: AccountRef
+  @State private var prefix = ""
+  private struct Search: Hashable {
+    let prefix: String
+    let owner: AccountRef
+  }
+  var body: some View {
+    List {
+      if model.loading { ProgressView("Loading…") }
+      if let selection = model.selection {
+        ForEach(selection.choices) { location in
+          Button {
+            Task { await settings.select(location, from: selection) }
+          } label: {
+            VStack(alignment: .leading) {
+              Text(verbatim: location.name)
+              Text(verbatim: location.type).font(.caption).foregroundStyle(.secondary)
+            }
+          }.disabled(!settings.canChooseLocation)
+            .accessibilityIdentifier("explore-location-" + location.id)
+        }
+        if selection.choices.isEmpty {
+          Text("No locations found.").accessibilityIdentifier("explore-locations-empty")
+        }
+      }
+      if model.failed {
+        Text("Could not read locations.").accessibilityIdentifier("explore-locations-error")
+        Button("Retry") { Task { await model.search(prefix, owner: owner) } }
+      }
+      ExploreSettingsWriteStatus(model: settings)
+    }.navigationTitle("Locations").searchable(text: $prefix, prompt: "Search locations")
+      // The previous results stay listed while typing; they change when the new read answers.
+      .task(id: Search(prefix: prefix, owner: owner)) {
+        do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+        await model.search(prefix, owner: owner)
+      }
+      .task(id: owner) {
+        await settings.loadIfNeeded()
+      }
+      .onDisappear { model.stop() }
+
+  }
+}
+
+struct ExploreSettingsWriteStatus: View {
+  let model: ExploreSettingsModel
+  var body: some View {
+    if let result = model.result, case .notSent(let cause) = result.outcome, !result.dispatched {
+      if result.localRetryAfter != nil {
+        if model.cooldown.waiting {
+          Text("This change was not sent. Try again after the waiting period.")
+            .accessibilityIdentifier("x-filter-not-sent")
+        } else {
+          Text("This change was not sent. You can try again now.")
+            .accessibilityIdentifier("x-filter-not-sent")
+        }
+      } else {
+        Text(ExploreSettingsFailure.message(cause)).accessibilityIdentifier("x-filter-not-sent")
+      }
+    } else {
+      NotificationWriteStatus(
+        outcome: model.result?.outcome, dispatched: model.result?.dispatched ?? false)
+    }
+    LocalRequestCooldownNotice(cooldown: model.cooldown)
+  }
+}
+
+enum ExploreSettingsFailure {
+  static func message(_ cause: FailureCategory) -> String {
+    switch cause {
+    case .changed:
+      String(
+        localized:
+          "This change was not sent because settings or location choices changed. Read from X again, then choose a location again if needed."
+      )
+    case .invalidState:
+      String(
+        localized:
+          "This change was not sent because the saved settings are incomplete. Read from X again before making a change."
+      )
+    case .offline, .timeout, .nameResolution, .connection:
+      String(
+        localized:
+          "This change was not sent because the connection failed. Check your connection, then try again."
+      )
+    case .tls:
+      String(
+        localized:
+          "This change was not sent because a secure connection could not be established. Try again later."
+      )
+    case .cancelled, .superseded:
+      String(
+        localized:
+          "This change was not sent because the operation or account session ended. Reopen Explore settings before trying again."
+      )
+    default:
+      String(
+        localized:
+          "This change was not sent. Read from X again to check the required settings before trying again."
+      )
+    }
+  }
+}

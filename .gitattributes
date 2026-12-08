@@ -1,0 +1,2 @@
+# Keep project text portable across platforms.
+* text=auto eol=lf

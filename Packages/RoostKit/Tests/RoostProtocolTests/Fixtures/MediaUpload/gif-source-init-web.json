@@ -1,0 +1,20 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "X-MEDIA-01",
+  "payload": {
+    "request": {
+      "query": {
+        "command": "INIT",
+        "media_category": "tweet_gif",
+        "media_type": "image/gif",
+        "source_url": "[redacted]"
+      }
+    },
+    "response": {
+      "expires_after_secs": 86400,
+      "media_id": "synthetic-7b8b9ad534530d094dad7d3a",
+      "media_id_string": "synthetic-7b8b9ad534530d094dad7d3a",
+      "media_key": "synthetic-db9e73e37c8fc10aeeaa6005"
+    }
+  }
+}

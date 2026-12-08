@@ -1,0 +1,533 @@
+import Foundation
+public import RoostApplication
+public import RoostDomain
+public import RoostIdentity
+public import RoostMedia
+public import SwiftUI
+
+nonisolated struct MediaDeepLinkSelection: Equatable, Sendable {
+  let post: PostIdentity
+  let media: Media
+  let collection: [Media]
+  var appearance: PostAppearance? = nil
+  var playbackPlacement: MediaPlaybackPlacement? = nil
+  /// The post's checked access, which opens the gallery without waiting for the validator.
+  var access: MediaAccess? = nil
+}
+
+public struct TimelinePageView: View {
+  struct Input: Hashable {
+    let query: QueryIdentity
+    let account: AccountRef
+    let reader: ObjectIdentifier
+    let filtersSettled: Bool
+    let initialMedia: MediaRoute?
+  }
+  struct ScrollMetrics: Equatable {
+    let offset: CGFloat
+    let normalizedOffset: CGFloat
+    let nearBottom: Bool
+    let range: ScrollOffsetRange?
+    let containerWidth: CGFloat
+    let containerHeight: CGFloat
+    let visibleRectHeight: CGFloat
+    let bottomInset: CGFloat
+  }
+  static func isNearBottom(_ geometry: ScrollGeometry) -> Bool {
+    geometry.visibleRect.maxY >= geometry.contentSize.height - 300
+  }
+  /// About a profile's or list's header: past it, the bar names the page's entity.
+  nonisolated static let entityHeaderHeight: CGFloat = 180
+  nonisolated static func namesEntity(_ query: QueryIdentity) -> Bool {
+    [.user, .userName, .list].contains(query.timeline)
+  }
+  let query: QueryIdentity
+  let account: AccountRef
+  let reader: TimelineReader
+  let images: any ImageLoading
+  let environment: MediaEnvironment
+  let initialMedia: MediaRoute?
+  let seen: (any SeenStoring)?
+  /// Controls for the page's sections, under its owner's header (or at the top without one).
+  /// Once they scroll under the bar, a copy stays at the top of the page.
+  var sectionControlsContent: AnyView?
+  /// The owner's header for a page whose rows do not carry it, such as a community's media.
+  var ownerHeaderContent: AnyView?
+  /// The page's own actions, after the post types in its title menu.
+  var titleMenuActionsContent: AnyView?
+  var showsLoadedSearch = true
+  var loadedContentOnly = false
+  var ownsNavigationChrome = true
+  #if DEBUG
+    @Environment(\.readingDiagnostics.debugProbeSink) var debugProbeSink
+
+    func recordTimelineStackDepth(_ label: String) {
+      debugProbeSink.recordViewStackDepth(label)
+    }
+
+    func recordTimelineScrollEvent(
+      _ fields: @autoclosure () -> [String: String], syncModel: Bool = false
+    ) {
+      if syncModel { model.debugProbeSink = debugProbeSink }
+      guard let scroll = debugProbeSink.scroll else { return }
+      scroll(fields())
+    }
+  #else
+    func recordTimelineStackDepth(_ label: String) {}
+    func recordTimelineScrollEvent(
+      _ fields: @autoclosure () -> [String: String], syncModel: Bool = false
+    ) {}
+  #endif
+  var mediaGrid = false
+  var profilePostSort = ProfileTimelineSort.latest
+  var createList: (() -> Void)?
+  var listCreationDisabled = false
+  @Environment(\.readingAccount.followingCount) var followingCount
+  @Environment(\.readingServices) var readingServices
+  @Environment(\.postActions) var postActions
+  @Environment(\.socialActions) var socialActions
+  @Environment(\.horizontalSizeClass) var sizeClass
+  @FocusState var localSearchFocused: Bool
+  @State var homeReselection = HomeReselectionState()
+  @State var readingChromeHidden = false
+  /// Set once a profile's or list's header has scrolled out from under the bar.
+  @State var headerScrolledOut = false
+  @Environment(\.accessibilityReduceMotion) var reduceMotion
+  @Environment(\.scenePhase) var scenePhase
+  @Environment(\.timelinePageVisible) var pageVisible
+  @Environment(\.timelineExposureEnabled) var exposureEnabled
+  @Environment(\.openRoute) var openRoute
+  @Environment(\.readingKeyboardSelection) var keyboardSelection
+  @Environment(\.readingKeyboardTab) var keyboardTab
+  @Environment(\.readingKeyboardDepth) var keyboardDepth
+  @Environment(\.readingTopRequest) var topRequest
+  @Environment(\.timelineFilters) var filters
+  @Environment(\.networkPath) var networkPath
+  @Environment(\.dynamicTypeSize) var dynamicType
+  @Environment(\.readingDisplay.density) var density
+  @Environment(\.readingDisplay.typography) var typography
+  @Environment(\.readingDisplay.lineHeight) var readingLineHeight
+  @State var retainedPreheatedPost: (post: PostRowModel, revision: UInt64)?
+  /// Room kept below a detail page's thread; see `updateDetailTrailingSpace()`.
+  @State var detailTrailingSpace: CGFloat = 0
+  @State var managementPageRevision = PostManagementPageRevision()
+  /// Posts collapsed by a warning rule that the person chose to show on this page.
+  @State var refreshFeedback: UInt64 = 0
+  @State var revealed: Set<String> = []
+  /// Shown copies of the page body. Switching a search between post and people results swaps
+  /// the body's branch, and the new copy can appear before the old one disappears; a single
+  /// flag set false by the old copy left the shown page inactive, loading forever.
+  @State var appearances = 0
+  var onScreen: Bool { appearances > 0 }
+  @State var mediaItem: GalleryItem?
+  var readingPreferences: PreferencesModel? { readingServices.preferences }
+  var keyboard: ReadingKeyboardCoordinator? { readingServices.readingKeyboard }
+  var notificationAttention: NotificationAttention? { readingServices.notificationAttention }
+  var notificationPreferences: PreferencesModel? { readingServices.preferences }
+  var listFollows: ListFollowModel? { socialActions.listFollows }
+  var listManagement: ListManagementModel? { socialActions.listManagement }
+  var communityPostUpdates: CommunityPostUpdates? { readingServices.communityPostUpdates }
+  var postManagementUpdates: PostManagementUpdates? { postActions.managementUpdates }
+  var memberships: CommunityMembershipModel? { socialActions.memberships }
+  var sensitiveSettings: SensitiveMediaSettingsModel? { readingServices.sensitiveMediaSettings }
+  var feedback: TimelineFeedbackModel? { postActions.timelineFeedback }
+  var postDetailPreheat: PostDetailPreheatCoordinator? { readingServices.postDetailPreheat }
+  var articlePositions: ArticleReadingPositionStore? { readingServices.articlePositions }
+  @State var mediaRenderingID: UUID?
+  @State var handledMedia = false
+  @State var mediaInput: Input?
+  @State var model: TimelinePageModel
+  @State var position = ScrollPosition(idType: TimelineRowRenderingIdentity.self)
+  @State var localResultPosition = ScrollPosition(idType: TimelineRowRenderingIdentity.self)
+  @State var measurements = TimelineScrollMeasurements()
+  @State var articleTracker = ArticleReadingPositionTracker()
+  @State var pendingArticleIDScroll: ArticleScrollAnchor?
+  @State var sectionControlsPinned = false
+  @Namespace var coordinateSpace
+  @Namespace var contentCoordinateSpace
+  @Namespace var zoomNamespace
+  @State var zoomScope: ReadingZoomScope
+  @State var localResultZoomScope: ReadingZoomScope
+  @State var playbackResumeScope: MediaPlaybackResumeScope
+  @State var localPlaybackResumeScope: MediaPlaybackResumeScope
+  public init(
+    query: QueryIdentity, account: AccountRef, reader: TimelineReader, images: any ImageLoading,
+    environment: MediaEnvironment, initialMedia: MediaRoute? = nil, seen: (any SeenStoring)? = nil,
+    model: TimelinePageModel? = nil,
+    showsLoadedSearch: Bool = true
+  ) {
+    // One page lifetime owns its transition sources, independent of query generations.
+    _zoomScope = State(initialValue: ReadingZoomScope(owner: account))
+    _localResultZoomScope = State(initialValue: ReadingZoomScope(owner: account))
+    _playbackResumeScope = State(initialValue: MediaPlaybackResumeScope(owner: account))
+    _localPlaybackResumeScope = State(initialValue: MediaPlaybackResumeScope(owner: account))
+    _model = State(initialValue: model ?? TimelinePageModel())
+    self.showsLoadedSearch = showsLoadedSearch
+    self.query = query
+    self.account = account
+    self.reader = reader
+    self.images = images
+    self.environment = environment
+    self.initialMedia = initialMedia
+    self.seen = seen
+  }
+  func sectionControls<Controls: View>(@ViewBuilder _ content: () -> Controls) -> Self {
+    var page = self
+    page.sectionControlsContent = AnyView(content())
+    return page
+  }
+  func ownerHeader<Header: View>(@ViewBuilder _ content: () -> Header) -> Self {
+    var page = self
+    page.ownerHeaderContent = AnyView(content())
+    return page
+  }
+  func titleMenuActions<Actions: View>(@ViewBuilder _ content: () -> Actions) -> Self {
+    var page = self
+    page.titleMenuActionsContent = AnyView(content())
+    return page
+  }
+  func profileMediaGrid(_ enabled: Bool) -> Self {
+    var page = self
+    page.mediaGrid = enabled
+    return page
+  }
+  func profilePostSort(_ sort: ProfileTimelineSort) -> Self {
+    var page = self
+    page.profilePostSort = sort
+    return page
+  }
+  func listCreationAction(disabled: Bool, _ action: (() -> Void)?) -> Self {
+    var page = self
+    page.createList = action
+    page.listCreationDisabled = disabled
+    return page
+  }
+  func useLoadedContentOnly(_ enabled: Bool) -> Self {
+    var page = self
+    page.loadedContentOnly = enabled
+    return page
+  }
+  /// Disables direct navigation subtitle and title-menu modifiers when multiple pages share
+  /// one navigation bar inside a host ZStack; the host renders them for the active page.
+  func ownsNavigationChrome(_ enabled: Bool) -> Self {
+    var page = self
+    page.ownsNavigationChrome = enabled
+    return page
+  }
+  func readingPolicyLifecycle<Content: View>(_ content: Content) -> some View {
+    let renderingID = model.renderingID
+    return
+      content
+      .modifier(
+        ReadingChromeVisibility(
+          page: zoomScope.id, owner: account, hidden: navigationTitleHidden,
+          hidesTabs: sizeClass != .regular && chromeMode == .titleAndTabs,
+          active: exposureIsActive)
+      )
+      .onChange(of: readingProjection) { model.applyReadingProjection(readingProjection) }
+      .onChange(of: automaticRefresh) {
+        model.automaticRefresh(automaticRefresh, renderingID: renderingID)
+      }
+      .onChange(of: loadedContentOnly) { model.useLoadedContentOnly(loadedContentOnly) }
+      .onChange(of: readingPreferences?.homeReselection) { homeReselection.reset() }
+      .onChange(of: readingPreferences?.homeChrome) { resetReadingChrome() }
+      .onChange(of: reduceMotion) { resetReadingChrome() }
+      .onChange(of: model.isSearchingLoadedPosts) { resetReadingChrome() }
+      // Hidden bars come back when the page itself is left, not under a transient overlay.
+      .onChange(of: readIsActive) { if !readIsActive { resetReadingChrome() } }
+  }
+  var homeRoot: Bool { keyboardTab == .home && keyboardDepth == 0 }
+  var chromeMode: HomeChrome { readingPreferences?.homeChrome ?? .titleAndTabs }
+  var navigationTitleHidden: Bool {
+    ReadingChromeState.supports(query) && readingChromeHidden && exposureIsActive && !reduceMotion
+  }
+  var supportsLocalSearch: Bool {
+    (query.timeline == .community || (query.timeline == .bookmarks && query.child == nil))
+  }
+  var localSearchPlaceholder: String {
+    query.timeline == .bookmarks
+      ? String(localized: "Search loaded bookmarks")
+      : String(localized: "Search loaded community posts")
+  }
+  var localSearchScope: String {
+    query.timeline == .bookmarks
+      ? String(localized: "Search covers only loaded or cached bookmarks on this device.")
+      : String(localized: "Search covers only loaded or cached posts in this community.")
+  }
+  var automaticRefresh: Bool {
+    query.timeline == .notifications || readingPreferences?.automaticRefresh != false
+  }
+  var readingProjection: ReadingProjectionOptions {
+    var options =
+      readingPreferences?.readingProjection(for: account, home: homeRoot)
+      ?? ReadingProjectionOptions()
+    options.hiddenPostTypes = hiddenPostTypes
+    return options
+  }
+  var hiddenPostTypes: Set<TimelinePostType> {
+    readingPreferences?.hiddenPostTypes(for: query, owner: account) ?? []
+  }
+  var canSetPostTypes: Bool {
+    readingPreferences?.canWrite(.timelineContentFilters, owner: account) == true
+  }
+  var listDeleted: Bool {
+    query.timeline == .list
+      && query.owner.map { listManagement?.deleted.contains($0) == true } == true
+  }
+  @ViewBuilder func timelineTypeControls<Content: View>(_ content: Content) -> some View {
+    if TimelineContentFilters.supports(query) && !listDeleted {
+      let inset = content.safeAreaInset(edge: .top, spacing: 0) {
+        if !hiddenPostTypes.isEmpty {
+          HStack {
+            Text("Post types are hidden in this timeline.").font(.caption)
+            Spacer()
+            Button {
+              readingPreferences?.setHiddenPostTypes([], for: query, owner: account)
+            } label: {
+              Text("Show all").minimumTapTarget()
+            }.disabled(!canSetPostTypes)
+              .accessibilityIdentifier("timeline-clear-type-filters")
+          }.padding(.horizontal, ReadingStyle.pageInset).background(.bar)
+        }
+        if readingPreferences?.writeFailed == true {
+          Text("Settings could not be saved.").font(.caption).foregroundStyle(.secondary)
+            .padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading).background(.bar)
+        }
+      }
+      if ownsNavigationChrome {
+        inset.toolbarTitleMenu {
+          TimelineTypeFilterMenuContent(query: query, account: account)
+          if let titleMenuActionsContent {
+            Divider()
+            titleMenuActionsContent
+          }
+        }
+      } else {
+        inset
+      }
+    } else {
+      content
+    }
+  }
+  /// The page's own profile or list, as its header names it.
+  var entityTitle: String? { pageFacts.entityTitle }
+  /// Whether the page shows its rows; a detail page hides entity-only rows while it loads.
+  var showsRows: Bool {
+    model.owns(query: query, account: account)
+      && !PostDetailPreheatDisplay.shouldSuppressEntityOnlyRows(
+        isPostDetail: query.timeline == .post, cacheState: model.cacheState,
+        pagePhase: pagePhase, refreshFailure: refreshFailure)
+  }
+  /// Lists come in `TimelinePageFacts.ownListsFirst` order from the presentation.
+  var rows: [TimelineEntryRow] {
+    guard showsRows else { return [] }
+    return supportsLocalSearch ? model.localSearchRows : model.rows
+  }
+  /// What the shown rows say about the page, worked out with them.
+  var pageFacts: TimelinePageFacts { showsRows ? model.facts : TimelinePageFacts() }
+  var pageState: TimelineState? {
+    model.owns(query: query, account: account) ? model.state : nil
+  }
+  var pagePhase: TimelinePagePhase {
+    model.owns(query: query, account: account) ? model.phase : .opening
+  }
+  var listHeader: ListSummary? { query.timeline == .list ? pageFacts.listHeader : nil }
+  public var body: some View {
+    // The reader stores its content inline; the outer stage keeps that a single closure, so
+    // the article modifiers below do not grow the scroll reader's stack footprint.
+    ScrollViewReader { proxy in
+      TimelineStage { articleReading(proxy) }
+    }
+  }
+  private func articleReading(_ proxy: ScrollViewProxy) -> some View {
+    TimelineStage {
+      pageBody
+    }
+    .environment(\.articleNavigation, articleNavigation(proxy))
+    .onChange(of: typography.detailSize) { observeArticleLayoutIfNeeded() }
+    .onChange(of: readingLineHeight) { observeArticleLayoutIfNeeded() }
+    .onChange(of: dynamicType) { observeArticleLayoutIfNeeded() }
+    .onChange(of: pendingArticleIDScroll) {
+      guard let target = pendingArticleIDScroll else { return }
+      pendingArticleIDScroll = nil
+      proxy.scrollTo(target, anchor: .top)
+    }
+  }
+  /// Stores this pass's closures in `measurements` and hands out forwarders to them, which
+  /// compare equal on every pass, so the articles below are not redrawn for new closures.
+  private func articleNavigation(_ proxy: ScrollViewProxy) -> ArticleNavigation {
+    let measurements = measurements
+    measurements.articleScroll = { target in
+      clearCorrection()
+      articleTracker.cancelRestore()
+      withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(target, anchor: .top) }
+    }
+    measurements.articleBlockFrame = { scope, articleID, blockID, frame in
+      articleTracker.configure(owner: account)
+      articlePositions?.recordLiveFrame(frame, blockID: blockID, for: account, query: query)
+      if onScreen {
+        articleTracker.recordBlock(
+          scope: scope, articleID: articleID, blockID: blockID, frame: frame,
+          normalizedScrollOffset: measurements.normalizedScrollOffset,
+          visibleHeight: measurements.containerHeight,
+          layout: currentArticleLayoutSignature,
+          scrollContentHeight: measurements.scrollContentHeight)
+        applyArticleRestoreIfNeeded()
+      } else {
+        articleTracker.recordCoveredBlockFrame(
+          scope: scope, articleID: articleID, blockID: blockID, frame: frame)
+      }
+    }
+    return ArticleNavigation(
+      scroll: { [weak measurements] in measurements?.articleScroll($0) },
+      contentCoordinateSpace: contentCoordinateSpace,
+      reportBlockFrame: { [weak measurements] in
+        measurements?.articleBlockFrame($0, $1, $2, $3)
+      }, owner: measurements)
+  }
+  var pageBody: some View {
+    localSearchControls(
+      timelineTypeControls(
+        TimelineStage {
+          readingPolicyLifecycle(
+            postManagementLifecycle(
+              TimelineStage {
+                keyboardLifecycle(TimelineStage { timelineBody })
+              }))
+        })
+    )
+    // With the header out of view, the bar names whose profile or which list this is.
+    .preference(
+      key: EntityNavigationTitleKey.self,
+      value: headerScrolledOut && exposureEnabled ? entityTitle : nil
+    )
+    .transformEnvironment(\.postContext) {
+      $0.pollPostRefresh = PollPostRefreshAction(reader: reader, owner: account)
+    }
+    .onChange(of: pageState?.revision) {
+      if query.timeline == .notifications {
+        notificationAttention?.update(pageState, owner: account)
+        recordViewedNotifications()
+      }
+    }
+    .onChange(of: exposureIsActive) { recordViewedNotifications() }
+    .onChange(of: notificationPreferences?.accountState) { recordViewedNotifications() }
+    // A confirmed follow or join already shows; only a lost answer or a retry reads again.
+    .onChange(of: listFollows?.readRequests) {
+      if query.timeline == .list { model.reload() }
+    }
+    .onChange(of: listManagement?.readBarrier(for: query)) {
+      if let barrier = listManagement?.readBarrier(for: query),
+        query.owner.map({ listManagement?.deleted.contains($0) == true }) != true
+      {
+        model.reload(notBefore: barrier)
+      }
+    }
+    .onChange(of: communityPostUpdates?.version(community: query.owner ?? "", owner: account)) {
+      if query.timeline == .community { model.reload() }
+    }
+    .onChange(of: memberships?.readRequests) {
+      if query.timeline == .community || query.timeline == .communities { model.reload() }
+    }
+  }
+
+  @ViewBuilder func localSearchControls<Content: View>(_ content: Content) -> some View {
+    if supportsLocalSearch {
+      content
+        .scrollDismissesKeyboard(.interactively)
+        .onChange(of: model.localSearchText) {
+          clearCorrection()
+          if model.isSearchingLoadedPosts {
+            localResultPosition.scrollTo(edge: .top)
+          } else {
+            model.visibleEntries(localOriginalVisible, renderingID: model.renderingID)
+          }
+        }
+    } else {
+      content
+    }
+  }
+
+  func recordViewedNotifications() {
+    guard let tab = NotificationTab(query: query), exposureIsActive,
+      model.owns(query: query, account: account)
+    else { return }
+    let visible = Set(visibleNotifications)
+    let notificationIDs =
+      rows.filter { row in
+        visible.contains(row.id.entryID)
+          && row.children.contains { if case .notification = $0.content { true } else { false } }
+      }.flatMap { $0.notificationSources.isEmpty ? [$0.id.entryID] : $0.notificationSources }
+    notificationPreferences?.viewedNotifications(
+      notificationIDs, owner: account, tab: tab)
+  }
+  var managementPage: Bool {
+    if [TimelineKind.post, .hiddenReplies].contains(query.timeline) { return true }
+    if query.timeline == .user { return query.owner == account.id.userID }
+    guard query.timeline == .userName else { return false }
+    return pageFacts.showsAccount
+  }
+  func postManagementLifecycle<Content: View>(_ content: Content) -> some View {
+    content.transformEnvironment(\.postContext) { $0.managedConversationRoot = managementRoot }
+      .onChange(of: postManagementUpdates?.version(query, owner: account)) {
+        synchronizeManagementRevision()
+      }
+      .onChange(of: managementPage) { synchronizeManagementRevision() }
+      .onAppear { synchronizeManagementRevision() }
+  }
+  func synchronizeManagementRevision() {
+    guard managementPage, let postManagementUpdates else { return }
+    if managementPageRevision.changed(
+      query: query, owner: account, version: postManagementUpdates.version(query, owner: account)),
+      model.owns(query: query, account: account)
+    {
+      model.reload()
+    }
+  }
+  var managementRoot: PostIdentity? {
+    guard let id = query.owner else { return nil }
+    if query.timeline == .hiddenReplies { return PostIdentity(postID: id) }
+    guard query.timeline == .post else { return nil }
+    return pageFacts.managementRoot
+  }
+
+  /// Keep keyboard lifecycle inference separate from scrolling, loading and sheet presentation.
+  func keyboardLifecycle<Content: View>(_ content: Content) -> some View {
+    content
+      .onChange(of: filters) {
+        if filters.settled { model.applyFilters(filters) }
+        updateKeyboardClaim()
+      }
+      .onChange(of: revealed) { updateKeyboardClaim() }
+      .onChange(of: keyboardPageActive, initial: true) { updateKeyboardClaim() }
+      .onChange(of: keyboard?.activeOwner) { updateKeyboardClaim() }
+      .onChange(of: keyboardSelection?.query) { updateKeyboardClaim() }
+      .onChange(of: keyboardSelection?.owner) { updateKeyboardClaim() }
+      .onChange(of: model.focus.entry) {
+        if keyboardPageActive, let entry = model.focus.entry {
+          clearCorrection()
+          withAnimation(reduceMotion ? nil : .default) {
+            if model.isSearchingLoadedPosts {
+              localResultPosition.scrollTo(id: model.renderingIdentity(for: entry), anchor: .center)
+            } else {
+              position.scrollTo(id: model.renderingIdentity(for: entry), anchor: .center)
+            }
+          }
+        }
+      }
+  }
+
+  var timelineBody: some View {
+    let renderingID = model.renderingID
+    return pageLifecycle(
+      TimelineStage {
+        scrollLifecycle(
+          searchPresentation(
+            navigationLifecycle(
+              timelineContent(renderingID: renderingID), renderingID: renderingID),
+            renderingID: renderingID), renderingID: renderingID)
+      }, renderingID: renderingID)
+  }
+
+}

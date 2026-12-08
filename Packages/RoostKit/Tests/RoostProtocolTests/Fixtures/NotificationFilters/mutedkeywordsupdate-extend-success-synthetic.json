@@ -1,0 +1,44 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-089",
+  "request": {
+    "id": "SYNTHETIC-muted-word-1",
+    "mute_surfaces": "notifications,home_timeline,tweet_replies",
+    "mute_options": "exclude_following_accounts",
+    "duration": "604800000"
+  },
+  "before": {
+    "id": "SYNTHETIC-muted-word-1",
+    "keyword": "SYNTHETIC-fern-word",
+    "created_at": "4102444800000",
+    "valid_from": null,
+    "valid_until": "4102531199993",
+    "mute_surfaces": [
+      "home_timeline",
+      "tweet_replies",
+      "notifications"
+    ],
+    "mute_options": [
+      "exclude_following_accounts"
+    ]
+  },
+  "payload": {
+    "muted_keywords": [
+      {
+        "id": "SYNTHETIC-muted-word-2",
+        "keyword": "SYNTHETIC-fern-word",
+        "created_at": "4102445019254",
+        "valid_from": null,
+        "valid_until": "4103135999993",
+        "mute_surfaces": [
+          "home_timeline",
+          "tweet_replies",
+          "notifications"
+        ],
+        "mute_options": [
+          "exclude_following_accounts"
+        ]
+      }
+    ]
+  }
+}

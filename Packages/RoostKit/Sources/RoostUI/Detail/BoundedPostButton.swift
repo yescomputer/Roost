@@ -1,0 +1,377 @@
+#if canImport(UIKit)
+  import SwiftUI
+  import Symbols
+  import UIKit
+
+  /// UIKit handles this control only inside its visible bounds. SwiftUI's automatic nearby
+  /// button targeting must not turn a tap intended for a post into an accidental write.
+  struct BoundedPostButton: UIViewRepresentable {
+    enum ContentStyle { case action, reading }
+    typealias ContentAlignment = PostActionAlignment
+    let count: String?
+    let image: String?
+    let tint: Color
+    let pending: Bool
+    let selected: Bool
+    let identifier: String
+    var name: String? = nil
+    var contentStyle = ContentStyle.action
+    var horizontalPadding: CGFloat = 0
+    var contentAlignment = ContentAlignment.center
+    /// A reading link set within a line of text takes that text's size, not the count font.
+    var titleSize: CGFloat? = nil
+    /// What VoiceOver reads when the visible count is left out, such as a known zero.
+    var spokenCount: String? = nil
+    /// What VoiceOver adds after the count, such as a change still waiting for X.
+    var status: String? = nil
+    /// A press that turns the control on plays a light tap; one that opens a choice does not.
+    var pressFeedback = false
+    /// A selected action draws its symbol heavier, so it differs from an unselected one in
+    /// shape and weight, not only in color.
+    var emphasized = false
+    /// A small mark on the symbol's corner, such as a result that is still unknown.
+    var badge: String? = nil
+    /// Choices the control offers as a native menu, on a tap and on a long press alike; the
+    /// control keeps its exact bounds.
+    var menu: [BoundedPostMenuItem]? = nil
+    let action: () -> Void
+
+    func makeUIView(context: Context) -> BoundedPostControl { BoundedPostControl() }
+    func sizeThatFits(
+      _ proposal: ProposedViewSize, uiView: BoundedPostControl, context: Context
+    ) -> CGSize? {
+      uiView.intrinsicContentSize
+    }
+    func updateUIView(_ view: BoundedPostControl, context: Context) {
+      update(view, isEnabled: context.environment.isEnabled)
+    }
+    func update(_ view: BoundedPostControl, isEnabled: Bool) {
+      view.onPress = action
+      view.contentStyle = contentStyle
+      view.horizontalPadding = horizontalPadding
+      view.contentAlignment = contentAlignment
+      view.titleSize = titleSize
+      view.pressFeedback = pressFeedback
+      view.setMenu(menu)
+      let enabled = isEnabled && !pending
+      if view.isEnabled != enabled { view.isEnabled = enabled }
+      if view.isSelected != selected { view.setSelectedState(selected) }
+      let symbolChanged = view.setSymbol(image, emphasized: emphasized)
+      let titleChanged = view.title(for: .normal) != count
+      if titleChanged { view.setTitle(count, for: .normal) }
+      if symbolChanged || titleChanged { view.invalidateIntrinsicContentSize() }
+      view.setTint(tint)
+      view.setPending(pending)
+      view.setBadge(badge)
+      view.accessibilityIdentifier = identifier
+      view.accessibilityLabel = name
+      let spoken = [count ?? spokenCount, status].compactMap { $0 }
+      view.accessibilityValue =
+        name == nil || spoken.isEmpty ? nil : spoken.joined(separator: ", ")
+    }
+    static func dismantleUIView(_ view: BoundedPostControl, coordinator: ()) { view.onPress = nil }
+  }
+
+  class BoundedPostControl: UIButton {
+    private static let symbolConfiguration = UIImage.SymbolConfiguration(textStyle: .body)
+    /// A reading link's symbol is as quiet as its title beside it.
+    private static let readingConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote)
+    private static let emphasizedConfiguration = UIImage.SymbolConfiguration(
+      textStyle: .body
+    ).applying(UIImage.SymbolConfiguration(weight: .bold))
+    /// Shown on the symbol's corner while a slow write waits; the app's clock means history.
+    static let pendingBadge = "ellipsis.circle.fill"
+    /// Counts keep one width per digit, so a changing number does not shift its neighbours.
+    private static let countFont: UIFont = {
+      let base = UIFont.preferredFont(
+        forTextStyle: .footnote,
+        compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
+      let descriptor = base.fontDescriptor.addingAttributes([
+        .featureSettings: [
+          [
+            UIFontDescriptor.FeatureKey.type: kNumberSpacingType,
+            UIFontDescriptor.FeatureKey.selector: kMonospacedNumbersSelector,
+          ]
+        ]
+      ])
+      return UIFontMetrics(forTextStyle: .footnote).scaledFont(
+        for: UIFont(descriptor: descriptor, size: base.pointSize))
+    }()
+    /// A write that X answers quickly never shows a waiting state; a slow one dims after this.
+    static let pendingDelay: Duration = .milliseconds(400)
+    // SwiftUI rounds both edges of a representable to screen pixels. Reserve one point so
+    // rounding a row that starts between pixels still leaves at least 44 pt of native bounds.
+    private static let minimumDimension: CGFloat = 45
+    private var symbol: String?
+    private var emphasized = false
+    private var color: Color?
+    private var badgeName: String?
+    /// Set once a slow write has waited past the delay.
+    private var pendingShown = false
+    private lazy var badgeView: UIImageView = {
+      let view = UIImageView()
+      view.isUserInteractionEnabled = false
+      view.isAccessibilityElement = false
+      view.isHidden = true
+      addSubview(view)
+      return view
+    }()
+    private var menuSignature: [String]?
+    private var menuHandlers: [() -> Void] = []
+    var onPress: (() -> Void)?
+    var pressFeedback = false
+    private var pendingDim: Task<Void, Never>?
+    private var pending = false
+    /// The last press, so only a selection the reader just asked for bounces.
+    private var pressedAt: ContinuousClock.Instant?
+    var contentAlignment = BoundedPostButton.ContentAlignment.center {
+      didSet {
+        guard contentAlignment != oldValue else { return }
+        updateHorizontalAlignment()
+      }
+    }
+    private func updateHorizontalAlignment() {
+      let alignment = contentStyle == .reading ? .leading : contentAlignment
+      contentHorizontalAlignment =
+        switch alignment {
+        case .leading: .leading
+        case .center: .center
+        case .trailing: .trailing
+        }
+      setNeedsLayout()
+    }
+    var contentStyle = BoundedPostButton.ContentStyle.action {
+      didSet {
+        guard contentStyle != oldValue else { return }
+        updateHorizontalAlignment()
+        // Reading links (translation, edit history) sit beside text that grows at accessibility
+        // sizes; their symbol grows with it. Action bar symbols keep the bar on one line.
+        adjustsImageSizeForAccessibilityContentSizeCategory = contentStyle == .reading
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
+      }
+    }
+    var horizontalPadding: CGFloat = 0 {
+      didSet {
+        if horizontalPadding != oldValue { invalidateIntrinsicContentSize() }
+      }
+    }
+    var titleSize: CGFloat? {
+      didSet {
+        guard titleSize != oldValue else { return }
+        titleLabel?.font = titleSize.map { UIFont.systemFont(ofSize: $0) } ?? Self.countFont
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
+      }
+    }
+    override init(frame: CGRect) {
+      super.init(frame: frame)
+      addTarget(self, action: #selector(press), for: .touchUpInside)
+      setContentHuggingPriority(.required, for: .horizontal)
+      setContentCompressionResistancePriority(.required, for: .horizontal)
+      // Keep fixed styling out of row updates. Accessing imageView there can force
+      // UIButton to lay out its legacy visual provider synchronously.
+      setTitleColor(.label.withAlphaComponent(0.7), for: .normal)
+      titleLabel?.font = Self.countFont
+      titleLabel?.adjustsFontForContentSizeCategory = true
+      setPreferredSymbolConfiguration(Self.symbolConfiguration, forImageIn: .normal)
+      registerForTraitChanges([
+        UITraitPreferredContentSizeCategory.self, UITraitLegibilityWeight.self,
+      ]) { (control: BoundedPostControl, _: UITraitCollection) in
+        control.invalidateIntrinsicContentSize()
+      }
+    }
+    required init?(coder: NSCoder) { super.init(coder: coder) }
+    deinit { pendingDim?.cancel() }
+    private var reduceMotion: Bool { unsafe UIAccessibility.isReduceMotionEnabled }
+    /// The icon shrinks slightly under the finger; the control's bounds never move.
+    override var isHighlighted: Bool {
+      didSet {
+        guard isHighlighted != oldValue, contentStyle == .action, !reduceMotion,
+          let imageView
+        else { return }
+        let pressed = isHighlighted
+        UIView.animate(
+          withDuration: pressed ? 0.08 : 0.12, delay: 0,
+          options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]
+        ) {
+          imageView.transform = pressed ? CGAffineTransform(scaleX: 0.88, y: 0.88) : .identity
+        }
+      }
+    }
+    /// A selection the reader just pressed for bounces once; one from a refresh, a rollback or
+    /// another page does not.
+    func setSelectedState(_ selected: Bool) {
+      isSelected = selected
+      guard selected, contentStyle == .action, !reduceMotion, let pressedAt,
+        ContinuousClock.now - pressedAt < .seconds(10)
+      else { return }
+      self.pressedAt = nil
+      imageView?.addSymbolEffect(.bounce, options: .nonRepeating)
+    }
+    /// The control stops taking presses at once. Only when X is slow to answer does it show
+    /// that it waits: dimmed, with a mark on the symbol's corner, and pulsing unless motion is
+    /// reduced, so the wait never relies on color or transparency alone.
+    func setPending(_ value: Bool) {
+      guard value != pending else { return }
+      pending = value
+      pendingDim?.cancel()
+      pendingDim = nil
+      if value {
+        pendingDim = Task { @MainActor [weak self] in
+          try? await Task.sleep(for: Self.pendingDelay)
+          guard let self, !Task.isCancelled, self.pending else { return }
+          self.alpha = 0.6
+          self.pendingShown = true
+          self.updateBadge()
+          if !self.reduceMotion, self.contentStyle == .action {
+            self.imageView?.addSymbolEffect(.pulse, options: .repeating)
+          }
+        }
+      } else {
+        alpha = 1
+        if pendingShown {
+          pendingShown = false
+          imageView?.removeSymbolEffect(ofType: .pulse)
+          updateBadge()
+        }
+      }
+    }
+    func setBadge(_ name: String?) {
+      guard badgeName != name else { return }
+      badgeName = name
+      updateBadge()
+    }
+    private func updateBadge() {
+      let name = badgeName ?? (pendingShown ? Self.pendingBadge : nil)
+      guard let name else {
+        if badgeView.image != nil {
+          badgeView.image = nil
+          badgeView.isHidden = true
+        }
+        return
+      }
+      let mark = badgeName == nil ? UIColor.secondaryLabel : UIColor(color ?? .secondary)
+      badgeView.image = UIImage(
+        systemName: name,
+        withConfiguration: UIImage.SymbolConfiguration(textStyle: .caption2)
+          .applying(UIImage.SymbolConfiguration(weight: .bold))
+          .applying(UIImage.SymbolConfiguration(paletteColors: [.systemBackground, mark])))
+      badgeView.sizeToFit()
+      badgeView.isHidden = false
+      setNeedsLayout()
+    }
+    func setSymbol(_ name: String?, emphasized: Bool = false) -> Bool {
+      guard symbol != name || self.emphasized != emphasized else { return false }
+      symbol = name
+      self.emphasized = emphasized
+      setPreferredSymbolConfiguration(
+        contentStyle == .reading
+          ? Self.readingConfiguration
+          : emphasized ? Self.emphasizedConfiguration : Self.symbolConfiguration,
+        forImageIn: .normal)
+      setImage(name.flatMap { UIImage(systemName: $0) }, for: .normal)
+      return true
+    }
+    /// Rebuilt only when what it shows changes; the latest actions always run.
+    func setMenu(_ items: [BoundedPostMenuItem]?) {
+      menuHandlers = items?.map(\.perform) ?? []
+      let signature = items?.map {
+        [$0.title, $0.image, $0.subtitle ?? "", $0.identifier ?? "", $0.disabled ? "1" : "0"]
+          .joined(separator: "\u{1F}")
+      }
+      guard signature != menuSignature else { return }
+      menuSignature = signature
+      guard let items else {
+        menu = nil
+        showsMenuAsPrimaryAction = false
+        return
+      }
+      menu = UIMenu(
+        children: items.enumerated().map { index, item in
+          let choice = UIAction(
+            title: item.title, subtitle: item.subtitle, image: UIImage(systemName: item.image),
+            attributes: item.disabled ? .disabled : []
+          ) { [weak self] _ in self?.choose(index) }
+          choice.accessibilityIdentifier = item.identifier
+          return choice
+        })
+      showsMenuAsPrimaryAction = true
+    }
+    private func choose(_ index: Int) {
+      guard menuHandlers.indices.contains(index) else { return }
+      pressedAt = .now
+      menuHandlers[index]()
+    }
+    func setTint(_ tint: Color) {
+      if color != tint {
+        color = tint
+        tintColor = UIColor(tint)
+      }
+      let titleTint =
+        contentStyle == .reading
+        ? tintColor : symbol == nil ? UIColor(tint) : UIColor.label.withAlphaComponent(0.7)
+      if titleColor(for: .normal) != titleTint { setTitleColor(titleTint, for: .normal) }
+    }
+    /// UIButton measures its title and symbol from scratch on every request, and SwiftUI asks
+    /// for every proposal and every row pass. The size holds until something the button shows
+    /// changes: each such change here, UIKit's own title and image updates, and text size or
+    /// weight trait changes all invalidate the intrinsic size.
+    private var measuredSize: CGSize?
+    override func invalidateIntrinsicContentSize() {
+      measuredSize = nil
+      super.invalidateIntrinsicContentSize()
+    }
+    override var intrinsicContentSize: CGSize {
+      if let measuredSize { return measuredSize }
+      let size = super.intrinsicContentSize
+      let gap: CGFloat =
+        currentTitle != nil && (contentStyle == .action || currentImage != nil) ? 4 : 0
+      let measured = CGSize(
+        width: max(
+          Self.minimumDimension, size.width + gap + horizontalPadding * 2),
+        height: max(Self.minimumDimension, size.height))
+      measuredSize = measured
+      return measured
+    }
+    /// Reading content starts at the control's leading edge. Action content keeps the 4 pt gap
+    /// used by the SwiftUI reply label and sits where the bar's column puts it.
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      let alignment = contentStyle == .reading ? .leading : contentAlignment
+      let gap: CGFloat = currentImage != nil && currentTitle != nil ? 4 : 0
+      let imageWidth = currentImage != nil ? imageView?.frame.width ?? 0 : 0
+      let titleWidth = currentTitle != nil ? titleLabel?.frame.width ?? 0 : 0
+      let contentWidth = imageWidth + gap + titleWidth
+      let start: CGFloat =
+        switch alignment {
+        case .leading: horizontalPadding
+        case .center: (bounds.width - contentWidth) / 2
+        case .trailing: bounds.width - horizontalPadding - contentWidth
+        }
+      if currentImage != nil, let imageView {
+        imageView.frame.origin.x = start
+        if currentTitle != nil { titleLabel?.frame.origin.x = imageView.frame.maxX + gap }
+        if badgeView.image != nil {
+          // The mark overlaps the symbol's top trailing corner and stays inside the bounds.
+          let size = badgeView.bounds.size
+          badgeView.frame.origin = CGPoint(
+            x: min(bounds.width - size.width, imageView.frame.maxX - size.width * 0.55),
+            y: max(0, imageView.frame.minY - size.height * 0.35))
+        }
+      } else if currentTitle != nil {
+        titleLabel?.frame.origin.x = start
+      }
+    }
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+      bounds.contains(point)
+    }
+    @objc private func press() {
+      pressedAt = .now
+      if pressFeedback, !isSelected {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+      }
+      onPress?()
+    }
+  }
+#endif

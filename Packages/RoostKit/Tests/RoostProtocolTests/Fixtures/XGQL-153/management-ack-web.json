@@ -1,0 +1,11 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "XGQL-153",
+  "payload": {
+    "data": {
+      "unpin_tweet": {
+        "message": "[redacted]"
+      }
+    }
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "contractID": "RWEB-029",
+  "provenance": "synthetic",
+  "payload": {
+    "data": {
+      "list": {
+        "member_count": 0,
+        "subscriber_count": 0,
+        "following": true,
+        "mode": "Public",
+        "name": "Reading",
+        "description": "Useful voices",
+        "user_results": {
+          "result": {
+            "__typename": "User",
+            "rest_id": "synthetic-owner",
+            "core": {
+              "screen_name": "synthetic_owner"
+            }
+          }
+        }
+      }
+    },
+    "errors": [
+      {
+        "code": 214,
+        "extensions": {
+          "code": 214,
+          "kind": "Validation",
+          "name": "BadRequestError",
+          "source": "Client"
+        },
+        "kind": "Validation",
+        "locations": [
+          {
+            "column": 3,
+            "line": 65
+          }
+        ],
+        "message": "BadRequest: com.twitter.strato.serialization.DecodeException",
+        "name": "BadRequestError",
+        "path": [
+          "list",
+          "default_banner_media_results",
+          "result"
+        ],
+        "source": "Client"
+      }
+    ]
+  }
+}

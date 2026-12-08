@@ -1,0 +1,18 @@
+{
+  "provenance": "synthetic",
+  "contractID": "XGQL-351",
+  "payload": {
+    "data": {
+      "home": {
+        "home_timeline_urt": {
+          "instructions": [
+            {
+              "type": "TimelineAddEntries",
+              "entries": []
+            }
+          ]
+        }
+      }
+    }
+  }
+}

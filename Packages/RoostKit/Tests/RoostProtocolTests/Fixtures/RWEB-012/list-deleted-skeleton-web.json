@@ -1,0 +1,13 @@
+{
+  "contractID": "RWEB-012",
+  "provenance": "redacted-capture",
+  "payload": {
+    "data": {
+      "list": {
+        "facepile_urls": [],
+        "id": "synthetic-9b9b8d148ec6dcbc07e2001b",
+        "id_str": "synthetic-2fe8f1e30704ee9bee72d804"
+      }
+    }
+  }
+}

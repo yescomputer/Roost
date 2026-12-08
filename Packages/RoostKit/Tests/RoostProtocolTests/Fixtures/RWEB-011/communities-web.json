@@ -1,0 +1,138 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-011",
+  "payload": {
+    "viewer_v2": {
+      "user_results": {
+        "id": "synthetic-f54dea2183d3dafbf2088b12",
+        "result": {
+          "__typename": "User",
+          "community_memberships_slice": {
+            "items_results": [
+              {
+                "id": "synthetic-fedc7babc66a59f8a4de3cae",
+                "result": {
+                  "__typename": "Community",
+                  "custom_banner_media": {
+                    "id": "synthetic-c06f8cabb2288e469d560e8f",
+                    "media_info": {
+                      "__typename": "ApiImage",
+                      "color_info": {
+                        "palette": [
+                          {
+                            "percentage": 94.24,
+                            "rgb": {
+                              "blue": 0,
+                              "green": 0,
+                              "red": 0
+                            }
+                          },
+                          {
+                            "percentage": 3.22,
+                            "rgb": {
+                              "blue": 227,
+                              "green": 227,
+                              "red": 227
+                            }
+                          },
+                          {
+                            "percentage": 1.62,
+                            "rgb": {
+                              "blue": 117,
+                              "green": 117,
+                              "red": 117
+                            }
+                          },
+                          {
+                            "percentage": 1.23,
+                            "rgb": {
+                              "blue": 138,
+                              "green": 70,
+                              "red": 98
+                            }
+                          }
+                        ]
+                      },
+                      "original_img_height": 932,
+                      "original_img_url": "[redacted]",
+                      "original_img_width": 2330,
+                      "salient_rect": {
+                        "height": 1,
+                        "left": 1164,
+                        "top": 465,
+                        "width": 1
+                      }
+                    }
+                  },
+                  "default_banner_media": {
+                    "id": "synthetic-94cb8eb22b2d383d74527cbb",
+                    "media_info": {
+                      "__typename": "ApiImage",
+                      "color_info": {
+                        "palette": [
+                          {
+                            "percentage": 53.86,
+                            "rgb": {
+                              "blue": 164,
+                              "green": 165,
+                              "red": 2
+                            }
+                          },
+                          {
+                            "percentage": 25.51,
+                            "rgb": {
+                              "blue": 134,
+                              "green": 123,
+                              "red": 248
+                            }
+                          },
+                          {
+                            "percentage": 8,
+                            "rgb": {
+                              "blue": 152,
+                              "green": 143,
+                              "red": 217
+                            }
+                          },
+                          {
+                            "percentage": 5.28,
+                            "rgb": {
+                              "blue": 168,
+                              "green": 168,
+                              "red": 150
+                            }
+                          },
+                          {
+                            "percentage": 1.95,
+                            "rgb": {
+                              "blue": 99,
+                              "green": 86,
+                              "red": 245
+                            }
+                          }
+                        ]
+                      },
+                      "original_img_height": 480,
+                      "original_img_url": "[redacted]",
+                      "original_img_width": 1200
+                    }
+                  },
+                  "id": "synthetic-bb7a6045c591617c6c665cd8",
+                  "id_str": "synthetic-251e32cd99c9c71dc423035e",
+                  "join_requests_result": {
+                    "__typename": "CommunityJoinRequestsUnavailable"
+                  },
+                  "name": "[redacted]"
+                }
+              }
+            ]
+          },
+          "core": {
+            "screen_name": "[redacted]"
+          },
+          "id": "synthetic-9fbe24f57f0eb90e310644c8"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "provenance": "synthetic",
+  "contractID": "XGQL-317",
+  "payload": {
+    "errors": [
+      {
+        "message": "Synthetic permission refusal",
+        "code": 970001,
+        "path": [
+          "create_tweet"
+        ]
+      }
+    ],
+    "data": {
+      "create_tweet": null
+    }
+  }
+}

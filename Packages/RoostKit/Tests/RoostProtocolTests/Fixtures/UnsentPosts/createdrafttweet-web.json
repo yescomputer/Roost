@@ -1,0 +1,13 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "XGQL-422",
+  "payload": {
+    "response": {
+      "data": {
+        "tweet": {
+          "rest_id": "synthetic-fdeb7128f9e5b5af0fa36aeb"
+        }
+      }
+    }
+  }
+}

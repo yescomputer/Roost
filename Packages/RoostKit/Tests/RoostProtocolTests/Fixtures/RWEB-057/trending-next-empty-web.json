@@ -1,0 +1,46 @@
+{
+  "provenance": "redacted-capture",
+  "contractID": "RWEB-057",
+  "payload": {
+    "data": {
+      "viewer": {
+        "ranked_communities_timeline": {
+          "timeline": {
+            "instructions": [
+              {
+                "entries": [
+                  {
+                    "content": {
+                      "__typename": "TimelineTimelineCursor",
+                      "cursorType": "Top",
+                      "entryType": "TimelineTimelineCursor",
+                      "value": "synthetic-bd5c1487801d689e61254b05"
+                    },
+                    "entryId": "synthetic-910e6c25eee055875269d556",
+                    "sortIndex": "[redacted]"
+                  },
+                  {
+                    "content": {
+                      "__typename": "TimelineTimelineCursor",
+                      "cursorType": "Bottom",
+                      "entryType": "TimelineTimelineCursor",
+                      "value": "synthetic-3a6d57628e317a462485f3b7"
+                    },
+                    "entryId": "synthetic-9696c3af674e2d9182467dd7",
+                    "sortIndex": "[redacted]"
+                  }
+                ],
+                "type": "TimelineAddEntries"
+              }
+            ],
+            "metadata": {
+              "scribeConfig": {
+                "page": "[redacted]"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

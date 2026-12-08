@@ -1,0 +1,402 @@
+#if canImport(UIKit)
+  import RoostDomain
+  import RoostIdentity
+  import RoostPlatform
+  import SwiftUI
+
+  /// The directory and pinned set are account-bound reads. A cached directory can be browsed,
+  /// but additions require both a complete fresh directory and a complete fresh pinned set.
+  struct ManageTimelinesView: View {
+    @Environment(\.readingDisplay.accent) private var readingAccent
+    let owner: AccountRef
+    let service: AccountService
+    let reading: ReadingServices
+    let collections: CollectionServices
+    let pinnedPage: TimelinePageModel
+    var openCustomSource: ((CustomTimelineSource) -> Void)? = nil
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicType
+    @State private var directory = TimelinePageModel()
+    @State private var search = ""
+    @State private var order: PinnedOrderDraft?
+    @State private var requestedAt: ContinuousClock.Instant?
+    @State private var sniffing = false
+    @State private var renamingSource: CustomTimelineSource?
+    @State private var renameDraft = ""
+    private var model: PinningModel { collections.pinning }
+    private var customModel: CustomTimelinesModel { collections.customTimelines }
+    private var query: QueryIdentity { QueryIdentity(account: owner.id, timeline: .pinnable) }
+    private var candidates: [PinnedTimelineItem] {
+      guard directory.owns(query: query, account: owner) else { return [] }
+      return PinnedTimelineItem.items(from: directory.rows)
+    }
+    private var currentOwner: Bool { model.owner == owner }
+    private var pinned: [PinnedTimelineItem] { currentOwner ? model.items : [] }
+    private var available: [PinnedTimelineItem] {
+      let selected = Set(pinned.map(\.route))
+      return candidates.filter { !selected.contains($0.route) && matches($0) }
+    }
+    private var directoryRead: TimelineReadReceipt? {
+      guard directory.owns(query: query, account: owner), directory.phase == .ready else {
+        return nil
+      }
+      if case .failed = directory.state?.loads[.refresh] { return nil }
+      return directory.state?.lastRead
+    }
+    private var directoryCurrent: Bool {
+      PinningModel.isCurrentDirectoryRead(directoryRead, requestedAt: requestedAt)
+    }
+    private var readFailed: Bool {
+      if pinnedPage.phase == .failed || model.readFailure != nil { return true }
+      if case .failed = pinnedPage.state?.loads[.refresh] { return true }
+      return false
+    }
+    private var loadingDirectory: Bool {
+      if directory.phase == .opening || directory.phase == .idle { return true }
+      if case .loading = directory.state?.loads[.refresh] { return true }
+      if directory.phase == .failed { return false }
+      if case .failed = directory.state?.loads[.refresh] { return false }
+      // Restoring a cached snapshot can become ready before its fresh request starts.
+      guard let requestedAt, let receipt = directory.state?.lastRead,
+        receipt.startedAt >= requestedAt
+      else { return true }
+      return false
+    }
+
+    var body: some View {
+      // Candidates and their eligibility are worked out once per pass, not once per row.
+      let availableItems = available
+      let availableRoutes = Set(availableItems.map(\.route))
+      NavigationStack {
+        List {
+          Section {
+            ForEach(pinned.filter(matches)) { item in
+              row(item, pinned: true, changeable: canChange(item, pinned: true, availableRoutes))
+            }
+            if pinned.isEmpty { Text("No pinned timelines yet.").foregroundStyle(.secondary) }
+          } header: {
+            HStack {
+              Text("Pinned timelines")
+              Spacer()
+              Button {
+                order = PinnedOrderDraft(owner: owner)
+              } label: {
+                Text("Edit").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+              }
+              .disabled(
+                !currentOwner || model.busy || !model.current || !model.complete
+                  || pinned.count < 2
+              )
+              .accessibilityIdentifier("manage-timelines-edit")
+            }
+          }
+          if !customModel.sources(owner: owner).isEmpty {
+            customSourcesSection
+          }
+          directorySections(availableItems, routes: availableRoutes)
+          if customModel.sources(owner: owner).isEmpty {
+            customSourcesSection
+          }
+          Section {
+            LocalRequestCooldownNotice(cooldown: directory.cooldown)
+            if loadingDirectory {
+              ProgressView("Loading timelines…")
+            } else if directory.phase == .failed || !directoryCurrent {
+              Text("Timelines could not be loaded. Your pinned choices have been kept.")
+              Button("Retry") {
+                requestedAt = .now
+                directory.reload()
+              }.disabled(directory.cooldown.waiting)
+            } else if availableItems.isEmpty {
+              Text("No more matching timelines.").foregroundStyle(.secondary)
+            }
+          }
+          Section {
+            LocalRequestCooldownNotice(cooldown: model.cooldown)
+            if !model.busy && !model.current {
+              if readFailed {
+                Text("Couldn't read the latest pinned timelines. Your changes are kept here.")
+                Button("Retry") { model.requestFresh() }.disabled(model.cooldown.waiting)
+              } else {
+                ProgressView("Reading pinned timelines…")
+              }
+            } else if !model.busy && !model.complete {
+              Text("Some pinned timelines could not be read. Refresh before changing their order.")
+              Button("Retry") { model.requestFresh() }.disabled(model.cooldown.waiting)
+            }
+            if pinnedPage.cacheWriteFailed {
+              Text("The latest order could not be saved on this device. It is still saved on X.")
+            }
+          } footer: {
+            Text("Pinned content appears at the top of Home.")
+          }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+          if model.busy {
+            ProgressView("Saving…").frame(maxWidth: .infinity).padding(12).background(.bar)
+              .accessibilityIdentifier("manage-timelines-progress")
+          }
+        }
+        .searchable(text: $search, prompt: Text("Search timelines"))
+        .navigationTitle("Timelines")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          if customModel.available {
+            ToolbarItem(placement: .topBarLeading) {
+              Button {
+                sniffing = true
+              } label: {
+                Label("Add custom source", systemImage: "antenna.radiowaves.left.and.right")
+              }
+              .disabled(customModel.busy)
+              .accessibilityIdentifier("manage-timelines-sniff")
+            }
+          }
+          ToolbarItem(placement: .confirmationAction) {
+            ModalDoneButton { dismiss() }.disabled(model.busy)
+              .accessibilityIdentifier("manage-timelines-done")
+          }
+        }
+        .navigationDestination(
+          isPresented: Binding(get: { order != nil }, set: { if !$0 { order = nil } })
+        ) {
+          if let order { PinnedOrderView(draft: order, model: model, page: pinnedPage) }
+        }
+        .sheet(isPresented: $sniffing) {
+          TimelineSnifferSheet(owner: owner, service: service, model: customModel)
+        }
+        .alert(
+          "Rename source",
+          isPresented: Binding(
+            get: { renamingSource != nil },
+            set: { if !$0 { renamingSource = nil } }),
+          presenting: renamingSource
+        ) { source in
+          TextField("Timeline title", text: $renameDraft)
+          Button("Save") {
+            let nextTitle = renameDraft
+            renamingSource = nil
+            Task { try? await customModel.rename(id: source.id, title: nextTitle, owner: owner) }
+          }
+          Button("Cancel", role: .cancel) { renamingSource = nil }
+        }
+        .interactiveDismissDisabled(model.busy || customModel.busy)
+      }
+      .task(id: owner) {
+        requestedAt = .now
+        directory.start(
+          query: query, account: owner, reader: reading.reader,
+          sceneActive: scenePhase == .active, path: reading.network.path)
+        directory.reload()
+      }
+      .onChange(of: scenePhase) {
+        directory.sceneActivity(scenePhase == .active, renderingID: directory.renderingID)
+      }
+      .onChange(of: reading.network.path) {
+        directory.networkPath(reading.network.path, renderingID: directory.renderingID)
+      }
+      .onChange(of: model.owner) { if !currentOwner { dismiss() } }
+      .onDisappear { directory.stop() }
+    }
+
+    private func matches(_ item: PinnedTimelineItem) -> Bool {
+      search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        || item.title.localizedStandardContains(search)
+    }
+
+    private func matchesCustom(_ source: CustomTimelineSource) -> Bool {
+      search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        || source.title.localizedStandardContains(search)
+        || source.operationName.localizedStandardContains(search)
+    }
+
+    @ViewBuilder private var customSourcesSection: some View {
+      let saved = customModel.sources(owner: owner).filter(matchesCustom)
+      if customModel.available || !saved.isEmpty {
+        Section {
+          if customModel.available {
+            Button {
+              sniffing = true
+            } label: {
+              Label(
+                "Add custom source",
+                systemImage: "antenna.radiowaves.left.and.right")
+            }
+            .disabled(customModel.busy)
+            .accessibilityIdentifier("manage-timelines-sniff-row")
+          }
+          ForEach(saved) { source in
+            customRow(source)
+          }
+        } header: {
+          Text("Custom sources")
+        } footer: {
+          Text(
+            "Browse X in an isolated view to turn any read-only timeline request into a native Roost feed."
+          )
+        }
+      }
+    }
+
+    private func customRow(_ source: CustomTimelineSource) -> some View {
+      HStack(spacing: 12) {
+        if !dynamicType.isAccessibilitySize {
+          Image(systemName: "antenna.radiowaves.left.and.right")
+            .font(.title3)
+            .imageScale(.medium)
+            .foregroundStyle(.primary)
+            .frame(width: 36, height: 44)
+        }
+        Button {
+          openCustomSource?(source)
+          dismiss()
+        } label: {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: source.title)
+              .foregroundStyle(.primary)
+            Text(verbatim: source.operationName)
+              .font(.caption.monospaced())
+              .foregroundStyle(.secondary)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("custom-source-open-" + source.id.uuidString)
+
+        Button {
+          Task {
+            await customModel.setPinned(
+              id: source.id, pinned: !source.pinnedToHome, owner: owner)
+          }
+        } label: {
+          Image(systemName: source.pinnedToHome ? "pin.slash.fill" : "pin.fill")
+            .font(.body)
+            .foregroundStyle(source.pinnedToHome ? Color.orange : readingAccent)
+            .frame(minWidth: 44, minHeight: 44)
+        }
+        .buttonStyle(.borderless)
+        .disabled(customModel.busy)
+        .accessibilityLabel(
+          source.pinnedToHome ? Text("Unpin from Home") : Text("Pin to Home")
+        )
+        .accessibilityIdentifier("custom-source-pin-" + source.id.uuidString)
+      }
+      .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+        Button(role: .destructive) {
+          Task { await customModel.delete(id: source.id, owner: owner) }
+        } label: {
+          Label("Delete", systemImage: "trash")
+        }
+        .accessibilityIdentifier("custom-source-delete-" + source.id.uuidString)
+
+        Button {
+          renameDraft = source.title
+          renamingSource = source
+        } label: {
+          Label("Rename", systemImage: "pencil")
+        }
+        .tint(.blue)
+        .accessibilityIdentifier("custom-source-rename-" + source.id.uuidString)
+      }
+      .contextMenu {
+        Button {
+          openCustomSource?(source)
+          dismiss()
+        } label: {
+          Label("Open timeline", systemImage: "arrow.up.right.square")
+        }
+        Button {
+          Task {
+            await customModel.setPinned(
+              id: source.id, pinned: !source.pinnedToHome, owner: owner)
+          }
+        } label: {
+          Label(
+            source.pinnedToHome ? "Unpin from Home" : "Pin to Home",
+            systemImage: source.pinnedToHome ? "pin.slash" : "pin")
+        }
+        Button {
+          renameDraft = source.title
+          renamingSource = source
+        } label: {
+          Label("Rename", systemImage: "pencil")
+        }
+        Button(role: .destructive) {
+          Task { await customModel.delete(id: source.id, owner: owner) }
+        } label: {
+          Label("Delete", systemImage: "trash")
+        }
+      }
+      .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private func directorySections(
+      _ available: [PinnedTimelineItem], routes: Set<AppRoute>
+    ) -> some View {
+      let topics = available.filter { if case .topic = $0.route { true } else { false } }
+      let lists = available.filter { if case .list = $0.route { true } else { false } }
+      let communities = available.filter { if case .community = $0.route { true } else { false } }
+      if !lists.isEmpty {
+        Section("Lists") { ForEach(lists) { candidate($0, routes: routes) } }
+      }
+      if !communities.isEmpty {
+        Section("Communities") { ForEach(communities) { candidate($0, routes: routes) } }
+      }
+      if !topics.isEmpty {
+        Section("Topics") { ForEach(topics) { candidate($0, routes: routes) } }
+      }
+    }
+
+    private func candidate(_ item: PinnedTimelineItem, routes: Set<AppRoute>) -> some View {
+      row(item, pinned: false, changeable: canChange(item, pinned: false, routes))
+    }
+
+    private func canChange(_ item: PinnedTimelineItem, pinned: Bool, _ available: Set<AppRoute>)
+      -> Bool
+    {
+      guard let target = PinningModel.target(item.route), pinned || available.contains(item.route)
+      else { return false }
+      return model.canChangeInManager(
+        target, pinned: pinned, owner: owner, directoryRead: directoryRead,
+        requestedAt: requestedAt, listFollows: collections.listFollows)
+    }
+
+    private func row(_ item: PinnedTimelineItem, pinned: Bool, changeable: Bool) -> some View {
+      let layout =
+        dynamicType.isAccessibilitySize
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+        : AnyLayout(HStackLayout(spacing: 12))
+      return layout {
+        if !dynamicType.isAccessibilitySize {
+          PinnedTimelineIcon(item: item)
+        }
+        Text(verbatim: item.title).frame(maxWidth: .infinity, alignment: .leading)
+        if let target = PinningModel.target(item.route) {
+          Button {
+            Task {
+              guard changeable else { return }
+              if pinned {
+                await model.unpin(target, owner: owner)
+              } else {
+                await model.pin(target, owner: owner, title: item.title)
+              }
+            }
+          } label: {
+            // Removing and adding read apart at a glance, as in the system's edit controls.
+            Image(systemName: pinned ? "minus.circle.fill" : "plus.circle.fill")
+              .font(.title2)
+              .foregroundStyle(pinned ? Color.red : Color.green)
+              .opacity(changeable ? 1 : 0.4)
+              .frame(minWidth: 44, minHeight: 44)
+          }
+          .buttonStyle(.borderless)
+          .accessibilityIdentifier((pinned ? "manage-unpin-" : "manage-pin-") + item.id)
+          .disabled(!changeable)
+        }
+      }.accessibilityElement(children: .contain)
+    }
+
+  }
+#endif

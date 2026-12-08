@@ -1,0 +1,11 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-018",
+  "payload": {
+    "data": {
+      "viewer_v2": {
+        "timeline_filters": []
+      }
+    }
+  }
+}

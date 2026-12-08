@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "features": {
+    "chat": {
+      "plannedEndpoints": [
+        "XGQL-175.web.1",
+        "XGQL-215.web.1",
+        "XGQL-372.web.1"
+      ],
+      "unavailableLinks": [
+        "messages",
+        "conversation"
+      ]
+    },
+    "audioSpaces": {
+      "plannedEndpoints": [],
+      "unavailableLinks": [
+        "space",
+        "broadcast"
+      ]
+    },
+    "communityMedia": {
+      "plannedEndpoints": [
+        "XGQL-317.web.11"
+      ],
+      "unavailableLinks": []
+    }
+  }
+}

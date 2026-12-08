@@ -1,0 +1,27 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-018",
+  "payload": {
+    "data": {
+      "viewer_v2": {
+        "timeline_filters": [
+          {
+            "filter_type": "Topic",
+            "filters": [
+              {
+                "value": "SYNTHETIC_DUPLICATE",
+                "label": "Synthetic one",
+                "icon_name": "synthetic_icon"
+              },
+              {
+                "value": "SYNTHETIC_DUPLICATE",
+                "label": "Synthetic two",
+                "icon_name": "synthetic_icon"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

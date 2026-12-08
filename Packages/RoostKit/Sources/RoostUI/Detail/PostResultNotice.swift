@@ -1,0 +1,115 @@
+import Foundation
+import RoostApplication
+import RoostDomain
+import RoostIdentity
+import SwiftUI
+
+nonisolated struct PostResultNotice: Equatable {
+  enum Kind: Equatable {
+    case post, reply, quote, thread, deleted, xDraft, localCopy, localCopyFailed, draftSaved
+    case scheduled(Date)
+  }
+  let id = UUID()
+  let owner: AccountRef
+  let tab: AppTab
+  let kind: Kind
+  let post: PostIdentity?
+
+  init(owner: AccountRef, tab: AppTab, target: DraftTarget, post: PostIdentity) {
+    self.owner = owner
+    self.tab = tab
+    self.post = post
+    switch target {
+    case .reply: kind = .reply
+    case .quote: kind = .quote
+    default: kind = .post
+    }
+  }
+  init(owner: AccountRef, tab: AppTab, kind: Kind, post: PostIdentity? = nil) {
+    self.owner = owner
+    self.tab = tab
+    self.kind = kind
+    self.post = post
+  }
+  init(localCopy result: UnsentPostsModel.LocalCopyResult, owner: AccountRef, tab: AppTab) {
+    self.init(owner: owner, tab: tab, kind: result.saved ? .localCopy : .localCopyFailed)
+  }
+  init?(unsent snapshot: UnsentTaskSnapshot, owner: AccountRef, tab: AppTab) {
+    guard snapshot.outcome == .confirmed, snapshot.draft.owner == owner.id,
+      let receipt = snapshot.receipt, receipt.owner == owner, receipt.draftID == snapshot.id
+    else { return nil }
+    let kind: Kind
+    switch receipt.operation {
+    case .createDraft, .editDraft: kind = .xDraft
+    case .publishDraft:
+      switch snapshot.draft.target {
+      case .reply: kind = .reply
+      case .quote: kind = .quote
+      default: kind = .post
+      }
+      self.init(owner: owner, tab: tab, kind: kind, post: receipt.publishedPost)
+      return
+    case .createScheduled(let seconds), .editScheduled(_, let seconds):
+      kind = .scheduled(Date(timeIntervalSince1970: Double(seconds)))
+    default: return nil
+    }
+    self.init(owner: owner, tab: tab, kind: kind)
+  }
+  func visible(owner: AccountRef, tab: AppTab) -> Bool { self.owner == owner && self.tab == tab }
+  var title: LocalizedStringKey {
+    switch kind {
+    case .post: "Post published"
+    case .reply: "Reply published"
+    case .quote: "Quote published"
+    case .thread: "Thread posted"
+    case .deleted: "Post deleted"
+    case .xDraft: "Saved to X drafts"
+    case .draftSaved: "Saved to drafts"
+    case .localCopy: "Local copy saved"
+    case .localCopyFailed: "The local copy could not be saved. Try again."
+    case .scheduled(let date):
+      "Scheduled for \(ReadingDateFormat.absolute(date, includesTime: true))"
+    }
+  }
+}
+
+struct PostResultNoticeView: View {
+  let notice: PostResultNotice
+  let open: () -> Void
+  let dismiss: () -> Void
+  /// A saved-draft notice offers Drafts unless they are already on screen.
+  var opensDrafts = false
+  @Environment(\.dynamicTypeSize) private var dynamicType
+  var body: some View {
+    NoticeCardLayout(stacked: dynamicType.isAccessibilitySize) {
+      title
+    } actions: {
+      actions
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("post-result-notice")
+  }
+  private var tone: NoticeTone { notice.kind == .localCopyFailed ? .failure : .success }
+  private var title: some View {
+    Label {
+      Text(notice.title)
+    } icon: {
+      Image(systemName: tone.symbol).foregroundStyle(tone.color)
+    }
+    .foregroundStyle(Color.primary)
+  }
+  @ViewBuilder private var actions: some View {
+    if notice.post != nil {
+      Button(action: open) {
+        Text(notice.kind == .thread ? "View thread" : "View post")
+          .minimumTapTarget()
+      }
+    } else if notice.kind == .draftSaved, opensDrafts {
+      Button(action: open) {
+        Text("View drafts").minimumTapTarget()
+      }.accessibilityIdentifier("post-result-drafts")
+    }
+    Button("Dismiss notice", systemImage: "xmark", action: dismiss)
+      .labelStyle(.iconOnly).foregroundStyle(.secondary).frame(width: 44, height: 44)
+  }
+}

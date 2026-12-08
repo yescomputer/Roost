@@ -1,0 +1,32 @@
+# Notices & Attributions
+
+## Third-Party Packages
+
+Roost has **zero third-party Swift Package Manager dependencies**. All application functionality is built directly on Apple system frameworks.
+
+## Algorithm & Specification References
+
+- **Post character length calculation** (`Packages/RoostKit/Sources/RoostText/PostLength.swift`): Implements weighted character counting rules aligned with the publicly documented `twitter-text` v3 specification (URL length weighting, CJK/emoji weighting, NFC normalization) as a clean-room Swift implementation.
+
+## Trademarks & Assets
+
+- "X" and related trademarks belong to X Corp. Roost is an independent, unofficial client and is not affiliated with or endorsed by X Corp.
+- Unless otherwise noted, project source code and original assets are distributed under the [GNU General Public License v3.0](LICENSE).
+
+## README screenshot photographs
+
+The demonstration uses seven cropped avatar photos and four post photos from Wikimedia Commons. The file pages credit the photographers and list the [CC0 1.0 dedication](https://creativecommons.org/publicdomain/zero/1.0/).
+
+| Use | Photographer | Original file |
+| --- | --- | --- |
+| Avatar | Syced | [Cherry blossom in Yoyogi 2](https://commons.wikimedia.org/wiki/File:Cherry_blossom_in_Yoyogi_2.jpg) |
+| Avatar | AdinaVoicu | [Tabby cat with blue eyes](https://commons.wikimedia.org/wiki/File:Tabby_cat_with_blue_eyes-3336579.jpg) |
+| Avatar | Coconino National Forest | [Bear Mountain Trail No. 54](https://commons.wikimedia.org/wiki/File:Bear_Mountain_Trail_No._54_%2835132080921%29.jpg) |
+| Avatar | Sticker Mule | [Love you a Latte](https://commons.wikimedia.org/wiki/File:Love_you_a_Latte_%28Unsplash%29.jpg) |
+| Avatar | Dktue | [Portrait of a labrador retriever](https://commons.wikimedia.org/wiki/File:Portrait_of_a_labrador_retriever.jpg) |
+| Avatar | rawpixel.com | [Blue coffee cup](https://commons.wikimedia.org/wiki/File:Blue_coffee_cup_%28Unsplash%29.jpg) |
+| Avatar | Anton Petrov | [Cat portrait](https://commons.wikimedia.org/wiki/File:Cat_portrait_%28Unsplash%29.jpg) |
+| Post | Public Preservation | [Sunset lake](https://commons.wikimedia.org/wiki/File:Sunset_lake_2025-04-03.jpg) |
+| Post | Nils Söderman | [Night Lights](https://commons.wikimedia.org/wiki/File:Night_Lights_%28218082587%29.jpeg) |
+| Post | Frank-2.0 | [Eisvogel kingfisher](https://commons.wikimedia.org/wiki/File:Eisvogel_kingfisher.jpg) |
+| Post | Syced | [Cherry blossom in Yoyogi 4](https://commons.wikimedia.org/wiki/File:Cherry_blossom_in_Yoyogi_4.jpg) |

@@ -1,0 +1,1195 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 110;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		C040C03C3079CE6900C41007 /* RoostKit in Frameworks */ = {isa = PBXBuildFile; productRef = CF903D83100040008000001A /* RoostKit */; };
+		C04AD3F43062774700E6A2FF /* RoostKit in Frameworks */ = {isa = PBXBuildFile; productRef = C04AD3F33062774700E6A2FF /* RoostKit */; };
+		C0572A3C307E48C1004AC298 /* UniformTypeIdentifiers.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C0572A3B307E48C1004AC298 /* UniformTypeIdentifiers.framework */; };
+		C0572A47307E48C1004AC298 /* RoostActionExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C0572A39307E48C1004AC298 /* RoostActionExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C0572C80307E4E55004AC298 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C0572C7F307E4E55004AC298 /* Localizable.xcstrings */; };
+		C0572C82307E4E55004AC298 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C0572C81307E4E55004AC298 /* InfoPlist.xcstrings */; };
+		C0572C84307E4EA1004AC298 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = C0572C83307E4EA1004AC298 /* PrivacyInfo.xcprivacy */; };
+		C064C753307E4916003B6129 /* RoostLinks in Frameworks */ = {isa = PBXBuildFile; productRef = C064C752307E4916003B6129 /* RoostLinks */; };
+		C064C8CB307E49BD003B6129 /* ActionRequestHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = C064C8C7307E49BD003B6129 /* ActionRequestHandler.swift */; };
+		C064C8CD307E49BD003B6129 /* Media.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C064C8C9307E49BD003B6129 /* Media.xcassets */; };
+		C064C8CE307E49BD003B6129 /* Action.js in Resources */ = {isa = PBXBuildFile; fileRef = C064C8C6307E49BD003B6129 /* Action.js */; };
+		C06E835230681BAD0079580C /* RoostShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C06E834830681BAD0079580C /* RoostShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C06E835830681BAD0079580C /* RoostShare in Frameworks */ = {isa = PBXBuildFile; productRef = C06E835930681BAD0079580C /* RoostShare */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		C0572A45307E48C1004AC298 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C07F27B330627371007B8A0F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C0572A38307E48C1004AC298;
+			remoteInfo = RoostActionExtension;
+		};
+		C06E835030681BAD0079580C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C07F27B330627371007B8A0F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C06E834730681BAD0079580C;
+			remoteInfo = RoostShareExtension;
+		};
+		C07F27C930627373007B8A0F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C07F27B330627371007B8A0F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C07F27BA30627371007B8A0F;
+			remoteInfo = Roost;
+		};
+		C07F27D330627373007B8A0F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C07F27B330627371007B8A0F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C07F27BA30627371007B8A0F;
+			remoteInfo = Roost;
+		};
+		CF903D831000400080000019 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C07F27B330627371007B8A0F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CF903D831000400080000010;
+			remoteInfo = RoostSynthetic;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C06E835730681BAD0079580C /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			dstPath = "";
+			dstSubfolder = PlugIns;
+			files = (
+				C0572A47307E48C1004AC298 /* RoostActionExtension.appex in Embed Foundation Extensions */,
+				C06E835230681BAD0079580C /* RoostShareExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		C0A1000130A0000100000001 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		C0572A39307E48C1004AC298 /* RoostActionExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RoostActionExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C0572A3B307E48C1004AC298 /* UniformTypeIdentifiers.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UniformTypeIdentifiers.framework; path = System/Library/Frameworks/UniformTypeIdentifiers.framework; sourceTree = SDKROOT; };
+		C0572C7F307E4E55004AC298 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		C0572C81307E4E55004AC298 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		C0572C83307E4EA1004AC298 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		C064C8C6307E49BD003B6129 /* Action.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = Action.js; sourceTree = "<group>"; };
+		C064C8C7307E49BD003B6129 /* ActionRequestHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActionRequestHandler.swift; sourceTree = "<group>"; };
+		C064C8C9307E49BD003B6129 /* Media.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Media.xcassets; sourceTree = "<group>"; };
+		C06E834830681BAD0079580C /* RoostShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RoostShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C07F27BB30627371007B8A0F /* Roost.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Roost.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C07F27C830627373007B8A0F /* RoostTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RoostTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C07F27D230627373007B8A0F /* RoostUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RoostUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		CF903D831000400080000013 /* libRoostSynthetic.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libRoostSynthetic.a; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		C04AD3F83062FABC00E6A2FF /* Exceptions for "Roost" folder in "Roost" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = C07F27BA30627371007B8A0F /* Roost */;
+		};
+		C06E835630681BAD0079580C /* Exceptions for "RoostShareExtension" folder in "RoostShareExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = C06E834730681BAD0079580C /* RoostShareExtension */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A58DAA824A634D50B04A94F3 /* RoostUITestSupport */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = RoostUITestSupport;
+			sourceTree = "<group>";
+		};
+		C06E834930681BAD0079580C /* RoostShareExtension */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				C06E835630681BAD0079580C /* Exceptions for "RoostShareExtension" folder in "RoostShareExtension" target */,
+			);
+			path = RoostShareExtension;
+			sourceTree = "<group>";
+		};
+		C07F27BD30627371007B8A0F /* Roost */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				C04AD3F83062FABC00E6A2FF /* Exceptions for "Roost" folder in "Roost" target */,
+			);
+			path = Roost;
+			sourceTree = "<group>";
+		};
+		C07F27CB30627373007B8A0F /* RoostTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = RoostTests;
+			sourceTree = "<group>";
+		};
+		C07F27D530627373007B8A0F /* RoostUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = RoostUITests;
+			sourceTree = "<group>";
+		};
+		CF903D831000400080000014 /* Packages/RoostKit/Sources/RoostSynthetic */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Packages/RoostKit/Sources/RoostSynthetic;
+			sourceTree = "<group>";
+		};
+		F6B72831CA564EEBBF9CCDA1 /* Packages/RoostKit/Tests/RoostTestSupport */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Packages/RoostKit/Tests/RoostTestSupport;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C0572A36307E48C1004AC298 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				C064C753307E4916003B6129 /* RoostShare in Frameworks */,
+				C0572A3C307E48C1004AC298 /* UniformTypeIdentifiers.framework in Frameworks */,
+			);
+		};
+		C06E834530681BAD0079580C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				C06E835830681BAD0079580C /* RoostShare in Frameworks */,
+			);
+		};
+		C07F27B830627371007B8A0F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				C04AD3F43062774700E6A2FF /* RoostKit in Frameworks */,
+			);
+		};
+		C07F27C530627373007B8A0F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+		C07F27CF30627373007B8A0F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+		CF903D831000400080000012 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				C040C03C3079CE6900C41007 /* RoostKit in Frameworks */,
+			);
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		C0A1000230A0000100000001 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				C0A1000130A0000100000001 /* Signing.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		C0572A3A307E48C1004AC298 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				C0572A3B307E48C1004AC298 /* UniformTypeIdentifiers.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		C064C8CA307E49BD003B6129 /* RoostActionExtension */ = {
+			isa = PBXGroup;
+			children = (
+				C064C8C6307E49BD003B6129 /* Action.js */,
+				C064C8C7307E49BD003B6129 /* ActionRequestHandler.swift */,
+				C064C8C9307E49BD003B6129 /* Media.xcassets */,
+				C0572C7F307E4E55004AC298 /* Localizable.xcstrings */,
+				C0572C81307E4E55004AC298 /* InfoPlist.xcstrings */,
+				C0572C83307E4EA1004AC298 /* PrivacyInfo.xcprivacy */,
+			);
+			path = RoostActionExtension;
+			sourceTree = "<group>";
+		};
+		C07F27B230627371007B8A0F = {
+			isa = PBXGroup;
+			children = (
+				C0A1000230A0000100000001 /* Config */,
+				C064C8CA307E49BD003B6129 /* RoostActionExtension */,
+				CF903D831000400080000014 /* Packages/RoostKit/Sources/RoostSynthetic */,
+				C07F27BD30627371007B8A0F /* Roost */,
+				C07F27CB30627373007B8A0F /* RoostTests */,
+				F6B72831CA564EEBBF9CCDA1 /* Packages/RoostKit/Tests/RoostTestSupport */,
+				C07F27D530627373007B8A0F /* RoostUITests */,
+				A58DAA824A634D50B04A94F3 /* RoostUITestSupport */,
+				C06E834930681BAD0079580C /* RoostShareExtension */,
+				C0572A3A307E48C1004AC298 /* Frameworks */,
+				C07F27BC30627371007B8A0F /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		C07F27BC30627371007B8A0F /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				CF903D831000400080000013 /* libRoostSynthetic.a */,
+				C07F27BB30627371007B8A0F /* Roost.app */,
+				C07F27C830627373007B8A0F /* RoostTests.xctest */,
+				C07F27D230627373007B8A0F /* RoostUITests.xctest */,
+				C06E834830681BAD0079580C /* RoostShareExtension.appex */,
+				C0572A39307E48C1004AC298 /* RoostActionExtension.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		C0572A38307E48C1004AC298 /* RoostActionExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C0572A4A307E48C1004AC298 /* Build configuration list for PBXNativeTarget "RoostActionExtension" */;
+			buildPhases = (
+				C0572A35307E48C1004AC298 /* Sources */,
+				C0572A36307E48C1004AC298 /* Frameworks */,
+				C0572A37307E48C1004AC298 /* Resources */,
+			);
+			buildRules = (
+			);
+			name = RoostActionExtension;
+			packageProductDependencies = (
+				C064C752307E4916003B6129 /* RoostLinks */,
+			);
+			productName = RoostActionExtension;
+			productReference = C0572A39307E48C1004AC298 /* RoostActionExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		C06E834730681BAD0079580C /* RoostShareExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C06E835330681BAD0079580C /* Build configuration list for PBXNativeTarget "RoostShareExtension" */;
+			buildPhases = (
+				C06E834430681BAD0079580C /* Sources */,
+				C06E834530681BAD0079580C /* Frameworks */,
+				C06E834630681BAD0079580C /* Resources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				C06E834930681BAD0079580C /* RoostShareExtension */,
+			);
+			name = RoostShareExtension;
+			packageProductDependencies = (
+				C06E835930681BAD0079580C /* RoostShare */,
+			);
+			productName = RoostShareExtension;
+			productReference = C06E834830681BAD0079580C /* RoostShareExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		C07F27BA30627371007B8A0F /* Roost */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C07F27DA30627373007B8A0F /* Build configuration list for PBXNativeTarget "Roost" */;
+			buildPhases = (
+				C07F27B730627371007B8A0F /* Sources */,
+				C07F27B830627371007B8A0F /* Frameworks */,
+				C07F27B930627371007B8A0F /* Resources */,
+				C06E835730681BAD0079580C /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				CF903D831000400080000018 /* PBXTargetDependency */,
+				C06E835130681BAD0079580C /* PBXTargetDependency */,
+				C0572A46307E48C1004AC298 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				C07F27BD30627371007B8A0F /* Roost */,
+			);
+			name = Roost;
+			packageProductDependencies = (
+				C04AD3F33062774700E6A2FF /* RoostKit */,
+			);
+			productName = Roost;
+			productReference = C07F27BB30627371007B8A0F /* Roost.app */;
+			productType = "com.apple.product-type.application";
+		};
+		C07F27C730627373007B8A0F /* RoostTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C07F27DD30627373007B8A0F /* Build configuration list for PBXNativeTarget "RoostTests" */;
+			buildPhases = (
+				C07F27C430627373007B8A0F /* Sources */,
+				C07F27C530627373007B8A0F /* Frameworks */,
+				C07F27C630627373007B8A0F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C07F27CA30627373007B8A0F /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				C07F27CB30627373007B8A0F /* RoostTests */,
+				F6B72831CA564EEBBF9CCDA1 /* Packages/RoostKit/Tests/RoostTestSupport */,
+			);
+			name = RoostTests;
+			productName = RoostTests;
+			productReference = C07F27C830627373007B8A0F /* RoostTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		C07F27D130627373007B8A0F /* RoostUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C07F27E030627373007B8A0F /* Build configuration list for PBXNativeTarget "RoostUITests" */;
+			buildPhases = (
+				C07F27CE30627373007B8A0F /* Sources */,
+				C07F27CF30627373007B8A0F /* Frameworks */,
+				C07F27D030627373007B8A0F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C07F27D430627373007B8A0F /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A58DAA824A634D50B04A94F3 /* RoostUITestSupport */,
+				C07F27D530627373007B8A0F /* RoostUITests */,
+			);
+			name = RoostUITests;
+			productName = RoostUITests;
+			productReference = C07F27D230627373007B8A0F /* RoostUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		CF903D831000400080000010 /* RoostSynthetic */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CF903D831000400080000015 /* Build configuration list for PBXNativeTarget "RoostSynthetic" */;
+			buildPhases = (
+				CF903D831000400080000011 /* Sources */,
+				CF903D831000400080000012 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				CF903D831000400080000014 /* Packages/RoostKit/Sources/RoostSynthetic */,
+			);
+			name = RoostSynthetic;
+			packageProductDependencies = (
+				CF903D83100040008000001A /* RoostKit */,
+			);
+			productName = RoostSynthetic;
+			productReference = CF903D831000400080000013 /* libRoostSynthetic.a */;
+			productType = "com.apple.product-type.library.static";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		C07F27B330627371007B8A0F /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					C0572A38307E48C1004AC298 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					C06E834730681BAD0079580C = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					C07F27BA30627371007B8A0F = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					C07F27C730627373007B8A0F = {
+						CreatedOnToolsVersion = 27.0;
+						TestTargetID = C07F27BA30627371007B8A0F;
+					};
+					C07F27D130627373007B8A0F = {
+						CreatedOnToolsVersion = 27.0;
+						TestTargetID = C07F27BA30627371007B8A0F;
+					};
+				};
+			};
+			buildConfigurationList = C07F27B630627371007B8A0F /* Build configuration list for PBXProject "Roost" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"zh-Hans",
+				en,
+				Base,
+			);
+			mainGroup = C07F27B230627371007B8A0F;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				C04AD3F23062774700E6A2FF /* XCLocalSwiftPackageReference "Packages/RoostKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = C07F27BC30627371007B8A0F /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				CF903D831000400080000010 /* RoostSynthetic */,
+				C07F27BA30627371007B8A0F /* Roost */,
+				C07F27C730627373007B8A0F /* RoostTests */,
+				C07F27D130627373007B8A0F /* RoostUITests */,
+				C06E834730681BAD0079580C /* RoostShareExtension */,
+				C0572A38307E48C1004AC298 /* RoostActionExtension */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		C0572A37307E48C1004AC298 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+				C0572C84307E4EA1004AC298 /* PrivacyInfo.xcprivacy in Resources */,
+				C0572C82307E4E55004AC298 /* InfoPlist.xcstrings in Resources */,
+				C064C8CD307E49BD003B6129 /* Media.xcassets in Resources */,
+				C0572C80307E4E55004AC298 /* Localizable.xcstrings in Resources */,
+				C064C8CE307E49BD003B6129 /* Action.js in Resources */,
+			);
+		};
+		C06E834630681BAD0079580C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		C07F27B930627371007B8A0F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		C07F27C630627373007B8A0F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		C07F27D030627373007B8A0F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C0572A35307E48C1004AC298 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+				C064C8CB307E49BD003B6129 /* ActionRequestHandler.swift in Sources */,
+			);
+		};
+		C06E834430681BAD0079580C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		C07F27B730627371007B8A0F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		C07F27C430627373007B8A0F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		C07F27CE30627373007B8A0F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		CF903D831000400080000011 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C0572A46307E48C1004AC298 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C0572A38307E48C1004AC298 /* RoostActionExtension */;
+			targetProxy = C0572A45307E48C1004AC298 /* PBXContainerItemProxy */;
+		};
+		C06E835130681BAD0079580C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C06E834730681BAD0079580C /* RoostShareExtension */;
+			targetProxy = C06E835030681BAD0079580C /* PBXContainerItemProxy */;
+		};
+		C07F27CA30627373007B8A0F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C07F27BA30627371007B8A0F /* Roost */;
+			targetProxy = C07F27C930627373007B8A0F /* PBXContainerItemProxy */;
+		};
+		C07F27D430627373007B8A0F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C07F27BA30627371007B8A0F /* Roost */;
+			targetProxy = C07F27D330627373007B8A0F /* PBXContainerItemProxy */;
+		};
+		CF903D831000400080000018 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CF903D831000400080000010 /* RoostSynthetic */;
+			targetProxy = CF903D831000400080000019 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		C0572A48307E48C1004AC298 /* Debug configuration for PBXNativeTarget "RoostActionExtension" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = RoostActionExtension/Info.plist;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Open in Roost";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Roost contributors.";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ROOST_BUNDLE_ID_PREFIX).RoostActionExtension";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C0572A49307E48C1004AC298 /* Release configuration for PBXNativeTarget "RoostActionExtension" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = RoostActionExtension/Info.plist;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Open in Roost";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Roost contributors.";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ROOST_BUNDLE_ID_PREFIX).RoostActionExtension";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		C06E835430681BAD0079580C /* Debug configuration for PBXNativeTarget "RoostShareExtension" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = RoostShareExtension/RoostShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = RoostShareExtension/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Roost;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Roost contributors.";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ROOST_BUNDLE_ID_PREFIX).RoostShareExtension";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C06E835530681BAD0079580C /* Release configuration for PBXNativeTarget "RoostShareExtension" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = RoostShareExtension/RoostShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = RoostShareExtension/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Roost;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Roost contributors.";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ROOST_BUNDLE_ID_PREFIX).RoostShareExtension";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		C07F27D830627373007B8A0F /* Debug configuration for PBXProject "Roost" */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = C0A1000130A0000100000001 /* Signing.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_MEMORY_SAFETY = YES;
+			};
+			name = Debug;
+		};
+		C07F27D930627373007B8A0F /* Release configuration for PBXProject "Roost" */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = C0A1000130A0000100000001 /* Signing.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_MEMORY_SAFETY = YES;
+			};
+			name = Release;
+		};
+		C07F27DB30627373007B8A0F /* Debug configuration for PBXNativeTarget "Roost" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Roost/Roost.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Roost/Info.plist;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Roost contributors.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Use Face ID to confirm exporting diagnostic reports.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Roost adds the photos and videos you choose to save. It never reads your library.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
+				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleDefault;
+				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
+				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_GENERATE_MAP_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				LIBRARY_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(BUILT_PRODUCTS_DIR)",
+					"$(BUILT_PRODUCTS_DIR)/RoostSyntheticStatic",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"$(BUILT_PRODUCTS_DIR)/RoostSyntheticStatic/libRoostSynthetic.a",
+				);
+				SWIFT_INCLUDE_PATHS = (
+					"$(inherited)",
+					"$(BUILT_PRODUCTS_DIR)/RoostSyntheticStatic",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ROOST_BUNDLE_ID_PREFIX)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C07F27DC30627373007B8A0F /* Release configuration for PBXNativeTarget "Roost" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Roost/Roost.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Roost/Info.plist;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026 Roost contributors.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Use Face ID to confirm exporting diagnostic reports.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Roost adds the photos and videos you choose to save. It never reads your library.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
+				INFOPLIST_KEY_UIStatusBarStyle = UIStatusBarStyleDefault;
+				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
+				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_GENERATE_MAP_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ROOST_BUNDLE_ID_PREFIX)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				REGISTER_APP_GROUPS = YES;
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		C07F27DE30627373007B8A0F /* Debug configuration for PBXNativeTarget "RoostTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ROOST_BUNDLE_ID_PREFIX).tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_INCLUDE_PATHS = (
+					"$(inherited)",
+					"$(BUILT_PRODUCTS_DIR)/RoostSyntheticStatic",
+				);
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Roost.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Roost";
+			};
+			name = Debug;
+		};
+		C07F27DF30627373007B8A0F /* Release configuration for PBXNativeTarget "RoostTests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ROOST_BUNDLE_ID_PREFIX).tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Roost.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Roost";
+			};
+			name = Release;
+		};
+		C07F27E130627373007B8A0F /* Debug configuration for PBXNativeTarget "RoostUITests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ROOST_BUNDLE_ID_PREFIX).uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Roost;
+			};
+			name = Debug;
+		};
+		C07F27E230627373007B8A0F /* Release configuration for PBXNativeTarget "RoostUITests" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(ROOST_BUNDLE_ID_PREFIX).uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = nonisolated;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Roost;
+			};
+			name = Release;
+		};
+		CF903D831000400080000016 /* Debug configuration for PBXNativeTarget "RoostSynthetic" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_ALLOWED = NO;
+				CONFIGURATION_BUILD_DIR = "$(BUILD_DIR)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)/RoostSyntheticStatic";
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(BUILD_DIR)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)",
+					"$(BUILD_DIR)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)/PackageFrameworks",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_NAME = RoostSynthetic;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_INCLUDE_PATHS = (
+					"$(inherited)",
+					"$(BUILD_DIR)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)",
+				);
+				SWIFT_INSTALL_OBJC_HEADER = NO;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		CF903D831000400080000017 /* Release configuration for PBXNativeTarget "RoostSynthetic" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGNING_ALLOWED = NO;
+				CONFIGURATION_BUILD_DIR = "$(BUILD_DIR)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)/RoostSyntheticStatic";
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(BUILD_DIR)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)",
+					"$(BUILD_DIR)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)/PackageFrameworks",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				PRODUCT_NAME = RoostSynthetic;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_INCLUDE_PATHS = (
+					"$(inherited)",
+					"$(BUILD_DIR)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)",
+				);
+				SWIFT_INSTALL_OBJC_HEADER = NO;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;
+				SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		C0572A4A307E48C1004AC298 /* Build configuration list for PBXNativeTarget "RoostActionExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C0572A48307E48C1004AC298 /* Debug configuration for PBXNativeTarget "RoostActionExtension" */,
+				C0572A49307E48C1004AC298 /* Release configuration for PBXNativeTarget "RoostActionExtension" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		C06E835330681BAD0079580C /* Build configuration list for PBXNativeTarget "RoostShareExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C06E835430681BAD0079580C /* Debug configuration for PBXNativeTarget "RoostShareExtension" */,
+				C06E835530681BAD0079580C /* Release configuration for PBXNativeTarget "RoostShareExtension" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		C07F27B630627371007B8A0F /* Build configuration list for PBXProject "Roost" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C07F27D830627373007B8A0F /* Debug configuration for PBXProject "Roost" */,
+				C07F27D930627373007B8A0F /* Release configuration for PBXProject "Roost" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		C07F27DA30627373007B8A0F /* Build configuration list for PBXNativeTarget "Roost" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C07F27DB30627373007B8A0F /* Debug configuration for PBXNativeTarget "Roost" */,
+				C07F27DC30627373007B8A0F /* Release configuration for PBXNativeTarget "Roost" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		C07F27DD30627373007B8A0F /* Build configuration list for PBXNativeTarget "RoostTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C07F27DE30627373007B8A0F /* Debug configuration for PBXNativeTarget "RoostTests" */,
+				C07F27DF30627373007B8A0F /* Release configuration for PBXNativeTarget "RoostTests" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		C07F27E030627373007B8A0F /* Build configuration list for PBXNativeTarget "RoostUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C07F27E130627373007B8A0F /* Debug configuration for PBXNativeTarget "RoostUITests" */,
+				C07F27E230627373007B8A0F /* Release configuration for PBXNativeTarget "RoostUITests" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		CF903D831000400080000015 /* Build configuration list for PBXNativeTarget "RoostSynthetic" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CF903D831000400080000016 /* Debug configuration for PBXNativeTarget "RoostSynthetic" */,
+				CF903D831000400080000017 /* Release configuration for PBXNativeTarget "RoostSynthetic" */,
+			);
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		C04AD3F23062774700E6A2FF /* XCLocalSwiftPackageReference "Packages/RoostKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/RoostKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		C04AD3F33062774700E6A2FF /* RoostKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = RoostKit;
+		};
+		C064C752307E4916003B6129 /* RoostLinks */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C04AD3F23062774700E6A2FF /* XCLocalSwiftPackageReference "Packages/RoostKit" */;
+			productName = RoostLinks;
+		};
+		C06E835930681BAD0079580C /* RoostShare */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = RoostShare;
+		};
+		CF903D83100040008000001A /* RoostKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = RoostKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = C07F27B330627371007B8A0F /* Project object */;
+	validationLevel = 1;
+}

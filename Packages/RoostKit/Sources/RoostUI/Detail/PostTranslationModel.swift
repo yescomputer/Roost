@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import RoostDomain
 import RoostIdentity
+import RoostText
 
 /// The focal occurrence belongs to the reading page, independently of its replies query.
 struct FocalPostTranslation: Equatable {
@@ -182,7 +183,8 @@ nonisolated enum PostTranslationCopy {
     expanded: Bool,
     focalOwner: AccountRef?,
     focalPost: PostIdentity?,
-    shownTranslation: RoostDomain.Translation?
+    shownTranslation: RoostDomain.Translation?,
+    renderedText: AttributedString? = nil
   ) -> String? {
     guard expanded, post.available, !post.readOnlyHistory,
       let postID = post.id,
@@ -190,8 +192,432 @@ nonisolated enum PostTranslationCopy {
       focalPost == postID,
       let shown = shownTranslation
     else { return nil }
-    let rendered = String(shown.rendered(original: post.textDocument).characters)
+    let rendered = String((renderedText ?? shown.rendered(original: post.textDocument)).characters)
     let text = rendered.isEmpty ? shown.text : rendered
     return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text
+  }
+}
+
+/// Per-body snapshot of a post's derived translation state, computed once per `TimelinePostView`
+/// body evaluation and shared across its sections, menus, and translation lifecycle modifier.
+struct PostTranslationSnapshot: Equatable {
+  let isUsingCloudTranslation: Bool
+  let canTranslate: Bool
+  let effectiveAutomatic: Bool
+  let showsTranslation: Bool
+  let request: PostTranslationRequest?
+  let input: PostTranslationInput
+  let displayState: PostTranslationState
+  let failureReason: PostTranslationError?
+  let shownTranslation: RoostDomain.Translation?
+  let hasTranslationControls: Bool
+  let displayMode: TranslationDisplayMode
+  let shownBody: ReadingBody?
+  let bilingualTranslatedBody: ReadingBody?
+  let copyableFocalTranslation: String?
+
+  var exportTranslation: PostImageTranslation? {
+    guard let shown = shownTranslation, !shown.text.isEmpty else { return nil }
+    return PostImageTranslation(
+      text: shown.text, sourceLanguage: shown.detectedSource,
+      providerName: shown.provider == RoostDomain.Translation.xProvider
+        ? nil : (shown.providerDisplayName ?? shown.provider))
+  }
+
+  static func resolve(
+    post: PostRowModel,
+    expanded: Bool,
+    previewOnly: Bool,
+    focalTranslation: FocalPostTranslation?,
+    preferences: PreferencesModel?,
+    translationSettings: TranslationSettingsModel?,
+    translation: PostTranslationModel,
+    preferredLocalization: () -> String? = { Bundle.main.preferredLocalizations.first },
+    sourceLanguage: (() -> String?)? = nil
+  ) -> PostTranslationSnapshot {
+    let isUsingCloud = translationSettings?.isUsingCloudService == true
+    let canTranslate = Self.canTranslate(post: post, isUsingCloudTranslation: isUsingCloud)
+    let displayMode = preferences?.translationDisplayMode ?? .translation
+    let effectiveAutomatic = Self.effectiveAutomatic(
+      post: post, expanded: expanded, focalTranslation: focalTranslation,
+      displayMode: displayMode, isUsingCloudTranslation: isUsingCloud,
+      preferences: preferences, translationSettings: translationSettings,
+      sourceLanguage: sourceLanguage)
+    let showsTranslation =
+      expanded || preferences?.previewTranslation != false || effectiveAutomatic
+    let wanted =
+      translation.hasRequest || (canTranslate && !previewOnly && effectiveAutomatic)
+    let request: PostTranslationRequest? =
+      if wanted, let id = post.id, let revision = post.textRevision {
+        Self.makeRequest(
+          post: post, id: id, revision: revision,
+          isUsingCloudTranslation: isUsingCloud, preferences: preferences,
+          translationSettings: translationSettings, preferredLocalization: preferredLocalization)
+      } else {
+        nil
+      }
+    let input = PostTranslationInput(
+      request: request,
+      embedded: isUsingCloud ? nil : post.translation,
+      automatic: effectiveAutomatic,
+      eligible: canTranslate && !previewOnly,
+      active: !previewOnly)
+    let displayState: PostTranslationState =
+      showsTranslation ? translation.displayState(for: request) : .idle
+    let failureReason: PostTranslationError? =
+      displayState == .failed ? translation.failureReason(for: request) : nil
+    let shownTranslation: RoostDomain.Translation? =
+      showsTranslation ? displayState.visibleTranslation(for: request?.textRevision) : nil
+    let hasTranslationControls: Bool =
+      if !showsTranslation {
+        false
+      } else {
+        switch displayState {
+        case .translating, .unavailable, .failed: true
+        case .idle, .translated: shownTranslation != nil || canTranslate
+        }
+      }
+    let translatedBody: ReadingBody? = shownTranslation.map { shown in
+      let text = shown.rendered(original: post.textDocument)
+      return ReadingBody(text: text, script: TextScript(text))
+    }
+    let shownBody: ReadingBody?
+    let bilingualTranslatedBody: ReadingBody?
+    if let translatedBody {
+      if displayMode == .bilingual {
+        shownBody = post.readingBody
+        bilingualTranslatedBody = translatedBody
+      } else {
+        shownBody = translatedBody
+        bilingualTranslatedBody = nil
+      }
+    } else {
+      shownBody = post.readingBody
+      bilingualTranslatedBody = nil
+    }
+    let copyableFocalTranslation = PostTranslationCopy.focalTranslatedText(
+      post: post, expanded: expanded,
+      focalOwner: focalTranslation?.owner, focalPost: focalTranslation?.post,
+      shownTranslation: shownTranslation,
+      renderedText: translatedBody?.text)
+    return PostTranslationSnapshot(
+      isUsingCloudTranslation: isUsingCloud,
+      canTranslate: canTranslate,
+      effectiveAutomatic: effectiveAutomatic,
+      showsTranslation: showsTranslation,
+      request: request,
+      input: input,
+      displayState: displayState,
+      failureReason: failureReason,
+      shownTranslation: shownTranslation,
+      hasTranslationControls: hasTranslationControls,
+      displayMode: displayMode,
+      shownBody: shownBody,
+      bilingualTranslatedBody: bilingualTranslatedBody,
+      copyableFocalTranslation: copyableFocalTranslation)
+  }
+
+  static func askedInput(
+    post: PostRowModel,
+    expanded: Bool,
+    previewOnly: Bool,
+    focalTranslation: FocalPostTranslation?,
+    preferences: PreferencesModel?,
+    translationSettings: TranslationSettingsModel?,
+    preferredLocalization: () -> String? = { Bundle.main.preferredLocalizations.first },
+    sourceLanguage: (() -> String?)? = nil
+  ) -> PostTranslationInput {
+    let isUsingCloud = translationSettings?.isUsingCloudService == true
+    let canTranslate = Self.canTranslate(post: post, isUsingCloudTranslation: isUsingCloud)
+    let displayMode = preferences?.translationDisplayMode ?? .translation
+    let effectiveAutomatic = Self.effectiveAutomatic(
+      post: post, expanded: expanded, focalTranslation: focalTranslation,
+      displayMode: displayMode, isUsingCloudTranslation: isUsingCloud,
+      preferences: preferences, translationSettings: translationSettings,
+      sourceLanguage: sourceLanguage)
+    let request: PostTranslationRequest? =
+      if let id = post.id, let revision = post.textRevision {
+        Self.makeRequest(
+          post: post, id: id, revision: revision,
+          isUsingCloudTranslation: isUsingCloud, preferences: preferences,
+          translationSettings: translationSettings, preferredLocalization: preferredLocalization)
+      } else {
+        nil
+      }
+    return PostTranslationInput(
+      request: request,
+      embedded: isUsingCloud ? nil : post.translation,
+      automatic: effectiveAutomatic,
+      eligible: canTranslate && !previewOnly,
+      active: !previewOnly)
+  }
+
+  private static func canTranslate(post: PostRowModel, isUsingCloudTranslation: Bool) -> Bool {
+    guard post.available, !post.readOnlyHistory, post.text?.characters.isEmpty == false else {
+      return false
+    }
+    if isUsingCloudTranslation { return true }
+    return post.translation != nil || post.translatable != false
+  }
+
+  private static func effectiveAutomatic(
+    post: PostRowModel,
+    expanded: Bool,
+    focalTranslation: FocalPostTranslation?,
+    displayMode: TranslationDisplayMode,
+    isUsingCloudTranslation: Bool,
+    preferences: PreferencesModel?,
+    translationSettings: TranslationSettingsModel?,
+    sourceLanguage: (() -> String?)?
+  ) -> Bool {
+    guard displayMode != .original,
+      preferences?.automaticTranslation == true
+    else { return false }
+    let isReplyScene =
+      post.replyTo != nil
+      || (!expanded && focalTranslation != nil && focalTranslation?.post != post.id)
+    let sceneEnabled =
+      isReplyScene
+      ? (preferences?.autoTranslateReplies != false)
+      : (preferences?.autoTranslateTimelinePosts != false)
+    guard sceneEnabled else { return false }
+    if let skipped = preferences?.translationSkipLanguages,
+      skipped.shouldSkip(sourceLanguage: sourceLanguage?() ?? post.resolvedSourceLanguage)
+    {
+      return false
+    }
+    if isUsingCloudTranslation {
+      return translationSettings?.isActiveCloudServiceReadyForAuto == true
+    }
+    return true
+  }
+
+  private static func makeRequest(
+    post: PostRowModel,
+    id: PostIdentity,
+    revision: String,
+    isUsingCloudTranslation: Bool,
+    preferences: PreferencesModel?,
+    translationSettings: TranslationSettingsModel?,
+    preferredLocalization: () -> String?
+  ) -> PostTranslationRequest {
+    let effectiveTarget = TranslationTargetLanguage.effectiveIdentifier(
+      configured: preferences?.translationTargetLanguage ?? TranslationTargetLanguage.appLocaleCode,
+      preferredLocalization: preferredLocalization())
+    let target =
+      isUsingCloudTranslation
+      ? effectiveTarget
+      : XPostTranslation.target(for: effectiveTarget)
+    let providerKey = translationSettings?.activeProviderKey ?? RoostDomain.Translation.xProvider
+    let fingerprint = translationSettings?.activeConfigurationFingerprint ?? "x-v1"
+    let sourceText: String? =
+      providerKey == RoostDomain.Translation.xProvider
+      ? nil
+      : (post.readingBody.map { String($0.text.characters) }
+        ?? post.text.map { String($0.characters) })
+    return PostTranslationRequest(
+      owner: post.owner, post: id, textRevision: revision, target: target,
+      sourceText: sourceText, providerKey: providerKey, configurationFingerprint: fingerprint)
+  }
+}
+
+/// Per-body snapshot of a quoted post's derived translation state, computed once per
+/// `TimelineQuoteCard` body evaluation.
+struct QuoteTranslationSnapshot: Equatable {
+  let isUsingCloudTranslation: Bool
+  let canTranslate: Bool
+  let effectiveAutomatic: Bool
+  let showsTranslation: Bool
+  let request: PostTranslationRequest?
+  let input: PostTranslationInput
+  let displayState: PostTranslationState
+  let failureReason: PostTranslationError?
+  let shownTranslation: RoostDomain.Translation?
+  let hasTranslationControls: Bool
+  let displayMode: TranslationDisplayMode
+  let displayedBody: ReadingBody?
+  let bilingualTranslatedBody: ReadingBody?
+
+  static func resolve(
+    quote: QuoteRowModel,
+    owner: AccountRef,
+    previewOnly: Bool,
+    history: Bool,
+    preferences: PreferencesModel?,
+    translationSettings: TranslationSettingsModel?,
+    translation: PostTranslationModel,
+    preferredLocalization: () -> String? = { Bundle.main.preferredLocalizations.first },
+    sourceLanguage: (() -> String?)? = nil
+  ) -> QuoteTranslationSnapshot {
+    let isUsingCloud = translationSettings?.isUsingCloudService == true
+    let canTranslate = Self.canTranslate(
+      quote: quote, previewOnly: previewOnly, history: history,
+      isUsingCloudTranslation: isUsingCloud)
+    let displayMode = preferences?.translationDisplayMode ?? .translation
+    let effectiveAutomatic = Self.effectiveAutomatic(
+      quote: quote, displayMode: displayMode, isUsingCloudTranslation: isUsingCloud,
+      preferences: preferences, translationSettings: translationSettings,
+      sourceLanguage: sourceLanguage)
+    let showsTranslation =
+      !previewOnly && !history
+      && (preferences?.previewTranslation != false || effectiveAutomatic)
+    let wanted =
+      translation.hasRequest || (canTranslate && effectiveAutomatic)
+    let request: PostTranslationRequest? =
+      if wanted, let id = quote.id, let revision = quote.textRevision {
+        Self.makeRequest(
+          quote: quote, owner: owner, id: id, revision: revision,
+          isUsingCloudTranslation: isUsingCloud, preferences: preferences,
+          translationSettings: translationSettings, preferredLocalization: preferredLocalization)
+      } else {
+        nil
+      }
+    let input = PostTranslationInput(
+      request: request,
+      embedded: isUsingCloud ? nil : quote.translation,
+      automatic: effectiveAutomatic,
+      eligible: canTranslate,
+      active: !previewOnly && !history)
+    let displayState: PostTranslationState =
+      showsTranslation ? translation.displayState(for: request) : .idle
+    let failureReason: PostTranslationError? =
+      displayState == .failed ? translation.failureReason(for: request) : nil
+    let shownTranslation: RoostDomain.Translation? =
+      showsTranslation ? displayState.visibleTranslation(for: request?.textRevision) : nil
+    let hasTranslationControls: Bool =
+      if !showsTranslation {
+        false
+      } else {
+        switch displayState {
+        case .translating, .unavailable, .failed: true
+        case .idle, .translated: shownTranslation != nil || canTranslate
+        }
+      }
+    let translatedBody: ReadingBody? = shownTranslation.map { shown in
+      let text = shown.rendered(original: quote.textDocument)
+      return ReadingBody(text: text, script: TextScript(text))
+    }
+    let displayedBody: ReadingBody? =
+      if let original = quote.text {
+        if displayMode != .bilingual, let translatedBody {
+          translatedBody
+        } else {
+          ReadingBody(text: original, script: quote.script ?? TextScript(original))
+        }
+      } else {
+        nil
+      }
+    let bilingualTranslatedBody: ReadingBody? =
+      displayMode == .bilingual ? translatedBody : nil
+    return QuoteTranslationSnapshot(
+      isUsingCloudTranslation: isUsingCloud,
+      canTranslate: canTranslate,
+      effectiveAutomatic: effectiveAutomatic,
+      showsTranslation: showsTranslation,
+      request: request,
+      input: input,
+      displayState: displayState,
+      failureReason: failureReason,
+      shownTranslation: shownTranslation,
+      hasTranslationControls: hasTranslationControls,
+      displayMode: displayMode,
+      displayedBody: displayedBody,
+      bilingualTranslatedBody: bilingualTranslatedBody)
+  }
+
+  static func askedInput(
+    quote: QuoteRowModel,
+    owner: AccountRef,
+    previewOnly: Bool,
+    history: Bool,
+    preferences: PreferencesModel?,
+    translationSettings: TranslationSettingsModel?,
+    preferredLocalization: () -> String? = { Bundle.main.preferredLocalizations.first },
+    sourceLanguage: (() -> String?)? = nil
+  ) -> PostTranslationInput {
+    let isUsingCloud = translationSettings?.isUsingCloudService == true
+    let canTranslate = Self.canTranslate(
+      quote: quote, previewOnly: previewOnly, history: history,
+      isUsingCloudTranslation: isUsingCloud)
+    let displayMode = preferences?.translationDisplayMode ?? .translation
+    let effectiveAutomatic = Self.effectiveAutomatic(
+      quote: quote, displayMode: displayMode, isUsingCloudTranslation: isUsingCloud,
+      preferences: preferences, translationSettings: translationSettings,
+      sourceLanguage: sourceLanguage)
+    let request: PostTranslationRequest? =
+      if let id = quote.id, let revision = quote.textRevision {
+        Self.makeRequest(
+          quote: quote, owner: owner, id: id, revision: revision,
+          isUsingCloudTranslation: isUsingCloud, preferences: preferences,
+          translationSettings: translationSettings, preferredLocalization: preferredLocalization)
+      } else {
+        nil
+      }
+    return PostTranslationInput(
+      request: request,
+      embedded: isUsingCloud ? nil : quote.translation,
+      automatic: effectiveAutomatic,
+      eligible: canTranslate,
+      active: !previewOnly && !history)
+  }
+
+  private static func canTranslate(
+    quote: QuoteRowModel, previewOnly: Bool, history: Bool, isUsingCloudTranslation: Bool
+  ) -> Bool {
+    guard quote.available, !history, !previewOnly, quote.id != nil,
+      quote.text?.characters.isEmpty == false
+    else { return false }
+    if isUsingCloudTranslation { return true }
+    return quote.translation != nil || quote.translatable == true
+  }
+
+  private static func effectiveAutomatic(
+    quote: QuoteRowModel,
+    displayMode: TranslationDisplayMode,
+    isUsingCloudTranslation: Bool,
+    preferences: PreferencesModel?,
+    translationSettings: TranslationSettingsModel?,
+    sourceLanguage: (() -> String?)?
+  ) -> Bool {
+    guard displayMode != .original,
+      preferences?.automaticTranslation == true,
+      preferences?.autoTranslateQuotes != false
+    else { return false }
+    if let skipped = preferences?.translationSkipLanguages,
+      skipped.shouldSkip(sourceLanguage: sourceLanguage?() ?? quote.resolvedSourceLanguage)
+    {
+      return false
+    }
+    if isUsingCloudTranslation {
+      return translationSettings?.isActiveCloudServiceReadyForAuto == true
+    }
+    return true
+  }
+
+  private static func makeRequest(
+    quote: QuoteRowModel,
+    owner: AccountRef,
+    id: PostIdentity,
+    revision: String,
+    isUsingCloudTranslation: Bool,
+    preferences: PreferencesModel?,
+    translationSettings: TranslationSettingsModel?,
+    preferredLocalization: () -> String?
+  ) -> PostTranslationRequest {
+    let effectiveTarget = TranslationTargetLanguage.effectiveIdentifier(
+      configured: preferences?.translationTargetLanguage ?? TranslationTargetLanguage.appLocaleCode,
+      preferredLocalization: preferredLocalization())
+    let target =
+      isUsingCloudTranslation
+      ? effectiveTarget
+      : XPostTranslation.target(for: effectiveTarget)
+    let providerKey = translationSettings?.activeProviderKey ?? RoostDomain.Translation.xProvider
+    let fingerprint = translationSettings?.activeConfigurationFingerprint ?? "x-v1"
+    let sourceText: String? =
+      providerKey == RoostDomain.Translation.xProvider
+      ? nil : quote.text.map { String($0.characters) }
+    return PostTranslationRequest(
+      owner: owner, post: id, textRevision: revision, target: target,
+      sourceText: sourceText, providerKey: providerKey, configurationFingerprint: fingerprint)
   }
 }

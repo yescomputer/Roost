@@ -99,6 +99,7 @@ struct TimelinePostView: View {
   @State var revealedMediaWarning = false
   @State var confirmingDelete = false
   var body: some View {
+    let translationSnapshot = resolveTranslationSnapshot()
     lifecycle(
       PostStage {
         VStack(alignment: .leading, spacing: ReadingLayout(density).componentSpacing) {
@@ -127,14 +128,15 @@ struct TimelinePostView: View {
             {
               avatarColumn(author)
             }
-            PostStage { postContent }
+            PostStage { postContent(translationSnapshot) }
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-      })
+      },
+      translationSnapshot: translationSnapshot)
   }
 
-  var postContent: some View {
+  func postContent(_ translationSnapshot: PostTranslationSnapshot) -> some View {
     VStack(alignment: .leading, spacing: ReadingLayout(density).componentSpacing) {
       let _ = recordPostStackDepth()
       if deletion?.isPending(post) == true {
@@ -152,25 +154,25 @@ struct TimelinePostView: View {
             .frame(width: ReadingStyle.avatar, height: 10)
         }
         if post.author != nil || hasPostMenu {
-          PostStage { postHeaderRow }
+          PostStage { postHeaderRow(translationSnapshot) }
         }
         if let handle = post.replyHandle, post.replyTo != nil {
           Text("Replying to @\(handle)").font(typography.metadata).foregroundStyle(.secondary)
         }
-        if hasTranslationControls {
-          PostStage { translationRow }
+        if translationSnapshot.hasTranslationControls {
+          PostStage { translationRow(translationSnapshot) }
         }
-        if let shown = shownBody {
+        if let shown = translationSnapshot.shownBody {
           // The link at the end of the text hangs a little below it, where the action bar's
           // targets begin: there the link wins, so a tap meant for it is never a write.
           PostStage { postBodyText(shown) }.zIndex(1)
         }
-        if let bilingual = bilingualTranslatedBody {
+        if let bilingual = translationSnapshot.bilingualTranslatedBody {
           PostStage { bilingualTranslationBlock(bilingual) }.zIndex(1)
         }
         if let disclosure = post.disclosure { PostDisclosureLabels(disclosure: disclosure) }
-        if hasReadingActions {
-          PostStage { readingActions }
+        if hasReadingActions(translationSnapshot) {
+          PostStage { readingActions(translationSnapshot) }
         }
         if let card = post.card {
           PostStage {
@@ -249,7 +251,7 @@ struct TimelinePostView: View {
         !post.readingMedia.isEmpty || post.quote != nil || post.card != nil
         || post.article != nil
         || (bodyLayout.canCollapse && !showingFullText
-          && shownBody.map {
+          && translationSnapshot.shownBody.map {
             TextLineBound.mayExceed(
               $0.text, lines: bodyLayout.lines, width: min(width, next),
               size: expanded ? typography.detailSize : typography.bodySize)
@@ -258,7 +260,7 @@ struct TimelinePostView: View {
     }
   }
 
-  @ViewBuilder var postHeaderRow: some View {
+  @ViewBuilder func postHeaderRow(_ translationSnapshot: PostTranslationSnapshot) -> some View {
     if let author = post.author, expanded, !dynamicType.isAccessibilitySize {
       HStack(alignment: .center, spacing: ReadingLayout(density).columnSpacing) {
         authorAvatar(author)
@@ -275,7 +277,7 @@ struct TimelinePostView: View {
       // its height; the row keeps room for the visible glyph.
       .padding(.trailing, showsHeaderMenu ? Self.headerMenuGlyph + 6 : 0)
       .overlay(alignment: .trailing) {
-        if showsHeaderMenu { headerPostMenu }
+        if showsHeaderMenu { headerPostMenu(translationSnapshot) }
       }
     } else if let author = post.author {
       // Accessibility sizes stack the author row, so names wrap by words, not syllables.
@@ -291,7 +293,7 @@ struct TimelinePostView: View {
           }
           // The menu's target hangs over the avatar's line instead of setting its height.
           .overlay(alignment: .trailing) {
-            if hasPostMenu { headerPostMenu }
+            if hasPostMenu { headerPostMenu(translationSnapshot) }
           }
         }
         if previewOnly {
@@ -312,12 +314,12 @@ struct TimelinePostView: View {
       // so the name lines up with the avatar; the row keeps room for the visible glyph.
       .padding(.trailing, showsHeaderMenu ? Self.headerMenuGlyph + 6 : 0)
       .overlay(alignment: .topTrailing) {
-        if showsHeaderMenu { headerPostMenu }
+        if showsHeaderMenu { headerPostMenu(translationSnapshot) }
       }
     } else if hasPostMenu {
       HStack {
         Spacer()
-        headerPostMenu
+        headerPostMenu(translationSnapshot)
       }
     }
   }
@@ -445,8 +447,11 @@ struct TimelinePostView: View {
       accessibility: dynamicType.isAccessibilitySize)
   }
 
-  func lifecycle<Content: View>(_ content: Content) -> some View {
-    presentationLifecycle(PostStage { interactionLifecycle(content) })
+  func lifecycle<Content: View>(
+    _ content: Content, translationSnapshot: PostTranslationSnapshot
+  ) -> some View {
+    presentationLifecycle(
+      PostStage { interactionLifecycle(content) }, translationSnapshot: translationSnapshot)
   }
 
   func interactionLifecycle<Content: View>(_ content: Content) -> some View {
@@ -476,12 +481,14 @@ struct TimelinePostView: View {
       .onChange(of: preferences?.postLineLimit) { showingFullText = false }
   }
 
-  func presentationLifecycle<Content: View>(_ content: Content) -> some View {
+  func presentationLifecycle<Content: View>(
+    _ content: Content, translationSnapshot: PostTranslationSnapshot
+  ) -> some View {
     content
       // The preview is the whole post as it reads, media and quote included, on the page's
       // own color, rather than a partial text-only copy or a see-through lifted row.
       .contextMenu {
-        if !post.readOnlyHistory, !previewOnly { postMenu }
+        if !post.readOnlyHistory, !previewOnly { postMenu(translationSnapshot) }
       } preview: {
         TimelinePostView(
           post: post, images: images, environment: environment, previewOnly: true,
@@ -521,7 +528,7 @@ struct TimelinePostView: View {
       )
       .modifier(
         PostTranslationLifecycle(
-          translation: translation, input: translationInput, previewOnly: previewOnly,
+          translation: translation, input: translationSnapshot.input, previewOnly: previewOnly,
           pageOwned: sharedTranslation != nil))
 
   }
@@ -600,7 +607,7 @@ struct TimelinePostView: View {
   static let quoteAvatar: CGFloat = 20
   static let quoteThumbnail: CGFloat = 72
   static let quoteMediaHeight: CGFloat = 160
-  @ViewBuilder var postMenu: some View {
+  @ViewBuilder func postMenu(_ translationSnapshot: PostTranslationSnapshot) -> some View {
     // Sharing and copying the link are frequent, so they open the menu instead of a submenu.
     // Groups are split by dividers: a menu section would drop its items' identifiers.
     if post.canonicalLink != nil || (exportPostImage != nil && post.available && post.id != nil) {
@@ -612,7 +619,7 @@ struct TimelinePostView: View {
         }
         if let exportPostImage, post.available, post.id != nil {
           Button("Share as Image", systemImage: "photo.on.rectangle.angled") {
-            exportPostImage(post, translation: exportTranslation)
+            exportPostImage(post, translation: translationSnapshot.exportTranslation)
           }
           .accessibilityIdentifier("post-share-image")
         }
@@ -629,7 +636,7 @@ struct TimelinePostView: View {
       }.accessibilityIdentifier("quote")
       Divider()
     }
-    linkMenu()
+    linkMenu(translationSnapshot)
     if let recommendationFeedback { TimelineFeedbackActions(feedback: recommendationFeedback) }
     // Deleting stays last and on its own, like removal in the other menus.
     if isOwnPost, deletePost != nil, post.id != nil {

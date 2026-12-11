@@ -38,116 +38,17 @@ struct TimelineQuoteCard: View {
   private var typography: ReadingTypography { display.typography }
   private var imageQuality: ImageQualityPreference { display.imageQuality }
 
-  private var isUsingCloudTranslation: Bool {
-    translationSettings?.isUsingCloudService == true
+  private func resolveTranslationSnapshot() -> QuoteTranslationSnapshot {
+    QuoteTranslationSnapshot.resolve(
+      quote: quote, owner: owner, previewOnly: previewOnly, history: history,
+      preferences: preferences, translationSettings: translationSettings,
+      translation: quoteTranslation)
   }
 
-  private var resolvedQuoteSourceLanguage: String? {
-    let raw = quote.text.map { String($0.characters) }
-    return TranslationLanguageDetector.resolveSourceLanguage(
-      declared: quote.language, embeddedSource: quote.translation?.sourceLanguage, text: raw)
-  }
-
-  private var effectiveAutomaticQuoteTranslation: Bool {
-    guard preferences?.translationDisplayMode != .original,
-      preferences?.automaticTranslation == true,
-      preferences?.autoTranslateQuotes != false
-    else { return false }
-    if let skipped = preferences?.translationSkipLanguages,
-      skipped.shouldSkip(sourceLanguage: resolvedQuoteSourceLanguage)
-    {
-      return false
-    }
-    if isUsingCloudTranslation {
-      return translationSettings?.isActiveCloudServiceReadyForAuto == true
-    }
-    return true
-  }
-
-  private var showsQuoteTranslation: Bool {
-    !previewOnly && !history
-      && (preferences?.previewTranslation != false || effectiveAutomaticQuoteTranslation)
-  }
-
-  private var canTranslateQuote: Bool {
-    guard quote.available, !history, !previewOnly, quote.id != nil,
-      quote.text?.characters.isEmpty == false
-    else { return false }
-    if isUsingCloudTranslation { return true }
-    return quote.translation != nil || quote.translatable == true
-  }
-
-  private var effectiveTargetIdentifier: String {
-    TranslationTargetLanguage.effectiveIdentifier(
-      configured: preferences?.translationTargetLanguage ?? TranslationTargetLanguage.appLocaleCode,
-      preferredLocalization: Bundle.main.preferredLocalizations.first)
-  }
-
-  private var quoteTranslationTarget: String {
-    isUsingCloudTranslation
-      ? effectiveTargetIdentifier
-      : XPostTranslation.target(for: effectiveTargetIdentifier)
-  }
-
-  private var quoteTranslationBinding: PostTranslationRequest? {
-    quoteTranslationRequest(asked: false)
-  }
-
-  private func quoteTranslationRequest(asked: Bool) -> PostTranslationRequest? {
-    let wanted =
-      asked || quoteTranslation.hasRequest
-      || (canTranslateQuote && effectiveAutomaticQuoteTranslation)
-    guard wanted, let id = quote.id, let revision = quote.textRevision else { return nil }
-    let providerKey = translationSettings?.activeProviderKey ?? RoostDomain.Translation.xProvider
-    let fingerprint = translationSettings?.activeConfigurationFingerprint ?? "x-v1"
-    let sourceText: String? =
-      providerKey == RoostDomain.Translation.xProvider
-      ? nil : quote.text.map { String($0.characters) }
-    return PostTranslationRequest(
-      owner: owner, post: id, textRevision: revision, target: quoteTranslationTarget,
-      sourceText: sourceText, providerKey: providerKey, configurationFingerprint: fingerprint)
-  }
-
-  private var quoteTranslationInput: PostTranslationInput {
-    quoteTranslationInput(asked: false)
-  }
-
-  private func quoteTranslationInput(asked: Bool) -> PostTranslationInput {
-    PostTranslationInput(
-      request: quoteTranslationRequest(asked: asked),
-      embedded: isUsingCloudTranslation ? nil : quote.translation,
-      automatic: effectiveAutomaticQuoteTranslation,
-      eligible: canTranslateQuote,
-      active: !previewOnly && !history)
-  }
-
-  private var shownQuoteTranslation: RoostDomain.Translation? {
-    guard showsQuoteTranslation else { return nil }
-    let request = quoteTranslationBinding
-    return quoteTranslation.displayState(for: request)
-      .visibleTranslation(for: request?.textRevision)
-  }
-
-  private var displayedQuoteText: AttributedString? {
-    guard let original = quote.text else { return nil }
-    guard let shown = shownQuoteTranslation else { return original }
-    if preferences?.translationDisplayMode == .bilingual { return original }
-    return shown.rendered(original: quote.textDocument)
-  }
-
-  private var bilingualQuoteTranslationText: AttributedString? {
-    guard preferences?.translationDisplayMode == .bilingual,
-      let shown = shownQuoteTranslation
-    else { return nil }
-    return shown.rendered(original: quote.textDocument)
-  }
-
-  private var hasQuoteTranslationControls: Bool {
-    guard showsQuoteTranslation else { return false }
-    switch quoteTranslation.displayState(for: quoteTranslationBinding) {
-    case .translating, .unavailable, .failed: return true
-    case .idle, .translated: return shownQuoteTranslation != nil || canTranslateQuote
-    }
+  private func askedQuoteTranslationInput() -> PostTranslationInput {
+    QuoteTranslationSnapshot.askedInput(
+      quote: quote, owner: owner, previewOnly: previewOnly, history: history,
+      preferences: preferences, translationSettings: translationSettings)
   }
 
   private var quoteLayout: QuoteBodyLayout {
@@ -155,25 +56,15 @@ struct TimelineQuoteCard: View {
       previewOnly: previewOnly, history: history, accessibility: dynamicType.isAccessibilitySize)
   }
 
-  private var quoteOverflows: Bool {
-    quoteLayout.canCollapse && mayOverflow && fullTextHeight > collapsedTextHeight + 1
-  }
-  /// A quote too short to reach its line limit needs no hidden copy to measure the other state.
-  private var mayOverflow: Bool {
-    guard let text = displayedQuoteText else { return false }
-    return TextLineBound.mayExceed(
-      text, lines: QuoteBodyLayout.defaultLineLimit, width: quoteTextWidth,
-      size: typography.nameSize)
-  }
-
   private var expansionTitle: String {
     showingFullText ? String(localized: "Show less") : String(localized: "Show more")
   }
 
   var body: some View {
+    let translationSnapshot = resolveTranslationSnapshot()
     Group {
       if let id = quote.id {
-        cardContent
+        cardContent(translationSnapshot)
           .contentShape(Rectangle())
           .pointerHighlight()
           .gesture(
@@ -183,7 +74,7 @@ struct TimelineQuoteCard: View {
           .accessibilityElement(children: .contain)
           .accessibilityIdentifier("view-quoted-post")
       } else {
-        cardContent
+        cardContent(translationSnapshot)
       }
     }
     .onChange(of: quote.id) { showingFullText = false }
@@ -192,11 +83,11 @@ struct TimelineQuoteCard: View {
     }
     .modifier(
       PostTranslationLifecycle(
-        translation: quoteTranslation, input: quoteTranslationInput,
+        translation: quoteTranslation, input: translationSnapshot.input,
         previewOnly: previewOnly || history, pageOwned: false))
   }
 
-  private var cardContent: some View {
+  private func cardContent(_ translationSnapshot: QuoteTranslationSnapshot) -> some View {
     // At accessibility sizes the name, handle and date stack, as the post's own header does.
     let header =
       dynamicType.isAccessibilitySize
@@ -232,12 +123,12 @@ struct TimelineQuoteCard: View {
       }
       if bodyKind == .unavailable {
         Text("Quoted post unavailable").foregroundStyle(.secondary)
-      } else if hasText, let text = displayedQuoteText {
-        if hasQuoteTranslationControls {
-          quoteTranslationRow
+      } else if hasText, let displayed = translationSnapshot.displayedBody {
+        if translationSnapshot.hasTranslationControls {
+          quoteTranslationRow(translationSnapshot)
         }
-        quoteTextSection(text)
-        if let bilingual = bilingualQuoteTranslationText {
+        quoteTextSection(displayed)
+        if let bilingual = translationSnapshot.bilingualTranslatedBody {
           bilingualQuoteSection(bilingual)
         }
       }
@@ -269,22 +160,23 @@ struct TimelineQuoteCard: View {
     .readingCard()
   }
 
-  @ViewBuilder private var quoteTranslationRow: some View {
-    let state = quoteTranslation.displayState(for: quoteTranslationBinding)
+  @ViewBuilder private func quoteTranslationRow(
+    _ translationSnapshot: QuoteTranslationSnapshot
+  ) -> some View {
     Group {
-      switch state {
+      switch translationSnapshot.displayState {
       case .translating:
         Text("Translating…").foregroundStyle(.secondary)
       case .unavailable:
         Text(
-          isUsingCloudTranslation
+          translationSnapshot.isUsingCloudTranslation
             ? "The selected translation service isn't available."
             : "X translation isn't available for this post right now."
         )
         .foregroundStyle(.secondary)
         .accessibilityIdentifier("quote-translation-unavailable")
       case .failed:
-        let reason = quoteTranslation.failureReason(for: quoteTranslationBinding) ?? .failed
+        let reason = translationSnapshot.failureReason ?? .failed
         HStack(alignment: .firstTextBaseline, spacing: ReadingStyle.componentSpacing) {
           Text(translationErrorMessage(reason)).foregroundStyle(.secondary)
           if reason == .unauthorized || reason == .missingAPIKey {
@@ -297,13 +189,13 @@ struct TimelineQuoteCard: View {
             ReadingActionButton(
               title: String(localized: "Retry"), identifier: "quote-translation-retry"
             ) {
-              quoteTranslation.retry(quoteTranslationInput(asked: true))
+              quoteTranslation.retry(askedQuoteTranslationInput())
             }
           }
         }
         .accessibilityIdentifier("quote-translation-failed")
       case .idle, .translated:
-        if let result = shownQuoteTranslation {
+        if let result = translationSnapshot.shownTranslation {
           HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(TimelinePostView.translatedBy(result, locale: locale)).foregroundStyle(.secondary)
               .accessibilityIdentifier("quote-translation")
@@ -311,20 +203,20 @@ struct TimelineQuoteCard: View {
             ReadingActionButton(
               title: String(localized: "Show original"), identifier: "quote-translate"
             ) {
-              quoteTranslation.toggle(quoteTranslationInput(asked: true))
+              quoteTranslation.toggle(askedQuoteTranslationInput())
             }
           }
           .contextMenu {
             Button("Retranslate", systemImage: "arrow.clockwise") {
-              quoteTranslation.retranslate(quoteTranslationInput(asked: true))
+              quoteTranslation.retranslate(askedQuoteTranslationInput())
             }
             .accessibilityIdentifier("quote-retranslate")
           }
-        } else if canTranslateQuote {
+        } else if translationSnapshot.canTranslate {
           ReadingActionButton(
             title: String(localized: "Show translation"), identifier: "quote-translate"
           ) {
-            quoteTranslation.toggle(quoteTranslationInput(asked: true))
+            quoteTranslation.toggle(askedQuoteTranslationInput())
           }
         }
       }
@@ -334,17 +226,16 @@ struct TimelineQuoteCard: View {
     .zIndex(1)
   }
 
-  @ViewBuilder private func bilingualQuoteSection(_ text: AttributedString) -> some View {
-    let script = TextScript(text)
-    let isRTL = script.rightToLeft
+  @ViewBuilder private func bilingualQuoteSection(_ translated: ReadingBody) -> some View {
+    let isRTL = translated.script.rightToLeft
     let size = typography.nameSize
     HStack(alignment: .top, spacing: 6) {
       RoundedRectangle(cornerRadius: 1.5)
         .fill(Color.accentColor.opacity(0.45))
         .frame(width: 2.5)
-      Text(text)
+      Text(translated.text)
         .font(.system(size: size))
-        .readingLineSpacing(cjk: script.cjk, size: size)
+        .readingLineSpacing(cjk: translated.script.cjk, size: size)
         .multilineTextAlignment(isRTL ? .trailing : .leading)
         .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
         .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
@@ -354,12 +245,18 @@ struct TimelineQuoteCard: View {
     .padding(.top, 2)
   }
 
-  @ViewBuilder private func quoteTextSection(_ text: AttributedString) -> some View {
-    let script = (shownQuoteTranslation == nil || preferences?.translationDisplayMode == .bilingual)
-      ? (quote.script ?? TextScript(text)) : TextScript(text)
+  @ViewBuilder private func quoteTextSection(_ body: ReadingBody) -> some View {
+    let text = body.text
+    let script = body.script
     let isRTL = script.rightToLeft
     let size = typography.nameSize
-    let cutShort = quoteLayout.canToggleInPlace && !showingFullText && quoteOverflows
+    // A quote too short to reach its line limit needs no hidden copy to measure the other state.
+    let mayOverflow =
+      quoteLayout.canCollapse
+      && TextLineBound.mayExceed(
+        text, lines: QuoteBodyLayout.defaultLineLimit, width: quoteTextWidth, size: size)
+    let overflows = mayOverflow && fullTextHeight > collapsedTextHeight + 1
+    let cutShort = quoteLayout.canToggleInPlace && !showingFullText && overflows
     let tail =
       cutShort
       ? PostBodyTail.Metrics(
@@ -367,7 +264,7 @@ struct TimelineQuoteCard: View {
         ellipsis: ReadingActionButton.titleWidth(PostBodyTail.mark, size: size),
         gap: (size / 4).rounded())
       : nil
-    let needsHeightMeasurement = quoteLayout.canCollapse && mayOverflow
+    let needsHeightMeasurement = mayOverflow
     VStack(alignment: isRTL ? .trailing : .leading, spacing: 0) {
       quoteTextTail(
         Text(text).font(.system(size: size))
@@ -424,7 +321,7 @@ struct TimelineQuoteCard: View {
             }
         }
       }
-      if quoteLayout.canToggleInPlace, showingFullText, quoteOverflows {
+      if quoteLayout.canToggleInPlace, showingFullText, overflows {
         ReadingActionButton(
           title: expansionTitle, identifier: "quote-expand", titleSize: size
         ) { toggleFullText() }

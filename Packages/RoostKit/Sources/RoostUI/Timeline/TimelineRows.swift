@@ -30,14 +30,6 @@ public nonisolated struct UserRowModel: Sendable, Equatable {
   public var blocked: Bool? = nil
   public var wantsReposts: Bool? = nil
 }
-private nonisolated final class RowValueBox<Value: Sendable & Equatable>: Sendable, Equatable {
-  let value: Value
-  init(_ value: Value) { self.value = value }
-  static func == (lhs: RowValueBox, rhs: RowValueBox) -> Bool {
-    lhs === rhs || lhs.value == rhs.value
-  }
-}
-
 public nonisolated struct QuoteRowModel: Sendable, Equatable {
   private nonisolated struct Fields: Sendable, Equatable {
     let id: PostIdentity?
@@ -61,11 +53,31 @@ public nonisolated struct QuoteRowModel: Sendable, Equatable {
     var textDocument: TextDocument?
     var language: String?
   }
-  private var box: RowValueBox<Fields>
+  private nonisolated struct Derived: Sendable {
+    var resolvedSourceLanguage: String??
+  }
+  private nonisolated final class Box: Sendable, Equatable {
+    let value: Fields
+    let derived: Mutex<Derived>
+    init(_ value: Fields, derived: Derived = Derived()) {
+      self.value = value
+      self.derived = Mutex(derived)
+    }
+    static func == (lhs: Box, rhs: Box) -> Bool {
+      lhs === rhs || lhs.value == rhs.value
+    }
+  }
+  private var box: Box
   private mutating func mutate(_ body: (inout Fields) -> Void) {
     var copy = box.value
     body(&copy)
-    box = RowValueBox(copy)
+    var derived = box.derived.withLock { $0 }
+    if copy.language != box.value.language
+      || copy.translation?.sourceLanguage != box.value.translation?.sourceLanguage
+    {
+      derived.resolvedSourceLanguage = nil
+    }
+    box = Box(copy, derived: derived)
   }
 
   public var id: PostIdentity? { box.value.id }
@@ -141,6 +153,22 @@ public nonisolated struct QuoteRowModel: Sendable, Equatable {
   var textRevision: String? {
     text.map { RoostDomain.Translation.revision(of: String($0.characters)) }
   }
+  /// Resolved source language for automatic skip-language filtering; computed once per row value.
+  var resolvedSourceLanguage: String? {
+    resolvedSourceLanguage { declared, embeddedSource, text in
+      TranslationLanguageDetector.resolveSourceLanguage(
+        declared: declared, embeddedSource: embeddedSource, text: text)
+    }
+  }
+  func resolvedSourceLanguage(
+    using resolve: (_ declared: String?, _ embeddedSource: String?, _ text: String?) -> String?
+  ) -> String? {
+    if let cached = box.derived.withLock({ $0.resolvedSourceLanguage }) { return cached }
+    let raw = text.map { String($0.characters) }
+    let resolved = resolve(language, translation?.sourceLanguage, raw)
+    box.derived.withLock { $0.resolvedSourceLanguage = .some(resolved) }
+    return resolved
+  }
 
   public init(
     id: PostIdentity?,
@@ -163,7 +191,7 @@ public nonisolated struct QuoteRowModel: Sendable, Equatable {
     textDocument: TextDocument? = nil,
     language: String? = nil
   ) {
-    box = RowValueBox(
+    box = Box(
       Fields(
         id: id, author: author, text: text, script: text.map(TextScript.init),
         available: available, username: username,
@@ -241,6 +269,8 @@ public nonisolated struct PostRowModel: Sendable, Equatable {
     var canonicalLink: URL??
     /// Also depends on the reply fields; `mutate` drops it when they change.
     var reading: ReadingBody??
+    /// Also depends on `language` and `translation`; `mutate` drops it when they change.
+    var resolvedSourceLanguage: String??
   }
   private nonisolated final class Box: Sendable, Equatable {
     let value: Fields
@@ -260,6 +290,11 @@ public nonisolated struct PostRowModel: Sendable, Equatable {
     var derived = box.derived.withLock { $0 }
     if copy.replyTo != box.value.replyTo || copy.replyHandle != box.value.replyHandle {
       derived.reading = nil
+    }
+    if copy.language != box.value.language
+      || copy.translation?.sourceLanguage != box.value.translation?.sourceLanguage
+    {
+      derived.resolvedSourceLanguage = nil
     }
     box = Box(copy, derived: derived)
   }
@@ -451,6 +486,22 @@ public nonisolated struct PostRowModel: Sendable, Equatable {
     let body = text.map { ReadingBody(reading: $0, of: self) }
     box.derived.withLock { $0.reading = .some(body) }
     return body
+  }
+  /// Resolved source language for automatic skip-language filtering; computed once per row value.
+  var resolvedSourceLanguage: String? {
+    resolvedSourceLanguage { declared, embeddedSource, text in
+      TranslationLanguageDetector.resolveSourceLanguage(
+        declared: declared, embeddedSource: embeddedSource, text: text)
+    }
+  }
+  func resolvedSourceLanguage(
+    using resolve: (_ declared: String?, _ embeddedSource: String?, _ text: String?) -> String?
+  ) -> String? {
+    if let cached = box.derived.withLock({ $0.resolvedSourceLanguage }) { return cached }
+    let raw = text.map { String($0.characters) }
+    let resolved = resolve(language, translation?.sourceLanguage, raw)
+    box.derived.withLock { $0.resolvedSourceLanguage = .some(resolved) }
+    return resolved
   }
   var draggingLink: URL? { available && !readOnlyHistory ? canonicalLink : nil }
   public var readingMedia: [Media] {

@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import RoostDomain
 import RoostIdentity
+import RoostPersistence
 import RoostProtocol
 import RoostTestSupport
 import Synchronization
@@ -325,5 +326,286 @@ import Testing
     await model.run(using: spy)
     #expect(model.state == .failed)
     #expect(model.failureReason(for: cloudRequest) == .unauthorized)
+  }
+
+  private actor SnapshotConfigStore: TranslationConfigurationStoring {
+    var config: TranslationServiceConfiguration = .default
+    func load() async throws -> TranslationServiceConfiguration { config }
+    func save(_ configuration: TranslationServiceConfiguration) async throws {
+      config = configuration
+    }
+  }
+
+  private actor SnapshotKeyStore: TranslationAPIKeyStoring {
+    var keys: [UUID: String] = [:]
+    func readKey(for serviceID: UUID) async throws -> String? { keys[serviceID] }
+    func saveKey(_ key: String, for serviceID: UUID) async throws { keys[serviceID] = key }
+    func removeKey(for serviceID: UUID) async throws { keys.removeValue(forKey: serviceID) }
+    func hasKey(for serviceID: UUID) async -> Bool { keys[serviceID] != nil }
+  }
+
+  private struct SnapshotTester: CloudTranslationTesting {
+    func testConfiguration(
+      _ service: CloudTranslationService, apiKey: String?, targetLanguage: String
+    ) async -> Result<RoostDomain.Translation, PostTranslationError> {
+      .failure(.unavailable)
+    }
+  }
+
+  @Test func emptySkipListDoesNotResolveSourceLanguage() async throws {
+    let owner = AccountRef(id: AccountID(userID: "skip-reader"), sessionGeneration: 1)
+    let post = PostRowModel(
+      id: PostIdentity(postID: "p-skip"), owner: owner, revision: 1, author: nil,
+      text: AttributedString("This is an English post with undetermined language tag."),
+      createdAt: nil, counts: [:], media: [], quote: nil, repostedBy: nil, article: nil,
+      available: true, translatable: true, language: "und")
+    let quote = QuoteRowModel(
+      id: PostIdentity(postID: "q-skip"), author: "Author",
+      text: AttributedString("This is an English quoted post with undetermined language tag."),
+      available: true, translatable: true, language: "und")
+    let preferences = PreferencesModel(
+      store: PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true)))
+    await preferences.loadDevice()
+    preferences.set(.automaticTranslation, value: "on")
+    preferences.set(.translationSkipLanguages, value: "")
+    await preferences.flush()
+
+    let model = PostTranslationModel()
+    var postDetections = 0
+    let postSnapshot = PostTranslationSnapshot.resolve(
+      post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: model,
+      preferredLocalization: { "zh-Hans" },
+      sourceLanguage: {
+        postDetections += 1
+        return post.resolvedSourceLanguage
+      })
+    #expect(postSnapshot.effectiveAutomatic)
+    #expect(postDetections == 0)
+
+    var quoteDetections = 0
+    let quoteSnapshot = QuoteTranslationSnapshot.resolve(
+      quote: quote, owner: owner, previewOnly: false, history: false,
+      preferences: preferences, translationSettings: nil, translation: model,
+      preferredLocalization: { "zh-Hans" },
+      sourceLanguage: {
+        quoteDetections += 1
+        return quote.resolvedSourceLanguage
+      })
+    #expect(quoteSnapshot.effectiveAutomatic)
+    #expect(quoteDetections == 0)
+
+    // Once the skip list is non-empty, source language resolution runs and skips matching posts.
+    preferences.set(.translationSkipLanguages, value: "en")
+    await preferences.flush()
+    let skippedPost = PostTranslationSnapshot.resolve(
+      post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: model,
+      preferredLocalization: { "zh-Hans" },
+      sourceLanguage: {
+        postDetections += 1
+        return post.resolvedSourceLanguage
+      })
+    #expect(!skippedPost.effectiveAutomatic)
+    #expect(postDetections == 1)
+
+    let skippedQuote = QuoteTranslationSnapshot.resolve(
+      quote: quote, owner: owner, previewOnly: false, history: false,
+      preferences: preferences, translationSettings: nil, translation: model,
+      preferredLocalization: { "zh-Hans" },
+      sourceLanguage: {
+        quoteDetections += 1
+        return quote.resolvedSourceLanguage
+      })
+    #expect(!skippedQuote.effectiveAutomatic)
+    #expect(quoteDetections == 1)
+  }
+
+  @Test func rowModelCachesResolvedSourceLanguagePerRowValue() {
+    let owner = AccountRef(id: AccountID(userID: "cache-reader"), sessionGeneration: 1)
+    var post = PostRowModel(
+      id: PostIdentity(postID: "p-cache"), owner: owner, revision: 1, author: nil,
+      text: AttributedString("Bonjour tout le monde"), createdAt: nil, counts: [:], media: [],
+      quote: nil, repostedBy: nil, article: nil, available: true, language: "und")
+    var postCalls = 0
+    let resolvePost: (String?, String?, String?) -> String? = { declared, embedded, text in
+      postCalls += 1
+      return TranslationLanguageDetector.resolveSourceLanguage(
+        declared: declared, embeddedSource: embedded, text: text)
+    }
+    let firstPostLang = post.resolvedSourceLanguage(using: resolvePost)
+    let secondPostLang = post.resolvedSourceLanguage(using: resolvePost)
+    #expect(firstPostLang == "fr")
+    #expect(secondPostLang == "fr")
+    #expect(postCalls == 1)
+    // Unrelated mutations preserve the cached source language.
+    post.viewer = [.liked: true]
+    #expect(post.resolvedSourceLanguage(using: resolvePost) == "fr")
+    #expect(postCalls == 1)
+    // Changing language invalidates the cached source language.
+    post.language = "ja"
+    #expect(post.resolvedSourceLanguage(using: resolvePost) == "ja")
+    #expect(postCalls == 2)
+    // Caching nil results also avoids repeated detection.
+    let shortPost = PostRowModel(
+      id: PostIdentity(postID: "p-nil"), owner: owner, revision: 1, author: nil,
+      text: AttributedString("ok"), createdAt: nil, counts: [:], media: [], quote: nil,
+      repostedBy: nil, article: nil, available: true, language: "und")
+    var nilCalls = 0
+    let resolveNil: (String?, String?, String?) -> String? = { declared, embedded, text in
+      nilCalls += 1
+      return TranslationLanguageDetector.resolveSourceLanguage(
+        declared: declared, embeddedSource: embedded, text: text)
+    }
+    #expect(shortPost.resolvedSourceLanguage(using: resolveNil) == nil)
+    #expect(shortPost.resolvedSourceLanguage(using: resolveNil) == nil)
+    #expect(nilCalls == 1)
+
+    // Equivalent caching behavior on QuoteRowModel.
+    var quote = QuoteRowModel(
+      id: PostIdentity(postID: "q-cache"), author: "Author",
+      text: AttributedString("Bonjour tout le monde"), available: true, language: "und")
+    var quoteCalls = 0
+    let resolveQuote: (String?, String?, String?) -> String? = { declared, embedded, text in
+      quoteCalls += 1
+      return TranslationLanguageDetector.resolveSourceLanguage(
+        declared: declared, embeddedSource: embedded, text: text)
+    }
+    #expect(quote.resolvedSourceLanguage(using: resolveQuote) == "fr")
+    #expect(quote.resolvedSourceLanguage(using: resolveQuote) == "fr")
+    #expect(quoteCalls == 1)
+    quote.viewer = [.bookmarked: true]
+    #expect(quote.resolvedSourceLanguage(using: resolveQuote) == "fr")
+    #expect(quoteCalls == 1)
+    quote.language = "de"
+    #expect(quote.resolvedSourceLanguage(using: resolveQuote) == "de")
+    #expect(quoteCalls == 2)
+  }
+
+  @Test func translationSnapshotsMatchAutomaticPreviewSkipAndCloudCombinations() async throws {
+    let owner = AccountRef(id: AccountID(userID: "combo-reader"), sessionGeneration: 1)
+    let post = PostRowModel(
+      id: PostIdentity(postID: "p-combo"), owner: owner, revision: 1, author: nil,
+      text: AttributedString("今日は晴れです。"), createdAt: nil, counts: [:], media: [], quote: nil,
+      repostedBy: nil, article: nil, available: true, translatable: true,
+      translation: PostTranslation(
+        text: "X embedded", sourceLanguage: "ja", destinationLanguage: "zh"),
+      language: "ja")
+    let quote = QuoteRowModel(
+      id: PostIdentity(postID: "q-combo"), author: "Author",
+      text: AttributedString("Bonjour tout le monde."), available: true, translatable: true,
+      translation: PostTranslation(
+        text: "X quote embedded", sourceLanguage: "fr", destinationLanguage: "zh"),
+      language: "fr")
+
+    let preferences = PreferencesModel(
+      store: PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true)))
+    await preferences.loadDevice()
+    preferences.set(.translationTargetLanguage, value: "zh-Hans")
+
+    let configStore = SnapshotConfigStore()
+    let keyStore = SnapshotKeyStore()
+    let settings = TranslationSettingsModel(
+      configStore: configStore, keyStore: keyStore, tester: SnapshotTester(),
+      clearCacheForProvider: { _ in })
+    await settings.load()
+
+    let postModel = PostTranslationModel()
+    let quoteModel = PostTranslationModel()
+
+    // 1. Preview off, automatic off -> non-expanded hides controls, expanded still shows controls.
+    preferences.set(.automaticTranslation, value: "off")
+    preferences.set(.previewTranslation, value: "off")
+    await preferences.flush()
+    let hiddenPreview = PostTranslationSnapshot.resolve(
+      post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: settings, translation: postModel,
+      preferredLocalization: { "zh-Hans" })
+    #expect(!hiddenPreview.effectiveAutomatic)
+    #expect(!hiddenPreview.showsTranslation)
+    #expect(!hiddenPreview.hasTranslationControls)
+    #expect(hiddenPreview.request == nil)
+    let expandedPreviewOff = PostTranslationSnapshot.resolve(
+      post: post, expanded: true, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: settings, translation: postModel,
+      preferredLocalization: { "zh-Hans" })
+    #expect(expandedPreviewOff.showsTranslation)
+    #expect(expandedPreviewOff.hasTranslationControls)
+    #expect(expandedPreviewOff.request == nil)
+    // askedInput still constructs the request for manual tap.
+    let manualAsked = PostTranslationSnapshot.askedInput(
+      post: post, expanded: true, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: settings,
+      preferredLocalization: { "zh-Hans" })
+    #expect(manualAsked.request?.target == "zh")
+    #expect(manualAsked.request?.providerKey == RoostDomain.Translation.xProvider)
+    #expect(manualAsked.request?.sourceText == nil)
+    #expect(manualAsked.embedded == post.translation)
+
+    // 2. Automatic on, skip ja -> post skips, quote (fr) still auto-translates on X.
+    preferences.set(.automaticTranslation, value: "on")
+    preferences.set(.previewTranslation, value: "on")
+    preferences.set(.translationSkipLanguages, value: "ja")
+    await preferences.flush()
+    let skippedPost = PostTranslationSnapshot.resolve(
+      post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: settings, translation: postModel,
+      preferredLocalization: { "zh-Hans" })
+    #expect(!skippedPost.effectiveAutomatic)
+    #expect(skippedPost.showsTranslation)
+    #expect(skippedPost.hasTranslationControls)
+    #expect(skippedPost.request == nil)
+
+    let autoQuote = QuoteTranslationSnapshot.resolve(
+      quote: quote, owner: owner, previewOnly: false, history: false,
+      preferences: preferences, translationSettings: settings, translation: quoteModel,
+      preferredLocalization: { "zh-Hans" })
+    #expect(autoQuote.effectiveAutomatic)
+    #expect(autoQuote.request?.target == "zh")
+    #expect(autoQuote.request?.providerKey == RoostDomain.Translation.xProvider)
+    #expect(autoQuote.input.embedded == quote.translation)
+
+    // 3. Cloud service saved + authorized -> full BCP-47 target, sourceText populated, embedded nil.
+    preferences.set(.translationSkipLanguages, value: "")
+    preferences.set(.translationDisplayMode, value: TranslationDisplayMode.bilingual.rawValue)
+    await preferences.flush()
+    let service = CloudTranslationService(
+      name: "My OpenAI", kind: .openAICompatible, baseURL: "https://api.openai.com/v1",
+      model: "gpt-4o-mini")
+    #expect(await settings.saveService(service, apiKey: "sk-test"))
+    #expect(await settings.authorizeService(service.id, select: true))
+    let cloudPost = PostTranslationSnapshot.resolve(
+      post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: settings, translation: postModel,
+      preferredLocalization: { "zh-Hans" })
+    #expect(cloudPost.isUsingCloudTranslation)
+    #expect(cloudPost.effectiveAutomatic)
+    #expect(cloudPost.request?.target == "zh-Hans")
+    #expect(cloudPost.request?.providerKey == service.providerKey)
+    #expect(cloudPost.request?.sourceText == "今日は晴れです。")
+    #expect(cloudPost.input.embedded == nil)
+
+    // Translate post and verify bilingual mode keeps original in shownBody and translation in bilingualTranslatedBody.
+    let translator = Translator()
+    postModel.update(cloudPost.input)
+    postModel.startAutomatically()
+    await postModel.run(using: translator)
+    let bilingualPost = PostTranslationSnapshot.resolve(
+      post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: settings, translation: postModel,
+      preferredLocalization: { "zh-Hans" })
+    #expect(bilingualPost.shownTranslation?.text == "译文")
+    #expect(bilingualPost.shownBody == post.readingBody)
+    #expect(bilingualPost.bilingualTranslatedBody.map { String($0.text.characters) } == "译文")
+
+    // Switching display mode to .translation replaces shownBody and clears bilingualTranslatedBody.
+    preferences.set(.translationDisplayMode, value: TranslationDisplayMode.translation.rawValue)
+    await preferences.flush()
+    let replacedPost = PostTranslationSnapshot.resolve(
+      post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: settings, translation: postModel,
+      preferredLocalization: { "zh-Hans" })
+    #expect(replacedPost.shownBody.map { String($0.text.characters) } == "译文")
+    #expect(replacedPost.bilingualTranslatedBody == nil)
   }
 }

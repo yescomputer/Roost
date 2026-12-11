@@ -14,9 +14,9 @@ extension TimelinePostView {
   static let headerMenuGlyph: CGFloat = 20
   /// The glyph sits at the trailing edge, on the name's line in a timeline row and centred on
   /// the avatar on the focused post; its target stays 44 pt.
-  var headerPostMenu: some View {
+  func headerPostMenu(_ translationSnapshot: PostTranslationSnapshot) -> some View {
     Menu {
-      postMenu
+      postMenu(translationSnapshot)
     } label: {
       Label("More post actions", systemImage: "ellipsis")
         .labelStyle(.iconOnly)
@@ -26,7 +26,7 @@ extension TimelinePostView {
     }.foregroundStyle(PostActionBar.iconColor)
       .accessibilityIdentifier(expanded ? "post-more-actions" : "feedback-menu")
   }
-  @ViewBuilder func linkMenu() -> some View {
+  @ViewBuilder func linkMenu(_ translationSnapshot: PostTranslationSnapshot) -> some View {
     if mediaSaver != nil, post.available,
       post.mediaAccess(settings: sensitiveSettings?.settings(for: post.owner), revealed: false)
         .canExport
@@ -90,15 +90,17 @@ extension TimelinePostView {
         }
         .accessibilityIdentifier("post-copy-text")
       }
-      if let translated = copyableFocalTranslation {
+      if let translated = translationSnapshot.copyableFocalTranslation {
         Button("Copy translation", systemImage: "doc.on.doc") {
           ReadingClipboard.copy(translated)
         }
         .accessibilityIdentifier("post-copy-translation")
       }
-      if shownTranslation != nil, !previewOnly, canTranslate {
+      if translationSnapshot.shownTranslation != nil, !previewOnly,
+        translationSnapshot.canTranslate
+      {
         Button("Retranslate", systemImage: "arrow.clockwise") {
-          translation.retranslate(translationInput(asked: true))
+          translation.retranslate(askedTranslationInput())
         }
         .accessibilityIdentifier("post-retranslate")
       }
@@ -296,75 +298,18 @@ extension TimelinePostView {
     guard post.replyAuthor?.userID == post.owner.id.userID else { return nil }
     return post.conversation
   }
-  var isUsingCloudTranslation: Bool {
-    translationSettings?.isUsingCloudService == true
+  func resolveTranslationSnapshot() -> PostTranslationSnapshot {
+    PostTranslationSnapshot.resolve(
+      post: post, expanded: expanded, previewOnly: previewOnly,
+      focalTranslation: focalTranslation, preferences: preferences,
+      translationSettings: translationSettings, translation: translation)
   }
-  var isReplyTranslationScene: Bool {
-    post.replyTo != nil || (!expanded && focalTranslation != nil && focalTranslation?.post != post.id)
-  }
-  var resolvedSourceLanguage: String? {
-    let raw = post.text.map { String($0.characters) }
-    return TranslationLanguageDetector.resolveSourceLanguage(
-      declared: post.language, embeddedSource: post.translation?.sourceLanguage, text: raw)
-  }
-  var effectiveAutomaticTranslation: Bool {
-    guard preferences?.translationDisplayMode != .original,
-      preferences?.automaticTranslation == true
-    else { return false }
-    let sceneEnabled =
-      isReplyTranslationScene
-      ? (preferences?.autoTranslateReplies != false)
-      : (preferences?.autoTranslateTimelinePosts != false)
-    guard sceneEnabled else { return false }
-    if let skipped = preferences?.translationSkipLanguages,
-      skipped.shouldSkip(sourceLanguage: resolvedSourceLanguage)
-    {
-      return false
-    }
-    if isUsingCloudTranslation {
-      return translationSettings?.isActiveCloudServiceReadyForAuto == true
-    }
-    return true
-  }
-  var showsTranslation: Bool {
-    expanded || preferences?.previewTranslation != false || effectiveAutomaticTranslation
-  }
-  /// The translation the post shows now; one of text the post no longer shows counts as none.
-  var shownTranslation: RoostDomain.Translation? {
-    guard showsTranslation else { return nil }
-    let request = translationBinding
-    return translation.displayState(for: request).visibleTranslation(for: request?.textRevision)
-  }
-  var exportTranslation: PostImageTranslation? {
-    guard let shown = shownTranslation, !shown.text.isEmpty else { return nil }
-    return PostImageTranslation(
-      text: shown.text, sourceLanguage: shown.detectedSource,
-      providerName: shown.provider == RoostDomain.Translation.xProvider
-        ? nil : (shown.providerDisplayName ?? shown.provider))
-  }
-  var copyableFocalTranslation: String? {
-    PostTranslationCopy.focalTranslatedText(
-      post: post, expanded: expanded,
-      focalOwner: focalTranslation?.owner, focalPost: focalTranslation?.post,
-      shownTranslation: shownTranslation)
-  }
-  /// In `.translation` mode (default) and manual `.original` reveal, a translation replaces the
-  /// post's text. In `.bilingual` mode, the original body stays visible and the translated text
-  /// renders directly beneath it via `bilingualTranslatedBody`.
-  var shownBody: ReadingBody? {
-    guard let shown = shownTranslation else { return post.readingBody }
-    if preferences?.translationDisplayMode == .bilingual {
-      return post.readingBody
-    }
-    let text = shown.rendered(original: post.textDocument)
-    return ReadingBody(text: text, script: TextScript(text))
-  }
-  var bilingualTranslatedBody: ReadingBody? {
-    guard preferences?.translationDisplayMode == .bilingual,
-      let shown = shownTranslation
-    else { return nil }
-    let text = shown.rendered(original: post.textDocument)
-    return ReadingBody(text: text, script: TextScript(text))
+
+  func askedTranslationInput() -> PostTranslationInput {
+    PostTranslationSnapshot.askedInput(
+      post: post, expanded: expanded, previewOnly: previewOnly,
+      focalTranslation: focalTranslation, preferences: preferences,
+      translationSettings: translationSettings)
   }
 
   @ViewBuilder func bilingualTranslationBlock(_ translated: ReadingBody) -> some View {
@@ -386,97 +331,55 @@ extension TimelinePostView {
     .padding(.top, 2)
   }
 
-  var canTranslate: Bool {
-    guard post.available, !post.readOnlyHistory, post.text?.characters.isEmpty == false else {
-      return false
-    }
-    if isUsingCloudTranslation { return true }
-    return post.translation != nil || post.translatable != false
-  }
-  var effectiveTargetIdentifier: String {
-    TranslationTargetLanguage.effectiveIdentifier(
-      configured: preferences?.translationTargetLanguage ?? TranslationTargetLanguage.appLocaleCode,
-      preferredLocalization: Bundle.main.preferredLocalizations.first)
-  }
-  var translationTarget: String {
-    isUsingCloudTranslation
-      ? effectiveTargetIdentifier
-      : XPostTranslation.target(for: effectiveTargetIdentifier)
-  }
-  /// The request hashes the post's text, so a post builds it only once a translation can start
-  /// on its own or was asked for; until then it shows the link that asks.
-  var translationBinding: PostTranslationRequest? { translationRequest(asked: false) }
-  func translationRequest(asked: Bool) -> PostTranslationRequest? {
-    let wanted =
-      asked || translation.hasRequest
-      || (canTranslate && !previewOnly && effectiveAutomaticTranslation)
-    guard wanted, let id = post.id, let revision = post.textRevision else { return nil }
-    let providerKey = translationSettings?.activeProviderKey ?? RoostDomain.Translation.xProvider
-    let fingerprint = translationSettings?.activeConfigurationFingerprint ?? "x-v1"
-    let sourceText: String? =
-      providerKey == RoostDomain.Translation.xProvider
-      ? nil
-      : (post.readingBody.map { String($0.text.characters) }
-        ?? post.text.map { String($0.characters) })
-    return PostTranslationRequest(
-      owner: post.owner, post: id, textRevision: revision, target: translationTarget,
-      sourceText: sourceText, providerKey: providerKey, configurationFingerprint: fingerprint)
-  }
-  /// Active as far as this post knows; the lifecycle adds visibility, exposure and scene state.
-  var translationInput: PostTranslationInput { translationInput(asked: false) }
-  func translationInput(asked: Bool) -> PostTranslationInput {
-    PostTranslationInput(
-      request: translationRequest(asked: asked),
-      embedded: isUsingCloudTranslation ? nil : post.translation,
-      automatic: effectiveAutomaticTranslation,
-      eligible: canTranslate && !previewOnly, active: !previewOnly)
-  }
   func toggleTranslation() {
     guard !previewOnly else { return }
-    translation.toggle(translationInput(asked: true))
+    translation.toggle(askedTranslationInput())
   }
 
   /// X's quiet link above the text it translates. Its 44 pt target takes up the spacing around
   /// it and overhangs the margins of the author row and the text, which keeps its taps there,
   /// so the link sits close to both; the states without a control keep the row's height.
   /// Accessibility sizes, whose line fills the target, take no overhang.
-  var translationRow: some View {
+  func translationRow(_ translationSnapshot: PostTranslationSnapshot) -> some View {
     let overhang: CGFloat = dynamicType.isAccessibilitySize ? 0 : Self.translationOverhang
-    return translationLine.font(.footnote)
+    return translationLine(translationSnapshot).font(.footnote)
       .frame(minHeight: 45, alignment: .leading)
       .padding(.vertical, -(ReadingLayout(density).componentSpacing + overhang))
   }
   static let translationOverhang: CGFloat = 6
   /// What acts on the text that was read sits in one quiet row under it.
-  @ViewBuilder var readingActions: some View {
-    if hasReadingActions {
+  @ViewBuilder func readingActions(_ translationSnapshot: PostTranslationSnapshot) -> some View {
+    if hasReadingActions(translationSnapshot) {
       Group {
         if dynamicType.isAccessibilitySize {
-          VStack(alignment: .leading, spacing: 0) { readingActionControls }
+          VStack(alignment: .leading, spacing: 0) {
+            readingActionControls(translationSnapshot)
+          }
         } else {
           ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 12) { readingActionControls }
-              .fixedSize(horizontal: true, vertical: false)
-            VStack(alignment: .leading, spacing: 0) { readingActionControls }
+            HStack(alignment: .center, spacing: 12) {
+              readingActionControls(translationSnapshot)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 0) {
+              readingActionControls(translationSnapshot)
+            }
           }
         }
       }.font(.footnote)
     }
   }
-  var hasReadingActions: Bool { copyableFocalTranslation != nil || canOpenEditHistory }
+  func hasReadingActions(_ translationSnapshot: PostTranslationSnapshot) -> Bool {
+    translationSnapshot.copyableFocalTranslation != nil || canOpenEditHistory
+  }
   var canOpenEditHistory: Bool {
     editHistoryAvailable && !post.readOnlyHistory && post.available
       && post.editHistory?.versions.last != nil
   }
-  var hasTranslationControls: Bool {
-    guard showsTranslation else { return false }
-    switch translation.displayState(for: translationBinding) {
-    case .translating, .unavailable, .failed: return true
-    case .idle, .translated: return shownTranslation != nil || canTranslate
-    }
-  }
-  @ViewBuilder var readingActionControls: some View {
-    if let translated = copyableFocalTranslation {
+  @ViewBuilder func readingActionControls(_ translationSnapshot: PostTranslationSnapshot)
+    -> some View
+  {
+    if let translated = translationSnapshot.copyableFocalTranslation {
       ReadingActionButton(
         title: String(localized: "Copy translation"), image: "doc.on.doc",
         identifier: "post-translation-copy"
@@ -489,20 +392,20 @@ extension TimelinePostView {
   }
 
   /// A shown translation names its source beside the link back to the original.
-  @ViewBuilder var translationLine: some View {
-    switch translation.displayState(for: translationBinding) {
+  @ViewBuilder func translationLine(_ translationSnapshot: PostTranslationSnapshot) -> some View {
+    switch translationSnapshot.displayState {
     case .translating:
       Text("Translating…").foregroundStyle(.secondary)
     case .unavailable:
       Text(
-        isUsingCloudTranslation
+        translationSnapshot.isUsingCloudTranslation
           ? "The selected translation service isn't available."
           : "X translation isn't available for this post right now."
       )
       .foregroundStyle(.secondary)
       .accessibilityIdentifier("post-translation-unavailable")
     case .failed:
-      let reason = translation.failureReason(for: translationBinding) ?? .failed
+      let reason = translationSnapshot.failureReason ?? .failed
       HStack(alignment: .firstTextBaseline, spacing: ReadingStyle.componentSpacing) {
         Text(translationErrorMessage(reason)).foregroundStyle(.secondary)
         if reason == .unauthorized || reason == .missingAPIKey {
@@ -512,22 +415,23 @@ extension TimelinePostView {
             openRoute?.open(.setting(.translation))
           }
         } else {
-          ReadingActionButton(title: String(localized: "Retry"), identifier: "post-translation-retry")
-          {
-            translation.retry(translationInput(asked: true))
+          ReadingActionButton(
+            title: String(localized: "Retry"), identifier: "post-translation-retry"
+          ) {
+            translation.retry(askedTranslationInput())
           }
         }
       }
       .accessibilityIdentifier("post-translation-failed")
     case .idle, .translated:
-      if let result = shownTranslation {
+      if let result = translationSnapshot.shownTranslation {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
           Text(Self.translatedBy(result, locale: locale)).foregroundStyle(.secondary)
             .accessibilityIdentifier("post-translation")
           Text(verbatim: "·").foregroundStyle(.secondary).accessibilityHidden(true)
           translationToggle(String(localized: "Show original"))
         }
-      } else if canTranslate {
+      } else if translationSnapshot.canTranslate {
         translationToggle(String(localized: "Show translation"))
       }
     }

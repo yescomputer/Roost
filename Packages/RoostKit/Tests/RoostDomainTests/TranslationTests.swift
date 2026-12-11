@@ -162,6 +162,20 @@ struct TranslationTests {
     #expect(!skip.shouldSkip(sourceLanguage: "qme"))
     #expect(TranslationSkipLanguages(storedValue: "en,zh")?.storedValue == "en,zh")
     #expect(TranslationSkipLanguages(storedValue: "invalid_code") == nil)
+
+    // Empty skip list short-circuits before evaluating its autoclosure sourceLanguage argument.
+    var evaluated = 0
+    func nextSourceLanguage() -> String? {
+      evaluated += 1
+      return "en"
+    }
+    let empty = TranslationSkipLanguages()
+    let skippedEmpty = empty.shouldSkip(sourceLanguage: nextSourceLanguage())
+    #expect(!skippedEmpty)
+    #expect(evaluated == 0)
+    let skippedNonEmpty = skip.shouldSkip(sourceLanguage: nextSourceLanguage())
+    #expect(skippedNonEmpty)
+    #expect(evaluated == 1)
   }
 
   @Test func cloudTranslationVerifiesRenderedLinksAndMentionsAgainstOriginalEntities() {

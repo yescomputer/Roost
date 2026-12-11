@@ -470,8 +470,10 @@ public struct TranslationSkipLanguages: Sendable, Equatable, Hashable {
   }
 
   /// Whether automatic translation should skip a post whose source language is `sourceLanguage`.
-  public func shouldSkip(sourceLanguage: String?) -> Bool {
-    guard !codes.isEmpty, let normalized = Self.normalizeCode(sourceLanguage) else { return false }
+  public func shouldSkip(sourceLanguage: @autoclosure () -> String?) -> Bool {
+    guard !codes.isEmpty, let normalized = Self.normalizeCode(sourceLanguage()) else {
+      return false
+    }
     if codes.contains(normalized) { return true }
     let base = Locale.Language(identifier: normalized).languageCode?.identifier.lowercased()
     return base.map { codes.contains($0) } == true

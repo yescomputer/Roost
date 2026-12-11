@@ -221,27 +221,33 @@ private actor RecordingImages: ImageLoading {
       (TimelinePostView.quoteThumbnail * thumb.scale * (1600.0 / 900.0)).rounded(.up))
     #expect(thumb.dimension >= requiredLongestEdge)
     #expect(
-      thumb.dimension == TimelineQuoteCard.thumbnailDecodeDimension(for: media, scale: thumb.scale))
+      thumb.dimension
+        == TimelineQuoteCard.thumbnailDecodeDimension(
+          for: media, scale: thumb.scale, fullWidthDimension: full.dimension))
     #expect(thumb.dimension < full.dimension)
 
     let expectedFullColumnWidth = TimelinePostView.estimatedContentWidth(
       containerWidth: containerWidth, hasAvatarColumn: true, density: .comfortable)
     #expect(full.dimension == ImageRequest.displayDimension(expectedFullColumnWidth * full.scale))
 
-    // Verify unknown dimensions use a conservative fallback and extreme aspect ratios stay capped.
-    let unknownMedia = Media(
-      id: .remote("quote-unknown"), kind: .image,
-      previewURL: URL(string: "https://pbs.twimg.com/media/quote-unknown.jpg"), alt: nil,
-      width: nil, height: nil, durationMilliseconds: nil, variants: [])
-    let extremeMedia = Media(
-      id: .remote("quote-extreme"), kind: .image,
-      previewURL: URL(string: "https://pbs.twimg.com/media/quote-extreme.jpg"), alt: nil,
-      width: 200, height: 4000, durationMilliseconds: nil, variants: [])
-    let unknownDim = TimelineQuoteCard.thumbnailDecodeDimension(for: unknownMedia, scale: 3)
-    let extremeDim = TimelineQuoteCard.thumbnailDecodeDimension(for: extremeMedia, scale: 3)
-    #expect(unknownDim >= Int((TimelinePostView.quoteThumbnail * 3).rounded(.up)))
-    #expect(unknownDim < ImageRequest.displayDimension(expectedFullColumnWidth * 3))
-    #expect(extremeDim <= ImageRequest.displayDimension(TimelinePostView.quoteThumbnail * 3 * 3))
+    // Unknown dimensions and extreme aspect ratios never ask for less than the full-width
+    // preview did; a moderately wide image still covers the thumbnail's shorter edge.
+    func sized(_ name: String, _ width: Int?, _ height: Int?) -> Media {
+      Media(
+        id: .remote(name), kind: .image,
+        previewURL: URL(string: "https://pbs.twimg.com/media/\(name).jpg"), alt: nil,
+        width: width, height: height, durationMilliseconds: nil, variants: [])
+    }
+    let fullWidth = ImageRequest.displayDimension(expectedFullColumnWidth * 3)
+    func dimension(_ media: Media) -> Int {
+      TimelineQuoteCard.thumbnailDecodeDimension(
+        for: media, scale: 3, fullWidthDimension: fullWidth)
+    }
+    #expect(dimension(sized("quote-unknown", nil, nil)) == fullWidth)
+    #expect(dimension(sized("quote-extreme", 200, 4000)) == fullWidth)
+    let wide = dimension(sized("quote-wide", 4000, 1000))
+    #expect(wide >= Int((TimelinePostView.quoteThumbnail * 3 * 4).rounded(.up)))
+    #expect(wide < fullWidth)
   }
 
   private func post(_ images: RecordingImages) -> some View {

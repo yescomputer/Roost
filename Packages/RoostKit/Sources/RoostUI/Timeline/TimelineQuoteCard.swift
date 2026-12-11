@@ -33,22 +33,19 @@ struct TimelineQuoteCard: View {
   @State private var quoteTranslation = PostTranslationModel()
 
   static let sideThumbnailSpacing: CGFloat = 10
-  private static let defaultThumbnailAspectFactor: CGFloat = 2
-  private static let maxThumbnailAspectFactor: CGFloat = 3
-
-  /// Computes the longest-edge decode dimension for the square `.fill` side thumbnail so the
-  /// shorter displayed edge stays at full display resolution without decoding at full row width.
-  static func thumbnailDecodeDimension(for media: Media, scale: CGFloat) -> Int {
-    let effectiveScale = max(1, scale)
-    let aspectFactor: CGFloat
-    if let w = media.width, let h = media.height, w > 0, h > 0 {
-      let ratio = CGFloat(w) / CGFloat(h)
-      aspectFactor = min(max(ratio, 1 / ratio), maxThumbnailAspectFactor)
-    } else {
-      aspectFactor = defaultThumbnailAspectFactor
+  /// The longest-edge decode dimension for the square `.fill` side thumbnail: enough for its
+  /// shorter displayed edge at full display resolution, and never more than the full-width
+  /// preview asks for. Media without known dimensions keeps the full-width dimension.
+  static func thumbnailDecodeDimension(
+    for media: Media, scale: CGFloat, fullWidthDimension: Int
+  ) -> Int {
+    guard let w = media.width, let h = media.height, w > 0, h > 0 else {
+      return fullWidthDimension
     }
-    return ImageRequest.displayDimension(
-      TimelinePostView.quoteThumbnail * effectiveScale * aspectFactor)
+    let ratio = CGFloat(w) / CGFloat(h)
+    let needed = ImageRequest.displayDimension(
+      TimelinePostView.quoteThumbnail * max(1, scale) * max(ratio, 1 / ratio))
+    return min(needed, fullWidthDimension)
   }
 
   static func estimatedTextWidth(availableWidth: CGFloat, hasSideThumbnail: Bool) -> CGFloat {
@@ -171,7 +168,9 @@ struct TimelineQuoteCard: View {
           textColumn.frame(maxWidth: .infinity, alignment: .leading)
           quoteMediaPreview(
             media, count: quote.media.count,
-            maximumDimension: Self.thumbnailDecodeDimension(for: media, scale: scale)
+            maximumDimension: Self.thumbnailDecodeDimension(
+              for: media, scale: scale,
+              fullWidthDimension: ImageRequest.displayDimension(availableWidth * scale))
           )
           .frame(width: TimelinePostView.quoteThumbnail, height: TimelinePostView.quoteThumbnail)
         }

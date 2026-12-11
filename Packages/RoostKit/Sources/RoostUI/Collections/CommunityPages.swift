@@ -45,7 +45,8 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
     @State private var feedSort = "recent"
     @State private var topic: String?
     @State private var visited = RetainedPages<QueryIdentity>(limit: maxRetainedPages)
-    @State private var topics = TimelinePageModel()
+    @State private var topicsBox = OwnedTimelinePageModel()
+    private var topics: TimelinePageModel { topicsBox.model }
     @Environment(\.scenePhase) private var scenePhase
 
     private var selected: QueryIdentity {
@@ -120,7 +121,9 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
           sceneActive: scenePhase == .active, path: reading.network.path)
       }
       .onChange(of: scenePhase) {
-        topics.sceneActivity(scenePhase == .active, renderingID: topics.renderingID)
+        if let topics = topicsBox.existing {
+          topics.sceneActivity(scenePhase == .active, renderingID: topics.renderingID)
+        }
       }
     }
 

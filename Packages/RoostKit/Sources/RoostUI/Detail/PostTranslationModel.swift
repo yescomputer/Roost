@@ -24,7 +24,7 @@ struct PostTranslationInput: Equatable {
 }
 
 /// One visible post owns disclosure and cancellation; the session translator owns reuse.
-@MainActor @Observable final class PostTranslationModel {
+@MainActor @Observable final class PostTranslationModel: LazyStateInitializable {
   private(set) var state = PostTranslationState.idle
   private(set) var lastError: PostTranslationError?
   private(set) var attempt: PostTranslationAttempt?

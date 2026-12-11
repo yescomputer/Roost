@@ -558,7 +558,14 @@ struct TimelineTitleMenuAction: Equatable {
 
 /// Lazily allocates an owned `TimelinePageModel` only when no external model was provided.
 @MainActor final class OwnedTimelinePageModel {
-  lazy var model = TimelinePageModel()
+  private var storage: TimelinePageModel?
+  var model: TimelinePageModel {
+    if let storage { return storage }
+    let created = TimelinePageModel()
+    storage = created
+    return created
+  }
+  var existing: TimelinePageModel? { storage }
 }
 
 /// Owns a page's zoom and inline-playback scopes lazily so `TimelinePageView.init` allocates

@@ -27,7 +27,8 @@ struct ExplorePage: View {
   let reading: ReadingServices
   @State private var model: ExplorePageModel
   /// The shown section's posts; Refresh reads them again in place, keeping the page.
-  @State private var timeline = TimelinePageModel()
+  @State private var timelineBox = OwnedTimelinePageModel()
+  private var timeline: TimelinePageModel { timelineBox.model }
   init(account: AccountRef, reading: ReadingServices) {
     self.account = account
     self.reading = reading
@@ -131,7 +132,8 @@ struct NewsStoryView: View {
   let account: AccountRef
   let reading: ReadingServices
   @State private var model: NewsStoryModel
-  @State private var timeline = TimelinePageModel()
+  @State private var timelineBox = OwnedTimelinePageModel()
+  private var timeline: TimelinePageModel { timelineBox.model }
   init(id: String, account: AccountRef, reading: ReadingServices) {
     self.id = id
     self.account = account

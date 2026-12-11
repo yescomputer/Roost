@@ -397,4 +397,78 @@ import Testing
     minimal.visit(recent)
     #expect(minimal.order == [recent])
   }
+
+  @MainActor private final class CountingLazyModel: LazyStateInitializable {
+    static var allocations = 0
+    init() { Self.allocations += 1 }
+  }
+
+  @Test func lazyStateBoxDefersModelAllocationUntilFirstAccessAndPreservesIdentity() throws {
+    CountingLazyModel.allocations = 0
+    let boxes = (0..<10).map { _ in LazyStateBox<CountingLazyModel>() }
+    #expect(CountingLazyModel.allocations == 0)
+    #expect(boxes.allSatisfy { $0.existing == nil })
+
+    let surviving = boxes[0]
+    let first = surviving.value
+    let second = surviving.value
+    #expect(CountingLazyModel.allocations == 1)
+    #expect(first === second && surviving.existing === first)
+
+    // OwnedTimelinePageModel likewise stays unallocated until first .model read.
+    let owned = OwnedTimelinePageModel()
+    #expect(owned.existing == nil)
+    let pageModel = owned.model
+    #expect(owned.existing === pageModel && owned.model === pageModel)
+
+    // Constructing view values does not eagerly allocate their @State-owned models.
+    let loader = StubImageLoader()
+    let environment = MediaEnvironment(isExpensive: false, isConstrained: false, isLowPower: false)
+    let imageRequest = ImageRequest(
+      resource: try ImageVariantResolver.resolve(URL(string: "https://example.invalid/image")!),
+      environment: environment, maximumDimension: 64)
+    let remoteImage = RemoteImage(request: imageRequest, loader: loader)
+    let postView = TimelinePostView(
+      post: post(text: "Hello"), images: loader, environment: environment, openMedia: { _, _ in })
+    let quoteCard = TimelineQuoteCard(
+      quote: QuoteRowModel(
+        id: PostIdentity(postID: "99"), author: "Author", text: AttributedString("Quote"),
+        available: true),
+      owner: owner, images: loader, environment: environment, availableWidth: 320,
+      previewOnly: false, history: false, openQuote: { _ in })
+    let mediaTile = InlineMediaTile(
+      media: Media(
+        id: .remote("m1"), kind: .video, previewURL: nil, alt: nil, width: 100,
+        height: 100, durationMilliseconds: 1000, variants: []),
+      owner: owner, images: loader, environment: environment, openGallery: {},
+      preview: { EmptyView() })
+
+    func lazyBoxCount(in view: Any, matching modelTypeName: String) -> Int {
+      var found = 0
+      for child in Mirror(reflecting: view).children {
+        let typeName = String(describing: type(of: child.value))
+        #expect(typeName != modelTypeName)
+        #expect(typeName != "State<\(modelTypeName)>")
+        if typeName.contains("LazyStateBox<\(modelTypeName)>") {
+          found += 1
+          if let state = child.value as? State<LazyStateBox<ImagePresentation>> {
+            #expect(state.wrappedValue.existing == nil)
+          } else if let state = child.value as? State<LazyStateBox<PostTranslationModel>> {
+            #expect(state.wrappedValue.existing == nil)
+          } else if let state = child.value as? State<LazyStateBox<TimelinePostMenuState>> {
+            #expect(state.wrappedValue.existing == nil)
+          } else if let state = child.value as? State<LazyStateBox<InlinePlaybackModel>> {
+            #expect(state.wrappedValue.existing == nil)
+          }
+        }
+      }
+      return found
+    }
+
+    #expect(lazyBoxCount(in: remoteImage, matching: "ImagePresentation") == 1)
+    #expect(lazyBoxCount(in: postView, matching: "PostTranslationModel") == 1)
+    #expect(lazyBoxCount(in: postView, matching: "TimelinePostMenuState") == 1)
+    #expect(lazyBoxCount(in: quoteCard, matching: "PostTranslationModel") == 1)
+    #expect(lazyBoxCount(in: mediaTile, matching: "InlinePlaybackModel") == 1)
+  }
 }

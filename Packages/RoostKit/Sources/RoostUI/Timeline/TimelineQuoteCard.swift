@@ -30,7 +30,8 @@ struct TimelineQuoteCard: View {
   @State private var collapsedTextHeight: CGFloat = 0
   @State private var fullTextHeight: CGFloat = 0
   @State private var measuredQuoteTextWidth: CGFloat? = nil
-  @State private var quoteTranslation = PostTranslationModel()
+  @State private var quoteTranslationBox = LazyStateBox<PostTranslationModel>()
+  private var quoteTranslation: PostTranslationModel { quoteTranslationBox.value }
 
   static let sideThumbnailSpacing: CGFloat = 10
   /// The longest-edge decode dimension for the square `.fill` side thumbnail: enough for its

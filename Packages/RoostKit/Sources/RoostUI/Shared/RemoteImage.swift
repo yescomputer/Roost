@@ -21,7 +21,8 @@ public struct RemoteImage: View {
   private let onLoadedChange: ((Bool) -> Void)?
   private let onPhaseChange: ((ImagePresentationPhase) -> Void)?
   private let onDecodedDimensions: ((Int, Int) -> Void)?
-  @State private var presentation = ImagePresentation()
+  @State private var presentationBox = LazyStateBox<ImagePresentation>()
+  private var presentation: ImagePresentation { presentationBox.value }
   @State private var retry: UInt64 = 0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -131,7 +132,7 @@ public struct RemoteImage: View {
       if let decodedSize { onDecodedDimensions?(decodedSize.width, decodedSize.height) }
     }
     // Leaving the screen stops the request under way; a loaded image stays for the return.
-    .onDisappear { presentation.suspend() }
+    .onDisappear { presentationBox.existing?.suspend() }
   }
 }
 

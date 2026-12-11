@@ -37,14 +37,15 @@ struct InlineMediaTile<Preview: View>: View {
   @State private var visible = false
   @State private var requested = false
   @State private var paused = false
-  @State private var attempt = UUID()
-  @State private var playback = InlinePlaybackModel()
+  @State private var attempt: UInt64 = 0
+  @State private var playbackBox = LazyStateBox<InlinePlaybackModel>()
+  private var playback: InlinePlaybackModel { playbackBox.value }
   private struct Input: Equatable {
     let media: Media
     let owner: AccountRef
     let permitted: Bool
     let environment: MediaEnvironment
-    let attempt: UUID
+    let attempt: UInt64
     let quality: VideoQuality
     let selected: Bool
     let keepsPausedSession: Bool
@@ -169,8 +170,10 @@ struct InlineMediaTile<Preview: View>: View {
       }
     #endif
     .onDisappear {
-      pool?.remove(playback.id)
-      playback.stop()
+      if let playback = playbackBox.existing {
+        pool?.remove(playback.id)
+        playback.stop()
+      }
     }
   }
   /// A video with a known length shows the time left; otherwise the control names the kind.
@@ -199,7 +202,7 @@ struct InlineMediaTile<Preview: View>: View {
         } else {
           paused = false
           requested = true
-          attempt = UUID()
+          attempt &+= 1
         }
       }
       .fixedSize().disabled(!visible || !active || pool == nil)
@@ -237,10 +240,10 @@ struct InlineMediaTile<Preview: View>: View {
     }
     @MainActor final class Coordinator {
       let model: InlinePlaybackModel
-      let token: UUID
+      let token: UInt64
       private var observation: NSKeyValueObservation?
       private var active = true
-      init(model: InlinePlaybackModel, token: UUID) {
+      init(model: InlinePlaybackModel, token: UInt64) {
         self.model = model
         self.token = token
       }

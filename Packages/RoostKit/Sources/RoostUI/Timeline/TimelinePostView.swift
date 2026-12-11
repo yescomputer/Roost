@@ -71,7 +71,8 @@ struct TimelinePostView: View {
   var deletion: PostDeletionModel? { actions.deletion }
   var mediaLayout: MediaLayoutModel? { services.mediaLayout }
   var postDetailPreheat: PostDetailPreheatCoordinator? { services.postDetailPreheat }
-  @State var menuState = TimelinePostMenuState()
+  @State private var menuStateBox = LazyStateBox<TimelinePostMenuState>()
+  var menuState: TimelinePostMenuState { menuStateBox.value }
   @State var showingFullText = false
   @State var textHeight: CGFloat = 0
   @State var fullTextHeight: CGFloat = 0
@@ -85,14 +86,14 @@ struct TimelinePostView: View {
       previewOnly: previewOnly)
   }
   var width: CGFloat { measuredWidth ?? estimatedWidth }
-  @State private var localTranslation = PostTranslationModel()
+  @State private var localTranslationBox = LazyStateBox<PostTranslationModel>()
   var sharedTranslation: PostTranslationModel? {
     guard expanded, let focalTranslation,
       focalTranslation.owner == post.owner, focalTranslation.post == post.id
     else { return nil }
     return focalTranslation.model
   }
-  var translation: PostTranslationModel { sharedTranslation ?? localTranslation }
+  var translation: PostTranslationModel { sharedTranslation ?? localTranslationBox.value }
   /// The revealed state is local to this browsing view; it is not persisted or shared.
   @State var revealedMediaWarning = false
   var body: some View {

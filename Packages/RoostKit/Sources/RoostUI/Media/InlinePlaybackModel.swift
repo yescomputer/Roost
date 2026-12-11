@@ -248,7 +248,7 @@ extension InlinePlaybackSession {
   }
 }
 
-@MainActor @Observable final class InlinePlaybackModel {
+@MainActor @Observable final class InlinePlaybackModel: LazyStateInitializable {
   var position: Double? { session?.position }
   var phase: PlaybackPhase { playback.phase }
   var firstFrameReady: Bool { playback.hasFirstFrame }
@@ -256,7 +256,7 @@ extension InlinePlaybackSession {
   private(set) var player: AVPlayer?
   private(set) var completed = false
   @ObservationIgnored let id = UUID()
-  private(set) var generation = UUID()
+  private(set) var generation: UInt64 = 0
   @ObservationIgnored private var input: Input?
   private struct Input: Equatable {
     let media: Media
@@ -268,9 +268,13 @@ extension InlinePlaybackSession {
   @ObservationIgnored private var plan: PlaybackPlan?
   @ObservationIgnored private var userPaused = false
   @ObservationIgnored private var pendingResumePosition: Double?
-  @ObservationIgnored private var loadToken = UUID()
+  @ObservationIgnored private var loadToken: UInt64 = 0
   @ObservationIgnored private let makeSession:
     (@MainActor (PlaybackPlan) -> any InlinePlaybackSession)?
+
+  convenience init() {
+    self.init(diagnostics: Diagnostics(category: .ui), makeSession: nil)
+  }
 
   init(
     diagnostics: Diagnostics = Diagnostics(category: .ui),
@@ -304,8 +308,8 @@ extension InlinePlaybackSession {
         plan = nextPlan
       }
       let token = generation
-      let currentLoad = UUID()
-      loadToken = currentLoad
+      loadToken &+= 1
+      let currentLoad = loadToken
       do {
         try await images.validateAccess(.account(owner))
         try Task.checkCancellation()
@@ -336,8 +340,8 @@ extension InlinePlaybackSession {
     input = nextInput
     playback.begin(surface: .inline, kind: media.kind == .animatedGIF ? .animatedGIF : .video)
     let token = generation
-    let currentLoad = UUID()
-    loadToken = currentLoad
+    loadToken &+= 1
+    let currentLoad = loadToken
     do {
       try await images.validateAccess(.account(owner))
       try Task.checkCancellation()
@@ -402,7 +406,7 @@ extension InlinePlaybackSession {
       if !Task.isCancelled { playback.fail() }
     }
   }
-  func readyForDisplay(_ ready: Bool, generation token: UUID) {
+  func readyForDisplay(_ ready: Bool, generation token: UInt64) {
     guard ready, accepts(token) else { return }
     playback.readyForDisplay()
   }
@@ -438,14 +442,14 @@ extension InlinePlaybackSession {
       MediaPlaybackPosition(seconds: seconds, paused: userPaused),
       media: input.media, owner: input.owner)
   }
-  private func accepts(_ token: UUID) -> Bool {
+  private func accepts(_ token: UInt64) -> Bool {
     guard token == generation, session != nil, let input else { return false }
     return input.context?.accepts(input.owner) != false
   }
   func stop(outcome: PlaybackOutcome = .cancelled) {
     rememberPosition()
     playback.reset(outcome: outcome)
-    generation = UUID()
+    generation &+= 1
     completed = false
     input = nil
     plan = nil

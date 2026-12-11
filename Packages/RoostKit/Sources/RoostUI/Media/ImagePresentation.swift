@@ -7,7 +7,7 @@ import RoostPlatform
 public enum ImagePresentationPhase: Sendable, Equatable { case idle, loading, loaded, failed }
 
 @MainActor @Observable
-public final class ImagePresentation {
+public final class ImagePresentation: LazyStateInitializable {
   public private(set) var image: LoadedImage?
   public private(set) var phase: ImagePresentationPhase = .idle
   /// The last load failed because the device had no usable network path; a newer path can
@@ -22,7 +22,7 @@ public final class ImagePresentation {
     let loader: ObjectIdentifier
   }
   private var display: Display?
-  @ObservationIgnored private var generation = UUID()
+  @ObservationIgnored private var generation: UInt64 = 0
   @ObservationIgnored private var work: Task<Void, Never>?
   public init() {}
   deinit { work?.cancel() }
@@ -33,7 +33,7 @@ public final class ImagePresentation {
     if image != nil, display == next {
       // The same picture at another quality or size: the shown pixels stay until the new
       // ones arrive, so an upgrade never flashes the placeholder or resets a zoom.
-      generation = UUID()
+      generation &+= 1
       work?.cancel()
       work = nil
       failedWithoutPath = false
@@ -108,13 +108,13 @@ public final class ImagePresentation {
   /// Stops the request under way and keeps any image already shown.
   public func suspend() {
     guard work != nil else { return }
-    generation = UUID()
+    generation &+= 1
     work?.cancel()
     work = nil
     if image == nil { phase = .idle }
   }
   public func cancel() {
-    generation = UUID()
+    generation &+= 1
     work?.cancel()
     work = nil
     image = nil
@@ -124,7 +124,7 @@ public final class ImagePresentation {
     phase = .idle
     failedWithoutPath = false
   }
-  private func accept(_ image: LoadedImage, token: UUID, final: Bool) {
+  private func accept(_ image: LoadedImage, token: UInt64, final: Bool) {
     guard token == generation else { return }
     self.image = image
     if final {
@@ -135,14 +135,14 @@ public final class ImagePresentation {
   private nonisolated static func withoutPath(_ error: any Error) -> Bool {
     ApplicationErrors.awaitsNetworkPath(error)
   }
-  private func fail(_ token: UUID, withoutPath: Bool) {
+  private func fail(_ token: UInt64, withoutPath: Bool) {
     guard token == generation else { return }
     phase = .failed
     failedWithoutPath = withoutPath
     work = nil
     // A cached preview remains useful when the final network image failed.
   }
-  private func finishCancellation(_ token: UUID) {
+  private func finishCancellation(_ token: UInt64) {
     guard token == generation else { return }
     image = nil
     phase = .idle

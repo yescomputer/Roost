@@ -10,7 +10,7 @@ import SwiftUI
 /// Stable reference box holding presentation triggers raised from `TimelinePostMenuContent` back
 /// to its owning `TimelinePostView`, so the menu view keeps value-equatable inputs without closure
 /// or binding churn.
-@MainActor @Observable final class TimelinePostMenuState: Equatable {
+@MainActor @Observable final class TimelinePostMenuState: Equatable, LazyStateInitializable {
   var quickSave: MediaSavePresentation?
   var showsAnalytics = false
   var confirmingDelete = false

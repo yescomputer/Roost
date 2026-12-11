@@ -8,10 +8,24 @@ import SwiftUI
 /// Confirmed deletion and local history belong to the post-action feature.
 @MainActor @Observable public final class PostDeletionModel {
   public private(set) var cacheWriteFailures: Set<AccountRef> = []
-  private(set) var pending: Set<PostManagementTarget> = []
+  /// Observed as a whole; views read one post through `isPending(_:)`, so deleting one post
+  /// invalidates only rows for that post.
+  @ObservationIgnored private var storedPending: Set<PostManagementTarget> = []
+  private(set) var pending: Set<PostManagementTarget> {
+    get {
+      access(keyPath: \.pending)
+      return storedPending
+    }
+    set {
+      let old = storedPending
+      withMutation(keyPath: \.pending) { storedPending = newValue }
+      pendingSlots.publish(from: old, to: newValue)
+    }
+  }
+  @ObservationIgnored private let pendingSlots = KeyedObservation<PostManagementTarget, Bool>()
   let owner: AccountRef?
-  private var isInvalidated = false
-  private var generation = UUID()
+  @ObservationIgnored private var isInvalidated = false
+  @ObservationIgnored private var generation = UUID()
   @ObservationIgnored private let coordinator: PostDeletionCoordinator
   @ObservationIgnored private let history: any ReadingHistoryStoring
   @ObservationIgnored private let updates: PostManagementUpdates
@@ -30,11 +44,15 @@ import SwiftUI
     guard !isInvalidated else { return }
     isInvalidated = true
     generation = UUID()
-    pending = []
+    guard !storedPending.isEmpty else { return }
+    let old = storedPending
+    withMutation(keyPath: \.pending) { storedPending.removeAll() }
+    pendingSlots.publish(from: old, to: [])
   }
   func isPending(_ post: PostRowModel) -> Bool {
     guard !isInvalidated, let id = post.id else { return false }
-    return pending.contains(PostManagementTarget(owner: post.owner, post: id))
+    let target = PostManagementTarget(owner: post.owner, post: id)
+    return pendingSlots.contains(target, current: storedPending.contains(target))
   }
   public func delete(_ row: PostRowModel) async throws {
     guard !isInvalidated, let post = row.id, owner == row.owner else {
@@ -42,9 +60,16 @@ import SwiftUI
     }
     let owner = row.owner
     let target = PostManagementTarget(owner: owner, post: post)
-    guard pending.insert(target).inserted else { throw PostDeletionError.inProgress }
+    guard !storedPending.contains(target) else { throw PostDeletionError.inProgress }
+    withMutation(keyPath: \.pending) { _ = storedPending.insert(target) }
+    pendingSlots.publish(target, true)
     let generation = self.generation
-    defer { if self.generation == generation { pending.remove(target) } }
+    defer {
+      if self.generation == generation, storedPending.contains(target) {
+        withMutation(keyPath: \.pending) { _ = storedPending.remove(target) }
+        pendingSlots.publish(target, false)
+      }
+    }
     let saved = try await coordinator.delete(post, owner: owner)
     guard !isInvalidated, self.owner == owner, self.generation == generation else {
       throw OwnershipError.superseded

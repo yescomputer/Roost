@@ -97,6 +97,7 @@ struct TimelinePostView: View {
   @State var revealedMediaWarning = false
   var body: some View {
     let translationSnapshot = resolveTranslationSnapshot()
+    let isDeleting = deletion?.isPending(post) == true
     lifecycle(
       PostStage {
         VStack(alignment: .leading, spacing: ReadingLayout(density).componentSpacing) {
@@ -125,18 +126,18 @@ struct TimelinePostView: View {
             {
               avatarColumn(author)
             }
-            PostStage { postContent(translationSnapshot) }
+            PostStage { postContent(translationSnapshot, isDeleting: isDeleting) }
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
       },
-      translationSnapshot: translationSnapshot)
+      translationSnapshot: translationSnapshot, isDeleting: isDeleting)
   }
 
-  func postContent(_ translationSnapshot: PostTranslationSnapshot) -> some View {
+  func postContent(_ translationSnapshot: PostTranslationSnapshot, isDeleting: Bool) -> some View {
     VStack(alignment: .leading, spacing: ReadingLayout(density).componentSpacing) {
       let _ = recordPostStackDepth()
-      if deletion?.isPending(post) == true {
+      if isDeleting {
         HStack(spacing: ReadingStyle.columnSpacing) {
           ProgressView()
           Text("Deleting…")
@@ -447,21 +448,22 @@ struct TimelinePostView: View {
   }
 
   func lifecycle<Content: View>(
-    _ content: Content, translationSnapshot: PostTranslationSnapshot
+    _ content: Content, translationSnapshot: PostTranslationSnapshot, isDeleting: Bool
   ) -> some View {
     presentationLifecycle(
-      PostStage { interactionLifecycle(content) }, translationSnapshot: translationSnapshot)
+      PostStage { interactionLifecycle(content, isDeleting: isDeleting) },
+      translationSnapshot: translationSnapshot, isDeleting: isDeleting)
   }
 
-  func interactionLifecycle<Content: View>(_ content: Content) -> some View {
+  func interactionLifecycle<Content: View>(_ content: Content, isDeleting: Bool) -> some View {
     content
       .onAppear {
         if shouldAutoRevealMediaWarning { revealedMediaWarning = true }
       }
-      .disabled((previewOnly && !vividPreview) || deletion?.isPending(post) == true)
-      .allowsHitTesting(!previewOnly && deletion?.isPending(post) != true)
+      .disabled((previewOnly && !vividPreview) || isDeleting)
+      .allowsHitTesting(!previewOnly && !isDeleting)
       .overlay {
-        if deletion?.isPending(post) == true {
+        if isDeleting {
           ProgressView("Deleting…").padding().background(
             .regularMaterial, in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius)
           )
@@ -481,7 +483,7 @@ struct TimelinePostView: View {
   }
 
   func presentationLifecycle<Content: View>(
-    _ content: Content, translationSnapshot: PostTranslationSnapshot
+    _ content: Content, translationSnapshot: PostTranslationSnapshot, isDeleting: Bool
   ) -> some View {
     @Bindable var menuState = menuState
     return
@@ -525,7 +527,7 @@ struct TimelinePostView: View {
       }
       .modifier(
         PostLinkDragModifier(
-          link: previewOnly || deletion?.isPending(post) == true ? nil : post.draggingLink)
+          link: previewOnly || isDeleting ? nil : post.draggingLink)
       )
       .modifier(
         PostTranslationLifecycle(

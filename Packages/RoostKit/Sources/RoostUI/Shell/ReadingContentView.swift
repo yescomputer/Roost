@@ -12,6 +12,7 @@ struct ArticleReadingView<MediaView: View>: View {
   @Environment(\.readingDisplay.typography) private var typography
   @Environment(\.readingServices.preferences) private var preferences
   @Environment(\.articleNavigation) private var navigation
+  @State private var renderCacheBox = LazyStateBox<ArticleBlockRenderCache>()
 
   var body: some View {
     VStack(alignment: .leading, spacing: expanded ? 16 : 4) {
@@ -23,11 +24,20 @@ struct ArticleReadingView<MediaView: View>: View {
       }
       if expanded, let body = article.body {
         let contentSpace = navigation?.contentCoordinateSpace
+        let renderCache = renderCacheBox.value
+        let _ = renderCache.prepare(for: article)
         if let cover = body.cover { mediaView(cover) }
         ForEach(body.blocks) { block in
           VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
             if block.kind != .media || (block.media.isEmpty && block.embeddedPost == nil) {
-              blockText(block)
+              ArticleBlockText(
+                kind: block.kind,
+                ordinal: block.ordinal,
+                headingLevel: block.headingLevel,
+                rendered: renderCache.renderedText(for: block, articleID: article.id),
+                typography: typography
+              )
+              .equatable()
             }
             ForEach(block.media) { mediaView($0) }
             if let embeddedPost = block.embeddedPost {
@@ -104,7 +114,8 @@ struct ArticleReadingView<MediaView: View>: View {
       }
       if expanded, article.body != nil, let navigation {
         ToolbarItem(placement: .primaryAction) {
-          if ArticleOutline(article).headings.isEmpty {
+          let headings = renderCacheBox.value.outline(for: article).headings
+          if headings.isEmpty {
             Button("Article beginning", systemImage: "arrow.up.to.line") {
               navigation.scroll(anchor(.beginning(article: article.id)))
             }.accessibilityIdentifier("article-beginning")
@@ -113,7 +124,7 @@ struct ArticleReadingView<MediaView: View>: View {
               Button("Article beginning") {
                 navigation.scroll(anchor(.beginning(article: article.id)))
               }.accessibilityIdentifier("article-beginning")
-              ForEach(ArticleOutline(article).headings) { heading in
+              ForEach(headings) { heading in
                 Button(heading.title) { navigation.scroll(anchor(heading.id)) }
                   .accessibilityIdentifier("article-heading-" + heading.blockID)
               }
@@ -145,31 +156,119 @@ struct ArticleReadingView<MediaView: View>: View {
     }
     return url
   }
+}
 
-  /// Article paragraphs read with a tenth more line height than posts.
-  private func articleSpacing(_ block: ArticleBlock) -> ArticleLineSpacing {
-    ArticleLineSpacing(text: block.text.rawText, size: typography.detailSize)
+nonisolated struct RenderedArticleBlockText: Equatable, Sendable {
+  let attributed: AttributedString
+  let cjk: Bool
+}
+
+@MainActor final class ArticleBlockRenderCache: LazyStateInitializable {
+  private struct CachedBlock {
+    let document: TextDocument
+    let rendered: RenderedArticleBlockText
   }
 
-  @ViewBuilder private func blockText(_ block: ArticleBlock) -> some View {
-    let text = Text(TextRenderer.render(block.text).attributedString())
-    switch block.kind {
+  private struct CachedOutline {
+    let articleID: String
+    let blocks: [ArticleBlock]
+    let outline: ArticleOutline
+  }
+
+  private let renderDocument: (TextDocument) -> AttributedString
+  private let detectCJK: (String) -> Bool
+  private let buildOutline: (ArticlePreview) -> ArticleOutline
+  private var articleID: String?
+  private var blocks: [String: CachedBlock] = [:]
+  private var cachedOutline: CachedOutline?
+
+  convenience init() {
+    self.init(
+      renderDocument: { TextRenderer.render($0).attributedString() },
+      detectCJK: { ReadingLineHeight.isCJKDominant($0.prefix(400)) },
+      buildOutline: { ArticleOutline($0) })
+  }
+
+  init(
+    renderDocument: @escaping (TextDocument) -> AttributedString,
+    detectCJK: @escaping (String) -> Bool,
+    buildOutline: @escaping (ArticlePreview) -> ArticleOutline = { ArticleOutline($0) }
+  ) {
+    self.renderDocument = renderDocument
+    self.detectCJK = detectCJK
+    self.buildOutline = buildOutline
+  }
+
+  func prepare(for article: ArticlePreview) {
+    if articleID != article.id {
+      articleID = article.id
+      blocks.removeAll(keepingCapacity: true)
+    }
+    if let currentBlocks = article.body?.blocks, blocks.count > currentBlocks.count * 2 {
+      let activeIDs = Set(currentBlocks.map(\.id))
+      blocks = blocks.filter { activeIDs.contains($0.key) }
+    }
+  }
+
+  func renderedText(for block: ArticleBlock, articleID: String) -> RenderedArticleBlockText {
+    if self.articleID != articleID {
+      self.articleID = articleID
+      blocks.removeAll(keepingCapacity: true)
+    }
+    if let cached = blocks[block.id], cached.document == block.text {
+      return cached.rendered
+    }
+    let rendered = RenderedArticleBlockText(
+      attributed: renderDocument(block.text),
+      cjk: detectCJK(block.text.rawText))
+    blocks[block.id] = CachedBlock(document: block.text, rendered: rendered)
+    return rendered
+  }
+
+  func outline(for article: ArticlePreview) -> ArticleOutline {
+    let currentBlocks = article.body?.blocks ?? []
+    if let cachedOutline, cachedOutline.articleID == article.id,
+      cachedOutline.blocks == currentBlocks
+    {
+      return cachedOutline.outline
+    }
+    let outline = buildOutline(article)
+    cachedOutline = CachedOutline(articleID: article.id, blocks: currentBlocks, outline: outline)
+    return outline
+  }
+}
+
+/// Renders one article block from pre-parsed text so unrelated parent updates skip re-parsing and
+/// SwiftUI can short-circuit unchanged blocks via `Equatable`.
+private struct ArticleBlockText: View, Equatable {
+  let kind: ArticleBlock.Kind
+  let ordinal: Int?
+  let headingLevel: Int?
+  let rendered: RenderedArticleBlockText
+  let typography: ReadingTypography
+
+  var body: some View {
+    let text = Text(rendered.attributed)
+    switch kind {
     case .heading:
-      text.font(block.headingLevel == 1 ? .title2.bold() : .title3.bold())
+      text.font(headingLevel == 1 ? .title2.bold() : .title3.bold())
     case .bullet, .numbered:
       HStack(alignment: .firstTextBaseline, spacing: 10) {
-        Text(block.kind == .bullet ? "•" : String(block.ordinal ?? 1) + ".").monospacedDigit()
+        Text(kind == .bullet ? "•" : String(ordinal ?? 1) + ".").monospacedDigit()
         text
-      }.font(typography.detail).modifier(articleSpacing(block))
+      }.font(typography.detail)
+        .readingLineSpacing(cjk: rendered.cjk, size: typography.detailSize, article: true)
     case .quote:
-      text.font(typography.detail).modifier(articleSpacing(block))
+      text.font(typography.detail)
+        .readingLineSpacing(cjk: rendered.cjk, size: typography.detailSize, article: true)
         .padding(.leading, 12).overlay(alignment: .leading) {
           Rectangle().fill(.secondary).frame(width: 3)
         }
     case .code:
       text.font(.body.monospaced()).padding(8).background(.quaternary)
     default:
-      text.font(typography.detail).modifier(articleSpacing(block))
+      text.font(typography.detail)
+        .readingLineSpacing(cjk: rendered.cjk, size: typography.detailSize, article: true)
     }
   }
 }
@@ -286,13 +385,5 @@ private struct ReadingSourcesView: View {
       Text("Source \(index + 1): \(source.label)")
       if let host = source.url.host { Text(host).font(.caption).foregroundStyle(.secondary) }
     }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
-  }
-}
-
-private struct ArticleLineSpacing: ViewModifier {
-  let text: String
-  let size: CGFloat
-  func body(content: Content) -> some View {
-    content.readingLineSpacing(text, size: size, article: true)
   }
 }

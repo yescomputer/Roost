@@ -208,4 +208,71 @@ struct ArticleOutlineTests {
     tracker.observeScroll(normalizedScrollOffset: 900, visibleHeight: 700)
     #expect(tracker.activeAnchor == nil)
   }
+
+  @MainActor
+  @Test func articleBlockRenderCacheReusesUnchangedBlocksAndUpdatesOnTextChange() {
+    var renderCounts: [String: Int] = [:]
+    var cjkCounts: [String: Int] = [:]
+    var outlineCount = 0
+    let cache = ArticleBlockRenderCache(
+      renderDocument: { document in
+        renderCounts[document.rawText, default: 0] += 1
+        return TextRenderer.render(document).attributedString()
+      },
+      detectCJK: { rawText in
+        cjkCounts[rawText, default: 0] += 1
+        return ReadingLineHeight.isCJKDominant(rawText.prefix(400))
+      },
+      buildOutline: { article in
+        outlineCount += 1
+        return ArticleOutline(article)
+      })
+
+    let heading = block("h1", "Intro", kind: .heading, level: 1)
+    let paragraph = block("p1", "Hello @reader https://example.com", kind: .paragraph)
+    let article = ArticlePreview(
+      id: "art-cache", title: "Title", preview: nil,
+      body: ArticleBody(blocks: [heading, paragraph], cover: nil))
+
+    // First evaluation parses each block and builds the outline once.
+    cache.prepare(for: article)
+    let firstHeading = cache.renderedText(for: heading, articleID: article.id)
+    let firstParagraph = cache.renderedText(for: paragraph, articleID: article.id)
+    let firstOutline = cache.outline(for: article)
+    #expect(renderCounts == ["Intro": 1, "Hello @reader https://example.com": 1])
+    #expect(cjkCounts == ["Intro": 1, "Hello @reader https://example.com": 1])
+    #expect(outlineCount == 1)
+    #expect(!firstParagraph.cjk)
+    #expect(firstOutline.headings.map(\.title) == ["Intro"])
+
+    // Repeated evaluation of the same article reuses all cached blocks and outline.
+    cache.prepare(for: article)
+    #expect(cache.renderedText(for: heading, articleID: article.id) == firstHeading)
+    #expect(cache.renderedText(for: paragraph, articleID: article.id) == firstParagraph)
+    #expect(cache.outline(for: article) == firstOutline)
+    #expect(renderCounts == ["Intro": 1, "Hello @reader https://example.com": 1])
+    #expect(cjkCounts == ["Intro": 1, "Hello @reader https://example.com": 1])
+    #expect(outlineCount == 1)
+
+    // Changing one block re-parses only the changed block and updates its CJK flag and outline.
+    let updatedParagraph = block("p1", "更新后的中文段落内容", kind: .paragraph)
+    let updatedArticle = ArticlePreview(
+      id: "art-cache", title: "Title", preview: nil,
+      body: ArticleBody(blocks: [heading, updatedParagraph], cover: nil))
+    cache.prepare(for: updatedArticle)
+    #expect(cache.renderedText(for: heading, articleID: updatedArticle.id) == firstHeading)
+    let secondParagraph = cache.renderedText(for: updatedParagraph, articleID: updatedArticle.id)
+    #expect(secondParagraph.cjk)
+    #expect(String(secondParagraph.attributed.characters) == "更新后的中文段落内容")
+    #expect(cache.outline(for: updatedArticle).headings.map(\.title) == ["Intro"])
+    #expect(
+      renderCounts == [
+        "Intro": 1, "Hello @reader https://example.com": 1, "更新后的中文段落内容": 1,
+      ])
+    #expect(
+      cjkCounts == [
+        "Intro": 1, "Hello @reader https://example.com": 1, "更新后的中文段落内容": 1,
+      ])
+    #expect(outlineCount == 2)
+  }
 }

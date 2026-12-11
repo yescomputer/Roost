@@ -6,7 +6,7 @@ public struct RemoteImage: View {
   private struct TaskKey: Hashable {
     let request: ImageRequest.Identity
     let loader: ObjectIdentifier
-    let retry: UUID
+    let retry: UInt64
   }
   private struct DecodedSize: Equatable {
     let width: Int
@@ -22,8 +22,7 @@ public struct RemoteImage: View {
   private let onPhaseChange: ((ImagePresentationPhase) -> Void)?
   private let onDecodedDimensions: ((Int, Int) -> Void)?
   @State private var presentation = ImagePresentation()
-  @State private var retry = UUID()
-  @Environment(\.networkPath) private var networkPath
+  @State private var retry: UInt64 = 0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   public init(
@@ -95,7 +94,7 @@ public struct RemoteImage: View {
     .overlay(alignment: avatarDiameter == nil ? .topTrailing : .center) {
       if phase == .failed, showsRetryControl {
         Button {
-          retry = UUID()
+          retry &+= 1
         } label: {
           // The arrow stops growing before it reaches the circle's edge, and stays centred.
           Label("Retry image", systemImage: "arrow.clockwise").labelStyle(.iconOnly)
@@ -117,10 +116,13 @@ public struct RemoteImage: View {
       }
       presentation.start(request, using: loader)
     }
-    // Only an image that failed for want of a path loads again by itself, once per new path.
-    .onChange(of: networkPath) {
-      if networkPath.isSatisfied, phase == .failed, presentation.failedWithoutPath {
-        retry = UUID()
+    // Only an image that failed for want of a path subscribes to path changes and loads again
+    // by itself, once per new satisfied path.
+    .background {
+      if phase == .failed, presentation.failedWithoutPath {
+        RemoteImageNetworkRetryObserver {
+          retry &+= 1
+        }
       }
     }
     .onChange(of: displayedImage != nil, initial: true) { onLoadedChange?(displayedImage != nil) }
@@ -130,5 +132,19 @@ public struct RemoteImage: View {
     }
     // Leaving the screen stops the request under way; a loaded image stays for the return.
     .onDisappear { presentation.suspend() }
+  }
+}
+
+private struct RemoteImageNetworkRetryObserver: View {
+  @Environment(\.networkPath) private var networkPath
+  let onSatisfiedPathChange: () -> Void
+
+  var body: some View {
+    Color.clear
+      .onChange(of: networkPath) {
+        if networkPath.isSatisfied {
+          onSatisfiedPathChange()
+        }
+      }
   }
 }

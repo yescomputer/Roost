@@ -1,9 +1,11 @@
 import CoreGraphics
 import Foundation
 import Observation
+import RoostAppleBridges
 import RoostDomain
 import RoostIdentity
 import RoostMedia
+import RoostPlatform
 import RoostProtocol
 import SwiftUI
 import Testing
@@ -42,6 +44,9 @@ private actor NavigationImageLoader: ImageLoading {
   // Deliberately finish after cancellation, like an uncancellable decoder or late transport.
   func complete(_ index: Int, image: LoadedImage) {
     pending.removeValue(forKey: index)?.resume(returning: image)
+  }
+  func fail(_ index: Int, error: any Error) {
+    pending.removeValue(forKey: index)?.resume(throwing: error)
   }
   func finish() {
     let remaining = pending.values
@@ -99,6 +104,46 @@ private actor PreviewProfileEditor: OwnProfileEditing {
   }
   func useCurrent(username: String, owner: AccountRef) -> OwnProfileSnapshot {
     read(username: username, owner: owner)
+  }
+}
+
+private struct ScriptedNetworkPaths: NetworkPathObserving {
+  let stream: AsyncStream<NetworkPathReading>
+  func readings() -> AsyncStream<NetworkPathReading> { stream }
+}
+
+@MainActor private final class BodyEvaluationCounter {
+  var shell = 0
+  var narrowPage = 0
+}
+
+private struct NetworkPathNarrowObserverHost: View {
+  let network: NetworkStatus
+  let pageModel: TimelinePageModel
+  let request: ImageRequest
+  let loader: NavigationImageLoader
+  let counter: BodyEvaluationCounter
+
+  var body: some View {
+    let _ = { counter.shell += 1 }()
+    VStack {
+      RemoteImage(request: request, loader: loader)
+        .frame(width: 80, height: 80)
+      NarrowPagePathReader(model: pageModel, counter: counter)
+    }
+    .modifier(NetworkPathEnvironmentModifier(network: network))
+  }
+}
+
+private struct NarrowPagePathReader: View {
+  let model: TimelinePageModel
+  let counter: BodyEvaluationCounter
+  @Environment(\.networkPath.isSatisfied) private var networkSatisfied
+
+  var body: some View {
+    let _ = { counter.narrowPage += 1 }()
+    Text(networkSatisfied ? "online" : "offline")
+      .modifier(TimelineNetworkPathSync(model: model, renderingID: model.renderingID))
   }
 }
 
@@ -321,5 +366,157 @@ private actor PreviewProfileEditor: OwnProfileEditing {
       Int(rgba[$0 + 2]) > Int(rgba[$0]) + 100
         && Int(rgba[$0 + 2]) > Int(rgba[$0 + 1]) + 100
     }.count
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func offlineImageFailureRetriesOnceOnSatisfiedPathWhileOtherFailuresWaitForUser() async throws {
+    let (stream, continuation) = AsyncStream<NetworkPathReading>.makeStream()
+    let network = NetworkStatus(paths: ScriptedNetworkPaths(stream: stream))
+    continuation.yield(
+      NetworkPathReading(isSatisfied: false, isExpensive: false, isConstrained: false))
+    try await eventually("initial offline path") { network.path.generation == 1 }
+
+    let offlineLoader = NavigationImageLoader()
+    let otherErrorLoader = NavigationImageLoader()
+    let request = ImageRequest(
+      resource: try ImageVariantResolver.resolve(URL(string: "https://example.invalid/image")!),
+      environment: MediaEnvironment(isExpensive: false, isConstrained: false, isLowPower: false),
+      maximumDimension: 2)
+    var offlinePhase: ImagePresentationPhase = .idle
+    var otherPhase: ImagePresentationPhase = .idle
+    let host = UIHostingController(
+      rootView: VStack {
+        RemoteImage(
+          request: request, loader: offlineLoader,
+          onPhaseChange: { offlinePhase = $0 }
+        ).frame(width: 80, height: 80)
+        RemoteImage(
+          request: request, loader: otherErrorLoader,
+          onPhaseChange: { otherPhase = $0 }
+        ).frame(width: 80, height: 80)
+      }
+      .modifier(NetworkPathEnvironmentModifier(network: network)))
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previousKey = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer {
+      continuation.finish()
+      window.isHidden = true
+      window.rootViewController = nil
+      previousKey?.makeKey()
+      Task {
+        await offlineLoader.finish()
+        await otherErrorLoader.finish()
+      }
+    }
+
+    _ = try await offlineLoader.events.next(where: { $0 == .started(1) })
+    _ = try await otherErrorLoader.events.next(where: { $0 == .started(1) })
+    await offlineLoader.fail(1, error: URLError(.notConnectedToInternet))
+    await otherErrorLoader.fail(1, error: URLError(.badServerResponse))
+    try await eventually("both images report failed phase") {
+      offlinePhase == .failed && otherPhase == .failed
+    }
+
+    // Another unsatisfied path report must not retry either image.
+    continuation.yield(
+      NetworkPathReading(isSatisfied: false, isExpensive: false, isConstrained: false))
+    try await eventually("second offline generation") { network.path.generation == 2 }
+    for _ in 0..<2 { try await nextNativeFrame() }
+    #expect(await offlineLoader.starts == 1)
+    #expect(await otherErrorLoader.starts == 1)
+
+    // Path recovery retries the offline-failed image once, leaving the non-offline failure alone.
+    continuation.yield(
+      NetworkPathReading(isSatisfied: true, isExpensive: false, isConstrained: false))
+    try await eventually("satisfied generation") { network.path.generation == 3 }
+    _ = try await offlineLoader.events.next(where: { $0 == .started(2) })
+    await offlineLoader.complete(2, image: try image(red: 0, blue: 1))
+    try await eventually("retried image loaded") { offlinePhase == .loaded }
+    #expect(await otherErrorLoader.starts == 1)
+
+    // A further satisfied path report must not re-trigger the loaded image or the non-offline one.
+    continuation.yield(
+      NetworkPathReading(isSatisfied: true, isExpensive: false, isConstrained: false))
+    try await eventually("fourth generation") { network.path.generation == 4 }
+    for _ in 0..<2 { try await nextNativeFrame() }
+    #expect(await offlineLoader.starts == 2)
+    #expect(await otherErrorLoader.starts == 1)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func unchangedSatisfactionPathReportDoesNotInvalidateShellLoadedImageOrPageBody() async throws {
+    let (stream, continuation) = AsyncStream<NetworkPathReading>.makeStream()
+    let network = NetworkStatus(paths: ScriptedNetworkPaths(stream: stream))
+    continuation.yield(
+      NetworkPathReading(isSatisfied: true, isExpensive: false, isConstrained: false))
+    try await eventually("initial satisfied path") { network.path.generation == 1 }
+
+    let loader = NavigationImageLoader()
+    let request = ImageRequest(
+      resource: try ImageVariantResolver.resolve(URL(string: "https://example.invalid/image")!),
+      environment: MediaEnvironment(isExpensive: false, isConstrained: false, isLowPower: false),
+      maximumDimension: 2)
+
+    // Structural check: RemoteImage does not hold an Environment<NetworkPathState> dependency.
+    let remoteImage = RemoteImage(request: request, loader: loader)
+    let hasNetworkPathEnvironment = Mirror(reflecting: remoteImage).children.contains {
+      type(of: $0.value) == Environment<NetworkPathState>.self
+    }
+    #expect(!hasNetworkPathEnvironment)
+
+    let pageModel = TimelinePageModel()
+    let counter = BodyEvaluationCounter()
+    let host = UIHostingController(
+      rootView: NetworkPathNarrowObserverHost(
+        network: network, pageModel: pageModel, request: request, loader: loader, counter: counter))
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previousKey = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer {
+      continuation.finish()
+      window.isHidden = true
+      window.rootViewController = nil
+      previousKey?.makeKey()
+      Task { await loader.finish() }
+    }
+
+    _ = try await loader.events.next(where: { $0 == .started(1) })
+    await loader.complete(1, image: try image(red: 0, blue: 1))
+    try await eventually("page model synced to generation 1") {
+      pageModel.path == NetworkPathState(generation: 1, isSatisfied: true)
+    }
+    for _ in 0..<2 { try await nextNativeFrame() }
+    let settledShellCount = counter.shell
+    let settledNarrowPageCount = counter.narrowPage
+
+    // Two path reports with unchanged isSatisfied must forward generation to TimelinePageModel
+    // without re-evaluating the shell host or the narrow isSatisfied page body.
+    continuation.yield(
+      NetworkPathReading(isSatisfied: true, isExpensive: false, isConstrained: false))
+    continuation.yield(
+      NetworkPathReading(isSatisfied: true, isExpensive: false, isConstrained: false))
+    try await eventually("page model received generation 3") {
+      pageModel.path == NetworkPathState(generation: 3, isSatisfied: true)
+    }
+    for _ in 0..<2 { try await nextNativeFrame() }
+    #expect(counter.shell == settledShellCount)
+    #expect(counter.narrowPage == settledNarrowPageCount)
+    #expect(await loader.starts == 1)
+
+    // Changing isSatisfied does re-evaluate the narrow page reader, still without re-running shell.
+    continuation.yield(
+      NetworkPathReading(isSatisfied: false, isExpensive: false, isConstrained: false))
+    try await eventually("narrow page observed offline transition") {
+      counter.narrowPage > settledNarrowPageCount
+        && pageModel.path == NetworkPathState(generation: 4, isSatisfied: false)
+    }
+    #expect(counter.shell == settledShellCount)
   }
 }

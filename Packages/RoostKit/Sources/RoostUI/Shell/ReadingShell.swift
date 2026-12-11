@@ -210,9 +210,7 @@
         .onChange(of: scenePhase) {
           pinned.sceneActivity(scenePhase == .active, renderingID: pinned.renderingID)
         }
-        .onChange(of: features.reading.network.path) {
-          pinned.networkPath(features.reading.network.path, renderingID: pinned.renderingID)
-        }
+        .modifier(PinnedNetworkPathSync(network: features.reading.network, pinned: pinned))
         // Coming back from another app's share sheet imports pending shares.
         .task(id: scenePhase == .active) { await importShares() }
         // Cache retention waits until the opening pages have read their snapshots, so it never

@@ -99,7 +99,7 @@ public struct TimelinePageView: View {
   @Environment(\.readingKeyboardDepth) var keyboardDepth
   @Environment(\.readingTopRequest) var topRequest
   @Environment(\.timelineFilters) var filters
-  @Environment(\.networkPath) var networkPath
+  @Environment(\.networkPath.isSatisfied) var networkSatisfied
   @Environment(\.dynamicTypeSize) var dynamicType
   @Environment(\.readingDisplay.density) var density
   @Environment(\.readingDisplay.typography) var typography

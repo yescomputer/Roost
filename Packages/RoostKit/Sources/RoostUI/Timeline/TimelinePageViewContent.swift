@@ -240,7 +240,7 @@ extension TimelinePageView {
 
   @ViewBuilder var readingStatus: some View {
     let saved = model.cacheState == .stale || model.cacheState == .entityOnly
-    let offline = !networkPath.isSatisfied || refreshFailure == .offline
+    let offline = !networkSatisfied || refreshFailure == .offline
     let hasPreheatedOffline: Bool = {
       if case .recoverableFailure(_, .offline) = preheatedDisplay { true } else { false }
     }()
@@ -295,7 +295,7 @@ extension TimelinePageView {
               Text("Retry").minimumTapTarget()
             }
             .disabled(
-              model.hasActiveLoad || model.cooldown.waiting || !networkPath.isSatisfied
+              model.hasActiveLoad || model.cooldown.waiting || !networkSatisfied
             )
             .accessibilityIdentifier("timeline-status-retry")
           }
@@ -313,7 +313,7 @@ extension TimelinePageView {
     let statusFailure = showsInlineDetailRecovery ? nil : refreshFailure
     return TimelineReadingStatusInputs(
       hasContent: !rows.isEmpty || model.isSearchingLoadedPosts || hasPreheatedOffline,
-      offline: !networkPath.isSatisfied || refreshFailure == .offline,
+      offline: !networkSatisfied || refreshFailure == .offline,
       saved: model.cacheState == .stale || model.cacheState == .entityOnly,
       failed: statusFailure != nil && statusFailure != .offline)
   }

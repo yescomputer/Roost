@@ -30,6 +30,7 @@ public final class NetworkStatus {
     isExpensive: false, isConstrained: false,
     isLowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
   public private(set) var hasPath = false
+  public private(set) var isSatisfied = true
   public private(set) var path = NetworkPathState.unknown
   @ObservationIgnored private var readings: Task<Void, Never>?
   @ObservationIgnored private var power: Task<Void, Never>?
@@ -55,19 +56,36 @@ public final class NetworkStatus {
     power?.cancel()
   }
   func update(_ reading: NetworkPathReading) {
-    hasPath = true
+    if !hasPath { hasPath = true }
+    if reading.isSatisfied != isSatisfied { isSatisfied = reading.isSatisfied }
     if path.generation < .max {
       path = NetworkPathState(generation: path.generation + 1, isSatisfied: reading.isSatisfied)
     }
-    environment = MediaEnvironment(
+    let nextEnvironment = MediaEnvironment(
       isExpensive: reading.isExpensive, isConstrained: reading.isConstrained,
       isLowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, connection: reading.connection,
       isConnected: reading.isSatisfied)
+    if nextEnvironment != environment {
+      environment = nextEnvironment
+    }
   }
   public func refreshPower() {
-    environment = MediaEnvironment(
+    let nextEnvironment = MediaEnvironment(
       isExpensive: environment.isExpensive, isConstrained: environment.isConstrained,
       isLowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, connection: environment.connection,
       isConnected: environment.isConnected)
+    if nextEnvironment != environment {
+      environment = nextEnvironment
+    }
+  }
+}
+
+/// Publishes `NetworkStatus.path` into the environment from its own body so the enclosing shell
+/// does not re-evaluate on every path generation tick.
+struct NetworkPathEnvironmentModifier: ViewModifier {
+  let network: NetworkStatus
+
+  func body(content: Content) -> some View {
+    content.environment(\.networkPath, network.path)
   }
 }

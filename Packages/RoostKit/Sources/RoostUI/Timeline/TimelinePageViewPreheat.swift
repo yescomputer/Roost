@@ -49,7 +49,7 @@ extension TimelinePageView {
         Text("Retry").minimumTapTarget()
       }
       .buttonStyle(.bordered)
-      .disabled(model.hasActiveLoad || model.cooldown.waiting || !networkPath.isSatisfied)
+      .disabled(model.hasActiveLoad || model.cooldown.waiting || !networkSatisfied)
       .accessibilityIdentifier("timeline-retry")
     }
     .padding(.vertical, 16)

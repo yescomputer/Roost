@@ -111,6 +111,16 @@
       if shown { profile.refreshIfOlder(than: TimelineRefreshGate()) }
     }
   }
+  /// Forwards network path updates to the pinned timelines model without invalidating the shell.
+  struct PinnedNetworkPathSync: ViewModifier {
+    let network: NetworkStatus
+    let pinned: TimelinePageModel
+    func body(content: Content) -> some View {
+      content.onChange(of: network.path) {
+        pinned.networkPath(network.path, renderingID: pinned.renderingID)
+      }
+    }
+  }
   /// Keeps the scene and the pinning model on the pinned set Home read, and reads it again after
   /// a confirmed pin or unpin, so the strip shows what X holds.
   struct PinnedSnapshot: Equatable {

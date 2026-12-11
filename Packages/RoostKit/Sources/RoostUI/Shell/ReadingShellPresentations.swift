@@ -185,7 +185,7 @@
       return
         content
         .environment(\.timelineOverlayPresented, !readingUncovered)
-        .environment(\.networkPath, features.reading.network.path)
+        .modifier(NetworkPathEnvironmentModifier(network: features.reading.network))
         .onAppear { attachPlaybackObservation() }
         .modifier(PostWindowLauncher(service: service))
         .modifier(

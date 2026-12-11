@@ -222,7 +222,7 @@ extension TimelinePageView {
       ) {
         startPage()
       }
-      .onChange(of: networkPath) { model.networkPath(networkPath, renderingID: renderingID) }
+      .modifier(TimelineNetworkPathSync(model: model, renderingID: renderingID))
       .onChange(of: exposureIsActive) { synchronizeActivity() }
       .onChange(of: readIsActive) { synchronizeActivity() }
     return
@@ -456,7 +456,9 @@ extension TimelinePageView {
       exposureActive: exposureIsActive,
       sceneActive: readIsActive,
       filters: filters,
-      path: networkPath, automaticRefresh: automaticRefresh, projection: readingProjection)
+      path: model.path.generation > 0
+        ? model.path : NetworkPathState(generation: 0, isSatisfied: networkSatisfied),
+      automaticRefresh: automaticRefresh, projection: readingProjection)
     model.useLoadedContentOnly(loadedContentOnly)
     // start replaces the model rendering ID; visibility may have arrived before or after
     // this task. Always synchronize lifecycle activity against the current model instance.
@@ -621,5 +623,23 @@ private struct TimelineTopOverlay: View {
       }
     }
     .animation(reduceMotion ? nil : .default, value: showsNewPostsNotice)
+  }
+}
+
+/// Forwards full `NetworkPathState` (including `generation`) to `TimelinePageModel` from its own
+/// modifier body so `TimelinePageView.body` only depends on `networkPath.isSatisfied`.
+struct TimelineNetworkPathSync: ViewModifier {
+  let model: TimelinePageModel
+  let renderingID: UUID
+  @Environment(\.networkPath) private var networkPath
+
+  func body(content: Content) -> some View {
+    content
+      .onChange(of: networkPath, initial: true) {
+        model.networkPath(networkPath, renderingID: renderingID)
+      }
+      .onChange(of: renderingID) {
+        model.networkPath(networkPath, renderingID: renderingID)
+      }
   }
 }

@@ -401,30 +401,42 @@ public actor ThreadPublishCoordinator {
       return group.items.first?.id
     }
     for (index, item) in group.items.enumerated().dropFirst(group.confirmed.count) {
-      // A later item cannot carry creation options: the first item's body was the only one
-      // observed with them, and X refused a reply audience on a reply. Check the whole group
-      // before the first remote create.
-      if index > 0, !item.options.isDefault { return item.id }
-      // Photo tags, a GIF from X's search and another post's video were only observed in an
-      // ordinary new post, so a thread item carrying one is refused here, before any upload
-      // or create in the group starts.
-      if item.creationIntent != .plain || item.hasUnsupportedMediaIntents { return item.id }
-      // The post length counts the source link the item would submit.
       let submitted = item.videoSource?.compose(item.text) ?? item.text
-      guard item.poll == nil, PostLength.remaining(submitted) >= 0,
-        !submitted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-          || !item.attachments.isEmpty,
-        mediaPolicy.permits(item.attachments, target: item.target),
-        item.attachments.allSatisfy({
-          [
-            "image/png", "image/jpeg", "image/heic", "image/heif", "image/gif", "video/mp4",
-            "video/quicktime",
-          ]
-          .contains($0.contentType ?? "") && PhotoAltText.remaining($0.altText) >= 0
-            && (PhotoAltText.normalized($0.altText) == nil || PhotoAltText.supports($0.contentType))
-        })
-      else { return item.id }
+      if !isItemSupported(
+        item, index: index, submittedText: submitted,
+        remaining: PostLength.remaining(submitted), mediaPolicy: mediaPolicy)
+      {
+        return item.id
+      }
     }
     return nil
+  }
+
+  /// Validates one unsent thread item against its submitted text and precomputed remaining count.
+  public nonisolated static func isItemSupported(
+    _ item: Draft, index: Int, submittedText: String, remaining: Int,
+    mediaPolicy: PostMediaPolicy = .ordinary
+  ) -> Bool {
+    // A later item cannot carry creation options: the first item's body was the only one
+    // observed with them, and X refused a reply audience on a reply. Check the whole group
+    // before the first remote create.
+    if index > 0, !item.options.isDefault { return false }
+    // Photo tags, a GIF from X's search and another post's video were only observed in an
+    // ordinary new post, so a thread item carrying one is refused here, before any upload
+    // or create in the group starts.
+    if item.creationIntent != .plain || item.hasUnsupportedMediaIntents { return false }
+    // The post length counts the source link the item would submit.
+    return item.poll == nil && remaining >= 0
+      && (!submittedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        || !item.attachments.isEmpty)
+      && mediaPolicy.permits(item.attachments, target: item.target)
+      && item.attachments.allSatisfy({
+        [
+          "image/png", "image/jpeg", "image/heic", "image/heif", "image/gif", "video/mp4",
+          "video/quicktime",
+        ]
+        .contains($0.contentType ?? "") && PhotoAltText.remaining($0.altText) >= 0
+          && (PhotoAltText.normalized($0.altText) == nil || PhotoAltText.supports($0.contentType))
+      })
   }
 }

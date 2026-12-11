@@ -3,52 +3,198 @@ public import Observation
 public import RoostApplication
 public import RoostDomain
 public import RoostIdentity
+import RoostText
 
 @MainActor @Observable
 public final class ThreadComposerModel {
   var sendDelay: SendDelayController
   public let owner: AccountRef
-  public private(set) var group: ThreadDraft
-  public private(set) var publication: ThreadPublishSnapshot?
-  public private(set) var busy = false
+  public private(set) var group: ThreadDraft {
+    didSet {
+      guard group != oldValue else { return }
+      syncItemSlots(previousItems: oldValue.items)
+      refreshDerivedState()
+    }
+  }
+  public private(set) var publication: ThreadPublishSnapshot? {
+    didSet {
+      guard publication != oldValue else { return }
+      refreshDerivedState()
+    }
+  }
+  public private(set) var busy = false {
+    didSet {
+      guard busy != oldValue else { return }
+      refreshDerivedState()
+    }
+  }
   public private(set) var failed = false
   public private(set) var conflict = false
-  public private(set) var deleted = false
-  public private(set) var textEdits: [UUID: String] = [:]
-  public func text(for id: UUID) -> String {
-    textEdits[id] ?? group.items.first { $0.id == id }?.text ?? ""
+  public private(set) var deleted = false {
+    didSet {
+      guard deleted != oldValue else { return }
+      refreshDerivedState()
+    }
   }
+  /// Observed as a whole; part views read one item via `text(for:)` and `remaining(for:)` so
+  /// typing in one part never invalidates sibling parts or the enclosing editor.
+  @ObservationIgnored private var storedTextEdits: [UUID: String] = [:]
+  public private(set) var textEdits: [UUID: String] {
+    get {
+      access(keyPath: \.textEdits)
+      return storedTextEdits
+    }
+    set {
+      let old = storedTextEdits
+      withMutation(keyPath: \.textEdits) { storedTextEdits = newValue }
+      publishChangedEdits(from: old, to: newValue)
+      refreshDerivedState()
+    }
+  }
+  /// Flips only when unsaved text transitions between empty and non-empty.
+  public private(set) var hasUnsavedText = false
+  /// The first unsent part with nothing in it, which keeps the thread from publishing.
+  public private(set) var emptyPart: Int? = nil
+  public private(set) var canPublish = false
+  @ObservationIgnored private let textSlots = KeyedObservation<UUID, String>()
+  @ObservationIgnored private let remainingSlots = KeyedObservation<UUID, Int>()
+  @ObservationIgnored private var remainingCache: [UUID: (text: String, remaining: Int)] = [:]
+  @ObservationIgnored private let measureRemaining: (String) -> Int
+
+  private func currentText(for id: UUID) -> String {
+    if let edit = storedTextEdits[id] { return edit }
+    return group.items.first { $0.id == id }?.text ?? ""
+  }
+
+  private func memoizedRemaining(for id: UUID, text: String) -> Int {
+    if let cached = remainingCache[id], cached.text == text {
+      return cached.remaining
+    }
+    let value = measureRemaining(text)
+    remainingCache[id] = (text, value)
+    return value
+  }
+
+  public func text(for id: UUID) -> String {
+    textSlots.value(for: id, current: currentText(for: id)) ?? ""
+  }
+
+  public func remaining(for id: UUID) -> Int {
+    remainingSlots.value(for: id, current: memoizedRemaining(for: id, text: currentText(for: id)))
+      ?? PostLength.limit
+  }
+
+  subscript(partText id: UUID) -> String {
+    get { text(for: id) }
+    set { setText(newValue, for: id) }
+  }
+
   public func setText(_ value: String, for id: UUID) {
     guard canEdit, let index = group.items.firstIndex(where: { $0.id == id }),
       index >= group.confirmed.count
     else { return }
+    let previous = currentText(for: id)
     if value == group.items[index].text {
-      textEdits.removeValue(forKey: id)
-    } else {
-      textEdits[id] = value
+      if storedTextEdits[id] != nil {
+        withMutation(keyPath: \.textEdits) { _ = storedTextEdits.removeValue(forKey: id) }
+      }
+    } else if storedTextEdits[id] != value {
+      withMutation(keyPath: \.textEdits) { storedTextEdits[id] = value }
+    }
+    if value != previous {
+      textSlots.publish(id, value)
+      remainingSlots.publish(id, memoizedRemaining(for: id, text: value))
+      refreshDerivedState()
     }
   }
   /// Drops typed text that was not saved; saved parts and attachments stay.
-  public func discardTextChanges() { textEdits.removeAll() }
+  public func discardTextChanges() {
+    guard !storedTextEdits.isEmpty else { return }
+    let old = storedTextEdits
+    withMutation(keyPath: \.textEdits) { storedTextEdits.removeAll() }
+    publishChangedEdits(from: old, to: storedTextEdits)
+    refreshDerivedState()
+  }
   public func saveTextChanges() async -> Bool {
-    guard !textEdits.isEmpty else { return !failed }
+    guard !storedTextEdits.isEmpty else { return !failed }
     guard canEdit else { return false }
     do {
       _ = try await save(group)
       return true
     } catch { return false }
   }
-  public var isEmpty: Bool { Self.isBlank(editedGroup) }
+  public var isEmpty: Bool { computeIsEmpty() }
   /// A new thread is saved blank as soon as it opens; discarding it removes the whole draft.
   public var savedIsEmpty: Bool { Self.isBlank(group) }
-  /// The first unsent part with nothing in it, which keeps the thread from publishing.
-  public var emptyPart: Int? {
-    let items = editedGroup.items
-    guard items.count >= 2, !isEmpty else { return nil }
-    return items.indices.dropFirst(group.confirmed.count).first {
-      items[$0].text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        && items[$0].allAttachments.isEmpty && items[$0].poll == nil
+  private func computeIsEmpty() -> Bool {
+    group.confirmed.isEmpty
+      && group.items.allSatisfy { item in
+        let text = storedTextEdits[item.id] ?? item.text
+        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+          && item.allAttachments.isEmpty && item.poll == nil
+      }
+  }
+  private func computeEmptyPart() -> Int? {
+    let items = group.items
+    guard items.count >= 2, !computeIsEmpty() else { return nil }
+    return items.indices.dropFirst(group.confirmed.count).first { index in
+      let item = items[index]
+      let text = storedTextEdits[item.id] ?? item.text
+      return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        && item.allAttachments.isEmpty && item.poll == nil
     }
+  }
+  private func computeCanPublish() -> Bool {
+    guard publishingAvailable, !busy, !isRunning, !group.isComplete, group.revision != nil
+    else { return false }
+    if case .uncertain? = publication?.phase { return false }
+    if case .needsVerification? = publication?.phase { return true }
+    guard (2...ThreadDraft.maximumItems).contains(group.items.count) else { return false }
+    for (index, item) in group.items.enumerated().dropFirst(group.confirmed.count) {
+      let text = storedTextEdits[item.id] ?? item.text
+      let submitted = item.videoSource?.compose(text) ?? text
+      let remaining =
+        item.videoSource == nil
+        ? memoizedRemaining(for: item.id, text: submitted)
+        : measureRemaining(submitted)
+      if !ThreadPublishCoordinator.isItemSupported(
+        item, index: index, submittedText: submitted, remaining: remaining,
+        mediaPolicy: mediaPolicy)
+      {
+        return false
+      }
+    }
+    return true
+  }
+  private func publishChangedEdits(from old: [UUID: String], to new: [UUID: String]) {
+    for id in Set(old.keys).union(new.keys) where old[id] != new[id] {
+      let current = currentText(for: id)
+      textSlots.publish(id, current)
+      remainingSlots.publish(id, memoizedRemaining(for: id, text: current))
+    }
+  }
+  private func syncItemSlots(previousItems: [Draft]) {
+    let currentIDs = Set(group.items.map(\.id))
+    for id in remainingCache.keys where !currentIDs.contains(id) {
+      remainingCache.removeValue(forKey: id)
+    }
+    for item in group.items {
+      let text = storedTextEdits[item.id] ?? item.text
+      textSlots.publish(item.id, text)
+      remainingSlots.publish(item.id, memoizedRemaining(for: item.id, text: text))
+    }
+    for item in previousItems where !currentIDs.contains(item.id) {
+      textSlots.publish(item.id, "")
+      remainingSlots.publish(item.id, PostLength.limit)
+    }
+  }
+  private func refreshDerivedState() {
+    let nextUnsaved = !storedTextEdits.isEmpty
+    if nextUnsaved != hasUnsavedText { hasUnsavedText = nextUnsaved }
+    let nextEmptyPart = computeEmptyPart()
+    if nextEmptyPart != emptyPart { emptyPart = nextEmptyPart }
+    let nextCanPublish = computeCanPublish()
+    if nextCanPublish != canPublish { canPublish = nextCanPublish }
   }
   private static func isBlank(_ thread: ThreadDraft) -> Bool {
     thread.confirmed.isEmpty
@@ -66,7 +212,7 @@ public final class ThreadComposerModel {
     return true
   }
   public func discardEmptyDraft() async {
-    guard isEmpty, textEdits.isEmpty, !sendDelay.locksEditing, canEdit else { return }
+    guard isEmpty, storedTextEdits.isEmpty, !sendDelay.locksEditing, canEdit else { return }
     await deleteLocalDraft()
   }
 
@@ -76,7 +222,7 @@ public final class ThreadComposerModel {
   private var editedGroup: ThreadDraft {
     var next = group
     for index in next.items.indices where index >= next.confirmed.count {
-      if let text = textEdits[next.items[index].id] { next.items[index].text = text }
+      if let text = storedTextEdits[next.items[index].id] { next.items[index].text = text }
     }
     return next
   }
@@ -90,13 +236,29 @@ public final class ThreadComposerModel {
   @ObservationIgnored private let uploads: PostUploadAvailability
   @ObservationIgnored private var generation = UUID()
 
-  public init(
+  public convenience init(
     owner: AccountRef, group: ThreadDraft? = nil, threads: any ThreadDraftStoring,
     drafts: any DraftStoring, attachments: any AttachmentStoring,
     coordinator: ThreadPublishCoordinator,
     publishingAvailable: Bool, mentions: (any MentionSuggesting)? = nil,
     mediaPolicy: PostMediaPolicy = .ordinary,
     uploads: PostUploadAvailability = PostUploadAvailability(gif: true, video: true)
+  ) {
+    self.init(
+      owner: owner, group: group, threads: threads, drafts: drafts, attachments: attachments,
+      coordinator: coordinator, publishingAvailable: publishingAvailable, mentions: mentions,
+      mediaPolicy: mediaPolicy, uploads: uploads,
+      measureRemaining: { PostLength.remaining($0) })
+  }
+
+  package init(
+    owner: AccountRef, group: ThreadDraft? = nil, threads: any ThreadDraftStoring,
+    drafts: any DraftStoring, attachments: any AttachmentStoring,
+    coordinator: ThreadPublishCoordinator,
+    publishingAvailable: Bool, mentions: (any MentionSuggesting)? = nil,
+    mediaPolicy: PostMediaPolicy = .ordinary,
+    uploads: PostUploadAvailability = PostUploadAvailability(gif: true, video: true),
+    measureRemaining: @escaping (String) -> Int
   ) {
     self.owner = owner
     sendDelay = SendDelayController(owner: owner)
@@ -115,6 +277,8 @@ public final class ThreadComposerModel {
     self.mentions = mentions
     self.mediaPolicy = mediaPolicy
     self.uploads = uploads
+    self.measureRemaining = measureRemaining
+    refreshDerivedState()
   }
   public var isRunning: Bool { publication?.phase.isRunning == true }
   public var canEdit: Bool {
@@ -124,19 +288,11 @@ public final class ThreadComposerModel {
     default: return true
     }
   }
-  public var canPublish: Bool {
-    guard publishingAvailable, !busy, !isRunning, !group.isComplete, group.revision != nil
-    else { return false }
-    if case .uncertain? = publication?.phase { return false }
-    if case .needsVerification? = publication?.phase { return true }
-    return ThreadPublishCoordinator.unsupportedItem(in: editedGroup, mediaPolicy: mediaPolicy)
-      == nil
-  }
   public var canAdd: Bool { canEdit && group.items.count < ThreadDraft.maximumItems }
   /// The first unsent item after the root that still carries creation options. Publishing is
   /// blocked until its options are removed; the item editor offers that action.
   public var optionsBlockedPart: (index: Int, id: UUID)? {
-    for (index, item) in editedGroup.items.enumerated()
+    for (index, item) in group.items.enumerated()
     where index > 0 && index >= group.confirmed.count && !item.options.isDefault {
       return (index, item.id)
     }
@@ -217,7 +373,7 @@ public final class ThreadComposerModel {
     let ticket = generation
     busy = true
     defer { if generation == ticket { busy = false } }
-    let capturedEdits = textEdits
+    let capturedEdits = storedTextEdits
     var next = proposed
     for index in next.items.indices where index >= next.confirmed.count {
       if let text = capturedEdits[next.items[index].id] { next.items[index].text = text }
@@ -228,8 +384,16 @@ public final class ThreadComposerModel {
       let state = try await coordinator.restore(saved, owner: owner)
       guard generation == ticket, !Task.isCancelled else { throw DraftError.superseded }
       apply(state)
-      for (id, text) in capturedEdits where textEdits[id] == text {
-        textEdits.removeValue(forKey: id)
+      let keysToClear = capturedEdits.compactMap { id, text in
+        storedTextEdits[id] == text ? id : nil
+      }
+      if !keysToClear.isEmpty {
+        let oldEdits = storedTextEdits
+        withMutation(keyPath: \.textEdits) {
+          for id in keysToClear { storedTextEdits.removeValue(forKey: id) }
+        }
+        publishChangedEdits(from: oldEdits, to: storedTextEdits)
+        refreshDerivedState()
       }
       failed = false
       conflict = false

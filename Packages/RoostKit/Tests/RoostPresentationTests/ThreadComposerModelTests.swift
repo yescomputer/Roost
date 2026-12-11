@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import RoostApplication
 import RoostDomain
 import RoostIdentity
@@ -7,6 +8,7 @@ import RoostMedia
 import RoostPersistence
 import RoostPlatform
 import RoostTestSupport
+import RoostText
 import Testing
 
 @testable import RoostSynthetic
@@ -448,6 +450,156 @@ import Testing
       #expect(!fixture.model.allowsSendDelay)
       #expect(!model.canEdit && model.canPublish)
       #expect(model.group.confirmed.isEmpty)
+    }
+
+    @Test func editingOnePartDoesNotInvalidateSiblingPartOrSteadyAggregates() async throws {
+      let fixture = try await setup()
+      defer { try? FileManager.default.removeItem(at: fixture.root) }
+      let model = fixture.model
+      await model.reload()
+      let firstID = model.group.items[0].id
+      let secondID = model.group.items[1].id
+
+      func track(_ read: () -> Void) -> (
+        stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation
+      ) {
+        let stream = AsyncStream<Void>.makeStream()
+        withObservationTracking(read) { stream.continuation.yield(()) }
+        return stream
+      }
+      func count(
+        _ tracked: (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation)
+      ) async -> Int {
+        tracked.continuation.finish()
+        var total = 0
+        for await _ in tracked.stream { total += 1 }
+        return total
+      }
+
+      // Seed both parts so subsequent ordinary edits do not flip emptyPart/canPublish/hasUnsavedText.
+      model.setText("First", for: firstID)
+      model.setText("Second", for: secondID)
+      #expect(model.hasUnsavedText && model.canPublish && model.emptyPart == nil)
+
+      let siblingReads = track {
+        _ = model.text(for: secondID)
+        _ = model.remaining(for: secondID)
+      }
+      let firstReads = track {
+        _ = model.text(for: firstID)
+        _ = model.remaining(for: firstID)
+      }
+      let steadyAggregateReads = track {
+        _ = model.hasUnsavedText
+        _ = model.emptyPart
+        _ = model.canPublish
+        _ = model.optionsBlockedPart
+      }
+
+      model.setText("First edited", for: firstID)
+      #expect(await count(siblingReads) == 0)
+      #expect(await count(firstReads) == 1)
+      #expect(await count(steadyAggregateReads) == 0)
+      #expect(model.text(for: firstID) == "First edited")
+      #expect(model.remaining(for: firstID) == PostLength.remaining("First edited"))
+
+      // Crossing the 280-character limit flips canPublish without notifying the sibling part.
+      let siblingOnLimit = track {
+        _ = model.text(for: secondID)
+        _ = model.remaining(for: secondID)
+      }
+      let publishOnLimit = track { _ = model.canPublish }
+      model.setText(String(repeating: "a", count: 281), for: firstID)
+      #expect(!model.canPublish)
+      #expect(await count(siblingOnLimit) == 0)
+      #expect(await count(publishOnLimit) == 1)
+
+      // Discarding reverts unsaved text and clears hasUnsavedText.
+      let unsavedOnDiscard = track { _ = model.hasUnsavedText }
+      let firstOnDiscard = track { _ = model.text(for: firstID) }
+      model.discardTextChanges()
+      #expect(!model.hasUnsavedText && model.text(for: firstID).isEmpty)
+      #expect(await count(unsavedOnDiscard) == 1)
+      #expect(await count(firstOnDiscard) == 1)
+    }
+
+    @Test func remainingLengthMemoizesPerItemAndAggregatesMatchCoordinatorValidation() async throws
+    {
+      let fixture = try await setup()
+      defer { try? FileManager.default.removeItem(at: fixture.root) }
+      var counts: [String: Int] = [:]
+      let items = (0..<ThreadDraft.maximumItems).map { _ in
+        Draft(owner: fixture.owner.id, target: .newPost, text: "")
+      }
+      let initialGroup = ThreadDraft(owner: fixture.owner.id, items: items)
+      let model = ThreadComposerModel(
+        owner: fixture.owner, group: initialGroup, threads: fixture.threads,
+        drafts: fixture.drafts, attachments: AttachmentStore(root: fixture.root),
+        coordinator: fixture.coordinator, publishingAvailable: true,
+        measureRemaining: { text in
+          counts[text, default: 0] += 1
+          return PostLength.remaining(text)
+        })
+      await model.reload()
+      #expect(model.group.items.count == 25)
+
+      func editedGroupSnapshot() -> ThreadDraft {
+        var copy = model.group
+        for index in copy.items.indices {
+          copy.items[index].text = model.text(for: copy.items[index].id)
+        }
+        return copy
+      }
+
+      // Blank 25-part thread: cannot publish, no single emptyPart warning yet.
+      #expect(!model.canPublish && model.emptyPart == nil)
+      #expect(ThreadPublishCoordinator.unsupportedItem(in: editedGroupSnapshot()) != nil)
+
+      // Fill part 0 only: part 1 is reported as emptyPart.
+      model.setText("Part 1", for: model.group.items[0].id)
+      #expect(!model.canPublish && model.emptyPart == 1)
+      #expect(ThreadPublishCoordinator.unsupportedItem(in: editedGroupSnapshot()) != nil)
+
+      // Fill all 25 parts: thread becomes publishable.
+      for index in 1..<model.group.items.count {
+        model.setText("Part \(index + 1)", for: model.group.items[index].id)
+      }
+      #expect(model.canPublish && model.emptyPart == nil)
+      #expect(ThreadPublishCoordinator.unsupportedItem(in: editedGroupSnapshot()) == nil)
+
+      // Repeated remaining(for:) reads for the same text do not re-run PostLength.remaining.
+      let firstID = model.group.items[0].id
+      let uniqueText = "Memoized unique text https://example.invalid/check"
+      model.setText(uniqueText, for: firstID)
+      let expectedRemaining = PostLength.remaining(uniqueText)
+      #expect(model.remaining(for: firstID) == expectedRemaining)
+      #expect(model.remaining(for: firstID) == expectedRemaining)
+      #expect(model.remaining(for: firstID) == expectedRemaining)
+      #expect(counts[uniqueText] == 1)
+
+      // Editing part 0 does not re-measure parts 1..24.
+      let totalBeforeKeystroke = counts.values.reduce(0, +)
+      let nextUniqueText = "Memoized unique text updated"
+      model.setText(nextUniqueText, for: firstID)
+      _ = model.remaining(for: firstID)
+      _ = model.canPublish
+      let totalAfterKeystroke = counts.values.reduce(0, +)
+      #expect(totalAfterKeystroke - totalBeforeKeystroke == 1)
+      #expect(counts[nextUniqueText] == 1)
+
+      // Over-length part blocks publishing; returning to 280 restores it.
+      model.setText(String(repeating: "x", count: 281), for: firstID)
+      #expect(!model.canPublish)
+      #expect(ThreadPublishCoordinator.unsupportedItem(in: editedGroupSnapshot()) == firstID)
+      model.setText(String(repeating: "x", count: 280), for: firstID)
+      #expect(model.canPublish)
+      #expect(ThreadPublishCoordinator.unsupportedItem(in: editedGroupSnapshot()) == nil)
+
+      // Clearing the last part sets emptyPart to 24 and blocks publishing.
+      let lastID = model.group.items[24].id
+      model.setText("   ", for: lastID)
+      #expect(!model.canPublish && model.emptyPart == 24)
+      #expect(ThreadPublishCoordinator.unsupportedItem(in: editedGroupSnapshot()) == lastID)
     }
   }
 #endif

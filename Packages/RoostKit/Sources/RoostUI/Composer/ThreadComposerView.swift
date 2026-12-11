@@ -64,9 +64,26 @@
             // EnumeratedSequence's collection conformance requires iOS 26; keep the iOS 18
             // editor on an Array, keyed by each stable item identity.
             ForEach(Array(model.group.items.enumerated()), id: \.element.id) { index, item in
-              part(item, index: index)
-                .moveDisabled(index < model.group.confirmed.count || !model.canEdit)
-                .deleteDisabled(index < model.group.confirmed.count || !model.canEdit)
+              ThreadComposerPartRow(
+                model: model, item: item, index: index,
+                confirmed: index < model.group.confirmed.count
+                  ? model.group.confirmed[index] : nil,
+                partStatus: partStatus(index: index),
+                canEdit: model.canEdit,
+                closeDisabled: model.busy || model.sendDelay.phase == .saving,
+                showsRecoveryStatus: recoversCurrentPart && index == model.group.confirmed.count,
+                onOpenPostedPart: { requestClose(opening: $0) },
+                onEditDetails: {
+                  Task {
+                    if await model.saveTextChanges(), let editor = model.editor(for: item.id) {
+                      editing = ComposerPresentation(model: editor)
+                    }
+                  }
+                },
+                recoveryStatus: { status }
+              )
+              .moveDisabled(index < model.group.confirmed.count || !model.canEdit)
+              .deleteDisabled(index < model.group.confirmed.count || !model.canEdit)
             }
             .onMove { offsets, destination in Task { await model.move(offsets, to: destination) } }
             .onDelete { offsets in
@@ -95,12 +112,7 @@
           } header: {
             Text("Thread parts")
           } footer: {
-            if model.group.items.count < 2 {
-              Text("Add at least two parts to publish.")
-            } else if let index = model.emptyPart {
-              Text("Part \(index + 1) is empty. Write it or remove it to publish.")
-                .accessibilityIdentifier("thread-empty-part")
-            }
+            ThreadPartsFooter(model: model, itemCount: model.group.items.count)
           }.disabled(model.sendDelay.locksEditing)
           if model.failed {
             Section {
@@ -145,7 +157,7 @@
               .disabled(recoveryPost == nil || model.busy)
               .buttonStyle(.borderedProminent).accessibilityIdentifier("thread-recover")
             } else if !model.group.isComplete && !editMode.isEditing {
-              Button {
+              ThreadPublishToolbarButton(model: model, title: publishTitle) {
                 let group = model.group
                 let edits = model.textEdits
                 let identity = account?.username.map { "@" + $0 } ?? account?.name ?? ""
@@ -161,10 +173,7 @@
                   }
                   model.requestStart(after: preferences?.postSendDelay ?? .off)
                 }
-              } label: {
-                ComposerPrimaryActionLabel(title: publishTitle)
-              }.disabled(!model.canPublish || model.sendDelay.locksEditing)
-                .primaryConfirmation().accessibilityIdentifier("thread-post")
+              }
             }
           }
         }
@@ -179,9 +188,7 @@
             tools
           }
         }
-        .interactiveDismissDisabled(
-          !model.textEdits.isEmpty || model.busy || model.isRunning || model.sendDelay.locksEditing
-        )
+        .modifier(ThreadDismissLock(model: model))
         .modifier(
           SendDelayCloseConfirmation(
             isPresented: $confirmingStopSend, controller: model.sendDelay,
@@ -325,91 +332,9 @@
       }
     }
 
-    private func part(_ item: Draft, index: Int) -> some View {
-      VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
-        HStack {
-          // Labelled like the post editor's own field titles, so the text stays the focus.
-          Text("Part \(index + 1)").font(ReadingStyle.name).foregroundStyle(.secondary)
-          Spacer()
-          if index < model.group.confirmed.count {
-            Label("Posted", systemImage: "checkmark.circle")
-          } else if let status = partStatus(index: index) {
-            Text(status).foregroundStyle(.secondary)
-          }
-        }.font(ReadingStyle.metadata)
-        if index < model.group.confirmed.count {
-          Text(item.text).readingLineSpacing(item.text, size: 17).textSelection(.enabled)
-        } else {
-          TextField(
-            "What would you like to share?",
-            text: Binding(
-              get: { model.text(for: item.id) }, set: { model.setText($0, for: item.id) }),
-            // The post editor's placeholder colour, not the field's fainter default.
-            prompt: Text("What would you like to share?").foregroundStyle(Color.secondary),
-            axis: .vertical
-          )
-          .font(.body)
-          .lineLimit(3...12).disabled(!model.canEdit)
-          .accessibilityIdentifier("thread-text-" + item.id.uuidString)
-          HStack {
-            Spacer()
-            ComposerRemainingCount(
-              remaining: PostLength.remaining(model.text(for: item.id)),
-              identifier: "thread-remaining-" + item.id.uuidString)
-          }
-        }
-        if recoversCurrentPart, index == model.group.confirmed.count { status }
-        if !item.attachments.isEmpty {
-          ScrollView(.horizontal) {
-            HStack {
-              ForEach(item.attachments) { attachment in
-                ComposerAttachmentThumbnail(
-                  attachment: attachment, file: model.url(for: attachment)
-                )
-                .frame(width: 96, height: 96)
-                .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
-              }
-            }
-          }.scrollIndicators(.hidden)
-        }
-        if index < model.group.confirmed.count {
-          let confirmation = model.group.confirmed[index]
-          if let url = CanonicalLink.post(confirmation.post, username: nil) {
-            Button {
-              requestClose(opening: url)
-            } label: {
-              Text("Open posted part").minimumTapTarget()
-            }.disabled(model.busy || model.sendDelay.phase == .saving).buttonStyle(.borderless)
-              .accessibilityIdentifier("thread-open-part-" + item.id.uuidString)
-          }
-        } else {
-          Button {
-            Task {
-              if await model.saveTextChanges(), let editor = model.editor(for: item.id) {
-                editing = ComposerPresentation(model: editor)
-              }
-            }
-          } label: {
-            Text("Attachments and details").minimumTapTarget()
-          }.disabled(!model.canEdit).buttonStyle(.borderless)
-            .accessibilityIdentifier("thread-edit-part-" + item.id.uuidString)
-        }
-      }
-      .padding(.vertical, ReadingStyle.componentSpacing)
-      .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
-      .accessibilityElement(children: .contain)
-      .accessibilityIdentifier("thread-part-" + item.id.uuidString)
-    }
-
     @ViewBuilder private var status: some View {
       if model.busy { ProgressView("Saving…") }
-      if let blocked = model.optionsBlockedPart {
-        Text(
-          "Part \(blocked.index + 1) has post options that only the first part can carry. Open that part and remove its post options before publishing."
-        )
-        .font(.footnote).foregroundStyle(.orange)
-        .accessibilityIdentifier("thread-options-blocked")
-      }
+      ThreadOptionsBlockedNotice(model: model)
       if !model.publishingAvailable {
         Text("Posting is unavailable. You can keep editing this draft.")
       }
@@ -457,6 +382,144 @@
         url.scheme == "https", case .route(.post(let post, _)) = LinkResolver.resolve(url)
       else { return nil }
       return post
+    }
+  }
+
+  /// Renders a single thread part so typing in one part observes only that part's keyed text and
+  /// remaining count rather than invalidating sibling parts or the enclosing list.
+  private struct ThreadComposerPartRow<RecoveryStatus: View>: View {
+    let model: ThreadComposerModel
+    let item: Draft
+    let index: Int
+    let confirmed: ThreadPostConfirmation?
+    let partStatus: LocalizedStringKey?
+    let canEdit: Bool
+    let closeDisabled: Bool
+    let showsRecoveryStatus: Bool
+    let onOpenPostedPart: (URL) -> Void
+    let onEditDetails: () -> Void
+    @ViewBuilder let recoveryStatus: () -> RecoveryStatus
+
+    var body: some View {
+      @Bindable var bindableModel = model
+      VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
+        HStack {
+          // Labelled like the post editor's own field titles, so the text stays the focus.
+          Text("Part \(index + 1)").font(ReadingStyle.name).foregroundStyle(.secondary)
+          Spacer()
+          if confirmed != nil {
+            Label("Posted", systemImage: "checkmark.circle")
+          } else if let partStatus {
+            Text(partStatus).foregroundStyle(.secondary)
+          }
+        }.font(ReadingStyle.metadata)
+        if confirmed != nil {
+          Text(item.text).readingLineSpacing(item.text, size: 17).textSelection(.enabled)
+        } else {
+          TextField(
+            "What would you like to share?",
+            text: $bindableModel[partText: item.id],
+            // The post editor's placeholder colour, not the field's fainter default.
+            prompt: Text("What would you like to share?").foregroundStyle(Color.secondary),
+            axis: .vertical
+          )
+          .font(.body)
+          .lineLimit(3...12).disabled(!canEdit)
+          .accessibilityIdentifier("thread-text-" + item.id.uuidString)
+          HStack {
+            Spacer()
+            ComposerRemainingCount(
+              remaining: model.remaining(for: item.id),
+              identifier: "thread-remaining-" + item.id.uuidString)
+          }
+        }
+        if showsRecoveryStatus { recoveryStatus() }
+        if !item.attachments.isEmpty {
+          ScrollView(.horizontal) {
+            HStack {
+              ForEach(item.attachments) { attachment in
+                ComposerAttachmentThumbnail(
+                  attachment: attachment, file: model.url(for: attachment)
+                )
+                .frame(width: 96, height: 96)
+                .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
+              }
+            }
+          }.scrollIndicators(.hidden)
+        }
+        if let confirmation = confirmed {
+          if let url = CanonicalLink.post(confirmation.post, username: nil) {
+            Button {
+              onOpenPostedPart(url)
+            } label: {
+              Text("Open posted part").minimumTapTarget()
+            }.disabled(closeDisabled).buttonStyle(.borderless)
+              .accessibilityIdentifier("thread-open-part-" + item.id.uuidString)
+          }
+        } else {
+          Button(action: onEditDetails) {
+            Text("Attachments and details").minimumTapTarget()
+          }.disabled(!canEdit).buttonStyle(.borderless)
+            .accessibilityIdentifier("thread-edit-part-" + item.id.uuidString)
+        }
+      }
+      .padding(.vertical, ReadingStyle.componentSpacing)
+      .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+      .accessibilityElement(children: .contain)
+      .accessibilityIdentifier("thread-part-" + item.id.uuidString)
+    }
+  }
+
+  private struct ThreadPartsFooter: View {
+    let model: ThreadComposerModel
+    let itemCount: Int
+
+    var body: some View {
+      if itemCount < 2 {
+        Text("Add at least two parts to publish.")
+      } else if let index = model.emptyPart {
+        Text("Part \(index + 1) is empty. Write it or remove it to publish.")
+          .accessibilityIdentifier("thread-empty-part")
+      }
+    }
+  }
+
+  private struct ThreadPublishToolbarButton: View {
+    let model: ThreadComposerModel
+    let title: LocalizedStringKey
+    let action: () -> Void
+
+    var body: some View {
+      Button(action: action) {
+        ComposerPrimaryActionLabel(title: title)
+      }
+      .disabled(!model.canPublish || model.sendDelay.locksEditing)
+      .primaryConfirmation()
+      .accessibilityIdentifier("thread-post")
+    }
+  }
+
+  private struct ThreadOptionsBlockedNotice: View {
+    let model: ThreadComposerModel
+
+    var body: some View {
+      if let blocked = model.optionsBlockedPart {
+        Text(
+          "Part \(blocked.index + 1) has post options that only the first part can carry. Open that part and remove its post options before publishing."
+        )
+        .font(.footnote).foregroundStyle(.orange)
+        .accessibilityIdentifier("thread-options-blocked")
+      }
+    }
+  }
+
+  private struct ThreadDismissLock: ViewModifier {
+    let model: ThreadComposerModel
+
+    func body(content: Content) -> some View {
+      content.interactiveDismissDisabled(
+        model.hasUnsavedText || model.busy || model.isRunning || model.sendDelay.locksEditing
+      )
     }
   }
 #endif

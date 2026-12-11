@@ -180,6 +180,7 @@ extension TimelinePageView {
         applyArticleRestoreIfNeeded()
       }
     }
+    .modifier(TimelineContainerWidthModifier())
   }
 
   @ViewBuilder func timelineHeader(rows: [TimelineEntryRow], searchResults: Bool)
@@ -754,5 +755,22 @@ private struct TimelineRetainedFeedback: View {
       TimelineFeedbackControls(position: state.position, model: feedback)
         .padding().accessibilityIdentifier("feedback-retained-undo")
     }
+  }
+}
+
+/// Publishes the scroll container's width only when it changes by more than 0.5 pt so rows
+/// start with their final column width without invalidating `TimelinePageView`.
+private struct TimelineContainerWidthModifier: ViewModifier {
+  @State private var containerWidth: CGFloat?
+  func body(content: Content) -> some View {
+    content
+      .transformEnvironment(\.postContext) { $0.timelineContainerWidth = containerWidth }
+      .onGeometryChange(
+        for: CGFloat.self, of: { $0.size.width },
+        action: { measured in
+          guard measured.isFinite, measured > 0 else { return }
+          if let current = containerWidth, abs(current - measured) <= 0.5 { return }
+          containerWidth = measured
+        })
   }
 }

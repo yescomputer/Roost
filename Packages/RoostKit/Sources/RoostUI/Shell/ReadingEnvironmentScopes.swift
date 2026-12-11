@@ -213,12 +213,15 @@ public struct ReadingDiagnosticsScope {
   public init() {}
 }
 
-/// Subtree-scoped post-detail context shared across focal posts, replies, and polls on one page.
+/// Subtree-scoped post context shared across rows, focal posts, replies, and polls on one page.
 struct PostContextScope {
   var focalPostTranslation: FocalPostTranslation? = nil
   var managedConversationRoot: PostIdentity? = nil
   var replyOrderControl: AnyView? = nil
   var pollPostRefresh: PollPostRefreshAction? = nil
+  /// Measured width of the enclosing timeline scroll container; updated only when the container
+  /// width changes (rotation, split view, window resize), never during scrolling.
+  var timelineContainerWidth: CGFloat? = nil
 }
 
 extension EnvironmentValues {

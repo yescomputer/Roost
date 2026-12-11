@@ -26,8 +26,9 @@ struct TimelinePostView: View {
   @Environment(\.readingDisplay) var display
   @Environment(\.readingServices) var services
   @Environment(\.postActions) var actions
-  // Only this one: the page rewrites the rest of the post context on its own body passes.
+  // Narrow keypaths: the page rewrites other fields of `postContext` on its own body passes.
   @Environment(\.postContext.focalPostTranslation) var focalTranslation
+  @Environment(\.postContext.timelineContainerWidth) var containerWidth
   @Environment(\.openRoute) var openRoute
   @Environment(\.mediaPlaybackResumeScope) var playbackResumeScope
   @Environment(\.displayScale) var scale
@@ -74,7 +75,16 @@ struct TimelinePostView: View {
   @State var showingFullText = false
   @State var textHeight: CGFloat = 0
   @State var fullTextHeight: CGFloat = 0
-  @State var width: CGFloat = 320
+  @State var measuredWidth: CGFloat? = nil
+  var estimatedWidth: CGFloat {
+    Self.estimatedContentWidth(
+      containerWidth: containerWidth,
+      hasAvatarColumn: post.available && post.author != nil && !dynamicType.isAccessibilitySize
+        && !expanded,
+      density: density,
+      previewOnly: previewOnly)
+  }
+  var width: CGFloat { measuredWidth ?? estimatedWidth }
   @State private var localTranslation = PostTranslationModel()
   var sharedTranslation: PostTranslationModel? {
     guard expanded, let focalTranslation,
@@ -243,7 +253,9 @@ struct TimelinePostView: View {
               $0.text, lines: bodyLayout.lines, width: min(width, next),
               size: expanded ? typography.detailSize : typography.bodySize)
           } == true)
-      if needsWidth { width = next }
+      if needsWidth {
+        measuredWidth = abs(estimatedWidth - next) <= 0.5 ? nil : next
+      }
     }
   }
 
@@ -589,9 +601,24 @@ struct TimelinePostView: View {
     guard available else { return .unavailable }
     return text?.characters.isEmpty == false ? .text : .none
   }
+  static let fallbackWidth: CGFloat = 320
   static let quoteAvatar: CGFloat = 20
   static let quoteThumbnail: CGFloat = 72
   static let quoteMediaHeight: CGFloat = 160
+  /// Estimates the content column width from the enclosing timeline container width, matching
+  /// `TimelineRowView` and `TimelinePageViewPreheat` padding, reading-width cap, and the optional
+  /// avatar gutter. Falls back to `fallbackWidth` outside a timeline container or in previews.
+  static func estimatedContentWidth(
+    containerWidth: CGFloat?, hasAvatarColumn: Bool, density: ReadingDensity,
+    previewOnly: Bool = false
+  ) -> CGFloat {
+    guard !previewOnly, let containerWidth, containerWidth.isFinite, containerWidth > 0 else {
+      return fallbackWidth
+    }
+    let rowWidth = min(containerWidth, ReadingStyle.readingWidth) - 2 * ReadingStyle.pageInset
+    let gutter = hasAvatarColumn ? ReadingStyle.avatar + ReadingLayout(density).columnSpacing : 0
+    return max(1, rowWidth - gutter)
+  }
   func postMenuContent(_ translationSnapshot: PostTranslationSnapshot) -> TimelinePostMenuContent {
     TimelinePostMenuContent(
       post: post,

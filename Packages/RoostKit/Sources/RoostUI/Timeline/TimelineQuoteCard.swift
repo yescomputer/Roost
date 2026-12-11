@@ -29,8 +29,16 @@ struct TimelineQuoteCard: View {
   @State private var showingFullText = false
   @State private var collapsedTextHeight: CGFloat = 0
   @State private var fullTextHeight: CGFloat = 0
-  @State private var quoteTextWidth: CGFloat = 240
+  @State private var measuredQuoteTextWidth: CGFloat? = nil
   @State private var quoteTranslation = PostTranslationModel()
+
+  static let sideThumbnailSpacing: CGFloat = 10
+
+  static func estimatedTextWidth(availableWidth: CGFloat, hasSideThumbnail: Bool) -> CGFloat {
+    let inner = availableWidth - 2 * ReadingStyle.cardInset
+    let deduction = hasSideThumbnail ? TimelinePostView.quoteThumbnail + sideThumbnailSpacing : 0
+    return max(1, inner - deduction)
+  }
 
   private var sensitiveSettings: SensitiveMediaSettingsModel? { services.sensitiveMediaSettings }
   private var preferences: PreferencesModel? { services.preferences }
@@ -98,6 +106,7 @@ struct TimelineQuoteCard: View {
     let previewMedia = quote.available && access.isAllowed ? quote.media.first : nil
     let bodyKind = TimelinePostView.quoteBody(available: quote.available, text: quote.text)
     let hasText = bodyKind == .text
+    let hasSideThumbnail = previewMedia != nil && hasText && !dynamicType.isAccessibilitySize
 
     let textColumn = VStack(alignment: .leading, spacing: 5) {
       header {
@@ -127,7 +136,7 @@ struct TimelineQuoteCard: View {
         if translationSnapshot.hasTranslationControls {
           quoteTranslationRow(translationSnapshot)
         }
-        quoteTextSection(displayed)
+        quoteTextSection(displayed, hasSideThumbnail: hasSideThumbnail)
         if let bilingual = translationSnapshot.bilingualTranslatedBody {
           bilingualQuoteSection(bilingual)
         }
@@ -140,8 +149,8 @@ struct TimelineQuoteCard: View {
     }
 
     return VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
-      if let media = previewMedia, hasText, !dynamicType.isAccessibilitySize {
-        HStack(alignment: .top, spacing: 10) {
+      if let media = previewMedia, hasSideThumbnail {
+        HStack(alignment: .top, spacing: Self.sideThumbnailSpacing) {
           textColumn.frame(maxWidth: .infinity, alignment: .leading)
           quoteMediaPreview(media, count: quote.media.count)
             .frame(width: TimelinePostView.quoteThumbnail, height: TimelinePostView.quoteThumbnail)
@@ -245,16 +254,21 @@ struct TimelineQuoteCard: View {
     .padding(.top, 2)
   }
 
-  @ViewBuilder private func quoteTextSection(_ body: ReadingBody) -> some View {
+  @ViewBuilder private func quoteTextSection(
+    _ body: ReadingBody, hasSideThumbnail: Bool
+  ) -> some View {
     let text = body.text
     let script = body.script
     let isRTL = script.rightToLeft
     let size = typography.nameSize
+    let estimatedTextWidth = Self.estimatedTextWidth(
+      availableWidth: availableWidth, hasSideThumbnail: hasSideThumbnail)
+    let activeQuoteTextWidth = measuredQuoteTextWidth ?? estimatedTextWidth
     // A quote too short to reach its line limit needs no hidden copy to measure the other state.
     let mayOverflow =
       quoteLayout.canCollapse
       && TextLineBound.mayExceed(
-        text, lines: QuoteBodyLayout.defaultLineLimit, width: quoteTextWidth, size: size)
+        text, lines: QuoteBodyLayout.defaultLineLimit, width: activeQuoteTextWidth, size: size)
     let overflows = mayOverflow && fullTextHeight > collapsedTextHeight + 1
     let cutShort = quoteLayout.canToggleInPlace && !showingFullText && overflows
     let tail =
@@ -275,7 +289,7 @@ struct TimelineQuoteCard: View {
           .lineLimit(quoteLayout.lineLimit(revealed: showingFullText))
           .fixedSize(horizontal: false, vertical: true)
           .accessibilityIdentifier("quote-post-text"),
-        tail: tail, size: size, rightToLeft: isRTL
+        tail: tail, width: activeQuoteTextWidth, size: size, rightToLeft: isRTL
       )
       .onGeometryChange(
         for: CGSize.self,
@@ -283,12 +297,14 @@ struct TimelineQuoteCard: View {
       ) { measured in
         let nextWidth = max(1, measured.width)
         let widthMatters =
-          abs(quoteTextWidth - nextWidth) > 0.5
+          abs(activeQuoteTextWidth - nextWidth) > 0.5
           && quoteLayout.canCollapse
           && TextLineBound.mayExceed(
-            text, lines: QuoteBodyLayout.defaultLineLimit, width: min(quoteTextWidth, nextWidth),
-            size: size)
-        if widthMatters { quoteTextWidth = nextWidth }
+            text, lines: QuoteBodyLayout.defaultLineLimit,
+            width: min(activeQuoteTextWidth, nextWidth), size: size)
+        if widthMatters {
+          measuredQuoteTextWidth = abs(estimatedTextWidth - nextWidth) <= 0.5 ? nil : nextWidth
+        }
         if needsHeightMeasurement {
           if showingFullText {
             if abs(fullTextHeight - measured.height) > 0.5 { fullTextHeight = measured.height }
@@ -332,18 +348,19 @@ struct TimelineQuoteCard: View {
   }
 
   @ViewBuilder private func quoteTextTail(
-    _ content: some View, tail: PostBodyTail.Metrics?, size: CGFloat, rightToLeft: Bool
+    _ content: some View, tail: PostBodyTail.Metrics?, width: CGFloat, size: CGFloat,
+    rightToLeft: Bool
   ) -> some View {
     if quoteLayout.canToggleInPlace {
       content
         .textRenderer(
           PostBodyTailRenderer(
-            metrics: tail, width: quoteTextWidth, size: size, rightToLeft: rightToLeft)
+            metrics: tail, width: width, size: size, rightToLeft: rightToLeft)
         )
         .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
           if let tail, let text = layouts.first, let last = text.layout.last,
             let placed = PostBodyTail.resolve(
-              layout: text.layout, width: quoteTextWidth, metrics: tail, rightToLeft: rightToLeft)
+              layout: text.layout, width: width, metrics: tail, rightToLeft: rightToLeft)
           {
             GeometryReader { proxy in
               let origin = proxy[text.origin]

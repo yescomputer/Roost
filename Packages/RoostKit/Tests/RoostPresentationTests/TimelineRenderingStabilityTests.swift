@@ -266,4 +266,48 @@ import Testing
       AppOpeningError.tooLarge.errorDescription
         == String(localized: AppOpeningError.tooLarge.localizedStringResource))
   }
+
+  @Test func estimatedPostAndQuoteWidthsMatchColumnGeometry() {
+    #expect(
+      TimelinePostView.estimatedContentWidth(
+        containerWidth: 393, hasAvatarColumn: true, density: .comfortable) == 305)
+    #expect(
+      TimelinePostView.estimatedContentWidth(
+        containerWidth: 402, hasAvatarColumn: true, density: .comfortable) == 314)
+    #expect(
+      TimelinePostView.estimatedContentWidth(
+        containerWidth: 440, hasAvatarColumn: true, density: .comfortable) == 352)
+    #expect(
+      TimelinePostView.estimatedContentWidth(
+        containerWidth: 440, hasAvatarColumn: true, density: .compact) == 354)
+    #expect(
+      TimelinePostView.estimatedContentWidth(
+        containerWidth: 440, hasAvatarColumn: true, density: .spacious) == 348)
+    #expect(
+      TimelinePostView.estimatedContentWidth(
+        containerWidth: 440, hasAvatarColumn: false, density: .comfortable) == 400)
+    #expect(
+      TimelinePostView.estimatedContentWidth(
+        containerWidth: 1024, hasAvatarColumn: true, density: .comfortable) == 592)
+    #expect(
+      TimelinePostView.estimatedContentWidth(
+        containerWidth: 1024, hasAvatarColumn: false, density: .comfortable) == 640)
+    #expect(
+      TimelinePostView.estimatedContentWidth(
+        containerWidth: nil, hasAvatarColumn: true, density: .comfortable)
+        == TimelinePostView.fallbackWidth)
+    #expect(
+      TimelinePostView.estimatedContentWidth(
+        containerWidth: 440, hasAvatarColumn: true, density: .comfortable, previewOnly: true)
+        == TimelinePostView.fallbackWidth)
+
+    #expect(
+      TimelineQuoteCard.estimatedTextWidth(availableWidth: 352, hasSideThumbnail: false) == 328)
+    #expect(
+      TimelineQuoteCard.estimatedTextWidth(availableWidth: 352, hasSideThumbnail: true) == 246)
+    #expect(
+      TimelineQuoteCard.estimatedTextWidth(availableWidth: 305, hasSideThumbnail: false) == 281)
+    #expect(
+      TimelineQuoteCard.estimatedTextWidth(availableWidth: 305, hasSideThumbnail: true) == 199)
+  }
 }

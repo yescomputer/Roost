@@ -156,6 +156,94 @@ private actor RecordingImages: ImageLoading {
     )
   }
 
+  /// A side-thumbnail quote preview requests a thumbnail-sized decode dimension instead of the
+  /// full row width while still providing enough longest-edge pixels to fill the square crisply;
+  /// a media-only full-width quote keeps the full-width decode dimension.
+  @Test(.timeLimit(.minutes(1))) func quoteThumbnailRequestsSmallerDimensionThanFullWidthPreview()
+    async throws
+  {
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previousKey = scene.keyWindow
+    let containerWidth: CGFloat = 440
+    let owner = AccountRef(id: AccountID(userID: "quote-media-reader"), sessionGeneration: 1)
+    let author = UserRowModel(
+      id: UserIdentity(userID: "author-q"), name: "Author", username: "author", avatar: nil,
+      bio: nil, followers: nil, following: nil, available: true)
+    let media = Media(
+      id: .remote("quote-photo"), kind: .image,
+      previewURL: URL(string: "https://pbs.twimg.com/media/quote-photo.jpg"), alt: nil,
+      width: 1600, height: 900, durationMilliseconds: nil, variants: [])
+
+    func captureQuoteDimension(quoteText: String?) async throws -> (dimension: Int, scale: CGFloat)
+    {
+      let window = UIWindow(windowScene: scene)
+      defer {
+        window.isHidden = true
+        window.rootViewController = nil
+        previousKey?.makeKey()
+      }
+      let images = RecordingImages()
+      let quote = QuoteRowModel(
+        id: PostIdentity(postID: quoteText == nil ? "q-full" : "q-thumb"),
+        author: "Quoted", text: quoteText.map(AttributedString.init), available: true,
+        username: "quoted", media: [media])
+      let row = PostRowModel(
+        id: PostIdentity(postID: quoteText == nil ? "p-full" : "p-thumb"),
+        owner: owner, revision: 1, author: author, text: AttributedString("Check this out"),
+        createdAt: nil, counts: [:], media: [], quote: quote, repostedBy: nil, article: nil,
+        available: true)
+      let host = UIHostingController(
+        rootView: ScrollView {
+          TimelinePostView(
+            post: row, images: images,
+            environment: MediaEnvironment(
+              isExpensive: false, isConstrained: false, isLowPower: false),
+            openMedia: { _, _ in }
+          )
+          .padding(.horizontal, ReadingStyle.pageInset)
+          .frame(maxWidth: ReadingStyle.readingWidth, alignment: .leading)
+          .frame(maxWidth: .infinity)
+        }
+        .frame(width: containerWidth)
+        .transformEnvironment(\.postContext) { $0.timelineContainerWidth = containerWidth })
+      window.rootViewController = host
+      window.makeKeyAndVisible()
+      let dimension = try await images.events.next()
+      for _ in 0..<5 { try await nextNativeFrame() }
+      return (dimension, host.traitCollection.displayScale)
+    }
+
+    let thumb = try await captureQuoteDimension(quoteText: "Quoted text beside a thumbnail.")
+    let full = try await captureQuoteDimension(quoteText: nil)
+
+    let requiredLongestEdge = Int(
+      (TimelinePostView.quoteThumbnail * thumb.scale * (1600.0 / 900.0)).rounded(.up))
+    #expect(thumb.dimension >= requiredLongestEdge)
+    #expect(
+      thumb.dimension == TimelineQuoteCard.thumbnailDecodeDimension(for: media, scale: thumb.scale))
+    #expect(thumb.dimension < full.dimension)
+
+    let expectedFullColumnWidth = TimelinePostView.estimatedContentWidth(
+      containerWidth: containerWidth, hasAvatarColumn: true, density: .comfortable)
+    #expect(full.dimension == ImageRequest.displayDimension(expectedFullColumnWidth * full.scale))
+
+    // Verify unknown dimensions use a conservative fallback and extreme aspect ratios stay capped.
+    let unknownMedia = Media(
+      id: .remote("quote-unknown"), kind: .image,
+      previewURL: URL(string: "https://pbs.twimg.com/media/quote-unknown.jpg"), alt: nil,
+      width: nil, height: nil, durationMilliseconds: nil, variants: [])
+    let extremeMedia = Media(
+      id: .remote("quote-extreme"), kind: .image,
+      previewURL: URL(string: "https://pbs.twimg.com/media/quote-extreme.jpg"), alt: nil,
+      width: 200, height: 4000, durationMilliseconds: nil, variants: [])
+    let unknownDim = TimelineQuoteCard.thumbnailDecodeDimension(for: unknownMedia, scale: 3)
+    let extremeDim = TimelineQuoteCard.thumbnailDecodeDimension(for: extremeMedia, scale: 3)
+    #expect(unknownDim >= Int((TimelinePostView.quoteThumbnail * 3).rounded(.up)))
+    #expect(unknownDim < ImageRequest.displayDimension(expectedFullColumnWidth * 3))
+    #expect(extremeDim <= ImageRequest.displayDimension(TimelinePostView.quoteThumbnail * 3 * 3))
+  }
+
   private func post(_ images: RecordingImages) -> some View {
     let owner = AccountRef(id: AccountID(userID: "local-reader"), sessionGeneration: 1)
     let media = Media(

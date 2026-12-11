@@ -33,6 +33,23 @@ struct TimelineQuoteCard: View {
   @State private var quoteTranslation = PostTranslationModel()
 
   static let sideThumbnailSpacing: CGFloat = 10
+  private static let defaultThumbnailAspectFactor: CGFloat = 2
+  private static let maxThumbnailAspectFactor: CGFloat = 3
+
+  /// Computes the longest-edge decode dimension for the square `.fill` side thumbnail so the
+  /// shorter displayed edge stays at full display resolution without decoding at full row width.
+  static func thumbnailDecodeDimension(for media: Media, scale: CGFloat) -> Int {
+    let effectiveScale = max(1, scale)
+    let aspectFactor: CGFloat
+    if let w = media.width, let h = media.height, w > 0, h > 0 {
+      let ratio = CGFloat(w) / CGFloat(h)
+      aspectFactor = min(max(ratio, 1 / ratio), maxThumbnailAspectFactor)
+    } else {
+      aspectFactor = defaultThumbnailAspectFactor
+    }
+    return ImageRequest.displayDimension(
+      TimelinePostView.quoteThumbnail * effectiveScale * aspectFactor)
+  }
 
   static func estimatedTextWidth(availableWidth: CGFloat, hasSideThumbnail: Bool) -> CGFloat {
     let inner = availableWidth - 2 * ReadingStyle.cardInset
@@ -152,16 +169,22 @@ struct TimelineQuoteCard: View {
       if let media = previewMedia, hasSideThumbnail {
         HStack(alignment: .top, spacing: Self.sideThumbnailSpacing) {
           textColumn.frame(maxWidth: .infinity, alignment: .leading)
-          quoteMediaPreview(media, count: quote.media.count)
-            .frame(width: TimelinePostView.quoteThumbnail, height: TimelinePostView.quoteThumbnail)
+          quoteMediaPreview(
+            media, count: quote.media.count,
+            maximumDimension: Self.thumbnailDecodeDimension(for: media, scale: scale)
+          )
+          .frame(width: TimelinePostView.quoteThumbnail, height: TimelinePostView.quoteThumbnail)
         }
       } else {
         textColumn
         if let media = previewMedia {
-          quoteMediaPreview(media, count: quote.media.count)
-            .frame(maxWidth: .infinity)
-            .frame(
-              height: min(TimelinePostView.quoteMediaHeight, max(1, availableWidth - 24) * 9 / 16))
+          quoteMediaPreview(
+            media, count: quote.media.count,
+            maximumDimension: ImageRequest.displayDimension(availableWidth * scale)
+          )
+          .frame(maxWidth: .infinity)
+          .frame(
+            height: min(TimelinePostView.quoteMediaHeight, max(1, availableWidth - 24) * 9 / 16))
         }
       }
     }
@@ -383,14 +406,15 @@ struct TimelineQuoteCard: View {
   }
 
   /// A still of the quoted post's first media item; the card itself opens the post.
-  @ViewBuilder private func quoteMediaPreview(_ media: Media, count: Int) -> some View {
+  @ViewBuilder private func quoteMediaPreview(
+    _ media: Media, count: Int, maximumDimension: Int
+  ) -> some View {
     Group {
       if let url = media.previewURL, let resource = try? ImageVariantResolver.resolve(url) {
         RemoteImage(
           request: ImageRequest(
             resource: resource, access: .account(owner), preference: imageQuality,
-            environment: environment,
-            maximumDimension: ImageRequest.displayDimension(availableWidth * scale)),
+            environment: environment, maximumDimension: maximumDimension),
           loader: images, contentMode: .fill, showsRetryControl: false)
       } else {
         Rectangle().fill(.quaternary)

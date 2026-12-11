@@ -188,7 +188,7 @@
               sharedAttachmentStore: sharedAttachmentStore,
               sharedDurableReceipts: durableReceipts),
             requestAssembly: requestAssembly)
-          await reading.settings.translation?.load()
+          await reading.settings.translation?.load(includeCacheCounts: false)
           try await configuration.afterReading?(metricArchive)
           try Task.checkCancellation()
           // Publish only a complete attempt. Failed/cancelled attempts expose no partial service

@@ -103,4 +103,45 @@ import Testing
       TranslationLanguageDetector.resolveSourceLanguage(
         declared: "qme", embeddedSource: nil, text: "https://example.test @alice") == nil)
   }
+
+  @Test func startupLoadSkipsCacheCountingWhileSettingsRefreshPopulatesCounts() async throws {
+    let configStore = MemoryConfigStore()
+    let keyStore = MemoryKeyStore()
+    var service = CloudTranslationService(
+      name: "Cloud", kind: .openAICompatible, baseURL: "https://api.example.test/v1",
+      model: "model-1")
+    service.authorizedDestination = service.normalizedDestination
+    try await configStore.save(
+      TranslationServiceConfiguration(selection: .cloud(service.id), services: [service]))
+    try await keyStore.saveKey("sk-test", for: service.id)
+
+    actor CountRecorder {
+      var calls: [String?] = []
+      func count(_ providerKey: String?) -> Int {
+        calls.append(providerKey)
+        if providerKey == nil { return 5 }
+        return providerKey == RoostDomain.Translation.xProvider ? 2 : 3
+      }
+    }
+    let recorder = CountRecorder()
+    let model = TranslationSettingsModel(
+      configStore: configStore,
+      keyStore: keyStore,
+      tester: MockTester(outcome: .failure(.unavailable)),
+      countCacheEntries: { providerKey in await recorder.count(providerKey) })
+
+    // Startup loads configuration and Keychain presence without reading cache shards.
+    await model.load(includeCacheCounts: false)
+    #expect(model.loadState == .ready)
+    #expect(model.isActiveCloudServiceReadyForAuto)
+    #expect(await recorder.calls.isEmpty)
+    #expect(model.totalCachedEntries == 0)
+
+    // Opening Translation settings refreshes cache counts on demand.
+    await model.refreshCacheCounts()
+    #expect(await recorder.calls.count == 3)
+    #expect(model.cacheEntryCounts[RoostDomain.Translation.xProvider] == 2)
+    #expect(model.cacheEntryCounts[service.providerKey] == 3)
+    #expect(model.totalCachedEntries == 5)
+  }
 }

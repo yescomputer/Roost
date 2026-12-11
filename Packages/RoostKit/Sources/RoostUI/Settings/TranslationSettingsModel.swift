@@ -82,7 +82,9 @@ public final class TranslationSettingsModel {
   }
 
   /// Loads persisted non-secret service metadata and Keychain key-presence flags.
-  public func load() async {
+  /// Pass `includeCacheCounts: false` on the launch path so reading disk cache shards stays off
+  /// cold start; Translation settings refreshes counts on demand.
+  public func load(includeCacheCounts: Bool = true) async {
     guard loadState != .loading else { return }
     loadState = .loading
     do {
@@ -97,7 +99,9 @@ public final class TranslationSettingsModel {
       configuredKeyIDs = keyIDs
       loadState = .ready
       writeFailed = false
-      await refreshCacheCounts()
+      if includeCacheCounts {
+        await refreshCacheCounts()
+      }
     } catch {
       loadState = .failed
     }

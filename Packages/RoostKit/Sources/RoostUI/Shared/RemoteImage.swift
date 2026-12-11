@@ -117,15 +117,14 @@ public struct RemoteImage: View {
       }
       presentation.start(request, using: loader)
     }
-    // Only an image that failed for want of a path subscribes to path changes and loads again
-    // by itself, once per new satisfied path.
-    .background {
-      if phase == .failed, presentation.failedWithoutPath {
-        RemoteImageNetworkRetryObserver {
-          retry &+= 1
-        }
+    // Only an image that failed for want of a path loads again by itself, once per new path.
+    // The modifier reads the path in its own body, so a path report never runs this one, and
+    // it is always attached, so a path that returns right after the failure is not missed.
+    .modifier(
+      RemoteImageNetworkRetry {
+        if phase == .failed, presentation.failedWithoutPath { retry &+= 1 }
       }
-    }
+    )
     .onChange(of: displayedImage != nil, initial: true) { onLoadedChange?(displayedImage != nil) }
     .onChange(of: phase, initial: true) { onPhaseChange?(phase) }
     .onChange(of: decodedSize, initial: true) {
@@ -136,16 +135,13 @@ public struct RemoteImage: View {
   }
 }
 
-private struct RemoteImageNetworkRetryObserver: View {
+private struct RemoteImageNetworkRetry: ViewModifier {
   @Environment(\.networkPath) private var networkPath
-  let onSatisfiedPathChange: () -> Void
+  let onSatisfiedPath: () -> Void
 
-  var body: some View {
-    Color.clear
-      .onChange(of: networkPath) {
-        if networkPath.isSatisfied {
-          onSatisfiedPathChange()
-        }
-      }
+  func body(content: Content) -> some View {
+    content.onChange(of: networkPath) {
+      if networkPath.isSatisfied { onSatisfiedPath() }
+    }
   }
 }

@@ -41,6 +41,32 @@ import Testing
         == CanonicalLink.post(PostIdentity(postID: "12345"), username: nil))
   }
 
+  @Test func quoteRowRevisionMatchesDirectComputationAndCachesPerRowValue() {
+    var quote = QuoteRowModel(
+      id: PostIdentity(postID: "67890"), author: "Quoted",
+      text: AttributedString("Hello 中文 👋"), available: true)
+    let expected = RoostDomain.Translation.revision(of: "Hello 中文 👋")
+    var hashCalls = 0
+    let hash: (String) -> String = { value in
+      hashCalls += 1
+      return RoostDomain.Translation.revision(of: value)
+    }
+    #expect(quote.textRevision(using: hash) == expected)
+    #expect(quote.textRevision(using: hash) == expected)
+    #expect(quote.textRevision == expected)
+    #expect(hashCalls == 1)
+    // A copy that changes another field keeps the cached revision without re-hashing.
+    quote.viewer = [.liked: true]
+    #expect(quote.textRevision(using: hash) == expected)
+    #expect(hashCalls == 1)
+    // Nil text caches nil without invoking the hash closure.
+    let empty = QuoteRowModel(
+      id: PostIdentity(postID: "67891"), author: "Quoted", text: nil, available: true)
+    #expect(empty.textRevision(using: hash) == nil)
+    #expect(empty.textRevision == nil)
+    #expect(hashCalls == 1)
+  }
+
   @Test func renderingIdentityComparesAndHashesLikeItsEntries() {
     let home = QueryIdentity(account: owner.id, timeline: .home)
     let list = QueryIdentity(account: owner.id, timeline: .list, owner: "7")

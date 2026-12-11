@@ -35,6 +35,12 @@ struct PostTranslationInput: Equatable {
   @ObservationIgnored private var input: PostTranslationInput?
   @ObservationIgnored private var automaticAttempted = false
   @ObservationIgnored private var manualChoice = false
+  private struct RenderedTranslationCache: Equatable {
+    let translation: RoostDomain.Translation
+    let original: TextDocument?
+    let body: ReadingBody
+  }
+  @ObservationIgnored private var renderedTranslationCache: RenderedTranslationCache?
 
   /// Whether a request reached this model; the post keeps building its request from then on.
   var hasRequest: Bool { input?.request != nil }
@@ -63,6 +69,7 @@ struct PostTranslationInput: Equatable {
       if state != .idle { state = .idle }
       if lastError != nil { lastError = nil }
       if attempt != nil { attempt = nil }
+      renderedTranslationCache = nil
       automaticAttempted = false
       manualChoice = false
     }
@@ -165,6 +172,28 @@ struct PostTranslationInput: Equatable {
     lastError = nil
     state = .idle
   }
+
+  /// Renders a translation's rich text and script once per `(translation, original)` pair so
+  /// repeated body evaluations reuse the cached `ReadingBody` without re-running `TextRenderer`.
+  func renderedBody(
+    for translation: RoostDomain.Translation,
+    original: TextDocument?,
+    render: (RoostDomain.Translation, TextDocument?) -> AttributedString = {
+      $0.rendered(original: $1)
+    }
+  ) -> ReadingBody {
+    if let cached = renderedTranslationCache,
+      cached.translation == translation,
+      cached.original == original
+    {
+      return cached.body
+    }
+    let text = render(translation, original)
+    let body = ReadingBody(text: text, script: TextScript(text))
+    renderedTranslationCache = RenderedTranslationCache(
+      translation: translation, original: original, body: body)
+    return body
+  }
 }
 
 /// Copy policy for post text and focal detail translations.
@@ -233,7 +262,8 @@ struct PostTranslationSnapshot: Equatable {
     translationSettings: TranslationSettingsModel?,
     translation: PostTranslationModel,
     preferredLocalization: () -> String? = { Bundle.main.preferredLocalizations.first },
-    sourceLanguage: (() -> String?)? = nil
+    sourceLanguage: (() -> String?)? = nil,
+    renderTranslation: ((RoostDomain.Translation, TextDocument?) -> AttributedString)? = nil
   ) -> PostTranslationSnapshot {
     let isUsingCloud = translationSettings?.isUsingCloudService == true
     let canTranslate = Self.canTranslate(post: post, isUsingCloudTranslation: isUsingCloud)
@@ -278,8 +308,11 @@ struct PostTranslationSnapshot: Equatable {
         }
       }
     let translatedBody: ReadingBody? = shownTranslation.map { shown in
-      let text = shown.rendered(original: post.textDocument)
-      return ReadingBody(text: text, script: TextScript(text))
+      if let renderTranslation {
+        return translation.renderedBody(
+          for: shown, original: post.textDocument, render: renderTranslation)
+      }
+      return translation.renderedBody(for: shown, original: post.textDocument)
     }
     let shownBody: ReadingBody?
     let bilingualTranslatedBody: ReadingBody?
@@ -447,7 +480,8 @@ struct QuoteTranslationSnapshot: Equatable {
     translationSettings: TranslationSettingsModel?,
     translation: PostTranslationModel,
     preferredLocalization: () -> String? = { Bundle.main.preferredLocalizations.first },
-    sourceLanguage: (() -> String?)? = nil
+    sourceLanguage: (() -> String?)? = nil,
+    renderTranslation: ((RoostDomain.Translation, TextDocument?) -> AttributedString)? = nil
   ) -> QuoteTranslationSnapshot {
     let isUsingCloud = translationSettings?.isUsingCloudService == true
     let canTranslate = Self.canTranslate(
@@ -494,8 +528,11 @@ struct QuoteTranslationSnapshot: Equatable {
         }
       }
     let translatedBody: ReadingBody? = shownTranslation.map { shown in
-      let text = shown.rendered(original: quote.textDocument)
-      return ReadingBody(text: text, script: TextScript(text))
+      if let renderTranslation {
+        return translation.renderedBody(
+          for: shown, original: quote.textDocument, render: renderTranslation)
+      }
+      return translation.renderedBody(for: shown, original: quote.textDocument)
     }
     let displayedBody: ReadingBody? =
       if let original = quote.text {

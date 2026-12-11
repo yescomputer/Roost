@@ -5,6 +5,7 @@ import RoostIdentity
 import RoostPersistence
 import RoostProtocol
 import RoostTestSupport
+import RoostText
 import Synchronization
 import Testing
 
@@ -607,5 +608,167 @@ import Testing
       preferredLocalization: { "zh-Hans" })
     #expect(replacedPost.shownBody.map { String($0.text.characters) } == "译文")
     #expect(replacedPost.bilingualTranslatedBody == nil)
+  }
+
+  @Test func renderedTranslationBodyReusesCacheAndInvalidatesOnOriginalTranslationOrModeChange()
+    async throws
+  {
+    actor VersionedTranslator: PostTranslating {
+      var version = 0
+      func translate(_ request: PostTranslationRequest) async throws(PostTranslationError)
+        -> RoostDomain.Translation
+      {
+        try await translate(request, forceRefresh: false)
+      }
+      func translate(
+        _ request: PostTranslationRequest, forceRefresh: Bool
+      ) async throws(PostTranslationError) -> RoostDomain.Translation {
+        version += 1
+        return RoostDomain.Translation(
+          sourceRevision: request.textRevision,
+          text: "Translated v\(version) https://t.co/ok",
+          detectedSource: "ja",
+          provider: "cloud:svc-1",
+          providerDisplayName: "Cloud")
+      }
+    }
+
+    let owner = AccountRef(id: AccountID(userID: "render-cache-reader"), sessionGeneration: 1)
+    let rawOriginal = "Check https://t.co/ok"
+    let rev = RoostDomain.Translation.revision(of: rawOriginal)
+    let docWithoutEntities = TextDocument(
+      rawText: rawOriginal, textRevision: rev, indexUnit: .utf16, entities: [])
+    let docWithVerifiedURL = TextDocument(
+      rawText: rawOriginal, textRevision: rev, indexUnit: .utf16,
+      entities: [
+        TextEntity(
+          range: TextOffsets(6, 19), kind: .url, textRevision: rev,
+          rawURL: "https://t.co/ok", expandedURL: "https://example.test/ok",
+          display: "example.test/ok")
+      ])
+
+    var post = PostRowModel(
+      id: PostIdentity(postID: "p-render"), owner: owner, revision: 1, author: nil,
+      text: AttributedString(rawOriginal), createdAt: nil, counts: [:], media: [], quote: nil,
+      repostedBy: nil, article: nil, available: true, translatable: true,
+      textDocument: docWithoutEntities)
+
+    let preferences = PreferencesModel(
+      store: PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true)))
+    await preferences.loadDevice()
+    preferences.set(.automaticTranslation, value: "on")
+    preferences.set(.translationDisplayMode, value: TranslationDisplayMode.translation.rawValue)
+    await preferences.flush()
+
+    let translator = VersionedTranslator()
+    let model = PostTranslationModel()
+    let initial = PostTranslationSnapshot.resolve(
+      post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: model,
+      preferredLocalization: { "zh-Hans" })
+    model.update(initial.input)
+    model.startAutomatically()
+    await model.run(using: translator)
+
+    var renderCalls = 0
+    let countingRender: (RoostDomain.Translation, TextDocument?) -> AttributedString = {
+      renderCalls += 1
+      return $0.rendered(original: $1)
+    }
+
+    // Repeated reads of the same translation and original document render only once.
+    let first = PostTranslationSnapshot.resolve(
+      post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: model,
+      preferredLocalization: { "zh-Hans" }, renderTranslation: countingRender)
+    let second = PostTranslationSnapshot.resolve(
+      post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: model,
+      preferredLocalization: { "zh-Hans" }, renderTranslation: countingRender)
+    #expect(renderCalls == 1)
+    #expect(first.shownBody == second.shownBody)
+    #expect(
+      first.shownBody?.text.runs.compactMap(\.link).map(\.absoluteString)
+        == ["https://t.co/ok"])
+
+    // Display mode change updates shownBody/bilingualTranslatedBody without re-rendering text.
+    preferences.set(.translationDisplayMode, value: TranslationDisplayMode.bilingual.rawValue)
+    await preferences.flush()
+    let bilingual = PostTranslationSnapshot.resolve(
+      post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: model,
+      preferredLocalization: { "zh-Hans" }, renderTranslation: countingRender)
+    #expect(renderCalls == 1)
+    #expect(bilingual.shownBody == post.readingBody)
+    #expect(bilingual.bilingualTranslatedBody == first.shownBody)
+
+    // Updating original textDocument invalidates the rendered translation cache and re-renders.
+    preferences.set(.translationDisplayMode, value: TranslationDisplayMode.translation.rawValue)
+    await preferences.flush()
+    post.textDocument = docWithVerifiedURL
+    let withVerifiedLink = PostTranslationSnapshot.resolve(
+      post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: model,
+      preferredLocalization: { "zh-Hans" }, renderTranslation: countingRender)
+    let withVerifiedLinkAgain = PostTranslationSnapshot.resolve(
+      post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: model,
+      preferredLocalization: { "zh-Hans" }, renderTranslation: countingRender)
+    #expect(renderCalls == 2)
+    #expect(withVerifiedLink.shownBody == withVerifiedLinkAgain.shownBody)
+    #expect(
+      withVerifiedLink.shownBody?.text.runs.compactMap(\.link).map(\.absoluteString)
+        .contains("https://example.test/ok") == true)
+
+    // Retranslation produces a new translation result and invalidates the cache.
+    model.retranslate(initial.input)
+    await model.run(using: translator)
+    let retranslated = PostTranslationSnapshot.resolve(
+      post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: model,
+      preferredLocalization: { "zh-Hans" }, renderTranslation: countingRender)
+    #expect(renderCalls == 3)
+    #expect(
+      retranslated.shownBody.map { String($0.text.characters) }?.contains("Translated v2") == true)
+
+    // Quote card uses the same rendered translation cache.
+    var quote = QuoteRowModel(
+      id: PostIdentity(postID: "q-render"), author: "Author",
+      text: AttributedString(rawOriginal), available: true, translatable: true,
+      textDocument: docWithoutEntities)
+    let quoteModel = PostTranslationModel()
+    let quoteInit = QuoteTranslationSnapshot.resolve(
+      quote: quote, owner: owner, previewOnly: false, history: false,
+      preferences: preferences, translationSettings: nil, translation: quoteModel,
+      preferredLocalization: { "zh-Hans" })
+    quoteModel.update(quoteInit.input)
+    quoteModel.startAutomatically()
+    await quoteModel.run(using: translator)
+
+    var quoteRenderCalls = 0
+    let countingQuoteRender: (RoostDomain.Translation, TextDocument?) -> AttributedString = {
+      quoteRenderCalls += 1
+      return $0.rendered(original: $1)
+    }
+    let quoteFirst = QuoteTranslationSnapshot.resolve(
+      quote: quote, owner: owner, previewOnly: false, history: false,
+      preferences: preferences, translationSettings: nil, translation: quoteModel,
+      preferredLocalization: { "zh-Hans" }, renderTranslation: countingQuoteRender)
+    let quoteSecond = QuoteTranslationSnapshot.resolve(
+      quote: quote, owner: owner, previewOnly: false, history: false,
+      preferences: preferences, translationSettings: nil, translation: quoteModel,
+      preferredLocalization: { "zh-Hans" }, renderTranslation: countingQuoteRender)
+    #expect(quoteRenderCalls == 1)
+    #expect(quoteFirst.displayedBody == quoteSecond.displayedBody)
+
+    quote.textDocument = docWithVerifiedURL
+    let quoteUpdated = QuoteTranslationSnapshot.resolve(
+      quote: quote, owner: owner, previewOnly: false, history: false,
+      preferences: preferences, translationSettings: nil, translation: quoteModel,
+      preferredLocalization: { "zh-Hans" }, renderTranslation: countingQuoteRender)
+    #expect(quoteRenderCalls == 2)
+    #expect(
+      quoteUpdated.displayedBody?.text.runs.compactMap(\.link).map(\.absoluteString)
+        .contains("https://example.test/ok") == true)
   }
 }

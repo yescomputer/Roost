@@ -54,6 +54,7 @@ public nonisolated struct QuoteRowModel: Sendable, Equatable {
     var language: String?
   }
   private nonisolated struct Derived: Sendable {
+    var textRevision: String??
     var resolvedSourceLanguage: String??
   }
   private nonisolated final class Box: Sendable, Equatable {
@@ -150,8 +151,15 @@ public nonisolated struct QuoteRowModel: Sendable, Equatable {
     get { box.value.language }
     set { mutate { $0.language = newValue } }
   }
+  /// `Translation.revision(of:)` of the quoted text; hashed once per row value.
   var textRevision: String? {
-    text.map { RoostDomain.Translation.revision(of: String($0.characters)) }
+    textRevision(using: RoostDomain.Translation.revision(of:))
+  }
+  func textRevision(using hash: (String) -> String) -> String? {
+    if let cached = box.derived.withLock({ $0.textRevision }) { return cached }
+    let revision = text.map { hash(String($0.characters)) }
+    box.derived.withLock { $0.textRevision = .some(revision) }
+    return revision
   }
   /// Resolved source language for automatic skip-language filtering; computed once per row value.
   var resolvedSourceLanguage: String? {

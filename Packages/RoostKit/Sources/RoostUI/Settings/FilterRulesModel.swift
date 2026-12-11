@@ -105,9 +105,6 @@ public final class FilterRulesModel {
   @ObservationIgnored private var hardLaborToken: UInt64 = 0
   @ObservationIgnored private var hardLaborBackgroundTask: Task<Void, Never>?
   @ObservationIgnored private var reservedOrdinals: [String: Int] = [:]
-  /// The set compiled to validate the latest change; its patterns are reused when the change is
-  /// applied, so a save compiles each new pattern once.
-  @ObservationIgnored private var validated: FilterRuleSet?
 
   /// Without `lists`, rule lists already saved still apply but none can be added or updated.
   public init(
@@ -150,7 +147,6 @@ public final class FilterRulesModel {
     hardLaborActivity = nil
     hardLaborStatus = nil
     reservedOrdinals = [:]
-    validated = nil
     filters = TimelineFilters(
       account: nil, revision: generation << 32, rules: .empty, settled: true)
     state = .idle
@@ -180,7 +176,6 @@ public final class FilterRulesModel {
     hardLaborActivity = nil
     hardLaborStatus = nil
     reservedOrdinals = [:]
-    validated = nil
     filters = TimelineFilters(
       account: owner?.id, revision: generation << 32, rules: .empty, settled: owner == nil)
     guard let account = owner else {
@@ -246,11 +241,8 @@ public final class FilterRulesModel {
     }
   }
 
-  /// Compiles the rules now in use; a set that no longer compiles keeps the previous one active.
-  private func compileRules() {
-    let reusable = validated ?? filters.rules
-    validated = nil
-    switch FilterRuleSet.compile(local + bundles.flatMap(\.rules), reusing: reusable) {
+  private func applyCompiled(_ compiled: Result<FilterRuleSet, FilterActivationFailure>) {
+    switch compiled {
     case .success(let set):
       storedRejections = []
       publish(set)
@@ -321,8 +313,15 @@ public final class FilterRulesModel {
   public func add(
     _ expression: FilterExpression, action: FilterAction = .hide, fields: FilterFields = .text
   ) -> Bool {
-    guard let owner, state == .ready, !unreadableSources.contains(FilterRuleSource.local.id)
+    guard let owner, state == .ready, !saving,
+      !unreadableSources.contains(FilterRuleSource.local.id)
     else { return false }
+    do {
+      _ = try FilterPattern(expression)
+    } catch {
+      rejection = error
+      return false
+    }
     let rule = FilterRule(
       id: UUID().uuidString, order: (local.map(\.order).max() ?? -1) + 1,
       expression: expression, fields: fields, action: action)
@@ -351,20 +350,33 @@ public final class FilterRulesModel {
       order: original?.order ?? (local.map(\.order).max() ?? -1) + 1,
       priority: original?.priority ?? 0, expression: expression, fields: fields, action: action)
     let next = original == nil ? local + [rule] : local.map { $0.id == rule.id ? rule : $0 }
-    switch FilterRuleSet.compile(next + bundles.flatMap(\.rules), reusing: filters.rules) {
-    case .success(let set): validated = set
+    let expected = generation
+    let snapshotBundles = bundles
+    let reuseSet = filters.rules
+    saving = true
+    let compiled = await FilterRuleSet.compileInBackground(
+      next + snapshotBundles.flatMap(\.rules), reusing: reuseSet)
+    guard !isInvalidated, generation == expected, self.owner == owner else {
+      return .discarded
+    }
+    let validatedSet: FilterRuleSet
+    switch compiled {
+    case .success(let set): validatedSet = set
     case .failure(let error):
+      saving = false
       rejection = error.reports.first?.reason
       return .rejected
     }
+    if let original, !local.contains(original) {
+      saving = false
+      return .changed
+    }
     rejection = nil
     saveFailed = false
-    saving = true
-    let expected = generation
     let store = store
     return await withCheckedContinuation { continuation in
       enqueue { [weak self] in
-        guard let self, self.generation == expected, self.owner == owner else {
+        guard let self, !self.isInvalidated, self.generation == expected, self.owner == owner else {
           continuation.resume(returning: .discarded)
           return
         }
@@ -377,11 +389,13 @@ public final class FilterRulesModel {
           continuation.resume(returning: .failed)
           return
         }
-        guard self.generation == expected, self.owner == owner else {
+        guard !self.isInvalidated, self.generation == expected, self.owner == owner else {
           continuation.resume(returning: .discarded)
           return
         }
-        self.saved(next, generation: expected)
+        let precompiled: FilterRuleSet? = self.bundles == snapshotBundles ? validatedSet : nil
+        await self.applySavedLocal(
+          next, precompiled: precompiled, reusing: validatedSet, generation: expected)
         continuation.resume(returning: .saved)
       }
     }
@@ -390,12 +404,6 @@ public final class FilterRulesModel {
   @discardableResult
   private func change(_ next: [FilterRule], owner: AccountRef) -> Bool {
     guard !saving else { return false }
-    switch FilterRuleSet.compile(next + bundles.flatMap(\.rules), reusing: filters.rules) {
-    case .success(let set): validated = set
-    case .failure(let failure):
-      rejection = failure.reports.first?.reason
-      return false
-    }
     rejection = nil
     saveFailed = false
     saving = true
@@ -404,7 +412,7 @@ public final class FilterRulesModel {
     enqueue { [weak self] in
       do {
         try await store.saveLocal(next, owner: owner)
-        self?.saved(next, generation: expected)
+        await self?.applySavedLocal(next, precompiled: nil, generation: expected)
       } catch {
         self?.saveFinished(failed: true, generation: expected)
       }
@@ -412,11 +420,25 @@ public final class FilterRulesModel {
     return true
   }
 
-  /// Compiles again with the lists in use now, which may have changed while this save waited.
-  private func saved(_ rules: [FilterRule], generation expected: UInt64) {
-    guard generation == expected else { return }
+  /// Adopts a precompiled rule set when active bundles did not change during the save, or compiles
+  /// in the background with the current bundles while serialized on `queue`.
+  private func applySavedLocal(
+    _ rules: [FilterRule], precompiled: FilterRuleSet?, reusing reuse: FilterRuleSet? = nil,
+    generation expected: UInt64
+  ) async {
+    guard !isInvalidated, generation == expected else { return }
+    if let precompiled {
+      local = rules
+      storedRejections = []
+      publish(precompiled)
+      saveFinished(failed: false, generation: expected)
+      return
+    }
+    let compiled = await FilterRuleSet.compileInBackground(
+      rules + bundles.flatMap(\.rules), reusing: reuse ?? filters.rules)
+    guard !isInvalidated, generation == expected else { return }
     local = rules
-    compileRules()
+    applyCompiled(compiled)
     saveFinished(failed: false, generation: expected)
   }
 
@@ -466,17 +488,21 @@ public final class FilterRulesModel {
     enqueue { [weak self] in
       do {
         try await store.removeBundle(id, owner: owner)
-        self?.removed(id, generation: expected)
+        await self?.removed(id, generation: expected)
       } catch {
         self?.saveFinished(failed: true, generation: expected)
       }
     }
   }
 
-  private func removed(_ id: String, generation expected: UInt64) {
-    guard generation == expected else { return }
-    bundles.removeAll { $0.manifest.source.id == id }
-    compileRules()
+  private func removed(_ id: String, generation expected: UInt64) async {
+    guard !isInvalidated, generation == expected else { return }
+    let nextBundles = bundles.filter { $0.manifest.source.id != id }
+    let compiled = await FilterRuleSet.compileInBackground(
+      local + nextBundles.flatMap(\.rules), reusing: filters.rules)
+    guard !isInvalidated, generation == expected else { return }
+    bundles = nextBundles
+    applyCompiled(compiled)
     saveFinished(failed: false, generation: expected)
   }
 
@@ -507,10 +533,12 @@ public final class FilterRulesModel {
     case .failure(let failure): return live() ? .failed(.verification(failure)) : .discarded
     }
     guard live() else { return .discarded }
-    let others = bundles.filter { $0.manifest.source.id != id }.flatMap(\.rules)
+    let snapshotLocal = local
+    let snapshotOthers = bundles.filter { $0.manifest.source.id != id }
+    let others = snapshotOthers.flatMap(\.rules)
     let candidate: FilterRuleSet
     switch await FilterRuleSet.compileInBackground(
-      local + others + bundle.rules, reusing: filters.rules)
+      snapshotLocal + others + bundle.rules, reusing: filters.rules)
     {
     case .success(let set): candidate = set
     case .failure(let failure):
@@ -518,34 +546,58 @@ public final class FilterRulesModel {
     }
     guard live() else { return .discarded }
     let store = self.store
-    let saved: Bool = await withCheckedContinuation { continuation in
-      enqueue {
+    let outcome: RuleListOutcome = await withCheckedContinuation { continuation in
+      enqueue { [weak self] in
         do {
           try await store.saveBundle(bundle, owner: owner)
-          continuation.resume(returning: true)
         } catch {
-          continuation.resume(returning: false)
+          if let self, !self.isInvalidated, self.generation == expected,
+            self.listTokens[id] == token
+          {
+            self.saveFailed = true
+          }
+          continuation.resume(returning: .saveFailed)
+          return
         }
+        // A removal or a newer check queued behind this save decides what stays.
+        guard let self, !self.isInvalidated, self.generation == expected,
+          self.listTokens[id] == token
+        else {
+          continuation.resume(returning: .discarded)
+          return
+        }
+        self.saveFailed = false
+        let unchangedInputs =
+          self.local == snapshotLocal
+          && self.bundles.filter { $0.manifest.source.id != id } == snapshotOthers
+        var nextBundles = self.bundles
+        if let index = nextBundles.firstIndex(where: { $0.manifest.source.id == id }) {
+          nextBundles[index] = bundle
+        } else {
+          nextBundles.append(bundle)
+          nextBundles.sort {
+            $0.manifest.source.id.utf8.lexicographicallyPrecedes($1.manifest.source.id.utf8)
+          }
+        }
+        if unchangedInputs {
+          self.bundles = nextBundles
+          self.storedRejections = []
+          self.publish(candidate)
+        } else {
+          let compiled = await FilterRuleSet.compileInBackground(
+            self.local + nextBundles.flatMap(\.rules), reusing: candidate)
+          guard !self.isInvalidated, self.generation == expected, self.listTokens[id] == token
+          else {
+            continuation.resume(returning: .discarded)
+            return
+          }
+          self.bundles = nextBundles
+          self.applyCompiled(compiled)
+        }
+        continuation.resume(returning: current == nil ? .added : .updated)
       }
     }
-    // A removal or a newer check queued behind this save decides what stays.
-    guard live() else { return .discarded }
-    guard saved else {
-      saveFailed = true
-      return .saveFailed
-    }
-    saveFailed = false
-    if let index = bundles.firstIndex(where: { $0.manifest.source.id == id }) {
-      bundles[index] = bundle
-    } else {
-      bundles.append(bundle)
-      bundles.sort {
-        $0.manifest.source.id.utf8.lexicographicallyPrecedes($1.manifest.source.id.utf8)
-      }
-    }
-    validated = candidate
-    compileRules()
-    return current == nil ? .added : .updated
+    return outcome
   }
 
   /// Toggles hard-labor account collapsing. Cached handles are preserved when turned off so

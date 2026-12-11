@@ -496,4 +496,45 @@ private enum RuleListTestFailure: Error { case unexpectedOutcome }
     try await settle { model.rows.count == 3 }
     model.stop()
   }
+
+  @Test @MainActor func consecutiveRapidSavesAndConcurrentRuleListPreserveFinalRuleSet()
+    async throws
+  {
+    let store = MemoryFilterStore()
+    let lists = ScriptedRuleLists()
+    let file = ruleFile("concurrent.txt")
+    await lists.publish(file, commit: "c1", words: ["bundleword"])
+    let model = FilterRulesModel(store: store, lists: lists, owner: account)
+    try await settle { model.state == .ready }
+
+    // Hold the rule-list fetch while saving consecutive local rules, then release so the
+    // bundle check must reconcile against the newer local list without losing either side.
+    await lists.hold()
+    let addList = Task { await model.addRuleList(file) }
+    await lists.waitUntilHeld()
+
+    #expect(
+      await model.saveRule(
+        FilterExpression(kind: .keyword, source: "first"), action: .hide, fields: .text,
+        replacing: nil, owner: account) == .saved)
+    let firstRule = try #require(model.local.first)
+    #expect(
+      await model.saveRule(
+        FilterExpression(kind: .keyword, source: "second"), action: .warn, fields: .text,
+        replacing: firstRule, owner: account) == .saved)
+    #expect(
+      await model.saveRule(
+        FilterExpression(kind: .keyword, source: "third"), action: .hide, fields: .text,
+        replacing: nil, owner: account) == .saved)
+
+    await lists.release()
+    #expect(await addList.value == .added)
+
+    #expect(model.local.map(\.expression.source) == ["second", "third"])
+    #expect(model.bundles.map(\.manifest.source.id) == [file.sourceID])
+    #expect(model.filters.rules.decision(FilterSubject(text: "first")) == nil)
+    #expect(model.filters.rules.decision(FilterSubject(text: "second"))?.rule.action == .warn)
+    #expect(model.filters.rules.decision(FilterSubject(text: "third"))?.rule.action == .hide)
+    #expect(model.filters.rules.decision(FilterSubject(text: "bundleword"))?.rule.action == .hide)
+  }
 }

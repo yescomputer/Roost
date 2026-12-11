@@ -8,26 +8,46 @@ import SwiftData
 public struct FilterRuleStore: FilterRuleStoring {
   public static let localSource = FilterRuleSource.local.id
   private let persistence: PersistenceActor
-  public init(persistence: PersistenceActor) { self.persistence = persistence }
+  private let encodeLocal: @Sendable ([FilterRule]) throws -> Data
+  private let encodeBundle: @Sendable (VerifiedFilterBundle) throws -> Data
+
+  public init(persistence: PersistenceActor) {
+    self.init(
+      persistence: persistence,
+      encodeLocal: { try JSONEncoder().encode($0) },
+      encodeBundle: { try JSONEncoder().encode($0) })
+  }
+
+  init(
+    persistence: PersistenceActor,
+    encodeLocal: @escaping @Sendable ([FilterRule]) throws -> Data,
+    encodeBundle: @escaping @Sendable (VerifiedFilterBundle) throws -> Data
+  ) {
+    self.persistence = persistence
+    self.encodeLocal = encodeLocal
+    self.encodeBundle = encodeBundle
+  }
 
   public func read(owner: AccountRef) async throws -> StoredFilterRules {
     try await persistence.readFilterRules(owner: owner)
   }
+  @concurrent
   public func saveLocal(_ rules: [FilterRule], owner: AccountRef) async throws {
     guard rules.allSatisfy({ $0.source == .local }) else {
       throw FilterRuleStoreError.invalidSource
     }
-    try await persistence.writeFilterRules(
-      JSONEncoder().encode(rules), source: Self.localSource, owner: owner)
+    let payload = try encodeLocal(rules)
+    try await persistence.writeFilterRules(payload, source: Self.localSource, owner: owner)
   }
+  @concurrent
   public func saveBundle(_ bundle: VerifiedFilterBundle, owner: AccountRef) async throws {
     let source = bundle.manifest.source.id
     guard source != Self.localSource, !source.hasPrefix(KeywordFilterScope.sourcePrefix),
       source != HardLaborFilterList.sourceID,
       bundle.rules.allSatisfy({ $0.source == bundle.manifest.source })
     else { throw FilterRuleStoreError.invalidSource }
-    try await persistence.writeFilterRules(
-      JSONEncoder().encode(bundle), source: source, owner: owner)
+    let payload = try encodeBundle(bundle)
+    try await persistence.writeFilterRules(payload, source: source, owner: owner)
   }
   public func removeBundle(_ source: String, owner: AccountRef) async throws {
     guard source != Self.localSource, !source.hasPrefix(KeywordFilterScope.sourcePrefix),

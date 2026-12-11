@@ -2,6 +2,7 @@ import Foundation
 import RoostDomain
 import RoostIdentity
 import SwiftData
+import Synchronization
 import Testing
 
 @testable import RoostPersistence
@@ -263,5 +264,36 @@ struct FilterRuleStoreTests {
     let check = ModelContext(try await PersistenceActor.makeContainer(url: url))
     let rows = try check.fetch(FetchDescriptor<FilterRuleRecord>())
     #expect(rows.first { $0.sourceID == "local" }?.payload == bytes)
+  }
+
+  @Test @MainActor func saveLocalAndSaveBundleEncodeOffMainActor() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let url = root.appendingPathComponent("off-main.store")
+    let database = try await PersistenceActor.open(url: url)
+    let owner = try await install("100001", store: database)
+    let localMainFlags = Mutex<[Bool]>([])
+    let bundleMainFlags = Mutex<[Bool]>([])
+    let store = FilterRuleStore(
+      persistence: database,
+      encodeLocal: { rules in
+        localMainFlags.withLock { $0.append(Thread.isMainThread) }
+        return try JSONEncoder().encode(rules)
+      },
+      encodeBundle: { bundle in
+        bundleMainFlags.withLock { $0.append(Thread.isMainThread) }
+        return try JSONEncoder().encode(bundle)
+      })
+
+    let localRules = [keyword("off-main", "spoiler", order: 0)]
+    let verifiedBundle = bundle("community-list", version: "abc123")
+    try await store.saveLocal(localRules, owner: owner)
+    try await store.saveBundle(verifiedBundle, owner: owner)
+
+    #expect(localMainFlags.withLock { $0 } == [false])
+    #expect(bundleMainFlags.withLock { $0 } == [false])
+    let restored = try await store.read(owner: owner)
+    #expect(restored.local == localRules)
+    #expect(restored.bundles.map(\.manifest.version) == ["abc123"])
   }
 }

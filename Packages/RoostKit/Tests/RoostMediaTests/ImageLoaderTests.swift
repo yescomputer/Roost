@@ -850,4 +850,96 @@ struct ImageLoaderTests {
     #expect(await cache.values.isEmpty)
   }
 
+  @Test func imageLimitsMemoryBudgetScalesWithPhysicalMemoryAndClampsToBounds() {
+    let gigabyte: UInt64 = 1_024 * 1_024 * 1_024
+    let megabyte = 1_024 * 1_024
+    #expect(ImageLimits().memoryBytes == 64 * megabyte)
+    #expect(ImageLimits.memoryBytes(forPhysicalMemory: 0) == 64 * megabyte)
+    #expect(ImageLimits.memoryBytes(forPhysicalMemory: 2 * gigabyte) == 64 * megabyte)
+    #expect(ImageLimits.memoryBytes(forPhysicalMemory: 4 * gigabyte) == 64 * megabyte)
+    #expect(ImageLimits.memoryBytes(forPhysicalMemory: 6 * gigabyte) == 96 * megabyte)
+    #expect(ImageLimits.memoryBytes(forPhysicalMemory: 8 * gigabyte) == 128 * megabyte)
+    #expect(ImageLimits.memoryBytes(forPhysicalMemory: 12 * gigabyte) == 192 * megabyte)
+    #expect(ImageLimits.memoryBytes(forPhysicalMemory: 16 * gigabyte) == 192 * megabyte)
+    #expect(ImageLimits.memoryBytes(forPhysicalMemory: UInt64.max) == 192 * megabyte)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func memoryPressureClearDropsMemoryCacheWhilePreservingDiskCacheAndInFlightLoads() async throws {
+    actor GateTransport: HTTPTransport {
+      private let bytes: Data
+      private var held: CheckedContinuation<NetworkResponse, any Error>?
+      private var heldURL: URL?
+      private var enteredWaiter: CheckedContinuation<Void, Never>?
+      private var hasEntered = false
+      init(_ bytes: Data) { self.bytes = bytes }
+      func waitForInFlightRequest() async {
+        if hasEntered { return }
+        await withCheckedContinuation { enteredWaiter = $0 }
+      }
+      func releaseInFlightRequest() {
+        guard let held, let heldURL else { return }
+        self.held = nil
+        self.heldURL = nil
+        held.resume(
+          returning: NetworkResponse(
+            url: heldURL, status: 200, headers: ["Cache-Control": "max-age=60"], body: bytes))
+      }
+      func send(_ request: URLRequest, maximumBytes: Int) async throws -> NetworkResponse {
+        try await send(request, maximumBytes: maximumBytes, priority: .normal)
+      }
+      func send(_ request: URLRequest, maximumBytes: Int, priority: NetworkPriority) async throws
+        -> NetworkResponse
+      {
+        let url = try #require(request.url)
+        if url.path.contains("inflight-b") {
+          return try await withCheckedThrowingContinuation { continuation in
+            held = continuation
+            heldURL = url
+            hasEntered = true
+            enteredWaiter?.resume()
+            enteredWaiter = nil
+          }
+        }
+        return NetworkResponse(
+          url: url, status: 200, headers: ["Cache-Control": "max-age=60"], body: bytes)
+      }
+    }
+
+    let bytes = try imageFixture()
+    let cache = FixtureByteCache()
+    let wire = GateTransport(bytes)
+    let loader = try ImageLoader(transport: wire, cache: cache)
+    func makeRequest(_ path: String, policy: ImageCachePolicy = .useCache) throws -> ImageRequest {
+      ImageRequest(
+        resource: try ImageVariantResolver.resolve(
+          #require(URL(string: "https://pbs.twimg.com/media/\(path)?format=jpg&name=small"))),
+        access: .publicResource, preference: .explicit(.small), environment: wifi,
+        maximumDimension: 100, priority: .background, cachePolicy: policy)
+    }
+
+    // Load image A to completion and wait for its disk write.
+    let requestA = try makeRequest("cache-a")
+    let firstA = try await loader.load(requestA)
+    #expect(firstA.source == .network)
+    await loader.waitForCacheWrites()
+    #expect(try await loader.load(makeRequest("cache-a", policy: .cacheOnly)).source == .memory)
+
+    // Start an in-flight load for image B and hold it on the transport.
+    let requestB = try makeRequest("inflight-b")
+    let loadB = Task { try await loader.load(requestB) }
+    await wire.waitForInFlightRequest()
+
+    // Memory pressure clears the decoded memory cache without cancelling B or touching disk.
+    await loader.clearMemory(cancelInFlight: false)
+    let afterWarningA = try await loader.load(makeRequest("cache-a", policy: .cacheOnly))
+    #expect(afterWarningA.source == .disk)
+    #expect(await cache.values.count == 1)
+
+    await wire.releaseInFlightRequest()
+    let completedB = try await loadB.value
+    #expect(completedB.source == .network)
+    await loader.waitForCacheWrites()
+  }
+
 }

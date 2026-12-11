@@ -25,6 +25,17 @@ public struct DecodedImage: Sendable {
   }
 }
 public struct ImageLimits: Sendable {
+  public static let minimumMemoryBytes = 64 * 1_024 * 1_024
+  public static let maximumMemoryBytes = 192 * 1_024 * 1_024
+
+  /// Scales the decoded image memory budget to `physicalMemory / 64`, clamped between 64 MB and
+  /// 192 MB (4 GB -> 64 MB, 6 GB -> 96 MB, 8 GB -> 128 MB, 12 GB+ -> 192 MB).
+  public static func memoryBytes(forPhysicalMemory physicalMemory: UInt64) -> Int {
+    let scaled = physicalMemory / 64
+    let clamped = min(UInt64(maximumMemoryBytes), max(UInt64(minimumMemoryBytes), scaled))
+    return Int(clamped)
+  }
+
   public let maximumEncodedBytes: Int
   public let maximumSourcePixels: Int
   public let maximumDecodedDimension: Int
@@ -35,8 +46,8 @@ public struct ImageLimits: Sendable {
   public init(
     maximumEncodedBytes: Int = 32 * 1_024 * 1_024,
     maximumSourcePixels: Int = 128_000_000, maximumDecodedDimension: Int = 4_096,
-    memoryBytes: Int = 64 * 1_024 * 1_024, timeout: TimeInterval = 30, maximumRedirects: Int = 3,
-    maximumPendingCacheBytes: Int = 64 * 1_024 * 1_024
+    memoryBytes: Int = ImageLimits.minimumMemoryBytes, timeout: TimeInterval = 30,
+    maximumRedirects: Int = 3, maximumPendingCacheBytes: Int = 64 * 1_024 * 1_024
   ) {
     self.maximumEncodedBytes = maximumEncodedBytes
     self.maximumSourcePixels = maximumSourcePixels

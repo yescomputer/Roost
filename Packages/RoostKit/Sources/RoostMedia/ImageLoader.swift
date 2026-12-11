@@ -483,18 +483,29 @@ public actor ImageLoader: ImageLoading {
     await decodes.observations()
   }
 
-  public func clearMemory(scope: MediaCacheScope? = nil) async {
-    if let scope {
-      scopeEpochs[scope] = UUID()
+  public func clearMemory(scope: MediaCacheScope? = nil, cancelInFlight: Bool = true) async {
+    if cancelInFlight {
+      if let scope {
+        scopeEpochs[scope] = UUID()
+      } else {
+        cacheEpoch = UUID()
+        scopeEpochs.removeAll()
+      }
+      await decodes.invalidate(scope: scope)
+      let tasks = pendingWrites.values.filter { scope == nil || $0.key.scope == scope }.map(\.task)
+      for task in tasks { task.cancel() }
+      for task in tasks { await task.value }
+      for key in Array(memoryKeys.keys) where scope == nil || key.scope == scope { forget(key) }
+    } else if let scope {
+      for key in Array(memoryKeys.keys) where key.scope == scope {
+        for size in memoryKeys.removeValue(forKey: key) ?? [] {
+          memory.removeObject(forKey: MemoryKey(key, size))
+        }
+      }
     } else {
-      cacheEpoch = UUID()
-      scopeEpochs.removeAll()
+      memory.removeAllObjects()
+      memoryKeys.removeAll()
     }
-    await decodes.invalidate(scope: scope)
-    let tasks = pendingWrites.values.filter { scope == nil || $0.key.scope == scope }.map(\.task)
-    for task in tasks { task.cancel() }
-    for task in tasks { await task.value }
-    for key in memoryKeys.keys where scope == nil || key.scope == scope { forget(key) }
   }
 
   private func fetch(_ initial: URL, request: ImageRequest) async throws -> (

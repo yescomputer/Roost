@@ -30,6 +30,7 @@ public import RoostUI
   public private(set) var cachedPublishing: PublishingServices?
   @ObservationIgnored private let makePublishing: () -> PublishingServices
   @ObservationIgnored private var sensitiveMediaSyncTask: Task<Void, Never>?
+  @ObservationIgnored private var memoryWarningObserver: MemoryWarningObserver?
 
   deinit {
     sensitiveMediaSyncTask?.cancel()
@@ -57,6 +58,15 @@ public import RoostUI
   /// all signed-in accounts so multiple iPad windows never overwrite one another's state.
   public func scope(for owner: AccountRef) -> AccountScope {
     sessions.scope(for: owner)
+  }
+
+  /// Drops decoded images from in-memory caches on system memory pressure without disturbing disk
+  /// cache entries or cancelling in-flight image loads.
+  public func handleMemoryWarning() async {
+    await sharedReading.images.clearMemory(cancelInFlight: false)
+    if let gifLoader = sharedReading.gifImages as? ImageLoader {
+      await gifLoader.clearMemory(cancelInFlight: false)
+    }
   }
 
   /// Fast, purely in-memory binding of initial scopes before startup transitions to `.ready`.
@@ -149,7 +159,8 @@ public import RoostUI
     preferences: PreferencesModel, options: ReadingAssemblyOptions,
     requestAssembly: ReadingAssemblyRequests? = nil,
     constructed: @escaping (ReadingAssemblyEvent) -> Void = { _ in },
-    publishingFactory: ((ReadingAssemblyCore) -> PublishingServices)? = nil
+    publishingFactory: ((ReadingAssemblyCore) -> PublishingServices)? = nil,
+    memoryWarningCenter: NotificationCenter = .default
   ) throws {
     let core = try ReadingAssemblyCore(
       persistence: persistence, service: service, root: root,
@@ -225,6 +236,9 @@ public import RoostUI
     core.serviceDepartureObserverToken = service.addMainAccountDepartureObserver {
       [weak self] departedAccount in
       await self?.lockAccountChatImmediately(departedAccount)
+    }
+    memoryWarningObserver = MemoryWarningObserver(center: memoryWarningCenter) { [weak self] in
+      await self?.handleMemoryWarning()
     }
   }
 

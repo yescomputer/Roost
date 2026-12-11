@@ -143,9 +143,13 @@ extension ReadingAssemblyCore {
   func makeSharedReading() throws -> SharedReadingResources {
     let adapters = backend.makeReadingAdapters(context: backendContext, reader: reader)
     let network = NetworkStatus(paths: adapters.paths)
+    let imageLimits = ImageLimits(
+      memoryBytes: ImageLimits.memoryBytes(
+        forPhysicalMemory: ProcessInfo.processInfo.physicalMemory))
     let images = try ImageLoader(
       transport: adapters.imageTransport, cache: media,
-      authorization: AccountImageAuthorization(service: service))
+      authorization: AccountImageAuthorization(service: service),
+      limits: imageLimits)
     // A GIF preview never borrows the account's session: its own loader refuses any credential
     // and any host outside the reviewed GIPHY media list.
     let gifImages: any ImageLoading =

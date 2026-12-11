@@ -2246,4 +2246,31 @@ struct ReadingEnvironmentTests {
     try await stagedService.remove(stagedOwner.id)
     #expect(FileManager.default.fileExists(atPath: stagedBannerDir.path))
   }
+
+  @Test @MainActor func memoryWarningObserverTriggersOnNotificationAndUnregistersOnDeinit() async {
+    let center = NotificationCenter()
+    let name = Notification.Name("RoostTestMemoryWarning.\(UUID().uuidString)")
+    var calls = 0
+    var observer: MemoryWarningObserver? = MemoryWarningObserver(
+      center: center, notificationName: name
+    ) {
+      calls += 1
+    }
+    _ = observer
+
+    center.post(name: name, object: nil)
+    for _ in 0..<20 where calls == 0 {
+      await Task.yield()
+      try? await Task.sleep(for: .milliseconds(5))
+    }
+    #expect(calls == 1)
+
+    await observer?.handleMemoryWarning().value
+    #expect(calls == 2)
+
+    observer = nil
+    center.post(name: name, object: nil)
+    try? await Task.sleep(for: .milliseconds(20))
+    #expect(calls == 2)
+  }
 }

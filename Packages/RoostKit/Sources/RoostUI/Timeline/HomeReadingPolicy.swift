@@ -184,10 +184,20 @@ nonisolated struct ReadingChromeState {
   }
 }
 
+/// Scroll-driven chrome, pinning, and entity-title state owned per page.
+/// Kept off `TimelinePageView`'s `@State` so toggling these flags updates only the leaf
+/// modifiers and overlays that render them instead of re-evaluating the entire timeline body.
+@MainActor @Observable final class TimelineScrollSurfaceState {
+  var chromeHidden = false
+  var sectionControlsPinned = false
+  var headerScrolledOut = false
+}
+
 struct ReadingChromeVisibility: ViewModifier {
   let page: UUID
   let owner: AccountRef
-  let hidden: Bool
+  let surface: TimelineScrollSurfaceState
+  let supportsChrome: Bool
   let hidesTabs: Bool
   let active: Bool
   @Environment(\.readingServices.readingChromeCoordinator) private var coordinator
@@ -196,7 +206,8 @@ struct ReadingChromeVisibility: ViewModifier {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private var request: ReadingChromeRequest {
     ReadingChromeRequest(
-      page: page, owner: owner, tab: tab, depth: depth, hidden: hidden,
+      page: page, owner: owner, tab: tab, depth: depth,
+      hidden: supportsChrome && surface.chromeHidden && active && !reduceMotion,
       hidesTabs: hidesTabs, active: active)
   }
   func body(content: Content) -> some View {
@@ -226,17 +237,34 @@ nonisolated struct ReadingChromeRequest: Equatable {
 
 /// Each navigation container owns its bars. Hidden root pages and retained profile
 /// sections report their own state without overriding the current destination.
+/// Per-(tab, depth) slots isolate observation so hiding bars on one tab never invalidates
+/// sibling tabs or unrelated stack depths.
 @MainActor @Observable final class ReadingChromeCoordinator {
+  private struct SlotKey: Hashable {
+    let tab: AppTab
+    let depth: Int
+  }
+  @MainActor @Observable final class Slot {
+    var hidden = false
+    var hidesTabs = false
+  }
   let owner: AccountRef
-  private var requests: [UUID: ReadingChromeRequest] = [:]
+  @ObservationIgnored private var requests: [UUID: ReadingChromeRequest] = [:]
+  @ObservationIgnored private var slots: [SlotKey: Slot] = [:]
   init(owner: AccountRef) { self.owner = owner }
   func update(_ request: ReadingChromeRequest) {
     guard request.owner == owner else { return }
-    if request.active, request.hidden, request.tab != nil {
-      if requests[request.page] != request { requests[request.page] = request }
+    let previous = requests[request.page]
+    let next: ReadingChromeRequest? =
+      (request.active && request.hidden && request.tab != nil) ? request : nil
+    guard previous != next else { return }
+    if let next {
+      requests[request.page] = next
     } else {
       requests.removeValue(forKey: request.page)
     }
+    refreshSlot(for: previous)
+    refreshSlot(for: next)
   }
   /// A page that switches its query gets a new identity. Its old request goes with it, or a
   /// hide made before the switch would keep the bars away with nothing left to undo it.
@@ -245,14 +273,32 @@ nonisolated struct ReadingChromeRequest: Equatable {
     update(request)
   }
   func retire(page: UUID, owner: AccountRef) {
-    guard owner == self.owner else { return }
-    requests.removeValue(forKey: page)
+    guard owner == self.owner, let removed = requests.removeValue(forKey: page) else { return }
+    refreshSlot(for: removed)
   }
   func hides(owner: AccountRef, tab: AppTab, depth: Int, tabs: Bool = false) -> Bool {
-    owner == self.owner
-      && requests.values.contains {
-        $0.tab == tab && $0.depth == depth && (!tabs || $0.hidesTabs)
-      }
+    guard owner == self.owner else { return false }
+    let target = slot(for: SlotKey(tab: tab, depth: depth))
+    return tabs ? target.hidesTabs : target.hidden
+  }
+  private func slot(for key: SlotKey) -> Slot {
+    if let existing = slots[key] { return existing }
+    let created = Slot()
+    slots[key] = created
+    return created
+  }
+  private func refreshSlot(for request: ReadingChromeRequest?) {
+    guard let tab = request?.tab, let depth = request?.depth else { return }
+    let target = slot(for: SlotKey(tab: tab, depth: depth))
+    var nextHidden = false
+    var nextHidesTabs = false
+    for active in requests.values where active.tab == tab && active.depth == depth {
+      nextHidden = true
+      if active.hidesTabs { nextHidesTabs = true }
+      if nextHidden && nextHidesTabs { break }
+    }
+    if target.hidden != nextHidden { target.hidden = nextHidden }
+    if target.hidesTabs != nextHidesTabs { target.hidesTabs = nextHidesTabs }
   }
 }
 

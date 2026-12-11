@@ -238,8 +238,20 @@ struct TimelinePostView: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .onGeometryChange(
-      for: CGFloat.self, of: { $0.size.width }, action: { width = max(1, $0) })
+    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { measured in
+      let next = max(1, measured)
+      guard abs(width - next) > 0.5 else { return }
+      let needsWidth =
+        !post.readingMedia.isEmpty || post.quote != nil || post.card != nil
+        || post.article != nil
+        || (bodyLayout.canCollapse && !showingFullText
+          && shownBody.map {
+            TextLineBound.mayExceed(
+              $0.text, lines: bodyLayout.lines, width: min(width, next),
+              size: expanded ? typography.detailSize : typography.bodySize)
+          } == true)
+      if needsWidth { width = next }
+    }
   }
 
   @ViewBuilder var postHeaderRow: some View {
@@ -337,15 +349,19 @@ struct TimelinePostView: View {
         .lineLimit(bodyLayout.lineLimit(revealed: showingFullText)),
       tail: tail, size: size, rightToLeft: isRTL
     )
-    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { textHeight = $0 }
+    .onGeometryChange(
+      for: CGFloat.self, of: { measuresFullText ? $0.size.height : 0 }
+    ) { measured in
+      if abs(textHeight - measured) > 0.5 { textHeight = measured }
+    }
     .background(alignment: .topLeading) {
       if measuresFullText {
         Text(text).font(.system(size: size)).readingLineSpacing(cjk: shown.script.cjk, size: size)
           .multilineTextAlignment(isRTL ? .trailing : .leading)
           .fixedSize(horizontal: false, vertical: true)
           .hidden().accessibilityHidden(true)
-          .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) {
-            fullTextHeight = $0
+          .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { measured in
+            if abs(fullTextHeight - measured) > 0.5 { fullTextHeight = measured }
           }
       }
     }

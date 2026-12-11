@@ -99,7 +99,6 @@
   struct HomeTimelinePage: View {
     @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.timelineOverlayPresented) private var overlayPresented
-    @Environment(\.readingServices.readingChromeCoordinator) private var chrome
     @State private var showingTopics = false
     @State private var topicNoticeDismissed = false
     /// A title's capsule: its line of text and 6 pt above and below.
@@ -116,7 +115,6 @@
     private var preferencesReady: Bool {
       reading.preferences.account == account && reading.preferences.accountState != .loading
     }
-    private var barsHidden: Bool { chrome?.hides(owner: account, tab: .home, depth: 0) == true }
     var body: some View {
       feedWithStrip
         // Hidden Topics covers Home as any sheet does: reads stay active under it.
@@ -197,11 +195,10 @@
         .padding(.trailing, max(0, ReadingStyle.pageInset - max(0, 44 - toolDiameter) / 2))
       }
       // With the bars hidden while reading, the strip is the top edge: it takes the bar's
-      // material and a separator so posts don't run into it.
-      .background {
-        if barsHidden { Rectangle().fill(.bar).ignoresSafeArea(edges: .top) }
-      }
-      .overlay(alignment: .bottom) { if barsHidden { Divider() } }
+      // material and a separator so posts don't run into it. Observed in a dedicated leaf
+      // modifier so toggling chrome never re-evaluates `HomeTimelinePage`, `FeedStrip`, or
+      // `TimelinePageView`, and keeps the material mounted to avoid mid-scroll blur churn.
+      .modifier(HomeStripChromeSurface(account: account))
     }
     @ViewBuilder private var feed: some View {
       if let shownPin {
@@ -286,12 +283,37 @@
         environment: reading.network.environment, seen: reading.seen)
       // Topics are hidden for For You only, so its title menu is where they are chosen.
       guard selection.wrappedValue == .home(.ranked) else { return page }
-      return page.titleMenuActions {
-        Button("Hidden topics", systemImage: "tag.slash") { showingTopics = true }
-      }
+      return page.titleMenuAction(
+        TimelineTitleMenuAction(
+          id: "hidden-topics", title: "Hidden topics", systemImage: "tag.slash"
+        ) { showingTopics = true })
     }
     private var loadingPreferences: some View {
       ProgressView("Loading preferences…").frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+  }
+
+  /// Isolates the Home strip's `.bar` backdrop and bottom hairline from `HomeTimelinePage.body`.
+  private struct HomeStripChromeSurface: ViewModifier {
+    let account: AccountRef
+    @Environment(\.readingServices.readingChromeCoordinator) private var chrome
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var barsHidden: Bool { chrome?.hides(owner: account, tab: .home, depth: 0) == true }
+    func body(content: Content) -> some View {
+      content
+        .background {
+          Rectangle().fill(.bar).ignoresSafeArea(edges: .top)
+            .opacity(barsHidden ? 1 : 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .overlay(alignment: .bottom) {
+          Divider()
+            .opacity(barsHidden ? 1 : 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: barsHidden)
     }
   }
 #endif

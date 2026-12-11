@@ -276,8 +276,8 @@
     @State var gifs: GifSearchModel
     @State var tagModel: PhotoTagModel
     @State var showingGifPicker = false
-    /// Set once the body has scrolled under the account header, which then shows a hairline.
-    @State var scrolledUnderHeader = false
+    /// Set once the body has scrolled under the account header, observed only by the hairline.
+    @State private var scrollEdge = ComposerScrollEdgeState()
     @State var tagging: UUID?
     let unsent: UnsentPostsModel?
     let gifImages: (any ImageLoading)?
@@ -431,7 +431,7 @@
             .frame(maxWidth: ReadingStyle.readingWidth, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             // Text scrolled under the header stops at a hairline instead of a hard cut.
-            .overlay(alignment: .bottom) { if scrolledUnderHeader { Divider() } }
+            .overlay(alignment: .bottom) { ComposerHeaderDivider(scrollEdge: scrollEdge) }
         }
         if showsStatus || model.postState == .posting {
           ComposerFeedback { publicationFeedback }
@@ -481,7 +481,9 @@
             .onScrollGeometryChange(for: Bool.self) {
               $0.contentOffset.y + $0.contentInsets.top > 1
             } action: { _, scrolled in
-              scrolledUnderHeader = scrolled
+              if scrollEdge.scrolledUnderHeader != scrolled {
+                scrollEdge.scrolledUnderHeader = scrolled
+              }
             }
             .onChange(of: editorFocused) {
               if editorFocused {
@@ -769,6 +771,19 @@
   @MainActor final class ComposerCaretTracking {
     var rectInEditor: CGRect?
     var editorFrameInViewport: CGRect = .zero
+  }
+
+  /// Holds the header-hairline scroll edge off `ComposerView`'s `@State`, so crossing the 1 pt
+  /// threshold redraws only the hairline overlay instead of the whole editor.
+  @MainActor @Observable final class ComposerScrollEdgeState {
+    var scrolledUnderHeader = false
+  }
+
+  private struct ComposerHeaderDivider: View {
+    let scrollEdge: ComposerScrollEdgeState
+    var body: some View {
+      if scrollEdge.scrolledUnderHeader { Divider() }
+    }
   }
 
   /// Every second while a scheduled time can go stale; otherwise one entry, so a draft without

@@ -153,6 +153,7 @@ struct TimelineQuoteCard: View {
         ellipsis: ReadingActionButton.titleWidth(PostBodyTail.mark, size: size),
         gap: (size / 4).rounded())
       : nil
+    let needsHeightMeasurement = quoteLayout.canCollapse && mayOverflow
     VStack(alignment: isRTL ? .trailing : .leading, spacing: 0) {
       quoteTextTail(
         Text(text).font(.system(size: size))
@@ -165,16 +166,30 @@ struct TimelineQuoteCard: View {
           .accessibilityIdentifier("quote-post-text"),
         tail: tail, size: size, rightToLeft: isRTL
       )
-      .onGeometryChange(for: CGSize.self, of: { $0.size }) { measured in
-        quoteTextWidth = max(1, measured.width)
-        if showingFullText {
-          fullTextHeight = measured.height
-        } else {
-          collapsedTextHeight = measured.height
+      .onGeometryChange(
+        for: CGSize.self,
+        of: { CGSize(width: $0.size.width, height: needsHeightMeasurement ? $0.size.height : 0) }
+      ) { measured in
+        let nextWidth = max(1, measured.width)
+        let widthMatters =
+          abs(quoteTextWidth - nextWidth) > 0.5
+          && quoteLayout.canCollapse
+          && TextLineBound.mayExceed(
+            text, lines: QuoteBodyLayout.defaultLineLimit, width: min(quoteTextWidth, nextWidth),
+            size: size)
+        if widthMatters { quoteTextWidth = nextWidth }
+        if needsHeightMeasurement {
+          if showingFullText {
+            if abs(fullTextHeight - measured.height) > 0.5 { fullTextHeight = measured.height }
+          } else {
+            if abs(collapsedTextHeight - measured.height) > 0.5 {
+              collapsedTextHeight = measured.height
+            }
+          }
         }
       }
       .background(alignment: .topLeading) {
-        if quoteLayout.canCollapse, mayOverflow {
+        if needsHeightMeasurement {
           // Measure the complementary state (full when collapsed, clamped when expanded) at the
           // exact same column width and typography so short quotes and width/size changes never
           // show a redundant expand/collapse control.
@@ -188,9 +203,9 @@ struct TimelineQuoteCard: View {
             .hidden().accessibilityHidden(true)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
               if showingFullText {
-                collapsedTextHeight = height
+                if abs(collapsedTextHeight - height) > 0.5 { collapsedTextHeight = height }
               } else {
-                fullTextHeight = height
+                if abs(fullTextHeight - height) > 0.5 { fullTextHeight = height }
               }
             }
         }

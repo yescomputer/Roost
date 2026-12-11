@@ -254,6 +254,8 @@ extension Optional where Wrapped == DirectionLoadState {
 @MainActor final class TimelineScrollMeasurements {
   var pagination = TimelinePaginationTrigger()
   var readingChrome = ReadingChromeState()
+  /// Scroll-driven UI surface flags read only by leaf overlays/modifiers, never `TimelinePageView.body`.
+  let surface = TimelineScrollSurfaceState()
   var scrollRange: ScrollOffsetRange?
   var scrollContentHeight: CGFloat?
   var containerWidth: CGFloat = 0

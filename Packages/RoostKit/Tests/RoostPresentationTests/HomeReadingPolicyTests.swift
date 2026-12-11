@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import RoostDomain
 import RoostIdentity
 import RoostProtocol
@@ -127,6 +128,48 @@ struct HomeReadingPolicyTests {
     chrome.update(request(page))
     chrome.retire(page: page, owner: owner)
     #expect(!chrome.hides(owner: owner, tab: .home, depth: 1))
+  }
+
+  @Test @MainActor func chromeCoordinatorIsolatesObservationPerTabAndDepth() async {
+    let owner = AccountRef(id: AccountID(userID: "reader"), sessionGeneration: 1)
+    let chrome = ReadingChromeCoordinator(owner: owner)
+    let page = UUID()
+    func track(_ read: () -> Void) -> (
+      stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation
+    ) {
+      let changes = AsyncStream<Void>.makeStream()
+      withObservationTracking(read) { changes.continuation.yield(()) }
+      return changes
+    }
+    func count(_ changes: (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation))
+      async -> Int
+    {
+      changes.continuation.finish()
+      var total = 0
+      for await _ in changes.stream { total += 1 }
+      return total
+    }
+
+    let home = track { _ = chrome.hides(owner: owner, tab: .home, depth: 0) }
+    let search = track { _ = chrome.hides(owner: owner, tab: .search, depth: 0) }
+    let pushedHome = track { _ = chrome.hides(owner: owner, tab: .home, depth: 1) }
+    chrome.update(
+      ReadingChromeRequest(
+        page: page, owner: owner, tab: .home, depth: 0, hidden: true, hidesTabs: true, active: true)
+    )
+    #expect(await count(home) == 1)
+    #expect(await count(search) == 0)
+    #expect(await count(pushedHome) == 0)
+
+    // Changing only `hidesTabs` must not notify the navigation-bar (`tabs: false`) observer.
+    let navBar = track { _ = chrome.hides(owner: owner, tab: .home, depth: 0, tabs: false) }
+    let tabBar = track { _ = chrome.hides(owner: owner, tab: .home, depth: 0, tabs: true) }
+    chrome.update(
+      ReadingChromeRequest(
+        page: page, owner: owner, tab: .home, depth: 0, hidden: true, hidesTabs: false, active: true
+      ))
+    #expect(await count(navBar) == 0)
+    #expect(await count(tabBar) == 1)
   }
 
   @Test @MainActor func oldAccountChromeRequestsCannotAffectTheNewSession() {

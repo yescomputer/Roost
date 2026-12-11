@@ -94,34 +94,48 @@ struct MediaGalleryView: View {
   private var failedCount: Int {
     item.collection.filter { if case .failed = batch?.states[$0.id] { true } else { false } }.count
   }
+  private var isPhoto: Bool { item.media.kind == .image }
   private var videoImmersive: Bool {
     owns && item.media.kind == .video && !showsVideoTools && (fullscreen || landscapeViewport)
   }
   private var immersive: Bool {
-    videoImmersive || (owns && item.media.kind == .image && photoChromeHidden)
+    videoImmersive || (owns && isPhoto && photoChromeHidden)
   }
   var body: some View {
     return NavigationStack {
-      galleryContent
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.black)
-        .ignoresSafeArea(.container, edges: immersive ? .all : [])
-        // One item needs no title over it; several show their position instead.
-        .navigationTitle(item.collection.count == 1 ? Text(verbatim: "") : galleryTitle)
-        #if os(iOS)
-          .navigationBarTitleDisplayMode(.inline)
-          .toolbar(immersive ? .hidden : .visible, for: .navigationBar)
-          .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !immersive {
-              galleryBottomBar
-            }
+      ZStack {
+        galleryContent
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .background(.black)
+          // Photos always span the full canvas so toggling chrome never resizes the
+          // `GeometryReader`, shifts zoom, or invalidates `RemoteImage`'s bucketed request size.
+          .ignoresSafeArea(.container, edges: (isPhoto || immersive) ? .all : [])
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .background(.black)
+      // One item needs no title over it; several show their position instead.
+      .navigationTitle(item.collection.count == 1 ? Text(verbatim: "") : galleryTitle)
+      #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarVisibility(immersive ? .hidden : .visible, for: .navigationBar)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+          if !isPhoto, !immersive {
+            galleryBottomBar
           }
-        #endif
-        .toolbar { controls }
-        .overlay(alignment: .top) {
-          if videoImmersive { videoOverlayControls }
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: photoChromeHidden)
+        .overlay(alignment: .bottom) {
+          if isPhoto {
+            galleryBottomBar
+              .opacity(immersive ? 0 : 1)
+              .allowsHitTesting(!immersive)
+              .accessibilityHidden(immersive)
+          }
+        }
+      #endif
+      .toolbar { controls }
+      .overlay(alignment: .top) {
+        if videoImmersive { videoOverlayControls }
+      }
     }
     .onGeometryChange(for: Bool.self, of: { $0.size.width > $0.size.height }) { landscape in
       landscapeViewport = landscape
@@ -238,10 +252,12 @@ struct MediaGalleryView: View {
         #endif
         if !canSave && !immersive {
           Text("This media is hidden or unavailable.")
+            .padding(.bottom, isPhoto ? 64 : 0)
             .accessibilityIdentifier("media-download-not-allowed")
         }
         if let state = currentState, state != .pending {
           saveFeedback(state)
+            .padding(.bottom, isPhoto ? 64 : 0)
         }
         if let failure = sharing.failure {
           Text(mediaSaveMessage(.failed(failure))).font(.footnote).padding(8)
@@ -550,7 +566,13 @@ struct MediaGalleryView: View {
           close()
           dismiss()
         } : nil,
-      toggleChrome: { photoChromeHidden.toggle() })
+      toggleChrome: {
+        if reduceMotion {
+          photoChromeHidden.toggle()
+        } else {
+          withAnimation(.easeInOut(duration: 0.2)) { photoChromeHidden.toggle() }
+        }
+      })
   }
   private func isSaved(_ id: MediaIdentity) -> Bool {
     if case .saved = batch?.states[id] { true } else { false }

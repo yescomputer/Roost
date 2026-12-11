@@ -51,56 +51,22 @@ extension TimelinePageView {
       }
   }
 
-  var showsNewPostsNotice: Bool {
-    model.hasNewPosts && onScreen && exposureEnabled && keyboardDepth == 0
-      && query.timeline != .post && !model.isSearchingLoadedPosts && !navigationTitleHidden
-  }
-  /// The new-posts notice floats in glass, centred over the top of the timeline below the bars
-  /// (and Home's feed strip), so the navigation title stays centred. It is an overlay: rows do
-  /// not move when it comes or goes, and the scroll view keeps its identity. While the bars are
-  /// hidden for reading it hides with them, and it ends once the new rows are in view.
-  @ViewBuilder func newPostsNotice(renderingID: UUID) -> some View {
-    if showsNewPostsNotice {
-      Button {
-        guard model.consumeNewPosts(renderingID: renderingID) else { return }
-        clearCorrection()
-        articleTracker.cancelRestore()
-        withAnimation(reduceMotion ? nil : .default) { position.scrollTo(edge: .top) }
-      } label: {
-        Label {
-          if model.newPostCount == 1 {
-            Text("1 new post")
-          } else {
-            Text("\(model.newPostCount) new posts")
-          }
-        } icon: {
-          Image(systemName: "arrow.up")
-        }
-        .font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
-        .padding(.horizontal, 14).padding(.vertical, 8)
-        // It lies over a post's text, so it is solid in the reader's accent rather than
-        // glass: the text under it must not show through its label.
-        .background(.tint, in: Capsule())
-        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
-        .minimumTapTarget()
-      }
-      .buttonStyle(.plain).foregroundStyle(.white)
-      .accessibilityIdentifier("timeline-new-posts")
-      .padding(.horizontal, ReadingStyle.pageInset).padding(.top, 4)
-      // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
-      .transition(unsafe reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-    }
-  }
-
   func searchPresentation<Content: View>(_ content: Content, renderingID: UUID) -> some View {
     readingStatusNavigation(content)
       .overlay(alignment: .top) {
-        // Only the overlay's content changes; the page under it keeps one identity.
-        VStack(spacing: 0) {
-          pinnedSectionControls
-          newPostsNotice(renderingID: renderingID)
+        // Only the overlay's own leaf view observes pinning and bar hiding; the page under it
+        // keeps one identity and does not re-evaluate when scrolling toggles them.
+        TimelineTopOverlay(
+          surface: measurements.surface, model: model, query: query, onScreen: onScreen,
+          exposureEnabled: exposureEnabled, exposureIsActive: exposureIsActive,
+          keyboardDepth: keyboardDepth, reduceMotion: reduceMotion,
+          sectionControlsContent: sectionControlsContent
+        ) {
+          guard model.consumeNewPosts(renderingID: renderingID) else { return }
+          clearCorrection()
+          articleTracker.cancelRestore()
+          withAnimation(reduceMotion ? nil : .default) { position.scrollTo(edge: .top) }
         }
-        .animation(reduceMotion ? nil : .default, value: showsNewPostsNotice)
       }
       .overlay {
         if model.isSearchingLoadedPosts {
@@ -125,7 +91,13 @@ extension TimelinePageView {
       }
       .safeAreaInset(edge: .top, spacing: 0) {
         LocalRequestCooldownNotice(cooldown: model.cooldown).readingColumn()
-        if readingStatusPlacement == .bar { TimelineStage { readingStatus } }
+        TimelineReadingStatusBar(
+          surface: measurements.surface, inputs: readingStatusInputs,
+          supportsChrome: ReadingChromeState.supports(query),
+          exposureIsActive: exposureIsActive, reduceMotion: reduceMotion
+        ) {
+          TimelineStage { readingStatus }
+        }
         if query.timeline == .bookmarks, showsLoadedSearch, model.loadedLocalPostCount > 0 {
           TimelineStage { localSearchControls }
         }
@@ -186,7 +158,9 @@ extension TimelinePageView {
         Self.namesEntity(query)
           && $0.contentOffset.y + $0.contentInsets.top > Self.entityHeaderHeight
       } action: { _, scrolledOut in
-        headerScrolledOut = scrolledOut
+        if measurements.surface.headerScrolledOut != scrolledOut {
+          measurements.surface.headerScrolledOut = scrolledOut
+        }
       }
       .onScrollPhaseChange { previousPhase, phase, context in
         guard model.owns(query: query, account: account), model.renderingID == renderingID
@@ -302,8 +276,7 @@ extension TimelinePageView {
   }
 
   func invalidatePlaybackResume() {
-    playbackResumeScope.invalidate()
-    localPlaybackResumeScope.invalidate()
+    invalidatePagePlaybackScopes()
   }
 
   func presentGallery(_ item: GalleryItem) {
@@ -369,27 +342,20 @@ extension TimelinePageView {
     let space = contentCoordinateSpace
     let measurements = measurements
     return AnyView(
-      sectionControlsContent
-        .accessibilityHidden(sectionControlsPinned)
-        .onGeometryChange(
-          for: CGFloat.self, of: { $0.frame(in: .named(space)).minY },
-          action: { top in
-            measurements.sectionControlsTop = top
-            updateSectionControlsPin()
-          }))
-  }
-  @ViewBuilder var pinnedSectionControls: some View {
-    if sectionControlsPinned, let sectionControlsContent, !model.isSearchingLoadedPosts {
-      sectionControlsContent.padding(.vertical, 8).readingColumn()
-        .background(.bar)
-        .overlay(alignment: .bottom) { Divider() }
-    }
+      TimelinePlacedSectionControls(
+        content: sectionControlsContent, surface: measurements.surface, coordinateSpace: space
+      ) { top in
+        measurements.sectionControlsTop = top
+        updateSectionControlsPin()
+      })
   }
   func updateSectionControlsPin() {
     let pinned =
       sectionControlsContent != nil
       && measurements.sectionControlsTop.map { measurements.normalizedScrollOffset > $0 } == true
-    if sectionControlsPinned != pinned { sectionControlsPinned = pinned }
+    if measurements.surface.sectionControlsPinned != pinned {
+      measurements.surface.sectionControlsPinned = pinned
+    }
   }
   func observeScrollMetrics(_ old: ScrollMetrics, _ new: ScrollMetrics, renderingID: UUID) {
     guard model.owns(query: query, account: account), model.renderingID == renderingID else {
@@ -412,8 +378,9 @@ extension TimelinePageView {
         || old.bottomInset != new.bottomInset
         || abs((old.normalizedOffset - old.offset) - (new.normalizedOffset - new.offset)) > 0.5,
       coasting: scrollPhase == .decelerating)
-    if readingChromeHidden != measurements.readingChrome.hidden {
-      readingChromeHidden = measurements.readingChrome.hidden
+    if measurements.surface.chromeHidden != measurements.readingChrome.hidden {
+      measurements.surface.chromeHidden = measurements.readingChrome.hidden
+      syncReadingChrome(animated: !reduceMotion)
     }
     model.recordScrollOffset(
       new.offset, renderingID: renderingID, normalizedOffset: new.normalizedOffset)
@@ -500,13 +467,9 @@ extension TimelinePageView {
       if let old = mediaInput,
         old.account != account || old.query != query || old.reader != input.reader
       {
-        zoomScope.invalidate()
-        zoomScope = ReadingZoomScope(owner: account)
-        localResultZoomScope.invalidate()
-        localResultZoomScope = ReadingZoomScope(owner: account)
-        invalidatePlaybackResume()
-        playbackResumeScope = MediaPlaybackResumeScope(owner: account)
-        localPlaybackResumeScope = MediaPlaybackResumeScope(owner: account)
+        resetPageScopes()
+        measurements.surface.sectionControlsPinned = false
+        measurements.surface.headerScrolledOut = false
         // The new query may restore its own saved anchor once its page arrives. Until
         // then it starts at the top, without carrying the previous query's scroll target.
         var initialPosition = ScrollPosition(idType: TimelineRowRenderingIdentity.self)
@@ -582,4 +545,78 @@ extension TimelinePageView {
     if retainedPreheatedPost == nil { capturePreheatedFocalPost() }
   }
 
+}
+
+private struct TimelinePlacedSectionControls: View {
+  let content: AnyView
+  let surface: TimelineScrollSurfaceState
+  let coordinateSpace: Namespace.ID
+  let onTopChange: (CGFloat) -> Void
+  var body: some View {
+    content
+      .accessibilityHidden(surface.sectionControlsPinned)
+      .onGeometryChange(
+        for: CGFloat.self, of: { $0.frame(in: .named(coordinateSpace)).minY },
+        action: onTopChange)
+  }
+}
+
+/// Hosts the pinned section controls and floating new-posts notice in their own observation scope,
+/// so toggling `sectionControlsPinned` or `chromeHidden` never re-evaluates `TimelinePageView`.
+private struct TimelineTopOverlay: View {
+  let surface: TimelineScrollSurfaceState
+  let model: TimelinePageModel
+  let query: QueryIdentity
+  let onScreen: Bool
+  let exposureEnabled: Bool
+  let exposureIsActive: Bool
+  let keyboardDepth: Int
+  let reduceMotion: Bool
+  let sectionControlsContent: AnyView?
+  let jumpToNewPosts: () -> Void
+
+  private var showsNewPostsNotice: Bool {
+    guard model.hasNewPosts, onScreen, exposureEnabled, keyboardDepth == 0,
+      query.timeline != .post, !model.isSearchingLoadedPosts
+    else { return false }
+    let titleHidden =
+      ReadingChromeState.supports(query) && surface.chromeHidden && exposureIsActive && !reduceMotion
+    return !titleHidden
+  }
+
+  var body: some View {
+    VStack(spacing: 0) {
+      if let sectionControlsContent, !model.isSearchingLoadedPosts, surface.sectionControlsPinned {
+        sectionControlsContent.padding(.vertical, 8).readingColumn()
+          .background(.bar)
+          .overlay(alignment: .bottom) { Divider() }
+      }
+      if showsNewPostsNotice {
+        Button(action: jumpToNewPosts) {
+          Label {
+            if model.newPostCount == 1 {
+              Text("1 new post")
+            } else {
+              Text("\(model.newPostCount) new posts")
+            }
+          } icon: {
+            Image(systemName: "arrow.up")
+          }
+          .font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
+          .padding(.horizontal, 14).padding(.vertical, 8)
+          // It lies over a post's text, so it is solid in the reader's accent rather than
+          // glass: the text under it must not show through its label.
+          .background(.tint, in: Capsule())
+          .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+          .minimumTapTarget()
+        }
+        .buttonStyle(.plain).foregroundStyle(.white)
+        .accessibilityIdentifier("timeline-new-posts")
+        .padding(.horizontal, ReadingStyle.pageInset).padding(.top, 4)
+        // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
+        .transition(unsafe reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+      }
+    }
+    .animation(reduceMotion ? nil : .default, value: showsNewPostsNotice)
+  }
 }

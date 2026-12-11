@@ -305,38 +305,28 @@ extension TimelinePageView {
       }
     }
   }
-  var readingStatusPlacement: ReadingStatusPlacement {
-    let modern: Bool
-    if #available(iOS 26, *) { modern = true } else { modern = false }
+  var readingStatusInputs: TimelineReadingStatusInputs {
     let hasPreheatedOffline: Bool = {
       if case .recoverableFailure(_, .offline) = preheatedDisplay { true } else { false }
     }()
     let statusFailure = showsInlineDetailRecovery ? nil : refreshFailure
-    return .resolve(
+    return TimelineReadingStatusInputs(
       hasContent: !rows.isEmpty || model.isSearchingLoadedPosts || hasPreheatedOffline,
       offline: !networkPath.isSatisfied || refreshFailure == .offline,
       saved: model.cacheState == .stale || model.cacheState == .entityOnly,
-      failed: statusFailure != nil && statusFailure != .offline,
-      modernNavigation: modern, titleHidden: navigationTitleHidden)
+      failed: statusFailure != nil && statusFailure != .offline)
   }
   /// One subtitle modifier for every status. Separate branches gave the page a new identity
   /// whenever "Showing cached content" came or went, such as when a launch refresh finished or the title
   /// hid while scrolling: SwiftUI rebuilt the scroll view, which started at the top without
   /// insets, so the reading position was lost and position corrections read its geometry.
-  @ViewBuilder func readingStatusNavigation<Content: View>(_ content: Content) -> some View {
-    if ownsNavigationChrome {
-      if #available(iOS 26, *) {
-        content.navigationSubtitle(
-          readingStatusPlacement == .savedSubtitle
-            ? Text("Showing cached content") : Text(verbatim: ""))
-      } else {
-        content
-      }
-    } else {
-      content.preference(
-        key: TimelineNavigationSubtitleKey.self,
-        value: exposureEnabled && readingStatusPlacement == .savedSubtitle)
-    }
+  func readingStatusNavigation<Content: View>(_ content: Content) -> some View {
+    content.modifier(
+      TimelineReadingStatusNavigation(
+        ownsNavigationChrome: ownsNavigationChrome, exposureEnabled: exposureEnabled,
+        surface: measurements.surface, inputs: readingStatusInputs,
+        supportsChrome: ReadingChromeState.supports(query),
+        exposureIsActive: exposureIsActive, reduceMotion: reduceMotion))
   }
 
   @ViewBuilder func timelineFooter(rows: [TimelineEntryRow]) -> some View {
@@ -677,7 +667,10 @@ extension TimelinePageView {
   }
   func resetReadingChrome() {
     measurements.readingChrome.reset()
-    if readingChromeHidden { readingChromeHidden = false }
+    if measurements.surface.chromeHidden {
+      measurements.surface.chromeHidden = false
+      syncReadingChrome(animated: false)
+    }
   }
   func applyCorrectionIfMeasured() {
     guard onScreen, !model.isViewportRetained, articleTracker.pendingRestore == nil,

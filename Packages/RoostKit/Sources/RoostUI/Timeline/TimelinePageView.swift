@@ -53,8 +53,8 @@ public struct TimelinePageView: View {
   var sectionControlsContent: AnyView?
   /// The owner's header for a page whose rows do not carry it, such as a community's media.
   var ownerHeaderContent: AnyView?
-  /// The page's own actions, after the post types in its title menu.
-  var titleMenuActionsContent: AnyView?
+  /// The page's own action, after the post types in its title menu.
+  var titleMenuActionItem: TimelineTitleMenuAction?
   var showsLoadedSearch = true
   var loadedContentOnly = false
   var ownsNavigationChrome = true
@@ -89,9 +89,6 @@ public struct TimelinePageView: View {
   @Environment(\.horizontalSizeClass) var sizeClass
   @FocusState var localSearchFocused: Bool
   @State var homeReselection = HomeReselectionState()
-  @State var readingChromeHidden = false
-  /// Set once a profile's or list's header has scrolled out from under the bar.
-  @State var headerScrolledOut = false
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @Environment(\.scenePhase) var scenePhase
   @Environment(\.timelinePageVisible) var pageVisible
@@ -136,32 +133,35 @@ public struct TimelinePageView: View {
   @State var mediaRenderingID: UUID?
   @State var handledMedia = false
   @State var mediaInput: Input?
-  @State var model: TimelinePageModel
+  private let externalModel: TimelinePageModel?
+  @State private var ownedModelBox = OwnedTimelinePageModel()
+  var model: TimelinePageModel { externalModel ?? ownedModelBox.model }
   @State var position = ScrollPosition(idType: TimelineRowRenderingIdentity.self)
   @State var localResultPosition = ScrollPosition(idType: TimelineRowRenderingIdentity.self)
-  @State var measurements = TimelineScrollMeasurements()
-  @State var articleTracker = ArticleReadingPositionTracker()
+  @State private var measurementsStorage = TimelineScrollMeasurements()
+  var measurements: TimelineScrollMeasurements { measurementsStorage }
+  @State private var articleTrackerStorage = ArticleReadingPositionTracker()
+  var articleTracker: ArticleReadingPositionTracker { articleTrackerStorage }
   @State var pendingArticleIDScroll: ArticleScrollAnchor?
-  @State var sectionControlsPinned = false
   @Namespace var coordinateSpace
   @Namespace var contentCoordinateSpace
   @Namespace var zoomNamespace
-  @State var zoomScope: ReadingZoomScope
-  @State var localResultZoomScope: ReadingZoomScope
-  @State var playbackResumeScope: MediaPlaybackResumeScope
-  @State var localPlaybackResumeScope: MediaPlaybackResumeScope
+  @State private var scopesStorage = TimelinePageScopes()
+  var zoomScope: ReadingZoomScope { scopesStorage.zoom(for: account) }
+  var localResultZoomScope: ReadingZoomScope { scopesStorage.localZoom(for: account) }
+  var playbackResumeScope: MediaPlaybackResumeScope { scopesStorage.playback(for: account) }
+  var localPlaybackResumeScope: MediaPlaybackResumeScope {
+    scopesStorage.localPlayback(for: account)
+  }
+  func invalidatePagePlaybackScopes() { scopesStorage.invalidatePlayback() }
+  func resetPageScopes() { scopesStorage.reset(for: account) }
   public init(
     query: QueryIdentity, account: AccountRef, reader: TimelineReader, images: any ImageLoading,
     environment: MediaEnvironment, initialMedia: MediaRoute? = nil, seen: (any SeenStoring)? = nil,
     model: TimelinePageModel? = nil,
     showsLoadedSearch: Bool = true
   ) {
-    // One page lifetime owns its transition sources, independent of query generations.
-    _zoomScope = State(initialValue: ReadingZoomScope(owner: account))
-    _localResultZoomScope = State(initialValue: ReadingZoomScope(owner: account))
-    _playbackResumeScope = State(initialValue: MediaPlaybackResumeScope(owner: account))
-    _localPlaybackResumeScope = State(initialValue: MediaPlaybackResumeScope(owner: account))
-    _model = State(initialValue: model ?? TimelinePageModel())
+    self.externalModel = model
     self.showsLoadedSearch = showsLoadedSearch
     self.query = query
     self.account = account
@@ -181,9 +181,9 @@ public struct TimelinePageView: View {
     page.ownerHeaderContent = AnyView(content())
     return page
   }
-  func titleMenuActions<Actions: View>(@ViewBuilder _ content: () -> Actions) -> Self {
+  func titleMenuAction(_ action: TimelineTitleMenuAction) -> Self {
     var page = self
-    page.titleMenuActionsContent = AnyView(content())
+    page.titleMenuActionItem = action
     return page
   }
   func profileMediaGrid(_ enabled: Bool) -> Self {
@@ -220,7 +220,8 @@ public struct TimelinePageView: View {
       content
       .modifier(
         ReadingChromeVisibility(
-          page: zoomScope.id, owner: account, hidden: navigationTitleHidden,
+          page: zoomScope.id, owner: account, surface: measurements.surface,
+          supportsChrome: ReadingChromeState.supports(query),
           hidesTabs: sizeClass != .regular && chromeMode == .titleAndTabs,
           active: exposureIsActive)
       )
@@ -238,8 +239,20 @@ public struct TimelinePageView: View {
   }
   var homeRoot: Bool { keyboardTab == .home && keyboardDepth == 0 }
   var chromeMode: HomeChrome { readingPreferences?.homeChrome ?? .titleAndTabs }
-  var navigationTitleHidden: Bool {
-    ReadingChromeState.supports(query) && readingChromeHidden && exposureIsActive && !reduceMotion
+  func syncReadingChrome(animated: Bool) {
+    let request = ReadingChromeRequest(
+      page: zoomScope.id, owner: account, tab: keyboardTab, depth: keyboardDepth,
+      hidden: ReadingChromeState.supports(query) && measurements.surface.chromeHidden
+        && exposureIsActive && !reduceMotion,
+      hidesTabs: sizeClass != .regular && chromeMode == .titleAndTabs,
+      active: exposureIsActive)
+    if animated {
+      withAnimation(.easeInOut(duration: 0.25)) {
+        readingServices.readingChromeCoordinator?.update(request)
+      }
+    } else {
+      readingServices.readingChromeCoordinator?.update(request)
+    }
   }
   var supportsLocalSearch: Bool {
     (query.timeline == .community || (query.timeline == .bookmarks && query.child == nil))
@@ -298,9 +311,11 @@ public struct TimelinePageView: View {
       if ownsNavigationChrome {
         inset.toolbarTitleMenu {
           TimelineTypeFilterMenuContent(query: query, account: account)
-          if let titleMenuActionsContent {
+          if let titleMenuActionItem {
             Divider()
-            titleMenuActionsContent
+            Button(
+              titleMenuActionItem.title, systemImage: titleMenuActionItem.systemImage,
+              action: titleMenuActionItem.perform)
           }
         }
       } else {
@@ -398,9 +413,11 @@ public struct TimelinePageView: View {
         })
     )
     // With the header out of view, the bar names whose profile or which list this is.
-    .preference(
-      key: EntityNavigationTitleKey.self,
-      value: headerScrolledOut && exposureEnabled ? entityTitle : nil
+    // Observed in a leaf modifier so crossing the threshold never rebuilds `TimelinePageView`.
+    .modifier(
+      TimelineEntityTitlePreference(
+        enabled: Self.namesEntity(query) && exposureEnabled,
+        surface: measurements.surface, title: entityTitle)
     )
     .transformEnvironment(\.postContext) {
       $0.pollPostRefresh = PollPostRefreshAction(reader: reader, owner: account)
@@ -530,4 +547,154 @@ public struct TimelinePageView: View {
       }, renderingID: renderingID)
   }
 
+}
+
+struct TimelineTitleMenuAction: Equatable {
+  let id: String
+  let title: LocalizedStringKey
+  let systemImage: String
+  let perform: @MainActor () -> Void
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.id == rhs.id && lhs.systemImage == rhs.systemImage
+  }
+}
+
+/// Lazily allocates an owned `TimelinePageModel` only when no external model was provided.
+@MainActor final class OwnedTimelinePageModel {
+  lazy var model = TimelinePageModel()
+}
+
+/// Owns a page's zoom and inline-playback scopes lazily so `TimelinePageView.init` allocates
+/// nothing; only `reset(for:)` bumps `revision` to trigger a view update.
+@MainActor @Observable final class TimelinePageScopes {
+  private var revision: UInt64 = 0
+  @ObservationIgnored private var zoomStorage: ReadingZoomScope?
+  @ObservationIgnored private var localZoomStorage: ReadingZoomScope?
+  @ObservationIgnored private var playbackStorage: MediaPlaybackResumeScope?
+  @ObservationIgnored private var localPlaybackStorage: MediaPlaybackResumeScope?
+
+  func zoom(for account: AccountRef) -> ReadingZoomScope {
+    _ = revision
+    if let zoomStorage { return zoomStorage }
+    let created = ReadingZoomScope(owner: account)
+    zoomStorage = created
+    return created
+  }
+  func localZoom(for account: AccountRef) -> ReadingZoomScope {
+    _ = revision
+    if let localZoomStorage { return localZoomStorage }
+    let created = ReadingZoomScope(owner: account)
+    localZoomStorage = created
+    return created
+  }
+  func playback(for account: AccountRef) -> MediaPlaybackResumeScope {
+    _ = revision
+    if let playbackStorage { return playbackStorage }
+    let created = MediaPlaybackResumeScope(owner: account)
+    playbackStorage = created
+    return created
+  }
+  func localPlayback(for account: AccountRef) -> MediaPlaybackResumeScope {
+    _ = revision
+    if let localPlaybackStorage { return localPlaybackStorage }
+    let created = MediaPlaybackResumeScope(owner: account)
+    localPlaybackStorage = created
+    return created
+  }
+  func invalidatePlayback() {
+    playbackStorage?.invalidate()
+    localPlaybackStorage?.invalidate()
+  }
+  func reset(for account: AccountRef) {
+    zoomStorage?.invalidate()
+    zoomStorage = ReadingZoomScope(owner: account)
+    localZoomStorage?.invalidate()
+    localZoomStorage = ReadingZoomScope(owner: account)
+    playbackStorage?.invalidate()
+    playbackStorage = MediaPlaybackResumeScope(owner: account)
+    localPlaybackStorage?.invalidate()
+    localPlaybackStorage = MediaPlaybackResumeScope(owner: account)
+    revision &+= 1
+  }
+}
+
+private struct TimelineEntityTitlePreference: ViewModifier {
+  let enabled: Bool
+  let surface: TimelineScrollSurfaceState
+  let title: String?
+  func body(content: Content) -> some View {
+    let shown = enabled && title != nil && surface.headerScrolledOut
+    content.preference(key: EntityNavigationTitleKey.self, value: shown ? title : nil)
+  }
+}
+
+nonisolated struct TimelineReadingStatusInputs: Equatable, Sendable {
+  let hasContent: Bool
+  let offline: Bool
+  let saved: Bool
+  let failed: Bool
+  @MainActor func placement(
+    modernNavigation: Bool, supportsChrome: Bool, exposureIsActive: Bool, reduceMotion: Bool,
+    surface: TimelineScrollSurfaceState
+  ) -> ReadingStatusPlacement {
+    // Only a passive stale-cache notice switches between subtitle and top bar when the title
+    // hides; short-circuit before reading `surface.chromeHidden` for fresh online timelines.
+    let titleHidden =
+      (hasContent && saved && !offline && !failed && modernNavigation && supportsChrome
+        && exposureIsActive && !reduceMotion) && surface.chromeHidden
+    return .resolve(
+      hasContent: hasContent, offline: offline, saved: saved, failed: failed,
+      modernNavigation: modernNavigation, titleHidden: titleHidden)
+  }
+}
+
+struct TimelineReadingStatusNavigation: ViewModifier {
+  let ownsNavigationChrome: Bool
+  let exposureEnabled: Bool
+  let surface: TimelineScrollSurfaceState
+  let inputs: TimelineReadingStatusInputs
+  let supportsChrome: Bool
+  let exposureIsActive: Bool
+  let reduceMotion: Bool
+  private var showsSavedSubtitle: Bool {
+    let modern: Bool
+    if #available(iOS 26, *) { modern = true } else { modern = false }
+    return inputs.placement(
+      modernNavigation: modern, supportsChrome: supportsChrome,
+      exposureIsActive: exposureIsActive, reduceMotion: reduceMotion, surface: surface)
+      == .savedSubtitle
+  }
+  func body(content: Content) -> some View {
+    if ownsNavigationChrome {
+      if #available(iOS 26, *) {
+        content.navigationSubtitle(
+          showsSavedSubtitle ? Text("Showing cached content") : Text(verbatim: ""))
+      } else {
+        content
+      }
+    } else {
+      content.preference(
+        key: TimelineNavigationSubtitleKey.self,
+        value: exposureEnabled && showsSavedSubtitle)
+    }
+  }
+}
+
+struct TimelineReadingStatusBar<Status: View>: View {
+  let surface: TimelineScrollSurfaceState
+  let inputs: TimelineReadingStatusInputs
+  let supportsChrome: Bool
+  let exposureIsActive: Bool
+  let reduceMotion: Bool
+  @ViewBuilder let status: () -> Status
+  private var showsBar: Bool {
+    let modern: Bool
+    if #available(iOS 26, *) { modern = true } else { modern = false }
+    return inputs.placement(
+      modernNavigation: modern, supportsChrome: supportsChrome,
+      exposureIsActive: exposureIsActive, reduceMotion: reduceMotion, surface: surface) == .bar
+  }
+  var body: some View {
+    if showsBar { status() }
+  }
 }

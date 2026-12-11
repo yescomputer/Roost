@@ -330,8 +330,11 @@ extension TimelinePageView {
         anchor: .top)
     }
     if query.timeline == .notifications {
-      visibleNotifications = entries.map(\.entryID)
-      recordViewedNotifications()
+      let nextVisible = entries.map(\.entryID)
+      if visibleNotifications != nextVisible {
+        visibleNotifications = nextVisible
+        recordViewedNotifications()
+      }
     }
   }
 

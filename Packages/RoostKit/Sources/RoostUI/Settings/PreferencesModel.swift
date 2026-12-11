@@ -159,6 +159,16 @@ public final class PreferencesModel {
   @ObservationIgnored private var queue: [Change] = []
   @ObservationIgnored private var pending: [Change: String] = [:]
   @ObservationIgnored private var writing: (Change, String)?
+  @ObservationIgnored private var rawTranslationSkipLanguages =
+    TranslationSkipLanguages().storedValue
+  @ObservationIgnored private var rawTabBarConfiguration =
+    TabBarConfiguration.defaultValue.storedValue
+  @ObservationIgnored private var rawTimelineActionArrangement =
+    TimelineActionArrangement.defaultValue.storedValue
+  @ObservationIgnored private var rawNotificationViews = NotificationViews([])!.storedValue
+  @ObservationIgnored private var rawNotificationMentionViews = NotificationViews([])!.storedValue
+  @ObservationIgnored private var rawTimelineContentFilters = TimelineContentFilters().storedValue
+  @ObservationIgnored private var rawTopicExclusions: String?
   private struct Change: Hashable {
     let scope: PreferenceScope
     let owner: AccountRef?
@@ -257,6 +267,9 @@ public final class PreferencesModel {
       return
     }
     guard key.accepts(value), canWrite(key, owner: owner) else { return }
+    enqueueValidated(key, value: value, owner: owner)
+  }
+  private func enqueueValidated(_ key: PreferenceKey, value: String, owner: AccountRef?) {
     let scope: PreferenceScope
     if key.isDevice {
       scope = .device
@@ -291,7 +304,15 @@ public final class PreferencesModel {
     let previous = notificationViews(for: tab)
     let next = previous.viewing(ids)
     guard next != previous else { return }
-    set(tab.viewedKey, value: next.storedValue, owner: owner)
+    switch tab {
+    case .all:
+      rawNotificationViews = next.storedValue
+      notificationViews = next
+    case .mentions:
+      rawNotificationMentionViews = next.storedValue
+      notificationMentionViews = next
+    }
+    enqueueValidated(tab.viewedKey, value: next.storedValue, owner: owner)
   }
   public func setTopicExclusions(_ ids: [String], owner: AccountRef) {
     guard let exclusions = TopicExclusions(ids) else { return }
@@ -428,9 +449,12 @@ public final class PreferencesModel {
       ownTranslationDisplayMode =
         TranslationDisplayMode(rawValue: value(.translationDisplayMode)) ?? .translation
       ownTranslationTargetLanguage = value(.translationTargetLanguage)
-      ownTranslationSkipLanguages =
-        TranslationSkipLanguages(storedValue: value(.translationSkipLanguages))
-        ?? TranslationSkipLanguages()
+      let rawSkip = value(.translationSkipLanguages)
+      if rawTranslationSkipLanguages != rawSkip {
+        rawTranslationSkipLanguages = rawSkip
+        let next = TranslationSkipLanguages(storedValue: rawSkip) ?? TranslationSkipLanguages()
+        if ownTranslationSkipLanguages != next { ownTranslationSkipLanguages = next }
+      }
       ownAutoTranslateTimelinePosts = value(.autoTranslateTimelinePosts) == "on"
       ownAutoTranslateReplies = value(.autoTranslateReplies) == "on"
       ownAutoTranslateQuotes = value(.autoTranslateQuotes) == "on"
@@ -445,10 +469,18 @@ public final class PreferencesModel {
       ownMediaSize = MediaSize(rawValue: value(.mediaSize)) ?? .standard
       ownCollapseLongPosts = value(.collapseLongPosts) == "on"
       ownPostLineLimit = Int(value(.postLineLimit)) ?? PostLineLimit.defaultValue
-      ownTabBarConfiguration =
-        TabBarConfiguration(storedValue: value(.tabBarTabs)) ?? .defaultValue
-      ownTimelineActionArrangement =
-        TimelineActionArrangement(storedValue: value(.timelineActionArrangement)) ?? .defaultValue
+      let rawTabs = value(.tabBarTabs)
+      if rawTabBarConfiguration != rawTabs {
+        rawTabBarConfiguration = rawTabs
+        let next = TabBarConfiguration(storedValue: rawTabs) ?? .defaultValue
+        if ownTabBarConfiguration != next { ownTabBarConfiguration = next }
+      }
+      let rawArrangement = value(.timelineActionArrangement)
+      if rawTimelineActionArrangement != rawArrangement {
+        rawTimelineActionArrangement = rawArrangement
+        let next = TimelineActionArrangement(storedValue: rawArrangement) ?? .defaultValue
+        if ownTimelineActionArrangement != next { ownTimelineActionArrangement = next }
+      }
       ownShowAuthorHandle = value(.showAuthorHandle) == "on"
       ownShowVerificationBadge = value(.showVerificationBadge) == "on"
       ownHaptics = value(.haptics) == "on"
@@ -466,19 +498,36 @@ public final class PreferencesModel {
     homeSort = HomeTimelineSort(rawValue: value(.homeSort)) ?? .ranked
     searchFilter = SearchResultFilter(rawValue: value(.searchFilter)) ?? .top
     communitySort = CommunityTimelineSort(rawValue: value(.communitySort)) ?? .latest
-    notificationViews =
-      NotificationViews(storedValue: value(.notificationViews)) ?? NotificationViews([])!
-    notificationMentionViews =
-      NotificationViews(storedValue: value(.notificationMentionViews)) ?? NotificationViews([])!
-    timelineContentFilters =
-      TimelineContentFilters(storedValue: value(.timelineContentFilters))
-      ?? TimelineContentFilters()
+    let rawAllViews = value(.notificationViews)
+    if rawNotificationViews != rawAllViews {
+      rawNotificationViews = rawAllViews
+      let next = NotificationViews(storedValue: rawAllViews) ?? NotificationViews([])!
+      if notificationViews != next { notificationViews = next }
+    }
+    let rawMentionViews = value(.notificationMentionViews)
+    if rawNotificationMentionViews != rawMentionViews {
+      rawNotificationMentionViews = rawMentionViews
+      let next = NotificationViews(storedValue: rawMentionViews) ?? NotificationViews([])!
+      if notificationMentionViews != next { notificationMentionViews = next }
+    }
+    let rawFilters = value(.timelineContentFilters)
+    if rawTimelineContentFilters != rawFilters {
+      rawTimelineContentFilters = rawFilters
+      let next = TimelineContentFilters(storedValue: rawFilters) ?? TimelineContentFilters()
+      if timelineContentFilters != next { timelineContentFilters = next }
+    }
     if accountState == .ready, !topicWriteUncertain, let accountValues,
       !accountValues.issues.contains(where: { $0.key == .topicExclusions })
     {
-      topicExclusions = TopicExclusions(storedValue: accountValues.value(.topicExclusions))
+      let rawTopics = accountValues.value(.topicExclusions)
+      if rawTopicExclusions != rawTopics {
+        rawTopicExclusions = rawTopics
+        let next = TopicExclusions(storedValue: rawTopics)
+        if topicExclusions != next { topicExclusions = next }
+      }
     } else {
-      topicExclusions = nil
+      rawTopicExclusions = nil
+      if topicExclusions != nil { topicExclusions = nil }
     }
     accountDisabledKeys = Set(
       (accountValues?.issues ?? []).filter { $0.reason == .unsupportedVersion }.map(\.key))

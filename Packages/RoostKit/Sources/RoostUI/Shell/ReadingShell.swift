@@ -57,7 +57,7 @@
       QueryIdentity(account: account.id, timeline: .notifications, sort: "latest", filter: "")
     }
     var hasUnreadNotifications: Bool {
-      notificationAttention.hasNew(owner: account, preferences: features.settings.preferences)
+      notificationAttention.hasNew(for: .all)
     }
     package init(
       account: AccountRef, service: AccountService, features: any ReadingFeaturesProviding,
@@ -173,6 +173,11 @@
         .background { Isolated { composeCommands } }
         .background { ReadingBrowserPresenter(browser: browser).frame(width: 0, height: 0) }
         .background { Isolated { readingKeyboardCommands } }
+        .background {
+          NotificationAttentionSync(
+            owner: account, attention: notificationAttention,
+            preferences: features.settings.preferences)
+        }
         .onChange(of: effectiveTabs, initial: true) {
           navigation.syncConfiguredTabs(effectiveTabs)
         }

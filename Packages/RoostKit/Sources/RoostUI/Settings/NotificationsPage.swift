@@ -52,7 +52,6 @@ struct NotificationsPage: View {
 
   private func tabTitle(_ tab: NotificationTab) -> String {
     let title = tab == .all ? String(localized: "All") : String(localized: "Mentions")
-    return attention?.hasNew(owner: account, preferences: reading.preferences, tab: tab) == true
-      ? title + " •" : title
+    return attention?.hasNew(for: tab) == true ? title + " •" : title
   }
 }

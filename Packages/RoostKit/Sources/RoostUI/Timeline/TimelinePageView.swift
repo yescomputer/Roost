@@ -468,14 +468,11 @@ public struct TimelinePageView: View {
 
   func recordViewedNotifications() {
     guard let tab = NotificationTab(query: query), exposureIsActive,
-      model.owns(query: query, account: account)
+      model.owns(query: query, account: account),
+      !visibleNotifications.isEmpty
     else { return }
-    let visible = Set(visibleNotifications)
-    let notificationIDs =
-      rows.filter { row in
-        visible.contains(row.id.entryID)
-          && row.children.contains { if case .notification = $0.content { true } else { false } }
-      }.flatMap { $0.notificationSources.isEmpty ? [$0.id.entryID] : $0.notificationSources }
+    let notificationIDs = model.notificationSourceIDs(for: visibleNotifications, in: rows)
+    guard !notificationIDs.isEmpty else { return }
     notificationPreferences?.viewedNotifications(
       notificationIDs, owner: account, tab: tab)
   }

@@ -147,6 +147,44 @@ public final class TimelinePageModel {
     mediaSectionsMemo = (key, sections)
     return sections
   }
+  @ObservationIgnored private var notificationSourcesMemo:
+    (rows: UInt64, localRows: UInt64, count: Int, byEntryID: [String: [String]])?
+  /// Maps each notification row's `entryID` to the wire notification source IDs it represents,
+  /// built once per rows revision so scroll visibility updates only touch visible entries.
+  func notificationSourceIDs(
+    for visibleEntryIDs: [String], in rows: [TimelineEntryRow]
+  ) -> [String] {
+    guard !visibleEntryIDs.isEmpty, !rows.isEmpty else { return [] }
+    let index: [String: [String]]
+    if let memo = notificationSourcesMemo,
+      memo.rows == storedRowsRevision,
+      memo.localRows == storedLocalRowsRevision,
+      memo.count == rows.count
+    {
+      index = memo.byEntryID
+    } else {
+      var built: [String: [String]] = [:]
+      built.reserveCapacity(rows.count)
+      for row in rows {
+        guard
+          row.children.contains(where: {
+            if case .notification = $0.content { true } else { false }
+          })
+        else { continue }
+        built[row.id.entryID] =
+          row.notificationSources.isEmpty ? [row.id.entryID] : row.notificationSources
+      }
+      notificationSourcesMemo = (storedRowsRevision, storedLocalRowsRevision, rows.count, built)
+      index = built
+    }
+    var result: [String] = []
+    for entryID in visibleEntryIDs {
+      if let sources = index[entryID] {
+        result.append(contentsOf: sources)
+      }
+    }
+    return result
+  }
   public internal(set) var containsOwnerHeader = false
   public internal(set) var containsAvailableProfileOwner = false
   public internal(set) var containsPost = false

@@ -2,7 +2,9 @@ import Foundation
 import Observation
 import RoostApplication
 import RoostIdentity
+import RoostMedia
 import RoostPersistence
+import SwiftUI
 import Testing
 
 @testable import RoostDomain
@@ -309,5 +311,38 @@ import Testing
       TimelineQuoteCard.estimatedTextWidth(availableWidth: 305, hasSideThumbnail: false) == 281)
     #expect(
       TimelineQuoteCard.estimatedTextWidth(availableWidth: 305, hasSideThumbnail: true) == 199)
+  }
+
+  private actor StubImageLoader: ImageLoading {
+    func preview(_ request: ImageRequest) async throws -> LoadedImage? { nil }
+    func load(_ request: ImageRequest) async throws -> LoadedImage {
+      throw CancellationError()
+    }
+  }
+
+  @Test func timelineRowViewDoesNotReadReplyOrderControlEnvironmentDirectly() {
+    let query = QueryIdentity(account: owner.id, timeline: .post, owner: "12345")
+    let reply = TimelineEntryRow(
+      id: EntryIdentity(query: query, entryID: "reply-1"),
+      pinned: false,
+      children: [TimelineChildRow(id: "reply-1", content: .post(post(text: "Reply")))],
+      occurrences: [])
+    let rowView = TimelineRowView(
+      row: reply, version: UUID(), focused: false, query: query, account: owner,
+      model: TimelinePageModel(), renderingID: UUID(), images: StubImageLoader(),
+      environment: MediaEnvironment(isExpensive: false, isConstrained: false, isLowPower: false),
+      scope: ReadingZoomScope(owner: owner), zoomNamespace: Namespace().wrappedValue,
+      revealedPosts: [], loads: [:], readStartedAt: nil, canReadEarlier: false,
+      windowLoading: false, showsWindowGaps: false, sectionControls: nil,
+      localSearchControls: nil, reveal: { _ in }, openMedia: { _, _, _, _, _ in })
+    let rowReadsAnyViewEnvironment = Mirror(reflecting: rowView).children.contains {
+      type(of: $0.value) == Environment<AnyView?>.self
+    }
+    let leafReadsAnyViewEnvironment = Mirror(reflecting: FocalReplyOrderControl()).children
+      .contains {
+        type(of: $0.value) == Environment<AnyView?>.self
+      }
+    #expect(!rowReadsAnyViewEnvironment)
+    #expect(leafReadsAnyViewEnvironment)
   }
 }

@@ -31,7 +31,6 @@ struct TimelineRowView: View, Equatable {
   var mediaGrid = false
   let reveal: (String) -> Void
   let openMedia: (PostRowModel, Media, ReadingZoomSource?, MediaPlaybackPlacement?, Bool) -> Void
-  @Environment(\.postContext.replyOrderControl) private var replyOrderControl
   @Environment(\.openRoute) private var openRoute
   @Environment(\.dynamicTypeSize) private var dynamicType
   @Environment(\.readingDisplay.density) private var density
@@ -190,7 +189,7 @@ struct TimelineRowView: View, Equatable {
     }
     if query.timeline == .bookmarks { BookmarkRemovalNotice(post: post).id(post.id) }
     if query.timeline == .post, post.id?.postID == query.owner {
-      replyOrderControl
+      FocalReplyOrderControl()
     }
   }
   @ViewBuilder private func nonPostChildView(
@@ -677,6 +676,16 @@ private struct BookmarkRemovalNotice: View {
         removed = true
       }
     }
+  }
+}
+
+/// Reads `postContext.replyOrderControl` only on the focal post row so non-focal reply rows
+/// never invalidate when the detail page writes a new `AnyView`.
+struct FocalReplyOrderControl: View {
+  @Environment(\.postContext.replyOrderControl) private var replyOrderControl
+
+  var body: some View {
+    replyOrderControl
   }
 }
 

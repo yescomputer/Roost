@@ -240,4 +240,126 @@ private actor PlaybackAccess: ImageLoading {
     #expect(pool.selected == nil)
   }
 
+  @Test func automaticStartDwellsBeforeCreatingSessionWhileManualAndResumeStartImmediately()
+    async throws
+  {
+    actor DwellGate {
+      private var recordedDurations: [Duration] = []
+      private var waiting: CheckedContinuation<Void, any Error>?
+      private var enteredWaiter: CheckedContinuation<Void, Never>?
+      private var hasEntered = false
+      private var holdNext = false
+      func hold() {
+        holdNext = true
+        hasEntered = false
+      }
+      func durations() -> [Duration] { recordedDurations }
+      func waitUntilEntered() async {
+        if hasEntered {
+          hasEntered = false
+          return
+        }
+        await withCheckedContinuation { enteredWaiter = $0 }
+      }
+      func sleep(_ duration: Duration) async throws {
+        recordedDurations.append(duration)
+        guard holdNext else { return }
+        holdNext = false
+        try await withTaskCancellationHandler {
+          try await waitForRelease()
+        } onCancel: {
+          Task { await self.cancelWaiting() }
+        }
+      }
+      private func waitForRelease() async throws {
+        try await withCheckedThrowingContinuation {
+          (continuation: CheckedContinuation<Void, any Error>) in
+          if Task.isCancelled {
+            continuation.resume(throwing: CancellationError())
+          } else {
+            waiting = continuation
+            if let waiter = enteredWaiter {
+              enteredWaiter = nil
+              waiter.resume()
+            } else {
+              hasEntered = true
+            }
+          }
+        }
+      }
+      func finish() {
+        waiting?.resume()
+        waiting = nil
+      }
+      private func cancelWaiting() {
+        waiting?.resume(throwing: CancellationError())
+        waiting = nil
+      }
+    }
+
+    var created = 0
+    let sessions = [PlaybackFixture(), PlaybackFixture()]
+    var nextIndex = 0
+    let model = InlinePlaybackModel { _ in
+      created += 1
+      let session = sessions[nextIndex]
+      nextIndex += 1
+      return session
+    }
+    let pool = InlinePlaybackPool()
+    let item = try media()
+    let gate = DwellGate()
+
+    // Leaving during the automatic dwell cancels before any session is created.
+    await gate.hold()
+    let cancelled = Task {
+      await model.startAfterDwellIfNeeded(
+        media: item, owner: owner, images: PlaybackAccess(), pool: pool,
+        environment: environment, manual: false, sleep: { try await gate.sleep($0) })
+    }
+    await gate.waitUntilEntered()
+    cancelled.cancel()
+    await cancelled.value
+    #expect(created == 0)
+    #expect(model.phase == .idle)
+    #expect(await gate.durations() == [InlinePlaybackModel.automaticStartDwell])
+
+    // Completing the automatic dwell creates and starts the session.
+    await gate.hold()
+    let automatic = Task {
+      await model.startAfterDwellIfNeeded(
+        media: item, owner: owner, images: PlaybackAccess(), pool: pool,
+        environment: environment, manual: false, sleep: { try await gate.sleep($0) })
+    }
+    await gate.waitUntilEntered()
+    #expect(created == 0)
+    await gate.finish()
+    await automatic.value
+    #expect(created == 1)
+    #expect(sessions[0].played == 1)
+    #expect(
+      await gate.durations() == [
+        InlinePlaybackModel.automaticStartDwell, InlinePlaybackModel.automaticStartDwell,
+      ])
+
+    // Resuming an already-presented automatic session skips the dwell.
+    model.suspend()
+    await model.startAfterDwellIfNeeded(
+      media: item, owner: owner, images: PlaybackAccess(), pool: pool,
+      environment: environment, manual: false, sleep: { try await gate.sleep($0) })
+    #expect(created == 1)
+    #expect(sessions[0].played == 2)
+    #expect(await gate.durations().count == 2)
+
+    // Manual start bypasses the dwell and creates a session immediately.
+    model.stop()
+    await model.startAfterDwellIfNeeded(
+      media: item, owner: owner, images: PlaybackAccess(), pool: pool,
+      environment: environment, manual: true, sleep: { try await gate.sleep($0) })
+    #expect(created == 2)
+    #expect(sessions[1].played == 1)
+    #expect(await gate.durations().count == 2)
+    model.stop()
+  }
+
 }

@@ -164,7 +164,7 @@ struct InlineMediaTile<Preview: View>: View {
           playback.pause()
           return
         }
-        await playback.start(
+        await playback.startAfterDwellIfNeeded(
           media: media, owner: owner, images: images, pool: pool, environment: environment,
           quality: preferences?.videoQuality ?? .auto, manual: requested, context: playbackContext)
       }

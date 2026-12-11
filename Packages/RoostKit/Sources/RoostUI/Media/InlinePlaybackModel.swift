@@ -249,6 +249,10 @@ extension InlinePlaybackSession {
 }
 
 @MainActor @Observable final class InlinePlaybackModel: LazyStateInitializable {
+  /// Dwell before automatic inline playback allocates a player session so fast-scrolled tiles do
+  /// not create and tear down AVPlayers. Manual taps and live-session resumes start immediately.
+  static let automaticStartDwell: Duration = .milliseconds(200)
+
   var position: Double? { session?.position }
   var phase: PlaybackPhase { playback.phase }
   var firstFrameReady: Bool { playback.hasFirstFrame }
@@ -286,6 +290,24 @@ extension InlinePlaybackSession {
   func presents(_ media: Media, owner: AccountRef, context: MediaPlaybackContext?) -> Bool {
     session != nil && input == Input(media: media, owner: owner, context: context)
       && context?.accepts(owner) != false
+  }
+  func startAfterDwellIfNeeded(
+    media: Media, owner: AccountRef, images: any ImageLoading, pool: InlinePlaybackPool,
+    environment: MediaEnvironment, quality: VideoQuality = .auto, manual: Bool,
+    context: MediaPlaybackContext? = nil,
+    sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+  ) async {
+    if !manual, !presents(media, owner: owner, context: context) {
+      do {
+        try await sleep(Self.automaticStartDwell)
+      } catch {
+        return
+      }
+      guard !Task.isCancelled else { return }
+    }
+    await start(
+      media: media, owner: owner, images: images, pool: pool, environment: environment,
+      quality: quality, manual: manual, context: context)
   }
   func start(
     media: Media, owner: AccountRef, images: any ImageLoading, pool: InlinePlaybackPool,

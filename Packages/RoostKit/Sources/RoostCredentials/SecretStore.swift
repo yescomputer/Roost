@@ -66,6 +66,7 @@ public enum SecretAccessibility: Sendable { case background, foreground }
 public actor KeychainStore: SecretStore {
   public static let credentialsService = RoostAppIdentity.namespace + ".credentials"
   public static let chatPINService = RoostAppIdentity.namespace + ".chat-pin"
+  public static let translationAPIKeyService = RoostAppIdentity.namespace + ".translation-api-key"
   private let service: String
   private let accessGroup: String?
   private let accessibility: SecretAccessibility

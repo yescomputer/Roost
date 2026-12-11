@@ -45,6 +45,7 @@ package struct ReadingDisplayScope {
 /// body passes of the shell and pages that read it are not redrawn for them.
 nonisolated struct ReadingServicesScope: Equatable {
   var preferences: PreferencesModel? = nil
+  var translationSettings: TranslationSettingsModel? = nil
   var chatModel: ChatModel? = nil
   var audioSpaceCoordinator: AudioStreamCoordinator? = nil
   var postTranslator: (any PostTranslating)? = nil
@@ -64,7 +65,8 @@ nonisolated struct ReadingServicesScope: Equatable {
   var actionConfirmation: ActionConfirmation? = nil
 
   static func == (lhs: Self, rhs: Self) -> Bool {
-    lhs.preferences === rhs.preferences && lhs.chatModel === rhs.chatModel
+    lhs.preferences === rhs.preferences && lhs.translationSettings === rhs.translationSettings
+      && lhs.chatModel === rhs.chatModel
       && lhs.audioSpaceCoordinator === rhs.audioSpaceCoordinator
       && ScopeIdentity.same(lhs.postTranslator, rhs.postTranslator)
       && lhs.mediaLayout === rhs.mediaLayout && lhs.postDetailPreheat === rhs.postDetailPreheat

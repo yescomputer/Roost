@@ -64,6 +64,10 @@ enum ReadingAssemblyEvent { case publishing, mediaSaving }
   let cache: TimelineFileCache
   let media: MediaDiskCache
   let mediaLayouts: MediaLayoutLockStore
+  let translationCache: PersistentTranslationCache
+  let translationConfigStore: TranslationConfigurationStore
+  let translationKeyStore: any TranslationAPIKeyStoring
+  let cloudTranslator: CloudPostTranslator
   let seen: SeenStore
   let history: ReadingHistoryStore
   let customTimelineSources: CustomTimelineSourceStore
@@ -209,12 +213,17 @@ enum ReadingAssemblyEvent { case publishing, mediaSaving }
     let mediaLayouts = MediaLayoutLockStore(
       root: root, credentialAuthority: service.credentialAuthority)
     self.mediaLayouts = mediaLayouts
+    let translationCache = PersistentTranslationCache(root: root)
+    self.translationCache = translationCache
+    let translationConfigStore = TranslationConfigurationStore(root: dataRoot)
+    self.translationConfigStore = translationConfigStore
     seen = try SeenStore(persistence: persistence)
     history = ReadingHistoryStore(persistence: persistence)
     let customTimelineSources = CustomTimelineSourceStore(persistence: persistence)
     self.customTimelineSources = customTimelineSources
     maintenance = CacheMaintenance(
-      timelines: cache, media: media, seen: seen, mediaLayouts: mediaLayouts)
+      timelines: cache, media: media, seen: seen, mediaLayouts: mediaLayouts,
+      translations: translationCache)
     let uploadWait = try ProcessingWaitPolicy()
     self.uploadWait = uploadWait
     // Atomically register additional durable roots, cache root, and fallback receipt fences AFTER
@@ -228,7 +237,7 @@ enum ReadingAssemblyEvent { case publishing, mediaSaving }
           weak pollVoteJournal, weak outboxJournal,
           weak listCreationJournal,
           weak listDeletionJournal, weak listBannerJournal, weak mutedKeywordJournal,
-          weak profileEditJournal, weak bannerFiles,
+          weak profileEditJournal, weak bannerFiles, weak translationCache,
         ] account in
         try await pollVoteJournal?.removeAccount(account)
         try await outboxJournal?.removeAccount(account)
@@ -238,6 +247,7 @@ enum ReadingAssemblyEvent { case publishing, mediaSaving }
         try mutedKeywordJournal?.removeAccount(account)
         try await profileEditJournal?.removeAccount(account)
         try bannerFiles?.removeAccount(account)
+        await translationCache?.removeAccount(account)
       })
     let backendContext = ServiceBackendContext(
       service: service, persistence: persistence, root: root, dataRoot: dataRoot,
@@ -251,6 +261,12 @@ enum ReadingAssemblyEvent { case publishing, mediaSaving }
       listBannerJournal: listBannerJournal, uploadWait: uploadWait)
     self.backendContext = backendContext
     let coreAdapters = backend.makeCoreAdapters(context: backendContext)
+    let translationKeyStore: any TranslationAPIKeyStoring =
+      coreAdapters.translationKeyStore ?? TranslationAPIKeyStore()
+    self.translationKeyStore = translationKeyStore
+    let cloudTransport: any HTTPTransport =
+      coreAdapters.cloudTranslationTransport ?? DeferredHTTPTransport { try URLSessionTransport() }
+    cloudTranslator = CloudPostTranslator(transport: cloudTransport, keyStore: translationKeyStore)
     self.removerTokens = tokens
     if let overridePIN = coreAdapters.chatPINStore {
       chatPINStore = overridePIN

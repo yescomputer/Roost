@@ -25,6 +25,7 @@ struct PostTranslationInput: Equatable {
 /// One visible post owns disclosure and cancellation; the session translator owns reuse.
 @MainActor @Observable final class PostTranslationModel {
   private(set) var state = PostTranslationState.idle
+  private(set) var lastError: PostTranslationError?
   private(set) var attempt: PostTranslationAttempt?
   /// Not observed: the input changes with visibility and scene state on every scroll, and a new
   /// row's first input arrives while it appears. What a post shows changes only through
@@ -45,6 +46,12 @@ struct PostTranslationInput: Equatable {
     return state
   }
 
+  func failureReason(for request: PostTranslationRequest?) -> PostTranslationError? {
+    let error = lastError
+    guard let request, input?.request == request, state == .failed else { return nil }
+    return error
+  }
+
   /// Called on every change of the post's input and again from its task. The same input
   /// leaves nothing to do: the previous call already settled the state it implies.
   func update(_ next: PostTranslationInput) {
@@ -53,6 +60,7 @@ struct PostTranslationInput: Equatable {
       // A new row's first input finds nothing to reset; skip the writes so its view is not
       // invalidated again.
       if state != .idle { state = .idle }
+      if lastError != nil { lastError = nil }
       if attempt != nil { attempt = nil }
       automaticAttempted = false
       manualChoice = false
@@ -62,6 +70,7 @@ struct PostTranslationInput: Equatable {
       if attempt?.automatic == true { suspend() }
       if !next.automatic, automaticAttempted, !manualChoice {
         state = .idle
+        lastError = nil
         automaticAttempted = false
       }
     }
@@ -80,47 +89,69 @@ struct PostTranslationInput: Equatable {
     manualChoice = true
     if state.isShowing(for: input.request?.textRevision) {
       state = .idle
+      lastError = nil
       attempt = nil
     } else {
-      request(automatic: false)
+      request(automatic: false, forceRefresh: false)
     }
   }
 
   func retry(_ input: PostTranslationInput) {
     update(input)
     manualChoice = true
-    request(automatic: false)
+    request(automatic: false, forceRefresh: true)
   }
 
-  private func request(automatic: Bool) {
+  func retranslate(_ input: PostTranslationInput) {
+    update(input)
+    manualChoice = true
+    request(automatic: false, forceRefresh: true)
+  }
+
+  private func request(automatic: Bool, forceRefresh: Bool = false) {
     guard let input, input.eligible, let request = input.request else { return }
-    if let embedded = input.embedded,
-      embedded.destinationLanguage.map(XPostTranslation.target(for:)) == request.target
+    if !forceRefresh,
+      request.providerKey == RoostDomain.Translation.xProvider,
+      let embedded = input.embedded,
+      embedded.destinationLanguage.map(XPostTranslation.target(for:))
+        == XPostTranslation.target(for: request.target)
     {
       attempt = nil
+      lastError = nil
       state = .translated(
         RoostDomain.Translation(
           sourceRevision: request.textRevision, text: embedded.text,
           detectedSource: embedded.sourceLanguage, provider: RoostDomain.Translation.xProvider))
     } else {
+      lastError = nil
       state = .translating
-      attempt = PostTranslationAttempt(request: request, automatic: automatic)
+      attempt = PostTranslationAttempt(
+        request: request, automatic: automatic, forceRefresh: forceRefresh)
     }
   }
 
   func run(using translator: (any PostTranslating)?) async {
     guard let pending = attempt else { return }
     guard let translator else {
+      lastError = .unavailable
       state = .unavailable
       attempt = nil
       return
     }
     do {
-      let result = try await translator.translate(pending.request)
+      let result = try await translator.translate(
+        pending.request, forceRefresh: pending.forceRefresh)
       guard !Task.isCancelled, attempt == pending, input?.request == pending.request else { return }
-      state = result.applies(to: pending.request.textRevision) ? .translated(result) : .failed
+      if result.applies(to: pending.request.textRevision) {
+        lastError = nil
+        state = .translated(result)
+      } else {
+        lastError = .invalidOutput
+        state = .failed
+      }
     } catch {
       guard !Task.isCancelled, attempt == pending, input?.request == pending.request else { return }
+      lastError = error
       state = error == .unavailable ? .unavailable : .failed
     }
     if attempt == pending { attempt = nil }
@@ -130,6 +161,7 @@ struct PostTranslationInput: Equatable {
     guard let pending = attempt else { return }
     if pending.automatic { automaticAttempted = false }
     attempt = nil
+    lastError = nil
     state = .idle
   }
 }

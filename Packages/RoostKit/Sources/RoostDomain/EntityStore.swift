@@ -255,9 +255,12 @@ struct EntityStore {
       if value.content != old.content {
         value.translation = nil
         value.translatable = nil
-        if old.content != nil || old.translation != nil || old.translatable != nil {
+        value.language = nil
+        if old.content != nil || old.translation != nil || old.translatable != nil
+          || old.language != nil
+        {
           let contentOrder = orders["content"] ?? order
-          for field in ["translation", "translatable"] {
+          for field in ["translation", "translatable", "language"] {
             orders[field] = max(orders[field] ?? 0, contentOrder)
           }
         }
@@ -271,6 +274,10 @@ struct EntityStore {
         value.translation = Self.merge(
           patch.translation, old: value.translation, field: "translation", order: order,
           orders: &orders)
+        if let language = patch.language {
+          value.language = Self.merge(
+            language, old: value.language, field: "language", order: order, orders: &orders)
+        }
       }
       if value != old { value.contentRevision = try nextRevision() }
       current.value = value

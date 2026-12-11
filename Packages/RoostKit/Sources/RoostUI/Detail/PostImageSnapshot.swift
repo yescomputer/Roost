@@ -14,9 +14,11 @@ public nonisolated enum PostImageStyle: String, CaseIterable, Sendable, Equatabl
 public nonisolated struct PostImageTranslation: Sendable, Equatable {
   public let text: String
   public let sourceLanguage: String?
-  public init(text: String, sourceLanguage: String? = nil) {
+  public let providerName: String?
+  public init(text: String, sourceLanguage: String? = nil, providerName: String? = nil) {
     self.text = text
     self.sourceLanguage = sourceLanguage
+    self.providerName = providerName
   }
 }
 

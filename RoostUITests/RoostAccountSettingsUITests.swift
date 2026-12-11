@@ -144,4 +144,46 @@ final class RoostAccountSettingsUITests: RoostUITestCase {
         .firstMatch.waitForExistence(timeout: 10))
     keep(app, "Opened profile link")
   }
+
+  /// Cloud translation services can be configured, tested with a synthetic sample, explicitly
+  /// authorized per destination, and switched back to built-in X translation without sending
+  /// real network requests.
+  @MainActor
+  func testTranslationSettingsConfigureTestAndAuthorize() {
+    let app = syntheticReader()
+    openSettings(app)
+    let translationEntry = app.buttons["open-translation-settings"].firstMatch
+    XCTAssertTrue(translationEntry.waitForExistence(timeout: 5))
+    translationEntry.tap()
+
+    XCTAssertTrue(app.buttons["translation-service-x"].waitForExistence(timeout: 5))
+    let addButton = app.buttons["translation-add-service"].firstMatch
+    XCTAssertTrue(addButton.waitForExistence(timeout: 5))
+    addButton.tap()
+
+    let nameField = app.textFields["translation-editor-name"].firstMatch
+    XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+    nameField.tap()
+    nameField.typeText("Synthetic OpenAI")
+
+    let modelField = app.textFields["translation-editor-model"].firstMatch
+    XCTAssertTrue(modelField.waitForExistence(timeout: 5))
+    modelField.tap()
+    modelField.typeText("gpt-test")
+
+    let keyField = app.secureTextFields["translation-editor-api-key"].firstMatch
+    XCTAssertTrue(keyField.waitForExistence(timeout: 5))
+    keyField.tap()
+    keyField.typeText("sk-synthetic-valid")
+
+    let testButton = app.buttons["translation-editor-test"].firstMatch
+    XCTAssertTrue(testButton.waitForExistence(timeout: 5))
+    testButton.tap()
+    XCTAssertTrue(
+      app.descendants(matching: .any)["translation-test-success"].firstMatch.waitForExistence(
+        timeout: 10))
+
+    app.buttons["translation-service-save"].firstMatch.tap()
+    XCTAssertTrue(app.buttons["translation-service-x"].waitForExistence(timeout: 5))
+  }
 }

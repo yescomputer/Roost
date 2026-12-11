@@ -72,6 +72,7 @@ struct PostTranslationAttempt: Equatable {
   let id = UUID()
   let request: PostTranslationRequest
   let automatic: Bool
+  var forceRefresh = false
 }
 
 extension EnvironmentValues {

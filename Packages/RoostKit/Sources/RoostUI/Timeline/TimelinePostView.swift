@@ -54,6 +54,7 @@ struct TimelinePostView: View {
     var shouldAutoRevealMediaWarning: Bool { false }
   #endif
   var preferences: PreferencesModel? { services.preferences }
+  var translationSettings: TranslationSettingsModel? { services.translationSettings }
   #if canImport(UIKit)
     var browser: BrowserOpener? { actions.browserOpener }
   #endif
@@ -163,6 +164,9 @@ struct TimelinePostView: View {
           // The link at the end of the text hangs a little below it, where the action bar's
           // targets begin: there the link wins, so a tap meant for it is never a write.
           PostStage { postBodyText(shown) }.zIndex(1)
+        }
+        if let bilingual = bilingualTranslatedBody {
+          PostStage { bilingualTranslationBlock(bilingual) }.zIndex(1)
         }
         if let disclosure = post.disclosure { PostDisclosureLabels(disclosure: disclosure) }
         if hasReadingActions {

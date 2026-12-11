@@ -6,7 +6,7 @@ import Testing
 struct PreferenceDescriptorTests {
   @Test("Every PreferenceKey descriptor preserves scope, valid default, and invalid rejection")
   func exhaustiveKeyDescriptors() {
-    #expect(PreferenceKey.allCases.count == 44)
+    #expect(PreferenceKey.allCases.count == 50)
     let account = AccountScopePair.sample
     for key in PreferenceKey.allCases {
       let descriptor = key.descriptor

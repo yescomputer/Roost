@@ -96,6 +96,12 @@ extension TimelinePostView {
         }
         .accessibilityIdentifier("post-copy-translation")
       }
+      if shownTranslation != nil, !previewOnly, canTranslate {
+        Button("Retranslate", systemImage: "arrow.clockwise") {
+          translation.retranslate(translationInput(asked: true))
+        }
+        .accessibilityIdentifier("post-retranslate")
+      }
       if let source = postVideoSource, let openVideo = compose?.openWithVideo {
         Button("Post video", systemImage: "square.and.arrow.up.on.square") {
           openVideo(source, composeContext)
@@ -290,9 +296,38 @@ extension TimelinePostView {
     guard post.replyAuthor?.userID == post.owner.id.userID else { return nil }
     return post.conversation
   }
+  var isUsingCloudTranslation: Bool {
+    translationSettings?.isUsingCloudService == true
+  }
+  var isReplyTranslationScene: Bool {
+    post.replyTo != nil || (!expanded && focalTranslation != nil && focalTranslation?.post != post.id)
+  }
+  var resolvedSourceLanguage: String? {
+    let raw = post.text.map { String($0.characters) }
+    return TranslationLanguageDetector.resolveSourceLanguage(
+      declared: post.language, embeddedSource: post.translation?.sourceLanguage, text: raw)
+  }
+  var effectiveAutomaticTranslation: Bool {
+    guard preferences?.translationDisplayMode != .original,
+      preferences?.automaticTranslation == true
+    else { return false }
+    let sceneEnabled =
+      isReplyTranslationScene
+      ? (preferences?.autoTranslateReplies != false)
+      : (preferences?.autoTranslateTimelinePosts != false)
+    guard sceneEnabled else { return false }
+    if let skipped = preferences?.translationSkipLanguages,
+      skipped.shouldSkip(sourceLanguage: resolvedSourceLanguage)
+    {
+      return false
+    }
+    if isUsingCloudTranslation {
+      return translationSettings?.isActiveCloudServiceReadyForAuto == true
+    }
+    return true
+  }
   var showsTranslation: Bool {
-    expanded || preferences?.previewTranslation != false
-      || preferences?.automaticTranslation == true
+    expanded || preferences?.previewTranslation != false || effectiveAutomaticTranslation
   }
   /// The translation the post shows now; one of text the post no longer shows counts as none.
   var shownTranslation: RoostDomain.Translation? {
@@ -302,7 +337,10 @@ extension TimelinePostView {
   }
   var exportTranslation: PostImageTranslation? {
     guard let shown = shownTranslation, !shown.text.isEmpty else { return nil }
-    return PostImageTranslation(text: shown.text, sourceLanguage: shown.detectedSource)
+    return PostImageTranslation(
+      text: shown.text, sourceLanguage: shown.detectedSource,
+      providerName: shown.provider == RoostDomain.Translation.xProvider
+        ? nil : (shown.providerDisplayName ?? shown.provider))
   }
   var copyableFocalTranslation: String? {
     PostTranslationCopy.focalTranslatedText(
@@ -310,19 +348,60 @@ extension TimelinePostView {
       focalOwner: focalTranslation?.owner, focalPost: focalTranslation?.post,
       shownTranslation: shownTranslation)
   }
-  /// As on X, a translation takes the place of the post's text, with the original a tap away.
+  /// In `.translation` mode (default) and manual `.original` reveal, a translation replaces the
+  /// post's text. In `.bilingual` mode, the original body stays visible and the translated text
+  /// renders directly beneath it via `bilingualTranslatedBody`.
   var shownBody: ReadingBody? {
     guard let shown = shownTranslation else { return post.readingBody }
+    if preferences?.translationDisplayMode == .bilingual {
+      return post.readingBody
+    }
+    let text = shown.rendered(original: post.textDocument)
+    return ReadingBody(text: text, script: TextScript(text))
+  }
+  var bilingualTranslatedBody: ReadingBody? {
+    guard preferences?.translationDisplayMode == .bilingual,
+      let shown = shownTranslation
+    else { return nil }
     let text = shown.rendered(original: post.textDocument)
     return ReadingBody(text: text, script: TextScript(text))
   }
 
+  @ViewBuilder func bilingualTranslationBlock(_ translated: ReadingBody) -> some View {
+    let size = expanded ? typography.detailSize : typography.bodySize
+    let isRTL = translated.script.rightToLeft
+    HStack(alignment: .top, spacing: 8) {
+      RoundedRectangle(cornerRadius: 1.5)
+        .fill(Color.accentColor.opacity(0.45))
+        .frame(width: 3)
+      Text(translated.text)
+        .font(.system(size: size))
+        .readingLineSpacing(cjk: translated.script.cjk, size: size)
+        .multilineTextAlignment(isRTL ? .trailing : .leading)
+        .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
+        .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
+        .modifier(PostBodySelection(enabled: expanded || post.readOnlyHistory))
+        .accessibilityIdentifier("post-bilingual-translation")
+    }
+    .padding(.top, 2)
+  }
+
   var canTranslate: Bool {
-    post.available && !post.readOnlyHistory && post.text?.characters.isEmpty == false
-      && (post.translation != nil || post.translatable != false)
+    guard post.available, !post.readOnlyHistory, post.text?.characters.isEmpty == false else {
+      return false
+    }
+    if isUsingCloudTranslation { return true }
+    return post.translation != nil || post.translatable != false
+  }
+  var effectiveTargetIdentifier: String {
+    TranslationTargetLanguage.effectiveIdentifier(
+      configured: preferences?.translationTargetLanguage ?? TranslationTargetLanguage.appLocaleCode,
+      preferredLocalization: Bundle.main.preferredLocalizations.first)
   }
   var translationTarget: String {
-    XPostTranslation.target(for: Bundle.main.preferredLocalizations.first ?? "zh-Hans")
+    isUsingCloudTranslation
+      ? effectiveTargetIdentifier
+      : XPostTranslation.target(for: effectiveTargetIdentifier)
   }
   /// The request hashes the post's text, so a post builds it only once a translation can start
   /// on its own or was asked for; until then it shows the link that asks.
@@ -330,17 +409,26 @@ extension TimelinePostView {
   func translationRequest(asked: Bool) -> PostTranslationRequest? {
     let wanted =
       asked || translation.hasRequest
-      || (canTranslate && !previewOnly && preferences?.automaticTranslation == true)
+      || (canTranslate && !previewOnly && effectiveAutomaticTranslation)
     guard wanted, let id = post.id, let revision = post.textRevision else { return nil }
+    let providerKey = translationSettings?.activeProviderKey ?? RoostDomain.Translation.xProvider
+    let fingerprint = translationSettings?.activeConfigurationFingerprint ?? "x-v1"
+    let sourceText: String? =
+      providerKey == RoostDomain.Translation.xProvider
+      ? nil
+      : (post.readingBody.map { String($0.text.characters) }
+        ?? post.text.map { String($0.characters) })
     return PostTranslationRequest(
-      owner: post.owner, post: id, textRevision: revision, target: translationTarget)
+      owner: post.owner, post: id, textRevision: revision, target: translationTarget,
+      sourceText: sourceText, providerKey: providerKey, configurationFingerprint: fingerprint)
   }
   /// Active as far as this post knows; the lifecycle adds visibility, exposure and scene state.
   var translationInput: PostTranslationInput { translationInput(asked: false) }
   func translationInput(asked: Bool) -> PostTranslationInput {
     PostTranslationInput(
-      request: translationRequest(asked: asked), embedded: post.translation,
-      automatic: preferences?.automaticTranslation == true,
+      request: translationRequest(asked: asked),
+      embedded: isUsingCloudTranslation ? nil : post.translation,
+      automatic: effectiveAutomaticTranslation,
       eligible: canTranslate && !previewOnly, active: !previewOnly)
   }
   func toggleTranslation() {
@@ -406,15 +494,28 @@ extension TimelinePostView {
     case .translating:
       Text("Translating…").foregroundStyle(.secondary)
     case .unavailable:
-      Text("X translation isn't available for this post right now.")
-        .foregroundStyle(.secondary)
-        .accessibilityIdentifier("post-translation-unavailable")
+      Text(
+        isUsingCloudTranslation
+          ? "The selected translation service isn't available."
+          : "X translation isn't available for this post right now."
+      )
+      .foregroundStyle(.secondary)
+      .accessibilityIdentifier("post-translation-unavailable")
     case .failed:
+      let reason = translation.failureReason(for: translationBinding) ?? .failed
       HStack(alignment: .firstTextBaseline, spacing: ReadingStyle.componentSpacing) {
-        Text("The translation could not be loaded.").foregroundStyle(.secondary)
-        ReadingActionButton(title: String(localized: "Retry"), identifier: "post-translation-retry")
-        {
-          translation.retry(translationInput(asked: true))
+        Text(translationErrorMessage(reason)).foregroundStyle(.secondary)
+        if reason == .unauthorized || reason == .missingAPIKey {
+          ReadingActionButton(
+            title: String(localized: "Settings"), identifier: "post-translation-settings"
+          ) {
+            openRoute?.open(.setting(.translation))
+          }
+        } else {
+          ReadingActionButton(title: String(localized: "Retry"), identifier: "post-translation-retry")
+          {
+            translation.retry(translationInput(asked: true))
+          }
         }
       }
       .accessibilityIdentifier("post-translation-failed")
@@ -437,14 +538,19 @@ extension TimelinePostView {
     }
   }
 
-  /// Names the post's language when X reported one the system can name.
+  /// Names the post's language when reported and indicates the actual provider that produced it.
   static func translatedBy(_ result: RoostDomain.Translation, locale: Locale)
     -> LocalizedStringKey
   {
-    guard let code = result.detectedSource,
-      let language = locale.localizedString(forLanguageCode: code)
-    else { return "Translated by X" }
-    return "Translated from \(language) by X"
+    let isX = result.provider == RoostDomain.Translation.xProvider
+    let language = result.detectedSource.flatMap { locale.localizedString(forLanguageCode: $0) }
+    if isX {
+      if let language { return "Translated from \(language) by X" }
+      return "Translated by X"
+    }
+    let provider = result.providerDisplayName ?? result.provider
+    if let language { return "Translated from \(language) by \(provider)" }
+    return "Translated by \(provider)"
   }
 
   @ViewBuilder func articleMedia(_ media: Media) -> some View {

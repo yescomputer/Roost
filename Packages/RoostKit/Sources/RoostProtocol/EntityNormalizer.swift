@@ -438,6 +438,11 @@ extension NormalizationState {
     }
     patch.translatable = boolean(value.at(["is_translatable"]), path: ["is_translatable"])
     patch.translation = translation(value.at(["grok_translated_post_with_availability"]))
+    if let rawLang = pick(value, [["legacy", "lang"], ["lang"]])?.stringValue,
+      let normalizedLang = TranslationSkipLanguages.normalizeCode(rawLang)
+    {
+      patch.language = .value(normalizedLang)
+    }
     // A full Tweet omits the field when it has no declaration. A preview/partial object did
     // not state the field at all; keeping `.missing` preserves the last read label.
     patch.disclosure =

@@ -14,6 +14,7 @@ public import RoostPlatform
   public let gifImages: any ImageLoading
   public let network: NetworkStatus
   public let preferences: PreferencesModel
+  public let translationSettings: TranslationSettingsModel?
   public let challenges: ChallengeCenter
   public let seen: any SeenStoring
   public let history: any ReadingHistoryStoring
@@ -40,6 +41,7 @@ public import RoostPlatform
     gifImages: any ImageLoading,
     network: NetworkStatus,
     preferences: PreferencesModel,
+    translationSettings: TranslationSettingsModel? = nil,
     challenges: ChallengeCenter,
     seen: any SeenStoring,
     history: any ReadingHistoryStoring,
@@ -63,6 +65,7 @@ public import RoostPlatform
     self.gifImages = gifImages
     self.network = network
     self.preferences = preferences
+    self.translationSettings = translationSettings
     self.challenges = challenges
     self.seen = seen
     self.history = history
@@ -85,6 +88,7 @@ public import RoostPlatform
 
 @MainActor public struct SettingsServices {
   public let preferences: PreferencesModel
+  public let translation: TranslationSettingsModel?
   public let filters: FilterRulesModel
   public let storage: CacheStorageModel
   public let searchSafety: SearchSafetyModel
@@ -94,6 +98,7 @@ public import RoostPlatform
 
   package init(
     preferences: PreferencesModel,
+    translation: TranslationSettingsModel? = nil,
     filters: FilterRulesModel,
     storage: CacheStorageModel,
     searchSafety: SearchSafetyModel,
@@ -102,6 +107,7 @@ public import RoostPlatform
     updates: AppUpdateModel
   ) {
     self.preferences = preferences
+    self.translation = translation
     self.filters = filters
     self.storage = storage
     self.searchSafety = searchSafety

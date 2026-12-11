@@ -44,6 +44,7 @@ struct PreferenceToggle: View {
 
 struct PostDisplaySettingsView: View {
   let preferences: PreferencesModel
+  var translation: TranslationSettingsModel? = nil
   var body: some View {
     AppearanceSettingsForm(preferences: preferences) {
       Section {
@@ -128,13 +129,22 @@ struct PostDisplaySettingsView: View {
         Text("Sharing remains available in the post menu.")
       }
       Section {
+        if let translation {
+          NavigationLink(value: AppRoute.setting(.translation)) {
+            LabeledContent("Translation settings") {
+              Text(verbatim: translation.activeProviderDisplayName)
+                .foregroundStyle(.secondary)
+            }
+          }
+          .accessibilityIdentifier("open-post-display-translation")
+        }
         readingPreferenceToggle(key: .previewTranslation, preferences: preferences)
         readingPreferenceToggle(key: .automaticTranslation, preferences: preferences)
       } header: {
         Text("Translation")
       } footer: {
         Text(
-          "Use X’s built-in translation for visible posts. When automatic translation is off, tap Show translation below a post. Show original returns to the post’s text."
+          "Configure built-in X or cloud translation services, display mode, target language, and automatic translation rules."
         )
       }
       PreferencesStatus(preferences: preferences)

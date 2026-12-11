@@ -118,6 +118,7 @@
     func readingServices<Content: View>(_ content: Content) -> some View {
       let servicesScope = ReadingServicesScope(
         preferences: features.settings.preferences,
+        translationSettings: features.reading.translationSettings,
         chatModel: features.reading.chat,
         audioSpaceCoordinator: features.reading.audioSpaces,
         postTranslator: features.reading.translator,

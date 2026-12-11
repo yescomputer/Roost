@@ -12,6 +12,7 @@ import RoostUI
 
 @MainActor final class SharedSettingsResources {
   let preferences: PreferencesModel
+  let translation: TranslationSettingsModel
   let filterStore: FilterRuleStore
   let ruleLists: GitHubRuleLists
   let hardLabor: HardLaborListClient
@@ -24,6 +25,7 @@ import RoostUI
 
   init(
     preferences: PreferencesModel,
+    translation: TranslationSettingsModel,
     filterStore: FilterRuleStore,
     ruleLists: GitHubRuleLists,
     hardLabor: HardLaborListClient,
@@ -35,6 +37,7 @@ import RoostUI
     updates: AppUpdateModel
   ) {
     self.preferences = preferences
+    self.translation = translation
     self.filterStore = filterStore
     self.ruleLists = ruleLists
     self.hardLabor = hardLabor
@@ -51,6 +54,7 @@ import RoostUI
   {
     SettingsServices(
       preferences: scopedPreferences ?? preferences,
+      translation: translation,
       filters: FilterRulesModel(
         store: filterStore, lists: ruleLists, hardLabor: hardLabor, owner: owner),
       storage: storage,
@@ -71,13 +75,21 @@ extension ReadingAssemblyCore {
     let hardLabor = HardLaborListClient(transport: adapters.ruleListTransport)
     let storage = CacheStorageModel(
       measure: { [maintenance] in await maintenance.usageBreakdown() },
-      clear: { [maintenance, scope, images = reading.images, mediaLayout = reading.mediaLayout] in
+      clear: {
+        [
+          maintenance, scope, images = reading.images, mediaLayout = reading.mediaLayout,
+          translator = reading.sharedTranslator, translationSettings = reading.translationSettings,
+        ] in
         await images.clearMemory()
         mediaLayout.clearMemory()
-        return await maintenance.clear(accounts: Array(scope.accounts.values))
+        await translator.clearAllCache()
+        let cleared = await maintenance.clear(accounts: Array(scope.accounts.values))
+        await translationSettings.refreshCacheCounts()
+        return cleared
       })
     return SharedSettingsResources(
       preferences: preferences,
+      translation: reading.translationSettings,
       filterStore: FilterRuleStore(persistence: persistence), ruleLists: rules,
       hardLabor: hardLabor,
       storage: storage,

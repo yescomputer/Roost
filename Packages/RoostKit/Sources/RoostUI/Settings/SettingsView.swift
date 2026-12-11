@@ -135,6 +135,9 @@ struct AppSettingsRows: View {
       Label("Post display", systemImage: "rectangle.and.text.magnifyingglass").foregroundStyle(
         .primary)
     }.accessibilityIdentifier("open-post-display-settings")
+    NavigationLink(value: AppRoute.setting(.translation)) {
+      Label("Translation", systemImage: "translate").foregroundStyle(.primary)
+    }.accessibilityIdentifier("open-translation-settings")
     NavigationLink(value: AppRoute.setting(.playback)) {
       Label("Playback and media", systemImage: "play.rectangle").foregroundStyle(.primary)
     }.accessibilityIdentifier("open-playback-settings")
@@ -190,8 +193,13 @@ struct SettingsPage: View {
     case .tabBar:
       TabBarSettingsView(
         preferences: preferences, canReadOwnLikes: canReadOwnLikes, canUseChat: canUseChat)
-    case .postDisplay: PostDisplaySettingsView(preferences: preferences)
+    case .postDisplay:
+      PostDisplaySettingsView(preferences: preferences, translation: settings.translation)
     case .postActions: PostActionBarSettingsView(preferences: preferences)
+    case .translation where settings.translation != nil:
+      if let translation = settings.translation {
+        TranslationSettingsView(preferences: preferences, translation: translation)
+      }
     case .playback: PlaybackSettingsView(preferences: preferences)
     case .browsing: BrowsingSettingsView(preferences: preferences)
     case .posting: PostingSettingsView(preferences: preferences)
@@ -200,7 +208,7 @@ struct SettingsPage: View {
     case .diagnostics where metricArchive != nil:
       if let metricArchive { DiagnosticReportsView(archive: metricArchive) }
     case .about: AboutRoostView(preferences: preferences, updates: settings.updates)
-    case .mutedWords, .notificationFilters, .diagnostics:
+    case .mutedWords, .notificationFilters, .diagnostics, .translation:
       ContentUnavailableView {
         Label("Setting unavailable", systemImage: "gearshape")
       } description: {
@@ -507,6 +515,10 @@ private struct StorageSettingsView: View {
           cacheSize(storage.usage?.mediaBytes)
         }
         .accessibilityIdentifier("storage-media-usage")
+        LabeledContent("Cached translations") {
+          cacheSize(storage.usage?.translationsBytes)
+        }
+        .accessibilityIdentifier("storage-translations-usage")
         LabeledContent("Total") {
           cacheSize(storage.bytes)
         }

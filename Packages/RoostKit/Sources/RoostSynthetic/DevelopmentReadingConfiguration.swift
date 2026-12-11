@@ -103,7 +103,9 @@
         chatTokens: syntheticChat,
         chatPINStore: ChatPINStore(store: SyntheticChatSecretStore()),
         audioSpaces: SyntheticAudioSpaces(),
-        sensitiveMedia: postActions)
+        sensitiveMedia: postActions,
+        translationKeyStore: SyntheticTranslationKeyStore(),
+        cloudTranslationTransport: SyntheticCloudTranslationTransport())
     }
 
     public func makeTimelineAdapters(context: ServiceBackendContext) -> TimelineBackendAdapters {

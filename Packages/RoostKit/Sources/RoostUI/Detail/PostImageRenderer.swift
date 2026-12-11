@@ -202,10 +202,13 @@ struct PostImageCanvas: View {
   }
 
   private func translationHeader(_ translation: PostImageTranslation) -> LocalizedStringKey {
-    guard let code = translation.sourceLanguage,
-      let language = locale.localizedString(forLanguageCode: code)
-    else { return "Translated by X" }
-    return "Translated from \(language) by X"
+    let language = translation.sourceLanguage.flatMap { locale.localizedString(forLanguageCode: $0) }
+    if let provider = translation.providerName, !provider.isEmpty {
+      if let language { return "Translated from \(language) by \(provider)" }
+      return "Translated by \(provider)"
+    }
+    if let language { return "Translated from \(language) by X" }
+    return "Translated by X"
   }
 
   @ViewBuilder private func articleContent(_ article: ArticlePreview) -> some View {

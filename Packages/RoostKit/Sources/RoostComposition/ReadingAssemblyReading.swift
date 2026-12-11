@@ -18,6 +18,8 @@ import RoostUI
   let gifImages: any ImageLoading
   let network: NetworkStatus
   let preferences: PreferencesModel
+  let translationSettings: TranslationSettingsModel
+  let sharedTranslator: SharedPostTranslator
   let challenges: ChallengeCenter
   let seen: SeenStore
   let history: ReadingHistoryStore
@@ -46,6 +48,8 @@ import RoostUI
     gifImages: any ImageLoading,
     network: NetworkStatus,
     preferences: PreferencesModel,
+    translationSettings: TranslationSettingsModel,
+    sharedTranslator: SharedPostTranslator,
     challenges: ChallengeCenter,
     seen: SeenStore,
     history: ReadingHistoryStore,
@@ -73,6 +77,8 @@ import RoostUI
     self.gifImages = gifImages
     self.network = network
     self.preferences = preferences
+    self.translationSettings = translationSettings
+    self.sharedTranslator = sharedTranslator
     self.challenges = challenges
     self.seen = seen
     self.history = history
@@ -108,6 +114,7 @@ import RoostUI
       reader: reader,
       images: images, gifImages: gifImages, network: network,
       preferences: scopedPreferences ?? preferences,
+      translationSettings: translationSettings,
       challenges: challenges,
       seen: seen, history: history, searchHistory: searchHistory,
       snoozeTopics: SnoozeTopicsModel(source: snoozeTopicSource, owner: owner),
@@ -152,13 +159,48 @@ extension ReadingAssemblyCore {
     } else {
       acknowledgeSharedMessage = nil
     }
+    let configStore = translationConfigStore
+    let keyStore = translationKeyStore
+    let cloud = cloudTranslator
+    let cache = translationCache
+    let xTranslator = adapters.translator
+    @MainActor final class TranslationSettingsBox {
+      weak var model: TranslationSettingsModel?
+    }
+    let settingsBox = TranslationSettingsBox()
+    let routing = RoutingPostTranslator(
+      xTranslator: xTranslator,
+      cloudTranslator: cloud,
+      configuration: { [configStore, settingsBox] in
+        if let current = await MainActor.run(body: { settingsBox.model?.configuration }) {
+          return current
+        }
+        return (try? await configStore.load()) ?? .default
+      })
+    let sharedTranslator = SharedPostTranslator(source: routing, persistentCache: cache)
+    let translationSettings = TranslationSettingsModel(
+      configStore: configStore,
+      keyStore: keyStore,
+      tester: cloud,
+      clearCacheForProvider: { providerKey in
+        await sharedTranslator.clearCache(forProviderKey: providerKey)
+      },
+      clearAllCache: {
+        await sharedTranslator.clearAllCache()
+      },
+      countCacheEntries: { providerKey in
+        await sharedTranslator.cachedEntryCount(providerKey: providerKey)
+      })
+    settingsBox.model = translationSettings
     return SharedReadingResources(
       reader: reader,
       images: images, gifImages: gifImages, network: network, preferences: preferences,
+      translationSettings: translationSettings,
+      sharedTranslator: sharedTranslator,
       challenges: challenges,
       seen: seen, history: history, searchHistory: SearchHistoryStore(persistence: persistence),
       snoozeTopicSource: adapters.snoozeTopics,
-      translator: SharedPostTranslator(source: adapters.translator),
+      translator: sharedTranslator,
       communityUpdates: communityUpdates, typeahead: adapters.typeahead, gifs: adapters.gifs,
       searchLanguages: adapters.searchLanguages,
       availability: availability,

@@ -21,6 +21,8 @@ public struct PostRecord: Sendable, Equatable, Codable, Identifiable {
   public var translatable: Bool?
   /// X's translation of the current text; dropped when the text changes without a new one.
   public var translation: PostTranslation?
+  /// Optional source language code reported by X (`legacy.lang`).
+  public var language: String?
   /// The account's content declarations; nil when no read stated them.
   public var disclosure: ContentDisclosure?
   /// The confirmed media content warning, when a complete wrapped post stated one.

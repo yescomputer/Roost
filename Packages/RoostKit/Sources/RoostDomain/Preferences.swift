@@ -162,6 +162,8 @@ public enum PreferenceKey: String, Sendable, CaseIterable, Codable {
   case topicExclusions, notificationViews, notificationMentionViews, timelineContentFilters
   case inAppBrowser, showShare, showViews, hideForYou, hideHomeComposer, previewTranslation,
     automaticTranslation
+  case translationDisplayMode, translationTargetLanguage, translationSkipLanguages
+  case autoTranslateTimelinePosts, autoTranslateReplies, autoTranslateQuotes
   case mediaAutoplay, videoQuality, closeVideoAtEnd, landscapeVideoFullscreen
   case replySort
   case hideRecommendedFollows, deduplicateHome, automaticRefresh, homeReselection, homeChrome
@@ -194,6 +196,26 @@ public enum PreferenceKey: String, Sendable, CaseIterable, Codable {
     case .previewTranslation:
       Preference(self, domain: .device, default: ReadingSwitch.on).erased
     case .automaticTranslation:
+      Preference(self, domain: .device, default: ReadingSwitch.on).erased
+    case .translationDisplayMode:
+      Preference(self, domain: .device, default: TranslationDisplayMode.translation).erased
+    case .translationTargetLanguage:
+      Preference(
+        self, domain: .device, default: TranslationTargetLanguage.appLocaleCode,
+        encode: { $0 },
+        decode: { TranslationTargetLanguage.accepts($0) ? $0 : nil }
+      ).erased
+    case .translationSkipLanguages:
+      Preference(
+        self, domain: .device, default: TranslationSkipLanguages(),
+        encode: \.storedValue,
+        decode: TranslationSkipLanguages.init(storedValue:)
+      ).erased
+    case .autoTranslateTimelinePosts:
+      Preference(self, domain: .device, default: ReadingSwitch.on).erased
+    case .autoTranslateReplies:
+      Preference(self, domain: .device, default: ReadingSwitch.on).erased
+    case .autoTranslateQuotes:
       Preference(self, domain: .device, default: ReadingSwitch.on).erased
     case .mediaAutoplay:
       Preference(self, domain: .device, default: MediaAutoplay.wifi).erased

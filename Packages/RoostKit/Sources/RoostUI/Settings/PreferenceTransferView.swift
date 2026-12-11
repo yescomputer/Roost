@@ -305,6 +305,7 @@ func preferenceGroupTitle(_ group: PreferenceGroup) -> String {
   case .account: String(localized: "Timelines and search")
   case .appearance: String(localized: "Appearance")
   case .postDisplay: String(localized: "Post display")
+  case .translation: String(localized: "Translation")
   case .playback: String(localized: "Playback and media")
   case .browsing: String(localized: "Browsing and navigation")
   case .posting: String(localized: "Posting and interactions")
@@ -337,6 +338,12 @@ func preferenceTitle(_ key: RoostDomain.PreferenceKey) -> String {
   case .hideHomeComposer: String(localized: "Hide Home compose buttons")
   case .previewTranslation: String(localized: "Show translation in previews")
   case .automaticTranslation: String(localized: "Show translations by default")
+  case .translationDisplayMode: String(localized: "Translation display")
+  case .translationTargetLanguage: String(localized: "Target language")
+  case .translationSkipLanguages: String(localized: "Skip source languages")
+  case .autoTranslateTimelinePosts: String(localized: "Timeline posts")
+  case .autoTranslateReplies: String(localized: "Replies")
+  case .autoTranslateQuotes: String(localized: "Quoted posts")
   case .mediaAutoplay: String(localized: "Autoplay videos and GIFs")
   case .videoQuality: String(localized: "Video playback quality")
   case .closeVideoAtEnd: String(localized: "Close video when it ends")
@@ -464,6 +471,28 @@ func preferenceValue(_ key: RoostDomain.PreferenceKey, _ value: String) -> Strin
     return delay == .off ? String(localized: "Off") : String(localized: "\(delay.seconds) seconds")
   }
 
+  if key == .translationDisplayMode {
+    return switch TranslationDisplayMode(rawValue: value) {
+    case .translation: String(localized: "Translation only")
+    case .bilingual: String(localized: "Bilingual")
+    case .original: String(localized: "Original only")
+    case nil: String(localized: "Unavailable")
+    }
+  }
+  if key == .translationTargetLanguage {
+    if value == TranslationTargetLanguage.appLocaleCode {
+      return String(localized: "Follow app language")
+    }
+    return Locale.current.localizedString(forIdentifier: value) ?? value
+  }
+  if key == .translationSkipLanguages {
+    guard let skipped = TranslationSkipLanguages(storedValue: value) else {
+      return String(localized: "Unavailable")
+    }
+    if skipped.codes.isEmpty { return String(localized: "None") }
+    return skipped.codes.map { Locale.current.localizedString(forLanguageCode: $0) ?? $0 }
+      .joined(separator: " · ")
+  }
   if key == .homeChrome, value == "never" { return String(localized: "Keep bars visible") }
   if key == .videoQuality, value == "standard" { return String(localized: "Standard definition") }
   return switch value {

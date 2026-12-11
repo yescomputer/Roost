@@ -358,6 +358,7 @@ public struct TimelineArchive: Sendable, Codable, Equatable {
       patch.counts = record.counts.mapValues(FieldInput.value)
       patch.translatable = record.translatable.map(FieldInput.value) ?? .missing
       patch.translation = record.translation.map(FieldInput.value) ?? .missing
+      patch.language = record.language.map(FieldInput.value) ?? .missing
       patch.editHistory = record.editHistory.map(FieldInput.value) ?? .missing
       patch.disclosure = record.disclosure.map(FieldInput.value) ?? .missing
       patch.mediaWarning = record.mediaWarning.map(FieldInput.value) ?? .missing

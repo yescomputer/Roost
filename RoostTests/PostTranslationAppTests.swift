@@ -177,6 +177,83 @@ private actor TranslationAppSource: PostTranslating {
     }
   }
 
+  @Test(.timeLimit(.minutes(1)))
+  func independentQuoteTranslationAndSceneSkipTogglesRespectSettings() async throws {
+    let owner = AccountRef(id: AccountID(userID: "local-reader"), sessionGeneration: 1)
+    let quote = QuoteRowModel(
+      id: PostIdentity(postID: "quoted-1"), author: "Quoted Author",
+      text: AttributedString("Bonjour tout le monde."), available: true, username: "quoted",
+      translatable: true, language: "fr")
+    let row = PostRowModel(
+      id: PostIdentity(postID: "outer-1"), owner: owner, revision: 1, author: nil,
+      text: AttributedString("今日は晴れです。"), createdAt: nil, counts: [:], media: [], quote: quote,
+      repostedBy: nil, article: nil, available: true, translatable: true, language: "ja")
+
+    let preferences = PreferencesModel(
+      store: PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true)))
+    await preferences.loadDevice()
+    // Skip Japanese for automatic translation, keep quotes auto-translating in bilingual mode.
+    preferences.set(.translationSkipLanguages, value: "ja")
+    preferences.set(.translationDisplayMode, value: TranslationDisplayMode.bilingual.rawValue)
+    preferences.set(.autoTranslateTimelinePosts, value: "on")
+    preferences.set(.autoTranslateQuotes, value: "on")
+    await preferences.flush()
+
+    let source = TranslationAppSource()
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previousKey = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    let host = UIHostingController(
+      rootView: ScrollView {
+        TimelinePostView(
+          post: row, images: TranslationAppImages(),
+          environment: MediaEnvironment(isExpensive: false, isConstrained: false, isLowPower: false),
+          openMedia: { _, _ in })
+      }
+      .frame(width: 350)
+      .transformEnvironment(\.readingServices) {
+        $0.preferences = preferences
+        $0.postTranslator = source
+      }
+      .environment(\.scenePhase, .active)
+      .environment(\.timelinePageVisible, true))
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+      previousKey?.makeKey()
+    }
+
+    // Only the French quoted post auto-translates; the skipped Japanese outer post stays idle.
+    let autoRequest = try await source.events.next()
+    #expect(autoRequest.post.postID == "quoted-1")
+    #expect(await source.requests.count == 1)
+
+    func controls(in view: UIView, id: String) -> [BoundedPostControl] {
+      let current: [BoundedPostControl] =
+        if let control = view as? BoundedPostControl, control.accessibilityIdentifier == id {
+          [control]
+        } else {
+          []
+        }
+      return current + view.subviews.flatMap { controls(in: $0, id: id) }
+    }
+
+    // Manual translation on the skipped outer post remains usable and independent of quote state.
+    try await waitForNativeFrame {
+      host.view.layoutIfNeeded()
+      return controls(in: host.view, id: "preview-translate").count == 1
+        && controls(in: host.view, id: "quote-translate").count == 1
+    }
+    let outerTranslate = try #require(controls(in: host.view, id: "preview-translate").first)
+    outerTranslate.sendActions(for: .touchUpInside)
+    let manualRequest = try await source.events.next()
+    #expect(manualRequest.post.postID == "outer-1")
+    #expect(await source.requests.count == 2)
+  }
+
   private func post(_ id: String) -> some View {
     let owner = AccountRef(id: AccountID(userID: "local-reader"), sessionGeneration: 1)
     let row = PostRowModel(

@@ -186,6 +186,7 @@ public enum SettingsRoute: String, Sendable, Hashable, Codable, CaseIterable {
   case tabBar = "tab_bar"
   case postDisplay = "post_display"
   case postActions = "post_actions"
+  case translation
   case playback, browsing, posting
   case storage
   /// Export, import and defaults for both the account's and this device's settings.

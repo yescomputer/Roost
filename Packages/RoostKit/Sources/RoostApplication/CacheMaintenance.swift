@@ -15,18 +15,21 @@ public actor CacheMaintenance {
   private let media: MediaDiskCache
   private let seen: SeenStore
   private let mediaLayouts: MediaLayoutLockStore?
+  private let translations: PersistentTranslationCache?
   private let diagnostics = Diagnostics(category: .persistence)
   private var busy = false
   private var waiting: [CheckedContinuation<Void, Never>] = []
 
   public init(
     timelines: TimelineFileCache, media: MediaDiskCache, seen: SeenStore,
-    mediaLayouts: MediaLayoutLockStore? = nil
+    mediaLayouts: MediaLayoutLockStore? = nil,
+    translations: PersistentTranslationCache? = nil
   ) {
     self.timelines = timelines
     self.media = media
     self.seen = seen
     self.mediaLayouts = mediaLayouts
+    self.translations = translations
   }
 
   /// Nil when another pass or a clear is still running.
@@ -54,6 +57,9 @@ public actor CacheMaintenance {
       } catch { failures += 1 }
       do { try await seen.readingHistory.cleanup(owner: account, now: now) } catch { failures += 1 }
     }
+    if let translations {
+      await translations.cleanup(now: now)
+    }
     diagnostics.record(failures == 0 ? .cacheCleaned : .cacheCleanupFailed)
     return CacheMaintenanceReport(
       timelineFiles: timelineFiles, mediaEntries: mediaEntries, seenOccurrences: seenOccurrences,
@@ -77,7 +83,14 @@ public actor CacheMaintenance {
       } else {
         nil
       }
-    return CacheStorageUsage(pagesBytes: pages, mediaBytes: combinedMedia)
+    let translationBytes: Int? =
+      if let translations {
+        await translations.storedBytes()
+      } else {
+        0
+      }
+    return CacheStorageUsage(
+      pagesBytes: pages, mediaBytes: combinedMedia, translationsBytes: translationBytes)
   }
 
   /// Removes every saved page and cached media file for `accounts` and public media, waiting for
@@ -99,6 +112,9 @@ public actor CacheMaintenance {
     do { try await media.clear(scope: .publicResource) } catch { cleared = false }
     if let mediaLayouts {
       do { try await mediaLayouts.clear(account: nil) } catch { cleared = false }
+    }
+    if let translations {
+      await translations.clearAll()
     }
     diagnostics.record(cleared ? .cacheCleaned : .cacheCleanupFailed)
     return cleared

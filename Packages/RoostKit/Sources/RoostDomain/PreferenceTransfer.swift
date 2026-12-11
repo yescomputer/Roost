@@ -2,7 +2,7 @@ public import Foundation
 
 /// The settings "Restore defaults" resets together, one group per settings page.
 public enum PreferenceGroup: String, CaseIterable, Sendable {
-  case account, appearance, postDisplay, playback, browsing, posting
+  case account, appearance, postDisplay, translation, playback, browsing, posting
   public var keys: [PreferenceKey] {
     switch self {
     case .account:
@@ -15,9 +15,14 @@ public enum PreferenceGroup: String, CaseIterable, Sendable {
     case .postDisplay:
       [
         .textSize, .countDisplay, .showShare, .showViews,
-        .previewTranslation, .automaticTranslation,
         .readingDensity, .lineHeight, .mediaSize, .collapseLongPosts, .postLineLimit,
         .timelineActionArrangement, .showAuthorHandle, .showVerificationBadge,
+      ]
+    case .translation:
+      [
+        .previewTranslation, .automaticTranslation, .translationDisplayMode,
+        .translationTargetLanguage, .translationSkipLanguages, .autoTranslateTimelinePosts,
+        .autoTranslateReplies, .autoTranslateQuotes,
       ]
     case .playback:
       [.mediaAutoplay, .videoQuality, .imageQuality, .closeVideoAtEnd, .landscapeVideoFullscreen]

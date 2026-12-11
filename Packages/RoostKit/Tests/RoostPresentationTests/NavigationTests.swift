@@ -150,7 +150,8 @@ struct NavigationTests {
     #expect(
       Set(SettingsRoute.allCases.map(\.rawValue)) == [
         "filtering", "local_filters", "hidden_topics", "muted_words", "notification_filters",
-        "timelines", "appearance", "tab_bar", "post_display", "post_actions", "playback",
+        "timelines", "appearance", "tab_bar", "post_display", "post_actions", "translation",
+        "playback",
         "browsing", "posting", "storage", "backup", "diagnostics", "about",
       ])
     // Pages that were merged, renamed or removed are gone, not kept as aliases.

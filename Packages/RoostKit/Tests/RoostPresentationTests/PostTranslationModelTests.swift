@@ -269,4 +269,61 @@ import Testing
         post: historyRow, expanded: true, focalOwner: owner, focalPost: focalID,
         shownTranslation: shown) == nil)
   }
+
+  @Test func cloudProviderIgnoresEmbeddedXTranslationAndRetranslateForcesRefresh() async {
+    actor RefreshSpy: PostTranslating {
+      var calls: [(PostTranslationRequest, Bool)] = []
+      var errorToThrow: PostTranslationError?
+      func setError(_ error: PostTranslationError?) { errorToThrow = error }
+      func translate(_ request: PostTranslationRequest) async throws(PostTranslationError)
+        -> RoostDomain.Translation
+      {
+        try await translate(request, forceRefresh: false)
+      }
+      func translate(
+        _ request: PostTranslationRequest, forceRefresh: Bool
+      ) async throws(PostTranslationError) -> RoostDomain.Translation {
+        calls.append((request, forceRefresh))
+        if let errorToThrow { throw errorToThrow }
+        return RoostDomain.Translation(
+          sourceRevision: request.textRevision,
+          text: forceRefresh ? "Fresh cloud translation" : "Cloud translation",
+          detectedSource: "ja", provider: request.providerKey, providerDisplayName: "My Claude")
+      }
+    }
+
+    let spy = RefreshSpy()
+    let model = PostTranslationModel()
+    let cloudRequest = PostTranslationRequest(
+      owner: AccountRef(id: AccountID(userID: "cloud-reader"), sessionGeneration: 1),
+      post: PostIdentity(postID: "p-cloud"), textRevision: "rev-1", target: "en",
+      sourceText: "こんにちは", providerKey: "cloud:11111111-1111-1111-1111-111111111111",
+      configurationFingerprint: "fp-1")
+    let cloudInput = PostTranslationInput(
+      request: cloudRequest,
+      embedded: PostTranslation(
+        text: "X embedded should not be used", sourceLanguage: "ja", destinationLanguage: "en"),
+      automatic: true, eligible: true, active: true)
+
+    model.update(cloudInput)
+    model.startAutomatically()
+    await model.run(using: spy)
+    #expect(model.state.visibleTranslation(for: "rev-1")?.text == "Cloud translation")
+    #expect(model.state.visibleTranslation(for: "rev-1")?.providerDisplayName == "My Claude")
+    #expect(await spy.calls.count == 1)
+    #expect(await spy.calls.first?.1 == false)
+
+    // Retranslate bypasses cache via forceRefresh: true.
+    model.retranslate(cloudInput)
+    await model.run(using: spy)
+    #expect(model.state.visibleTranslation(for: "rev-1")?.text == "Fresh cloud translation")
+    #expect(await spy.calls.last?.1 == true)
+
+    // Unauthorized error is surfaced as actionable failure reason.
+    await spy.setError(.unauthorized)
+    model.retry(cloudInput)
+    await model.run(using: spy)
+    #expect(model.state == .failed)
+    #expect(model.failureReason(for: cloudRequest) == .unauthorized)
+  }
 }

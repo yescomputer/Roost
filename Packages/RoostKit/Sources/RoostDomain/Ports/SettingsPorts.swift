@@ -105,14 +105,18 @@ public nonisolated protocol HardLaborListFetching: Sendable {
 public nonisolated struct CacheStorageUsage: Sendable, Equatable {
   public let pagesBytes: Int?
   public let mediaBytes: Int?
-  public init(pagesBytes: Int?, mediaBytes: Int?) {
+  public let translationsBytes: Int?
+  public init(pagesBytes: Int?, mediaBytes: Int?, translationsBytes: Int? = 0) {
     self.pagesBytes = pagesBytes.flatMap { $0 >= 0 ? $0 : nil }
     self.mediaBytes = mediaBytes.flatMap { $0 >= 0 ? $0 : nil }
+    self.translationsBytes = translationsBytes.flatMap { $0 >= 0 ? $0 : nil }
   }
   public var totalBytes: Int? {
-    guard let pagesBytes, let mediaBytes else { return nil }
-    let sum = pagesBytes.addingReportingOverflow(mediaBytes)
-    return sum.overflow ? nil : sum.partialValue
+    guard let pagesBytes, let mediaBytes, let translationsBytes else { return nil }
+    let first = pagesBytes.addingReportingOverflow(mediaBytes)
+    guard !first.overflow else { return nil }
+    let second = first.partialValue.addingReportingOverflow(translationsBytes)
+    return second.overflow ? nil : second.partialValue
   }
 }
 

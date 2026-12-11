@@ -2,28 +2,47 @@ public import Foundation
 public import RoostIdentity
 public import RoostText
 
-/// A translation kept apart from the original, for the text revision it was made from. Posts are
-/// translated only by X's built-in translation (D9, confirmed 2026-09-25 and narrowed to X alone
-/// on 2026-09-27).
-public struct Translation: Sendable, Equatable {
+/// A translation kept apart from the original, for the text revision it was made from.
+public struct Translation: Sendable, Equatable, Codable {
   public let sourceRevision: String
   public let text: String
   public let detectedSource: String?
   public let provider: String
+  /// Human-readable name of the provider that produced this translation (nil for built-in X).
+  public let providerDisplayName: String?
   public let entities: [TextEntity]
+
   public init(
-    sourceRevision: String, text: String, detectedSource: String?, provider: String,
+    sourceRevision: String,
+    text: String,
+    detectedSource: String?,
+    provider: String,
+    providerDisplayName: String? = nil,
     entities: [TextEntity] = []
   ) {
     self.sourceRevision = sourceRevision
     self.text = text
     self.detectedSource = detectedSource
     self.provider = provider
+    self.providerDisplayName = providerDisplayName
     self.entities = entities
   }
+
   /// Recalculate ranges in the translated text. Original offsets never apply to a translation.
+  ///
+  /// Built-in X translations use X's server-supplied entities plus original URL fallbacks.
+  /// Cloud translations treat model/provider output as untrusted data and link only URLs,
+  /// mentions, hashtags, and cashtags verified against the original post's entities.
   public func rendered(original: TextDocument?) -> AttributedString {
     let revision = renderingRevision
+    if provider != Self.xProvider {
+      let verified = Self.verifiedCloudEntities(in: text, original: original, revision: revision)
+      return TextRenderer.render(
+        TextDocument(
+          rawText: text, textRevision: revision, indexUnit: .utf16, entities: verified),
+        recognizeEntities: false
+      ).attributedString()
+    }
     let known = Set(entities.compactMap(\.rawURL))
     let fallback = (original?.entities ?? []).filter {
       $0.kind == .url && $0.rawURL.map { !known.contains($0) } == true
@@ -38,6 +57,7 @@ public struct Translation: Sendable, Equatable {
         entities: entities + fallback)
     ).attributedString()
   }
+
   /// The revision the translated text is rendered under. The entities were made together with
   /// this text, so their shared revision is used as is; the text is hashed only when they
   /// disagree, so a stray entity is still dropped as stale.
@@ -45,6 +65,147 @@ public struct Translation: Sendable, Equatable {
     guard let first = entities.first?.textRevision else { return "translation" }
     return entities.allSatisfy({ $0.textRevision == first }) ? first : Self.revision(of: text)
   }
+
+  /// Extracts interactive entities from `translatedText` ONLY when they match a verified URL,
+  /// mention, hashtag, or cashtag present in `original`. Newly invented URLs or mentions are kept
+  /// as plain non-clickable text.
+  private static func verifiedCloudEntities(
+    in translatedText: String, original: TextDocument?, revision: String
+  ) -> [TextEntity] {
+    guard let original else { return [] }
+    let originalRendered = TextRenderer.render(original, recognizeEntities: true)
+    var result: [TextEntity] = []
+
+    // 1. Verified URL mappings from original entities and rendered URL runs.
+    struct URLCandidate {
+      let raw: String
+      let expanded: String
+      let display: String?
+    }
+    var seenURLKeys: Set<String> = []
+    var urlCandidates: [URLCandidate] = []
+    func addURLCandidate(raw: String?, expanded: String?, display: String?) {
+      guard let raw, !raw.isEmpty else { return }
+      let resolved = expanded ?? raw
+      guard !resolved.isEmpty, seenURLKeys.insert(raw).inserted else { return }
+      urlCandidates.append(URLCandidate(raw: raw, expanded: resolved, display: display))
+    }
+    for entity in original.entities where entity.kind == .url {
+      addURLCandidate(raw: entity.rawURL, expanded: entity.expandedURL, display: entity.display)
+      addURLCandidate(
+        raw: entity.expandedURL, expanded: entity.expandedURL ?? entity.rawURL,
+        display: entity.display)
+      if let display = entity.display, !display.isEmpty,
+        display.contains(".") || display.contains("/")
+      {
+        addURLCandidate(
+          raw: display, expanded: entity.expandedURL ?? entity.rawURL, display: display)
+      }
+    }
+    let originalNSString = originalRendered.text as NSString
+    for run in originalRendered.runs {
+      guard case .url(let url) = run.target else { continue }
+      addURLCandidate(raw: url.absoluteString, expanded: url.absoluteString, display: nil)
+      let nsRange = NSRange(location: run.utf16Range.start, length: run.utf16Range.length)
+      if NSMaxRange(nsRange) <= originalNSString.length {
+        let token = originalNSString.substring(with: nsRange)
+        addURLCandidate(raw: token, expanded: url.absoluteString, display: nil)
+      }
+    }
+    // Longer URLs first so an expanded URL wins over a prefix substring if both exist.
+    urlCandidates.sort { $0.raw.utf16.count > $1.raw.utf16.count }
+    for candidate in urlCandidates {
+      result += urlEntities(
+        in: translatedText, raw: candidate.raw, expanded: candidate.expanded,
+        display: candidate.display, revision: revision)
+    }
+
+    // 2. Verified mentions, hashtags, and cashtags from original.
+    var verifiedMentions: [String: (name: String, targetID: String?)] = [:]
+    var verifiedHashtags: [String: String] = [:]
+    var verifiedCashtags: [String: String] = [:]
+
+    for entity in original.entities {
+      switch entity.kind {
+      case .mention:
+        if let value = entity.value, !value.isEmpty {
+          verifiedMentions[value.lowercased()] = (value, entity.targetID)
+        }
+      case .hashtag:
+        if let value = entity.value, !value.isEmpty {
+          verifiedHashtags[value.lowercased()] = value
+        }
+      case .cashtag:
+        if let value = entity.value, !value.isEmpty {
+          verifiedCashtags[value.lowercased()] = value
+        }
+      default:
+        break
+      }
+    }
+    for run in originalRendered.runs {
+      switch run.target {
+      case .user(let id, let name) where !name.isEmpty:
+        let key = name.lowercased()
+        if let existing = verifiedMentions[key] {
+          verifiedMentions[key] = (existing.name, existing.targetID ?? id)
+        } else {
+          verifiedMentions[key] = (name, id)
+        }
+      case .hashtag(let tag) where !tag.isEmpty:
+        verifiedHashtags[tag.lowercased()] = verifiedHashtags[tag.lowercased()] ?? tag
+      case .cashtag(let tag) where !tag.isEmpty:
+        verifiedCashtags[tag.lowercased()] = verifiedCashtags[tag.lowercased()] ?? tag
+      default:
+        break
+      }
+    }
+
+    let translatedNSString = translatedText as NSString
+    let fullRange = NSRange(location: 0, length: translatedNSString.length)
+
+    if !verifiedMentions.isEmpty, let regex = Self.mentionRegex {
+      for match in regex.matches(in: translatedText, range: fullRange) {
+        let token = translatedNSString.substring(with: match.range(at: 1))
+        guard token.utf8.count <= 15, let allowed = verifiedMentions[token.lowercased()] else {
+          continue
+        }
+        result.append(
+          TextEntity(
+            range: TextOffsets(match.range.location, NSMaxRange(match.range)),
+            kind: .mention, textRevision: revision, value: allowed.name,
+            targetID: allowed.targetID))
+      }
+    }
+    if !verifiedHashtags.isEmpty, let regex = Self.hashtagRegex {
+      for match in regex.matches(in: translatedText, range: fullRange) {
+        let token = translatedNSString.substring(with: match.range(at: 1))
+        guard let allowed = verifiedHashtags[token.lowercased()] else { continue }
+        result.append(
+          TextEntity(
+            range: TextOffsets(match.range.location, NSMaxRange(match.range)),
+            kind: .hashtag, textRevision: revision, value: allowed))
+      }
+    }
+    if !verifiedCashtags.isEmpty, let regex = Self.cashtagRegex {
+      for match in regex.matches(in: translatedText, range: fullRange) {
+        let token = translatedNSString.substring(with: match.range(at: 1))
+        guard let allowed = verifiedCashtags[token.lowercased()] else { continue }
+        result.append(
+          TextEntity(
+            range: TextOffsets(match.range.location, NSMaxRange(match.range)),
+            kind: .cashtag, textRevision: revision, value: allowed))
+      }
+    }
+    return result
+  }
+
+  private static let mentionRegex = try? NSRegularExpression(
+    pattern: #"(?<![\p{L}\p{N}_])[@＠]([A-Za-z0-9_]+)"#)
+  private static let hashtagRegex = try? NSRegularExpression(
+    pattern: #"(?<![\p{L}\p{N}_])[#＃]([\p{L}\p{M}\p{N}_]+)"#)
+  private static let cashtagRegex = try? NSRegularExpression(
+    pattern: #"(?<![\p{L}\p{N}_])[$＄]([A-Za-z][A-Za-z0-9_]{0,14})"#)
 
   /// Every standalone occurrence of `raw`: not preceded or followed by a character that could
   /// continue a URL.
@@ -84,6 +245,7 @@ public struct Translation: Sendable, Equatable {
     default: "_/?#%=&+-".utf16.contains(unit)
     }
   }
+
   /// Shown only while the original still has the same text revision.
   public func applies(to revision: String) -> Bool { sourceRevision == revision }
 
@@ -95,30 +257,71 @@ public struct Translation: Sendable, Equatable {
   public static let xProvider = "x"
 }
 
-/// A post to translate with X's built-in translation (X-REST-32). X translates by post ID, so
-/// the displayed text only supplies the revision the result is bound to.
+/// A post or quote body to translate using the selected provider.
+/// Built-in X translates by post ID; cloud providers translate `sourceText`.
 public struct PostTranslationRequest: Sendable, Equatable {
   public let owner: AccountRef
   public let post: PostIdentity
   public let textRevision: String
   public let target: String
-  public init(owner: AccountRef, post: PostIdentity, textRevision: String, target: String) {
+  public let sourceText: String?
+  public let providerKey: String
+  public let configurationFingerprint: String
+
+  public init(
+    owner: AccountRef,
+    post: PostIdentity,
+    textRevision: String,
+    target: String,
+    sourceText: String? = nil,
+    providerKey: String = Translation.xProvider,
+    configurationFingerprint: String = "x-v1"
+  ) {
     self.owner = owner
     self.post = post
     self.textRevision = textRevision
     self.target = target
+    self.sourceText = sourceText
+    self.providerKey = providerKey
+    self.configurationFingerprint = configurationFingerprint
   }
 }
 
 public enum PostTranslationError: Error, Sendable, Equatable {
-  /// The provider has no reviewed request description yet; nothing was sent.
+  /// The provider has no reviewed request description or selected service yet; nothing was sent.
   case unavailable
+  /// Generic translation failure (e.g. X translation error).
   case failed
+  /// Cloud service destination has not been explicitly authorized by the user; nothing was sent.
+  case unauthorized
+  /// Cloud service API key is missing from local Keychain; nothing was sent.
+  case missingAPIKey
+  /// Provider rejected credentials (HTTP 401/403).
+  case authentication
+  /// Endpoint URL, redirect refusal, or model identifier was rejected (HTTP 400/404/422 or invalid URL).
+  case endpointOrModel
+  /// Provider reported quota exhaustion or rate limiting (HTTP 429/456/529).
+  case quotaOrRateLimit
+  /// Provider returned unreadable, empty, blocked, or oversized output.
+  case invalidOutput
+  /// Network, timeout, or upstream server failure.
+  case network
 }
 
 public protocol PostTranslating: Sendable {
   func translate(_ request: PostTranslationRequest) async throws(PostTranslationError)
     -> Translation
+  func translate(
+    _ request: PostTranslationRequest, forceRefresh: Bool
+  ) async throws(PostTranslationError) -> Translation
+}
+
+extension PostTranslating {
+  public func translate(
+    _ request: PostTranslationRequest, forceRefresh: Bool
+  ) async throws(PostTranslationError) -> Translation {
+    try await translate(request)
+  }
 }
 
 /// X's built-in translation (X-REST-32), as the web client was observed sending it on 2026-09-28:

@@ -10,15 +10,21 @@ struct PreferenceTests {
   @Test func resetGroupsMatchSettingsPagesAndKeepVersionOneFilesReadable() throws {
     #expect(
       PreferenceGroup.allCases == [
-        .account, .appearance, .postDisplay, .playback, .browsing, .posting,
+        .account, .appearance, .postDisplay, .translation, .playback, .browsing, .posting,
       ])
     #expect(Set(PreferenceGroup.appearance.keys) == [.appearance, .accentColor, .tabBarTabs])
     #expect(
       Set(PreferenceGroup.postDisplay.keys) == [
-        .textSize, .countDisplay, .showShare, .showViews, .previewTranslation,
-        .automaticTranslation, .readingDensity, .lineHeight, .mediaSize, .collapseLongPosts,
+        .textSize, .countDisplay, .showShare, .showViews,
+        .readingDensity, .lineHeight, .mediaSize, .collapseLongPosts,
         .postLineLimit,
         .timelineActionArrangement, .showAuthorHandle, .showVerificationBadge,
+      ])
+    #expect(
+      Set(PreferenceGroup.translation.keys) == [
+        .previewTranslation, .automaticTranslation, .translationDisplayMode,
+        .translationTargetLanguage, .translationSkipLanguages, .autoTranslateTimelinePosts,
+        .autoTranslateReplies, .autoTranslateQuotes,
       ])
     #expect(PreferenceKey.previewTranslation.defaultValue == "on")
     #expect(PreferenceKey.automaticTranslation.defaultValue == "on")

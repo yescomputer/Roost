@@ -44,6 +44,8 @@ public import RoostPlatform
   public let chatPINStore: ChatPINStore?
   public let audioSpaces: (any AudioSpaceServing)?
   public let sensitiveMedia: (any SensitiveMediaSettingsChanging)?
+  public let translationKeyStore: (any TranslationAPIKeyStoring)?
+  public let cloudTranslationTransport: (any HTTPTransport)?
 
   public init(
     chat: (any ChatServing)? = nil,
@@ -51,7 +53,9 @@ public import RoostPlatform
     chatTokens: (any ChatTokenProviding)? = nil,
     chatPINStore: ChatPINStore? = nil,
     audioSpaces: (any AudioSpaceServing)? = nil,
-    sensitiveMedia: (any SensitiveMediaSettingsChanging)? = nil
+    sensitiveMedia: (any SensitiveMediaSettingsChanging)? = nil,
+    translationKeyStore: (any TranslationAPIKeyStoring)? = nil,
+    cloudTranslationTransport: (any HTTPTransport)? = nil
   ) {
     self.chat = chat
     self.chatCrypto = chatCrypto
@@ -59,6 +63,8 @@ public import RoostPlatform
     self.chatPINStore = chatPINStore
     self.audioSpaces = audioSpaces
     self.sensitiveMedia = sensitiveMedia
+    self.translationKeyStore = translationKeyStore
+    self.cloudTranslationTransport = cloudTranslationTransport
   }
 }
 

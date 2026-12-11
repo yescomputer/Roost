@@ -29,6 +29,12 @@ public final class PreferencesModel {
   private var ownHideHomeComposer = false
   private var ownPreviewTranslation = true
   private var ownAutomaticTranslation = true
+  private var ownTranslationDisplayMode: TranslationDisplayMode = .translation
+  private var ownTranslationTargetLanguage: String = TranslationTargetLanguage.appLocaleCode
+  private var ownTranslationSkipLanguages = TranslationSkipLanguages()
+  private var ownAutoTranslateTimelinePosts = true
+  private var ownAutoTranslateReplies = true
+  private var ownAutoTranslateQuotes = true
   private var ownConfirmLike = false
   private var ownConfirmFollow = false
   private var ownConfirmPost = false
@@ -67,6 +73,24 @@ public final class PreferencesModel {
   public var previewTranslation: Bool { deviceOwner?.previewTranslation ?? ownPreviewTranslation }
   public var automaticTranslation: Bool {
     deviceOwner?.automaticTranslation ?? ownAutomaticTranslation
+  }
+  public var translationDisplayMode: TranslationDisplayMode {
+    deviceOwner?.translationDisplayMode ?? ownTranslationDisplayMode
+  }
+  public var translationTargetLanguage: String {
+    deviceOwner?.translationTargetLanguage ?? ownTranslationTargetLanguage
+  }
+  public var translationSkipLanguages: TranslationSkipLanguages {
+    deviceOwner?.translationSkipLanguages ?? ownTranslationSkipLanguages
+  }
+  public var autoTranslateTimelinePosts: Bool {
+    deviceOwner?.autoTranslateTimelinePosts ?? ownAutoTranslateTimelinePosts
+  }
+  public var autoTranslateReplies: Bool {
+    deviceOwner?.autoTranslateReplies ?? ownAutoTranslateReplies
+  }
+  public var autoTranslateQuotes: Bool {
+    deviceOwner?.autoTranslateQuotes ?? ownAutoTranslateQuotes
   }
   public var confirmLike: Bool { deviceOwner?.confirmLike ?? ownConfirmLike }
   public var confirmFollow: Bool { deviceOwner?.confirmFollow ?? ownConfirmFollow }
@@ -401,6 +425,15 @@ public final class PreferencesModel {
       ownHideHomeComposer = value(.hideHomeComposer) == "on"
       ownPreviewTranslation = value(.previewTranslation) == "on"
       ownAutomaticTranslation = value(.automaticTranslation) == "on"
+      ownTranslationDisplayMode =
+        TranslationDisplayMode(rawValue: value(.translationDisplayMode)) ?? .translation
+      ownTranslationTargetLanguage = value(.translationTargetLanguage)
+      ownTranslationSkipLanguages =
+        TranslationSkipLanguages(storedValue: value(.translationSkipLanguages))
+        ?? TranslationSkipLanguages()
+      ownAutoTranslateTimelinePosts = value(.autoTranslateTimelinePosts) == "on"
+      ownAutoTranslateReplies = value(.autoTranslateReplies) == "on"
+      ownAutoTranslateQuotes = value(.autoTranslateQuotes) == "on"
       ownConfirmLike = value(.confirmLike) == "on"
       ownConfirmFollow = value(.confirmFollow) == "on"
       ownConfirmPost = value(.confirmPost) == "on"
@@ -468,6 +501,9 @@ public final class PreferencesModel {
     case .hideHomeComposer: hideHomeComposer
     case .previewTranslation: previewTranslation
     case .automaticTranslation: automaticTranslation
+    case .autoTranslateTimelinePosts: autoTranslateTimelinePosts
+    case .autoTranslateReplies: autoTranslateReplies
+    case .autoTranslateQuotes: autoTranslateQuotes
     case .collapseLongPosts: collapseLongPosts
     case .showAuthorHandle: showAuthorHandle
     case .showVerificationBadge: showVerificationBadge

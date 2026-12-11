@@ -222,6 +222,8 @@ public struct PostPatch: Sendable, Equatable, Codable {
   public var translatable: FieldInput<Bool> = .missing
   /// X's translation when the response included one; null when X said none is available.
   public var translation: FieldInput<PostTranslation> = .missing
+  /// Optional BCP-47 / ISO language tag reported by X (`legacy.lang`); nil for older archives.
+  public var language: FieldInput<String>? = nil
   /// Content declarations; a complete post without `content_disclosure` sends the clear value.
   public var disclosure: FieldInput<ContentDisclosure> = .missing
   /// A media content warning confirmed by the observed visibility interstitial.

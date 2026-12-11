@@ -345,4 +345,56 @@ import Testing
     #expect(!rowReadsAnyViewEnvironment)
     #expect(leafReadsAnyViewEnvironment)
   }
+
+  @Test func retainedPagesBoundsCapacityByLeastRecentlyUsedAndAlwaysKeepsSelected() {
+    let joined = QueryIdentity(account: owner.id, timeline: .communities, owner: owner.id.userID)
+    let recent = QueryIdentity(
+      account: owner.id, timeline: .communitiesFeed, owner: owner.id.userID, sort: "recent")
+    let trending = QueryIdentity(
+      account: owner.id, timeline: .communitiesFeed, owner: owner.id.userID, sort: "trending")
+    let exploreAll = QueryIdentity(
+      account: owner.id, timeline: .communitiesExplore, owner: owner.id.userID, child: nil)
+    let exploreSwift = QueryIdentity(
+      account: owner.id, timeline: .communitiesExplore, owner: owner.id.userID, child: "swift")
+    let exploreDesign = QueryIdentity(
+      account: owner.id, timeline: .communitiesExplore, owner: owner.id.userID, child: "design")
+
+    var retained = RetainedPages<QueryIdentity>(limit: 4)
+    for query in [joined, recent, trending, exploreAll] {
+      retained.visit(query)
+    }
+    #expect(retained.count == 4)
+    #expect(retained.order == [joined, recent, trending, exploreAll])
+
+    // Revisiting joined refreshes its recency without changing count.
+    retained.visit(joined)
+    #expect(retained.count == 4)
+    #expect(retained.order == [recent, trending, exploreAll, joined])
+
+    // Visiting a 5th query evicts the least recently used (recent) and retains joined + new query.
+    retained.visit(exploreSwift)
+    #expect(retained.count == 4)
+    #expect(!retained.contains(recent))
+    #expect(retained.contains(joined) && retained.contains(exploreSwift))
+    #expect(retained.order == [trending, exploreAll, joined, exploreSwift])
+
+    // Revisiting an evicted query re-adds it and evicts the next oldest (trending).
+    retained.visit(recent)
+    #expect(retained.count == 4)
+    #expect(!retained.contains(trending))
+    #expect(retained.order == [exploreAll, joined, exploreSwift, recent])
+
+    // Visiting another topic keeps count bounded and always preserves the current selection.
+    retained.visit(exploreDesign)
+    #expect(retained.count == 4)
+    #expect(retained.order.last == exploreDesign)
+    #expect(!retained.contains(exploreAll))
+
+    // Minimum limit is clamped to 1 so the selected page is never evicted.
+    var minimal = RetainedPages<QueryIdentity>(limit: 0)
+    minimal.visit(joined)
+    #expect(minimal.order == [joined])
+    minimal.visit(recent)
+    #expect(minimal.order == [recent])
+  }
 }

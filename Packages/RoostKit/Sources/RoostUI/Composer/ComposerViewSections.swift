@@ -172,27 +172,6 @@
     }
   }
 
-  struct ComposerRenderedFramesKey: SwiftUI.PreferenceKey {
-    static let defaultValue: [String: [CGRect]] = [:]
-    static func reduce(value: inout [String: [CGRect]], nextValue: () -> [String: [CGRect]]) {
-      for (key, rects) in nextValue() {
-        value[key, default: []].append(contentsOf: rects)
-      }
-    }
-  }
-
-  extension View {
-    fileprivate func reportComposerFrame(_ identifier: String) -> some View {
-      background {
-        GeometryReader { proxy in
-          Color.clear.preference(
-            key: ComposerRenderedFramesKey.self,
-            value: [identifier: [proxy.frame(in: .global)]])
-        }
-      }
-    }
-  }
-
   struct ComposerSuggestionsList: View {
     private static let handleColor = Color(uiColor: .secondaryLabel)
     @Environment(\.dynamicTypeSize) private var dynamicType

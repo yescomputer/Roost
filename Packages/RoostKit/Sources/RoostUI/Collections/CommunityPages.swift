@@ -1,11 +1,41 @@
+/// Bounded least-recently-used retention for hidden timeline pages. Always keeps the most
+/// recently visited key and evicts the oldest unused key once `limit` is exceeded.
+public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equatable {
+  public let limit: Int
+  /// Retained keys ordered from least recently used to most recently used.
+  public private(set) var order: [Key] = []
+
+  public init(limit: Int = 4) {
+    self.limit = max(1, limit)
+  }
+
+  public mutating func visit(_ key: Key) {
+    if let existing = order.firstIndex(of: key) {
+      order.remove(at: existing)
+    }
+    order.append(key)
+    if order.count > limit {
+      order.removeFirst(order.count - limit)
+    }
+  }
+
+  public func contains(_ key: Key) -> Bool {
+    order.contains(key)
+  }
+
+  public var count: Int { order.count }
+}
+
 #if os(iOS)
   import RoostDomain
   import RoostIdentity
   import SwiftUI
 
   /// The account's Communities: the communities it joined, posts from them, and Explore across
-  /// communities by topic. Each visited section keeps its own page, as a profile's sections do.
+  /// communities by topic. Each visited section keeps its own page up to a bounded LRU limit,
+  /// as a profile's sections do.
   struct CommunitiesPage: View {
+    private static let maxRetainedPages = 4
     private enum Section: Hashable { case joined, posts, explore }
     let account: AccountRef
     let reading: ReadingServices
@@ -14,7 +44,7 @@
     @State private var section = Section.joined
     @State private var feedSort = "recent"
     @State private var topic: String?
-    @State private var visited: Set<QueryIdentity> = []
+    @State private var visited = RetainedPages<QueryIdentity>(limit: maxRetainedPages)
     @State private var topics = TimelinePageModel()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -55,7 +85,7 @@
         }
         if section == .explore { topicChips.padding(.top, 6) }
         ZStack {
-          ForEach(Array(visited).sorted { key($0) < key($1) }, id: \.self) { query in
+          ForEach(visited.order.sorted { key($0) < key($1) }, id: \.self) { query in
             TimelinePageView(
               query: query, account: account, reader: reading.reader, images: reading.images,
               environment: reading.network.environment, seen: reading.seen
@@ -80,7 +110,7 @@
           .accessibilityIdentifier("communities-discover")
         }
       }
-      .onChange(of: selected, initial: true) { visited.insert(selected) }
+      .onChange(of: selected, initial: true) { visited.visit(selected) }
       .onChange(of: section) {
         guard section == .explore, !topics.owns(query: topicQuery, account: account) else {
           return

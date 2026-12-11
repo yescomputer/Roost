@@ -127,7 +127,8 @@ struct PostCardView: View {
           : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
         layout {
           if let image = card.image {
-            preview(image, dimension: 72).frame(width: 72, height: 72).clipped()
+            preview(image, resource: try? ImageVariantResolver.resolve(image.url), dimension: 72)
+              .frame(width: 72, height: 72).clipped()
           }
           text(url)
         }.padding(12)
@@ -212,12 +213,16 @@ struct PostCardView: View {
   /// A cover whose shape fits the card's height range fills it. A tall, square or very wide one
   /// that cropping would cut is shown whole, so text and charts at its edges stay readable.
   private func coverImage(_ image: PostCard.Image) -> some View {
-    let fits = Self.coverFills(aspect: aspect(of: image), width: availableWidth)
-    return preview(image, dimension: availableWidth, mode: fits ? .fill : .fit)
-      .frame(maxWidth: .infinity)
-      .frame(height: imageHeight(image))
-      .background(.quaternary.opacity(fits ? 0 : 0.5))
-      .clipped()
+    let resource = try? ImageVariantResolver.resolve(image.url)
+    let imageAspect = aspect(of: image, resource: resource)
+    let fits = Self.coverFills(aspect: imageAspect, width: availableWidth)
+    return preview(
+      image, resource: resource, dimension: availableWidth, mode: fits ? .fill : .fit
+    )
+    .frame(maxWidth: .infinity)
+    .frame(height: imageHeight(aspect: imageAspect))
+    .background(.quaternary.opacity(fits ? 0 : 0.5))
+    .clipped()
   }
 
   nonisolated static let coverHeights: ClosedRange<CGFloat> = 100...260
@@ -229,9 +234,10 @@ struct PostCardView: View {
   }
 
   @ViewBuilder private func preview(
-    _ image: PostCard.Image, dimension: CGFloat, mode: ContentMode = .fill
+    _ image: PostCard.Image, resource: RoostMedia.ImageResource?, dimension: CGFloat,
+    mode: ContentMode = .fill
   ) -> some View {
-    if let resource = try? ImageVariantResolver.resolve(image.url) {
+    if let resource {
       let needsDimensionLock = (image.width ?? 0) <= 0 || (image.height ?? 0) <= 0
       // A card remains a single native link, including after an image failure. Avoid putting
       // a retry button inside that link; reopening the page can retry the optional image.
@@ -249,10 +255,10 @@ struct PostCardView: View {
     }
   }
 
-  private func aspect(of image: PostCard.Image) -> CGFloat {
+  private func aspect(of image: PostCard.Image, resource: RoostMedia.ImageResource?) -> CGFloat {
     if let width = image.width, let height = image.height, width > 0, height > 0 {
       return CGFloat(width) / CGFloat(height)
-    } else if let resource = try? ImageVariantResolver.resolve(image.url),
+    } else if let resource,
       let locked = mediaLayout?.aspectRatio(for: resource.identity, account: owner.id)
     {
       return locked
@@ -260,9 +266,9 @@ struct PostCardView: View {
     return 1.91
   }
 
-  private func imageHeight(_ image: PostCard.Image) -> CGFloat {
+  private func imageHeight(aspect: CGFloat) -> CGFloat {
     let range = Self.coverHeights
     return min(
-      range.upperBound, max(range.lowerBound, availableWidth / max(0.5, aspect(of: image))))
+      range.upperBound, max(range.lowerBound, availableWidth / max(0.5, aspect)))
   }
 }

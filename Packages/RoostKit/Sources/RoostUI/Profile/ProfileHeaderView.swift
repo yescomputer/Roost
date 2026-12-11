@@ -37,13 +37,11 @@ struct ProfileHeaderView: View {
   private var listMembership: ListMembershipPresentation? {
     socialActions.listMembershipPresentation
   }
-  private var hasBanner: Bool {
-    user.bannerURL.flatMap { try? ImageVariantResolver.resolve($0) } != nil
-  }
-
   var body: some View {
+    let bannerResource = user.bannerURL.flatMap { try? ImageVariantResolver.resolve($0) }
+    let hasBanner = bannerResource != nil
     VStack(alignment: .leading, spacing: 8) {
-      if let url = user.bannerURL, let resource = try? ImageVariantResolver.resolve(url) {
+      if let resource = bannerResource {
         GeometryReader { geometry in
           RemoteImage(
             request: ImageRequest(

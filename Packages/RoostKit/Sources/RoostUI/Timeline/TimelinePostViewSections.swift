@@ -628,20 +628,20 @@ extension TimelinePostView {
   var mediaMaximumHeight: CGFloat {
     verticalSizeClass == .compact || compactMedia ? 220 : ReadingStyle.mediaMaximumHeight
   }
-  func resolvedMediaRatio(_ media: Media) -> CGFloat? {
+  func resolvedMediaRatio(_ media: Media, resource: RoostMedia.ImageResource? = nil) -> CGFloat? {
     if let w = media.width, let h = media.height, w > 0, h > 0 {
       return CGFloat(w) / CGFloat(h)
     }
-    if let url = media.previewURL, let resource = try? ImageVariantResolver.resolve(url) {
-      return mediaLayout?.aspectRatio(for: resource.identity, account: post.owner.id)
+    let resolved = resource ?? media.previewURL.flatMap { try? ImageVariantResolver.resolve($0) }
+    if let resolved {
+      return mediaLayout?.aspectRatio(for: resolved.identity, account: post.owner.id)
     }
     return nil
   }
 
-  func carouselWidth(_ media: Media) -> CGFloat {
-    let ratio: CGFloat = (resolvedMediaRatio(media) ?? 0) > 1 ? 1.2 : 2 / 3
+  func carouselWidth(ratio: CGFloat) -> CGFloat {
     // The next item keeps a visible edge, so the row reads as one that scrolls.
-    return min(max(1, width - Self.carouselPeek), carouselHeight * ratio)
+    min(max(1, width - Self.carouselPeek), carouselHeight * ratio)
   }
   static let carouselPeek: CGFloat = 24
 
@@ -652,7 +652,7 @@ extension TimelinePostView {
           ForEach(post.media) { media in
             let ratio: CGFloat = (resolvedMediaRatio(media) ?? 0) > 1 ? 1.2 : 2 / 3
             mediaCell(media, aspectRatio: ratio, fullWidth: true)
-              .frame(width: carouselWidth(media))
+              .frame(width: carouselWidth(ratio: ratio))
           }
         }.scrollTargetLayout()
       }.scrollIndicators(.hidden)
@@ -722,14 +722,15 @@ extension TimelinePostView {
   @ViewBuilder func mediaTile(
     _ media: Media, grid: Bool = false, aspectRatio: CGFloat? = nil, fullWidth: Bool = false
   ) -> some View {
+    let resource = media.previewURL.flatMap { try? ImageVariantResolver.resolve($0) }
     let ratio: CGFloat = {
       if let aspectRatio { return aspectRatio }
       if grid, post.media.count > 1, !dynamicType.isAccessibilitySize { return 1 }
-      return resolvedMediaRatio(media) ?? 1
+      return resolvedMediaRatio(media, resource: resource) ?? 1
     }()
     let needsDimensionLock = (media.width ?? 0) <= 0 || (media.height ?? 0) <= 0
     MediaPreviewTile(aspectRatio: ratio, maximumHeight: mediaMaximumHeight) {
-      if let url = media.previewURL, let resource = try? ImageVariantResolver.resolve(url) {
+      if let resource {
         RemoteImage(
           request: ImageRequest(
             resource: resource, access: .account(post.owner), preference: imageQuality,

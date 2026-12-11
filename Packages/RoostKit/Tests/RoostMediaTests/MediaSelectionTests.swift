@@ -1,8 +1,9 @@
 import Foundation
 import RoostDomain
-import RoostMedia
 import RoostProtocol
 import Testing
+
+@testable import RoostMedia
 
 struct MediaSelectionTests {
   private func url(_ value: String) throws -> URL { try #require(URL(string: value)) }
@@ -237,6 +238,53 @@ struct MediaSelectionTests {
     let autoA = ImageRequest(resource: resource, environment: wifi, maximumDimension: 100)
     let autoB = ImageRequest(resource: resource, environment: lowData, maximumDimension: 100)
     #expect(autoA.identity != autoB.identity)
+  }
+
+  @Test func variantCacheMemoizesDistinctURLsEvictsBeyondLimitAndDoesNotCacheFailures() throws {
+    let cache = ImageVariantCache(limit: 2)
+    var computeCounts: [URL: Int] = [:]
+    let compute: (URL) throws -> ImageResource = { target in
+      computeCounts[target, default: 0] += 1
+      return try ImageVariantResolver.resolveUncached(target)
+    }
+
+    let first = try url("https://pbs.twimg.com/media/cache_a?format=jpg&name=small")
+    let second = try url("https://pbs.twimg.com/media/cache_b.png:medium")
+    let third = try url("https://pbs.twimg.com/profile_banners/12345/67890")
+    let invalid = try url("http://pbs.twimg.com/media/insecure.jpg")
+
+    let firstA = try cache.resolve(first, using: compute)
+    let firstB = try cache.resolve(first, using: compute)
+    let firstC = try cache.resolve(first, using: compute)
+    #expect(firstA == firstB && firstB == firstC)
+    #expect(computeCounts[first] == 1)
+
+    let secondA = try cache.resolve(second, using: compute)
+    let secondB = try cache.resolve(second, using: compute)
+    #expect(secondA == secondB)
+    #expect(secondA != firstA)
+    #expect(computeCounts[second] == 1)
+    #expect(computeCounts[first] == 1)
+
+    // Failures throw every time and are never stored.
+    #expect(throws: MediaSelectionError.self) { try cache.resolve(invalid, using: compute) }
+    #expect(throws: MediaSelectionError.self) { try cache.resolve(invalid, using: compute) }
+    #expect(computeCounts[invalid] == 2)
+
+    // Exceeding capacity evicts cleanly and still returns exact results.
+    let thirdA = try cache.resolve(third, using: compute)
+    let thirdB = try cache.resolve(third, using: compute)
+    #expect(thirdA == thirdB && thirdA.family == .profileBanner)
+    #expect(computeCounts[third] == 1)
+    let firstAfterEviction = try cache.resolve(first, using: compute)
+    #expect(firstAfterEviction == firstA)
+    #expect(computeCounts[first] == 2)
+
+    // Public resolver matches uncached resolution across families.
+    for sample in [first, second, third] {
+      #expect(
+        try ImageVariantResolver.resolve(sample) == ImageVariantResolver.resolveUncached(sample))
+    }
   }
 
 }

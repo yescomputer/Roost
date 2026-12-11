@@ -1,5 +1,6 @@
 public import Foundation
 public import RoostDomain
+import Synchronization
 
 public enum ImageQuality: Int, Sendable, Codable, CaseIterable, Comparable {
   case small, medium, large, original
@@ -93,11 +94,45 @@ enum MediaURL {
   }
 }
 
+/// Bounded, thread-safe memo for `ImageVariantResolver.resolve` results so repeated SwiftUI body
+/// evaluations do not re-parse the same URL on every pass. Failures are never cached.
+final class ImageVariantCache: Sendable {
+  let limit: Int
+  private let storage = Mutex<[URL: ImageResource]>([:])
+
+  init(limit: Int = 4_096) {
+    self.limit = max(1, limit)
+  }
+
+  func resolve(_ url: URL, using compute: (URL) throws -> ImageResource) throws -> ImageResource {
+    if let cached = storage.withLock({ $0[url] }) {
+      return cached
+    }
+    let resolved = try compute(url)
+    storage.withLock { map in
+      if map[url] == nil {
+        if map.count >= limit {
+          map.removeAll(keepingCapacity: true)
+        }
+        map[url] = resolved
+      }
+    }
+    return resolved
+  }
+}
+
 /// Resolves HTTPS image URLs into family-specific quality candidates while preserving unknown
 /// query parameters and signatures. Only recognized CDN resource families are rewritten; opaque
 /// URLs remain untouched without fabricating resolution claims.
 public enum ImageVariantResolver {
+  static let defaultCacheLimit = 4_096
+  private static let cache = ImageVariantCache(limit: defaultCacheLimit)
+
   public static func resolve(_ url: URL) throws -> ImageResource {
+    try cache.resolve(url, using: resolveUncached)
+  }
+
+  static func resolveUncached(_ url: URL) throws -> ImageResource {
     try MediaURL.validate(url)
     if let banner = profileBanner(url) { return banner }
     guard url.host?.lowercased() == "pbs.twimg.com", url.port == nil || url.port == 443,

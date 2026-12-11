@@ -1,4 +1,7 @@
 import Foundation
+import Synchronization
+
+private let nextFilterRuleSetRevision = Atomic<UInt64>(0)
 
 /// Where a rule came from. `ordinal` is the person's order of sources (local rules first); the
 /// identifier breaks ties by its UTF-8 bytes, which every runtime orders the same way.
@@ -77,7 +80,7 @@ public struct FilterRuleRejectionReport: Sendable, Equatable, Codable {
 }
 
 /// What a rule is checked against; every field is compared in NFC.
-public struct FilterSubject: Sendable {
+public struct FilterSubject: Sendable, Equatable {
   public let text: String?
   public let authorName: String?
   public let authorHandle: String?
@@ -100,11 +103,17 @@ public struct FilterRuleSet: Sendable {
     let pattern: FilterPattern
   }
   private let entries: [Entry]
+  /// Unique non-zero token for each compiled rule set (0 for `.empty`), used to invalidate
+  /// projection-side filter decision caches whenever rules change.
+  public let revision: UInt64
   public var rules: [FilterRule] { entries.map(\.rule) }
   public var isEmpty: Bool { entries.isEmpty }
-  public static let empty = FilterRuleSet(entries: [])
+  public static let empty = FilterRuleSet(entries: [], revision: 0)
 
-  private init(entries: [Entry]) { self.entries = entries }
+  private init(entries: [Entry], revision: UInt64) {
+    self.entries = entries
+    self.revision = revision
+  }
 
   /// Compiles every rule; any rejection returns the reports and no set. Patterns already
   /// compiled in `previous` for the same expression are reused rather than compiled again.
@@ -139,8 +148,13 @@ public struct FilterRuleSet: Sendable {
       }
     }
     guard reports.isEmpty else { return .failure(FilterActivationFailure(reports: reports)) }
-    return .success(
-      FilterRuleSet(entries: entries.sorted { FilterRule.precedes($0.rule, $1.rule) }))
+    let sorted = entries.sorted { FilterRule.precedes($0.rule, $1.rule) }
+    guard !sorted.isEmpty else { return .success(.empty) }
+    var revision = nextFilterRuleSetRevision.wrappingAdd(1, ordering: .relaxed).newValue
+    if revision == 0 {
+      revision = nextFilterRuleSetRevision.wrappingAdd(1, ordering: .relaxed).newValue
+    }
+    return .success(FilterRuleSet(entries: sorted, revision: revision))
   }
 
   /// `compile` away from the caller's actor, for rule lists that can hold thousands of patterns.

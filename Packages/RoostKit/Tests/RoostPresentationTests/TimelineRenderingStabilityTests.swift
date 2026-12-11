@@ -4,7 +4,9 @@ import RoostApplication
 import RoostIdentity
 import RoostMedia
 import RoostPersistence
+import RoostText
 import SwiftUI
+import Synchronization
 import Testing
 
 @testable import RoostDomain
@@ -470,5 +472,175 @@ import Testing
     #expect(lazyBoxCount(in: postView, matching: "TimelinePostMenuState") == 1)
     #expect(lazyBoxCount(in: quoteCard, matching: "PostTranslationModel") == 1)
     #expect(lazyBoxCount(in: mediaTile, matching: "InlinePlaybackModel") == 1)
+  }
+
+  @Test func projectorCachesFilterDecisionsAndSkipsLoadsOnlySnapshots() async throws {
+    let query = QueryIdentity(account: owner.id, timeline: .home)
+    let store = TimelineStore()
+    let binding = try await store.bind(slotID: UUID(), query: query, account: owner)
+    let ticket = try await store.begin(.refresh, binding: binding)
+    let authorID = UserIdentity(userID: "author-1")
+    let postIDs = ["p-visible", "p-warn", "p-hide"].map { PostIdentity(postID: $0) }
+    var delta = EntityDelta()
+    delta.posts = [
+      {
+        var patch = PostPatch(id: postIDs[0])
+        patch.content = .value(
+          .plain(
+            TextDocument(rawText: "Calm update", textRevision: "r1", indexUnit: .unicodeScalar)))
+        patch.author = .value(authorID)
+        patch.counts = [.likes: .value(1)]
+        return patch
+      }(),
+      {
+        var patch = PostPatch(id: postIDs[1])
+        patch.content = .value(
+          .plain(
+            TextDocument(rawText: "Contains spoiler", textRevision: "r1", indexUnit: .unicodeScalar)
+          ))
+        patch.author = .value(authorID)
+        return patch
+      }(),
+      {
+        var patch = PostPatch(id: postIDs[2])
+        patch.content = .value(
+          .plain(
+            TextDocument(
+              rawText: "Blocked spam term", textRevision: "r1", indexUnit: .unicodeScalar)))
+        patch.author = .value(authorID)
+        return patch
+      }(),
+    ]
+    delta.postViewers = [
+      PostViewerPatch(account: owner.id, post: postIDs[0], fields: [.liked: .value(false)])
+    ]
+    var author = UserPatch(id: authorID, fetchedAt: Date())
+    author.name = .value("Reader")
+    author.username = .value("reader")
+    delta.users = [author]
+    let entries = postIDs.enumerated().map { index, id in
+      TimelineEntry(
+        id: EntryIdentity(query: query, entryID: "e-\(index)"), sortIndex: "\(10 - index)",
+        content: .item(.post(.present(id), repost: nil)))
+    }
+    let lease = RequestLease(
+      credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
+      queryGeneration: ticket.generation)
+    try await store.commit(
+      NormalizedBatch(
+        entities: delta,
+        patch: TimelinePatch(
+          query: query, direction: .refresh, instructions: [.add(entries)], cursors: [:]),
+        issues: []),
+      ticket: ticket, lease: lease)
+
+    let rulesV1 = try FilterRuleSet.compile([
+      FilterRule(
+        id: "warn-spoiler", order: 0,
+        expression: FilterExpression(kind: .keyword, source: "spoiler"), fields: .text,
+        action: .warn),
+      FilterRule(
+        id: "hide-spam", order: 1,
+        expression: FilterExpression(kind: .keyword, source: "spam"), fields: .text,
+        action: .hide),
+    ]).get()
+
+    let projector = TimelineProjector()
+    func measure(
+      _ snapshot: TimelineSnapshot, filters: FilterRuleSet
+    ) async throws -> (rows: [TimelineEntryRow], counts: [TimelineProjectionWork.Step: Int]) {
+      let counts = Mutex<[TimelineProjectionWork.Step: Int]>([:])
+      let rows = try await TimelineProjectionWork.$record.withValue(
+        { step in counts.withLock { $0[step, default: 0] += 1 } },
+        operation: { try await projector.project(snapshot, filters: filters) })
+      return (rows, counts.withLock { $0 })
+    }
+
+    // 1. First projection evaluates filter rules once per visible post.
+    let initial = try await store.snapshot(binding)
+    let first = try await measure(initial, filters: rulesV1)
+    #expect(first.counts[.projectedEntry] == 3)
+    #expect(first.counts[.filterRuleMatch] == 3)
+    #expect(first.rows.count == 2)
+    if case .post(let warned) = first.rows[1].children.first?.content {
+      #expect(
+        warned.filtered
+          == FilterNotice(rule: "warn-spoiler", source: "local", summary: "spoiler"))
+    } else {
+      Issue.record("Expected warned post row")
+    }
+
+    // 2. A loads-only transition (`begin`) skips full re-projection while reusing identical rows.
+    let refreshTicket = try await store.begin(.refresh, binding: binding)
+    let loadingSnapshot = try await store.snapshot(binding)
+    #expect(loadingSnapshot.contentRevision == initial.contentRevision)
+    let loading = try await measure(loadingSnapshot, filters: rulesV1)
+    #expect(loading.counts[.projectedEntry, default: 0] == 0)
+    #expect(loading.counts[.filterRuleMatch, default: 0] == 0)
+    #expect(loading.rows == first.rows)
+
+    // 3. Like/count mutation re-projects rows to reflect the new count without re-running filters.
+    _ = try await store.confirmPostInteraction(
+      .like, value: true, outcome: .applied, post: postIDs[0], account: owner)
+    let likedSnapshot = try await store.snapshot(binding)
+    #expect(likedSnapshot.contentRevision != initial.contentRevision)
+    let afterLike = try await measure(likedSnapshot, filters: rulesV1)
+    #expect(afterLike.counts[.projectedEntry] == 3)
+    #expect(afterLike.counts[.filterRuleMatch, default: 0] == 0)
+    #expect(afterLike.rows.count == 2)
+    if case .post(let likedPost) = afterLike.rows[0].children.first?.content {
+      #expect(likedPost.counts[.likes] == 2)
+      #expect(likedPost.viewer[.liked] == true)
+      #expect(likedPost.filtered == nil)
+    } else {
+      Issue.record("Expected liked post row")
+    }
+
+    // 4. Changing one post's text re-runs filter matching only for the changed post.
+    var editedPatch = PostPatch(id: postIDs[0])
+    editedPatch.content = .value(
+      .plain(
+        TextDocument(
+          rawText: "Updated with spoiler", textRevision: "r2", indexUnit: .unicodeScalar)))
+    var editDelta = EntityDelta()
+    editDelta.posts = [editedPatch]
+    let refreshLease = RequestLease(
+      credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
+      queryGeneration: refreshTicket.generation)
+    try await store.commit(
+      NormalizedBatch(
+        entities: editDelta,
+        patch: TimelinePatch(
+          query: query, direction: .refresh, instructions: [.add(entries)], cursors: [:]),
+        issues: []),
+      ticket: refreshTicket, lease: refreshLease)
+    let editedSnapshot = try await store.snapshot(binding)
+    let afterEdit = try await measure(editedSnapshot, filters: rulesV1)
+    #expect(afterEdit.counts[.filterRuleMatch] == 1)
+    if case .post(let editedPost) = afterEdit.rows[0].children.first?.content {
+      #expect(
+        editedPost.filtered
+          == FilterNotice(rule: "warn-spoiler", source: "local", summary: "spoiler"))
+    } else {
+      Issue.record("Expected warned edited post row")
+    }
+
+    // 5. Compiling a new FilterRuleSet invalidates cached decisions and re-evaluates every post.
+    let rulesV2 = try FilterRuleSet.compile([
+      FilterRule(
+        id: "hide-spoiler", order: 0,
+        expression: FilterExpression(kind: .keyword, source: "spoiler"), fields: .text,
+        action: .hide)
+    ]).get()
+    #expect(rulesV2.revision != rulesV1.revision)
+    let afterRules = try await measure(editedSnapshot, filters: rulesV2)
+    #expect(afterRules.counts[.filterRuleMatch] == 3)
+    #expect(afterRules.rows.count == 1)
+    if case .post(let surviving) = afterRules.rows[0].children.first?.content {
+      #expect(surviving.id == postIDs[2])
+      #expect(surviving.filtered == nil)
+    } else {
+      Issue.record("Expected surviving post row")
+    }
   }
 }

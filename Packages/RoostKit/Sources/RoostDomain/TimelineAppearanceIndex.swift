@@ -5,8 +5,14 @@ private enum AppearanceIndexStep { case indexedEntry, indexedChild, lookup }
 #if DEBUG
   /// Closed, value-free counters for measuring the actual production projection traversal.
   public enum TimelineProjectionWork {
-    public enum Step: Sendable, Hashable { case indexedEntry, indexedChild, lookup, projectedEntry }
+    public enum Step: Sendable, Hashable {
+      case indexedEntry, indexedChild, lookup, projectedEntry, filterRuleMatch
+    }
     @TaskLocal public static var record: (@Sendable (Step) -> Void)?
+  }
+
+  public func recordFilterRuleMatchWork() {
+    TimelineProjectionWork.record?(.filterRuleMatch)
   }
 
   private func recordAppearanceIndex(_ step: AppearanceIndexStep) {
@@ -17,6 +23,7 @@ private enum AppearanceIndexStep { case indexedEntry, indexedChild, lookup }
     }
   }
 #else
+  public func recordFilterRuleMatchWork() {}
   private func recordAppearanceIndex(_ step: AppearanceIndexStep) {}
 #endif
 

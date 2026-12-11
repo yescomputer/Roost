@@ -243,4 +243,8 @@ public struct TimelineSnapshot: Sendable {
   /// Local confirmed deletions are permanent for a post ID and isolated to this account.
   public var deletedPosts: Set<PostIdentity> = []
   public var deletedLists: Set<String> = []
+  /// Monotonic per-slot token bumped by `TimelineStore` whenever entries, entities, or tombstones
+  /// that affect row projection change, and unchanged on loads-only transitions (`begin`/`fail`).
+  /// Zero indicates a manually constructed snapshot whose content revision is untracked.
+  public var contentRevision: UInt64 = 0
 }

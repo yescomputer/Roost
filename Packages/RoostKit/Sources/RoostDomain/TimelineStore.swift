@@ -18,6 +18,8 @@ public actor TimelineStore {
   private var credentialRevisions: [AccountID: UInt64] = [:]
   private var entities: EntityStore
   private var references: [UUID: TimelineEntityReferences] = [:]
+  private var contentRevisionCounter: UInt64 = 0
+  private var contentRevisions: [UUID: UInt64] = [:]
   private var removedReposts: [AccountID: Set<PostIdentity>] = [:]
   private var deletedPosts: [AccountID: Set<PostIdentity>] = [:]
   private var deletedLists: [AccountID: Set<String>] = [:]
@@ -399,8 +401,15 @@ public actor TimelineStore {
     state.effect = .none
     entities.commit(prepared)
     if let archive {
+      let beforeReposts = removedReposts[binding.account.id]?.count ?? 0
+      let beforeDeleted = deletedPosts[binding.account.id]?.count ?? 0
       removedReposts[binding.account.id, default: []].formUnion(archive.removedReposts ?? [])
       deletedPosts[binding.account.id, default: []].formUnion(archive.deletedPosts ?? [])
+      if (removedReposts[binding.account.id]?.count ?? 0) != beforeReposts
+        || (deletedPosts[binding.account.id]?.count ?? 0) != beforeDeleted
+      {
+        bumpAllContentRevisions(account: binding.account.id)
+      }
     }
     states[binding.slotID] = state
     publishAffected(
@@ -460,8 +469,15 @@ public actor TimelineStore {
     try Task.checkCancellation()
     entities.commit(prepared)
     deletedLists[archive.query.account, default: []].formUnion(archive.deletedLists ?? [])
+    let beforeReposts = removedReposts[archive.query.account]?.count ?? 0
+    let beforeDeleted = deletedPosts[archive.query.account]?.count ?? 0
     removedReposts[archive.query.account, default: []].formUnion(archive.removedReposts ?? [])
     deletedPosts[archive.query.account, default: []].formUnion(archive.deletedPosts ?? [])
+    if (removedReposts[archive.query.account]?.count ?? 0) != beforeReposts
+      || (deletedPosts[archive.query.account]?.count ?? 0) != beforeDeleted
+    {
+      bumpAllContentRevisions(account: archive.query.account)
+    }
     states[ticket.binding.slotID] = state
     replays.removeValue(forKey: ticket.binding.slotID)
     publishAffected(
@@ -482,6 +498,7 @@ public actor TimelineStore {
   public func unbind(_ binding: TimelineBinding) {
     guard bindings[binding.slotID] == binding else { return }
     references.removeValue(forKey: binding.slotID)
+    contentRevisions.removeValue(forKey: binding.slotID)
     entities.retain(nil, binding: binding.slotID, account: binding.account.id)
     entities.prune(account: binding.account.id)
     bindings.removeValue(forKey: binding.slotID)
@@ -539,7 +556,8 @@ public actor TimelineStore {
       users: entities.users(account: binding.account.id, ids: referenced.users),
       relationships: entities.relationships(account: binding.account.id, ids: referenced.users),
       removedReposts: removedReposts[binding.account.id] ?? [], deletedPosts: deleted,
-      deletedLists: deletedLists[binding.account.id] ?? [])
+      deletedLists: deletedLists[binding.account.id] ?? [],
+      contentRevision: contentRevisions[binding.slotID] ?? 0)
   }
 
   public func snapshots(_ binding: TimelineBinding) throws -> AsyncStream<TimelineSnapshot> {
@@ -568,8 +586,21 @@ public actor TimelineStore {
     }
   }
 
+  private func bumpContentRevision(_ slotID: UUID) {
+    contentRevisionCounter &+= 1
+    if contentRevisionCounter == 0 { contentRevisionCounter = 1 }
+    contentRevisions[slotID] = contentRevisionCounter
+  }
+
+  private func bumpAllContentRevisions(account: AccountID) {
+    for (slotID, binding) in bindings where binding.account.id == account {
+      bumpContentRevision(slotID)
+    }
+  }
+
   private func refreshReferences(_ binding: TimelineBinding) {
     guard let state = states[binding.slotID] else { return }
+    bumpContentRevision(binding.slotID)
     let referenced = reachable(binding, state: state)
     references[binding.slotID] = referenced
     entities.retain(referenced, binding: binding.slotID, account: binding.account.id)
@@ -845,7 +876,11 @@ public actor TimelineStore {
             items.compactMap { confirmed.matchingOuterPost($0, account: account.id) })
         }
       }
+      let beforeReposts = removedReposts[account.id]?.count ?? 0
       removedReposts[account.id, default: []].formUnion(confirmed.outerPosts)
+      if (removedReposts[account.id]?.count ?? 0) != beforeReposts {
+        bumpAllContentRevisions(account: account.id)
+      }
       removal = confirmed
     }
     publishAffected(
@@ -857,7 +892,11 @@ public actor TimelineStore {
   /// Includes identities found in previously closed saved pages, after an ownership check.
   public func retireReposts(_ posts: Set<PostIdentity>, account: AccountRef) throws {
     try validateSession(account)
+    let beforeReposts = removedReposts[account.id]?.count ?? 0
     removedReposts[account.id, default: []].formUnion(posts)
+    if (removedReposts[account.id]?.count ?? 0) != beforeReposts {
+      bumpAllContentRevisions(account: account.id)
+    }
     publishAffected(account: account.id, posts: posts)
   }
 
@@ -981,7 +1020,9 @@ public actor TimelineStore {
     let prepared = try entities.prepare(
       delta, account: account.id, order: nextOrder(), deleting: [post])
     entities.commit(prepared)
-    deletedPosts[account.id, default: []].insert(post)
+    if deletedPosts[account.id, default: []].insert(post).inserted {
+      bumpAllContentRevisions(account: account.id)
+    }
     publishAffected(
       account: account.id, posts: prepared.changedPosts.union([post]), users: prepared.changedUsers)
   }

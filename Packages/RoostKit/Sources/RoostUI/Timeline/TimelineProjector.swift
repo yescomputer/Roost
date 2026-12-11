@@ -8,13 +8,51 @@ public actor TimelineProjector {
     let document: TextDocument
     let text: AttributedString
   }
+  private struct FilterContentFingerprint: Equatable, Sendable {
+    let text: AttributedString?
+    let authorName: String?
+    let authorHandle: String?
+    let quoteAvailable: Bool
+    let quoteText: AttributedString?
+    let quoteAuthor: String?
+  }
+  private enum CachedFilterOutcome: Sendable, Equatable {
+    case pass
+    case hide
+    case warn(FilterNotice)
+  }
+  private struct CachedFilterDecision: Sendable {
+    let fingerprint: FilterContentFingerprint
+    let outcome: CachedFilterOutcome
+  }
+  private struct LastProjection: Sendable {
+    let binding: TimelineBinding
+    let contentRevision: UInt64
+    let filterRevision: UInt64
+    let rows: [TimelineEntryRow]
+  }
   private var textCache = LRUCache<PostIdentity, CachedText>(capacity: 512)
+  private var cachedFilterRevision: UInt64?
+  private var filterCache = LRUCache<PostIdentity, CachedFilterDecision>(capacity: 512)
+  private var lastProjection: LastProjection?
   public init() {}
   /// Rules that hide a post remove it (and an entry left without children); warning rules keep
   /// the post and name the rule. A post's own text and author are checked, then its quote's.
   public func project(_ snapshot: TimelineSnapshot, filters: FilterRuleSet = .empty) throws
     -> [TimelineEntryRow]
   {
+    if snapshot.contentRevision != 0,
+      let last = lastProjection,
+      last.binding == snapshot.binding,
+      last.contentRevision == snapshot.contentRevision,
+      last.filterRevision == filters.revision
+    {
+      return last.rows
+    }
+    if !filters.isEmpty, cachedFilterRevision != filters.revision {
+      filterCache = LRUCache(capacity: 512)
+      cachedFilterRevision = filters.revision
+    }
     var rows: [TimelineEntryRow] = []
     let positions = TimelineAppearanceIndex(entries: snapshot.state.entries)
     for entry in snapshot.state.entries {
@@ -54,7 +92,7 @@ public actor TimelineProjector {
       }
       if !filters.isEmpty {
         let before = children.count
-        children = children.compactMap { Self.filter($0, rules: filters) }
+        children = children.compactMap { filter($0, rules: filters) }
         if before > 0, children.isEmpty { continue }
       }
       let visible = entry.occurrences.filter { occurrence in
@@ -73,6 +111,11 @@ public actor TimelineProjector {
           preservesContext: { if case .module = entry.content { true } else { false } }(),
           windowGaps: projectedGaps(
             snapshot.state.windowGaps[entry.id.entryID] ?? [], entry: entry, children: children)))
+    }
+    if snapshot.contentRevision != 0 {
+      lastProjection = LastProjection(
+        binding: snapshot.binding, contentRevision: snapshot.contentRevision,
+        filterRevision: filters.revision, rows: rows)
     }
     return rows
   }
@@ -126,19 +169,59 @@ public actor TimelineProjector {
       return fields?[.muted] == true || fields?[.blocked] == true
     }
   }
+  private func filter(_ child: TimelineChildRow, rules: FilterRuleSet) -> TimelineChildRow? {
+    guard case .post(var post) = child.content, post.available else { return child }
+    let fingerprint = FilterContentFingerprint(
+      text: post.text,
+      authorName: post.author?.name,
+      authorHandle: post.author?.username,
+      quoteAvailable: post.quote?.available == true,
+      quoteText: post.quote?.available == true ? post.quote?.text : nil,
+      quoteAuthor: post.quote?.available == true ? post.quote?.author : nil)
+    let outcome: CachedFilterOutcome
+    if let id = post.id, let cached = filterCache.value(for: id), cached.fingerprint == fingerprint
+    {
+      outcome = cached.outcome
+    } else {
+      recordFilterRuleMatchWork()
+      outcome = Self.filterOutcome(for: post, rules: rules)
+      if let id = post.id {
+        filterCache.insert(
+          CachedFilterDecision(fingerprint: fingerprint, outcome: outcome), for: id)
+      }
+    }
+    switch outcome {
+    case .pass: return child
+    case .hide: return nil
+    case .warn(let notice):
+      post.filtered = notice
+      return TimelineChildRow(id: child.id, content: .post(post))
+    }
+  }
   nonisolated static func filter(_ child: TimelineChildRow, rules: FilterRuleSet)
     -> TimelineChildRow?
   {
     guard case .post(var post) = child.content, post.available else { return child }
+    switch filterOutcome(for: post, rules: rules) {
+    case .pass: return child
+    case .hide: return nil
+    case .warn(let notice):
+      post.filtered = notice
+      return TimelineChildRow(id: child.id, content: .post(post))
+    }
+  }
+  private nonisolated static func filterOutcome(for post: PostRowModel, rules: FilterRuleSet)
+    -> CachedFilterOutcome
+  {
     guard let match = subjects(post).lazy.compactMap({ rules.decision($0) }).first else {
-      return child
+      return .pass
     }
     switch match.rule.action {
-    case .hide: return nil
+    case .hide: return .hide
     case .warn:
-      post.filtered = FilterNotice(
-        rule: match.rule.id, source: match.rule.source.id, summary: match.rule.expression.source)
-      return TimelineChildRow(id: child.id, content: .post(post))
+      return .warn(
+        FilterNotice(
+          rule: match.rule.id, source: match.rule.source.id, summary: match.rule.expression.source))
     }
   }
   nonisolated static func filter(_ child: TimelineChildRow, keywords: KeywordMatcher)

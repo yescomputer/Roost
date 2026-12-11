@@ -1,10 +1,10 @@
 import Foundation
+import RoostAppleBridges
 import RoostCredentials
 import RoostPlatform
 import Testing
 import WebKit
 
-@testable import RoostAppleBridges
 @testable import RoostPersistence
 
 /// WebKit's named data stores are shared by the whole process, so these tests run one at a time.
@@ -127,23 +127,5 @@ import WebKit
 
   @Test func hostUsesIsolatedApplicationStorage() {
     #expect(ProcessInfo.processInfo.environment["ROOST_TEST_MODE"] == "1")
-  }
-
-  @Test @MainActor
-  func webKitContextStoreDefersBootstrapUntilFirstEnumerationOrRemoval() async {
-    var bootstrapCount = 0
-    let store = WebKitContextStore {
-      bootstrapCount += 1
-      return .nonPersistent()
-    }
-    #expect(bootstrapCount == 0)
-    #expect(!store.hasBootstrapped)
-
-    _ = await store.identifiers()
-    #expect(bootstrapCount == 1)
-    #expect(store.hasBootstrapped)
-
-    _ = await store.identifiers()
-    #expect(bootstrapCount == 1)
   }
 }

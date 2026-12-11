@@ -472,7 +472,8 @@ struct TimelinePostView: View {
     _ content: Content, translationSnapshot: PostTranslationSnapshot
   ) -> some View {
     @Bindable var menuState = menuState
-    return content
+    return
+      content
       // The preview is the whole post as it reads, media and quote included, on the page's
       // own color, rather than a partial text-only copy or a see-through lifted row.
       .contextMenu {

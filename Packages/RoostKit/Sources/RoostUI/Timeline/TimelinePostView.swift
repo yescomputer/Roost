@@ -26,9 +26,8 @@ struct TimelinePostView: View {
   @Environment(\.readingDisplay) var display
   @Environment(\.readingServices) var services
   @Environment(\.postActions) var actions
-  // Only these two: the page rewrites the rest of the post context on its own body passes.
+  // Only this one: the page rewrites the rest of the post context on its own body passes.
   @Environment(\.postContext.focalPostTranslation) var focalTranslation
-  @Environment(\.postContext.managedConversationRoot) var managedConversationRoot
   @Environment(\.openRoute) var openRoute
   @Environment(\.mediaPlaybackResumeScope) var playbackResumeScope
   @Environment(\.displayScale) var scale
@@ -55,9 +54,6 @@ struct TimelinePostView: View {
   #endif
   var preferences: PreferencesModel? { services.preferences }
   var translationSettings: TranslationSettingsModel? { services.translationSettings }
-  #if canImport(UIKit)
-    var browser: BrowserOpener? { actions.browserOpener }
-  #endif
   var imageQuality: ImageQualityPreference { display.imageQuality }
   var typography: ReadingTypography { display.typography }
   var mediaSize: MediaSize { display.mediaSize }
@@ -67,22 +63,14 @@ struct TimelinePostView: View {
   var editHistoryAvailable: Bool { actions.editHistoryAvailable }
   var postInteractionDirectories: Set<PostInteractionDirectory> { actions.interactionDirectories }
   var mediaSaver: MediaSaver? { services.mediaSaver }
-  var mediaSaveFeedback: MediaSaveFeedback? { actions.mediaSaveFeedback }
-  var mediaOperations: MediaOperations? { services.mediaOperations }
   var nativeActions: PostActionsModel? { actions.native }
   var sensitiveSettings: SensitiveMediaSettingsModel? { services.sensitiveMediaSettings }
-  var compose: ComposeOpener? { actions.compose }
   var interactionsPollVoting: PollVotingModel? { actions.pollVoting }
   var deletePost: DeletePostAction? { actions.deletePost }
   var deletion: PostDeletionModel? { actions.deletion }
-  var exportPostImage: PostImageExportAction? { actions.exportPostImage }
-  var postManagementPresentation: PostManagementPresentation? { actions.managementPresentation }
-  var hiddenReplyPresentation: HiddenReplyPresentation? { actions.hiddenReplyPresentation }
-  var postReportPresentation: PostReportPresentation? { actions.reportPresentation }
   var mediaLayout: MediaLayoutModel? { services.mediaLayout }
   var postDetailPreheat: PostDetailPreheatCoordinator? { services.postDetailPreheat }
-  @State var quickSave: MediaSavePresentation?
-  @State var showsAnalytics = false
+  @State var menuState = TimelinePostMenuState()
   @State var showingFullText = false
   @State var textHeight: CGFloat = 0
   @State var fullTextHeight: CGFloat = 0
@@ -97,7 +85,6 @@ struct TimelinePostView: View {
   var translation: PostTranslationModel { sharedTranslation ?? localTranslation }
   /// The revealed state is local to this browsing view; it is not persisted or shared.
   @State var revealedMediaWarning = false
-  @State var confirmingDelete = false
   var body: some View {
     let translationSnapshot = resolveTranslationSnapshot()
     lifecycle(
@@ -484,11 +471,12 @@ struct TimelinePostView: View {
   func presentationLifecycle<Content: View>(
     _ content: Content, translationSnapshot: PostTranslationSnapshot
   ) -> some View {
-    content
+    @Bindable var menuState = menuState
+    return content
       // The preview is the whole post as it reads, media and quote included, on the page's
       // own color, rather than a partial text-only copy or a see-through lifted row.
       .contextMenu {
-        if !post.readOnlyHistory, !previewOnly { postMenu(translationSnapshot) }
+        if !post.readOnlyHistory, !previewOnly { postMenuContent(translationSnapshot) }
       } preview: {
         TimelinePostView(
           post: post, images: images, environment: environment, previewOnly: true,
@@ -498,7 +486,7 @@ struct TimelinePostView: View {
         .frame(width: min(440, width + ReadingStyle.avatar + 48), alignment: .leading)
         .background(pageBackground.map(AnyShapeStyle.init) ?? AnyShapeStyle(.background))
       }
-      .alert("Delete this post?", isPresented: $confirmingDelete) {
+      .alert("Delete this post?", isPresented: $menuState.confirmingDelete) {
         if let deletePost, post.id != nil {
           Button("Delete", role: .destructive) {
             // A refused deletion is reported by the shell as a banner with Retry.
@@ -509,13 +497,13 @@ struct TimelinePostView: View {
       } message: {
         Text("It is removed from X. This can't be undone.")
       }
-      .sheet(isPresented: $showsAnalytics) {
+      .sheet(isPresented: $menuState.showsAnalytics) {
         if let id = post.id, let source = nativeActions?.analytics {
           PostAnalyticsView(
             post: id, createdAt: post.createdAt, owner: post.owner, source: source)
         }
       }
-      .sheet(item: $quickSave) { presentation in
+      .sheet(item: $menuState.quickSave) { presentation in
         if let mediaSaver {
           MediaSaveResultsView(
             presentation: presentation, saver: mediaSaver,
@@ -530,7 +518,6 @@ struct TimelinePostView: View {
         PostTranslationLifecycle(
           translation: translation, input: translationSnapshot.input, previewOnly: previewOnly,
           pageOwned: sharedTranslation != nil))
-
   }
   @ViewBuilder func avatarColumn(_ author: UserRowModel) -> some View {
     if conversationConnection.isConnected {
@@ -582,9 +569,6 @@ struct TimelinePostView: View {
   var expansionTitle: String {
     showingFullText ? String(localized: "Show less") : String(localized: "Show more")
   }
-  var composeContext: ComposeContext {
-    ComposeContext(author: post.author?.username, text: post.text.map { String($0.characters) })
-  }
   func openPost() {
     guard !previewOnly, !post.readOnlyHistory, let id = post.id else { return }
     let mediaAllowed = post.mediaAccess(
@@ -607,43 +591,16 @@ struct TimelinePostView: View {
   static let quoteAvatar: CGFloat = 20
   static let quoteThumbnail: CGFloat = 72
   static let quoteMediaHeight: CGFloat = 160
-  @ViewBuilder func postMenu(_ translationSnapshot: PostTranslationSnapshot) -> some View {
-    // Sharing and copying the link are frequent, so they open the menu instead of a submenu.
-    // Groups are split by dividers: a menu section would drop its items' identifiers.
-    if post.canonicalLink != nil || (exportPostImage != nil && post.available && post.id != nil) {
-      // The frequent first group sits as one row of icons at the top of the menu.
-      ControlGroup {
-        if let url = post.canonicalLink {
-          ShareLink(item: url) { Label("Share via…", systemImage: "square.and.arrow.up") }
-          Button("Copy link", systemImage: "link") { ReadingClipboard.copy(url.absoluteString) }
-        }
-        if let exportPostImage, post.available, post.id != nil {
-          Button("Share as Image", systemImage: "photo.on.rectangle.angled") {
-            exportPostImage(post, translation: translationSnapshot.exportTranslation)
-          }
-          .accessibilityIdentifier("post-share-image")
-        }
-      }
-      .controlGroupStyle(.compactMenu)
-      Divider()
-    }
-    if let id = post.id { PostWindowButton(post: id, owner: post.owner) }
-    if let compose, let id = post.id, post.available {
-      Divider()
-      Button("Reply", systemImage: "bubble.left") { compose.open(.reply(id), composeContext) }
-      Button("Quote", systemImage: "quote.bubble") {
-        compose.open(.quote(id), composeContext)
-      }.accessibilityIdentifier("quote")
-      Divider()
-    }
-    linkMenu(translationSnapshot)
-    if let recommendationFeedback { TimelineFeedbackActions(feedback: recommendationFeedback) }
-    // Deleting stays last and on its own, like removal in the other menus.
-    if isOwnPost, deletePost != nil, post.id != nil {
-      Divider()
-      Button("Delete post", systemImage: "trash", role: .destructive) {
-        confirmingDelete = true
-      }.accessibilityIdentifier("delete-post")
-    }
+  func postMenuContent(_ translationSnapshot: PostTranslationSnapshot) -> TimelinePostMenuContent {
+    TimelinePostMenuContent(
+      post: post,
+      expanded: expanded,
+      previewOnly: previewOnly,
+      recommendationFeedback: recommendationFeedback,
+      shownTranslation: translationSnapshot.shownTranslation,
+      copyableFocalTranslation: translationSnapshot.copyableFocalTranslation,
+      canTranslate: translationSnapshot.canTranslate,
+      translation: translation,
+      menuState: menuState)
   }
 }

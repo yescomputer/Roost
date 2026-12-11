@@ -100,11 +100,12 @@ struct PostActionBar: View {
       }
     }
     if let compose, let id = post.id {
-      let context = ComposeContext(
-        author: post.author?.username, text: post.text.map { String($0.characters) })
       items.append(
         BoundedPostMenuItem(title: String(localized: "Quote"), image: "quote.bubble") {
-          compose.open(.quote(id), context)
+          compose.open(
+            .quote(id),
+            ComposeContext(
+              author: post.author?.username, text: post.text.map { String($0.characters) }))
         })
     }
     return items

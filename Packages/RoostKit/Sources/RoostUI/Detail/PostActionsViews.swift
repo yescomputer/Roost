@@ -198,10 +198,14 @@ struct PostAnalyticsView: View {
   }
 }
 
-struct PostRecommendationFeedback {
+struct PostRecommendationFeedback: Equatable {
   let position: FeedbackPosition
   let tree: TimelineFeedback
   let model: TimelineFeedbackModel
+
+  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.position == rhs.position && lhs.tree == rhs.tree && lhs.model === rhs.model
+  }
 }
 
 struct TimelineFeedbackActions: View {

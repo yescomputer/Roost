@@ -1,32 +1,161 @@
 import Foundation
+import Observation
+import RoostAppleBridges
 import RoostDomain
 import RoostIdentity
 import RoostMedia
 import RoostText
 import SwiftUI
 
-extension TimelinePostView {
-  /// A timeline row and the focused post both carry their more menu in the header, so their
-  /// action bars have the same columns. History versions and previews have no menu.
-  var hasPostMenu: Bool { !previewOnly && !post.readOnlyHistory }
-  /// Outside accessibility sizes the menu hangs over the author row's trailing end.
-  var showsHeaderMenu: Bool { hasPostMenu && !dynamicType.isAccessibilitySize }
-  static let headerMenuGlyph: CGFloat = 20
-  /// The glyph sits at the trailing edge, on the name's line in a timeline row and centred on
-  /// the avatar on the focused post; its target stays 44 pt.
-  func headerPostMenu(_ translationSnapshot: PostTranslationSnapshot) -> some View {
-    Menu {
-      postMenu(translationSnapshot)
-    } label: {
-      Label("More post actions", systemImage: "ellipsis")
-        .labelStyle(.iconOnly)
-        .frame(width: Self.headerMenuGlyph, height: Self.headerMenuGlyph, alignment: .trailing)
-        .frame(width: 44, height: 44, alignment: expanded ? .trailing : .topTrailing)
-        .contentShape(Rectangle())
-    }.foregroundStyle(PostActionBar.iconColor)
-      .accessibilityIdentifier(expanded ? "post-more-actions" : "feedback-menu")
+/// Stable reference box holding presentation triggers raised from `TimelinePostMenuContent` back
+/// to its owning `TimelinePostView`, so the menu view keeps value-equatable inputs without closure
+/// or binding churn.
+@MainActor @Observable final class TimelinePostMenuState: Equatable {
+  var quickSave: MediaSavePresentation?
+  var showsAnalytics = false
+  var confirmingDelete = false
+
+  nonisolated static func == (lhs: TimelinePostMenuState, rhs: TimelinePostMenuState) -> Bool {
+    lhs === rhs
   }
-  @ViewBuilder func linkMenu(_ translationSnapshot: PostTranslationSnapshot) -> some View {
+}
+
+/// Shared menu items for a post's header `Menu` and long-press `.contextMenu`.
+/// Extracting this as an `Equatable` view lets SwiftUI skip menu body evaluation when the parent
+/// `TimelinePostView` re-renders for unrelated layout or scroll measurements.
+struct TimelinePostMenuContent: View, Equatable {
+  let post: PostRowModel
+  let expanded: Bool
+  let previewOnly: Bool
+  let recommendationFeedback: PostRecommendationFeedback?
+  let shownTranslation: RoostDomain.Translation?
+  let copyableFocalTranslation: String?
+  let canTranslate: Bool
+  let translation: PostTranslationModel
+  let menuState: TimelinePostMenuState
+
+  @Environment(\.readingServices) private var services
+  @Environment(\.postActions) private var actions
+  @Environment(\.postContext.focalPostTranslation) private var focalTranslation
+  @Environment(\.postContext.managedConversationRoot) private var managedConversationRoot
+  @Environment(\.openRoute) private var openRoute
+
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.post == rhs.post
+      && lhs.expanded == rhs.expanded
+      && lhs.previewOnly == rhs.previewOnly
+      && lhs.recommendationFeedback == rhs.recommendationFeedback
+      && lhs.shownTranslation == rhs.shownTranslation
+      && lhs.copyableFocalTranslation == rhs.copyableFocalTranslation
+      && lhs.canTranslate == rhs.canTranslate
+      && lhs.translation === rhs.translation
+      && lhs.menuState === rhs.menuState
+  }
+
+  private var isOwnPost: Bool { post.author?.id.userID == post.owner.id.userID }
+  private var exportPostImage: PostImageExportAction? { actions.exportPostImage }
+  private var compose: ComposeOpener? { actions.compose }
+  private var deletePost: DeletePostAction? { actions.deletePost }
+  private var editHistoryAvailable: Bool { actions.editHistoryAvailable }
+  private var postInteractionDirectories: Set<PostInteractionDirectory> {
+    actions.interactionDirectories
+  }
+  private var mediaSaver: MediaSaver? { services.mediaSaver }
+  private var mediaSaveFeedback: MediaSaveFeedback? { actions.mediaSaveFeedback }
+  private var mediaOperations: MediaOperations? { services.mediaOperations }
+  private var nativeActions: PostActionsModel? { actions.native }
+  private var sensitiveSettings: SensitiveMediaSettingsModel? { services.sensitiveMediaSettings }
+  private var postManagementPresentation: PostManagementPresentation? {
+    actions.managementPresentation
+  }
+  private var hiddenReplyPresentation: HiddenReplyPresentation? { actions.hiddenReplyPresentation }
+  private var postReportPresentation: PostReportPresentation? { actions.reportPresentation }
+  #if canImport(UIKit)
+    private var browser: BrowserOpener? { actions.browserOpener }
+  #endif
+
+  private var composeContext: ComposeContext {
+    ComposeContext(author: post.author?.username, text: post.text.map { String($0.characters) })
+  }
+
+  private var exportTranslation: PostImageTranslation? {
+    guard let shown = shownTranslation, !shown.text.isEmpty else { return nil }
+    return PostImageTranslation(
+      text: shown.text, sourceLanguage: shown.detectedSource,
+      providerName: shown.provider == RoostDomain.Translation.xProvider
+        ? nil : (shown.providerDisplayName ?? shown.provider))
+  }
+
+  /// Post Video was observed on another account's public video post. It needs exactly that
+  /// one video, an allowed media decision, and the author's username for the source address;
+  /// an unstated or restricted case is closed rather than guessed.
+  private var postVideoSource: DraftVideoSource? {
+    // A protected author's video is not offered: the response must have stated that the author
+    // is not protected, and an unstated value keeps the entry closed.
+    guard !isOwnPost, post.available, !post.readOnlyHistory, let id = post.id,
+      let author = post.author, let username = author.username, author.protected == false,
+      post.media.count == 1, let media = post.media.first, media.kind == .video,
+      media.sourceVideo == nil,
+      post.mediaAccess(settings: sensitiveSettings?.settings(for: post.owner), revealed: false)
+        .isAllowed
+    else { return nil }
+    return DraftVideoSource(post: id, author: author.id, username: username)
+  }
+
+  private var hasInteractionDirectories: Bool {
+    post.available && !post.readOnlyHistory && post.id != nil
+      && (postInteractionDirectories.contains(.quotes)
+        || postInteractionDirectories.contains(.reposts)
+        || (isOwnPost && postInteractionDirectories.contains(.likes)))
+  }
+
+  private var replyManagementRoot: PostIdentity? {
+    if let managedConversationRoot { return managedConversationRoot }
+    guard post.replyAuthor?.userID == post.owner.id.userID else { return nil }
+    return post.conversation
+  }
+
+  var body: some View {
+    // Sharing and copying the link are frequent, so they open the menu instead of a submenu.
+    // Groups are split by dividers: a menu section would drop its items' identifiers.
+    if post.canonicalLink != nil || (exportPostImage != nil && post.available && post.id != nil) {
+      // The frequent first group sits as one row of icons at the top of the menu.
+      ControlGroup {
+        if let url = post.canonicalLink {
+          ShareLink(item: url) { Label("Share via…", systemImage: "square.and.arrow.up") }
+          Button("Copy link", systemImage: "link") { ReadingClipboard.copy(url.absoluteString) }
+        }
+        if let exportPostImage, post.available, post.id != nil {
+          Button("Share as Image", systemImage: "photo.on.rectangle.angled") {
+            exportPostImage(post, translation: exportTranslation)
+          }
+          .accessibilityIdentifier("post-share-image")
+        }
+      }
+      .controlGroupStyle(.compactMenu)
+      Divider()
+    }
+    if let id = post.id { PostWindowButton(post: id, owner: post.owner) }
+    if let compose, let id = post.id, post.available {
+      Divider()
+      Button("Reply", systemImage: "bubble.left") { compose.open(.reply(id), composeContext) }
+      Button("Quote", systemImage: "quote.bubble") {
+        compose.open(.quote(id), composeContext)
+      }.accessibilityIdentifier("quote")
+      Divider()
+    }
+    linkMenu
+    if let recommendationFeedback { TimelineFeedbackActions(feedback: recommendationFeedback) }
+    // Deleting stays last and on its own, like removal in the other menus.
+    if isOwnPost, deletePost != nil, post.id != nil {
+      Divider()
+      Button("Delete post", systemImage: "trash", role: .destructive) {
+        menuState.confirmingDelete = true
+      }.accessibilityIdentifier("delete-post")
+    }
+  }
+
+  @ViewBuilder private var linkMenu: some View {
     if mediaSaver != nil, post.available,
       post.mediaAccess(settings: sensitiveSettings?.settings(for: post.owner), revealed: false)
         .canExport
@@ -45,14 +174,14 @@ extension TimelinePostView {
         if let mediaSaveFeedback {
           mediaSaveFeedback.show(presentation)
         } else {
-          quickSave = presentation
+          menuState.quickSave = presentation
         }
       }
     }
     Divider()
     ConversationMuteMenu(post: post)
     if isOwnPost, post.available, !post.readOnlyHistory, nativeActions?.analytics != nil {
-      Button("Post analytics", systemImage: "chart.bar") { showsAnalytics = true }
+      Button("Post analytics", systemImage: "chart.bar") { menuState.showsAnalytics = true }
         .accessibilityIdentifier("post-analytics")
     }
     if hasInteractionDirectories {
@@ -80,7 +209,13 @@ extension TimelinePostView {
         Label("Post interactions", systemImage: "person.2")
       }.accessibilityIdentifier("post-interactions-menu")
     }
-    editHistoryButton()
+    if editHistoryAvailable, !post.readOnlyHistory,
+      let latest = post.editHistory?.versions.last, post.available
+    {
+      Button("Edit history", systemImage: "clock.arrow.circlepath") {
+        openRoute?.open(.editHistory(latest))
+      }.accessibilityIdentifier("post-edit-history")
+    }
     replyPermissionButton
     Divider()
     Menu {
@@ -90,17 +225,19 @@ extension TimelinePostView {
         }
         .accessibilityIdentifier("post-copy-text")
       }
-      if let translated = translationSnapshot.copyableFocalTranslation {
+      if let translated = copyableFocalTranslation {
         Button("Copy translation", systemImage: "doc.on.doc") {
           ReadingClipboard.copy(translated)
         }
         .accessibilityIdentifier("post-copy-translation")
       }
-      if translationSnapshot.shownTranslation != nil, !previewOnly,
-        translationSnapshot.canTranslate
-      {
+      if shownTranslation != nil, !previewOnly, canTranslate {
         Button("Retranslate", systemImage: "arrow.clockwise") {
-          translation.retranslate(askedTranslationInput())
+          translation.retranslate(
+            PostTranslationSnapshot.askedInput(
+              post: post, expanded: expanded, previewOnly: previewOnly,
+              focalTranslation: focalTranslation, preferences: services.preferences,
+              translationSettings: services.translationSettings))
         }
         .accessibilityIdentifier("post-retranslate")
       }
@@ -121,28 +258,85 @@ extension TimelinePostView {
       Label("More sharing options", systemImage: "ellipsis.circle")
     }.accessibilityIdentifier("post-sharing-menu")
   }
+
+  @ViewBuilder private var replyPermissionButton: some View {
+    Group {
+      if let postReportPresentation, let id = post.id, post.available,
+        post.author?.id.userID != post.owner.id.userID
+      {
+        managementButton(
+          title: String(localized: "Report on X"), image: "flag", identifier: "post-report"
+        ) {
+          postReportPresentation.open(PostManagementTarget(owner: post.owner, post: id))
+        }
+      }
+      if let postManagementPresentation, let id = post.id, post.available,
+        post.author?.id.userID == post.owner.id.userID
+      {
+        managementButton(
+          title: postManagementPresentation.title(isRoot: post.replyTo == nil), image: "gearshape",
+          identifier: "post-management"
+        ) {
+          postManagementPresentation.open(
+            PostManagementRequest(
+              target: PostManagementTarget(owner: post.owner, post: id), isRoot: post.replyTo == nil
+            ))
+        }
+      }
+      if let hiddenReplyPresentation, let id = post.id, post.available {
+        if post.author?.id.userID == post.owner.id.userID, post.replyTo == nil {
+          managementButton(
+            title: String(localized: "Hidden replies"), image: "bubble.left",
+            identifier: "post-hidden-replies"
+          ) {
+            openRoute?.open(.hiddenReplies(id))
+          }
+        } else if let root = replyManagementRoot, root != id, post.replyTo != nil,
+          post.author?.id.userID != post.owner.id.userID
+        {
+          managementButton(
+            title: String(localized: "Manage reply"), image: "bubble.left",
+            identifier: "post-manage-reply"
+          ) {
+            hiddenReplyPresentation.open(
+              HiddenReplyTarget(owner: post.owner, root: root, reply: id))
+          }
+        }
+      }
+    }
+  }
+
+  @ViewBuilder private func managementButton(
+    title: String, image: String, identifier: String, action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
+      Label(title, systemImage: image)
+    }.accessibilityIdentifier(identifier)
+  }
+}
+
+extension TimelinePostView {
+  /// A timeline row and the focused post both carry their more menu in the header, so their
+  /// action bars have the same columns. History versions and previews have no menu.
+  var hasPostMenu: Bool { !previewOnly && !post.readOnlyHistory }
+  /// Outside accessibility sizes the menu hangs over the author row's trailing end.
+  var showsHeaderMenu: Bool { hasPostMenu && !dynamicType.isAccessibilitySize }
+  static let headerMenuGlyph: CGFloat = 20
+  /// The glyph sits at the trailing edge, on the name's line in a timeline row and centred on
+  /// the avatar on the focused post; its target stays 44 pt.
+  func headerPostMenu(_ translationSnapshot: PostTranslationSnapshot) -> some View {
+    Menu {
+      postMenuContent(translationSnapshot)
+    } label: {
+      Label("More post actions", systemImage: "ellipsis")
+        .labelStyle(.iconOnly)
+        .frame(width: Self.headerMenuGlyph, height: Self.headerMenuGlyph, alignment: .trailing)
+        .frame(width: 44, height: 44, alignment: expanded ? .trailing : .topTrailing)
+        .contentShape(Rectangle())
+    }.foregroundStyle(PostActionBar.iconColor)
+      .accessibilityIdentifier(expanded ? "post-more-actions" : "feedback-menu")
+  }
   var isOwnPost: Bool { post.author?.id.userID == post.owner.id.userID }
-  /// Post Video was observed on another account's public video post. It needs exactly that
-  /// one video, an allowed media decision, and the author's username for the source address;
-  /// an unstated or restricted case is closed rather than guessed.
-  var postVideoSource: DraftVideoSource? {
-    // A protected author's video is not offered: the response must have stated that the author
-    // is not protected, and an unstated value keeps the entry closed.
-    guard !isOwnPost, post.available, !post.readOnlyHistory, let id = post.id,
-      let author = post.author, let username = author.username, author.protected == false,
-      post.media.count == 1, let media = post.media.first, media.kind == .video,
-      media.sourceVideo == nil,
-      post.mediaAccess(settings: sensitiveSettings?.settings(for: post.owner), revealed: false)
-        .isAllowed
-    else { return nil }
-    return DraftVideoSource(post: id, author: author.id, username: username)
-  }
-  var hasInteractionDirectories: Bool {
-    post.available && !post.readOnlyHistory && post.id != nil
-      && (postInteractionDirectories.contains(.quotes)
-        || postInteractionDirectories.contains(.reposts)
-        || (isOwnPost && postInteractionDirectories.contains(.likes)))
-  }
   @ViewBuilder func editHistoryButton(inline: Bool = false) -> some View {
     if editHistoryAvailable, !post.readOnlyHistory,
       let latest = post.editHistory?.versions.last, post.available
@@ -239,64 +433,6 @@ extension TimelinePostView {
       }
       .minimumTapTarget()
     }.buttonStyle(.plain).accessibilityIdentifier(identifier)
-  }
-  @ViewBuilder var replyPermissionButton: some View {
-    Group {
-      if let postReportPresentation, let id = post.id, post.available,
-        post.author?.id.userID != post.owner.id.userID
-      {
-        managementButton(
-          title: String(localized: "Report on X"), image: "flag", identifier: "post-report"
-        ) {
-          postReportPresentation.open(PostManagementTarget(owner: post.owner, post: id))
-        }
-      }
-      if let postManagementPresentation, let id = post.id, post.available,
-        post.author?.id.userID == post.owner.id.userID
-      {
-        managementButton(
-          title: postManagementPresentation.title(isRoot: post.replyTo == nil), image: "gearshape",
-          identifier: "post-management"
-        ) {
-          postManagementPresentation.open(
-            PostManagementRequest(
-              target: PostManagementTarget(owner: post.owner, post: id), isRoot: post.replyTo == nil
-            ))
-        }
-      }
-      if let hiddenReplyPresentation, let id = post.id, post.available {
-        if post.author?.id.userID == post.owner.id.userID, post.replyTo == nil {
-          managementButton(
-            title: String(localized: "Hidden replies"), image: "bubble.left",
-            identifier: "post-hidden-replies"
-          ) {
-            openRoute?.open(.hiddenReplies(id))
-          }
-        } else if let root = replyManagementRoot, root != id, post.replyTo != nil,
-          post.author?.id.userID != post.owner.id.userID
-        {
-          managementButton(
-            title: String(localized: "Manage reply"), image: "bubble.left",
-            identifier: "post-manage-reply"
-          ) {
-            hiddenReplyPresentation.open(
-              HiddenReplyTarget(owner: post.owner, root: root, reply: id))
-          }
-        }
-      }
-    }
-  }
-  @ViewBuilder func managementButton(
-    title: String, image: String, identifier: String, action: @escaping () -> Void
-  ) -> some View {
-    Button(action: action) {
-      Label(title, systemImage: image)
-    }.accessibilityIdentifier(identifier)
-  }
-  var replyManagementRoot: PostIdentity? {
-    if let managedConversationRoot { return managedConversationRoot }
-    guard post.replyAuthor?.userID == post.owner.id.userID else { return nil }
-    return post.conversation
   }
   func resolveTranslationSnapshot() -> PostTranslationSnapshot {
     PostTranslationSnapshot.resolve(

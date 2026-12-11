@@ -193,6 +193,47 @@ import Testing
     let focal = FocalPostTranslation(owner: owner, post: post, model: translation)
     #expect(focal == FocalPostTranslation(owner: owner, post: post, model: translation))
     #expect(focal != FocalPostTranslation(owner: owner, post: post, model: PostTranslationModel()))
+
+    let query = QueryIdentity(account: owner.id, timeline: .home, sort: "ranked")
+    let binding = TimelineBinding(slotID: UUID(), identity: UUID(), query: query, account: owner)
+    let position = FeedbackPosition(binding: binding, generation: 1, entryID: "first")
+    let feedbackModel = TimelineFeedbackModel(source: FeedbackSource(), owner: owner)
+    let feedback = PostRecommendationFeedback(
+      position: position, tree: Self.tree("root"), model: feedbackModel)
+    #expect(
+      feedback
+        == PostRecommendationFeedback(
+          position: position, tree: Self.tree("root"), model: feedbackModel))
+    #expect(
+      feedback
+        != PostRecommendationFeedback(
+          position: position, tree: Self.tree("root"),
+          model: TimelineFeedbackModel(source: FeedbackSource(), owner: owner)))
+
+    let row = self.post(text: "Hello")
+    let menuState = TimelinePostMenuState()
+    let menu = TimelinePostMenuContent(
+      post: row, expanded: false, previewOnly: false, recommendationFeedback: feedback,
+      shownTranslation: nil, copyableFocalTranslation: nil, canTranslate: true,
+      translation: translation, menuState: menuState)
+    #expect(
+      menu
+        == TimelinePostMenuContent(
+          post: row, expanded: false, previewOnly: false, recommendationFeedback: feedback,
+          shownTranslation: nil, copyableFocalTranslation: nil, canTranslate: true,
+          translation: translation, menuState: menuState))
+    #expect(
+      menu
+        != TimelinePostMenuContent(
+          post: row, expanded: false, previewOnly: false, recommendationFeedback: feedback,
+          shownTranslation: nil, copyableFocalTranslation: nil, canTranslate: false,
+          translation: translation, menuState: menuState))
+    #expect(
+      menu
+        != TimelinePostMenuContent(
+          post: row, expanded: false, previewOnly: false, recommendationFeedback: feedback,
+          shownTranslation: nil, copyableFocalTranslation: nil, canTranslate: true,
+          translation: translation, menuState: TimelinePostMenuState()))
   }
 
   @Test func routeOpenersFromTheSameStackAreEqualAndPushOnce() {

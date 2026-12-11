@@ -11,6 +11,7 @@ import RoostPersistence
 import RoostPlatform
 import RoostProtocol
 import RoostTestSupport
+import Synchronization
 import Testing
 
 @testable import RoostSynthetic
@@ -1876,6 +1877,148 @@ import Testing
     #expect(FileManager.default.fileExists(atPath: fileURL.path))
   }
 
+  @Test
+  func typingDoesNotInvalidateComposerShellModelPropertiesWhileCloseConfirmationTracksCanSave()
+    async throws
+  {
+    let (owner, drafts, attachments, root) = try await setup()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let model = ComposerModel(owner: owner, drafts: drafts, attachments: attachments)
+    // First edit transitions `edited` from false -> true.
+    model.text = "H"
+    #expect(model.edited && model.canSave)
+
+    func track(_ read: () -> Void) -> (
+      stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation
+    ) {
+      let stream = AsyncStream<Void>.makeStream()
+      withObservationTracking(read) { stream.continuation.yield(()) }
+      return stream
+    }
+    func finish(
+      _ tracked: (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation)
+    ) async -> Int {
+      tracked.continuation.finish()
+      var count = 0
+      for await _ in tracked.stream { count += 1 }
+      return count
+    }
+
+    // Properties read by ComposerView.body after extracting ComposerCloseConfirmation.
+    let shellReads = track {
+      _ = model.isThreadItem
+      _ = model.target
+      _ = model.attachments
+      _ = model.poll
+      _ = model.videoSource
+      _ = model.remoteGif
+      _ = model.saveState
+      _ = model.postState
+      _ = model.edited
+      _ = model.scheduleDate
+      _ = model.publishingAvailable
+      _ = model.importing
+      _ = model.selectingAttachments
+      _ = model.mediaIntentLocked
+      _ = model.checkingPublication
+      _ = model.canAddAttachment
+      _ = model.canAddPoll
+      _ = model.hasMixedAnimatedAttachments
+      _ = model.hasUnsupportedAttachments
+      _ = model.sendDelay.showsFeedback
+      _ = model.sendDelay.locksEditing
+      _ = model.sendDelay.phase
+    }
+    // Extracted modifier reads `canSave`, which does observe text changes.
+    let closeAlertReads = track { _ = model.canSave }
+
+    model.text = "Hello"
+    model.text = "Hello world"
+    #expect(await finish(shellReads) == 0)
+    #expect(await finish(closeAlertReads) == 1)
+  }
+
+  @Test func attachmentURLCacheReusesResolvedURLAndInvalidatesOnRemovalOrReplacement() async throws
+  {
+    let (owner, drafts, baseStore, root) = try await setup()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let countingStore = CountingAttachmentStore(base: baseStore)
+    let model = ComposerModel(owner: owner, drafts: drafts, attachments: countingStore)
+    await model.addAttachments([
+      ComposerPickedAttachment(url: try picked(root, "one.png"), contentType: "image/png")
+    ])
+    let attachment = try #require(model.attachments.first)
+
+    let first = try #require(model.url(for: attachment))
+    let second = try #require(model.url(for: attachment))
+    let third = try #require(model.url(for: attachment))
+    #expect(first == second && second == third)
+    #expect(countingStore.urlLookups == 1)
+
+    // Removing the attachment evicts the cache and deletes the unsaved file.
+    model.removeAttachment(attachment.id)
+    #expect(model.url(for: attachment) == nil)
+    #expect(countingStore.urlLookups == 2)
+
+    // Replacing with a new attachment resolves freshly and caches under the new identity.
+    await model.addAttachments([
+      ComposerPickedAttachment(url: try picked(root, "two.png"), contentType: "image/png")
+    ])
+    let replacement = try #require(model.attachments.first)
+    let replacementFirst = try #require(model.url(for: replacement))
+    let replacementSecond = try #require(model.url(for: replacement))
+    #expect(replacementFirst == replacementSecond && replacementFirst != first)
+    #expect(countingStore.urlLookups == 3)
+
+    // Abandoning changes clears the cache and removes the unsaved replacement file.
+    model.abandonChanges()
+    #expect(model.url(for: replacement) == nil)
+    #expect(countingStore.urlLookups == 4)
+  }
+
+}
+
+private final class CountingAttachmentStore: AttachmentStoring {
+  let base: AttachmentStore
+  private let lookups = Mutex(0)
+  var urlLookups: Int { lookups.withLock { $0 } }
+
+  init(base: AttachmentStore) { self.base = base }
+
+  func importFile(from source: URL, owner: AccountID, contentType: String?) throws
+    -> DraftAttachment
+  {
+    try base.importFile(from: source, owner: owner, contentType: contentType)
+  }
+  func importFile(from source: URL, owner: AccountRef, contentType: String?) throws
+    -> DraftAttachment
+  {
+    try base.importFile(from: source, owner: owner, contentType: contentType)
+  }
+  func importFile(movingFrom source: URL, owner: AccountRef, contentType: String?) throws
+    -> DraftAttachment
+  {
+    try base.importFile(movingFrom: source, owner: owner, contentType: contentType)
+  }
+  func url(for attachment: DraftAttachment, owner: AccountID) throws -> URL {
+    lookups.withLock { $0 += 1 }
+    return try base.url(for: attachment, owner: owner)
+  }
+  func remove(_ attachment: DraftAttachment, owner: AccountID) throws {
+    try base.remove(attachment, owner: owner)
+  }
+  func removeIfPresent(_ attachment: DraftAttachment, owner: AccountID) throws {
+    try base.removeIfPresent(attachment, owner: owner)
+  }
+  func removeAccount(_ owner: AccountID) throws { try base.removeAccount(owner) }
+  func synchronize(_ owners: Set<AccountRef>) { base.synchronize(owners) }
+  func synchronize(_ owners: Set<AccountRef>, revision: UInt64) {
+    base.synchronize(owners, revision: revision)
+  }
+  func beginRemoval(_ owner: AccountID) { base.beginRemoval(owner) }
+  func drainAndRemoveAccount(_ owner: AccountID) async throws {
+    try await base.drainAndRemoveAccount(owner)
+  }
 }
 
 /// Ignores cancellation like a slow provider can, to exercise late-result ownership.

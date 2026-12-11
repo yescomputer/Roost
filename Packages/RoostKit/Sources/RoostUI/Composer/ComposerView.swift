@@ -230,6 +230,48 @@
     }
   }
 
+  /// Confirmation alert shown when closing a draft or thread part with unsaved edits.
+  /// Evaluating its actions reads `model.canSave` (which depends on `model.text`), so isolating
+  /// it here keeps keystrokes from redrawing `ComposerView.body`.
+  struct ComposerCloseConfirmation: ViewModifier {
+    let model: ComposerModel
+    @Binding var isPresented: Bool
+    let onDraftSaved: (() -> Void)?
+    let dismiss: () -> Void
+
+    func body(content: Content) -> some View {
+      content.alert(
+        model.isThreadItem ? "Save this part?" : "Save this draft?",
+        isPresented: $isPresented
+      ) {
+        Button(model.isThreadItem ? "Save part" : "Save draft") {
+          Task {
+            if await model.save() {
+              if !model.isThreadItem { onDraftSaved?() }
+              dismiss()
+            }
+          }
+        }
+        .disabled(!model.canSave)
+        // A post that was never saved has no earlier version to go back to.
+        Button(
+          model.isThreadItem || model.draft.revision != nil
+            ? "Discard changes" : "Discard post",
+          role: .destructive
+        ) {
+          model.abandonChanges()
+          dismiss()
+        }
+        .accessibilityIdentifier("composer-discard")
+        Button("Keep editing", role: .cancel) {}
+      } message: {
+        if model.scheduleDate != nil, !model.isThreadItem {
+          Text("The schedule isn’t saved with the draft.")
+        }
+      }
+    }
+  }
+
   struct ComposerView: View {
     @Environment(\.readingServices.preferences) var preferences
     @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -716,35 +758,11 @@
             }
           }
 
-          .alert(
-            model.isThreadItem ? "Save this part?" : "Save this draft?",
-            isPresented: $confirmingClose
-          ) {
-            Button(model.isThreadItem ? "Save part" : "Save draft") {
-              Task {
-                if await model.save() {
-                  if !model.isThreadItem { onDraftSaved?() }
-                  dismiss()
-                }
-              }
-            }
-            .disabled(!model.canSave)
-            // A post that was never saved has no earlier version to go back to.
-            Button(
-              model.isThreadItem || model.draft.revision != nil
-                ? "Discard changes" : "Discard post",
-              role: .destructive
-            ) {
-              model.abandonChanges()
-              dismiss()
-            }
-            .accessibilityIdentifier("composer-discard")
-            Button("Keep editing", role: .cancel) {}
-          } message: {
-            if model.scheduleDate != nil, !model.isThreadItem {
-              Text("The schedule isn’t saved with the draft.")
-            }
-          }
+          .modifier(
+            ComposerCloseConfirmation(
+              model: model, isPresented: $confirmingClose, onDraftSaved: onDraftSaved,
+              dismiss: { dismiss() })
+          )
           .alert("Confirm this post was not sent?", isPresented: $confirmingNotSent) {
             Button("I checked: not sent") {
               let attempt = reviewedAttempt

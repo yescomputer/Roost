@@ -345,15 +345,13 @@
     let focusedALT: FocusState<UUID?>.Binding
     let edit: (UUID) -> Void
     var retryUpload: (() -> Void)? = nil
-    private var uploadState: ComposerAttachmentUploadState {
-      model.attachmentUploadState(for: attachment)
-    }
     var body: some View {
+      let uploadState = model.attachmentUploadState(for: attachment)
       VStack(alignment: .leading, spacing: 4) {
         DisclosureGroup(isExpanded: $expanded) {
           expandedContents
         } label: {
-          summary
+          summary(uploadState)
         }
         .disclosureGroupStyle(.row)
         // The summary keeps its own colours; the controls inside take the accent for actions,
@@ -558,7 +556,7 @@
       case .other: "Sensitive"
       }
     }
-    private var summary: some View {
+    private func summary(_ uploadState: ComposerAttachmentUploadState) -> some View {
       HStack(spacing: 12) {
         thumbnail(attachment)
           .frame(width: 96, height: 96)
@@ -573,7 +571,7 @@
           {
             Text(verbatim: statusText)
               .font(.caption.monospacedDigit())
-              .foregroundStyle(statusColor)
+              .foregroundStyle(statusColor(for: uploadState))
               .accessibilityIdentifier(
                 "composer-attachment-status-label-" + attachment.id.uuidString)
           }
@@ -591,7 +589,7 @@
       .accessibilityAddTraits(
         expanded ? .isSelected : [])
     }
-    private var statusColor: Color {
+    private func statusColor(for uploadState: ComposerAttachmentUploadState) -> Color {
       switch uploadState {
       case .failed: .red
       case .uploaded: .green

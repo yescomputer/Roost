@@ -63,7 +63,7 @@ public final class ComposerModel {
     set {
       guard !mediaIntentLocked, !editingMedia, newValue != editableText else { return }
       editableText = newValue
-      edited = true
+      if !edited { edited = true }
     }
   }
   var editableText: String
@@ -117,6 +117,12 @@ public final class ComposerModel {
   @ObservationIgnored var mediaEditRequest: ComposerMediaEditRequest?
   @ObservationIgnored var mediaEditInspection: Task<ComposerMediaEditSource, any Error>?
   @ObservationIgnored var mediaEditPreparation: Task<Void, any Error>?
+  nonisolated struct AttachmentURLKey: Hashable, Sendable {
+    let id: UUID
+    let relativePath: String
+    let byteCount: Int?
+  }
+  @ObservationIgnored var attachmentURLCache: [AttachmentURLKey: URL] = [:]
   @ObservationIgnored private var cachedPublicationPlan:
     (inputs: PublicationPlanInputs, plan: PublicationPlan)?
 

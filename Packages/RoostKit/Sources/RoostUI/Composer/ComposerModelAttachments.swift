@@ -222,6 +222,7 @@ extension ComposerModel {
         where !saved.allAttachments.contains(where: {
           $0.id == image.id && $0.relativePath == image.relativePath
         }) {
+          invalidateAttachmentURL(for: image)
           try? store.remove(image, owner: owner.id)
         }
       }
@@ -362,6 +363,7 @@ extension ComposerModel {
   }
 
   func removeUnsavedCopy(_ image: DraftAttachment) {
+    invalidateAttachmentURL(for: image)
     if !draft.allAttachments.contains(where: {
       $0.id == image.id && $0.relativePath == image.relativePath
     }) {
@@ -466,6 +468,7 @@ extension ComposerModel {
       let attachment = attachments.first(where: { $0.id == id })
     else { return }
     attachments.removeAll { $0.id == id }
+    invalidateAttachmentURL(for: attachment)
     edited = true
     // A saved draft may still reference the file until the next save, so only unsaved copies
     // are deleted right away.
@@ -646,8 +649,19 @@ extension ComposerModel {
     }
   }
 
+  func invalidateAttachmentURL(for attachment: DraftAttachment) {
+    attachmentURLCache.removeValue(
+      forKey: AttachmentURLKey(
+        id: attachment.id, relativePath: attachment.relativePath, byteCount: attachment.byteCount))
+  }
+
   public func url(for attachment: DraftAttachment) -> URL? {
-    try? store.url(for: attachment, owner: owner.id)
+    let key = AttachmentURLKey(
+      id: attachment.id, relativePath: attachment.relativePath, byteCount: attachment.byteCount)
+    if let cached = attachmentURLCache[key] { return cached }
+    guard let resolved = try? store.url(for: attachment, owner: owner.id) else { return nil }
+    attachmentURLCache[key] = resolved
+    return resolved
   }
 
   /// Leaves without saving: attachment copies added since the last save are deleted and the
@@ -659,6 +673,7 @@ extension ComposerModel {
     for attachment in attachments + (poll?.choices.compactMap(\.image) ?? []) {
       removeUnsavedCopy(attachment)
     }
+    attachmentURLCache.removeAll()
     editableText = draft.text
     editableTarget = draft.target
     communityContext = nil
@@ -688,6 +703,7 @@ extension ComposerModel {
       }
     }
     for file in files where !file.isRemote { try? store.remove(file, owner: owner.id) }
+    attachmentURLCache.removeAll()
     attachments = []
     poll = nil
     videoSource = nil

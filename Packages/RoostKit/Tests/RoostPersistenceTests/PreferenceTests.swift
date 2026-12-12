@@ -2,6 +2,7 @@ import Foundation
 import RoostDomain
 import RoostIdentity
 import SwiftData
+import Synchronization
 import Testing
 
 @testable import RoostPersistence
@@ -319,6 +320,255 @@ struct PreferenceTests {
     await #expect(throws: PreferenceError.self) {
       try await store.write("latest", key: .homeSort, scope: .account(owner.id), owner: owner)
     }
+  }
+
+  @Test @MainActor func mainActorOperationsRunOffMainThreadAndPreserveFIFOAndPriority()
+    async throws
+  {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let url = root.appendingPathComponent("off-main-fifo.store")
+    let database = try await PersistenceActor.open(url: url)
+    let a = try await install("fifo-a", store: database)
+    let b = try await install("fifo-b", store: database)
+    let observations = Mutex<[(isMainThread: Bool, priority: TaskPriority)]>([])
+    let store = PreferenceStore(
+      persistence: database,
+      onExecution: { isMainThread, priority in
+        observations.withLock { $0.append((isMainThread, priority)) }
+      },
+      onSnapshotDecode: nil)
+
+    await store.synchronize(a)
+    let initialDevice = try await store.read(.device)
+    #expect(initialDevice.value(.appearance) == "system")
+    let writtenDevice = try await store.write("dark", key: .appearance, scope: .device)
+    #expect(writtenDevice.value(.appearance) == "dark")
+    let appliedDevice = try await store.apply([.textSize: "large"], expected: writtenDevice)
+    #expect(appliedDevice.value(.textSize) == "large")
+    _ = try await store.write("latest", key: .homeSort, scope: .account(b.id), owner: b)
+    try await store.removeAccount(b)
+    #expect(try await store.read(.account(b.id), owner: b).value(.homeSort) == "ranked")
+
+    let allNotifications = try #require(
+      NotificationViews((0..<512).map { "notification-\($0)-\(UUID().uuidString)" }))
+    let scope = PreferenceScope.account(a.id)
+    let t1 = Task { @MainActor in
+      try await store.write(
+        allNotifications.storedValue, key: .notificationViews, scope: scope, owner: a)
+    }
+    let t2 = Task { @MainActor in
+      try await store.write("latest", key: .homeSort, scope: scope, owner: a)
+    }
+    let t3 = Task { @MainActor in
+      try await store.write("ranked", key: .homeSort, scope: scope, owner: a)
+    }
+    let t4 = Task { @MainActor in
+      try await store.read(scope, owner: a)
+    }
+    let t5 = Task { @MainActor in
+      await store.synchronize(AccountRef(id: a.id, sessionGeneration: 2))
+    }
+    let t6 = Task { @MainActor in
+      try await store.write("latest", key: .homeSort, scope: scope, owner: a)
+    }
+
+    let s1 = try await t1.value
+    let s2 = try await t2.value
+    let s3 = try await t3.value
+    let s4 = try await t4.value
+    await t5.value
+    await #expect(throws: PreferenceError.superseded) {
+      _ = try await t6.value
+    }
+
+    #expect(s1.value(.notificationViews) == allNotifications.storedValue)
+    #expect(s1.value(.homeSort) == "ranked")
+    #expect(s2.value(.homeSort) == "latest")
+    #expect(s3.value(.homeSort) == "ranked")
+    #expect(s4 == s3)
+
+    let observed = observations.withLock { $0 }
+    #expect(!observed.isEmpty)
+    #expect(observed.allSatisfy { !$0.isMainThread })
+
+    observations.withLock { $0.removeAll() }
+    let (utilityStream, utilityContinuation) =
+      AsyncStream<Result<PreferenceSnapshot, any Error>>.makeStream()
+    Task.detached(priority: .utility) {
+      do {
+        utilityContinuation.yield(.success(try await store.read(.device)))
+      } catch {
+        utilityContinuation.yield(.failure(error))
+      }
+      utilityContinuation.finish()
+    }
+    var utilityOutcome: Result<PreferenceSnapshot, any Error>?
+    for await outcome in utilityStream {
+      utilityOutcome = outcome
+      break
+    }
+    let utilityResult = try #require(utilityOutcome)
+    _ = try utilityResult.get()
+
+    let (highStream, highContinuation) =
+      AsyncStream<Result<PreferenceSnapshot, any Error>>.makeStream()
+    Task.detached(priority: .high) {
+      do {
+        highContinuation.yield(.success(try await store.read(.device)))
+      } catch {
+        highContinuation.yield(.failure(error))
+      }
+      highContinuation.finish()
+    }
+    var highOutcome: Result<PreferenceSnapshot, any Error>?
+    for await outcome in highStream {
+      highOutcome = outcome
+      break
+    }
+    let highResult = try #require(highOutcome)
+    _ = try highResult.get()
+
+    let priorityObserved = observations.withLock { $0 }
+    #expect(priorityObserved.count == 2)
+    #expect(priorityObserved.allSatisfy { !$0.isMainThread })
+    #expect(priorityObserved[0].priority == .utility)
+    #expect(priorityObserved[1].priority == .high)
+  }
+
+  @Test @MainActor func cancelledAndFailedOperationsDoNotBlockOrCorruptSubsequentFIFOOperations()
+    async throws
+  {
+    let database = try await PersistenceActor.open(inMemory: true)
+    let executions = Mutex(0)
+    let store = PreferenceStore(
+      persistence: database,
+      onExecution: { _, _ in executions.withLock { $0 += 1 } },
+      onSnapshotDecode: nil)
+
+    let (startedStream, startedContinuation) = AsyncStream<Void>.makeStream()
+    let (releaseStream, releaseContinuation) = AsyncStream<Void>.makeStream()
+    let cancelled = Task { @MainActor in
+      startedContinuation.yield(())
+      startedContinuation.finish()
+      for await _ in releaseStream { break }
+      return try await store.write("dark", key: .appearance, scope: .device)
+    }
+    for await _ in startedStream { break }
+    cancelled.cancel()
+    releaseContinuation.yield(())
+    releaseContinuation.finish()
+    await #expect(throws: CancellationError.self) {
+      _ = try await cancelled.value
+    }
+    #expect(executions.withLock { $0 } == 0)
+
+    let invalidWrite = Task { @MainActor in
+      try await store.write("not-valid", key: .appearance, scope: .device)
+    }
+    let validWrite = Task { @MainActor in
+      try await store.write("paper", key: .appearance, scope: .device)
+    }
+    let followUpRead = Task { @MainActor in
+      try await store.read(.device)
+    }
+    await #expect(throws: PreferenceError.invalidValue) {
+      _ = try await invalidWrite.value
+    }
+    let written = try await validWrite.value
+    let read = try await followUpRead.value
+    #expect(written.value(.appearance) == "paper")
+    #expect(read == written)
+  }
+
+  @Test @MainActor
+  func writeSkipsRedundantDecodeForWrittenKeyWhileValidatingUntouchedRowsAndMultiWindowVisibility()
+    async throws
+  {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let url = root.appendingPathComponent("write-reuse.store")
+    let database = try await PersistenceActor.open(url: url)
+    let owner = try await install("notif-owner", store: database)
+    let scope = PreferenceScope.account(owner.id)
+
+    let initialAll = try #require(NotificationViews((0..<64).map { "all-\($0)" }))
+    let mentions = try #require(NotificationViews((0..<64).map { "mention-\($0)" }))
+    let seedStore = PreferenceStore(persistence: database)
+    _ = try await seedStore.write(
+      initialAll.storedValue, key: .notificationViews, scope: scope, owner: owner)
+    _ = try await seedStore.write(
+      mentions.storedValue, key: .notificationMentionViews, scope: scope, owner: owner)
+
+    let container = try await PersistenceActor.makeContainer(url: url)
+    let context = ModelContext(container)
+    context.insert(
+      PreferenceRecord(
+        key: scope.storageKey + ":topicExclusions", scope: scope.storageKey,
+        name: "topicExclusions", formatVersion: 1, payload: Data("false".utf8)))
+    context.insert(
+      PreferenceRecord(
+        key: scope.storageKey + ":replySort", scope: scope.storageKey,
+        name: "replySort", formatVersion: 2, payload: Data(#"{"future":true}"#.utf8)))
+    context.insert(
+      PreferenceRecord(
+        key: "wrong:searchFilter", scope: scope.storageKey,
+        name: "searchFilter", formatVersion: 1, payload: try JSONEncoder().encode("latest")))
+    try context.save()
+
+    let decodedKeys = Mutex<[PreferenceKey]>([])
+    let mainThreadFlags = Mutex<[Bool]>([])
+    let reopened = try await PersistenceActor.open(url: url)
+    let store = PreferenceStore(
+      persistence: reopened,
+      onExecution: { isMainThread, _ in
+        mainThreadFlags.withLock { $0.append(isMainThread) }
+      },
+      onSnapshotDecode: { key in
+        decodedKeys.withLock { $0.append(key) }
+      })
+
+    let updatedAll = initialAll.viewing(["all-64"])
+    let written = try await store.write(
+      updatedAll.storedValue, key: .notificationViews, scope: scope, owner: owner)
+
+    let updateDecoded = decodedKeys.withLock { $0 }
+    #expect(!updateDecoded.contains(.notificationViews))
+    #expect(updateDecoded.contains(.notificationMentionViews))
+    #expect(updateDecoded.contains(.topicExclusions))
+    #expect(mainThreadFlags.withLock { $0 } == [false])
+    #expect(written.value(.notificationViews) == updatedAll.storedValue)
+    #expect(written.value(.notificationMentionViews) == mentions.storedValue)
+    #expect(written.revisions[.notificationViews] != nil)
+    #expect(written.revisions[.notificationMentionViews] != nil)
+    #expect(
+      Set(written.issues.map { "\($0.key.rawValue):\($0.reason.rawValue)" }) == [
+        "topicExclusions:invalidValue",
+        "replySort:unsupportedVersion",
+        "searchFilter:invalidValue",
+      ])
+
+    decodedKeys.withLock { $0.removeAll() }
+    let inserted = try await store.write("top", key: .communitySort, scope: scope, owner: owner)
+    let insertDecoded = decodedKeys.withLock { $0 }
+    #expect(!insertDecoded.contains(.communitySort))
+    #expect(insertDecoded.contains(.notificationViews))
+    #expect(insertDecoded.contains(.notificationMentionViews))
+    #expect(inserted.value(.communitySort) == "top")
+    #expect(inserted.revisions[.communitySort] != nil)
+
+    let secondWindow = PreferenceStore(persistence: try await PersistenceActor.open(url: url))
+    let readFromSecondWindow = try await secondWindow.read(scope, owner: owner)
+    #expect(readFromSecondWindow.values == inserted.values)
+    #expect(readFromSecondWindow.revisions == inserted.revisions)
+    #expect(
+      Set(readFromSecondWindow.issues.map { "\($0.key.rawValue):\($0.reason.rawValue)" })
+        == Set(inserted.issues.map { "\($0.key.rawValue):\($0.reason.rawValue)" }))
+
+    let applied = try await store.apply([.homeSort: "latest"], expected: inserted, owner: owner)
+    #expect(applied.value(.homeSort) == "latest")
+    #expect(applied.value(.notificationViews) == updatedAll.storedValue)
+    #expect(applied.value(.communitySort) == "top")
   }
 
 }

@@ -1,8 +1,10 @@
+import Dispatch
 import Foundation
 import Observation
 import RoostDomain
 import RoostIdentity
 import RoostPersistence
+import RoostTestSupport
 import Testing
 
 @testable import RoostUI
@@ -606,5 +608,454 @@ extension PreferencesModelTests {
     let applied = try await store.apply(
       [.tabBarTabs: "search,home,me"], expected: try await store.read(.device))
     #expect(applied.value(.tabBarTabs) == "search,home")
+  }
+}
+
+private actor ProbePreferenceStore: PreferenceStoring {
+  struct ReadRecord: Sendable, Equatable {
+    let scope: PreferenceScope
+    let owner: AccountRef?
+  }
+
+  nonisolated let readStarted = TestEvents<AccountRef>()
+  nonisolated let readCancelled = TestEvents<AccountRef>()
+  nonisolated let writeStarted = TestEvents<PreferenceKey>()
+  private var values: [PreferenceScope: [PreferenceKey: String]]
+  private var readGates: [AccountRef: TestSuspension] = [:]
+  private var writeGates: [PreferenceKey: TestSuspension] = [:]
+  private var failAccountReads = false
+  private let onReadFinished: (@Sendable (AccountRef) -> Void)?
+  private(set) var synchronizeCalls: [AccountRef] = []
+  private(set) var readCalls: [ReadRecord] = []
+  private(set) var events: [String] = []
+
+  init(
+    values: [PreferenceScope: [PreferenceKey: String]] = [:],
+    onReadFinished: (@Sendable (AccountRef) -> Void)? = nil
+  ) {
+    self.values = values
+    self.onReadFinished = onReadFinished
+  }
+
+  func setValue(_ value: String, for key: PreferenceKey, scope: PreferenceScope) {
+    values[scope, default: [:]][key] = value
+  }
+
+  func setFailAccountReads(_ fail: Bool) {
+    failAccountReads = fail
+  }
+
+  func setReadGate(_ gate: TestSuspension?, for owner: AccountRef) {
+    readGates[owner] = gate
+  }
+
+  func setWriteGate(_ gate: TestSuspension?, for key: PreferenceKey) {
+    writeGates[key] = gate
+  }
+
+  func synchronize(_ owner: AccountRef) async {
+    synchronizeCalls.append(owner)
+    events.append("sync:\(owner.id.userID):\(owner.sessionGeneration)")
+  }
+
+  func read(_ scope: PreferenceScope, owner: AccountRef?) async throws -> PreferenceSnapshot {
+    readCalls.append(ReadRecord(scope: scope, owner: owner))
+    if let owner {
+      events.append("read:\(owner.id.userID):\(owner.sessionGeneration)")
+      let snapshotBeforeGate = PreferenceSnapshot(scope: scope, values: values[scope] ?? [:])
+      readStarted.send(owner)
+      if let gate = readGates.removeValue(forKey: owner) {
+        do {
+          try await gate.wait()
+        } catch is CancellationError {
+          readCancelled.send(owner)
+          throw CancellationError()
+        }
+      }
+      if failAccountReads {
+        throw PreferenceError.changed
+      }
+      onReadFinished?(owner)
+      return snapshotBeforeGate
+    }
+    return PreferenceSnapshot(scope: scope, values: values[scope] ?? [:])
+  }
+
+  func write(
+    _ value: String, key: PreferenceKey, scope: PreferenceScope, owner: AccountRef?
+  ) async throws -> PreferenceSnapshot {
+    writeStarted.send(key)
+    if let gate = writeGates.removeValue(forKey: key) {
+      try await gate.wait()
+    }
+    values[scope, default: [:]][key] = value
+    return PreferenceSnapshot(scope: scope, values: values[scope] ?? [:])
+  }
+}
+
+extension PreferencesModelTests {
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func initialAccountLoadSharesOnceAndCompletesOffMainActorWhileMainActorIsBusy() async throws {
+    let owner = AccountRef(id: AccountID(userID: "bg-initial"), sessionGeneration: 1)
+    let readCompleted = DispatchSemaphore(value: 0)
+    let store = ProbePreferenceStore(
+      values: [.account(owner.id): [.homeSort: "latest"]],
+      onReadFinished: { completedOwner in
+        if completedOwner == owner { readCompleted.signal() }
+      })
+    let root = PreferencesModel(store: store)
+    await root.loadDevice()
+    let child = root.withInitialAccountLoadSharing {
+      root.select(owner)
+      return root.scoped(for: owner)
+    }
+
+    // Hold MainActor synchronously before yielding: both synchronize and read must start and
+    // complete back-to-back on the detached background boundary without an intermediate MainActor hop.
+    #expect(waitSynchronously(readCompleted) == .success)
+    #expect(await store.synchronizeCalls == [owner])
+    #expect(await store.readCalls.filter { $0.owner == owner }.count == 1)
+    #expect(await store.events == ["sync:bg-initial:1", "read:bg-initial:1"])
+
+    try await ready(root)
+    try await ready(child)
+    #expect(root.accountState == .ready && root.homeSort(for: owner) == .latest)
+    #expect(child.accountState == .ready && child.homeSort(for: owner) == .latest)
+
+    // Subsequent account writes stay independent while device preferences remain shared live.
+    child.set(.homeSort, value: "ranked", owner: owner)
+    child.set(.appearance, value: "dark")
+    await child.flush()
+    #expect(child.homeSort(for: owner) == .ranked)
+    #expect(root.homeSort(for: owner) == .latest)
+    #expect(root.appearance == .dark && child.appearance == .dark)
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func sharedInitialLoadIsolationWhenOneWaiterSwitchesInvalidatesOrDeallocates() async throws {
+    let a = AccountRef(id: AccountID(userID: "iso-a"), sessionGeneration: 1)
+    let b = AccountRef(id: AccountID(userID: "iso-b"), sessionGeneration: 1)
+
+    // 1. Root switches to another account while shared initial flight for `a` is paused:
+    // child still receives `a` from the uncancelled flight while root loads `b` independently.
+    do {
+      let gate = TestSuspension()
+      let store = ProbePreferenceStore(values: [
+        .account(a.id): [.homeSort: "latest"],
+        .account(b.id): [.replySort: "likes"],
+      ])
+      await store.setReadGate(gate, for: a)
+      let root = PreferencesModel(store: store)
+      let child = root.withInitialAccountLoadSharing {
+        root.select(a)
+        return root.scoped(for: a)
+      }
+      _ = try await store.readStarted.next { $0 == a }
+
+      root.select(b)
+      try await ready(root)
+      #expect(root.account == b && root.replySort(for: b) == .likes)
+      #expect(child.accountState == .loading)
+
+      gate.release()
+      try await ready(child)
+      #expect(child.accountState == .ready && child.homeSort(for: a) == .latest)
+      #expect(await store.synchronizeCalls.filter { $0 == a }.count == 1)
+      #expect(await store.readCalls.filter { $0.owner == a }.count == 1)
+    }
+
+    // 2. Child invalidates (`select(nil)`) while shared flight is paused: root still completes.
+    do {
+      let gate = TestSuspension()
+      let store = ProbePreferenceStore(values: [.account(a.id): [.homeSort: "latest"]])
+      await store.setReadGate(gate, for: a)
+      let root = PreferencesModel(store: store)
+      let child = root.withInitialAccountLoadSharing {
+        root.select(a)
+        return root.scoped(for: a)
+      }
+      _ = try await store.readStarted.next { $0 == a }
+
+      child.select(nil)
+      #expect(child.accountState == .idle)
+      gate.release()
+      try await ready(root)
+      #expect(root.accountState == .ready && root.homeSort(for: a) == .latest)
+      #expect(child.accountState == .idle)
+    }
+
+    // 3. Child deallocates while root is still waiting: flight stays alive for root.
+    do {
+      let gate = TestSuspension()
+      let store = ProbePreferenceStore(values: [.account(a.id): [.homeSort: "latest"]])
+      await store.setReadGate(gate, for: a)
+      let root = PreferencesModel(store: store)
+      weak var weakChild: PreferencesModel?
+      var child: PreferencesModel? = root.withInitialAccountLoadSharing {
+        root.select(a)
+        return root.scoped(for: a)
+      }
+      weakChild = child
+      _ = try await store.readStarted.next { $0 == a }
+      child = nil
+      #expect(weakChild == nil)
+
+      gate.release()
+      try await ready(root)
+      #expect(root.accountState == .ready && root.homeSort(for: a) == .latest)
+    }
+
+    // 4. Once all waiters leave (root cancels, then last child deallocates), underlying flight cancels.
+    do {
+      let gate = TestSuspension()
+      let store = ProbePreferenceStore(values: [.account(a.id): [.homeSort: "latest"]])
+      await store.setReadGate(gate, for: a)
+      let root = PreferencesModel(store: store)
+      weak var weakChild: PreferencesModel?
+      var child: PreferencesModel? = root.withInitialAccountLoadSharing {
+        root.select(a)
+        return root.scoped(for: a)
+      }
+      weakChild = child
+      _ = try await store.readStarted.next { $0 == a }
+      root.select(nil)
+      child = nil
+      #expect(weakChild == nil)
+      _ = try await store.readCancelled.next { $0 == a }
+      #expect(root.accountState == .idle)
+    }
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func initialLoadSharingNeverCrossesSessionsAccountsRetriesReselectionsOrPersistedWrites()
+    async throws
+  {
+    let aGen1 = AccountRef(id: AccountID(userID: "scope-a"), sessionGeneration: 1)
+    let aGen2 = AccountRef(id: AccountID(userID: "scope-a"), sessionGeneration: 2)
+    let b = AccountRef(id: AccountID(userID: "scope-b"), sessionGeneration: 1)
+
+    // 1. Different session generations of the same AccountID never share a flight.
+    do {
+      let store = ProbePreferenceStore(values: [.account(aGen1.id): [.homeSort: "latest"]])
+      let root = PreferencesModel(store: store)
+      let childGen2 = root.withInitialAccountLoadSharing {
+        root.select(aGen1)
+        return root.scoped(for: aGen2)
+      }
+      try await ready(root)
+      try await ready(childGen2)
+      let syncs = await store.synchronizeCalls
+      let readOwners = await store.readCalls.compactMap(\.owner)
+      #expect(syncs.count == 2 && Set(syncs) == [aGen1, aGen2])
+      #expect(readOwners.count == 2 && Set(readOwners) == [aGen1, aGen2])
+    }
+
+    // 2. Different accounts in the same initial batch never share a flight.
+    do {
+      let store = ProbePreferenceStore(values: [
+        .account(aGen1.id): [.homeSort: "latest"],
+        .account(b.id): [.communitySort: "top"],
+      ])
+      let root = PreferencesModel(store: store)
+      let childB = root.withInitialAccountLoadSharing {
+        root.select(aGen1)
+        return root.scoped(for: b)
+      }
+      try await ready(root)
+      try await ready(childB)
+      let syncs = await store.synchronizeCalls
+      let readOwners = await store.readCalls.compactMap(\.owner)
+      #expect(syncs.count == 2 && Set(syncs) == [aGen1, b])
+      #expect(readOwners.count == 2 && Set(readOwners) == [aGen1, b])
+      #expect(root.homeSort(for: aGen1) == .latest && childB.communitySort(for: b) == .top)
+    }
+
+    // 3. A scope created outside the initial batch after a persisted write never reuses an
+    // overlapping in-flight or completed load (no long-lived cache, no stale pre-write value).
+    do {
+      let gate = TestSuspension()
+      let store = ProbePreferenceStore(values: [.account(aGen1.id): [.homeSort: "latest"]])
+      await store.setReadGate(gate, for: aGen1)
+      let root = PreferencesModel(store: store)
+      root.withInitialAccountLoadSharing {
+        root.select(aGen1)
+      }
+      _ = try await store.readStarted.next { $0 == aGen1 }
+
+      // Persisted store changes while root's initial read is still paused in-flight.
+      await store.setValue("ranked", for: .homeSort, scope: .account(aGen1.id))
+      let lateChild = root.scoped(for: aGen1)
+      try await ready(lateChild)
+      #expect(lateChild.homeSort(for: aGen1) == .ranked)
+
+      gate.release()
+      try await ready(root)
+      #expect(root.homeSort(for: aGen1) == .latest)
+      #expect(await store.readCalls.filter { $0.owner == aGen1 }.count == 2)
+
+      // After completion, another scoped child also reads fresh (no cached result).
+      await store.setValue("latest", for: .homeSort, scope: .account(aGen1.id))
+      let postCompletionChild = root.scoped(for: aGen1)
+      try await ready(postCompletionChild)
+      #expect(postCompletionChild.homeSort(for: aGen1) == .latest)
+      #expect(await store.readCalls.filter { $0.owner == aGen1 }.count == 3)
+    }
+
+    // 4. Re-selection never shares even if wrapped in `withInitialAccountLoadSharing`.
+    do {
+      let store = ProbePreferenceStore(values: [.account(aGen1.id): [.homeSort: "latest"]])
+      let root = PreferencesModel(store: store)
+      root.select(aGen1)
+      try await ready(root)
+      root.select(nil)
+      let child = root.withInitialAccountLoadSharing {
+        root.select(aGen1)
+        return root.scoped(for: aGen1)
+      }
+      try await ready(root)
+      try await ready(child)
+      #expect(await store.readCalls.filter { $0.owner == aGen1 }.count == 3)
+    }
+
+    // 5. Failed shared initial load transitions both waiters to `.failed`, and retries stay independent.
+    do {
+      let store = ProbePreferenceStore(values: [.account(aGen1.id): [.homeSort: "latest"]])
+      await store.setFailAccountReads(true)
+      let root = PreferencesModel(store: store)
+      let child = root.withInitialAccountLoadSharing {
+        root.select(aGen1)
+        return root.scoped(for: aGen1)
+      }
+      try await ready(root)
+      try await ready(child)
+      #expect(root.accountState == .failed && child.accountState == .failed)
+      #expect(await store.readCalls.filter { $0.owner == aGen1 }.count == 1)
+
+      await store.setFailAccountReads(false)
+      root.retryAccount()
+      try await ready(root)
+      #expect(root.accountState == .ready && root.homeSort(for: aGen1) == .latest)
+      #expect(child.accountState == .failed)
+      #expect(await store.readCalls.filter { $0.owner == aGen1 }.count == 2)
+
+      child.retryAccount()
+      try await ready(child)
+      #expect(child.accountState == .ready && child.homeSort(for: aGen1) == .latest)
+      #expect(await store.readCalls.filter { $0.owner == aGen1 }.count == 3)
+    }
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func sharedInitialLoadPreparesNotificationViewsAcrossRootAndScopedWindows() async throws {
+    let owner = AccountRef(id: AccountID(userID: "views-shared"), sessionGeneration: 1)
+    let allIDs = (0..<NotificationViews.maximumCount).map { "all-\($0)" }
+    let fullAll = try #require(NotificationViews(allIDs))
+    let rawMentions = #"[ "mention-1", "mention-2" ]"#
+    let readCompleted = DispatchSemaphore(value: 0)
+    let store = ProbePreferenceStore(
+      values: [
+        .account(owner.id): [
+          .notificationViews: fullAll.storedValue,
+          .notificationMentionViews: rawMentions,
+        ]
+      ],
+      onReadFinished: { completedOwner in
+        if completedOwner == owner { readCompleted.signal() }
+      })
+    let root = PreferencesModel(store: store)
+    let (window1, window2) = root.withInitialAccountLoadSharing {
+      root.select(owner)
+      return (root.scoped(for: owner), root.scoped(for: owner))
+    }
+
+    #expect(waitSynchronously(readCompleted) == .success)
+    #expect(await store.synchronizeCalls == [owner])
+    #expect(await store.readCalls.filter { $0.owner == owner }.count == 1)
+
+    try await ready(root)
+    try await ready(window1)
+    try await ready(window2)
+
+    for model in [root, window1, window2] {
+      #expect(model.notificationViews.ids == allIDs)
+      #expect(model.notificationViews.storedValue == fullAll.storedValue)
+      #expect(model.notificationMentionViews.ids == ["mention-1", "mention-2"])
+      #expect(model.notificationMentionViews.storedValue == rawMentions)
+    }
+
+    // Immediate incremental feedback on one scoped window stays isolated and persists via flush.
+    window1.viewedNotifications(["all-4096"], owner: owner, tab: .all)
+    window1.viewedNotifications(["mention-3"], owner: owner, tab: .mentions)
+    #expect(window1.notificationViews.ids.first == "all-1")
+    #expect(window1.notificationViews.ids.last == "all-4096")
+    #expect(
+      window1.notificationMentionViews.storedValue == #"["mention-1","mention-2","mention-3"]"#)
+    #expect(root.notificationViews.ids.first == "all-0")
+    #expect(root.notificationMentionViews.storedValue == rawMentions)
+
+    // Invalidating a sibling window clears only that window.
+    window2.select(nil)
+    #expect(window2.accountState == .idle && window2.notificationViews.ids.isEmpty)
+    #expect(window1.notificationViews.ids.last == "all-4096")
+
+    await window1.flush()
+    let saved = try await store.read(.account(owner.id), owner: owner)
+    #expect(saved.value(.notificationViews) == window1.notificationViews.storedValue)
+    #expect(saved.value(.notificationMentionViews) == #"["mention-1","mention-2","mention-3"]"#)
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func preparedNotificationViewsNeverOverwritePendingOrInFlightWritesAcrossReloadAndSwitch()
+    async throws
+  {
+    let a = AccountRef(id: AccountID(userID: "dirty-a"), sessionGeneration: 1)
+    let b = AccountRef(id: AccountID(userID: "dirty-b"), sessionGeneration: 1)
+    let store = ProbePreferenceStore(values: [
+      .account(a.id): [
+        .notificationViews: #"["n-1"]"#,
+        .notificationMentionViews: #"["m-1","m-2"]"#,
+      ],
+      .account(b.id): [
+        .notificationViews: #"["b-1"]"#
+      ],
+    ])
+    let model = PreferencesModel(store: store)
+    model.select(a)
+    try await ready(model)
+    #expect(model.notificationViews.ids == ["n-1"])
+    #expect(model.notificationMentionViews.ids == ["m-1", "m-2"])
+
+    // Pause the first write in-flight (`writing` phase) and reload `a` before it commits.
+    let writeGate = TestSuspension()
+    await store.setWriteGate(writeGate, for: .notificationViews)
+    model.viewedNotifications(["n-2"], owner: a)
+    #expect(model.notificationViews.ids == ["n-1", "n-2"])
+    _ = try await store.writeStarted.next { $0 == .notificationViews }
+
+    model.retryAccount()
+    try await ready(model)
+    #expect(model.notificationViews.ids == ["n-1", "n-2"])
+    #expect(model.notificationMentionViews.ids == ["m-1", "m-2"])
+
+    // Queue a newer write in `pending` while `writing` is still paused, then switch `a -> b -> a`.
+    model.viewedNotifications(["n-3"], owner: a)
+    #expect(model.notificationViews.ids == ["n-1", "n-2", "n-3"])
+
+    model.select(b)
+    try await ready(model)
+    #expect(model.notificationViews.ids == ["b-1"])
+    #expect(model.notificationMentionViews.ids.isEmpty)
+
+    model.select(a)
+    try await ready(model)
+    #expect(model.notificationViews.ids == ["n-1", "n-2", "n-3"])
+    #expect(model.notificationMentionViews.ids == ["m-1", "m-2"])
+
+    writeGate.release()
+    await model.flush()
+    #expect(model.notificationViews.ids == ["n-1", "n-2", "n-3"])
+    #expect(
+      try await store.read(.account(a.id), owner: a).value(.notificationViews)
+        == #"["n-1","n-2","n-3"]"#)
   }
 }

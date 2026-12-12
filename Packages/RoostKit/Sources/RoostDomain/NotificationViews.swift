@@ -9,6 +9,7 @@ public struct NotificationViews: Sendable, Equatable {
   public let ids: [String]
   public let storedValue: String
   private let idSet: Set<String>
+  private let hasCanonicalStoredValue: Bool
 
   public static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.ids == rhs.ids
@@ -27,13 +28,23 @@ public struct NotificationViews: Sendable, Equatable {
     return seen
   }
 
-  private init(validatedIDs: [String], idSet: Set<String>, storedValue: String) {
+  private init(
+    validatedIDs: [String], idSet: Set<String>, storedValue: String, hasCanonicalStoredValue: Bool
+  ) {
     self.ids = validatedIDs
     self.idSet = idSet
     self.storedValue = storedValue
+    self.hasCanonicalStoredValue = hasCanonicalStoredValue
   }
 
   public init?(_ ids: [String]) {
+    if ids.isEmpty {
+      self.ids = []
+      self.idSet = []
+      self.storedValue = "[]"
+      self.hasCanonicalStoredValue = true
+      return
+    }
     guard let seen = Self.validatedSet(for: ids),
       let data = try? JSONEncoder().encode(ids), data.count <= Self.maximumStoredBytes,
       let value = String(data: data, encoding: .utf8)
@@ -41,9 +52,17 @@ public struct NotificationViews: Sendable, Equatable {
     self.ids = ids
     self.idSet = seen
     self.storedValue = value
+    self.hasCanonicalStoredValue = true
   }
 
   public init?(storedValue: String) {
+    if storedValue == "[]" {
+      self.ids = []
+      self.idSet = []
+      self.storedValue = storedValue
+      self.hasCanonicalStoredValue = true
+      return
+    }
     guard storedValue.utf8.count <= Self.maximumStoredBytes,
       let ids = try? JSONDecoder().decode([String].self, from: Data(storedValue.utf8)),
       let seen = Self.validatedSet(for: ids)
@@ -51,6 +70,9 @@ public struct NotificationViews: Sendable, Equatable {
     self.ids = ids
     self.idSet = seen
     self.storedValue = storedValue
+    // Preserve the original bytes (including whitespace and alternate escapes). Only a
+    // successful mutation gives us an encoder-produced buffer safe for incremental reuse.
+    self.hasCanonicalStoredValue = false
   }
 
   public func contains(_ id: String) -> Bool {
@@ -65,27 +87,64 @@ public struct NotificationViews: Sendable, Equatable {
       break
     }
     guard let startIndex = firstNewIndex else { return self }
-    var seen = idSet
     var newEntries: [String] = []
-    for entry in entries[startIndex...] where seen.insert(entry).inserted {
-      newEntries.append(entry)
-    }
-    let combined: [String]
-    let nextSet: Set<String>
-    if ids.count + newEntries.count <= Self.maximumCount {
-      guard newEntries.allSatisfy(Self.isValidEntry) else { return self }
-      combined = ids + newEntries
-      nextSet = seen
+    if entries.index(after: startIndex) == entries.endIndex {
+      newEntries.append(entries[startIndex])
     } else {
-      combined = Array((ids + newEntries).suffix(Self.maximumCount))
-      let newTail = combined.suffix(min(combined.count, newEntries.count))
-      guard newTail.allSatisfy(Self.isValidEntry) else { return self }
-      nextSet = Set(combined)
+      var seenNew = Set<String>()
+      for entry in entries[startIndex...]
+      where !idSet.contains(entry) && seenNew.insert(entry).inserted {
+        newEntries.append(entry)
+      }
     }
-    guard let data = try? JSONEncoder().encode(combined),
-      data.count <= Self.maximumStoredBytes,
-      let encoded = String(data: data, encoding: .utf8)
+    if newEntries.count >= Self.maximumCount {
+      return Self(Array(newEntries.suffix(Self.maximumCount))) ?? self
+    }
+    guard newEntries.allSatisfy(Self.isValidEntry) else { return self }
+    let dropCount = max(0, ids.count + newEntries.count - Self.maximumCount)
+    var combined: [String] = []
+    combined.reserveCapacity(ids.count - dropCount + newEntries.count)
+    combined.append(contentsOf: ids.dropFirst(dropCount))
+    combined.append(contentsOf: newEntries)
+    guard let encoded = encodeUpdated(combined, dropping: dropCount, adding: newEntries)
     else { return self }
-    return Self(validatedIDs: combined, idSet: nextSet, storedValue: encoded)
+    var nextSet = idSet
+    for evicted in ids.prefix(dropCount) { nextSet.remove(evicted) }
+    nextSet.formUnion(newEntries)
+    return Self(
+      validatedIDs: combined, idSet: nextSet, storedValue: encoded, hasCanonicalStoredValue: true)
+  }
+
+  private func encodeUpdated(_ combined: [String], dropping count: Int, adding entries: [String])
+    -> String?
+  {
+    let encoder = JSONEncoder()
+    guard hasCanonicalStoredValue, count < ids.count else {
+      guard let data = try? encoder.encode(combined), data.count <= Self.maximumStoredBytes
+      else { return nil }
+      return String(data: data, encoding: .utf8)
+    }
+    // The encoder's closing bracket for the evicted prefix occupies exactly the byte
+    // of the following comma in the original array. This also handles escaped delimiters.
+    let start: Int
+    if count == 0 {
+      start = 1
+    } else {
+      guard let prefix = try? encoder.encode(Array(ids.prefix(count))) else { return nil }
+      start = prefix.count
+    }
+    let bytes = storedValue.utf8
+    guard start < bytes.count - 1, let tail = try? encoder.encode(entries),
+      bytes.count - start <= Self.maximumStoredBytes - tail.count
+    else { return nil }
+    let first = bytes.index(bytes.startIndex, offsetBy: start)
+    let last = bytes.index(before: bytes.endIndex)
+    var result = String()
+    result.reserveCapacity(bytes.count - start + tail.count)
+    result.append("[")
+    result.append(contentsOf: storedValue[first..<last])
+    result.append(",")
+    result.append(String(decoding: tail.dropFirst(), as: UTF8.self))
+    return result
   }
 }

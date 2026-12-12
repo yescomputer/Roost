@@ -193,10 +193,20 @@
           try Task.checkCancellation()
           // Publish only a complete attempt. Failed/cancelled attempts expose no partial service
           // and cannot leave a nonnil service that prevents the next explicit retry.
-          // Bind initial in-memory scopes synchronously before publishing `.ready`; full disk
-          // maintenance and remote sensitive-media refreshes run asynchronously in `accountSyncTask`.
+          // Bind initial in-memory scopes synchronously before publishing `.ready`, then give the
+          // active account's initial local preference and filter reads up to one frame to settle
+          // so the first layout renders the real home view instead of a loading shell. Full disk
+          // maintenance and remote sensitive-media refreshes run asynchronously in
+          // `accountSyncTask`.
           if let snapshot = service.current {
             reading.bindInitialSnapshot(snapshot)
+            do {
+              try await reading.waitForInitialActiveAccountRead()
+              try Task.checkCancellation()
+            } catch {
+              reading.invalidateScopes()
+              throw error
+            }
           }
           self.preferences = preferences
           self.reading = reading

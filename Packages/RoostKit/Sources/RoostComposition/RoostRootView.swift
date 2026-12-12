@@ -115,12 +115,10 @@
             makeAccountManagementView(service: service)
           }
         } else {
-          NavigationStack {
-            ApplicationLoadingView(
-              state: model.state, stage: model.loadStage,
-              cancel: model.cancelStartup,
-              retry: { Task { await model.start(retry: true) } })
-          }
+          ApplicationLoadingView(
+            state: model.state, stage: model.loadStage,
+            cancel: model.cancelStartup,
+            retry: { Task { await model.start(retry: true) } })
         }
       }
       .preferredColorScheme(model.preferences?.appearance.colorScheme)

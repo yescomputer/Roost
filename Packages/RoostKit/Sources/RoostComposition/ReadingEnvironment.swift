@@ -31,6 +31,7 @@ public import RoostUI
   @ObservationIgnored private let makePublishing: () -> PublishingServices
   @ObservationIgnored private var sensitiveMediaSyncTask: Task<Void, Never>?
   @ObservationIgnored private var memoryWarningObserver: MemoryWarningObserver?
+  @ObservationIgnored private var didWaitForInitialActiveAccountRead = false
 
   deinit {
     sensitiveMediaSyncTask?.cancel()
@@ -74,9 +75,65 @@ public import RoostUI
   /// `synchronize(_:)`.
   public func bindInitialSnapshot(_ snapshot: SessionSnapshot) {
     let active = snapshot.accounts.first { $0.id == snapshot.activeAccount }?.reference
-    sharedSettings.preferences.select(active)
-    sessions.synchronize(snapshot)
+    sharedSettings.preferences.withInitialAccountLoadSharing {
+      sharedSettings.preferences.select(active)
+      sessions.synchronize(snapshot)
+    }
     activeScope = sessions.activeScope
+  }
+
+  // Limit the wait to one 60 Hz frame. Slower stores continue loading after initial layout.
+  static let initialActiveAccountReadBudget: Duration = .milliseconds(16)
+
+  /// First layout can use local settings that finish as the account is bound. Watch the
+  /// active account only. Never wait for a save, a network refresh or another account.
+  func waitForInitialActiveAccountRead(
+    budget: Duration = initialActiveAccountReadBudget,
+    sleep: @escaping @Sendable (Duration) async throws -> Void = {
+      try await ContinuousClock().sleep(for: $0)
+    }
+  ) async throws {
+    try Task.checkCancellation()
+    guard !didWaitForInitialActiveAccountRead else { return }
+    didWaitForInitialActiveAccountRead = true
+    guard let scope = activeScope, let active = scope.owner else { return }
+
+    let rootPreferences = sharedSettings.preferences
+    let scopedPreferences = scope.settings.preferences
+    let filters = scope.settings.filters
+
+    func pending() -> Bool {
+      (rootPreferences.account == active && rootPreferences.accountState == .loading)
+        || (scopedPreferences.account == active && scopedPreferences.accountState == .loading)
+        || (filters.owner == active && filters.hasPendingInitialLoad)
+    }
+    guard pending() else { return }
+
+    // Every transition is published on the main actor. One buffered signal suffices even
+    // when both preferences share a single read and finish on the same pass.
+    let (events, signal) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    let deadline = Task {
+      try? await sleep(budget)
+      signal.finish()
+    }
+    defer {
+      deadline.cancel()
+      signal.finish()
+    }
+    var iterator = events.makeAsyncIterator()
+    while withObservationTracking(pending, onChange: { signal.yield(()) }) {
+      guard await iterator.next() != nil else { break }
+    }
+    try Task.checkCancellation()
+  }
+
+  /// Tears down bound scopes when a startup attempt is cancelled before publishing `.ready`.
+  func invalidateScopes() {
+    sharedSettings.preferences.select(nil)
+    for scope in sessions.scopes.values {
+      scope.invalidate()
+    }
+    activeScope = nil
   }
 
   /// Immediately locks decrypted chat UI, coordinator cache, and crypto keyring for a departing

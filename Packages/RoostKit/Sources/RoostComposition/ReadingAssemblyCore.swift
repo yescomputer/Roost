@@ -19,6 +19,8 @@ struct ReadingAssemblyOptions {
   var configuration = ReadingConfiguration.production
   // Internal isolated construction seam: tests never remove the production scratch directory.
   var mediaSaveDirectory: URL? = nil
+  var filterStore: (any FilterRuleStoring)? = nil
+  var hardLaborSource: (any HardLaborListFetching)? = nil
   /// Shared production ChatPINStore owned by ApplicationModel so AccountService and ReadingEnvironment
   /// never construct duplicate Keychain wrappers or run competing removal passes.
   var sharedChatPINStore: ChatPINStore? = nil

@@ -1,4 +1,5 @@
 import Foundation
+import RoostAppleBridges
 import RoostApplication
 import RoostCredentials
 import RoostDomain
@@ -10,11 +11,14 @@ import RoostPersistence
 import RoostPlatform
 import RoostProtocol
 import RoostSynthetic
+import RoostTestSupport
 import Synchronization
 import Testing
 
 @testable import RoostComposition
 @testable import RoostUI
+
+private func isOnMainThread() -> Bool { Thread.isMainThread }
 
 actor AssemblySecrets: SecretStore {
   private var values: [SecretKey: Data] = [:]
@@ -93,7 +97,11 @@ private actor AssemblyMaterialPages: WebClientPageLoading {
 
   static func make(
     factory: ((ReadingAssemblyCore) -> PublishingServices)? = nil,
-    configuration: ReadingConfiguration? = nil, pages: (any WebClientPageLoading)? = nil
+    configuration: ReadingConfiguration? = nil, pages: (any WebClientPageLoading)? = nil,
+    preferenceStore: ((PersistenceActor) -> any PreferenceStoring)? = nil,
+    filterStore: ((PersistenceActor) -> any FilterRuleStoring)? = nil,
+    hardLaborSource: (any HardLaborListFetching)? = nil,
+    signInAccounts: Bool = true
   ) async throws -> Self {
     let persistence = try await PersistenceActor.open(inMemory: true)
     let base = URL.temporaryDirectory.appendingPathComponent("Roost-assembly-\(UUID())")
@@ -109,9 +117,11 @@ private actor AssemblyMaterialPages: WebClientPageLoading {
       ownsAllWebContexts: false, attachments: sharedAttachmentStore,
       durableReceipts: durableReceipts)
     try await service.start()
-    try await signIn("100101", service: service, contexts: contexts)
-    try await signIn("100102", service: service, contexts: contexts)
-    try await service.select(AccountID(userID: "100101"))
+    if signInAccounts {
+      try await signIn("100101", service: service, contexts: contexts)
+      try await signIn("100102", service: service, contexts: contexts)
+      try await service.select(AccountID(userID: "100101"))
+    }
     let configuration =
       try configuration
       ?? DevelopmentReadingConfiguration.synthetic(
@@ -120,12 +130,16 @@ private actor AssemblyMaterialPages: WebClientPageLoading {
     let requests = try ReadingAssemblyRequests(
       service: service, configuration: configuration, pages: pages)
     await requests.synchronize(try #require(service.current))
-    let preferences = PreferencesModel(store: PreferenceStore(persistence: persistence))
+    let store: any PreferenceStoring =
+      preferenceStore?(persistence) ?? PreferenceStore(persistence: persistence)
+    let preferences = PreferencesModel(store: store)
     await preferences.loadDevice()
     let events = AssemblyEvents()
     let options = ReadingAssemblyOptions(
       attachmentsRoot: attachmentsDir, dataRoot: dataRoot, configuration: configuration,
       mediaSaveDirectory: base.appendingPathComponent("saves"),
+      filterStore: filterStore?(persistence),
+      hardLaborSource: hardLaborSource,
       sharedAttachmentStore: sharedAttachmentStore,
       sharedDurableReceipts: durableReceipts)
     let environment = try ReadingEnvironment(
@@ -2272,5 +2286,194 @@ struct ReadingEnvironmentTests {
     center.post(name: name, object: nil)
     try? await Task.sleep(for: .milliseconds(20))
     #expect(calls == 2)
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func sharedMediaSavingCleansInterruptedSavesOffMainActorWithBarrierAndLazySaver() async throws {
+    let fixture = try await AssemblyFixture.make()
+    defer { fixture.clean() }
+    let owner = try fixture.currentOwner()
+    let dataRoot = try ApplicationSupportRoot.temporaryForTesting(
+      fixture.base.appendingPathComponent("attachments"))
+    let gatedSaves = fixture.base.appendingPathComponent("saves-gated", isDirectory: true)
+    let staleDirectory = gatedSaves.appendingPathComponent("interrupted", isDirectory: true)
+    let staleFile = staleDirectory.appendingPathComponent("stale.bin")
+    try FileManager.default.createDirectory(at: staleDirectory, withIntermediateDirectories: true)
+    try Data("stale".utf8).write(to: staleFile)
+
+    let events = AssemblyEvents()
+    let core = try ReadingAssemblyCore(
+      persistence: fixture.persistence, service: fixture.service,
+      root: fixture.base.appendingPathComponent("cache-media-saving"),
+      preferences: fixture.environment.settings.preferences,
+      options: ReadingAssemblyOptions(
+        attachmentsRoot: dataRoot.url, dataRoot: dataRoot,
+        configuration: fixture.environment.core.options.configuration,
+        mediaSaveDirectory: gatedSaves,
+        sharedAttachmentStore: fixture.environment.core.attachmentStore,
+        sharedDurableReceipts: fixture.environment.core.durableReceipts),
+      requestAssembly: fixture.environment.core.requestAssembly,
+      constructed: events.record)
+
+    let cleanupStarted = TestEvents<Bool>()
+    let cleanupGate = TestSuspension()
+    let seenBeforeDelete = Mutex<[String]>([])
+    let resources = core.makeSharedMediaSaving { saves in
+      cleanupStarted.send(isOnMainThread())
+      try? await cleanupGate.wait()
+      let entries = (try? FileManager.default.contentsOfDirectory(atPath: saves.path)) ?? []
+      seenBeforeDelete.withLock { $0 = entries }
+      try? FileManager.default.removeItem(at: saves)
+    }
+
+    // Cold start must not delete synchronously on MainActor or eagerly construct saver/adapters.
+    #expect(FileManager.default.fileExists(atPath: staleFile.path))
+    #expect(events.mediaSavingCount == 0)
+
+    let ranOnMain = try await cleanupStarted.next()
+    #expect(!ranOnMain)
+    #expect(events.mediaSavingCount == 0)
+
+    let saver = resources.saver
+    _ = resources.saver
+    #expect(events.mediaSavingCount == 1)
+
+    let png = try #require(
+      Data(
+        base64Encoded:
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+      ))
+    let video = Media(
+      id: .remote("SYNTHETIC-barrier-video"), kind: .animatedGIF, previewURL: nil, alt: nil,
+      width: nil, height: nil, durationMilliseconds: nil,
+      variants: [
+        .init(
+          url: try #require(URL(string: "https://roost-synthetic.invalid/media/barrier.mp4")),
+          contentType: "video/mp4", bitrate: nil)
+      ], allowDownload: true)
+
+    let pngValidated = TestEvents<Void>()
+    let pngTask = Task {
+      try await saver.preparePNG(
+        png, owner: owner, validateSources: { pngValidated.send(()) })
+    }
+    let videoTask = Task { try await saver.prepare(video) }
+    _ = try await pngValidated.next()
+    await Task.yield()
+
+    #expect(FileManager.default.fileExists(atPath: staleFile.path))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: gatedSaves.path) == ["interrupted"])
+
+    cleanupGate.release()
+    await resources.waitForStartupCleanup()
+    let preparedPNG = try await pngTask.value
+    let preparedVideo = try await videoTask.value
+    defer {
+      preparedPNG.close()
+      preparedVideo.close()
+    }
+
+    #expect(seenBeforeDelete.withLock { $0 } == ["interrupted"])
+    #expect(!FileManager.default.fileExists(atPath: staleFile.path))
+    #expect(FileManager.default.fileExists(atPath: preparedPNG.url.path))
+    #expect(try Data(contentsOf: preparedPNG.url) == png)
+    #expect(FileManager.default.fileExists(atPath: preparedVideo.url.path))
+
+    preparedPNG.close()
+    preparedVideo.close()
+    #expect(try FileManager.default.contentsOfDirectory(atPath: gatedSaves.path).isEmpty)
+
+    try FileManager.default.createDirectory(at: staleDirectory, withIntermediateDirectories: true)
+    try Data("stale-again".utf8).write(to: staleFile)
+    let defaultResources = core.makeSharedMediaSaving()
+    await defaultResources.waitForStartupCleanup()
+    #expect(!FileManager.default.fileExists(atPath: staleFile.path))
+    await core.cache.close()
+  }
+
+  private actor InitialBindCountingPreferenceStore: PreferenceStoring {
+    private let base: PreferenceStore
+    private var syncCounts: [AccountRef: Int] = [:]
+    private var readCounts: [AccountRef: Int] = [:]
+
+    init(base: PreferenceStore) { self.base = base }
+
+    func synchronizeCount(for owner: AccountRef) -> Int { syncCounts[owner] ?? 0 }
+    func readCount(for owner: AccountRef) -> Int { readCounts[owner] ?? 0 }
+
+    func synchronize(_ owner: AccountRef) async {
+      syncCounts[owner, default: 0] += 1
+      await base.synchronize(owner)
+    }
+
+    func read(_ scope: PreferenceScope, owner: AccountRef?) async throws -> PreferenceSnapshot {
+      if let owner { readCounts[owner, default: 0] += 1 }
+      return try await base.read(scope, owner: owner)
+    }
+
+    func write(
+      _ value: String, key: PreferenceKey, scope: PreferenceScope, owner: AccountRef?
+    ) async throws -> PreferenceSnapshot {
+      try await base.write(value, key: key, scope: scope, owner: owner)
+    }
+
+    func apply(
+      _ values: [PreferenceKey: String], expected: PreferenceSnapshot, owner: AccountRef?
+    ) async throws -> PreferenceSnapshot {
+      try await base.apply(values, expected: expected, owner: owner)
+    }
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func bindInitialSnapshotSharesActiveAccountPreferenceReadOnceWithoutCachingLaterScopes()
+    async throws
+  {
+    let countingBox = Mutex<InitialBindCountingPreferenceStore?>(nil)
+    let fixture = try await AssemblyFixture.make(preferenceStore: { persistence in
+      let store = InitialBindCountingPreferenceStore(
+        base: PreferenceStore(persistence: persistence))
+      countingBox.withLock { $0 = store }
+      return store
+    })
+    defer { fixture.clean() }
+    let counting = try #require(countingBox.withLock { $0 })
+    let snapshot = try #require(fixture.service.current)
+    let active = try #require(
+      snapshot.accounts.first { $0.id == snapshot.activeAccount }?.reference)
+    let other = try #require(snapshot.accounts.first { $0.id != active.id }?.reference)
+
+    let rawStore = PreferenceStore(persistence: fixture.persistence)
+    _ = try await rawStore.write(
+      "latest", key: .homeSort, scope: .account(active.id), owner: active)
+    _ = try await rawStore.write(
+      "top", key: .communitySort, scope: .account(other.id), owner: other)
+
+    fixture.environment.bindInitialSnapshot(snapshot)
+    let rootPreferences = fixture.environment.core.preferences
+    let activeScope = try #require(fixture.environment.scope(ifPresentFor: active))
+    let otherScope = try #require(fixture.environment.scope(ifPresentFor: other))
+
+    while rootPreferences.accountState == .loading
+      || activeScope.settings.preferences.accountState == .loading
+      || otherScope.settings.preferences.accountState == .loading
+    {
+      await Task.yield()
+    }
+
+    #expect(await counting.synchronizeCount(for: active) == 1)
+    #expect(await counting.readCount(for: active) == 1)
+    #expect(await counting.synchronizeCount(for: other) == 1)
+    #expect(await counting.readCount(for: other) == 1)
+    #expect(rootPreferences.homeSort(for: active) == .latest)
+    #expect(activeScope.settings.preferences.homeSort(for: active) == .latest)
+    #expect(otherScope.settings.preferences.communitySort(for: other) == .top)
+
+    // Subsequent persisted changes are read freshly by any later scoped model (no long-lived cache).
+    _ = try await rawStore.write(
+      "ranked", key: .homeSort, scope: .account(active.id), owner: active)
+    let laterScoped = rootPreferences.scoped(for: active)
+    while laterScoped.accountState == .loading { await Task.yield() }
+    #expect(await counting.readCount(for: active) == 2)
+    #expect(laterScoped.homeSort(for: active) == .ranked)
   }
 }

@@ -3,6 +3,53 @@ public import Observation
 public import RoostDomain
 public import RoostIdentity
 
+private nonisolated struct PreparedAccountViews: Sendable {
+  let account: AccountRef
+  let allRaw: String
+  let all: NotificationViews
+  let mentionsRaw: String
+  let mentions: NotificationViews
+
+  init(account: AccountRef, snapshot: PreferenceSnapshot) {
+    self.account = account
+    let empty = NotificationViews([])!
+    let allRaw = snapshot.value(.notificationViews)
+    self.allRaw = allRaw
+    all = allRaw == empty.storedValue ? empty : (NotificationViews(storedValue: allRaw) ?? empty)
+    let mentionsRaw = snapshot.value(.notificationMentionViews)
+    self.mentionsRaw = mentionsRaw
+    mentions =
+      mentionsRaw == empty.storedValue
+      ? empty : (NotificationViews(storedValue: mentionsRaw) ?? empty)
+  }
+}
+
+private nonisolated struct AccountLoadResult: Sendable {
+  let snapshot: PreferenceSnapshot
+  let preparedViews: PreparedAccountViews
+}
+
+/// Each interested model holds one reference until its selection changes or the load
+/// finishes. The observers capture just the task so the last owner cancels the read.
+private nonisolated final class AccountLoadFlight: Sendable {
+  let account: AccountRef
+  let task: Task<AccountLoadResult, any Error>
+
+  init(account: AccountRef, store: any PreferenceStoring) {
+    self.account = account
+    task = Task {
+      try Task.checkCancellation()
+      await store.synchronize(account)
+      try Task.checkCancellation()
+      let snapshot = try await store.read(.account(account.id), owner: account)
+      try Task.checkCancellation()
+      let preparedViews = PreparedAccountViews(account: account, snapshot: snapshot)
+      return AccountLoadResult(snapshot: snapshot, preparedViews: preparedViews)
+    }
+  }
+  deinit { task.cancel() }
+}
+
 public enum PreferencesLoadState: Sendable, Equatable { case idle, loading, ready, failed }
 @MainActor @Observable
 public final class PreferencesModel {
@@ -154,6 +201,9 @@ public final class PreferencesModel {
   @ObservationIgnored private var accountValues: PreferenceSnapshot?
   @ObservationIgnored private var topicWriteUncertain = false
   @ObservationIgnored private var accountLoad: Task<Void, Never>?
+  @ObservationIgnored private var accountFlight: AccountLoadFlight?
+  @ObservationIgnored private var hasSelectedAccount = false
+  @ObservationIgnored private var sharesInitialLoad = false
   @ObservationIgnored private var epoch = UUID()
   @ObservationIgnored private var worker: Task<Void, Never>?
   @ObservationIgnored private var queue: [Change] = []
@@ -187,8 +237,20 @@ public final class PreferencesModel {
   public func scoped(for owner: AccountRef) -> PreferencesModel {
     let root = deviceOwner ?? self
     let child = PreferencesModel(store: root.store, deviceOwner: root)
-    child.select(owner)
+    child.select(owner, sharedFlight: root.sharesInitialLoad ? root.accountFlight : nil)
     return child
+  }
+  /// Shares a single overlapping account load started by this root model during its first
+  /// synchronous binding pass with any account-scoped child created for the same `AccountRef`
+  /// inside `body`. Never retains results after the batch exits or shares retries/re-selections.
+  package func withInitialAccountLoadSharing<Result>(_ body: () throws -> Result) rethrows -> Result
+  {
+    guard deviceOwner == nil, !hasSelectedAccount, !sharesInitialLoad else {
+      return try body()
+    }
+    sharesInitialLoad = true
+    defer { sharesInitialLoad = false }
+    return try body()
   }
   deinit {
     worker?.cancel()
@@ -216,42 +278,62 @@ public final class PreferencesModel {
   }
   public func synchronize(_ owner: AccountRef) async { await store.synchronize(owner) }
   public func select(_ account: AccountRef?) {
+    select(account, sharedFlight: nil)
+  }
+  private func select(_ account: AccountRef?, sharedFlight: AccountLoadFlight?) {
     guard self.account != account else { return }
+    if hasSelectedAccount { sharesInitialLoad = false }
     self.account = account
     epoch = UUID()
-    accountLoad?.cancel()
+    cancelAccountLoad()
     accountValues = nil
     topicWriteUncertain = false
     accountState = account == nil ? .idle : .loading
     publish()
     guard let account else { return }
+    if deviceOwner == nil {
+      hasSelectedAccount = true
+    }
+    let flight =
+      if let sharedFlight, sharedFlight.account == account {
+        sharedFlight
+      } else {
+        AccountLoadFlight(account: account, store: store)
+      }
+    accountFlight = flight
     let token = epoch
-    accountLoad = Task { @MainActor [weak self, store] in
+    accountLoad = Task { @MainActor [weak self, task = flight.task] in
       do {
-        await store.synchronize(account)
-        let snapshot = try await store.read(.account(account.id), owner: account)
+        let result = try await task.value
         try Task.checkCancellation()
-        self?.acceptAccount(snapshot, token: token)
+        self?.acceptAccount(result, token: token)
       } catch { self?.failAccount(token) }
     }
+  }
+  private func cancelAccountLoad() {
+    accountLoad?.cancel()
+    accountLoad = nil
+    accountFlight = nil
   }
   public func retryAccount() {
     let owner = account
     account = nil
     select(owner)
   }
-  private func acceptAccount(_ snapshot: PreferenceSnapshot, token: UUID) {
+  private func acceptAccount(_ result: AccountLoadResult, token: UUID) {
     guard token == epoch else { return }
-    accountValues = snapshot
+    accountValues = result.snapshot
     topicWriteUncertain = false
     accountState = .ready
     accountLoad = nil
-    publish()
+    accountFlight = nil
+    publish(preparedViews: result.preparedViews, preparedToken: token)
   }
   private func failAccount(_ token: UUID) {
     guard token == epoch else { return }
     accountState = .failed
     accountLoad = nil
+    accountFlight = nil
     publish()
   }
   public func canWrite(_ key: PreferenceKey, owner: AccountRef? = nil) -> Bool {
@@ -343,8 +425,7 @@ public final class PreferencesModel {
           ownWriteFailed = false
         } else if change.owner == account {
           epoch = UUID()
-          accountLoad?.cancel()
-          accountLoad = nil
+          cancelAccountLoad()
           accountValues = snapshot
           topicWriteUncertain = false
           accountState = .ready
@@ -417,17 +498,20 @@ public final class PreferencesModel {
     publish()
     return snapshot
   }
-  private func publish() {
-    func value(_ key: PreferenceKey) -> String {
-      let scope: PreferenceScope
+  private func publish(preparedViews: PreparedAccountViews? = nil, preparedToken: UUID? = nil) {
+    func change(for key: PreferenceKey) -> Change? {
       if key.isDevice {
-        scope = .device
-      } else if let account {
-        scope = .account(account.id)
-      } else {
-        return key.defaultValue
+        return Change(scope: .device, owner: nil, key: key)
       }
-      let change = Change(scope: scope, owner: key.isDevice ? nil : account, key: key)
+      guard let account else { return nil }
+      return Change(scope: .account(account.id), owner: account, key: key)
+    }
+    func isDirty(_ key: PreferenceKey) -> Bool {
+      guard let change = change(for: key) else { return false }
+      return pending[change] != nil || writing?.0 == change
+    }
+    func value(_ key: PreferenceKey) -> String {
+      guard let change = change(for: key) else { return key.defaultValue }
       if let value = pending[change] { return value }
       if writing?.0 == change, let value = writing?.1 { return value }
       return (key.isDevice ? device : accountValues)?.value(key) ?? key.defaultValue
@@ -498,16 +582,38 @@ public final class PreferencesModel {
     homeSort = HomeTimelineSort(rawValue: value(.homeSort)) ?? .ranked
     searchFilter = SearchResultFilter(rawValue: value(.searchFilter)) ?? .top
     communitySort = CommunityTimelineSort(rawValue: value(.communitySort)) ?? .latest
+    let matchingPrepared: PreparedAccountViews? =
+      if let preparedViews, preparedToken == epoch, accountState == .ready,
+        preparedViews.account == account
+      {
+        preparedViews
+      } else {
+        nil
+      }
     let rawAllViews = value(.notificationViews)
     if rawNotificationViews != rawAllViews {
       rawNotificationViews = rawAllViews
-      let next = NotificationViews(storedValue: rawAllViews) ?? NotificationViews([])!
+      let next =
+        if let prepared = matchingPrepared, !isDirty(.notificationViews),
+          prepared.allRaw == rawAllViews
+        {
+          prepared.all
+        } else {
+          NotificationViews(storedValue: rawAllViews) ?? NotificationViews([])!
+        }
       if notificationViews != next { notificationViews = next }
     }
     let rawMentionViews = value(.notificationMentionViews)
     if rawNotificationMentionViews != rawMentionViews {
       rawNotificationMentionViews = rawMentionViews
-      let next = NotificationViews(storedValue: rawMentionViews) ?? NotificationViews([])!
+      let next =
+        if let prepared = matchingPrepared, !isDirty(.notificationMentionViews),
+          prepared.mentionsRaw == rawMentionViews
+        {
+          prepared.mentions
+        } else {
+          NotificationViews(storedValue: rawMentionViews) ?? NotificationViews([])!
+        }
       if notificationMentionViews != next { notificationMentionViews = next }
     }
     let rawFilters = value(.timelineContentFilters)

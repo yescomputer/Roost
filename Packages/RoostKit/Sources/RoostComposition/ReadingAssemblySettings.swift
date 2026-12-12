@@ -13,9 +13,9 @@ import RoostUI
 @MainActor final class SharedSettingsResources {
   let preferences: PreferencesModel
   let translation: TranslationSettingsModel
-  let filterStore: FilterRuleStore
+  let filterStore: any FilterRuleStoring
   let ruleLists: GitHubRuleLists
-  let hardLabor: HardLaborListClient
+  let hardLabor: any HardLaborListFetching
   let storage: CacheStorageModel
   let searchSafetySource: (any SearchSafetyChanging)?
   let notificationSource: (any NotificationSettingsChanging)?
@@ -26,9 +26,9 @@ import RoostUI
   init(
     preferences: PreferencesModel,
     translation: TranslationSettingsModel,
-    filterStore: FilterRuleStore,
+    filterStore: any FilterRuleStoring,
     ruleLists: GitHubRuleLists,
-    hardLabor: HardLaborListClient,
+    hardLabor: any HardLaborListFetching,
     storage: CacheStorageModel,
     searchSafetySource: (any SearchSafetyChanging)?,
     notificationSource: (any NotificationSettingsChanging)?,
@@ -72,7 +72,8 @@ extension ReadingAssemblyCore {
   func makeSharedSettings(reading: SharedReadingResources) -> SharedSettingsResources {
     let adapters = backend.makeSettingsAdapters(context: backendContext)
     let rules = GitHubRuleLists(transport: adapters.ruleListTransport)
-    let hardLabor = HardLaborListClient(transport: adapters.ruleListTransport)
+    let hardLabor: any HardLaborListFetching =
+      options.hardLaborSource ?? HardLaborListClient(transport: adapters.ruleListTransport)
     let storage = CacheStorageModel(
       measure: { [maintenance] in await maintenance.usageBreakdown() },
       clear: {
@@ -90,7 +91,8 @@ extension ReadingAssemblyCore {
     return SharedSettingsResources(
       preferences: preferences,
       translation: reading.translationSettings,
-      filterStore: FilterRuleStore(persistence: persistence), ruleLists: rules,
+      filterStore: options.filterStore ?? FilterRuleStore(persistence: persistence),
+      ruleLists: rules,
       hardLabor: hardLabor,
       storage: storage,
       searchSafetySource: adapters.searchSafety,

@@ -10,14 +10,21 @@ public enum PersistenceError: Error, Sendable {
 @ModelActor
 public actor PersistenceActor {
   #if DEBUG
+    var draftActorEntry: (@Sendable (Bool) -> Void)?
+    var draftNeighborScan: (@Sendable () -> Void)?
+    func recordDraftActorEntry() { draftActorEntry?(Thread.isMainThread) }
+    func recordDraftNeighborScan() { draftNeighborScan?() }
     private var publicationCommitBoundary: (@Sendable () throws -> Void)?
     func setPublicationCommitBoundary(_ action: @escaping @Sendable () throws -> Void) {
       publicationCommitBoundary = action
     }
     func checkPublicationCommitBoundary() throws { try publicationCommitBoundary?() }
   #else
+    func recordDraftActorEntry() {}
+    func recordDraftNeighborScan() {}
     func checkPublicationCommitBoundary() throws {}
   #endif
+  nonisolated let preferenceQueue = PreferenceExecutionQueue()
   var preferenceGenerations: [AccountID: UInt64] = [:]
   var draftGenerations: [AccountID: UInt64] = [:]
   // Shared by all windows. A process restart drops this lease; durable item journals still

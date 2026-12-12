@@ -80,28 +80,25 @@ extension ReadingPersistenceActor {
     guard owner.sessionGeneration >= (historyGenerations[owner.id] ?? 0),
       !removedHistoryAccounts.contains(owner.id), historyAccounts?.contains(owner.id) != false
     else { throw ReadingHistoryError.superseded }
-    // The account row is re-read on every call (a batch calls this once per owner): a re-login
-    // advances it on another actor without notifying this one.
-    let key = owner.id.storageKey
-    var descriptor = FetchDescriptor<AccountRecord>(predicate: #Predicate { $0.key == key })
-    descriptor.fetchLimit = 1
-    if let row = try? modelContext.fetch(descriptor).first {
-      if row.pendingRemoval {
-        throw ReadingHistoryError.superseded
-      }
-      if let rowGeneration = UInt64(row.generation), owner.sessionGeneration < rowGeneration {
-        throw ReadingHistoryError.superseded
-      }
-    }
+    try ReadingHistoryReadEngine.validateAccountRecord(owner, in: modelContext)
     synchronizeReadingHistory(owner)
   }
-  private func historyTransaction<T>(_ body: () throws -> T) throws -> T {
+  private func invalidateHistoryReads(for account: AccountID) {
+    for (id, owner) in activeHistoryReads where owner == account {
+      activeHistoryReads.removeValue(forKey: id)
+    }
+  }
+
+  private func historyTransaction<T>(for account: AccountID? = nil, _ body: () throws -> T) throws
+    -> T
+  {
     do {
       let result = try body()
       try Task.checkCancellation()
       if modelContext.hasChanges {
         try modelContext.saveRecordingFailure()
         commitCount += 1
+        if let account { invalidateHistoryReads(for: account) }
       }
       return result
     } catch {
@@ -111,8 +108,59 @@ extension ReadingPersistenceActor {
       throw error
     }
   }
-  private func historyKey(_ post: PostIdentity) -> String {
-    post.provider.rawValue + ":" + post.postID
+  /// Per-transaction state for reading-history writes: holds prefetched persisted rows, updated
+  /// persisted rows, and detached inserts so capacity eviction fetches run before any pending
+  /// `ReadingHistoryRecord` insert or delete and rank candidates by their final order.
+  struct ReadingHistoryBatchState {
+    var prefetchedAccounts: Set<AccountID> = []
+    var rowsByAccount: [AccountID: [String: ReadingHistoryRecord]] = [:]
+    var updatedRowsByAccount: [AccountID: [String: ReadingHistoryRecord]] = [:]
+    var pendingInsertsByAccount: [AccountID: [String: ReadingHistoryRecord]] = [:]
+    let encoder = JSONEncoder()
+  }
+  func historyKey(_ post: PostIdentity) -> String {
+    ReadingHistoryReadEngine.historyKey(post)
+  }
+  static let historyLookupChunkSize = 256
+  static let maxOffloadedReadAttempts = 3
+  private func readingHistoryReader() -> ReadingHistoryReadWorker {
+    if let historyReader { return historyReader }
+    let reader = ReadingHistoryReadWorker(modelContainer: modelContainer)
+    historyReader = reader
+    return reader
+  }
+  private func ensureHistoryPolicy(_ account: AccountID) throws -> HistoryPolicy {
+    if let cached = historyPolicies[account] { return cached }
+    return try historyTransaction(for: account) { try historyPolicy(account) }
+  }
+  private func historyRows(
+    for postKeys: [String], account: AccountID, since cutoff: Date? = nil
+  ) throws -> [String: ReadingHistoryRecord] {
+    guard !postKeys.isEmpty else { return [:] }
+    let accountKey = account.storageKey
+    let uniqueKeys = ReadingHistoryReadEngine.deduplicatedKeys(postKeys)
+    var rowsByKey: [String: ReadingHistoryRecord] = [:]
+    rowsByKey.reserveCapacity(uniqueKeys.count)
+    for start in stride(from: 0, to: uniqueKeys.count, by: Self.historyLookupChunkSize) {
+      try Task.checkCancellation()
+      let end = min(start + Self.historyLookupChunkSize, uniqueKeys.count)
+      let chunk =
+        start == 0 && end == uniqueKeys.count ? uniqueKeys : Array(uniqueKeys[start..<end])
+      for row in try ReadingHistoryReadEngine.fetchHistoryRowsChunk(
+        chunk, accountKey: accountKey, since: cutoff, in: modelContext)
+      {
+        rowsByKey[row.postKey] = row
+      }
+    }
+    return rowsByKey
+  }
+  func prefetchReadingHistory(
+    for postKeysByAccount: [AccountID: [String]], state: inout ReadingHistoryBatchState
+  ) throws {
+    for (account, postKeys) in postKeysByAccount where !postKeys.isEmpty {
+      state.rowsByAccount[account] = try historyRows(for: postKeys, account: account)
+      state.prefetchedAccounts.insert(account)
+    }
   }
   private func historyRow(_ post: PostIdentity, account: AccountID) throws -> ReadingHistoryRecord?
   {
@@ -123,65 +171,87 @@ extension ReadingPersistenceActor {
     query.fetchLimit = 1
     return try modelContext.fetch(query).first
   }
-  private func historyPolicyRow(_ account: AccountID) throws -> ReadingHistoryPolicyRecord {
+  private func historyPolicyRow(_ account: AccountID) throws
+    -> (row: ReadingHistoryPolicyRecord, inserted: Bool)
+  {
     let key = account.storageKey
     var query = FetchDescriptor<ReadingHistoryPolicyRecord>(
       predicate: #Predicate { $0.accountKey == key })
     query.fetchLimit = 1
-    if let row = try modelContext.fetch(query).first { return row }
+    if let row = try modelContext.fetch(query).first { return (row, false) }
     let row = ReadingHistoryPolicyRecord(accountKey: key)
     modelContext.insert(row)
-    return row
+    return (row, true)
   }
   /// Cached policy values; a missing row is created once inside the caller's transaction, and a
   /// rollback clears the cache with it.
-  func historyPolicy(_ account: AccountID) throws -> HistoryPolicy {
-    if let cached = historyPolicies[account] { return cached }
-    let row = try historyPolicyRow(account)
+  private func loadHistoryPolicy(_ account: AccountID) throws
+    -> (policy: HistoryPolicy, inserted: Bool)
+  {
+    if let cached = historyPolicies[account] { return (cached, false) }
+    let loaded = try historyPolicyRow(account)
     let value = HistoryPolicy(
-      retentionDays: row.retentionDays, revision: row.revision, changedAt: row.changedAt)
+      retentionDays: loaded.row.retentionDays, revision: loaded.row.revision,
+      changedAt: loaded.row.changedAt)
     historyPolicies[account] = value
-    return value
+    return (value, loaded.inserted)
+  }
+  func historyPolicy(_ account: AccountID) throws -> HistoryPolicy {
+    try loadHistoryPolicy(account).policy
   }
   private func changeHistoryPolicy(_ account: AccountID, retentionDays: Int? = nil, now: Date)
     throws
   {
-    let row = try historyPolicyRow(account)
+    let row = try historyPolicyRow(account).row
     if let retentionDays { row.retentionDays = retentionDays }
     row.revision = UUID()
     row.changedAt = now
     historyPolicies[account] = HistoryPolicy(
       retentionDays: row.retentionDays, revision: row.revision, changedAt: row.changedAt)
   }
-  private func decodeHistory(_ row: ReadingHistoryRecord) -> ReadingHistoryEntry? {
-    guard let id = try? JSONDecoder().decode(PostIdentity.self, from: row.identity),
-      row.postKey == historyKey(id), let status = ReadingHistoryStatus(rawValue: row.status)
-    else { return nil }
-    let content = row.content.flatMap {
-      try? JSONDecoder().decode(ReadingHistoryContent.self, from: $0)
-    }
-    return ReadingHistoryEntry(
-      id: id, lastObservedAt: row.observedAt, observationOrder: row.observationOrder,
-      content: content, status: content == nil && status == .saved ? .missing : status)
-  }
-  func readHistoryEntries(_ posts: [PostIdentity], owner: AccountRef, now: Date) throws
+  func readHistoryEntries(_ posts: [PostIdentity], owner: AccountRef, now: Date) async throws
     -> [ReadingHistoryEntry]
   {
     try validateHistory(owner)
-    return try historyTransaction {
+    guard !posts.isEmpty else { return [] }
+    if posts.count <= Self.historyLookupChunkSize {
+      return try readHistoryEntriesSerially(posts, owner: owner, now: now)
+    }
+    let reader = readingHistoryReader()
+    for attempt in 0..<Self.maxOffloadedReadAttempts {
+      let policy = try ensureHistoryPolicy(owner.id)
+      let id = UUID()
+      activeHistoryReads[id] = owner.id
+      defer { activeHistoryReads.removeValue(forKey: id) }
+      let cutoff = now.addingTimeInterval(-Double(policy.retentionDays) * 86_400)
+      let afterChunk = historyReadHooks.afterEntriesChunk
+      historyOffloadedReadAttempts += 1
+      let entries = try await reader.readEntries(
+        posts, owner: owner, cutoff: cutoff, attempt: attempt, afterChunk: afterChunk)
+      try validateHistory(owner)
+      if activeHistoryReads[id] == owner.id, historyPolicies[owner.id] == policy {
+        return entries
+      }
+    }
+    historyReadFallbackCount += 1
+    return try readHistoryEntriesSerially(posts, owner: owner, now: now)
+  }
+  private func readHistoryEntriesSerially(
+    _ posts: [PostIdentity], owner: AccountRef, now: Date
+  ) throws -> [ReadingHistoryEntry] {
+    try historyTransaction(for: owner.id) {
+      guard !posts.isEmpty else { return [] }
       let cutoff = now.addingTimeInterval(
         -Double(try historyPolicy(owner.id).retentionDays) * 86_400)
-      return try posts.compactMap { post in
-        guard let row = try historyRow(post, account: owner.id), row.observedAt >= cutoff else {
-          return nil
-        }
-        return decodeHistory(row)
-      }
+      var lookup = ReadingHistoryReadEngine.EntryLookup(
+        posts, accountKey: owner.id.storageKey, cutoff: cutoff)
+      for start in lookup.starts { try lookup.read(at: start, in: modelContext) }
+      return lookup.entries
     }
   }
   func readingHistoryTicket(owner: AccountRef, startedAt: Date) throws -> ReadingHistoryTicket? {
     try validateHistory(owner)
-    return try historyTransaction {
+    return try historyTransaction(for: owner.id) {
       let policy = try historyPolicy(owner.id)
       guard startedAt > policy.changedAt else { return nil }
       return ReadingHistoryTicket(owner: owner, revision: policy.revision, startedAt: startedAt)
@@ -192,46 +262,79 @@ extension ReadingPersistenceActor {
     ticket: ReadingHistoryTicket
   ) throws {
     try validateHistory(event.owner)
-    try historyTransaction {
+    try historyTransaction(for: event.owner.id) {
+      var history = ReadingHistoryBatchState()
       try applyReadingHistory(
         event, receipt: receipt, content: content, owner: ticket.owner,
-        startedAt: ticket.startedAt, revision: ticket.revision)
+        startedAt: ticket.startedAt, revision: ticket.revision, state: &history)
+      try finalizeReadingHistory(history)
     }
   }
 
   /// Applies one summary inside the caller's transaction after the caller validated
   /// `event.owner`. A captured ticket's `revision` must still match; without one, the exposure
-  /// must have started after the last clear or retention change.
+  /// must have started after the last clear or retention change. Callers must call
+  /// `finalizeReadingHistory` before saving the transaction.
   func applyReadingHistory(
     _ event: SeenObservation, receipt: SeenReceipt, content: ReadingHistoryContent?,
-    owner: AccountRef, startedAt: Date, revision: UUID?
+    owner: AccountRef, startedAt: Date, revision: UUID?,
+    state: inout ReadingHistoryBatchState
   ) throws {
     guard owner == event.owner, event.occurrence.entry.query.account == event.owner.id,
       receipt.observationID == event.id, receipt.observationOrder > 0,
       event.observedAt.timeIntervalSinceReferenceDate.isFinite
     else { throw ReadingHistoryError.invalid }
     let account = event.owner.id
-    let policy = try historyPolicy(account)
+    let loadedPolicy = try loadHistoryPolicy(account)
+    if loadedPolicy.inserted { invalidateHistoryReads(for: account) }
+    let policy = loadedPolicy.policy
     guard revision.map({ $0 == policy.revision }) ?? true, startedAt > policy.changedAt,
       startedAt.timeIntervalSinceReferenceDate.isFinite
     else { return }
     let post = event.occurrence.post
-    let existing = try historyRow(post, account: account)
+    let postKey = historyKey(post)
+    let existing: ReadingHistoryRecord?
+    if let cached = state.rowsByAccount[account]?[postKey] {
+      existing = cached
+    } else if state.prefetchedAccounts.contains(account) {
+      existing = nil
+    } else {
+      let fetched = try historyRow(post, account: account)
+      if let fetched {
+        state.rowsByAccount[account, default: [:]][postKey] = fetched
+      }
+      existing = fetched
+    }
     guard existing?.status != ReadingHistoryStatus.deleted.rawValue,
       (existing?.observationOrder ?? 0) < receipt.observationOrder
     else { return }
-    let row =
-      try existing
-      ?? ReadingHistoryRecord(
-        accountKey: account.storageKey, postKey: historyKey(post),
-        identity: JSONEncoder().encode(post), date: event.observedAt,
+    let encodedContent: Data?
+    if let content {
+      let data = try state.encoder.encode(content)
+      guard data.count <= 128 * 1024 else { throw ReadingHistoryError.invalid }
+      encodedContent = data
+    } else {
+      encodedContent = nil
+    }
+    let row: ReadingHistoryRecord
+    if let existing {
+      row = existing
+      if state.pendingInsertsByAccount[account]?[postKey] == nil {
+        state.updatedRowsByAccount[account, default: [:]][postKey] = existing
+      }
+    } else {
+      row = ReadingHistoryRecord(
+        accountKey: account.storageKey, postKey: postKey,
+        identity: try state.encoder.encode(post), date: event.observedAt,
         order: receipt.observationOrder)
+      state.rowsByAccount[account, default: [:]][postKey] = row
+      state.pendingInsertsByAccount[account, default: [:]][postKey] = row
+    }
+    invalidateHistoryReads(for: account)
     row.observedAt = max(row.observedAt, event.observedAt)
     row.observationOrder = receipt.observationOrder
-    if let content {
-      let data = try JSONEncoder().encode(content)
-      guard data.count <= 128 * 1024 else { throw ReadingHistoryError.invalid }
-      row.content = data
+    if let content, let encodedContent {
+      row.content = encodedContent
       row.searchText = [content.text, content.authorName, content.authorHandle].compactMap(\.self)
         .joined(separator: "\n")
       row.kinds = content.kinds.sorted { $0.rawValue < $1.rawValue }.map {
@@ -239,93 +342,148 @@ extension ReadingPersistenceActor {
       }.joined()
       row.status = ReadingHistoryStatus.saved.rawValue
     }
-    guard existing == nil else { return }
-    // A bound on local summaries, independent of the exposure queue's capacity. Only inserts
-    // change the count, which is fetched once and then maintained in memory.
-    let key = account.storageKey
-    let count =
-      try historyCounts[account]
-      ?? modelContext.fetchCount(
-        FetchDescriptor<ReadingHistoryRecord>(predicate: #Predicate { $0.accountKey == key }))
-    modelContext.insert(row)
-    var total = count + 1
-    let excess = total - Self.maximumHistoryRows
-    if excess > 0 {
-      var oldest = FetchDescriptor<ReadingHistoryRecord>(
-        predicate: #Predicate { $0.accountKey == key },
-        sortBy: [SortDescriptor(\.observationOrder)])
-      oldest.fetchLimit = excess
-      for old in try modelContext.fetch(oldest) {
-        modelContext.delete(old)
-        total -= 1
-      }
+  }
+
+  /// Inserts surviving new rows and evicts the truly oldest rows by final `observationOrder`.
+  /// All bounded oldest-row fetches complete before any `ReadingHistoryRecord` insert or delete
+  /// enters `modelContext`, avoiding SwiftData `fetchLimit` distortion under pending changes.
+  func finalizeReadingHistory(_ state: ReadingHistoryBatchState) throws {
+    guard !state.pendingInsertsByAccount.isEmpty else { return }
+    struct AccountPlan {
+      let account: AccountID
+      let total: Int
+      let evictedInsertKeys: Set<String>
+      let persistedDeletes: [ReadingHistoryRecord]
     }
-    historyCounts[account] = total
+    var plans: [AccountPlan] = []
+    plans.reserveCapacity(state.pendingInsertsByAccount.count)
+
+    for (account, pendingInserts) in state.pendingInsertsByAccount where !pendingInserts.isEmpty {
+      let key = account.storageKey
+      let persistedCount =
+        try historyCounts[account]
+        ?? modelContext.fetchCount(
+          FetchDescriptor<ReadingHistoryRecord>(predicate: #Predicate { $0.accountKey == key }))
+      let total = persistedCount + pendingInserts.count
+      let excess = total - Self.maximumHistoryRows
+      guard excess > 0 else {
+        plans.append(
+          AccountPlan(
+            account: account, total: total, evictedInsertKeys: [], persistedDeletes: []))
+        continue
+      }
+      let updatedRows = state.updatedRowsByAccount[account] ?? [:]
+      let persistedOldest: [ReadingHistoryRecord]
+      if updatedRows.isEmpty {
+        var oldest = FetchDescriptor<ReadingHistoryRecord>(
+          predicate: #Predicate<ReadingHistoryRecord> { $0.accountKey == key },
+          sortBy: [SortDescriptor(\.observationOrder)])
+        oldest.fetchLimit = excess
+        persistedOldest = try modelContext.fetch(oldest)
+      } else {
+        let excluded = Array(updatedRows.keys)
+        var oldest = FetchDescriptor<ReadingHistoryRecord>(
+          predicate: #Predicate<ReadingHistoryRecord> {
+            $0.accountKey == key && !excluded.contains($0.postKey)
+          },
+          sortBy: [SortDescriptor(\.observationOrder)])
+        oldest.fetchLimit = excess
+        persistedOldest = try modelContext.fetch(oldest)
+      }
+      var candidates: [(row: ReadingHistoryRecord, isInserted: Bool)] = []
+      candidates.reserveCapacity(persistedOldest.count + updatedRows.count + pendingInserts.count)
+      for row in persistedOldest { candidates.append((row, false)) }
+      for row in updatedRows.values { candidates.append((row, false)) }
+      for row in pendingInserts.values { candidates.append((row, true)) }
+      candidates.sort {
+        if $0.row.observationOrder != $1.row.observationOrder {
+          return $0.row.observationOrder < $1.row.observationOrder
+        }
+        return $0.row.postKey < $1.row.postKey
+      }
+      let evictionCount = min(excess, candidates.count)
+      var evictedInsertKeys = Set<String>()
+      var persistedDeletes: [ReadingHistoryRecord] = []
+      persistedDeletes.reserveCapacity(evictionCount)
+      for candidate in candidates.prefix(evictionCount) {
+        if candidate.isInserted {
+          evictedInsertKeys.insert(candidate.row.postKey)
+        } else {
+          persistedDeletes.append(candidate.row)
+        }
+      }
+      plans.append(
+        AccountPlan(
+          account: account, total: total - evictionCount,
+          evictedInsertKeys: evictedInsertKeys, persistedDeletes: persistedDeletes))
+    }
+
+    for plan in plans {
+      if let pendingInserts = state.pendingInsertsByAccount[plan.account] {
+        for (postKey, row) in pendingInserts where !plan.evictedInsertKeys.contains(postKey) {
+          modelContext.insert(row)
+        }
+      }
+      for row in plan.persistedDeletes {
+        modelContext.delete(row)
+      }
+      historyCounts[plan.account] = plan.total
+    }
   }
   static let maximumHistoryRows = 10_000
   func readReadingHistory(
     owner: AccountRef, query: ReadingHistoryQuery, cursor: ReadingHistoryCursor?, limit: Int,
     now: Date
-  ) throws -> ReadingHistoryPage {
+  ) async throws -> ReadingHistoryPage {
     try validateHistory(owner)
     guard (1...200).contains(limit), query.text.utf8.count <= 4096 else {
       throw ReadingHistoryError.invalid
     }
-    return try historyTransaction {
+    let text = query.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if text.isEmpty {
+      return try readReadingHistorySerially(
+        owner: owner, query: query, trimmedText: text, cursor: cursor, limit: limit, now: now)
+    }
+    let reader = readingHistoryReader()
+    for attempt in 0..<Self.maxOffloadedReadAttempts {
+      let policy = try ensureHistoryPolicy(owner.id)
+      if let cursor, cursor.revision != policy.revision || cursor.query != query {
+        throw ReadingHistoryError.changed
+      }
+      let id = UUID()
+      activeHistoryReads[id] = owner.id
+      defer { activeHistoryReads.removeValue(forKey: id) }
+      let afterFetch = historyReadHooks.afterSearchFetch
+      historyOffloadedReadAttempts += 1
+      let page = try await reader.readPage(
+        owner: owner, policy: policy, query: query, trimmedText: text, cursor: cursor,
+        limit: limit, now: now, attempt: attempt, afterFetch: afterFetch)
+      try validateHistory(owner)
+      if activeHistoryReads[id] == owner.id, historyPolicies[owner.id] == policy {
+        return page
+      }
+    }
+    historyReadFallbackCount += 1
+    return try readReadingHistorySerially(
+      owner: owner, query: query, trimmedText: text, cursor: cursor, limit: limit, now: now)
+  }
+  private func readReadingHistorySerially(
+    owner: AccountRef, query: ReadingHistoryQuery, trimmedText: String,
+    cursor: ReadingHistoryCursor?, limit: Int, now: Date
+  ) throws -> ReadingHistoryPage {
+    try historyTransaction(for: owner.id) {
       let policy = try historyPolicy(owner.id)
       if let cursor, cursor.revision != policy.revision || cursor.query != query {
         throw ReadingHistoryError.changed
       }
-      // Reads filter expired rows; only cleanup and retention changes delete them.
-      let cutoff = now.addingTimeInterval(-Double(policy.retentionDays) * 86_400)
-      let key = owner.id.storageKey
-      let text = query.text.trimmingCharacters(in: .whitespacesAndNewlines)
-      let kind = query.kind.map { "|" + $0.rawValue + "|" } ?? ""
-      let since = max(cutoff, query.since ?? cutoff)
-      let order = cursor?.order ?? Int64.max
-      let ceiling = cursor?.ceiling ?? Int64.max
-      var descriptor = FetchDescriptor<ReadingHistoryRecord>(
-        predicate: #Predicate {
-          $0.accountKey == key && $0.observedAt >= since && $0.observationOrder < order
-            && $0.observationOrder <= ceiling
-            && (text.isEmpty || $0.searchText.localizedStandardContains(text))
-            && (kind.isEmpty || $0.kinds.contains(kind))
-        }, sortBy: [SortDescriptor(\.observationOrder, order: .reverse)])
-      descriptor.fetchLimit = limit + 1
-      let fetched = try modelContext.fetch(descriptor)
-      let rows = Array(fetched.prefix(limit))
-      var unreadable = 0
-      let entries = rows.compactMap { row -> ReadingHistoryEntry? in
-        guard let id = try? JSONDecoder().decode(PostIdentity.self, from: row.identity),
-          row.postKey == historyKey(id), let status = ReadingHistoryStatus(rawValue: row.status)
-        else {
-          unreadable += 1
-          return nil
-        }
-        let content = row.content.flatMap {
-          try? JSONDecoder().decode(ReadingHistoryContent.self, from: $0)
-        }
-        if row.content != nil && content == nil { unreadable += 1 }
-        return ReadingHistoryEntry(
-          id: id, lastObservedAt: row.observedAt,
-          observationOrder: row.observationOrder, content: content,
-          status: content == nil && status == .saved ? .missing : status)
-      }
-      let next =
-        fetched.count > limit
-        ? rows.last.map {
-          ReadingHistoryCursor(
-            revision: policy.revision, query: query, order: $0.observationOrder,
-            ceiling: cursor?.ceiling ?? fetched.first?.observationOrder ?? 0)
-        } : nil
-      return ReadingHistoryPage(
-        entries: entries, next: next, retentionDays: policy.retentionDays,
-        unreadableCount: unreadable)
+      return try ReadingHistoryReadEngine.readPage(
+        accountKey: owner.id.storageKey, policy: policy, query: query,
+        trimmedText: trimmedText, cursor: cursor, limit: limit, now: now, in: modelContext)
     }
   }
   func eraseReadingHistory(_ post: PostIdentity?, owner: AccountRef, now: Date) throws {
     try validateHistory(owner)
-    try historyTransaction {
+    try historyTransaction(for: owner.id) {
       if let post {
         if let row = try historyRow(post, account: owner.id) {
           modelContext.delete(row)
@@ -356,37 +514,118 @@ extension ReadingPersistenceActor {
       historyCounts[account] = max(0, count - removed)
     }
   }
-  func cleanupReadingHistory(owner: AccountRef, now: Date) throws {
+  func cleanupReadingHistory(
+    owner: AccountRef, now: Date, afterDelete: @Sendable () throws -> Void = {}
+  ) throws {
     try validateHistory(owner)
-    try historyTransaction {
+    try historyTransaction(for: owner.id) {
       let policy = try historyPolicy(owner.id)
-      try pruneHistory(
-        owner.id, cutoff: now.addingTimeInterval(-Double(policy.retentionDays) * 86_400))
+      let cutoff = now.addingTimeInterval(-Double(policy.retentionDays) * 86_400)
+      // An inserted policy still has to commit with the deletion. A persisted policy
+      // lets automatic expiry run as an idempotent batch, without loading every body.
+      if modelContext.hasChanges {
+        try pruneHistory(owner.id, cutoff: cutoff)
+        return
+      }
+      let key = owner.id.storageKey
+      let expired = #Predicate<ReadingHistoryRecord> {
+        $0.accountKey == key && $0.observedAt < cutoff
+      }
+      try Task.checkCancellation()
+      guard try modelContext.fetchCount(FetchDescriptor(predicate: expired)) > 0 else { return }
+      try Task.checkCancellation()
+      historyCounts.removeValue(forKey: owner.id)
+      try modelContext.delete(model: ReadingHistoryRecord.self, where: expired)
+      invalidateHistoryReads(for: owner.id)
+      try afterDelete()
     }
   }
   func changeReadingHistoryRetention(days: Int, owner: AccountRef, now: Date) throws {
     try validateHistory(owner)
     guard [7, 30, 90].contains(days) else { throw ReadingHistoryError.invalid }
-    try historyTransaction {
+    try historyTransaction(for: owner.id) {
       try changeHistoryPolicy(owner.id, retentionDays: days, now: now)
       let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
       try pruneHistory(owner.id, cutoff: cutoff)
+    }
+  }
+  private enum StatusUpdateTarget {
+    case deleted
+    case unavailable
+  }
+  private func statusUpdateRows(
+    for postKeys: [String], accountKey: String, target: StatusUpdateTarget
+  ) throws -> [ReadingHistoryRecord] {
+    guard !postKeys.isEmpty else { return [] }
+    let deletedStatus = ReadingHistoryStatus.deleted.rawValue
+    let unavailableStatus = ReadingHistoryStatus.unavailable.rawValue
+    let empty = ""
+    var rows: [ReadingHistoryRecord] = []
+    for start in stride(from: 0, to: postKeys.count, by: Self.historyLookupChunkSize) {
+      try Task.checkCancellation()
+      let end = min(start + Self.historyLookupChunkSize, postKeys.count)
+      let chunk = start == 0 && end == postKeys.count ? postKeys : Array(postKeys[start..<end])
+      let predicate: Predicate<ReadingHistoryRecord>
+      switch target {
+      case .deleted:
+        predicate = #Predicate<ReadingHistoryRecord> {
+          $0.accountKey == accountKey && chunk.contains($0.postKey) && $0.status != deletedStatus
+        }
+      case .unavailable:
+        predicate = #Predicate<ReadingHistoryRecord> {
+          $0.accountKey == accountKey && chunk.contains($0.postKey) && $0.status != deletedStatus
+            && ($0.status != unavailableStatus || $0.content != nil || $0.searchText != empty
+              || $0.kinds != empty)
+        }
+      }
+      let fetched = try modelContext.fetch(
+        FetchDescriptor<ReadingHistoryRecord>(predicate: predicate))
+      if rows.isEmpty {
+        rows = fetched
+      } else {
+        rows.append(contentsOf: fetched)
+      }
+    }
+    return rows
+  }
+  private func applyStatusErasure(_ rows: [ReadingHistoryRecord], status: String) {
+    let deletedStatus = ReadingHistoryStatus.deleted.rawValue
+    for row in rows where row.status != deletedStatus {
+      if row.status == status, row.content == nil, row.searchText.isEmpty, row.kinds.isEmpty {
+        continue
+      }
+      row.content = nil
+      row.searchText = ""
+      row.kinds = ""
+      row.status = status
     }
   }
   func updateReadingHistoryStatuses(
     _ states: [PostIdentity: ReadingHistoryStatus], owner: AccountRef
   ) throws {
     try validateHistory(owner)
-    try historyTransaction {
-      for (post, state) in states where state == .deleted || state == .unavailable {
-        guard let row = try historyRow(post, account: owner.id), row.status != "deleted" else {
-          continue
+    try historyTransaction(for: owner.id) {
+      guard !states.isEmpty else { return }
+      var deletedKeys: [String] = []
+      var unavailableKeys: [String] = []
+      for (post, state) in states {
+        switch state {
+        case .deleted: deletedKeys.append(historyKey(post))
+        case .unavailable: unavailableKeys.append(historyKey(post))
+        case .saved, .missing: break
         }
-        row.content = nil
-        row.searchText = ""
-        row.kinds = ""
-        row.status = state.rawValue
       }
+      guard !deletedKeys.isEmpty || !unavailableKeys.isEmpty else { return }
+      let accountKey = owner.id.storageKey
+      // Fetch both partitions before mutating so SQLite resolves `(accountKey, postKey)` cleanly
+      // without pending-change predicate re-evaluation, and apply `.unavailable` before `.deleted`
+      // so deletion always takes precedence.
+      let unavailableRows = try statusUpdateRows(
+        for: unavailableKeys, accountKey: accountKey, target: .unavailable)
+      let deletedRows = try statusUpdateRows(
+        for: deletedKeys, accountKey: accountKey, target: .deleted)
+      applyStatusErasure(unavailableRows, status: ReadingHistoryStatus.unavailable.rawValue)
+      applyStatusErasure(deletedRows, status: ReadingHistoryStatus.deleted.rawValue)
     }
   }
   func retainReadingHistory(_ accounts: Set<AccountID>) throws {
@@ -428,5 +667,6 @@ extension ReadingPersistenceActor {
     removedHistoryAccounts.subtract(effectiveAccounts)
     historyPolicies = historyPolicies.filter { effectiveAccounts.contains($0.key) }
     historyCounts = historyCounts.filter { effectiveAccounts.contains($0.key) }
+    activeHistoryReads = activeHistoryReads.filter { effectiveAccounts.contains($0.value) }
   }
 }

@@ -101,27 +101,20 @@ extension ReadingPersistenceActor {
 }
 
 extension MediaPersistenceActor {
-  /// Deletes media index rows outside the public namespace and `accounts`; returns the
-  /// namespaces whose files may stay.
-  func retainMedia(_ accounts: Set<AccountID>) throws -> Set<String> {
+  /// Deletes media index rows outside the public namespace and `accounts`, and stages
+  /// unretained namespace directories plus any unclaimed retired remnants for off-actor removal.
+  func retainMedia(_ accounts: Set<AccountID>, files: MediaCacheFiles) async throws {
+    try Task.checkCancellation()
     let namespaces = Set(accounts.map(PersistenceActor.mediaNamespace)).union([
       PersistenceActor.publicMediaNamespace
     ])
-    // Only orphaned rows are fetched; when none exist, no row is loaded and the budget stays.
+    let candidates = try files.removalCandidates { !namespaces.contains($0) }
+    invalidateActiveMediaWrites { !namespaces.contains($0.namespace) }
+    // Count orphans in SQLite first; when none exist, no row is deleted and the budget stays.
     let retained = Array(namespaces)
-    let orphaned = try modelContext.fetch(
-      FetchDescriptor<MediaCacheEntry>(predicate: #Predicate { !retained.contains($0.namespace) }))
-    guard !orphaned.isEmpty else { return namespaces }
-    defer { mediaBudget = nil }
-    for row in orphaned { modelContext.delete(row) }
-    try saveRetention()
-    return namespaces
-  }
-
-  private func saveRetention() throws {
-    do { try modelContext.saveRecordingFailure() } catch {
-      modelContext.rollback()
-      throw error
-    }
+    let orphaned = #Predicate<MediaCacheEntry> { !retained.contains($0.namespace) }
+    try batchDeleteMediaEntries(where: orphaned)
+    let retired = try files.stageRemoval(candidates)
+    try await removeRetiredMediaDirectories(retired, files: files)
   }
 }

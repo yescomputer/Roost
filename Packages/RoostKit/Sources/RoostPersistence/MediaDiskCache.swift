@@ -114,8 +114,7 @@ public struct MediaDiskCache: MediaByteCaching {
   /// Keeps the public namespace and the given accounts; everything else is deleted.
   public func retainAccounts(_ accounts: Set<AccountID>) async throws {
     let persistence = await access.worker()
-    let namespaces = try await persistence.retainMedia(accounts)
-    try configuration.files.retainNamespaces(namespaces)
+    try await persistence.retainMedia(accounts, files: configuration.files)
   }
   /// Disk space taken by cached media files, including any not yet indexed.
   public func storedBytes() throws -> Int {

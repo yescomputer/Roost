@@ -11,6 +11,12 @@ struct MediaBudgetIndex: Sendable {
   private var references: [MediaBlobIdentity: Reference] = [:]
   private(set) var bytes: Int64 = 0
   private(set) var count = 0
+  func contains(_ blob: MediaBlobIdentity) -> Bool {
+    references[blob] != nil
+  }
+  mutating func reserveCapacity(_ minimumCapacity: Int) {
+    references.reserveCapacity(minimumCapacity)
+  }
   mutating func insert(_ blob: MediaBlobIdentity, bytes size: Int64) throws {
     guard size >= 0, count < Int.max else { throw MediaCacheError.corruptIndex }
     if var old = references[blob] {

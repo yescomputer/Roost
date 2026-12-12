@@ -12,17 +12,48 @@ private actor HeldReadingHistory: ReadingHistoryStoring {
   private var hold = false
   private var holdErase = false
   private var pendingErase: CheckedContinuation<Void, Never>?
+  private var pageEntries: [ReadingHistoryEntry] = []
+  private var nextCursor: ReadingHistoryCursor?
+  private var pageUnreadableCount = 0
+  private var nextEntries: [ReadingHistoryEntry] = []
+  private var holdRefresh = false
+  private var pendingRefresh: CheckedContinuation<[ReadingHistoryEntry], any Error>?
   private(set) var deletions: [AccountRef] = []
+  private(set) var entriesCalls = 0
+  private(set) var lastEntriesIDs: [PostIdentity] = []
   func started() -> AsyncStream<Void> { began.stream }
   func holdNext() { hold = true }
   func holdDelete() { holdErase = true }
+  func setPageEntries(_ entries: [ReadingHistoryEntry]) { setPage(entries) }
+  func setPage(
+    _ entries: [ReadingHistoryEntry], next: ReadingHistoryCursor? = nil, unreadableCount: Int = 0
+  ) {
+    pageEntries = entries
+    nextCursor = next
+    pageUnreadableCount = unreadableCount
+  }
+  func setNextEntries(_ entries: [ReadingHistoryEntry]) { nextEntries = entries }
+  func holdEntries() { holdRefresh = true }
+  func releaseEntries(_ entries: [ReadingHistoryEntry]) {
+    pendingRefresh?.resume(returning: entries)
+    pendingRefresh = nil
+  }
+  func failEntries(_ error: any Error) {
+    pendingRefresh?.resume(throwing: error)
+    pendingRefresh = nil
+  }
   func releaseDelete() {
     pendingErase?.resume()
     pendingErase = nil
   }
-  func release() {
+  func release(
+    entries: [ReadingHistoryEntry] = [], next: ReadingHistoryCursor? = nil,
+    retentionDays: Int = 7, unreadableCount: Int = 3
+  ) {
     pending?.resume(
-      returning: ReadingHistoryPage(entries: [], next: nil, retentionDays: 7, unreadableCount: 3))
+      returning: ReadingHistoryPage(
+        entries: entries, next: next, retentionDays: retentionDays,
+        unreadableCount: unreadableCount))
     pending = nil
   }
   func read(
@@ -36,10 +67,23 @@ private actor HeldReadingHistory: ReadingHistoryStoring {
         began.continuation.yield(())
       }
     }
-    return ReadingHistoryPage(entries: [], next: nil, retentionDays: 30, unreadableCount: 0)
+    return ReadingHistoryPage(
+      entries: pageEntries, next: nextCursor, retentionDays: 30,
+      unreadableCount: pageUnreadableCount)
   }
-  func entries(_ posts: [PostIdentity], owner: AccountRef, now: Date) -> [ReadingHistoryEntry] {
-    []
+  func entries(_ posts: [PostIdentity], owner: AccountRef, now: Date) async throws
+    -> [ReadingHistoryEntry]
+  {
+    entriesCalls += 1
+    lastEntriesIDs = posts
+    if holdRefresh {
+      holdRefresh = false
+      return try await withCheckedThrowingContinuation {
+        pendingRefresh = $0
+        began.continuation.yield(())
+      }
+    }
+    return nextEntries
   }
   func delete(_ post: PostIdentity?, owner: AccountRef, now: Date) async {
     deletions.append(owner)
@@ -126,5 +170,231 @@ private actor HeldReadingHistory: ReadingHistoryStoring {
     await model.refreshExisting()
     #expect(model.entries.map(\.id) == [post] && !model.failed)
     #expect(try await seen.snapshot(owner: a).occurrences.first?.observationOrder == 1)
+  }
+  private func entry(
+    _ id: String, observedAt: Date, order: Int64, text: String?, authorName: String? = nil,
+    authorHandle: String? = nil, kinds: Set<ReadingHistoryKind> = [.text],
+    status: ReadingHistoryStatus = .saved
+  ) -> ReadingHistoryEntry {
+    ReadingHistoryEntry(
+      id: PostIdentity(postID: id), lastObservedAt: observedAt, observationOrder: order,
+      content: status == .saved
+        ? ReadingHistoryContent(
+          text: text, authorName: authorName, authorHandle: authorHandle, kinds: kinds)
+        : nil, status: status)
+  }
+  @Test func refreshExistingSkipsEmptyAndAppliesFiltersInOrder() async {
+    let store = HeldReadingHistory()
+    let now = Date(timeIntervalSince1970: 2_000)
+    let model = ReadingHistoryModel(store: store, owner: a)
+    await model.refreshExisting()
+    #expect(await store.entriesCalls == 0)
+
+    let first = entry(
+      "first", observedAt: now, order: 3, text: "hello", authorName: "Café 梧桐",
+      authorHandle: "RiverBird", kinds: [.photo])
+    let second = entry(
+      "second", observedAt: now.addingTimeInterval(-100), order: 2, text: "older",
+      authorName: "Café 梧桐", authorHandle: "RiverBird", kinds: [.photo])
+    let third = entry(
+      "third", observedAt: now, order: 1, text: "other", authorName: "Other",
+      authorHandle: "other", kinds: [.video])
+    await store.setPageEntries([first, second, third])
+
+    await model.load(.init(text: "  \n\t "))
+    let deletedFirst = entry("first", observedAt: now, order: 3, text: nil, status: .deleted)
+    await store.setNextEntries([third, deletedFirst])
+    await model.refreshExisting()
+    #expect(model.entries == [deletedFirst, third])
+
+    await model.load(
+      .init(text: "  cafe  ", kind: .photo, since: now.addingTimeInterval(-10)))
+    let updatedFirst = entry(
+      "first", observedAt: now, order: 3, text: "updated", authorName: "Café 梧桐",
+      authorHandle: "RiverBird", kinds: [.photo])
+    let updatedThird = entry(
+      "third", observedAt: now, order: 1, text: nil, status: .unavailable)
+    await store.setNextEntries([updatedFirst, second, updatedThird])
+    await model.refreshExisting()
+    #expect(model.entries == [updatedFirst])
+
+    await model.load(.init(text: "updated\ncafe"))
+    await store.setNextEntries([updatedFirst, second])
+    await model.refreshExisting()
+    #expect(model.entries == [updatedFirst])
+  }
+  @Test func staleRefreshCannotOverwriteSearchInvalidationOrCancellation() async {
+    let store = HeldReadingHistory()
+    let now = Date(timeIntervalSince1970: 2_000)
+    let kept = entry("kept", observedAt: now, order: 1, text: "body")
+    let deleted = entry("kept", observedAt: now, order: 1, text: nil, status: .deleted)
+    await store.setPageEntries([kept])
+    var started = await store.started().makeAsyncIterator()
+
+    let searchModel = ReadingHistoryModel(store: store, owner: a)
+    await searchModel.load(.init())
+    await store.holdEntries()
+    let staleSearch = Task { await searchModel.refreshExisting() }
+    _ = await started.next()
+    searchModel.search(.init(text: "next"))
+    await store.releaseEntries([deleted])
+    await staleSearch.value
+    #expect(searchModel.entries == [kept] && !searchModel.failed)
+    searchModel.invalidate()
+
+    let switchedModel = ReadingHistoryModel(store: store, owner: a)
+    await switchedModel.load(.init())
+    await store.holdEntries()
+    let staleSwitch = Task { await switchedModel.refreshExisting() }
+    _ = await started.next()
+    switchedModel.invalidate()
+    await store.failEntries(ReadingHistoryError.superseded)
+    await staleSwitch.value
+    #expect(switchedModel.entries.isEmpty && !switchedModel.failed)
+
+    let cancelledModel = ReadingHistoryModel(store: store, owner: b)
+    await cancelledModel.load(.init())
+    await store.holdEntries()
+    let cancelled = Task { await cancelledModel.refreshExisting() }
+    _ = await started.next()
+    cancelled.cancel()
+    await store.releaseEntries([deleted])
+    await cancelled.value
+    #expect(cancelledModel.entries == [kept] && !cancelledModel.failed)
+  }
+  @Test func largePageLoadMoreAndRefreshExistingPreserveOrderAndFilterMutations() async {
+    let store = HeldReadingHistory()
+    let now = Date(timeIntervalSince1970: 5_000)
+    let since = now.addingTimeInterval(-100)
+    let query = ReadingHistoryQuery(text: "  cafe  ", kind: .photo, since: since)
+    let pageOne = (0..<600).map { index in
+      entry(
+        "p-\(index)", observedAt: now, order: Int64(1_000 - index),
+        text: "body \(index)", authorName: "Café 梧桐", authorHandle: "RiverBird",
+        kinds: [.photo])
+    }
+    let cursor = ReadingHistoryCursor(revision: UUID(), query: query, order: 400, ceiling: 1_000)
+    await store.setPage(pageOne, next: cursor, unreadableCount: 1)
+
+    let model = ReadingHistoryModel(store: store, owner: a)
+    await model.load(query)
+    #expect(model.entries.count == 600 && model.hasMore && model.unreadableCount == 1)
+
+    let overlap = Array(pageOne.suffix(20))
+    let added = (600..<630).map { index in
+      entry(
+        "p-\(index)", observedAt: now, order: Int64(1_000 - index),
+        text: "body \(index)", authorName: "Café 梧桐", authorHandle: "RiverBird",
+        kinds: [.photo])
+    }
+    await store.setPage(overlap + added, next: nil, unreadableCount: 2)
+    await model.load(query, more: true)
+    let loadedIDs = (0..<630).map { PostIdentity(postID: "p-\($0)") }
+    #expect(model.entries.map(\.id) == loadedIDs)
+    #expect(model.unreadableCount == 3 && !model.hasMore && !model.loading && !model.failed)
+
+    var updated: [ReadingHistoryEntry] = []
+    var expected: [ReadingHistoryEntry] = []
+    for index in (0..<630).reversed() {
+      switch index % 10 {
+      case 0:
+        continue
+      case 1:
+        updated.append(
+          entry(
+            "p-\(index)", observedAt: now, order: Int64(1_000 - index), text: nil,
+            status: .deleted))
+      case 2:
+        let stale = entry(
+          "p-\(index)", observedAt: now, order: Int64(1_000 - index), text: "stale",
+          authorName: "Other", authorHandle: "other", kinds: [.text])
+        let latest = entry(
+          "p-\(index)", observedAt: now, order: Int64(1_000 - index), text: "latest \(index)",
+          authorName: "Café 梧桐", authorHandle: "RiverBird", kinds: [.photo])
+        updated.append(stale)
+        updated.append(latest)
+        expected.append(latest)
+      case 3:
+        updated.append(
+          entry(
+            "p-\(index)", observedAt: since.addingTimeInterval(-1), order: Int64(1_000 - index),
+            text: "too old", authorName: "Café 梧桐", authorHandle: "RiverBird", kinds: [.photo]))
+      default:
+        let current = entry(
+          "p-\(index)", observedAt: now, order: Int64(1_000 - index), text: "fresh \(index)",
+          authorName: "Café 梧桐", authorHandle: "RiverBird", kinds: [.photo])
+        updated.append(current)
+        expected.append(current)
+      }
+    }
+    expected.reverse()
+    await store.setNextEntries(updated)
+    await model.refreshExisting()
+    #expect(await store.lastEntriesIDs == loadedIDs)
+    #expect(model.entries == expected && !model.failed)
+
+    let unfilteredPage = (0..<300).map { index in
+      entry("u-\(index)", observedAt: now, order: Int64(300 - index), text: "plain \(index)")
+    }
+    await store.setPage(unfilteredPage)
+    await model.load(.init(text: " \n\t "))
+    var unfilteredUpdated: [ReadingHistoryEntry] = []
+    var unfilteredExpected: [ReadingHistoryEntry] = []
+    for index in (0..<300).reversed() {
+      if index.isMultiple(of: 15) { continue }
+      let next =
+        index.isMultiple(of: 5)
+        ? entry(
+          "u-\(index)", observedAt: now, order: Int64(300 - index), text: nil, status: .deleted)
+        : entry("u-\(index)", observedAt: now, order: Int64(300 - index), text: "updated \(index)")
+      unfilteredUpdated.append(next)
+      unfilteredExpected.append(next)
+    }
+    unfilteredExpected.reverse()
+    await store.setNextEntries(unfilteredUpdated)
+    await model.refreshExisting()
+    #expect(model.entries == unfilteredExpected && !model.failed)
+  }
+  @Test func interleavedEraseFailureAndLoadMoreCancellationKeepConsistentState() async {
+    let store = HeldReadingHistory()
+    let now = Date(timeIntervalSince1970: 6_000)
+    let first = entry("first", observedAt: now, order: 2, text: "one")
+    let second = entry("second", observedAt: now, order: 1, text: "two")
+    let updatedFirst = entry("first", observedAt: now, order: 2, text: "one-updated")
+    let updatedSecond = entry("second", observedAt: now, order: 1, text: "two-updated")
+    let model = ReadingHistoryModel(store: store, owner: a)
+    var started = await store.started().makeAsyncIterator()
+
+    await store.setPage([first, second])
+    await model.load(.init())
+    await store.holdEntries()
+    let staleRefresh = Task { await model.refreshExisting() }
+    _ = await started.next()
+    await model.erase(first.id)
+    #expect(model.entries == [second] && !model.failed)
+    await store.releaseEntries([updatedFirst, updatedSecond])
+    await staleRefresh.value
+    #expect(model.entries == [second] && !model.failed)
+
+    await store.holdEntries()
+    let failingRefresh = Task { await model.refreshExisting() }
+    _ = await started.next()
+    await store.failEntries(ReadingHistoryError.invalid)
+    await failingRefresh.value
+    #expect(model.entries == [second] && model.failed)
+
+    let cursor = ReadingHistoryCursor(revision: UUID(), query: .init(), order: 2, ceiling: 2)
+    await store.setPage([first], next: cursor, unreadableCount: 0)
+    await model.load(.init())
+    #expect(model.entries == [first] && model.hasMore && !model.failed)
+
+    await store.holdNext()
+    let cancelledMore = Task { await model.load(.init(), more: true) }
+    _ = await started.next()
+    cancelledMore.cancel()
+    await store.release(entries: [first, second], next: nil, retentionDays: 7, unreadableCount: 5)
+    await cancelledMore.value
+    #expect(model.entries == [first] && model.hasMore && model.unreadableCount == 0)
+    #expect(!model.loading && !model.failed)
   }
 }

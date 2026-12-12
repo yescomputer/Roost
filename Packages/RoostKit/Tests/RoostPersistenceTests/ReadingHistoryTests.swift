@@ -73,6 +73,23 @@ struct ReadingHistoryTests {
     let receipt = try await seen.observe(event)
     try await seen.readingHistory.record(event, receipt: receipt, content: content, ticket: ticket)
   }
+  private func recordBatch(
+    _ items: [(post: String, date: Date, content: ReadingHistoryContent)],
+    owner: AccountRef? = nil, seen: SeenStore
+  ) async throws {
+    let owner = owner ?? a
+    let ticket = try #require(
+      try await seen.readingHistory.ticket(owner: owner, startedAt: now.addingTimeInterval(-1)))
+    for start in stride(from: 0, to: items.count, by: 200) {
+      let end = min(start + 200, items.count)
+      let batch = items[start..<end].map { item in
+        SeenHistoryObservation(
+          event: event(item.post, owner: owner, date: item.date),
+          content: item.content, ticket: ticket)
+      }
+      _ = try await seen.observe(batch)
+    }
+  }
   @Test func aggregationUnicodeSearchTypesAndTimeDoNotChangeObservationOrder() async throws {
     let seen = try SeenStore(persistence: await PersistenceActor.open(inMemory: true))
     let first = event("opaque:A")
@@ -206,5 +223,340 @@ struct ReadingHistoryTests {
     #expect(
       try await seen.readingHistory.entries([PostIdentity(postID: "deleted")], owner: a, now: now)
         .first?.status == .deleted)
+  }
+  @Test @MainActor
+  func batchEntriesLookupPreservesOrderDuplicatesCutoffCorruptAndAccountIsolation() async throws {
+    let database = try await PersistenceActor.open(inMemory: true)
+    let context = ModelContext(database.modelContainer)
+    let corruptContent = ReadingHistoryRecord(
+      accountKey: a.id.storageKey, postKey: "x:corrupt-content",
+      identity: try JSONEncoder().encode(PostIdentity(postID: "corrupt-content")), date: now,
+      order: 1)
+    corruptContent.content = Data([0xFF])
+    corruptContent.status = "saved"
+    context.insert(corruptContent)
+    context.insert(
+      ReadingHistoryRecord(
+        accountKey: a.id.storageKey, postKey: "x:corrupt-id", identity: Data([0xFF]), date: now,
+        order: 2))
+    try context.save()
+
+    let seen = try SeenStore(persistence: database)
+    let count = ReadingPersistenceActor.historyLookupChunkSize + 5
+    let cutoff = now.addingTimeInterval(-90 * 86_400)
+    let items = (0..<count).map { index in
+      let date: Date =
+        switch index {
+        case 0: cutoff
+        case 1: cutoff.addingTimeInterval(-1)
+        default: now
+        }
+      return (post: "p-\(index)", date: date, content: content("account-a-\(index)"))
+    }
+    try await recordBatch(items, owner: a, seen: seen)
+    try await recordBatch(
+      [
+        (post: "p-2", date: now, content: content("account-b-2")),
+        (post: "b-only", date: now, content: content("account-b-only")),
+      ], owner: b, seen: seen)
+
+    let lastID = "p-\(count - 1)"
+    var requested: [PostIdentity] = [
+      PostIdentity(postID: lastID),
+      PostIdentity(postID: "p-0"),
+      PostIdentity(postID: "p-1"),
+      PostIdentity(postID: lastID),
+      PostIdentity(postID: "absent"),
+      PostIdentity(postID: "b-only"),
+      PostIdentity(postID: "corrupt-content"),
+      PostIdentity(postID: "corrupt-id"),
+    ]
+    requested.append(
+      contentsOf: (2..<(count - 1)).reversed().map { PostIdentity(postID: "p-\($0)") })
+    requested.append(PostIdentity(postID: "p-2"))
+
+    let entries = try await seen.readingHistory.entries(requested, owner: a, now: now)
+    var expectedIDs = [lastID, "p-0", lastID, "corrupt-content"]
+    expectedIDs.append(contentsOf: (2..<(count - 1)).reversed().map { "p-\($0)" })
+    expectedIDs.append("p-2")
+    #expect(entries.map(\.id.postID) == expectedIDs)
+    #expect(entries[3].status == .missing && entries[3].content == nil)
+    #expect(entries.last?.content?.text == "account-a-2")
+    #expect(try await seen.readingHistory.entries([], owner: a, now: now).isEmpty)
+
+    await seen.readingHistory.synchronize(AccountRef(id: a.id, sessionGeneration: 2))
+    await #expect(throws: ReadingHistoryError.superseded) {
+      _ = try await seen.readingHistory.entries([PostIdentity(postID: "p-0")], owner: a, now: now)
+    }
+    await #expect(throws: ReadingHistoryError.superseded) {
+      _ = try await seen.readingHistory.entries([], owner: a, now: now)
+    }
+  }
+  @Test func batchStatusUpdatesSpanChunksPreserveDeletionPriorityAndIsolation() async throws {
+    let database = try await PersistenceActor.open(inMemory: true)
+    let seen = try SeenStore(persistence: database)
+    let count = ReadingPersistenceActor.historyLookupChunkSize + 5
+    let items = (0..<count).map { (post: "p-\($0)", date: now, content: content("secret-\($0)")) }
+    try await recordBatch(items, owner: a, seen: seen)
+    try await recordBatch(
+      [(post: "p-0", date: now, content: content("b-secret"))], owner: b, seen: seen)
+    try await seen.readingHistory.updateStatuses([PostIdentity(postID: "p-0"): .deleted], owner: a)
+
+    var states: [PostIdentity: ReadingHistoryStatus] = [
+      PostIdentity(postID: "p-0"): .unavailable,
+      PostIdentity(postID: "p-1"): .saved,
+      PostIdentity(postID: "p-2"): .missing,
+      PostIdentity(postID: "absent"): .deleted,
+    ]
+    for index in 3..<count {
+      states[PostIdentity(postID: "p-\(index)")] =
+        index.isMultiple(of: 2) ? .deleted : .unavailable
+    }
+
+    let worker = await database.readingWorker()
+    let before = await worker.commitCount
+    try await seen.readingHistory.updateStatuses(states, owner: a)
+    #expect(await worker.commitCount == before + 1)
+
+    let checked = try await seen.readingHistory.entries(
+      [
+        PostIdentity(postID: "p-0"),
+        PostIdentity(postID: "p-1"),
+        PostIdentity(postID: "p-2"),
+        PostIdentity(postID: "p-3"),
+        PostIdentity(postID: "p-4"),
+        PostIdentity(postID: "p-\(count - 1)"),
+        PostIdentity(postID: "absent"),
+      ], owner: a, now: now)
+    #expect(checked.map(\.id.postID) == ["p-0", "p-1", "p-2", "p-3", "p-4", "p-\(count - 1)"])
+    #expect(
+      checked.map(\.status) == [
+        .deleted, .saved, .saved, .unavailable, .deleted,
+        (count - 1).isMultiple(of: 2) ? .deleted : .unavailable,
+      ])
+    #expect(checked.map { $0.content == nil } == [true, false, false, true, true, true])
+    #expect(
+      try await seen.readingHistory.entries([PostIdentity(postID: "p-0")], owner: b, now: now)
+        .first?.content?.text == "b-secret")
+    #expect(
+      try await seen.readingHistory.read(owner: a, query: .init(text: "secret-3"), now: now).entries
+        .isEmpty)
+
+    await seen.readingHistory.synchronize(AccountRef(id: a.id, sessionGeneration: 2))
+    await #expect(throws: ReadingHistoryError.superseded) {
+      try await seen.readingHistory.updateStatuses([:], owner: a)
+    }
+  }
+  @Test @MainActor
+  func repeatedStatusUpdatesSkipCleanRowsAndRepairMalformedUnavailable() async throws {
+    let database = try await PersistenceActor.open(inMemory: true)
+    let context = ModelContext(database.modelContainer)
+    let encoder = JSONEncoder()
+    let encodedBody = try encoder.encode(content("secret-body", kinds: [.photo]))
+    func insertRow(
+      postID: String, account: AccountID, status: ReadingHistoryStatus,
+      body: Data? = nil, searchText: String = "", kinds: String = "",
+      date: Date? = nil, order: Int64
+    ) throws {
+      let row = ReadingHistoryRecord(
+        accountKey: account.storageKey, postKey: "x:" + postID,
+        identity: try encoder.encode(PostIdentity(postID: postID)),
+        date: date ?? now, order: order)
+      row.content = body
+      row.searchText = searchText
+      row.kinds = kinds
+      row.status = status.rawValue
+      context.insert(row)
+    }
+
+    try insertRow(
+      postID: "dirty-content", account: a.id, status: .unavailable, body: encodedBody, order: 1)
+    try insertRow(
+      postID: "dirty-search", account: a.id, status: .unavailable, searchText: "leaked-search",
+      order: 2)
+    try insertRow(
+      postID: "dirty-kinds", account: a.id, status: .unavailable, kinds: "|photo|", order: 3)
+    try insertRow(postID: "clean-unavailable", account: a.id, status: .unavailable, order: 4)
+    try insertRow(postID: "already-deleted", account: a.id, status: .deleted, order: 5)
+    try insertRow(
+      postID: "expired-saved", account: a.id, status: .saved, body: encodedBody,
+      searchText: "expired-secret", kinds: "|text|",
+      date: now.addingTimeInterval(-120 * 86_400), order: 6)
+    try insertRow(
+      postID: "dirty-content", account: b.id, status: .unavailable, body: encodedBody,
+      searchText: "b-secret", kinds: "|video|", order: 7)
+    try context.save()
+
+    let seen = try SeenStore(persistence: database)
+    let worker = await database.readingWorker()
+    let initialCommits = await worker.commitCount
+
+    // Single-key clean rows and ignored statuses must not dirty or commit the context.
+    try await seen.readingHistory.updateStatuses(
+      [PostIdentity(postID: "already-deleted"): .deleted], owner: a)
+    try await seen.readingHistory.updateStatuses(
+      [PostIdentity(postID: "already-deleted"): .unavailable], owner: a)
+    try await seen.readingHistory.updateStatuses(
+      [PostIdentity(postID: "clean-unavailable"): .unavailable], owner: a)
+    try await seen.readingHistory.updateStatuses(
+      [
+        PostIdentity(postID: "expired-saved"): .saved,
+        PostIdentity(postID: "dirty-content"): .missing,
+      ], owner: a)
+    #expect(await worker.commitCount == initialCommits)
+
+    let unavailableBatch: [PostIdentity: ReadingHistoryStatus] = [
+      PostIdentity(postID: "dirty-content"): .unavailable,
+      PostIdentity(postID: "dirty-search"): .unavailable,
+      PostIdentity(postID: "dirty-kinds"): .unavailable,
+      PostIdentity(postID: "clean-unavailable"): .unavailable,
+      PostIdentity(postID: "already-deleted"): .unavailable,
+      PostIdentity(postID: "expired-saved"): .unavailable,
+    ]
+    try await seen.readingHistory.updateStatuses(unavailableBatch, owner: a)
+    #expect(await worker.commitCount == initialCommits + 1)
+
+    struct RawRowState {
+      let status: String
+      let hasContent: Bool
+      let searchText: String
+      let kinds: String
+    }
+    func rawRows(for account: AccountID) throws -> [String: RawRowState] {
+      let key = account.storageKey
+      let readContext = ModelContext(database.modelContainer)
+      let rows = try readContext.fetch(
+        FetchDescriptor<ReadingHistoryRecord>(predicate: #Predicate { $0.accountKey == key }))
+      return Dictionary(
+        uniqueKeysWithValues: rows.map {
+          (
+            $0.postKey,
+            RawRowState(
+              status: $0.status, hasContent: $0.content != nil, searchText: $0.searchText,
+              kinds: $0.kinds)
+          )
+        })
+    }
+
+    let rowsAfterUnavailable = try rawRows(for: a.id)
+    let erasedIDs = [
+      "dirty-content", "dirty-search", "dirty-kinds", "clean-unavailable", "expired-saved",
+    ]
+    for id in erasedIDs {
+      let row = try #require(rowsAfterUnavailable["x:" + id])
+      #expect(row.status == ReadingHistoryStatus.unavailable.rawValue)
+      #expect(!row.hasContent && row.searchText.isEmpty && row.kinds.isEmpty)
+    }
+    #expect(
+      rowsAfterUnavailable["x:already-deleted"]?.status == ReadingHistoryStatus.deleted.rawValue)
+
+    let bRow = try #require(try rawRows(for: b.id)["x:dirty-content"])
+    #expect(bRow.hasContent && bRow.searchText == "b-secret" && bRow.kinds == "|video|")
+
+    // Redelivering the now-clean unavailable batch is a zero-commit no-op.
+    try await seen.readingHistory.updateStatuses(unavailableBatch, owner: a)
+    #expect(await worker.commitCount == initialCommits + 1)
+
+    // `.unavailable` (including expired) advances to `.deleted`; `.saved`/`.missing` are ignored.
+    try await seen.readingHistory.updateStatuses(
+      [
+        PostIdentity(postID: "clean-unavailable"): .deleted,
+        PostIdentity(postID: "expired-saved"): .deleted,
+        PostIdentity(postID: "already-deleted"): .deleted,
+        PostIdentity(postID: "dirty-content"): .saved,
+        PostIdentity(postID: "dirty-search"): .missing,
+      ], owner: a)
+    #expect(await worker.commitCount == initialCommits + 2)
+
+    let rowsAfterDelete = try rawRows(for: a.id)
+    for id in ["clean-unavailable", "expired-saved", "already-deleted"] {
+      let row = try #require(rowsAfterDelete["x:" + id])
+      #expect(row.status == ReadingHistoryStatus.deleted.rawValue)
+      #expect(!row.hasContent && row.searchText.isEmpty && row.kinds.isEmpty)
+    }
+    #expect(
+      rowsAfterDelete["x:dirty-content"]?.status == ReadingHistoryStatus.unavailable.rawValue)
+    #expect(rowsAfterDelete["x:dirty-search"]?.status == ReadingHistoryStatus.unavailable.rawValue)
+
+    try await seen.readingHistory.updateStatuses(
+      [
+        PostIdentity(postID: "clean-unavailable"): .deleted,
+        PostIdentity(postID: "expired-saved"): .unavailable,
+      ], owner: a)
+    #expect(await worker.commitCount == initialCommits + 2)
+  }
+  @Test
+  func repeatedMultiChunkStatusUpdatesAreZeroCommitNoOpsAndHonorCancellation() async throws {
+    let database = try await PersistenceActor.open(inMemory: true)
+    let seen = try SeenStore(persistence: database)
+    // Span one full chunk plus a trailing single-key chunk in both `.deleted` and `.unavailable`.
+    let chunkSpan = ReadingPersistenceActor.historyLookupChunkSize + 1
+    var items: [(post: String, date: Date, content: ReadingHistoryContent)] = []
+    items.reserveCapacity(chunkSpan * 2 + 1)
+    for index in 0..<chunkSpan {
+      items.append((post: "d-\(index)", date: now, content: content("del-\(index)")))
+      items.append((post: "u-\(index)", date: now, content: content("unavail-\(index)")))
+    }
+    items.append((post: "keep", date: now, content: content("keep")))
+    try await recordBatch(items, owner: a, seen: seen)
+
+    var states: [PostIdentity: ReadingHistoryStatus] = [
+      PostIdentity(postID: "keep"): .saved,
+      PostIdentity(postID: "absent"): .deleted,
+    ]
+    for index in 0..<chunkSpan {
+      states[PostIdentity(postID: "d-\(index)")] = .deleted
+      states[PostIdentity(postID: "u-\(index)")] = .unavailable
+    }
+
+    let worker = await database.readingWorker()
+    let before = await worker.commitCount
+    try await seen.readingHistory.updateStatuses(states, owner: a)
+    #expect(await worker.commitCount == before + 1)
+
+    let firstCheck = try await seen.readingHistory.entries(
+      [
+        PostIdentity(postID: "d-0"),
+        PostIdentity(postID: "d-\(chunkSpan - 1)"),
+        PostIdentity(postID: "u-0"),
+        PostIdentity(postID: "u-\(chunkSpan - 1)"),
+        PostIdentity(postID: "keep"),
+      ], owner: a, now: now)
+    #expect(firstCheck.map(\.status) == [.deleted, .deleted, .unavailable, .unavailable, .saved])
+    #expect(firstCheck.map { $0.content == nil } == [true, true, true, true, false])
+
+    try await seen.readingHistory.updateStatuses(states, owner: a)
+    #expect(await worker.commitCount == before + 1)
+
+    let promoteUnavailable = Dictionary(
+      uniqueKeysWithValues: (0..<chunkSpan).map {
+        (PostIdentity(postID: "u-\($0)"), ReadingHistoryStatus.deleted)
+      })
+    try await seen.readingHistory.updateStatuses(promoteUnavailable, owner: a)
+    #expect(await worker.commitCount == before + 2)
+
+    let promoted = try await seen.readingHistory.entries(
+      [PostIdentity(postID: "u-0"), PostIdentity(postID: "u-\(chunkSpan - 1)")], owner: a, now: now)
+    #expect(promoted.map(\.status) == [.deleted, .deleted])
+
+    try await seen.readingHistory.updateStatuses(promoteUnavailable, owner: a)
+    try await seen.readingHistory.updateStatuses(states, owner: a)
+    #expect(await worker.commitCount == before + 2)
+
+    let history = seen.readingHistory
+    let owner = a
+    await withThrowingTaskGroup(of: Void.self) { group in
+      group.cancelAll()
+      group.addTask {
+        try await history.updateStatuses([PostIdentity(postID: "keep"): .deleted], owner: owner)
+      }
+      await #expect(throws: CancellationError.self) {
+        _ = try await group.next()
+      }
+    }
+    #expect(await worker.commitCount == before + 2)
+    let kept = try await seen.readingHistory.entries(
+      [PostIdentity(postID: "keep")], owner: a, now: now)
+    #expect(kept.first?.status == .saved && kept.first?.content?.text == "keep")
   }
 }

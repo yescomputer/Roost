@@ -144,8 +144,9 @@ struct TimelinePresentationTests {
     #expect(prepared.loadedPostCount == 2 && prepared.matchingPostCount == 1)
     #expect(prepared.indices[rows[2].id] == 1 && prepared.ids["context"] == rows[2].id)
     #expect(Set(prepared.removedIDs) == Set([rows[1].id, rows[3].id, rows[4].id]))
-    #expect(prepared.keyboardRoutes[rows[0].id] == .post(PostIdentity(postID: "p")))
-    #expect(prepared.keyboardPosts[rows[2].id]?.id == PostIdentity(postID: "p"))
+    #expect(prepared.keyboardRoute(for: rows[0].id) == .post(PostIdentity(postID: "p")))
+    #expect(prepared.keyboardPost(for: rows[2].id)?.id == PostIdentity(postID: "p"))
+    #expect(prepared.keyboardPost(for: rows[3].id) == nil && prepared.keyboardTargets.isEmpty)
     #expect(Set(prepared.exposure.contents.keys) == [PostIdentity(postID: "p")])
     #expect(prepared.exposure.contents[PostIdentity(postID: "p")]?.text == "Café 中文")
     #expect(prepared.rows[1].preservesContext && prepared.containsPost)
@@ -161,7 +162,10 @@ struct TimelinePresentationTests {
     let same = try await TimelinePresentation.prepare(input(snapshot, rows: rows, previous: rows))
     #expect(!same.rowsChanged && !same.stateChanged && same.removedIDs.isEmpty)
     #expect(same.orderedIDs == rows.map(\.id) && same.matchingPostCount == 300)
-    #expect(same.indices.count == 300 && same.keyboardPosts.count == 300)
+    #expect(same.indices.count == 300 && same.keyboardTargets.isEmpty)
+    #expect(same.keyboardPost(for: rows[0].id)?.id == PostIdentity(postID: "p0"))
+    #expect(same.keyboardPost(for: rows[151].id)?.id == PostIdentity(postID: "p151"))
+    #expect(same.keyboardRoute(for: rows[299].id) == .post(PostIdentity(postID: "p299")))
     #expect(same.exposure.contents.count == 300)
     #expect(same.exposure.contents[PostIdentity(postID: "p151")]?.text == body)
     var changed = rows
@@ -173,7 +177,11 @@ struct TimelinePresentationTests {
         snapshot, rows: changed, previous: rows))
     #expect(next.rowsChanged && next.removedIDs == [rows[0].id])
     #expect(next.indices[rows[151].id] == 151)
-    #expect(next.keyboardPosts[rows[151].id]?.counts[.likes] == 2)
+    #expect(next.keyboardTargets.isEmpty)
+    #expect(next.keyboardPost(for: rows[0].id) == nil)
+    #expect(next.keyboardPost(for: changed[0].id)?.id == PostIdentity(postID: "new"))
+    #expect(next.keyboardPost(for: rows[151].id)?.counts[.likes] == 2)
+    #expect(next.keyboardRoute(for: rows[151].id) == .post(PostIdentity(postID: "p151")))
     #expect(next.exposure.contents.count == 300 && next.matchingPostCount == 300)
     #expect(rows.count == 300 && rows[151].children != next.rows[151].children)
   }
@@ -192,8 +200,9 @@ struct TimelinePresentationTests {
       children: [TimelineChildRow(id: "profile", content: .user(user))], occurrences: [])
     let prepared = try await TimelinePresentation.prepare(input(snapshot, rows: [userRow]))
     #expect(prepared.ownerHeader && prepared.availableProfileOwner && !prepared.containsPost)
-    #expect(prepared.keyboardRoutes[userRow.id] == .user(.id(user.id)))
-    #expect(prepared.keyboardPosts.isEmpty && prepared.exposure.contents.isEmpty)
+    #expect(prepared.keyboardRoute(for: userRow.id) == .user(.id(user.id)))
+    #expect(prepared.keyboardPost(for: userRow.id) == nil && prepared.keyboardTargets.isEmpty)
+    #expect(prepared.exposure.contents.isEmpty)
   }
 
   @Test @MainActor func cancelledPreparationDoesNotProduceAPresentation() async throws {
@@ -250,9 +259,162 @@ struct TimelinePresentationTests {
         previousLocalRows: first.localSearchRows, previousState: snapshot.state,
         newPostEntries: [], noticeDismissed: false, options: .init(), searchText: "Café",
         previousRowVersions: first.rowVersions, previousLocalRowVersions: first.localRowVersions))
+    #expect(first.keyboardTargets.modules == [0: .init(postIndex: 0, routeIndex: 0)])
     #expect(next.rows.first?.children.map(\.id) == ["a"])
+    #expect(next.keyboardTargets.isEmpty)
+    #expect(next.keyboardPost(for: module.id)?.id == PostIdentity(postID: "a"))
+    #expect(next.keyboardRoute(for: module.id) == .post(PostIdentity(postID: "a")))
     #expect(next.rowVersions[module.id] != first.rowVersions[module.id])
     #expect(next.localRowVersions == first.localRowVersions)
     #expect(next.localSearchRows.first?.children.count == 2)
+  }
+
+  @Test func sparseKeyboardTargetsIndexLargeModulesAndSurviveSameIDReplacement() async throws {
+    let snapshot = try await snapshot(.home)
+    let query = snapshot.binding.query
+    func postChild(
+      _ childID: String, postID: String?, available: Bool = true, filtered: FilterNotice? = nil
+    ) -> TimelineChildRow {
+      TimelineChildRow(
+        id: childID,
+        content: .post(
+          PostRowModel(
+            id: postID.map { PostIdentity(postID: $0) }, owner: owner, revision: 1, author: nil,
+            text: AttributedString("Body \(childID)"), createdAt: nil, counts: [:], media: [],
+            quote: nil, repostedBy: nil, article: nil, available: available, filtered: filtered)))
+    }
+
+    var largeChildren: [TimelineChildRow] = [
+      TimelineChildRow(id: "header", content: .label("Header")),
+      TimelineChildRow(
+        id: "note",
+        content: .notification(AttributedString("Liked"), target: PostIdentity(postID: "note"))),
+      TimelineChildRow(id: "gap", content: .gap(.append)),
+      postChild("unavail", postID: "u", available: false),
+      postChild("nil-id", postID: nil),
+      postChild("empty-id", postID: ""),
+    ]
+    for idx in 0..<200 {
+      largeChildren.append(TimelineChildRow(id: "pad-\(idx)", content: .label("Pad \(idx)")))
+    }
+    let notice = FilterNotice(rule: "safety", source: "local", summary: "Filtered")
+    largeChildren.append(postChild("first", postID: "first", filtered: notice))
+    largeChildren.append(postChild("second", postID: "second"))
+
+    let largeModule = TimelineEntryRow(
+      id: EntryIdentity(query: query, entryID: "large-module"), pinned: false,
+      children: largeChildren, occurrences: [], preservesContext: true)
+    let unroutableModule = TimelineEntryRow(
+      id: EntryIdentity(query: query, entryID: "empty-module"), pinned: false,
+      children: [
+        postChild("e-unavail", postID: "u", available: false),
+        postChild("e-nil", postID: nil),
+      ], occurrences: [])
+    let singleRow = row("single", post: "single-post", query: query)
+
+    let prepared = try await TimelinePresentation.prepare(
+      input(snapshot, rows: [largeModule, unroutableModule, singleRow]))
+    #expect(
+      prepared.keyboardTargets.modules == [
+        0: .init(postIndex: 206, routeIndex: 1),
+        1: .init(postIndex: nil, routeIndex: nil),
+      ])
+    #expect(prepared.keyboardRoute(for: largeModule.id) == .post(PostIdentity(postID: "note")))
+    let modulePost = try #require(prepared.keyboardPost(for: largeModule.id))
+    #expect(modulePost.id == PostIdentity(postID: "first"))
+    #expect(
+      TimelineKeyboardLike.target(modulePost, owner: owner, enabled: true, revealed: []) == nil)
+    #expect(
+      TimelineKeyboardLike.target(modulePost, owner: owner, enabled: true, revealed: ["first"])
+        == modulePost)
+    #expect(prepared.keyboardRoute(for: unroutableModule.id) == nil)
+    #expect(prepared.keyboardPost(for: unroutableModule.id) == nil)
+    #expect(prepared.keyboardPost(for: singleRow.id)?.id == PostIdentity(postID: "single-post"))
+    #expect(prepared.keyboardRoute(for: singleRow.id) == .post(PostIdentity(postID: "single-post")))
+
+    // Same-ID replacement: module becomes single-child row, and single-child row becomes a module
+    // whose first openable route (empty postID) differs from its first likeable direct post.
+    let shrunkModule = row("large-module", post: "replaced", query: query)
+    let expandedSingle = TimelineEntryRow(
+      id: singleRow.id, pinned: false,
+      children: [postChild("empty", postID: ""), postChild("real", postID: "real")],
+      occurrences: [])
+    let replaced = try await TimelinePresentation.prepare(
+      input(
+        snapshot, rows: [shrunkModule, unroutableModule, expandedSingle], previous: prepared.rows))
+    #expect(
+      replaced.keyboardTargets.modules == [
+        1: .init(postIndex: nil, routeIndex: nil),
+        2: .init(postIndex: 1, routeIndex: 0),
+      ])
+    #expect(replaced.keyboardPost(for: largeModule.id)?.id == PostIdentity(postID: "replaced"))
+    #expect(replaced.keyboardRoute(for: largeModule.id) == .post(PostIdentity(postID: "replaced")))
+    #expect(replaced.keyboardRoute(for: singleRow.id) == .post(PostIdentity(postID: "")))
+    #expect(replaced.keyboardPost(for: singleRow.id)?.id == PostIdentity(postID: "real"))
+  }
+
+  @Test func reusablePresentationChecksAreScopedToLoadsGenerationAndViewport() async throws {
+    let store = TimelineStore()
+    let query = QueryIdentity(account: owner.id, timeline: .home, sort: "ranked")
+    let binding = try await store.bind(slotID: UUID(), query: query, account: owner)
+    let firstTicket = try await store.begin(.refresh, binding: binding)
+    let entry = TimelineEntry(
+      id: EntryIdentity(query: query, entryID: "e1"), sortIndex: "1",
+      content: .item(.label("Item")))
+    try await store.commit(
+      NormalizedBatch(
+        entities: EntityDelta(),
+        patch: TimelinePatch(
+          query: query, direction: .refresh, instructions: [.add([entry])], cursors: [:]),
+        issues: []),
+      ticket: firstTicket,
+      lease: RequestLease(
+        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
+        queryGeneration: firstTicket.generation))
+    let base = try await store.snapshot(binding)
+    #expect(base.contentRevision != 0)
+
+    var zero = base
+    zero.contentRevision = 0
+    #expect(!TimelinePresentation.canReuse(from: zero, to: zero))
+    #expect(!TimelinePresentation.canReuse(from: base, to: zero))
+
+    let otherBinding = try await store.bind(slotID: UUID(), query: query, account: owner)
+    let other = try await store.snapshot(otherBinding)
+    #expect(!TimelinePresentation.canReuse(from: base, to: other))
+
+    let loadingTicket = try await store.begin(.refresh, binding: binding)
+    let loading = try await store.snapshot(binding)
+    #expect(TimelinePresentation.canReuse(from: base, to: loading))
+    #expect(TimelinePresentation.reusableStateChanged(from: base.state, to: loading.state))
+
+    try await store.setViewport(
+      ViewportAnchor(entryID: "e1", offset: 24), binding: binding, observation: 1)
+    await store.fail(loadingTicket, reason: .cancelled)
+    let cancelled = try await store.snapshot(binding)
+    #expect(TimelinePresentation.canReuse(from: loading, to: cancelled))
+    #expect(TimelinePresentation.reusableStateChanged(from: loading.state, to: cancelled.state))
+    #expect(!TimelinePresentation.reusableStateChanged(from: cancelled.state, to: cancelled.state))
+
+    let refreshTicket = try await store.begin(.refresh, binding: binding)
+    try await store.commit(
+      NormalizedBatch(
+        entities: EntityDelta(),
+        patch: TimelinePatch(
+          query: query, direction: .refresh, instructions: [.add([entry])], cursors: [:]),
+        issues: []),
+      ticket: refreshTicket,
+      lease: RequestLease(
+        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
+        queryGeneration: refreshTicket.generation))
+    let committed = try await store.snapshot(binding)
+    #expect(!TimelinePresentation.canReuse(from: cancelled, to: committed))
+
+    let postQuery = QueryIdentity(account: owner.id, timeline: .post, owner: "focal")
+    let postBinding = try await store.bind(slotID: UUID(), query: postQuery, account: owner)
+    let postBase = try await store.snapshot(postBinding)
+    var deletedPost = postBase
+    deletedPost.deletedPosts = [PostIdentity(postID: "focal")]
+    #expect(!TimelinePresentation.canReuse(from: postBase, to: deletedPost))
   }
 }

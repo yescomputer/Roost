@@ -1,6 +1,18 @@
 public import Foundation
 public import RoostIdentity
 
+/// Selects how much entity projection a `TimelineStore` observer receives on each snapshot.
+/// Default public `snapshots(_:)` and single-shot `snapshot(_:)` always deliver `.full`.
+package enum TimelineSnapshotScope: Sendable, Equatable {
+  /// Full entity dictionaries (`posts`, `users`, `relationships`) for normal UI pages.
+  case full
+  /// `TimelineState` and tombstones without building or retaining entity dictionaries.
+  case stateOnly
+  /// `TimelineState`, tombstones, and only the binding account's own `UserRecord` and
+  /// `UserRelationship` when referenced by the page.
+  case ownProfileHeader
+}
+
 /// Single actor owning live timeline state and the entity cache across all bound timeline slots.
 /// Enforces account/session/query generation ownership before committing any load, tracks per-
 /// direction pagination state (`refresh`, `prepend`, `append`, `middle`, `module`) independently,
@@ -20,6 +32,17 @@ public actor TimelineStore {
   private var references: [UUID: TimelineEntityReferences] = [:]
   private var contentRevisionCounter: UInt64 = 0
   private var contentRevisions: [UUID: UInt64] = [:]
+  private struct CachedEntityProjection {
+    let binding: TimelineBinding
+    let contentRevision: UInt64
+    let posts: [PostIdentity: PostProjection]
+    let users: [UserIdentity: UserRecord]
+    let relationships: [UserIdentity: UserRelationship]
+  }
+  private var cachedProjections: [UUID: CachedEntityProjection] = [:]
+  private var postInteractionDeltas: [UUID: TimelinePostInteractionDelta] = [:]
+  package private(set) var snapshotProjectionBuildCount: UInt64 = 0
+  package var cachedProjectionCount: Int { cachedProjections.count }
   private var removedReposts: [AccountID: Set<PostIdentity>] = [:]
   private var deletedPosts: [AccountID: Set<PostIdentity>] = [:]
   private var deletedLists: [AccountID: Set<String>] = [:]
@@ -31,6 +54,7 @@ public actor TimelineStore {
   private let credentialAuthority: CredentialRevisionAuthority?
   private struct Observer {
     let binding: TimelineBinding
+    let scope: TimelineSnapshotScope
     let continuation: AsyncStream<TimelineSnapshot>.Continuation
   }
   private var observers: [UUID: Observer] = [:]
@@ -59,6 +83,8 @@ public actor TimelineStore {
       observer.continuation.finish()
       observers.removeValue(forKey: id)
     }
+    cachedProjections.removeValue(forKey: slotID)
+    postInteractionDeltas.removeValue(forKey: slotID)
     if let old = bindings[slotID] {
       references.removeValue(forKey: slotID)
       entities.retain(nil, binding: slotID, account: old.account.id)
@@ -102,6 +128,10 @@ public actor TimelineStore {
     if let previous = accountGenerations[account.id], previous != account.sessionGeneration {
       retiredGenerations[account.id] = max(retiredGenerations[account.id] ?? 0, previous)
       entities.resetConversationObservations(account.id)
+      cachedProjections = cachedProjections.filter { $0.value.binding.account.id != account.id }
+      for binding in bindings.values where binding.account.id == account.id {
+        postInteractionDeltas.removeValue(forKey: binding.slotID)
+      }
       activeLookups = activeLookups.filter { $0.value != account.id }
       credentialRevisions.removeValue(forKey: account.id)
     }
@@ -489,16 +519,45 @@ public actor TimelineStore {
     TimelineArchive(snapshot: try snapshot(binding))
   }
 
+  /// Result of closing a timeline slot when only entry presence and final viewport are needed.
+  package struct ClosedViewport: Sendable, Equatable {
+    package let hasEntries: Bool
+    package let viewport: ViewportAnchor?
+
+    package init(hasEntries: Bool, viewport: ViewportAnchor?) {
+      self.hasEntries = hasEntries
+      self.viewport = viewport
+    }
+  }
+
   public func close(_ binding: TimelineBinding) throws -> TimelineArchive {
     let value = try archive(binding)
     unbind(binding)
     return value
   }
 
+  /// Validates ownership, applies any ordered viewport observation, captures whether the page has
+  /// entries and its final viewport anchor, and unbinds the slot without building a full archive.
+  package func closeForViewport(
+    _ binding: TimelineBinding, viewport: ViewportAnchor? = nil, observation: UInt64? = nil
+  ) throws -> ClosedViewport {
+    if let observation {
+      try setViewport(viewport, binding: binding, observation: observation)
+    } else {
+      try validate(binding)
+    }
+    guard let state = states[binding.slotID] else { throw OwnershipError.superseded }
+    let closed = ClosedViewport(hasEntries: !state.entries.isEmpty, viewport: state.viewport)
+    unbind(binding)
+    return closed
+  }
+
   public func unbind(_ binding: TimelineBinding) {
     guard bindings[binding.slotID] == binding else { return }
     references.removeValue(forKey: binding.slotID)
     contentRevisions.removeValue(forKey: binding.slotID)
+    cachedProjections.removeValue(forKey: binding.slotID)
+    postInteractionDeltas.removeValue(forKey: binding.slotID)
     entities.retain(nil, binding: binding.slotID, account: binding.account.id)
     entities.prune(account: binding.account.id)
     bindings.removeValue(forKey: binding.slotID)
@@ -546,35 +605,152 @@ public actor TimelineStore {
     try validate(binding)
     guard let state = states[binding.slotID] else { throw OwnershipError.superseded }
     let deleted = deletedPosts[binding.account.id] ?? []
-    let referenced = references[binding.slotID] ?? reachable(binding, state: state)
-    let posts = entities.posts(account: binding.account.id, ids: referenced.posts).mapValues {
-      projection in
-      deleted.contains(projection.post.id) ? projection.deleted() : projection
+    let contentRevision = contentRevisions[binding.slotID] ?? 0
+    let projection: CachedEntityProjection
+    if contentRevision != 0,
+      let cached = cachedProjections[binding.slotID],
+      cached.binding == binding,
+      cached.contentRevision == contentRevision
+    {
+      projection = cached
+    } else {
+      let referenced = references[binding.slotID] ?? reachable(binding, state: state)
+      let rawPosts = entities.posts(account: binding.account.id, ids: referenced.posts)
+      let posts =
+        deleted.isEmpty
+        ? rawPosts
+        : rawPosts.mapValues { item in
+          deleted.contains(item.post.id) ? item.deleted() : item
+        }
+      let built = CachedEntityProjection(
+        binding: binding, contentRevision: contentRevision, posts: posts,
+        users: entities.users(account: binding.account.id, ids: referenced.users),
+        relationships: entities.relationships(account: binding.account.id, ids: referenced.users))
+      snapshotProjectionBuildCount &+= 1
+      if contentRevision != 0, hasFullObserver(for: binding) {
+        cachedProjections[binding.slotID] = built
+      }
+      projection = built
     }
     return TimelineSnapshot(
-      binding: binding, state: state, posts: posts,
-      users: entities.users(account: binding.account.id, ids: referenced.users),
-      relationships: entities.relationships(account: binding.account.id, ids: referenced.users),
+      binding: binding, state: state, posts: projection.posts,
+      users: projection.users, relationships: projection.relationships,
       removedReposts: removedReposts[binding.account.id] ?? [], deletedPosts: deleted,
       deletedLists: deletedLists[binding.account.id] ?? [],
-      contentRevision: contentRevisions[binding.slotID] ?? 0)
+      contentRevision: contentRevision,
+      postInteractionDelta: contentRevision == 0 ? nil : postInteractionDeltas[binding.slotID])
+  }
+
+  private func lightweightSnapshot(
+    _ binding: TimelineBinding, scope: TimelineSnapshotScope
+  ) throws -> TimelineSnapshot {
+    try validate(binding)
+    guard let state = states[binding.slotID] else { throw OwnershipError.superseded }
+    var users: [UserIdentity: UserRecord] = [:]
+    var relationships: [UserIdentity: UserRelationship] = [:]
+    if scope == .ownProfileHeader,
+      binding.query.account == binding.account.id,
+      state.query.account == binding.account.id
+    {
+      let ownUser = UserIdentity(
+        provider: binding.account.id.provider, userID: binding.account.id.userID)
+      let referenced = references[binding.slotID] ?? reachable(binding, state: state)
+      if referenced.users.contains(ownUser) {
+        if let record = entities.user(account: binding.account.id, id: ownUser) {
+          users = [ownUser: record]
+        }
+        if let relationship = entities.relationship(account: binding.account.id, user: ownUser) {
+          relationships = [ownUser: relationship]
+        }
+      }
+    }
+    return TimelineSnapshot(
+      binding: binding, state: state, posts: [:],
+      users: users, relationships: relationships,
+      removedReposts: removedReposts[binding.account.id] ?? [],
+      deletedPosts: deletedPosts[binding.account.id] ?? [],
+      deletedLists: deletedLists[binding.account.id] ?? [],
+      contentRevision: contentRevisions[binding.slotID] ?? 0,
+      postInteractionDelta: nil)
   }
 
   public func snapshots(_ binding: TimelineBinding) throws -> AsyncStream<TimelineSnapshot> {
-    let initial = try snapshot(binding)
+    try snapshots(binding, scope: .full)
+  }
+
+  package func snapshots(
+    _ binding: TimelineBinding, scope: TimelineSnapshotScope
+  ) throws -> AsyncStream<TimelineSnapshot> {
+    let initial: TimelineSnapshot
+    switch scope {
+    case .full:
+      initial = try snapshot(binding)
+    case .stateOnly, .ownProfileHeader:
+      initial = try lightweightSnapshot(binding, scope: scope)
+    }
     let id = UUID()
     let pair = AsyncStream<TimelineSnapshot>.makeStream(bufferingPolicy: .bufferingNewest(1))
-    observers[id] = Observer(binding: binding, continuation: pair.continuation)
+    observers[id] = Observer(binding: binding, scope: scope, continuation: pair.continuation)
+    if scope == .full, initial.contentRevision != 0 {
+      cachedProjections[binding.slotID] = CachedEntityProjection(
+        binding: binding, contentRevision: initial.contentRevision, posts: initial.posts,
+        users: initial.users, relationships: initial.relationships)
+    }
     pair.continuation.yield(initial)
     pair.continuation.onTermination = { [weak self] _ in Task { await self?.removeObserver(id) } }
     return pair.stream
   }
-  private func removeObserver(_ id: UUID) { observers.removeValue(forKey: id) }
+
+  private func hasFullObserver(for binding: TimelineBinding) -> Bool {
+    observers.values.contains { $0.binding == binding && $0.scope == .full }
+  }
+
+  private func removeObserver(_ id: UUID) {
+    guard let removed = observers.removeValue(forKey: id) else { return }
+    if removed.scope == .full,
+      !hasFullObserver(for: removed.binding),
+      cachedProjections[removed.binding.slotID]?.binding == removed.binding
+    {
+      cachedProjections.removeValue(forKey: removed.binding.slotID)
+    }
+  }
+
   private func publish(_ binding: TimelineBinding) {
-    guard observers.values.contains(where: { $0.binding == binding }),
-      let snapshot = try? snapshot(binding)
-    else { return }
+    var fullSnapshot: TimelineSnapshot?
+    var stateOnlySnapshot: TimelineSnapshot?
+    var ownProfileHeaderSnapshot: TimelineSnapshot?
     for observer in observers.values where observer.binding == binding {
+      let snapshot: TimelineSnapshot
+      switch observer.scope {
+      case .full:
+        if let existing = fullSnapshot {
+          snapshot = existing
+        } else {
+          guard let built = try? self.snapshot(binding) else { return }
+          fullSnapshot = built
+          snapshot = built
+        }
+      case .stateOnly:
+        if let existing = stateOnlySnapshot {
+          snapshot = existing
+        } else {
+          guard let built = try? self.lightweightSnapshot(binding, scope: .stateOnly) else {
+            return
+          }
+          stateOnlySnapshot = built
+          snapshot = built
+        }
+      case .ownProfileHeader:
+        if let existing = ownProfileHeaderSnapshot {
+          snapshot = existing
+        } else {
+          guard let built = try? self.lightweightSnapshot(binding, scope: .ownProfileHeader) else {
+            return
+          }
+          ownProfileHeaderSnapshot = built
+          snapshot = built
+        }
+      }
       observer.continuation.yield(snapshot)
     }
   }
@@ -586,10 +762,16 @@ public actor TimelineStore {
     }
   }
 
-  private func bumpContentRevision(_ slotID: UUID) {
+  private func nextContentRevision() -> UInt64 {
     contentRevisionCounter &+= 1
     if contentRevisionCounter == 0 { contentRevisionCounter = 1 }
-    contentRevisions[slotID] = contentRevisionCounter
+    return contentRevisionCounter
+  }
+
+  private func bumpContentRevision(_ slotID: UUID) {
+    contentRevisions[slotID] = nextContentRevision()
+    cachedProjections.removeValue(forKey: slotID)
+    postInteractionDeltas.removeValue(forKey: slotID)
   }
 
   private func bumpAllContentRevisions(account: AccountID) {
@@ -617,6 +799,42 @@ public actor TimelineStore {
       return !referenced.posts.isDisjoint(with: posts) || !referenced.users.isDisjoint(with: users)
     }
     for binding in affected { refreshReferences(binding) }
+    entities.prune(account: account)
+    for binding in affected { publish(binding) }
+  }
+
+  private func publishNarrowPostInteraction(
+    account: AccountID, post: PostIdentity, projection: PostProjection
+  ) {
+    let affected = bindings.values.filter { binding in
+      binding.account.id == account && references[binding.slotID]?.posts.contains(post) == true
+    }
+    for binding in affected {
+      let slotID = binding.slotID
+      let previousRevision = contentRevisions[slotID] ?? 0
+      let nextRevision = nextContentRevision()
+      contentRevisions[slotID] = nextRevision
+      if previousRevision != 0, nextRevision != previousRevision {
+        postInteractionDeltas[slotID] = TimelinePostInteractionDelta(
+          previousContentRevision: previousRevision, post: post)
+      } else {
+        postInteractionDeltas.removeValue(forKey: slotID)
+      }
+      if previousRevision != 0,
+        let cached = cachedProjections[slotID],
+        cached.binding == binding,
+        cached.contentRevision == previousRevision,
+        hasFullObserver(for: binding)
+      {
+        var posts = cached.posts
+        posts[post] = projection
+        cachedProjections[slotID] = CachedEntityProjection(
+          binding: binding, contentRevision: nextRevision, posts: posts,
+          users: cached.users, relationships: cached.relationships)
+      } else {
+        cachedProjections.removeValue(forKey: slotID)
+      }
+    }
     entities.prune(account: account)
     for binding in affected { publish(binding) }
   }
@@ -883,9 +1101,19 @@ public actor TimelineStore {
       }
       removal = confirmed
     }
-    publishAffected(
-      account: account.id, posts: prepared.changedPosts.union(removal?.outerPosts ?? []),
-      users: prepared.changedUsers)
+    if field == .liked || field == .bookmarked,
+      removal == nil,
+      prepared.changedPosts == [post],
+      prepared.changedUsers.isEmpty,
+      !(deletedPosts[account.id]?.contains(post) ?? false),
+      let projection
+    {
+      publishNarrowPostInteraction(account: account.id, post: post, projection: projection)
+    } else {
+      publishAffected(
+        account: account.id, posts: prepared.changedPosts.union(removal?.outerPosts ?? []),
+        users: prepared.changedUsers)
+    }
     return (projection, removal)
   }
 
@@ -1044,6 +1272,7 @@ public actor TimelineStore {
     activeLookups = activeLookups.filter { $0.value != account }
     credentialRevisions.removeValue(forKey: account)
     for binding in bindings.values where binding.account.id == account { unbind(binding) }
+    cachedProjections = cachedProjections.filter { $0.value.binding.account.id != account }
     entities.remove(account: account)
     removedReposts.removeValue(forKey: account)
     deletedPosts.removeValue(forKey: account)

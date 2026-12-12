@@ -131,6 +131,27 @@ struct EntityStore {
     current.value.conversationMuted = value
   }
 
+  private static func propagateMute(
+    _ muted: Bool, to id: PostIdentity, account: AccountID,
+    committedViewer: Versioned<ViewerState>?,
+    stagedViewers: inout [PostIdentity: Versioned<ViewerState>],
+    observation: RequestObservation?, order: UInt64,
+    nextRevision: () throws -> UInt64
+  ) throws {
+    var current =
+      stagedViewers[id] ?? committedViewer ?? Versioned(value: ViewerState(account: account))
+    let old = current.value
+    let oldMuteOrder = current.muteObservation
+    let oldUnscopedMuteOrder = current.fieldOrders["conversationMuted"]
+    Self.mergeMute(.value(muted), into: &current, observation: observation, order: order)
+    if current.value != old || current.muteObservation != oldMuteOrder
+      || current.fieldOrders["conversationMuted"] != oldUnscopedMuteOrder
+    {
+      current.value.revision = try nextRevision()
+      stagedViewers[id] = current
+    }
+  }
+
   mutating func resetConversationObservations(_ account: AccountID) {
     guard var partition = partitions[account] else { return }
     for id in partition.viewers.keys {
@@ -336,21 +357,30 @@ struct EntityStore {
       current.fieldOrders = orders
       partition.users[patch.id] = current
     }
-    let mutedConversations = Set(
-      delta.postViewers.compactMap { patch -> PostIdentity? in
-        guard patch.conversationMuted == .value(true) else { return nil }
-        return (partition.posts[patch.post] ?? partitions[account]?.posts[patch.post])?.value
+    let existing = partitions[account]
+    var conversationMutes: [PostIdentity: Bool] = [:]
+    for patch in delta.postViewers {
+      guard case .value(let muted) = patch.conversationMuted,
+        let conversation = (partition.posts[patch.post] ?? existing?.posts[patch.post])?.value
           .conversation
-      })
+      else { continue }
+      conversationMutes[conversation] = (conversationMutes[conversation] ?? false) || muted
+    }
+    var muteMergedPosts: Set<PostIdentity> = []
+    if !conversationMutes.isEmpty {
+      muteMergedPosts.reserveCapacity(delta.postViewers.count)
+    }
     for var patch in delta.postViewers {
-      if let conversation = (partition.posts[patch.post] ?? partitions[account]?.posts[patch.post])?
-        .value.conversation,
-        mutedConversations.contains(conversation)
+      if !conversationMutes.isEmpty,
+        let conversation = (partition.posts[patch.post] ?? existing?.posts[patch.post])?.value
+          .conversation,
+        let muted = conversationMutes[conversation]
       {
-        patch.conversationMuted = .value(true)
+        patch.conversationMuted = .value(muted)
+        muteMergedPosts.insert(patch.post)
       }
       var current =
-        partition.viewers[patch.post] ?? partitions[account]?.viewers[patch.post]
+        partition.viewers[patch.post] ?? existing?.viewers[patch.post]
         ?? Versioned(value: ViewerState(account: account))
       let old = current.value
       for (key, patch) in patch.fields {
@@ -374,40 +404,35 @@ struct EntityStore {
     }
     // A server conversation flag applies to every known member of that conversation.
     // Field orders still reject a read that started before a newer update.
-    var stagedByConversation: [PostIdentity: Set<PostIdentity>] = [:]
-    for (id, post) in partition.posts {
-      if let conversation = post.value.conversation {
-        stagedByConversation[conversation, default: []].insert(id)
-      }
-    }
-    for patch in delta.postViewers {
-      guard case .value(let muted) = patch.conversationMuted,
-        let conversation = (partition.posts[patch.post] ?? partitions[account]?.posts[patch.post])?
-          .value.conversation
-      else { continue }
-      let candidates = (partitions[account]?.postsByConversation[conversation] ?? [])
-        .union(stagedByConversation[conversation] ?? [])
-      for id in candidates where id != patch.post {
-        // A staged record may have moved the post to another conversation.
-        guard
-          (partition.posts[id] ?? partitions[account]?.posts[id])?.value.conversation
-            == conversation
-        else { continue }
-        var current =
-          partition.viewers[id] ?? partitions[account]?.viewers[id]
-          ?? Versioned(value: ViewerState(account: account))
-        let old = current.value
-        let oldMuteOrder = current.muteObservation
-        let oldUnscopedMuteOrder = current.fieldOrders["conversationMuted"]
-        Self.mergeMute(
-          .value(muted || mutedConversations.contains(conversation)), into: &current,
-          observation: muteObservation, order: order)
-        if current.value != old || current.muteObservation != oldMuteOrder
-          || current.fieldOrders["conversationMuted"] != oldUnscopedMuteOrder
-        {
-          current.value.revision = try nextRevision()
+    if !conversationMutes.isEmpty {
+      var stagedByConversation: [PostIdentity: [PostIdentity]] = [:]
+      for (id, post) in partition.posts where !muteMergedPosts.contains(id) {
+        if let conversation = post.value.conversation, conversationMutes[conversation] != nil {
+          stagedByConversation[conversation, default: []].append(id)
         }
-        partition.viewers[id] = current
+      }
+      for (conversation, muted) in conversationMutes {
+        let committed = existing?.postsByConversation[conversation]
+        if let committed {
+          for id in committed where !muteMergedPosts.contains(id) {
+            // A staged record may have moved the post to another conversation.
+            guard
+              (partition.posts[id] ?? existing?.posts[id])?.value.conversation == conversation
+            else { continue }
+            try Self.propagateMute(
+              muted, to: id, account: account, committedViewer: existing?.viewers[id],
+              stagedViewers: &partition.viewers, observation: muteObservation, order: order,
+              nextRevision: nextRevision)
+          }
+        }
+        if let staged = stagedByConversation[conversation] {
+          for id in staged where committed?.contains(id) != true {
+            try Self.propagateMute(
+              muted, to: id, account: account, committedViewer: existing?.viewers[id],
+              stagedViewers: &partition.viewers, observation: muteObservation, order: order,
+              nextRevision: nextRevision)
+          }
+        }
       }
     }
     for patch in delta.relationships {

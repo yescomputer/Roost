@@ -3,6 +3,13 @@ public import RoostDomain
 import RoostIdentity
 import RoostText
 
+/// Limits invisible shell models to the rows they consume without changing full timeline pages.
+nonisolated enum TimelineProjectionPurpose: Sendable, Equatable {
+  case full
+  case ownProfileHeader
+  case stateOnly
+}
+
 public actor TimelineProjector {
   private struct CachedText: Sendable {
     let document: TextDocument
@@ -29,16 +36,47 @@ public actor TimelineProjector {
     let binding: TimelineBinding
     let contentRevision: UInt64
     let filterRevision: UInt64
+    let entryCount: Int
+    let hasDuplicateEntryIDs: Bool
+    let removedRepostsCount: Int
+    let deletedPostsCount: Int
     let rows: [TimelineEntryRow]
   }
-  private var textCache = LRUCache<PostIdentity, CachedText>(capacity: 512)
+  private enum RowDependency: Sendable {
+    case unaffected
+    case affected
+    case fallback
+  }
+  let purpose: TimelineProjectionPurpose
+  private var textCache: LRUCache<PostIdentity, CachedText>
   private var cachedFilterRevision: UInt64?
-  private var filterCache = LRUCache<PostIdentity, CachedFilterDecision>(capacity: 512)
+  private var filterCache: LRUCache<PostIdentity, CachedFilterDecision>
   private var lastProjection: LastProjection?
-  public init() {}
+  public init() {
+    self.init(purpose: .full)
+  }
+  init(purpose: TimelineProjectionPurpose) {
+    self.purpose = purpose
+    let cacheCapacity = purpose == .full ? 512 : 0
+    textCache = LRUCache(capacity: cacheCapacity)
+    filterCache = LRUCache(capacity: cacheCapacity)
+  }
   /// Rules that hide a post remove it (and an entry left without children); warning rules keep
   /// the post and name the rule. A post's own text and author are checked, then its quote's.
   public func project(_ snapshot: TimelineSnapshot, filters: FilterRuleSet = .empty) throws
+    -> [TimelineEntryRow]
+  {
+    switch purpose {
+    case .full:
+      return try projectFull(snapshot, filters: filters)
+    case .ownProfileHeader:
+      return try projectOwnProfileHeader(snapshot)
+    case .stateOnly:
+      try Task.checkCancellation()
+      return []
+    }
+  }
+  private func projectFull(_ snapshot: TimelineSnapshot, filters: FilterRuleSet) throws
     -> [TimelineEntryRow]
   {
     if snapshot.contentRevision != 0,
@@ -49,75 +87,335 @@ public actor TimelineProjector {
     {
       return last.rows
     }
+    if let incremental = try projectIncrementally(snapshot, filters: filters) {
+      return incremental
+    }
     if !filters.isEmpty, cachedFilterRevision != filters.revision {
       filterCache = LRUCache(capacity: 512)
       cachedFilterRevision = filters.revision
     }
     var rows: [TimelineEntryRow] = []
+    rows.reserveCapacity(snapshot.state.entries.count)
     let positions = TimelineAppearanceIndex(entries: snapshot.state.entries)
     for entry in snapshot.state.entries {
-      #if DEBUG
-        TimelineProjectionWork.record?(.projectedEntry)
-      #endif
-      try Task.checkCancellation()
-      var children: [TimelineChildRow]
-      switch entry.content {
-      case .item(let item):
-        if ignoredContent(item, query: snapshot.state.query)
-          || removedRepost(item, snapshot: snapshot)
-        {
-          continue
-        }
-        if snapshot.state.query.timeline == .home, hiddenOnHome(item, snapshot: snapshot) {
-          continue
-        }
-        children = [
-          TimelineChildRow(
-            id: entry.id.entryID,
-            content: row(item, entry: entry, child: nil, snapshot: snapshot, positions: positions))
-        ]
-      case .module(let items):
-        children = items.filter {
-          !ignoredContent($0.content, query: snapshot.state.query)
-            && !removedRepost($0.content, snapshot: snapshot)
-            && (snapshot.state.query.timeline != .home
-              || !hiddenOnHome($0.content, snapshot: snapshot))
-        }.map {
-          TimelineChildRow(
-            id: $0.id,
-            content: row(
-              $0.content, entry: entry, child: $0.id, snapshot: snapshot, positions: positions))
-        }
-        if !items.isEmpty, children.isEmpty { continue }
+      if let row = try projectEntry(
+        entry, snapshot: snapshot, positions: positions, filters: filters)
+      {
+        rows.append(row)
       }
-      if !filters.isEmpty {
-        let before = children.count
-        children = children.compactMap { filter($0, rules: filters) }
-        if before > 0, children.isEmpty { continue }
-      }
-      let visible = entry.occurrences.filter { occurrence in
-        children.contains { child in
-          guard child.id == (occurrence.childID ?? entry.id.entryID),
-            case .post(let post) = child.content
-          else { return false }
-          return post.available
-        }
-      }
-      rows.append(
-        TimelineEntryRow(
-          id: entry.id, pinned: entry.pinned, children: children, occurrences: visible,
-          unread: snapshot.state.unreadEntries[entry.id.entryID], purpose: entry.purpose,
-          moduleTitle: entry.moduleTitle, connectsPeople: entry.connectsPeople,
-          preservesContext: { if case .module = entry.content { true } else { false } }(),
-          windowGaps: projectedGaps(
-            snapshot.state.windowGaps[entry.id.entryID] ?? [], entry: entry, children: children)))
     }
     if snapshot.contentRevision != 0 {
       lastProjection = LastProjection(
         binding: snapshot.binding, contentRevision: snapshot.contentRevision,
-        filterRevision: filters.revision, rows: rows)
+        filterRevision: filters.revision, entryCount: snapshot.state.entries.count,
+        hasDuplicateEntryIDs: positions.hasDuplicateEntryIDs,
+        removedRepostsCount: snapshot.removedReposts.count,
+        deletedPostsCount: snapshot.deletedPosts.count, rows: rows)
+    } else {
+      lastProjection = nil
     }
     return rows
+  }
+  private func projectOwnProfileHeader(_ snapshot: TimelineSnapshot) throws -> [TimelineEntryRow] {
+    try Task.checkCancellation()
+    let ownerAccount = snapshot.binding.account.id
+    guard snapshot.binding.query.account == ownerAccount,
+      snapshot.state.query.account == ownerAccount
+    else {
+      lastProjection = nil
+      return []
+    }
+    if snapshot.contentRevision != 0,
+      let last = lastProjection,
+      last.binding == snapshot.binding,
+      last.contentRevision == snapshot.contentRevision
+    {
+      return last.rows
+    }
+    let ownerUser = UserIdentity(provider: ownerAccount.provider, userID: ownerAccount.userID)
+    var rows: [TimelineEntryRow] = []
+    var includedRecommendedFollow = false
+    for entry in snapshot.state.entries {
+      try Task.checkCancellation()
+      guard let matched = ownUserChild(in: entry, ownerUser: ownerUser) else { continue }
+      if entry.purpose == .followRecommendation {
+        if includedRecommendedFollow { continue }
+        includedRecommendedFollow = true
+      }
+      recordProjectedEntry()
+      let children = [
+        TimelineChildRow(
+          id: matched.childID,
+          content: .user(
+            user(matched.userID, records: snapshot.users, relationships: snapshot.relationships)))
+      ]
+      rows.append(
+        TimelineEntryRow(
+          id: entry.id, pinned: entry.pinned, children: children, occurrences: [],
+          unread: snapshot.state.unreadEntries[entry.id.entryID], purpose: entry.purpose,
+          moduleTitle: entry.moduleTitle, connectsPeople: entry.connectsPeople,
+          preservesContext: isModule(entry),
+          windowGaps: projectedGaps(
+            snapshot.state.windowGaps[entry.id.entryID] ?? [], entry: entry, children: children)))
+      if entry.purpose != .followRecommendation {
+        break
+      }
+    }
+    if snapshot.contentRevision != 0 {
+      lastProjection = LastProjection(
+        binding: snapshot.binding, contentRevision: snapshot.contentRevision,
+        filterRevision: 0, entryCount: snapshot.state.entries.count,
+        hasDuplicateEntryIDs: false,
+        removedRepostsCount: snapshot.removedReposts.count,
+        deletedPostsCount: snapshot.deletedPosts.count, rows: rows)
+    } else {
+      lastProjection = nil
+    }
+    return rows
+  }
+  private func ownUserChild(in entry: TimelineEntry, ownerUser: UserIdentity)
+    -> (childID: String, userID: UserIdentity)?
+  {
+    switch entry.content {
+    case .item(let item):
+      guard case .user(let id) = item, id == ownerUser else { return nil }
+      return (entry.id.entryID, id)
+    case .module(let items):
+      for item in items {
+        if case .user(let id) = item.content, id == ownerUser {
+          return (item.id, id)
+        }
+      }
+      return nil
+    }
+  }
+  private func projectIncrementally(
+    _ snapshot: TimelineSnapshot, filters: FilterRuleSet
+  ) throws -> [TimelineEntryRow]? {
+    guard snapshot.contentRevision != 0,
+      let delta = snapshot.postInteractionDelta,
+      delta.previousContentRevision != 0,
+      delta.previousContentRevision != snapshot.contentRevision,
+      let last = lastProjection,
+      last.binding == snapshot.binding,
+      last.contentRevision == delta.previousContentRevision,
+      last.filterRevision == filters.revision,
+      filters.isEmpty || cachedFilterRevision == filters.revision,
+      !last.hasDuplicateEntryIDs,
+      last.entryCount == snapshot.state.entries.count,
+      last.removedRepostsCount == snapshot.removedReposts.count,
+      last.deletedPostsCount == snapshot.deletedPosts.count,
+      !snapshot.deletedPosts.contains(delta.post),
+      snapshot.posts[delta.post] != nil
+    else { return nil }
+
+    let entries = snapshot.state.entries
+    var affected: [(rowIndex: Int, entry: TimelineEntry)] = []
+    var entryIndex = 0
+    for (rowIndex, row) in last.rows.enumerated() {
+      while entryIndex < entries.count, entries[entryIndex].id != row.id {
+        entryIndex += 1
+      }
+      guard entryIndex < entries.count else { return nil }
+      let entry = entries[entryIndex]
+      entryIndex += 1
+      switch rowDependency(row, on: delta.post) {
+      case .unaffected:
+        break
+      case .affected:
+        guard isModule(entry) == row.preservesContext else { return nil }
+        affected.append((rowIndex, entry))
+      case .fallback:
+        return nil
+      }
+    }
+
+    var rows = last.rows
+    if !affected.isEmpty {
+      let positions = TimelineAppearanceIndex(entries: affected.map { $0.entry })
+      for item in affected {
+        guard
+          let rebuilt = try projectEntry(
+            item.entry, snapshot: snapshot, positions: positions, filters: filters)
+        else {
+          return nil
+        }
+        rows[item.rowIndex] = rebuilt
+      }
+    }
+    lastProjection = LastProjection(
+      binding: snapshot.binding, contentRevision: snapshot.contentRevision,
+      filterRevision: filters.revision, entryCount: entries.count, hasDuplicateEntryIDs: false,
+      removedRepostsCount: snapshot.removedReposts.count,
+      deletedPostsCount: snapshot.deletedPosts.count, rows: rows)
+    return rows
+  }
+  private func projectEntry(
+    _ entry: TimelineEntry, snapshot: TimelineSnapshot, positions: TimelineAppearanceIndex,
+    filters: FilterRuleSet
+  ) throws -> TimelineEntryRow? {
+    recordProjectedEntry()
+    try Task.checkCancellation()
+    var children: [TimelineChildRow]
+    switch entry.content {
+    case .item(let item):
+      if ignoredContent(item, query: snapshot.state.query)
+        || removedRepost(item, snapshot: snapshot)
+      {
+        return nil
+      }
+      if snapshot.state.query.timeline == .home, hiddenOnHome(item, snapshot: snapshot) {
+        return nil
+      }
+      children = [
+        TimelineChildRow(
+          id: entry.id.entryID,
+          content: row(item, entry: entry, child: nil, snapshot: snapshot, positions: positions))
+      ]
+    case .module(let items):
+      children = []
+      children.reserveCapacity(items.count)
+      for item in items {
+        guard !ignoredContent(item.content, query: snapshot.state.query),
+          !removedRepost(item.content, snapshot: snapshot),
+          snapshot.state.query.timeline != .home
+            || !hiddenOnHome(item.content, snapshot: snapshot)
+        else { continue }
+        children.append(
+          TimelineChildRow(
+            id: item.id,
+            content: row(
+              item.content, entry: entry, child: item.id, snapshot: snapshot, positions: positions
+            )))
+      }
+      if !items.isEmpty, children.isEmpty { return nil }
+    }
+    if !filters.isEmpty {
+      let before = children.count
+      children = children.compactMap { filter($0, rules: filters) }
+      if before > 0, children.isEmpty { return nil }
+    }
+    let visible = visibleOccurrences(for: entry, children: children)
+    return TimelineEntryRow(
+      id: entry.id, pinned: entry.pinned, children: children, occurrences: visible,
+      unread: snapshot.state.unreadEntries[entry.id.entryID], purpose: entry.purpose,
+      moduleTitle: entry.moduleTitle, connectsPeople: entry.connectsPeople,
+      preservesContext: isModule(entry),
+      windowGaps: projectedGaps(
+        snapshot.state.windowGaps[entry.id.entryID] ?? [], entry: entry, children: children))
+  }
+  private func isModule(_ entry: TimelineEntry) -> Bool {
+    if case .module = entry.content { return true }
+    return false
+  }
+  private func rowDependency(_ row: TimelineEntryRow, on target: PostIdentity) -> RowDependency {
+    var affected = false
+    for child in row.children {
+      switch child.content {
+      case .post(let post):
+        if post.restrictions?.chain.count ?? 0 >= 32
+          || post.quote?.restrictions?.chain.count ?? 0 >= 32
+        {
+          return .fallback
+        }
+        if postMatches(post, target: target) {
+          affected = true
+        }
+      case .notification:
+        return .fallback
+      case .user, .list, .community, .topic, .gap, .label, .trend, .tile, .unavailable:
+        break
+      }
+    }
+    return affected ? .affected : .unaffected
+  }
+  private func postMatches(_ post: PostRowModel, target: PostIdentity) -> Bool {
+    if post.id == target || restrictionsMatch(post.restrictions, target: target) {
+      return true
+    }
+    if let quote = post.quote {
+      if quote.id == target || restrictionsMatch(quote.restrictions, target: target) {
+        return true
+      }
+    }
+    return false
+  }
+  private func restrictionsMatch(
+    _ restrictions: EffectivePostRestrictions?, target: PostIdentity
+  ) -> Bool {
+    guard let restrictions else { return false }
+    if restrictions.appearance.post == target
+      || restrictions.appearance.original == target
+      || restrictions.appearance.ancestors.contains(target)
+    {
+      return true
+    }
+    return restrictions.chain.contains { $0.post.id == target }
+  }
+  private func visibleOccurrences(for entry: TimelineEntry, children: [TimelineChildRow])
+    -> [OccurrenceIdentity]
+  {
+    switch children.count {
+    case 0:
+      return []
+    case 1:
+      let only = children[0]
+      guard case .post(let post) = only.content, post.available else { return [] }
+      switch entry.content {
+      case .item(let item):
+        guard only.id == entry.id.entryID,
+          case .post(let reference, let repost) = item,
+          let postID = (repost?.original ?? reference).identity
+        else { return [] }
+        return [
+          OccurrenceIdentity(
+            entry: entry.id, post: postID, sortIndex: entry.sortIndex, childID: nil)
+        ]
+      case .module(let items):
+        var result: [OccurrenceIdentity] = []
+        for item in items where item.id == only.id {
+          guard case .post(let reference, let repost) = item.content,
+            let postID = (repost?.original ?? reference).identity
+          else { continue }
+          result.append(
+            OccurrenceIdentity(
+              entry: entry.id, post: postID, sortIndex: entry.sortIndex, childID: item.id))
+        }
+        return result
+      }
+    default:
+      var availablePostChildIDs: Set<String> = []
+      availablePostChildIDs.reserveCapacity(children.count)
+      for child in children {
+        if case .post(let post) = child.content, post.available {
+          availablePostChildIDs.insert(child.id)
+        }
+      }
+      guard !availablePostChildIDs.isEmpty else { return [] }
+      switch entry.content {
+      case .item(let item):
+        guard availablePostChildIDs.contains(entry.id.entryID),
+          case .post(let reference, let repost) = item,
+          let postID = (repost?.original ?? reference).identity
+        else { return [] }
+        return [
+          OccurrenceIdentity(
+            entry: entry.id, post: postID, sortIndex: entry.sortIndex, childID: nil)
+        ]
+      case .module(let items):
+        var result: [OccurrenceIdentity] = []
+        result.reserveCapacity(availablePostChildIDs.count)
+        for item in items where availablePostChildIDs.contains(item.id) {
+          guard case .post(let reference, let repost) = item.content,
+            let postID = (repost?.original ?? reference).identity
+          else { continue }
+          result.append(
+            OccurrenceIdentity(
+              entry: entry.id, post: postID, sortIndex: entry.sortIndex, childID: item.id))
+        }
+        return result
+      }
+    }
   }
   /// A hidden boundary child must not hide the omission between visible conversation parts.
   private func projectedGaps(

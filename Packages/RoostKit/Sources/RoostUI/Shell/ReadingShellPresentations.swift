@@ -45,75 +45,96 @@
           notices.resultNotice = nil
         }
     }
-    /// Hands this pass's closures to `actions`; the openers in the environment keep their
-    /// identity and run these.
-    func updateActions() {
-      actions.compose = { target, context in
-        router.composing = ComposerPresentation(
-          model: ComposerModel(
-            owner: account, draft: Draft(owner: account.id, target: target, text: ""),
-            context: context, drafts: features.drafts.store,
-            attachments: features.drafts.attachments,
-            publishing: publishing, mentionSource: features.reading.reader,
-            typeaheadSource: features.reading.typeahead,
-            gifSource: features.reading.gifs,
-            communitySource: features.publishing.community,
-            communityReader: features.reading.reader,
-            uploads: features.availability.uploads))
-      }
-      actions.composeVideo = { source, context in
-        router.composing = ComposerPresentation(
-          model: ComposerModel(
-            owner: account,
-            draft: Draft(
-              owner: account.id, target: .newPost, text: "", videoSource: source),
-            context: context, drafts: features.drafts.store,
-            attachments: features.drafts.attachments,
-            publishing: publishing, mentionSource: features.reading.reader,
-            typeaheadSource: features.reading.typeahead,
-            gifSource: features.reading.gifs,
-            communitySource: features.publishing.community,
-            communityReader: features.reading.reader,
-            uploads: features.availability.uploads))
-      }
-      actions.exportPost = { post, translation in
-        guard post.owner == account, readingUncovered else { return }
-        router.exportingPost = PostImageExportRequest(
-          snapshot: PostImageSnapshot(
-            post,
-            settings: features.settings.sensitiveMedia.settings(for: account),
-            translation: translation))
-      }
-      actions.mediaSaved = { presentation in
-        guard presentation.owner == account, navigation.account == account else { return }
-        notices.resultNotice = nil
-        notices.failedDeletion = nil
-        notices.mediaSave = ShellMediaSaveNotice(
-          presentation: presentation, owner: account, tab: navigation.selectedTab)
-      }
-      actions.manage = { request in
-        guard request.target.owner == account, navigation.account == account else { return }
-        router.replyPermissionsTarget = request
-      }
-      actions.hiddenReplies = { target in
-        guard target.owner == account, navigation.account == account else { return }
-        router.hiddenReplyTarget = target
-      }
-      actions.report = { target in
-        guard target.owner == account, navigation.account == account else { return }
-        router.reportingPost = target
-      }
-      actions.browse = { url in
-        guard navigation.account == account, scenePhase == .active else { return }
-        browser.open(url, owner: account, inApp: features.settings.preferences.inAppBrowser)
-      }
-      actions.listMembership = { user in
-        guard navigation.account == account, user.id.userID != account.id.userID else {
-          return
-        }
-        router.listMembershipUser = ListMembershipRequest(owner: account, user: user)
-      }
-      actions.delete = { post in await deletePost(post) }
+    /// Builds this pass's action handlers with explicit context captures (never `self` or
+    /// `actions`); `ShellActionsAnchor` retains the object for the view tree's lifetime while
+    /// `actions` keeps only a weak reference to it.
+    func makeActionHandlers() -> ShellActions.Handlers {
+      let account = self.account
+      let service = self.service
+      let features = self.features
+      let navigation = self.navigation
+      let router = self.router
+      let notices = self.notices
+      let browser = self.browser
+      let actionConfirmation = self.actionConfirmation
+      let scenePhase = self.scenePhase
+      return ShellActions.Handlers(
+        compose: { target, context in
+          let publishing = features.availability.canPublish ? features.publishing.coordinator : nil
+          router.composing = ComposerPresentation(
+            model: ComposerModel(
+              owner: account, draft: Draft(owner: account.id, target: target, text: ""),
+              context: context, drafts: features.drafts.store,
+              attachments: features.drafts.attachments,
+              publishing: publishing, mentionSource: features.reading.reader,
+              typeaheadSource: features.reading.typeahead,
+              gifSource: features.reading.gifs,
+              communitySource: features.publishing.community,
+              communityReader: features.reading.reader,
+              uploads: features.availability.uploads))
+        },
+        composeVideo: { source, context in
+          let publishing = features.availability.canPublish ? features.publishing.coordinator : nil
+          router.composing = ComposerPresentation(
+            model: ComposerModel(
+              owner: account,
+              draft: Draft(
+                owner: account.id, target: .newPost, text: "", videoSource: source),
+              context: context, drafts: features.drafts.store,
+              attachments: features.drafts.attachments,
+              publishing: publishing, mentionSource: features.reading.reader,
+              typeaheadSource: features.reading.typeahead,
+              gifSource: features.reading.gifs,
+              communitySource: features.publishing.community,
+              communityReader: features.reading.reader,
+              uploads: features.availability.uploads))
+        },
+        exportPost: { post, translation in
+          guard post.owner == account,
+            Self.isUncovered(
+              router: router, actionConfirmation: actionConfirmation,
+              challenges: features.reading.challenges, browser: browser, account: account)
+          else { return }
+          router.exportingPost = PostImageExportRequest(
+            snapshot: PostImageSnapshot(
+              post,
+              settings: features.settings.sensitiveMedia.settings(for: account),
+              translation: translation))
+        },
+        mediaSaved: { presentation in
+          guard presentation.owner == account, navigation.account == account else { return }
+          notices.resultNotice = nil
+          notices.failedDeletion = nil
+          notices.mediaSave = ShellMediaSaveNotice(
+            presentation: presentation, owner: account, tab: navigation.selectedTab)
+        },
+        manage: { request in
+          guard request.target.owner == account, navigation.account == account else { return }
+          router.replyPermissionsTarget = request
+        },
+        hiddenReplies: { target in
+          guard target.owner == account, navigation.account == account else { return }
+          router.hiddenReplyTarget = target
+        },
+        report: { target in
+          guard target.owner == account, navigation.account == account else { return }
+          router.reportingPost = target
+        },
+        browse: { url in
+          guard navigation.account == account, scenePhase == .active else { return }
+          browser.open(url, owner: account, inApp: features.settings.preferences.inAppBrowser)
+        },
+        listMembership: { user in
+          guard navigation.account == account, user.id.userID != account.id.userID else {
+            return
+          }
+          router.listMembershipUser = ListMembershipRequest(owner: account, user: user)
+        },
+        delete: { post in
+          await Self.deletePost(
+            post, account: account, navigation: navigation, deletion: features.actions.deletion,
+            service: service, notices: notices)
+        })
     }
     func readingServices<Content: View>(_ content: Content) -> some View {
       let servicesScope = ReadingServicesScope(
@@ -140,7 +161,7 @@
         (features.availability.canReadPostQuotes ? [PostInteractionDirectory.quotes] : [])
           + (features.availability.canReadPostReposts ? [.reposts] : [])
           + (features.availability.canReadOwnPostLikes ? [.likes] : []))
-      updateActions()
+      let actionHandlers = makeActionHandlers()
       let postActionsScope = ReadingPostActionsScope(
         interactions: features.actions.interactions,
         pollVoting: features.actions.pollVoting,
@@ -209,7 +230,7 @@
         .environment(\.socialActions, socialScope)
         .environment(
           \.openURL,
-          OpenURLAction { url in
+          OpenURLAction { [navigation, account, scenePhase, features, openURL, browser] url in
             guard navigation.account == account, scenePhase == .active else { return .discarded }
             let resolution = LinkResolver.resolve(url)
             if let fallback = UnavailableRouteFallback.webURL(
@@ -232,6 +253,7 @@
             return .handled
           }
         )
+        .modifier(ShellActionsAnchor(actions: actions, handlers: actionHandlers))
     }
 
     func postPresentations<Content: View>(_ content: Content) -> some View {

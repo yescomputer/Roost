@@ -109,39 +109,46 @@ import UIKit
         maxStackBySurface[surface] = max(maxStackBySurface[surface] ?? 0, bytes)
       })
 
-      let navigation = SceneNavigation()
-      navigation.bind(owner)
-      let window = UIWindow(windowScene: scene)
-      window.frame = CGRect(x: 0, y: 0, width: 430, height: 932)
-      let host = UIHostingController(
-        rootView: ReadingShell(
-          account: owner, service: service, features: environment, navigation: navigation,
-          synthetic: true, managingAccounts: .constant(false)
-        )
-        .transformEnvironment(\.readingDiagnostics) { $0.debugProbeSink = probeSink }
-        .environment(\.scenePhase, .active))
-      window.rootViewController = host
-      window.makeKeyAndVisible()
-      defer {
-        window.isHidden = true
-        window.rootViewController = nil
-        previous?.makeKey()
-      }
+      weak var discardedNavigation: SceneNavigation?
+      weak var discardedController: UIViewController?
+      func presentShell() async throws {
+        let navigation = SceneNavigation()
+        discardedNavigation = navigation
+        navigation.bind(owner)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 430, height: 932)
+        let host = UIHostingController(
+          rootView: ReadingShell(
+            account: owner, service: service, features: environment, navigation: navigation,
+            synthetic: true, managingAccounts: .constant(false)
+          )
+          .transformEnvironment(\.readingDiagnostics) { $0.debugProbeSink = probeSink }
+          .environment(\.scenePhase, .active))
+        discardedController = host
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer {
+          window.isHidden = true
+          window.rootViewController = nil
+          previous?.makeKey()
+        }
 
-      try await waitForNativeFrame {
+        try await waitForNativeFrame {
+          host.view.layoutIfNeeded()
+          return maxStackBySurface["TimelinePageView.LazyVStack"] != nil
+            && maxStackBySurface["TimelinePostView.postContent"] != nil
+        }
+
+        // Open the account drawer beside the tabs, then push Settings through
+        // ReadingShell.destination as well.
+        navigation.presentDrawer()
+        try await nextNativeFrame()
         host.view.layoutIfNeeded()
-        return maxStackBySurface["TimelinePageView.LazyVStack"] != nil
-          && maxStackBySurface["TimelinePostView.postContent"] != nil
+        navigation.open(.route(.settings))
+        try await nextNativeFrame()
+        host.view.layoutIfNeeded()
       }
-
-      // Open the account drawer beside the tabs, then push Settings through
-      // ReadingShell.destination as well.
-      navigation.presentDrawer()
-      try await nextNativeFrame()
-      host.view.layoutIfNeeded()
-      navigation.open(.route(.settings))
-      try await nextNativeFrame()
-      host.view.layoutIfNeeded()
+      try await presentShell()
 
       let lazyVStackBytes = try #require(maxStackBySurface["TimelinePageView.LazyVStack"])
       let postContentBytes = try #require(maxStackBySurface["TimelinePostView.postContent"])
@@ -150,6 +157,16 @@ import UIKit
       let budget = 256 * 1024
       #expect(lazyVStackBytes < budget)
       #expect(postContentBytes < budget)
+
+      // Discarding a window must release its navigation stack and the shell's action closures.
+      do {
+        try await waitForNativeFrame { discardedNavigation == nil }
+      } catch {
+        Issue.record(
+          "Dismissed shell kept its navigation. Controller alive \(discardedController != nil)")
+        throw error
+      }
+      #expect(discardedNavigation == nil)
     }
 
     /// Guards F4: `RoostRootView` must apply `.readingTypography` inside its `.readingDisplay`

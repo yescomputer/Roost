@@ -387,13 +387,10 @@ extension TimelinePageView {
     }
     model.recordScrollOffset(
       new.offset, renderingID: renderingID, normalizedOffset: new.normalizedOffset)
-    measurements.containerWidth = new.containerWidth
-    measurements.containerHeight = new.containerHeight
     measurements.normalizedScrollOffset = new.normalizedOffset
-    if preheatedDisplay.post != nil {
+    if query.timeline == .post, preheatedDisplay.post != nil {
       preheatedFocalOffset = max(0, new.normalizedOffset - (preheatedFocalContentY ?? 0))
     }
-    measurements.scrollRange = new.range
     updateDetailTrailingSpace()
     measurements.correctionMoves.reported()
     updateSectionControlsPin()
@@ -585,7 +582,8 @@ private struct TimelineTopOverlay: View {
       query.timeline != .post, !model.isSearchingLoadedPosts
     else { return false }
     let titleHidden =
-      ReadingChromeState.supports(query) && surface.chromeHidden && exposureIsActive && !reduceMotion
+      ReadingChromeState.supports(query) && surface.chromeHidden
+      && exposureIsActive && !reduceMotion
     return !titleHidden
   }
 

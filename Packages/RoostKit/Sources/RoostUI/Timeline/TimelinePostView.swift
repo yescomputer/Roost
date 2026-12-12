@@ -36,7 +36,6 @@ struct TimelinePostView: View {
   @Environment(\.dynamicTypeSize) var dynamicType
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @Environment(\.verticalSizeClass) var verticalSizeClass
-  @Environment(\.dismiss) var dismiss
   #if DEBUG
     @Environment(\.readingDiagnostics) var diagnostics
 
@@ -233,17 +232,14 @@ struct TimelinePostView: View {
           .secondary
         ).padding(.vertical, 10).accessibilityIdentifier(expanded ? "post-detail" : "timeline-post")
         if expanded, post.deletedByYou {
-          Button {
-            dismiss()
-          } label: {
-            Text("Back").minimumTapTarget()
-          }
-          .accessibilityIdentifier("deleted-post-back")
+          DeletedPostBackButton()
         }
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { measured in
+    .onGeometryChange(for: CGFloat.self) {
+      $0.size.width
+    } action: { measured in
       let next = max(1, measured)
       guard abs(width - next) > 0.5 else { return }
       let needsWidth =
@@ -633,5 +629,20 @@ struct TimelinePostView: View {
       canTranslate: translationSnapshot.canTranslate,
       translation: translation,
       menuState: menuState)
+  }
+}
+
+/// Keeps `@Environment(\.dismiss)` out of normal timeline rows so unrelated sheet presentations
+/// do not invalidate every visible `TimelinePostView`.
+private struct DeletedPostBackButton: View {
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    Button {
+      dismiss()
+    } label: {
+      Text("Back").minimumTapTarget()
+    }
+    .accessibilityIdentifier("deleted-post-back")
   }
 }

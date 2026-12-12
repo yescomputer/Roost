@@ -46,13 +46,16 @@ public nonisolated struct TimelineKeyboardFocus: Sendable, Equatable {
   }
   static func post(in row: TimelineEntryRow) -> PostRowModel? {
     for child in row.children {
-      if case .post(let post) = child.content, post.available, let id = post.id,
-        !id.postID.isEmpty
-      {
-        return post
-      }
+      if let post = post(in: child) { return post }
     }
     return nil
+  }
+
+  static func post(in child: TimelineChildRow) -> PostRowModel? {
+    guard case .post(let post) = child.content, post.available, let id = post.id,
+      !id.postID.isEmpty
+    else { return nil }
+    return post
   }
 
   /// Where opening the focused row leads: its first available post, user or notification target.
@@ -60,29 +63,36 @@ public nonisolated struct TimelineKeyboardFocus: Sendable, Equatable {
     guard let entry, let row = rows.first(where: { $0.id == entry }) else { return nil }
     return Self.destination(in: row)
   }
+
   static func destination(in row: TimelineEntryRow) -> AppRoute? {
     for child in row.children {
-      switch child.content {
-      case .post(let post):
-        if post.available, let id = post.id { return .post(id) }
-      case .user(let user):
-        if user.available { return .user(.id(user.id)) }
-      case .list(let list): return .list(list.id)
-      case .community(let community): return .community(community.id)
-      case .topic(let topic): return .topic(topic.id)
-      case .notification(let notification):
-        let target = notification.target
-        if let target { return .post(target) }
-      case .trend(let trend):
-        switch trend.target {
-        case .story(let id): return .newsStory(id)
-        case .search(let query): return .search(query: query, filter: nil)
-        case nil: continue
-        }
-      case .gap, .label, .tile, .unavailable: continue
-      }
+      if let route = destination(in: child) { return route }
     }
     return nil
+  }
+
+  static func destination(in child: TimelineChildRow) -> AppRoute? {
+    switch child.content {
+    case .post(let post):
+      if post.available, let id = post.id { return .post(id) }
+      return nil
+    case .user(let user):
+      if user.available { return .user(.id(user.id)) }
+      return nil
+    case .list(let list): return .list(list.id)
+    case .community(let community): return .community(community.id)
+    case .topic(let topic): return .topic(topic.id)
+    case .notification(let notification):
+      if let target = notification.target { return .post(target) }
+      return nil
+    case .trend(let trend):
+      switch trend.target {
+      case .story(let id): return .newsStory(id)
+      case .search(let query): return .search(query: query, filter: nil)
+      case nil: return nil
+      }
+    case .gap, .label, .tile, .unavailable: return nil
+    }
   }
 
   /// Uses the already prepared index, while preserving keyboard changes made during preparation.
@@ -111,6 +121,89 @@ public nonisolated struct TimelineKeyboardFocus: Sendable, Equatable {
     }
     entry = ids[next]
     index = next
+  }
+}
+
+/// Sparse off-main-thread keyboard target indices for multi-child module rows.
+/// Single-child and empty rows resolve directly in O(1) without allocating per-row storage.
+nonisolated struct TimelineKeyboardTargets: Sendable, Equatable {
+  nonisolated struct Module: Sendable, Equatable {
+    let postIndex: Int?
+    let routeIndex: Int?
+  }
+
+  private(set) var modules: [Int: Module] = [:]
+
+  static let empty = Self()
+
+  var isEmpty: Bool { modules.isEmpty }
+
+  mutating func set(_ module: Module?, at rowIndex: Int) {
+    if let module {
+      modules[rowIndex] = module
+    } else if !modules.isEmpty {
+      modules.removeValue(forKey: rowIndex)
+    }
+  }
+
+  mutating func removeAll() {
+    modules.removeAll()
+  }
+
+  func post(in rows: [TimelineEntryRow], at rowIndex: Int) -> PostRowModel? {
+    guard rows.indices.contains(rowIndex) else { return nil }
+    return post(in: rows[rowIndex], at: rowIndex)
+  }
+
+  func route(in rows: [TimelineEntryRow], at rowIndex: Int) -> AppRoute? {
+    guard rows.indices.contains(rowIndex) else { return nil }
+    return route(in: rows[rowIndex], at: rowIndex)
+  }
+
+  func post(in row: TimelineEntryRow, at rowIndex: Int) -> PostRowModel? {
+    Self.post(in: row, module: modules[rowIndex])
+  }
+
+  func route(in row: TimelineEntryRow, at rowIndex: Int) -> AppRoute? {
+    Self.route(in: row, module: modules[rowIndex])
+  }
+
+  static func post(in row: TimelineEntryRow, module: Module?) -> PostRowModel? {
+    if row.children.count <= 1 {
+      guard let child = row.children.first else { return nil }
+      return TimelineKeyboardFocus.post(in: child)
+    }
+    guard let childIndex = module?.postIndex,
+      row.children.indices.contains(childIndex)
+    else { return nil }
+    return TimelineKeyboardFocus.post(in: row.children[childIndex])
+  }
+
+  static func route(in row: TimelineEntryRow, module: Module?) -> AppRoute? {
+    if row.children.count <= 1 {
+      guard let child = row.children.first else { return nil }
+      return TimelineKeyboardFocus.destination(in: child)
+    }
+    guard let childIndex = module?.routeIndex,
+      row.children.indices.contains(childIndex)
+    else { return nil }
+    return TimelineKeyboardFocus.destination(in: row.children[childIndex])
+  }
+
+  static func moduleTargets(in row: TimelineEntryRow) -> Module? {
+    guard row.children.count > 1 else { return nil }
+    var postIndex: Int?
+    var routeIndex: Int?
+    for (childIndex, child) in row.children.enumerated() {
+      if postIndex == nil, TimelineKeyboardFocus.post(in: child) != nil {
+        postIndex = childIndex
+      }
+      if routeIndex == nil, TimelineKeyboardFocus.destination(in: child) != nil {
+        routeIndex = childIndex
+      }
+      if postIndex != nil && routeIndex != nil { break }
+    }
+    return Module(postIndex: postIndex, routeIndex: routeIndex)
   }
 }
 

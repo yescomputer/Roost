@@ -47,9 +47,11 @@
     /// than a page's usual refresh age is read again. The profile page and other reads that carry the
     /// account's user data keep it current.
     @State var ownProfile = TimelinePageModel(
-      refreshGate: TimelineRefreshGate(minimumAge: .greatestFiniteMagnitude))
+      refreshGate: TimelineRefreshGate(minimumAge: .greatestFiniteMagnitude),
+      projectionPurpose: .ownProfileHeader)
     @State var notificationBadge = TimelinePageModel(
-      refreshGate: TimelineRefreshGate(minimumAge: .greatestFiniteMagnitude))
+      refreshGate: TimelineRefreshGate(minimumAge: .greatestFiniteMagnitude),
+      projectionPurpose: .stateOnly)
     @State var avatar = AccountAvatarModel()
     @State var notificationAttention: NotificationAttention
     var accountVisible: Bool { service.current?.isAccountVisible(account.id) == true }
@@ -125,7 +127,15 @@
       ReadingDrawerHost(
         navigation: navigation,
         canOpen: {
-          scenePhase == .active && readingUncovered && navigation.account == account
+          [
+            scenePhase, router, actionConfirmation, challenges = features.reading.challenges,
+            browser, navigation, account
+          ] in
+          scenePhase == .active
+            && Self.isUncovered(
+              router: router, actionConfirmation: actionConfirmation,
+              challenges: challenges, browser: browser, account: account)
+            && navigation.account == account
             && navigation.stack(navigation.selectedTab).path.isEmpty
         },
         content: ReadingTabView(navigation: navigation) {

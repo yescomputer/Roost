@@ -165,9 +165,19 @@
       router.managingAccounts ? nil : features.reading.challenges.presentation(for: account)
     }
     var readingUncovered: Bool {
-      router.isUncovered(
+      Self.isUncovered(
+        router: router, actionConfirmation: actionConfirmation,
+        challenges: features.reading.challenges, browser: browser, account: account)
+    }
+    static func isUncovered(
+      router: ShellRouter, actionConfirmation: ActionConfirmation,
+      challenges: ChallengeCenter, browser: ReadingBrowser, account: AccountRef
+    ) -> Bool {
+      let challengePending =
+        !router.managingAccounts && challenges.presentation(for: account) != nil
+      return router.isUncovered(
         actionConfirmationPending: actionConfirmation.pending != nil,
-        challengePending: challenge != nil,
+        challengePending: challengePending,
         browserActive: browser.request != nil)
     }
   }

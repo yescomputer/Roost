@@ -30,7 +30,7 @@ public nonisolated struct UserRowModel: Sendable, Equatable {
   public var blocked: Bool? = nil
   public var wantsReposts: Bool? = nil
 }
-public nonisolated struct QuoteRowModel: Sendable, Equatable {
+public nonisolated struct QuoteRowModel: Sendable, Equatable, TranslationLanguageSource {
   private nonisolated struct Fields: Sendable, Equatable {
     let id: PostIdentity?
     let author: String?
@@ -55,7 +55,7 @@ public nonisolated struct QuoteRowModel: Sendable, Equatable {
   }
   private nonisolated struct Derived: Sendable {
     var textRevision: String??
-    var resolvedSourceLanguage: String??
+    var sourceLanguage = SourceLanguageMemo.missing
   }
   private nonisolated final class Box: Sendable, Equatable {
     let value: Fields
@@ -76,7 +76,7 @@ public nonisolated struct QuoteRowModel: Sendable, Equatable {
     if copy.language != box.value.language
       || copy.translation?.sourceLanguage != box.value.translation?.sourceLanguage
     {
-      derived.resolvedSourceLanguage = nil
+      derived.sourceLanguage = .missing
     }
     box = Box(copy, derived: derived)
   }
@@ -161,9 +161,28 @@ public nonisolated struct QuoteRowModel: Sendable, Equatable {
     box.derived.withLock { $0.textRevision = .some(revision) }
     return revision
   }
-  /// Resolved source language for automatic skip-language filtering; computed once per row value.
+  var sourceIdentity: SourceLanguageMemo.Identity {
+    box.derived.withLock { $0.sourceLanguage.identity() }
+  }
+
+  var cachedSourceLanguage: String?? { box.derived.withLock { $0.sourceLanguage.value } }
+
+  var sourceLanguageCacheTarget: SourceLanguageCacheTarget {
+    { [weak box] result in
+      box?.derived.withLock {
+        $0.sourceLanguage = .resolved(result.language)
+        if $0.textRevision == nil { $0.textRevision = .some(result.textRevision) }
+      }
+    }
+  }
+
   var resolvedSourceLanguage: String? {
-    resolvedSourceLanguage { declared, embeddedSource, text in
+    if let known = TranslationLanguageDetector.knownSourceLanguage(
+      declared: language, embeddedSource: translation?.sourceLanguage)
+    {
+      return known
+    }
+    return resolvedSourceLanguage { declared, embeddedSource, text in
       TranslationLanguageDetector.resolveSourceLanguage(
         declared: declared, embeddedSource: embeddedSource, text: text)
     }
@@ -171,10 +190,10 @@ public nonisolated struct QuoteRowModel: Sendable, Equatable {
   func resolvedSourceLanguage(
     using resolve: (_ declared: String?, _ embeddedSource: String?, _ text: String?) -> String?
   ) -> String? {
-    if let cached = box.derived.withLock({ $0.resolvedSourceLanguage }) { return cached }
+    if let cached = box.derived.withLock({ $0.sourceLanguage.value }) { return cached }
     let raw = text.map { String($0.characters) }
     let resolved = resolve(language, translation?.sourceLanguage, raw)
-    box.derived.withLock { $0.resolvedSourceLanguage = .some(resolved) }
+    box.derived.withLock { $0.sourceLanguage = .resolved(resolved) }
     return resolved
   }
 
@@ -232,7 +251,7 @@ public nonisolated struct FilterNotice: Sendable, Equatable {
   public let source: String
   public let summary: String
 }
-public nonisolated struct PostRowModel: Sendable, Equatable {
+public nonisolated struct PostRowModel: Sendable, Equatable, TranslationLanguageSource {
   private nonisolated struct Fields: Sendable, Equatable {
     let id: PostIdentity?
     let owner: AccountRef
@@ -278,7 +297,9 @@ public nonisolated struct PostRowModel: Sendable, Equatable {
     /// Also depends on the reply fields; `mutate` drops it when they change.
     var reading: ReadingBody??
     /// Also depends on `language` and `translation`; `mutate` drops it when they change.
-    var resolvedSourceLanguage: String??
+    var sourceLanguage = SourceLanguageMemo.missing
+    /// Normalized searchable text for loaded-post search; computed lazily only when searched.
+    var loadedSearchDocument: LoadedPostSearch.Document?
   }
   private nonisolated final class Box: Sendable, Equatable {
     let value: Fields
@@ -302,7 +323,7 @@ public nonisolated struct PostRowModel: Sendable, Equatable {
     if copy.language != box.value.language
       || copy.translation?.sourceLanguage != box.value.translation?.sourceLanguage
     {
-      derived.resolvedSourceLanguage = nil
+      derived.sourceLanguage = .missing
     }
     box = Box(copy, derived: derived)
   }
@@ -495,9 +516,28 @@ public nonisolated struct PostRowModel: Sendable, Equatable {
     box.derived.withLock { $0.reading = .some(body) }
     return body
   }
-  /// Resolved source language for automatic skip-language filtering; computed once per row value.
+  var sourceIdentity: SourceLanguageMemo.Identity {
+    box.derived.withLock { $0.sourceLanguage.identity() }
+  }
+
+  var cachedSourceLanguage: String?? { box.derived.withLock { $0.sourceLanguage.value } }
+
+  var sourceLanguageCacheTarget: SourceLanguageCacheTarget {
+    { [weak box] result in
+      box?.derived.withLock {
+        $0.sourceLanguage = .resolved(result.language)
+        if $0.textRevision == nil { $0.textRevision = .some(result.textRevision) }
+      }
+    }
+  }
+
   var resolvedSourceLanguage: String? {
-    resolvedSourceLanguage { declared, embeddedSource, text in
+    if let known = TranslationLanguageDetector.knownSourceLanguage(
+      declared: language, embeddedSource: translation?.sourceLanguage)
+    {
+      return known
+    }
+    return resolvedSourceLanguage { declared, embeddedSource, text in
       TranslationLanguageDetector.resolveSourceLanguage(
         declared: declared, embeddedSource: embeddedSource, text: text)
     }
@@ -505,11 +545,26 @@ public nonisolated struct PostRowModel: Sendable, Equatable {
   func resolvedSourceLanguage(
     using resolve: (_ declared: String?, _ embeddedSource: String?, _ text: String?) -> String?
   ) -> String? {
-    if let cached = box.derived.withLock({ $0.resolvedSourceLanguage }) { return cached }
+    if let cached = box.derived.withLock({ $0.sourceLanguage.value }) { return cached }
     let raw = text.map { String($0.characters) }
     let resolved = resolve(language, translation?.sourceLanguage, raw)
-    box.derived.withLock { $0.resolvedSourceLanguage = .some(resolved) }
+    box.derived.withLock { $0.sourceLanguage = .resolved(resolved) }
     return resolved
+  }
+  /// Normalized searchable text of `text`, `author`, and `article.title`; built lazily only when
+  /// loaded-post search inspects this visible, available post.
+  func loadedSearchDocument(
+    build: () -> LoadedPostSearch.Document
+  ) -> LoadedPostSearch.Document {
+    if let cached = box.derived.withLock({ $0.loadedSearchDocument }) { return cached }
+    let built = build()
+    if built.canCache {
+      box.derived.withLock { $0.loadedSearchDocument = built }
+    }
+    return built
+  }
+  var hasLoadedSearchDocument: Bool {
+    box.derived.withLock { $0.loadedSearchDocument != nil }
   }
   var draggingLink: URL? { available && !readOnlyHistory ? canonicalLink : nil }
   public var readingMedia: [Media] {
@@ -558,6 +613,60 @@ public nonisolated struct TimelineChildRow: Sendable, Equatable, Identifiable {
   public let content: TimelineRowContent
 }
 public nonisolated struct TimelineEntryRow: Sendable, Equatable, Identifiable {
+  /// Compact child-position to occurrence-index mapping prepared when the row is built off the
+  /// main actor. Single-child and 1-to-1 aligned rows allocate no extra storage; sparse,
+  /// reordered, or duplicate-ID modules retain only integer indices into `occurrences`.
+  nonisolated enum ChildOccurrenceMapping: Sendable, Equatable {
+    case none
+    case aligned
+    case single(Int)
+    case indexed([Int])
+
+    static func build(
+      entryID: String, children: [TimelineChildRow], occurrences: [OccurrenceIdentity]
+    ) -> Self {
+      guard !children.isEmpty, !occurrences.isEmpty else { return .none }
+      if children.count == 1 {
+        let childID = children[0].id
+        guard let match = occurrences.firstIndex(where: { ($0.childID ?? entryID) == childID })
+        else { return .none }
+        return match == 0 ? .aligned : .single(match)
+      }
+      var firstOccurrenceByChildID: [String: Int] = [:]
+      firstOccurrenceByChildID.reserveCapacity(occurrences.count)
+      for (occurrenceIndex, occurrence) in occurrences.enumerated() {
+        let key = occurrence.childID ?? entryID
+        if firstOccurrenceByChildID[key] == nil {
+          firstOccurrenceByChildID[key] = occurrenceIndex
+        }
+      }
+      var aligned = children.count <= occurrences.count
+      var anyMatch = false
+      var indices: [Int] = []
+      if !aligned {
+        indices.reserveCapacity(children.count)
+      }
+      for (childIndex, child) in children.enumerated() {
+        let match = firstOccurrenceByChildID[child.id] ?? -1
+        if match >= 0 { anyMatch = true }
+        if aligned {
+          if match != childIndex {
+            aligned = false
+            indices.reserveCapacity(children.count)
+            for prefixIndex in 0..<childIndex {
+              indices.append(prefixIndex)
+            }
+            indices.append(match)
+          }
+        } else {
+          indices.append(match)
+        }
+      }
+      if !anyMatch { return .none }
+      return aligned ? .aligned : .indexed(indices)
+    }
+  }
+
   public let id: EntryIdentity
   public let pinned: Bool
   public let children: [TimelineChildRow]
@@ -573,4 +682,54 @@ public nonisolated struct TimelineEntryRow: Sendable, Equatable, Identifiable {
   // The focal placement survives the local-detail entry being replaced by the thread.
   // Wire entry, child and occurrence identities still drive navigation and exposure.
   var focalChildID: String? = nil
+  let childOccurrenceMapping: ChildOccurrenceMapping
+
+  init(
+    id: EntryIdentity,
+    pinned: Bool,
+    children: [TimelineChildRow],
+    occurrences: [OccurrenceIdentity],
+    unread: Bool? = nil,
+    purpose: TimelineModulePurpose? = nil,
+    moduleTitle: String? = nil,
+    connectsPeople: Bool? = nil,
+    preservesContext: Bool = false,
+    windowGaps: Set<String> = [],
+    notificationSources: [String] = [],
+    focalChildID: String? = nil
+  ) {
+    self.id = id
+    self.pinned = pinned
+    self.children = children
+    self.occurrences = occurrences
+    self.unread = unread
+    self.purpose = purpose
+    self.moduleTitle = moduleTitle
+    self.connectsPeople = connectsPeople
+    self.preservesContext = preservesContext
+    self.windowGaps = windowGaps
+    self.notificationSources = notificationSources
+    self.focalChildID = focalChildID
+    self.childOccurrenceMapping = ChildOccurrenceMapping.build(
+      entryID: id.entryID, children: children, occurrences: occurrences)
+  }
+
+  /// Returns the first occurrence matching the child at `index` in O(1), preserving first-match
+  /// semantics for duplicate child IDs and `nil` fallback when no occurrence matches.
+  func occurrence(forChildAt index: Int) -> OccurrenceIdentity? {
+    guard children.indices.contains(index) else { return nil }
+    switch childOccurrenceMapping {
+    case .none:
+      return nil
+    case .aligned:
+      return occurrences.indices.contains(index) ? occurrences[index] : nil
+    case .single(let occurrenceIndex):
+      return index == 0 && occurrences.indices.contains(occurrenceIndex)
+        ? occurrences[occurrenceIndex] : nil
+    case .indexed(let indices):
+      guard indices.indices.contains(index) else { return nil }
+      let occurrenceIndex = indices[index]
+      return occurrences.indices.contains(occurrenceIndex) ? occurrences[occurrenceIndex] : nil
+    }
+  }
 }

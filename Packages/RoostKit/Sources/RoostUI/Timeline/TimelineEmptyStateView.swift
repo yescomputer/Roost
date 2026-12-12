@@ -278,11 +278,9 @@ extension Optional where Wrapped == DirectionLoadState {
   var correctionContentY: CGFloat?
   var restored = false
   var handledEffect: UInt64 = 0
-  /// The newest article closures; the page's `ArticleNavigation` forwards to them.
-  var articleScroll: @MainActor (ArticleScrollAnchor) -> Void = { _ in }
-  var articleBlockFrame: @MainActor (ArticleScrollScope, String, String, CGRect) -> Void = {
-    _, _, _, _ in
-  }
+  /// Weak handle to the forwarder owned by the page's `articleNavigation` environment value so
+  /// closures capturing the page do not retain `TimelineScrollMeasurements` in a cycle.
+  weak var articleNavigationForwarder: ArticleNavigation.Forwarder?
 }
 
 extension TimelinePageView {

@@ -15,6 +15,14 @@ import Testing
   private final class Redraws: Sendable {
     let count = Mutex(0)
   }
+  private final class DetectionProbe: Sendable {
+    let ranOnMain = Mutex<[Bool]>([])
+    let waitCalls = Mutex(0)
+    let detectCalls = Mutex(0)
+  }
+  private nonisolated static func currentThreadIsMain() -> Bool {
+    Thread.isMainThread
+  }
   private actor Translator: PostTranslating {
     var requests: [PostTranslationRequest] = []
     let fails: Bool
@@ -770,5 +778,700 @@ import Testing
     #expect(
       quoteUpdated.displayedBody?.text.runs.compactMap(\.link).map(\.absoluteString)
         .contains("https://example.test/ok") == true)
+  }
+
+  @Test func unknownLanguageResolveAndAskedInputStayOffMainAndRespectGates() async throws {
+    let owner = AccountRef(id: AccountID(userID: "deferred-lang-reader"), sessionGeneration: 1)
+    let longEnglish = String(
+      repeating: "This is an English paragraph for deferred language detection. ", count: 160)
+    let unknownPost = PostRowModel(
+      id: PostIdentity(postID: "p-und-long"), owner: owner, revision: 1, author: nil,
+      text: AttributedString(longEnglish), createdAt: nil, counts: [:], media: [], quote: nil,
+      repostedBy: nil, article: nil, available: true, translatable: true, language: "und")
+    let unknownQuote = QuoteRowModel(
+      id: PostIdentity(postID: "q-und-long"), author: "Author",
+      text: AttributedString(longEnglish), available: true, translatable: true, language: "und")
+
+    let preferences = PreferencesModel(
+      store: PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true)))
+    await preferences.loadDevice()
+    preferences.set(.automaticTranslation, value: "on")
+    preferences.set(.previewTranslation, value: "off")
+    preferences.set(.translationSkipLanguages, value: "en,zh")
+    await preferences.flush()
+
+    let postModel = PostTranslationModel()
+    let quoteModel = PostTranslationModel()
+
+    // 1. Unknown language with non-empty skip list never runs synchronous detection in resolve or
+    // askedInput; previewTranslation=off hides controls until detection clears.
+    let pendingPost = PostTranslationSnapshot.resolve(
+      post: unknownPost, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: postModel,
+      preferredLocalization: { "zh-Hans" })
+    #expect(!pendingPost.effectiveAutomatic)
+    #expect(!pendingPost.showsTranslation)
+    #expect(!pendingPost.hasTranslationControls)
+    #expect(pendingPost.request == nil)
+    #expect(pendingPost.input.pendingLanguageCheck != nil)
+    #expect(unknownPost.knownOrCachedSourceLanguage == .pending)
+
+    let pendingQuote = QuoteTranslationSnapshot.resolve(
+      quote: unknownQuote, owner: owner, previewOnly: false, history: false,
+      preferences: preferences, translationSettings: nil, translation: quoteModel,
+      preferredLocalization: { "zh-Hans" })
+    #expect(!pendingQuote.effectiveAutomatic)
+    #expect(!pendingQuote.showsTranslation)
+    #expect(!pendingQuote.hasTranslationControls)
+    #expect(pendingQuote.request == nil)
+    #expect(pendingQuote.input.pendingLanguageCheck != nil)
+    #expect(unknownQuote.knownOrCachedSourceLanguage == .pending)
+
+    // Expanded or previewTranslation=on keeps manual controls usable without running detection.
+    let expandedPending = PostTranslationSnapshot.resolve(
+      post: unknownPost, expanded: true, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: postModel,
+      preferredLocalization: { "zh-Hans" })
+    #expect(!expandedPending.effectiveAutomatic)
+    #expect(expandedPending.showsTranslation)
+    #expect(expandedPending.hasTranslationControls)
+    #expect(expandedPending.input.pendingLanguageCheck != nil)
+
+    let manualPostInput = PostTranslationSnapshot.askedInput(
+      post: unknownPost, expanded: true, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: postModel,
+      preferredLocalization: { "zh-Hans" })
+    let manualQuoteInput = QuoteTranslationSnapshot.askedInput(
+      quote: unknownQuote, owner: owner, previewOnly: false, history: false,
+      preferences: preferences, translationSettings: nil, translation: quoteModel,
+      preferredLocalization: { "zh-Hans" })
+    #expect(manualPostInput.request != nil && manualPostInput.pendingLanguageCheck == nil)
+    #expect(manualQuoteInput.request != nil && manualQuoteInput.pendingLanguageCheck == nil)
+    #expect(unknownPost.knownOrCachedSourceLanguage == .pending)
+    #expect(unknownQuote.knownOrCachedSourceLanguage == .pending)
+
+    // 2. Declared and embedded languages resolve synchronously without pending detection.
+    var declaredEnglish = unknownPost
+    declaredEnglish.language = "en"
+    let declaredSkipped = PostTranslationSnapshot.resolve(
+      post: declaredEnglish, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: PostTranslationModel(),
+      preferredLocalization: { "zh-Hans" })
+    #expect(!declaredSkipped.effectiveAutomatic)
+    #expect(declaredSkipped.input.pendingLanguageCheck == nil)
+
+    var embeddedJapanese = unknownPost
+    embeddedJapanese.translation = PostTranslation(
+      text: "Embedded", sourceLanguage: "ja", destinationLanguage: "zh")
+    let embeddedAllowed = PostTranslationSnapshot.resolve(
+      post: embeddedJapanese, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: PostTranslationModel(),
+      preferredLocalization: { "zh-Hans" })
+    #expect(embeddedAllowed.effectiveAutomatic)
+    #expect(embeddedAllowed.input.pendingLanguageCheck == nil)
+
+    // 3. previewOnly, ineligible, history, displayMode=.original, scene toggles, and unauthorized
+    // cloud services all suppress pending background detection.
+    let previewPost = PostTranslationSnapshot.resolve(
+      post: unknownPost, expanded: false, previewOnly: true, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: PostTranslationModel(),
+      preferredLocalization: { "zh-Hans" })
+    #expect(previewPost.input.pendingLanguageCheck == nil)
+
+    var untranslatablePost = unknownPost
+    untranslatablePost.translatable = false
+    let ineligiblePost = PostTranslationSnapshot.resolve(
+      post: untranslatablePost, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: PostTranslationModel(),
+      preferredLocalization: { "zh-Hans" })
+    #expect(ineligiblePost.input.pendingLanguageCheck == nil)
+
+    let historyQuote = QuoteTranslationSnapshot.resolve(
+      quote: unknownQuote, owner: owner, previewOnly: false, history: true,
+      preferences: preferences, translationSettings: nil, translation: PostTranslationModel(),
+      preferredLocalization: { "zh-Hans" })
+    #expect(historyQuote.input.pendingLanguageCheck == nil)
+
+    preferences.set(.translationDisplayMode, value: TranslationDisplayMode.original.rawValue)
+    await preferences.flush()
+    let originalMode = PostTranslationSnapshot.resolve(
+      post: unknownPost, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: PostTranslationModel(),
+      preferredLocalization: { "zh-Hans" })
+    #expect(originalMode.input.pendingLanguageCheck == nil)
+
+    preferences.set(.translationDisplayMode, value: TranslationDisplayMode.translation.rawValue)
+    preferences.set(.autoTranslateTimelinePosts, value: "off")
+    preferences.set(.autoTranslateQuotes, value: "off")
+    await preferences.flush()
+    let timelineSceneOff = PostTranslationSnapshot.resolve(
+      post: unknownPost, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: PostTranslationModel(),
+      preferredLocalization: { "zh-Hans" })
+    let quoteSceneOff = QuoteTranslationSnapshot.resolve(
+      quote: unknownQuote, owner: owner, previewOnly: false, history: false,
+      preferences: preferences, translationSettings: nil, translation: PostTranslationModel(),
+      preferredLocalization: { "zh-Hans" })
+    #expect(timelineSceneOff.input.pendingLanguageCheck == nil)
+    #expect(quoteSceneOff.input.pendingLanguageCheck == nil)
+
+    preferences.set(.autoTranslateTimelinePosts, value: "on")
+    preferences.set(.autoTranslateQuotes, value: "on")
+    await preferences.flush()
+
+    // Cloud service saved with API key, selected, but NOT authorized yet -> zero pending check.
+    let configStore = SnapshotConfigStore()
+    let keyStore = SnapshotKeyStore()
+    let settings = TranslationSettingsModel(
+      configStore: configStore, keyStore: keyStore, tester: SnapshotTester(),
+      clearCacheForProvider: { _ in })
+    await settings.load()
+    let service = CloudTranslationService(
+      name: "Cloud", kind: .openAICompatible, baseURL: "https://api.openai.com/v1",
+      model: "gpt-4o-mini")
+    #expect(await settings.saveService(service, apiKey: "sk-test"))
+    #expect(await settings.select(.cloud(service.id)))
+    #expect(!settings.isActiveCloudServiceReadyForAuto)
+    let unauthorizedCloud = PostTranslationSnapshot.resolve(
+      post: unknownPost, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: settings, translation: PostTranslationModel(),
+      preferredLocalization: { "zh-Hans" })
+    #expect(!unauthorizedCloud.effectiveAutomatic)
+    #expect(unauthorizedCloud.request == nil)
+    #expect(unauthorizedCloud.input.pendingLanguageCheck == nil)
+
+    // Authorizing enables pending detection while still withholding request/sourceText until done.
+    #expect(await settings.authorizeService(service.id, select: true))
+    let authorizedCloud = PostTranslationSnapshot.resolve(
+      post: unknownPost, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: settings, translation: PostTranslationModel(),
+      preferredLocalization: { "zh-Hans" })
+    #expect(!authorizedCloud.effectiveAutomatic)
+    #expect(authorizedCloud.request == nil)
+    #expect(authorizedCloud.input.pendingLanguageCheck != nil)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func backgroundDetectionRunsOffMainCachesResultsAndGatesAutomaticRequests() async throws {
+    let owner = AccountRef(id: AccountID(userID: "bg-detect-reader"), sessionGeneration: 1)
+    let englishPost = PostRowModel(
+      id: PostIdentity(postID: "p-bg-en"), owner: owner, revision: 1, author: nil,
+      text: AttributedString("This is an English post that must be skipped automatically."),
+      createdAt: nil, counts: [:], media: [], quote: nil, repostedBy: nil, article: nil,
+      available: true, translatable: true, language: "und")
+    let japanesePost = PostRowModel(
+      id: PostIdentity(postID: "p-bg-ja"), owner: owner, revision: 1, author: nil,
+      text: AttributedString("今日は新しい本を読んで静かな公園を散歩しました。"),
+      createdAt: nil, counts: [:], media: [], quote: nil, repostedBy: nil, article: nil,
+      available: true, translatable: true, language: "und")
+    let shortPost = PostRowModel(
+      id: PostIdentity(postID: "p-bg-nil"), owner: owner, revision: 1, author: nil,
+      text: AttributedString("ok"), createdAt: nil, counts: [:], media: [], quote: nil,
+      repostedBy: nil, article: nil, available: true, translatable: true, language: "und")
+    let japaneseQuote = QuoteRowModel(
+      id: PostIdentity(postID: "q-bg-ja"), author: "Author",
+      text: AttributedString("今日は新しい本を読んで静かな公園を散歩しました。"),
+      available: true, translatable: true, language: "und")
+
+    let preferences = PreferencesModel(
+      store: PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true)))
+    await preferences.loadDevice()
+    preferences.set(.automaticTranslation, value: "on")
+    preferences.set(.previewTranslation, value: "off")
+    preferences.set(.translationSkipLanguages, value: "en,zh")
+    await preferences.flush()
+
+    let configStore = SnapshotConfigStore()
+    let keyStore = SnapshotKeyStore()
+    let settings = TranslationSettingsModel(
+      configStore: configStore, keyStore: keyStore, tester: SnapshotTester(),
+      clearCacheForProvider: { _ in })
+    await settings.load()
+    let service = CloudTranslationService(
+      name: "Cloud", kind: .openAICompatible, baseURL: "https://api.openai.com/v1",
+      model: "gpt-4o-mini")
+    #expect(await settings.saveService(service, apiKey: "sk-test"))
+    #expect(await settings.authorizeService(service.id, select: true))
+
+    // 1. Skipped English post: off-main detection, zero network leak, zero redraw, cached across
+    // offscreen/onscreen, and manual translation remains available.
+    let translator = Translator()
+    let enModel = PostTranslationModel()
+    let enProbe = DetectionProbe()
+    let enRedraws = Redraws()
+    let enSnap1 = withObservationTracking {
+      PostTranslationSnapshot.resolve(
+        post: englishPost, expanded: false, previewOnly: false, focalTranslation: nil,
+        preferences: preferences, translationSettings: settings, translation: enModel,
+        preferredLocalization: { "zh-Hans" })
+    } onChange: {
+      enRedraws.count.withLock { $0 += 1 }
+    }
+    #expect(enSnap1.request == nil && enSnap1.input.pendingLanguageCheck != nil)
+
+    // While pending, automatic translation cannot send any request.
+    enModel.update(enSnap1.input)
+    enModel.startAutomatically()
+    await enModel.run(using: translator)
+    #expect(await translator.requests.isEmpty)
+
+    await enModel.runAutomaticLifecycle(
+      for: enSnap1.input,
+      wait: { enProbe.waitCalls.withLock { $0 += 1 } },
+      detect: { token in
+        enProbe.detectCalls.withLock { $0 += 1 }
+        return await TranslationLanguageDetector.detectOffMain(for: token) { raw in
+          enProbe.ranOnMain.withLock { $0.append(Self.currentThreadIsMain()) }
+          return TranslationLanguageDetector.detect(in: raw)
+        }
+      })
+    #expect(enProbe.ranOnMain.withLock { $0 } == [false])
+    #expect(enProbe.waitCalls.withLock { $0 } == 1)
+    #expect(enProbe.detectCalls.withLock { $0 } == 1)
+    #expect(englishPost.knownOrCachedSourceLanguage == .resolved("en"))
+    #expect(enRedraws.count.withLock { $0 } == 0)
+    #expect(enModel.state == .idle && enModel.attempt == nil)
+    #expect(await translator.requests.isEmpty)
+
+    // Scrolling offscreen and back onscreen does not re-sleep or re-detect the skipped row.
+    let enInactive = PostTranslationInput(
+      request: enSnap1.input.request, embedded: enSnap1.input.embedded,
+      automatic: enSnap1.input.automatic, eligible: enSnap1.input.eligible, active: false,
+      pendingLanguageCheck: enSnap1.input.pendingLanguageCheck)
+    enModel.update(enInactive)
+    await enModel.runAutomaticLifecycle(
+      for: enSnap1.input,
+      wait: { enProbe.waitCalls.withLock { $0 += 1 } },
+      detect: { token in
+        enProbe.detectCalls.withLock { $0 += 1 }
+        return await TranslationLanguageDetector.detectOffMain(for: token)
+      })
+    #expect(enProbe.waitCalls.withLock { $0 } == 1)
+    #expect(enProbe.detectCalls.withLock { $0 } == 1)
+
+    // Manual toggle, retry, and retranslate remain available on the skipped post.
+    let manualInput = PostTranslationSnapshot.askedInput(
+      post: englishPost, expanded: true, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: settings, translation: enModel,
+      preferredLocalization: { "zh-Hans" })
+    enModel.toggle(manualInput)
+    await enModel.run(using: translator)
+    #expect(enModel.state.visibleTranslation(for: manualInput.request?.textRevision) != nil)
+    #expect(await translator.requests.count == 1)
+    enModel.retranslate(manualInput)
+    await enModel.run(using: translator)
+    #expect(await translator.requests.count == 2)
+
+    // Removing "en" from skip list reuses the cached "en" result synchronously without re-detecting.
+    preferences.set(.translationSkipLanguages, value: "zh")
+    await preferences.flush()
+    let enUnblocked = PostTranslationSnapshot.resolve(
+      post: englishPost, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: settings, translation: PostTranslationModel(),
+      preferredLocalization: { "zh-Hans" })
+    #expect(enUnblocked.effectiveAutomatic && enUnblocked.input.pendingLanguageCheck == nil)
+
+    // 2. Non-skipped Japanese post with previewTranslation=off: invalidates view once and consumes
+    // dwell credit without sleeping a second 300ms.
+    preferences.set(.translationSkipLanguages, value: "en,zh")
+    await preferences.flush()
+    let jaModel = PostTranslationModel()
+    let jaProbe = DetectionProbe()
+    let jaRedraws = Redraws()
+    let jaSnap1 = withObservationTracking {
+      PostTranslationSnapshot.resolve(
+        post: japanesePost, expanded: false, previewOnly: false, focalTranslation: nil,
+        preferences: preferences, translationSettings: nil, translation: jaModel,
+        preferredLocalization: { "zh-Hans" })
+    } onChange: {
+      jaRedraws.count.withLock { $0 += 1 }
+    }
+    #expect(!jaSnap1.showsTranslation && jaSnap1.request == nil)
+
+    await jaModel.runAutomaticLifecycle(
+      for: jaSnap1.input,
+      wait: { jaProbe.waitCalls.withLock { $0 += 1 } },
+      detect: { token in
+        jaProbe.detectCalls.withLock { $0 += 1 }
+        return await TranslationLanguageDetector.detectOffMain(for: token) { raw in
+          jaProbe.ranOnMain.withLock { $0.append(Self.currentThreadIsMain()) }
+          return TranslationLanguageDetector.detect(in: raw)
+        }
+      })
+    #expect(jaProbe.ranOnMain.withLock { $0 } == [false])
+    #expect(jaRedraws.count.withLock { $0 } == 1)
+    #expect(japanesePost.knownOrCachedSourceLanguage == .resolved("ja"))
+
+    let jaSnap2 = PostTranslationSnapshot.resolve(
+      post: japanesePost, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: jaModel,
+      preferredLocalization: { "zh-Hans" })
+    #expect(jaSnap2.effectiveAutomatic && jaSnap2.showsTranslation && jaSnap2.request != nil)
+    #expect(jaSnap2.input.pendingLanguageCheck == nil)
+
+    await jaModel.runAutomaticLifecycle(
+      for: jaSnap2.input,
+      wait: { jaProbe.waitCalls.withLock { $0 += 1 } })
+    await jaModel.run(using: translator)
+    #expect(jaProbe.waitCalls.withLock { $0 } == 1)
+    #expect(jaModel.state.visibleTranslation(for: jaSnap2.request?.textRevision)?.text == "译文")
+
+    // 3. Undetermined nil detection caches .resolved(nil) and proceeds without re-detecting.
+    let nilModel = PostTranslationModel()
+    let nilProbe = DetectionProbe()
+    let nilSnap1 = PostTranslationSnapshot.resolve(
+      post: shortPost, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: nilModel,
+      preferredLocalization: { "zh-Hans" })
+    await nilModel.runAutomaticLifecycle(
+      for: nilSnap1.input,
+      wait: { nilProbe.waitCalls.withLock { $0 += 1 } },
+      detect: { token in
+        nilProbe.detectCalls.withLock { $0 += 1 }
+        return await TranslationLanguageDetector.detectOffMain(for: token)
+      })
+    #expect(shortPost.knownOrCachedSourceLanguage == .resolved(nil))
+    let nilSnap2 = PostTranslationSnapshot.resolve(
+      post: shortPost, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: nilModel,
+      preferredLocalization: { "zh-Hans" })
+    #expect(nilSnap2.effectiveAutomatic && nilSnap2.input.pendingLanguageCheck == nil)
+    #expect(nilProbe.detectCalls.withLock { $0 } == 1)
+
+    // 4. Quote card follows the same off-main detection and single-dwell translation path.
+    let quoteModel = PostTranslationModel()
+    let quoteProbe = DetectionProbe()
+    let quoteSnap1 = QuoteTranslationSnapshot.resolve(
+      quote: japaneseQuote, owner: owner, previewOnly: false, history: false,
+      preferences: preferences, translationSettings: nil, translation: quoteModel,
+      preferredLocalization: { "zh-Hans" })
+    #expect(quoteSnap1.input.pendingLanguageCheck != nil && quoteSnap1.request == nil)
+    await quoteModel.runAutomaticLifecycle(
+      for: quoteSnap1.input,
+      wait: { quoteProbe.waitCalls.withLock { $0 += 1 } },
+      detect: { token in
+        await TranslationLanguageDetector.detectOffMain(for: token) { raw in
+          quoteProbe.ranOnMain.withLock { $0.append(Self.currentThreadIsMain()) }
+          return TranslationLanguageDetector.detect(in: raw)
+        }
+      })
+    #expect(quoteProbe.ranOnMain.withLock { $0 } == [false])
+    #expect(japaneseQuote.knownOrCachedSourceLanguage == .resolved("ja"))
+    let quoteSnap2 = QuoteTranslationSnapshot.resolve(
+      quote: japaneseQuote, owner: owner, previewOnly: false, history: false,
+      preferences: preferences, translationSettings: nil, translation: quoteModel,
+      preferredLocalization: { "zh-Hans" })
+    #expect(quoteSnap2.effectiveAutomatic && quoteSnap2.request != nil)
+    await quoteModel.runAutomaticLifecycle(
+      for: quoteSnap2.input,
+      wait: { quoteProbe.waitCalls.withLock { $0 += 1 } })
+    await quoteModel.run(using: translator)
+    #expect(quoteProbe.waitCalls.withLock { $0 } == 1)
+    #expect(quoteModel.state.visibleTranslation(for: quoteSnap2.request?.textRevision) != nil)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func backgroundDetectionGuardsAgainstCancellationOffscreenTextSessionAndSettingsChanges()
+    async throws
+  {
+    let owner1 = AccountRef(id: AccountID(userID: "guard-reader"), sessionGeneration: 1)
+    let owner2 = AccountRef(id: owner1.id, sessionGeneration: 2)
+    let postID = PostIdentity(postID: "p-guard")
+    let preferences = PreferencesModel(
+      store: PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true)))
+    await preferences.loadDevice()
+    preferences.set(.automaticTranslation, value: "on")
+    preferences.set(.translationSkipLanguages, value: "en")
+    await preferences.flush()
+
+    // 1. Cancelled task never poisons the row cache or triggers a redraw.
+    let cancelPost = PostRowModel(
+      id: postID, owner: owner1, revision: 1, author: nil,
+      text: AttributedString("This English post is cancelled mid-detection."),
+      createdAt: nil, counts: [:], media: [], quote: nil, repostedBy: nil, article: nil,
+      available: true, translatable: true, language: "und")
+    let cancelModel = PostTranslationModel()
+    let cancelRedraws = Redraws()
+    let cancelSnap = withObservationTracking {
+      PostTranslationSnapshot.resolve(
+        post: cancelPost, expanded: false, previewOnly: false, focalTranslation: nil,
+        preferences: preferences, translationSettings: nil, translation: cancelModel,
+        preferredLocalization: { "zh-Hans" })
+    } onChange: {
+      cancelRedraws.count.withLock { $0 += 1 }
+    }
+    let cancelStarted = TestEvents<Void>()
+    let cancelRelease = TestSuspension()
+    let cancelTask = Task {
+      await cancelModel.runAutomaticLifecycle(
+        for: cancelSnap.input,
+        wait: {},
+        detect: { token in
+          cancelStarted.send(())
+          try? await cancelRelease.wait()
+          return await TranslationLanguageDetector.detectOffMain(for: token)
+        })
+    }
+    try await cancelStarted.next()
+    cancelTask.cancel()
+    cancelRelease.release()
+    await cancelTask.value
+    #expect(cancelPost.knownOrCachedSourceLanguage == .pending)
+    #expect(cancelRedraws.count.withLock { $0 } == 0)
+
+    // 2. Same row with replaced text (MODEL-07): stale Japanese detection cannot unlock an
+    // updated English body, and stale dwell cannot shorten the new text's debounce.
+    let textA = PostRowModel(
+      id: postID, owner: owner1, revision: 1, author: nil,
+      text: AttributedString("今日は新しい本を読んで静かな公園を散歩しました。"),
+      createdAt: nil, counts: [:], media: [], quote: nil, repostedBy: nil, article: nil,
+      available: true, translatable: true, language: "und")
+    let textB = PostRowModel(
+      id: postID, owner: owner1, revision: 2, author: nil,
+      text: AttributedString("Updated English text for the exact same post identity."),
+      createdAt: nil, counts: [:], media: [], quote: nil, repostedBy: nil, article: nil,
+      available: true, translatable: true, language: "und")
+    let replaceModel = PostTranslationModel()
+    let replaceRedraws = Redraws()
+    let snapA = withObservationTracking {
+      PostTranslationSnapshot.resolve(
+        post: textA, expanded: false, previewOnly: false, focalTranslation: nil,
+        preferences: preferences, translationSettings: nil, translation: replaceModel,
+        preferredLocalization: { "zh-Hans" })
+    } onChange: {
+      replaceRedraws.count.withLock { $0 += 1 }
+    }
+    let replaceStarted = TestEvents<Void>()
+    let replaceRelease = TestSuspension()
+    let replaceTask = Task {
+      await replaceModel.runAutomaticLifecycle(
+        for: snapA.input,
+        wait: {},
+        detect: { token in
+          replaceStarted.send(())
+          try? await replaceRelease.wait()
+          return PostTranslationLanguageDetectionResult(
+            language: "ja",
+            textRevision: RoostDomain.Translation.revision(of: String(token.text.characters)))
+        })
+    }
+    try await replaceStarted.next()
+
+    let snapB = PostTranslationSnapshot.resolve(
+      post: textB, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: replaceModel,
+      preferredLocalization: { "zh-Hans" })
+    replaceModel.update(snapB.input)
+    replaceRelease.release()
+    await replaceTask.value
+    #expect(textB.knownOrCachedSourceLanguage == .pending)
+    #expect(replaceRedraws.count.withLock { $0 } == 0)
+
+    // Resolving textB detects "en" and skips it without sending any request.
+    let translator = Translator()
+    await replaceModel.runAutomaticLifecycle(for: snapB.input, wait: {})
+    await replaceModel.run(using: translator)
+    #expect(textB.knownOrCachedSourceLanguage == .resolved("en"))
+    #expect(await translator.requests.isEmpty)
+
+    // 3. Going offscreen after detection clears dwell credit so re-entering onscreen waits again;
+    // session change and settings change while detecting also drop stale results.
+    let dwellPost = PostRowModel(
+      id: PostIdentity(postID: "p-dwell"), owner: owner1, revision: 1, author: nil,
+      text: AttributedString("今日は新しい本を読んで静かな公園を散歩しました。"),
+      createdAt: nil, counts: [:], media: [], quote: nil, repostedBy: nil, article: nil,
+      available: true, translatable: true, language: "und")
+    let dwellModel = PostTranslationModel()
+    let dwellSnap1 = PostTranslationSnapshot.resolve(
+      post: dwellPost, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: dwellModel,
+      preferredLocalization: { "zh-Hans" })
+    let waitCounter = Redraws()
+    await dwellModel.runAutomaticLifecycle(
+      for: dwellSnap1.input,
+      wait: { waitCounter.count.withLock { $0 += 1 } })
+    let dwellSnap2 = PostTranslationSnapshot.resolve(
+      post: dwellPost, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: dwellModel,
+      preferredLocalization: { "zh-Hans" })
+    #expect(dwellSnap2.effectiveAutomatic)
+    // Simulate scrolling offscreen before starting automatic translation.
+    dwellModel.update(
+      PostTranslationInput(
+        request: dwellSnap2.input.request, embedded: dwellSnap2.input.embedded,
+        automatic: dwellSnap2.input.automatic, eligible: dwellSnap2.input.eligible, active: false))
+    await dwellModel.runAutomaticLifecycle(
+      for: dwellSnap2.input,
+      wait: { waitCounter.count.withLock { $0 += 1 } })
+    #expect(waitCounter.count.withLock { $0 } == 2)
+
+    // Settings change (adding "ja" to skip list) while detecting prevents stale unlock.
+    let settingsPost = PostRowModel(
+      id: PostIdentity(postID: "p-settings"), owner: owner1, revision: 1, author: nil,
+      text: AttributedString("今日は新しい本を読んで静かな公園を散歩しました。"),
+      createdAt: nil, counts: [:], media: [], quote: nil, repostedBy: nil, article: nil,
+      available: true, translatable: true, language: "und")
+    let settingsModel = PostTranslationModel()
+    let settingsRedraws = Redraws()
+    let settingsSnap1 = withObservationTracking {
+      PostTranslationSnapshot.resolve(
+        post: settingsPost, expanded: false, previewOnly: false, focalTranslation: nil,
+        preferences: preferences, translationSettings: nil, translation: settingsModel,
+        preferredLocalization: { "zh-Hans" })
+    } onChange: {
+      settingsRedraws.count.withLock { $0 += 1 }
+    }
+    let settingsStarted = TestEvents<Void>()
+    let settingsRelease = TestSuspension()
+    let settingsTask = Task {
+      await settingsModel.runAutomaticLifecycle(
+        for: settingsSnap1.input,
+        wait: {},
+        detect: { token in
+          settingsStarted.send(())
+          try? await settingsRelease.wait()
+          return PostTranslationLanguageDetectionResult(
+            language: "ja",
+            textRevision: RoostDomain.Translation.revision(of: String(token.text.characters)))
+        })
+    }
+    try await settingsStarted.next()
+    preferences.set(.translationSkipLanguages, value: "en,ja")
+    await preferences.flush()
+    // The preference itself invalidates the first observation. Observe the replacement
+    // separately so that an obsolete detection cannot hide behind that invalidation.
+    #expect(settingsRedraws.count.withLock { $0 } == 1)
+    let afterChange = Redraws()
+    let settingsSnap2 = withObservationTracking {
+      PostTranslationSnapshot.resolve(
+        post: settingsPost, expanded: false, previewOnly: false, focalTranslation: nil,
+        preferences: preferences, translationSettings: nil, translation: settingsModel,
+        preferredLocalization: { "zh-Hans" })
+    } onChange: {
+      afterChange.count.withLock { $0 += 1 }
+    }
+    #expect(settingsSnap2.input.pendingLanguageCheck != settingsSnap1.input.pendingLanguageCheck)
+    settingsModel.update(settingsSnap2.input)
+    settingsRelease.release()
+    await settingsTask.value
+    #expect(afterChange.count.withLock { $0 } == 0)
+    #expect(settingsPost.knownOrCachedSourceLanguage == .pending)
+    #expect(settingsModel.attempt == nil)
+    preferences.set(.translationSkipLanguages, value: "en")
+    await preferences.flush()
+
+    // Session change while detecting discards stale result.
+    let sessionPost1 = PostRowModel(
+      id: PostIdentity(postID: "p-session"), owner: owner1, revision: 1, author: nil,
+      text: AttributedString("今日は新しい本を読んで静かな公園を散歩しました。"),
+      createdAt: nil, counts: [:], media: [], quote: nil, repostedBy: nil, article: nil,
+      available: true, translatable: true, language: "und")
+    let sessionPost2 = PostRowModel(
+      id: PostIdentity(postID: "p-session"), owner: owner2, revision: 1, author: nil,
+      text: AttributedString("今日は新しい本を読んで静かな公園を散歩しました。"),
+      createdAt: nil, counts: [:], media: [], quote: nil, repostedBy: nil, article: nil,
+      available: true, translatable: true, language: "und")
+    let sessionModel = PostTranslationModel()
+    let sessionRedraws = Redraws()
+    let sessionSnap1 = withObservationTracking {
+      PostTranslationSnapshot.resolve(
+        post: sessionPost1, expanded: false, previewOnly: false, focalTranslation: nil,
+        preferences: preferences, translationSettings: nil, translation: sessionModel,
+        preferredLocalization: { "zh-Hans" })
+    } onChange: {
+      sessionRedraws.count.withLock { $0 += 1 }
+    }
+    let sessionStarted = TestEvents<Void>()
+    let sessionRelease = TestSuspension()
+    let sessionTask = Task {
+      await sessionModel.runAutomaticLifecycle(
+        for: sessionSnap1.input,
+        wait: {},
+        detect: { token in
+          sessionStarted.send(())
+          try? await sessionRelease.wait()
+          return PostTranslationLanguageDetectionResult(
+            language: "ja",
+            textRevision: RoostDomain.Translation.revision(of: String(token.text.characters)))
+        })
+    }
+    try await sessionStarted.next()
+    let sessionSnap2 = PostTranslationSnapshot.resolve(
+      post: sessionPost2, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: sessionModel,
+      preferredLocalization: { "zh-Hans" })
+    sessionModel.update(sessionSnap2.input)
+    sessionRelease.release()
+    await sessionTask.value
+    #expect(sessionRedraws.count.withLock { $0 } == 0)
+    #expect(sessionPost2.knownOrCachedSourceLanguage == .pending)
+
+    // 4. Unrelated row mutation keeps PostTranslationInput equal (no duplicate task restart) and
+    // backfills the new row box from the model's cached detected language.
+    var mutablePost = PostRowModel(
+      id: PostIdentity(postID: "p-mutate"), owner: owner1, revision: 1, author: nil,
+      text: AttributedString("This is an English post that receives a like."),
+      createdAt: nil, counts: [:], media: [], quote: nil, repostedBy: nil, article: nil,
+      available: true, translatable: true, language: "und")
+    let mutateModel = PostTranslationModel()
+    let beforeLike = PostTranslationSnapshot.resolve(
+      post: mutablePost, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: mutateModel,
+      preferredLocalization: { "zh-Hans" })
+    mutablePost.viewer = [.liked: true]
+    let afterLikeBeforeDetect = PostTranslationSnapshot.resolve(
+      post: mutablePost, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: mutateModel,
+      preferredLocalization: { "zh-Hans" })
+    #expect(beforeLike.input == afterLikeBeforeDetect.input)
+
+    // Detection runs on the original pending check; resolving the mutated copy reuses the model's
+    // cached result and backfills the new box without another pending check.
+    await mutateModel.runAutomaticLifecycle(for: beforeLike.input, wait: {})
+    let afterLikeAfterDetect = PostTranslationSnapshot.resolve(
+      post: mutablePost, expanded: false, previewOnly: false, focalTranslation: nil,
+      preferences: preferences, translationSettings: nil, translation: mutateModel,
+      preferredLocalization: { "zh-Hans" })
+    #expect(!afterLikeAfterDetect.effectiveAutomatic)
+    #expect(afterLikeAfterDetect.input.pendingLanguageCheck == nil)
+    #expect(mutablePost.knownOrCachedSourceLanguage == .resolved("en"))
+  }
+
+  @Test func detectionCacheUsesExactTranslationRevisionForEquivalentUnicodeText() async throws {
+    let owner = AccountRef(id: AccountID(userID: "reader"), sessionGeneration: 1)
+    let preferences = PreferencesModel(
+      store: PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true)))
+    await preferences.loadDevice()
+    preferences.set(.automaticTranslation, value: "on")
+    preferences.set(.translationSkipLanguages, value: "en")
+    await preferences.flush()
+    let model = PostTranslationModel()
+    func row(_ text: String) -> PostRowModel {
+      PostRowModel(
+        id: PostIdentity(postID: "canonical"), owner: owner, revision: 1, author: nil,
+        text: AttributedString(text), createdAt: nil, counts: [:], media: [], quote: nil,
+        repostedBy: nil, article: nil, available: true, translatable: true, language: "und")
+    }
+    func input(_ post: PostRowModel) -> PostTranslationInput {
+      PostTranslationSnapshot.resolve(
+        post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+        preferences: preferences, translationSettings: nil, translation: model,
+        preferredLocalization: { "zh-Hans" }
+      ).input
+    }
+    let original = "A cafe\u{301} in Tokyo"
+    let updated = "A café in Tokyo"
+    #expect(original == updated)
+    let initial = input(row(original))
+    try #require(initial.pendingLanguageCheck != nil)
+    await model.runAutomaticLifecycle(
+      for: initial, wait: {},
+      detect: { token in await TranslationLanguageDetector.detectOffMain(for: token) { _ in "en" } }
+    )
+    #expect(input(row(original)).pendingLanguageCheck == nil)
+    let replacement = row(updated)
+    let next = input(replacement)
+    #expect(next.pendingLanguageCheck != nil)
+    #expect(replacement.textRevision == RoostDomain.Translation.revision(of: updated))
   }
 }

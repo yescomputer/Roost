@@ -5,39 +5,156 @@ import RoostIdentity
 /// Searches only the page projection already loaded from this account's cache or X. The
 /// source snapshot, remote query, cursors and unavailable/hidden content are not indexed.
 public nonisolated enum LoadedPostSearch {
-  public static func filter(_ rows: [TimelineEntryRow], text: String) -> [TimelineEntryRow] {
-    let terms = normalized(text).split(whereSeparator: \.isWhitespace).map(String.init)
-    guard !terms.isEmpty else { return rows }
-    return rows.compactMap { row in
-      let children = row.children.filter { child in
-        guard case .post(let post) = child.content, post.available else { return false }
-        let document = normalized(
-          [
-            post.text.map { String($0.characters) }, post.author?.name, post.author?.username,
-            post.article?.title,
-          ].compactMap { $0 }.joined(separator: " "))
-        return terms.allSatisfy { document.contains($0) }
+  static func showsOriginalRows(for query: QueryIdentity) -> Bool {
+    query.timeline == .community || (query.timeline == .bookmarks && query.child == nil)
+  }
+
+  /// Keep only a reference in the per-post derived cache. Never retain a large article's
+  /// second full text or build a document before a search actually needs it.
+  nonisolated final class Document: Sendable {
+    private let data: Data
+    private let unicode: String?
+
+    init(_ raw: String) {
+      let text = LoadedPostSearch.normalized(raw)
+      data = Data(text.utf8)
+      unicode = text.utf8.allSatisfy { $0 < 0x80 } ? nil : text
+    }
+
+    var canCache: Bool { data.count + (unicode?.utf8.count ?? 0) <= 16 * 1024 }
+
+    func matches(_ terms: [Data]) -> Bool {
+      terms.allSatisfy { contains($0) }
+    }
+
+    private func contains(_ needle: Data) -> Bool {
+      guard !needle.isEmpty else { return true }
+      var start = 0
+      while let range = data.range(of: needle, in: start..<data.count) {
+        // Byte equality on NFC text is only a candidate. Swift's String.contains requires
+        // whole characters, e.g. a standalone person but not one inside a family emoji.
+        if isBoundary(range.lowerBound) && isBoundary(range.upperBound) { return true }
+        start = range.lowerBound + 1
       }
-      guard !children.isEmpty else { return nil }
-      let ids = Set(children.map(\.id))
-      return TimelineEntryRow(
-        id: row.id, pinned: row.pinned, children: children,
-        occurrences: row.occurrences.filter { ids.contains($0.childID ?? row.id.entryID) },
-        unread: row.unread, purpose: row.purpose, preservesContext: row.preservesContext)
+      return false
+    }
+
+    private func isBoundary(_ i: Int) -> Bool {
+      guard let unicode, i > 0, i < data.count else { return true }
+      // Query terms never contain whitespace, including CR and LF.
+      if data[i - 1] < 0x80 && data[i] < 0x80 { return true }
+      let index = unicode.utf8.index(unicode.startIndex, offsetBy: i)
+      return index.samePosition(in: unicode) != nil
     }
   }
 
-  public static func count(_ rows: [TimelineEntryRow]) -> Int {
-    Set(
-      rows.flatMap(\.children).compactMap { child in
-        if case .post(let post) = child.content, post.available { return post.id }
-        return nil
-      }
-    ).count
+  private static let posixLocale = Locale(identifier: "en_US_POSIX")
+
+  public static func filter(_ rows: [TimelineEntryRow], text: String) -> [TimelineEntryRow] {
+    let terms = parseTerms(text)
+    guard !terms.isEmpty else { return rows }
+    return filterRows(rows, terms: terms) {}
+  }
+
+  static func filter(_ rows: [TimelineEntryRow], terms: [Data]) throws -> [TimelineEntryRow] {
+    guard !terms.isEmpty else { return rows }
+    return try filterRows(rows, terms: terms) {
+      try Task.checkCancellation()
+    }
+  }
+
+  static func parseTerms(_ text: String) -> [Data] {
+    guard !text.isEmpty else { return [] }
+    return normalized(text).split(whereSeparator: \.isWhitespace).map { Data($0.utf8) }
   }
 
   private static func normalized(_ text: String) -> String {
-    text.folding(
-      options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+    if text.utf8.allSatisfy({ $0 < 0x80 }) { return text.lowercased() }
+    return text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: posixLocale)
+      .precomposedStringWithCanonicalMapping
+  }
+
+  public static func count(_ rows: [TimelineEntryRow]) -> Int {
+    var seen: Set<PostIdentity> = []
+    seen.reserveCapacity(rows.count)
+    for row in rows {
+      for child in row.children {
+        if case .post(let post) = child.content, post.available, let id = post.id {
+          seen.insert(id)
+        }
+      }
+    }
+    return seen.count
+  }
+
+  private static func filterRows(
+    _ rows: [TimelineEntryRow], terms: [Data], beforePost: () throws -> Void
+  ) rethrows -> [TimelineEntryRow] {
+    var result: [TimelineEntryRow] = []
+    result.reserveCapacity(rows.count)
+    for row in rows {
+      try beforePost()
+      if row.children.count == 1 {
+        let child = row.children[0]
+        guard matches(child, terms: terms) else { continue }
+        if canReuseRow(row, singleChildID: child.id) {
+          result.append(row)
+        } else {
+          result.append(
+            TimelineEntryRow(
+              id: row.id, pinned: row.pinned, children: row.children,
+              occurrences: row.occurrences.filter { ($0.childID ?? row.id.entryID) == child.id },
+              unread: row.unread, purpose: row.purpose, preservesContext: row.preservesContext))
+        }
+        continue
+      }
+      var children: [TimelineChildRow] = []
+      for child in row.children {
+        try beforePost()
+        if matches(child, terms: terms) {
+          children.append(child)
+        }
+      }
+      guard !children.isEmpty else { continue }
+      let ids = Set(children.map(\.id))
+      if children.count == row.children.count, hasDefaultSearchMetadata(row),
+        row.occurrences.allSatisfy({ ids.contains($0.childID ?? row.id.entryID) })
+      {
+        result.append(row)
+        continue
+      }
+      result.append(
+        TimelineEntryRow(
+          id: row.id, pinned: row.pinned, children: children,
+          occurrences: row.occurrences.filter { ids.contains($0.childID ?? row.id.entryID) },
+          unread: row.unread, purpose: row.purpose, preservesContext: row.preservesContext))
+    }
+    return result
+  }
+
+  private static func matches(_ child: TimelineChildRow, terms: [Data]) -> Bool {
+    guard case .post(let post) = child.content, post.available else { return false }
+    let document = post.loadedSearchDocument {
+      Document(rawDocument(for: post))
+    }
+    return document.matches(terms)
+  }
+
+  private static func rawDocument(for post: PostRowModel) -> String {
+    let text = post.text.map { String($0.characters) }
+    if post.author == nil && post.article?.title == nil { return text ?? "" }
+    return [text, post.author?.name, post.author?.username, post.article?.title]
+      .compactMap { $0 }.joined(separator: " ")
+  }
+
+  private static func hasDefaultSearchMetadata(_ row: TimelineEntryRow) -> Bool {
+    row.moduleTitle == nil && row.connectsPeople == nil && row.windowGaps.isEmpty
+      && row.notificationSources.isEmpty && row.focalChildID == nil
+  }
+
+  private static func canReuseRow(_ row: TimelineEntryRow, singleChildID: String) -> Bool {
+    guard hasDefaultSearchMetadata(row) else { return false }
+    return row.occurrences.isEmpty
+      || row.occurrences.allSatisfy { ($0.childID ?? row.id.entryID) == singleChildID }
   }
 }

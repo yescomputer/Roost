@@ -231,6 +231,19 @@ struct CursorProgress: Sendable, Equatable {
   }
 }
 
+/// Single-post like/bookmark write transitioning a slot directly from `previousContentRevision`
+/// to the snapshot's `contentRevision` without changing entries, visibility, filters, or the
+/// entity reference graph.
+package struct TimelinePostInteractionDelta: Sendable, Equatable {
+  package let previousContentRevision: UInt64
+  package let post: PostIdentity
+
+  package init(previousContentRevision: UInt64, post: PostIdentity) {
+    self.previousContentRevision = previousContentRevision
+    self.post = post
+  }
+}
+
 public struct TimelineSnapshot: Sendable {
   public let binding: TimelineBinding
   public let state: TimelineState
@@ -247,4 +260,7 @@ public struct TimelineSnapshot: Sendable {
   /// that affect row projection change, and unchanged on loads-only transitions (`begin`/`fail`).
   /// Zero indicates a manually constructed snapshot whose content revision is untracked.
   public var contentRevision: UInt64 = 0
+  /// Set by `TimelineStore` only when this snapshot's `contentRevision` advanced from
+  /// `previousContentRevision` via a single like/bookmark interaction on one post.
+  package var postInteractionDelta: TimelinePostInteractionDelta? = nil
 }

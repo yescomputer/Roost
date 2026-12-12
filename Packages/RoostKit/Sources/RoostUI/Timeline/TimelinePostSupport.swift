@@ -43,17 +43,15 @@ struct PostTranslationLifecycle: ViewModifier {
     PostTranslationInput(
       request: input.request, embedded: input.embedded, automatic: input.automatic,
       eligible: input.eligible,
-      active: input.active && visible && exposureEnabled && scenePhase == .active)
+      active: input.active && visible && exposureEnabled && scenePhase == .active,
+      pendingLanguageCheck: input.pendingLanguageCheck)
   }
   func body(content: Content) -> some View {
     content
       .onScrollVisibilityChange(threshold: 0.1) { visible = $0 }
       .onChange(of: current, initial: true) { translation.update(current) }
       .task(id: current) {
-        translation.update(current)
-        guard current.active, current.automatic else { return }
-        do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
-        translation.startAutomatically()
+        await translation.runAutomaticLifecycle(for: current)
       }
       .task(id: translation.attempt) {
         if !previewOnly, !pageOwned { await translation.run(using: translator) }

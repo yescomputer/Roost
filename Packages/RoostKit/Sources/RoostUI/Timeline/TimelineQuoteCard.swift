@@ -71,7 +71,8 @@ struct TimelineQuoteCard: View {
   private func askedQuoteTranslationInput() -> PostTranslationInput {
     QuoteTranslationSnapshot.askedInput(
       quote: quote, owner: owner, previewOnly: previewOnly, history: history,
-      preferences: preferences, translationSettings: translationSettings)
+      preferences: preferences, translationSettings: translationSettings,
+      translation: quoteTranslation)
   }
 
   private var quoteLayout: QuoteBodyLayout {

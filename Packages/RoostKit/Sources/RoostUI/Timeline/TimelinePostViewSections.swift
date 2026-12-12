@@ -237,7 +237,7 @@ struct TimelinePostMenuContent: View, Equatable {
             PostTranslationSnapshot.askedInput(
               post: post, expanded: expanded, previewOnly: previewOnly,
               focalTranslation: focalTranslation, preferences: services.preferences,
-              translationSettings: services.translationSettings))
+              translationSettings: services.translationSettings, translation: translation))
         }
         .accessibilityIdentifier("post-retranslate")
       }
@@ -445,7 +445,7 @@ extension TimelinePostView {
     PostTranslationSnapshot.askedInput(
       post: post, expanded: expanded, previewOnly: previewOnly,
       focalTranslation: focalTranslation, preferences: preferences,
-      translationSettings: translationSettings)
+      translationSettings: translationSettings, translation: translation)
   }
 
   @ViewBuilder func bilingualTranslationBlock(_ translated: ReadingBody) -> some View {

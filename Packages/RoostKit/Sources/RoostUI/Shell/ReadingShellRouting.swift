@@ -128,11 +128,20 @@
       features.availability.canPublish ? actions.deleteAction : nil
     }
     func deletePost(_ post: PostRowModel) async -> Bool {
+      await Self.deletePost(
+        post, account: account, navigation: navigation, deletion: features.actions.deletion,
+        service: service, notices: notices)
+    }
+    static func deletePost(
+      _ post: PostRowModel, account: AccountRef, navigation: SceneNavigation,
+      deletion: PostDeletionModel, service: AccountService, notices: NoticeHost
+    ) async -> Bool {
       let tab = navigation.selectedTab
       guard post.owner == account, navigation.account == account else { return false }
       do {
-        try await features.actions.deletion.delete(post)
-        guard navigation.account == account, accountVisible,
+        try await deletion.delete(post)
+        guard navigation.account == account,
+          service.current?.isAccountVisible(account.id) == true,
           service.current?.accounts.contains(where: {
             $0.reference == account && $0.status == .ready
           }) == true

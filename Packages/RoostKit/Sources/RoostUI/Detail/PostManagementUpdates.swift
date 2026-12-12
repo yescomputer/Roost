@@ -34,13 +34,18 @@ import SwiftUI
     }
     profiles[owner, default: 0] &+= 1
   }
+  func publishedReply(
+    for query: QueryIdentity, owner: AccountRef, isVisible: (PostIdentity) -> Bool
+  ) -> PostIdentity? {
+    guard query.account == owner.id, query.timeline == .post, let id = query.owner,
+      let reply = replies[owner]?[PostIdentity(postID: id)], !isVisible(reply)
+    else { return nil }
+    return reply
+  }
   func publishedReply(for query: QueryIdentity, owner: AccountRef, visible: Set<PostIdentity>)
     -> PostIdentity?
   {
-    guard query.account == owner.id, query.timeline == .post, let id = query.owner,
-      let reply = replies[owner]?[PostIdentity(postID: id)], !visible.contains(reply)
-    else { return nil }
-    return reply
+    publishedReply(for: query, owner: owner) { visible.contains($0) }
   }
   func version(_ query: QueryIdentity, owner: AccountRef) -> UInt64 {
     guard query.account == owner.id else { return 0 }

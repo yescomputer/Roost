@@ -54,6 +54,11 @@ public actor TimelineReader: MentionSuggesting, TimelineExecutionRefreshing, Use
   public func snapshots(_ binding: TimelineBinding) async throws -> AsyncStream<TimelineSnapshot> {
     try await store.snapshots(binding)
   }
+  package func snapshots(
+    _ binding: TimelineBinding, scope: TimelineSnapshotScope
+  ) async throws -> AsyncStream<TimelineSnapshot> {
+    try await store.snapshots(binding, scope: scope)
+  }
   public func snapshot(_ binding: TimelineBinding) async throws -> TimelineSnapshot {
     try await store.snapshot(binding)
   }
@@ -99,10 +104,10 @@ public actor TimelineReader: MentionSuggesting, TimelineExecutionRefreshing, Use
           return value
         })
       guard values.count == 1, let value = values.first else { throw InteractionReadError.unstated }
-      await closeProbe(binding)
+      await discard(binding)
       return value
     } catch {
-      await closeProbe(binding)
+      await discard(binding)
       throw error
     }
   }
@@ -114,7 +119,7 @@ public actor TimelineReader: MentionSuggesting, TimelineExecutionRefreshing, Use
       account: owner)
     do {
       let batch = try await fetchAndCommit(.refresh, binding: binding)
-      await closeProbe(binding)
+      await discard(binding)
       if let patch = batch.entities.posts.first(where: { $0.id == post }),
         case .value(let card) = patch.card, card.kind == .poll
       {
@@ -122,7 +127,7 @@ public actor TimelineReader: MentionSuggesting, TimelineExecutionRefreshing, Use
       }
       return nil
     } catch {
-      await closeProbe(binding)
+      await discard(binding)
       throw error
     }
   }
@@ -377,9 +382,9 @@ public actor TimelineReader: MentionSuggesting, TimelineExecutionRefreshing, Use
           })
         else { throw MediaDownloadPermissionError.readFailed }
       }
-      await closeProbe(binding)
+      await discard(binding)
     } catch {
-      await closeProbe(binding)
+      await discard(binding)
       throw error
     }
   }
@@ -415,9 +420,9 @@ public actor TimelineReader: MentionSuggesting, TimelineExecutionRefreshing, Use
         }
         guard direct else { throw PostVisibilityReadError.readFailed }
       }
-      await closeProbe(binding)
+      await discard(binding)
     } catch {
-      await closeProbe(binding)
+      await discard(binding)
       throw error
     }
   }
@@ -514,10 +519,10 @@ public actor TimelineReader: MentionSuggesting, TimelineExecutionRefreshing, Use
     guard archive.fetchedAt != nil || !archive.entries.isEmpty else { return }
     try await cache.write(archive, ticket: ticket)
   }
-  /// Unbinds a temporary fact-checking probe without overwriting the thread's cached pages
-  /// or saved reading position.
-  private func closeProbe(_ binding: TimelineBinding) async {
-    _ = try? await store.close(binding)
+  /// Unbinds a page slot that was never installed or shown, releasing store memory and
+  /// observers without writing its viewport over the cached reading position.
+  package func discard(_ binding: TimelineBinding) async {
+    await store.unbind(binding)
   }
 
   public func close(
@@ -529,13 +534,14 @@ public actor TimelineReader: MentionSuggesting, TimelineExecutionRefreshing, Use
     let cache = self.cache
     let task = Task {
       await previous?.value
-      if let observation {
-        try? await store.setViewport(viewport, binding: binding, observation: observation)
-      }
-      guard let archive = try? await store.close(binding), !archive.entries.isEmpty else { return }
+      guard
+        let closed = try? await store.closeForViewport(
+          binding, viewport: viewport, observation: observation),
+        closed.hasEntries
+      else { return }
       // Closing updates only the anchor in the latest file; it cannot replay an older page body over it.
       try? await cache.updateViewport(
-        archive.viewport, query: binding.query, owner: binding.account)
+        closed.viewport, query: binding.query, owner: binding.account)
     }
     closingTasks[binding.query] = PendingClose(id: id, task: task)
     await task.value

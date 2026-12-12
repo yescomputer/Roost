@@ -32,9 +32,25 @@ nonisolated enum TimelineChildRenderingIdentity: Sendable, Hashable {
   case child(String)
   case focal
 }
-nonisolated struct TimelineRenderingChild: Sendable, Identifiable {
+nonisolated struct TimelineRenderingChild: Sendable, Equatable, Identifiable {
   let id: TimelineChildRenderingIdentity
+  let index: Int
   let child: TimelineChildRow
+  let occurrence: OccurrenceIdentity?
+}
+nonisolated struct TimelineRenderingChildren: RandomAccessCollection, Sendable, Equatable {
+  let row: TimelineEntryRow
+
+  var startIndex: Int { row.children.startIndex }
+  var endIndex: Int { row.children.endIndex }
+
+  subscript(position: Int) -> TimelineRenderingChild {
+    let child = row.children[position]
+    let id: TimelineChildRenderingIdentity =
+      row.focalChildID == child.id ? .focal : .child(child.id)
+    return TimelineRenderingChild(
+      id: id, index: position, child: child, occurrence: row.occurrence(forChildAt: position))
+  }
 }
 nonisolated extension TimelineEntryRow {
   var renderingIdentity: TimelineRowRenderingIdentity {
@@ -45,12 +61,7 @@ nonisolated extension TimelineEntryRow {
     }
     return .entry(id)
   }
-  var renderingChildren: [TimelineRenderingChild] {
-    guard let focalChildID else {
-      return children.map { TimelineRenderingChild(id: .child($0.id), child: $0) }
-    }
-    return children.map {
-      TimelineRenderingChild(id: $0.id == focalChildID ? .focal : .child($0.id), child: $0)
-    }
+  var renderingChildren: TimelineRenderingChildren {
+    TimelineRenderingChildren(row: self)
   }
 }

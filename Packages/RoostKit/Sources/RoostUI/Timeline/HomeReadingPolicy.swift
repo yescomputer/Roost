@@ -323,16 +323,13 @@ struct ReadingTabBarVisibility: ViewModifier {
   let tab: AppTab
   let depth: Int
   let enabled: Bool
-  @Environment(\.readingServices.readingChromeCoordinator) private var coordinator
   func body(content: Content) -> some View {
     #if os(iOS)
       content.background {
         // Only the selected tab drives the shared bar; the others would always show it.
         if enabled {
-          TabBarVisibility(
-            hidden: coordinator?.hides(owner: owner, tab: tab, depth: depth, tabs: true) == true
-          )
-          .frame(width: 0, height: 0)
+          TabBarVisibilityReader(owner: owner, tab: tab, depth: depth)
+            .frame(width: 0, height: 0)
         }
       }
     #else
@@ -342,6 +339,20 @@ struct ReadingTabBarVisibility: ViewModifier {
 }
 
 #if os(iOS)
+  /// Reads the tab-bar slot inside the 0x0 background leaf so toggling it never re-evaluates
+  /// `ReadingTabBarVisibility`'s modifier body around the `NavigationStack`.
+  private struct TabBarVisibilityReader: View {
+    let owner: AccountRef
+    let tab: AppTab
+    let depth: Int
+    @Environment(\.readingServices.readingChromeCoordinator) private var coordinator
+    var body: some View {
+      TabBarVisibility(
+        hidden: coordinator?.hides(owner: owner, tab: tab, depth: depth, tabs: true) == true
+      )
+    }
+  }
+
   /// SwiftUI's tab bar visibility switches without animation, so the bar jumped away while
   /// reading. UIKit animates the bar and the content's safe area together.
   private struct TabBarVisibility: UIViewControllerRepresentable {

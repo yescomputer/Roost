@@ -255,7 +255,7 @@ public struct TimelinePageView: View {
     }
   }
   var supportsLocalSearch: Bool {
-    (query.timeline == .community || (query.timeline == .bookmarks && query.child == nil))
+    LoadedPostSearch.showsOriginalRows(for: query)
   }
   var localSearchPlaceholder: String {
     query.timeline == .bookmarks
@@ -369,16 +369,18 @@ public struct TimelinePageView: View {
       proxy.scrollTo(target, anchor: .top)
     }
   }
-  /// Stores this pass's closures in `measurements` and hands out forwarders to them, which
-  /// compare equal on every pass, so the articles below are not redrawn for new closures.
+  /// Updates the environment-owned forwarder with this pass's closures and hands out an equal
+  /// `ArticleNavigation` on every pass, so the articles below are not redrawn for new closures
+  /// and the page's `@State` never retains closures that capture `self`.
   private func articleNavigation(_ proxy: ScrollViewProxy) -> ArticleNavigation {
-    let measurements = measurements
-    measurements.articleScroll = { target in
+    let forwarder = measurements.articleNavigationForwarder ?? ArticleNavigation.Forwarder()
+    measurements.articleNavigationForwarder = forwarder
+    forwarder.scroll = { target in
       clearCorrection()
       articleTracker.cancelRestore()
       withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(target, anchor: .top) }
     }
-    measurements.articleBlockFrame = { scope, articleID, blockID, frame in
+    forwarder.reportBlockFrame = { scope, articleID, blockID, frame in
       articleTracker.configure(owner: account)
       articlePositions?.recordLiveFrame(frame, blockID: blockID, for: account, query: query)
       if onScreen {
@@ -394,12 +396,7 @@ public struct TimelinePageView: View {
           scope: scope, articleID: articleID, blockID: blockID, frame: frame)
       }
     }
-    return ArticleNavigation(
-      scroll: { [weak measurements] in measurements?.articleScroll($0) },
-      contentCoordinateSpace: contentCoordinateSpace,
-      reportBlockFrame: { [weak measurements] in
-        measurements?.articleBlockFrame($0, $1, $2, $3)
-      }, owner: measurements)
+    return ArticleNavigation(forwarder: forwarder, contentCoordinateSpace: contentCoordinateSpace)
   }
   var pageBody: some View {
     localSearchControls(

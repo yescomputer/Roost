@@ -85,8 +85,111 @@ nonisolated enum ListPeopleEmptyState: Equatable {
 
 /// Reply counts do not prove that the viewer can read replies. Explain only a fresh,
 /// completed page with a known focal post and no visible descendants; ancestors are context.
-nonisolated enum DetailRepliesEmptyState: Equatable {
+nonisolated enum DetailRepliesEmptyState: Equatable, Sendable {
   case noReplies, filtered, notReturned, partial
+
+  /// The detail graph depends only on projected rows. Keep just the possible outcomes and
+  /// the filtered IDs whose manual reveal would make an empty-state message incorrect.
+  nonisolated struct Facts: Equatable, Sendable {
+    private nonisolated struct Outcome: Equatable, Sendable {
+      var blockers: Set<String> = []
+      var completed: DetailRepliesEmptyState
+    }
+
+    private var regular: Outcome?
+    private var hidingReplies: Outcome?
+    var canBeEmpty: Bool { regular != nil || hidingReplies != nil }
+
+    init(focal: PostIdentity, rows: [TimelineEntryRow]) {
+      var posts: [PostRowModel] = []
+      posts.reserveCapacity(rows.count)
+      for row in rows {
+        for child in row.children {
+          if case .post(let post) = child.content { posts.append(post) }
+        }
+      }
+      self.init(focal: focal, posts: posts)
+    }
+
+    init(focal: PostIdentity, posts: [PostRowModel]) {
+      guard let index = posts.firstIndex(where: { $0.id == focal }), posts[index].available else {
+        return
+      }
+      let focus = posts[index]
+      var ancestors: Set<PostIdentity> = [focal]
+      if var parent = focus.replyTo {
+        // Duplicate placements use the last record for each ancestor, but the first focal
+        // placement determines the initial link and the displayed reply count.
+        var parents: [PostIdentity: PostIdentity] = [:]
+        for post in posts {
+          if let id = post.id { parents[id] = post.replyTo }
+        }
+        while ancestors.insert(parent).inserted, let next = parents[parent] { parent = next }
+      }
+
+      // Filtering proves that everything before the focal post is context, even when a
+      // parent link is missing. Its flag can change while the visible rows stay identical.
+      func scan() -> Outcome? {
+        var result = Outcome(completed: focus.counts[.replies] == 0 ? .noReplies : .notReturned)
+        for post in posts {
+          guard let id = post.id, !ancestors.contains(id) else { continue }
+          if !post.available {
+            result.completed = .notReturned
+          } else {
+            // A visible reply or a disconnected post without a parent rules out an empty state.
+            guard post.filtered != nil, post.replyTo != nil else { return nil }
+            result.blockers.insert(id.postID)
+          }
+        }
+        return result
+      }
+      regular = scan()
+      let previousCount = ancestors.count
+      for post in posts[..<index] {
+        if let id = post.id { ancestors.insert(id) }
+      }
+      hidingReplies = previousCount == ancestors.count ? regular : scan()
+      guard canBeEmpty, posts.contains(where: { $0.replyTo == focal }) else { return }
+
+      // Only descendants reached through the focal post prove hidden replies. Preserve
+      // encounter order for duplicate IDs and break cycles, including through unavailable posts.
+      var children: [PostIdentity: [PostRowModel]] = [:]
+      for post in posts {
+        if let parent = post.replyTo { children[parent, default: []].append(post) }
+      }
+      var queue = [focal]
+      var visited: Set<PostIdentity> = [focal]
+      var offset = 0
+      while offset < queue.count {
+        for post in children[queue[offset]] ?? [] {
+          guard let id = post.id, visited.insert(id).inserted else { continue }
+          queue.append(id)
+          guard post.available else { continue }
+          guard post.filtered != nil else {
+            regular = nil
+            hidingReplies = nil
+            return
+          }
+          regular?.blockers.insert(id.postID)
+          hidingReplies?.blockers.insert(id.postID)
+          regular?.completed = .filtered
+        }
+        offset += 1
+      }
+    }
+
+    func resolve(
+      fresh: Bool, loading: Bool, failed: Bool, incomplete: Bool,
+      revealed: Set<String>, hiddenReplies: Bool = false
+    ) -> DetailRepliesEmptyState? {
+      guard fresh, !loading, !failed, let outcome = hiddenReplies ? hidingReplies : regular,
+        outcome.blockers.isDisjoint(with: revealed)
+      else { return nil }
+      if hiddenReplies || outcome.completed == .filtered { return .filtered }
+      return incomplete ? .partial : outcome.completed
+    }
+  }
+
   static func hasMore(in state: TimelineState?) -> Bool {
     guard let state else { return true }
     if state.earlierWindow != nil || state.laterWindow != nil { return true }
@@ -100,62 +203,14 @@ nonisolated enum DetailRepliesEmptyState: Equatable {
       }
     }
   }
+
   static func resolve(
     focal: PostIdentity, posts: [PostRowModel], fresh: Bool, loading: Bool, failed: Bool,
     incomplete: Bool, revealed: Set<String>, hiddenReplies: Bool = false
   ) -> Self? {
-    guard fresh, !loading, !failed,
-      let focus = posts.first(where: { $0.id == focal }), focus.available
-    else { return nil }
-    let indexed = posts.reduce(into: [PostIdentity: PostRowModel]()) {
-      if let id = $1.id { $0[id] = $1 }
-    }
-    var ancestors: Set<PostIdentity> = [focal]
-    var parent = focus.replyTo
-    while let id = parent, ancestors.insert(id).inserted { parent = indexed[id]?.replyTo }
-    // A filtered projection has already established the focal placement. Its visible prefix
-    // is context even when the response omitted replyTo; pagination cannot undo this proof.
-    if hiddenReplies, let index = posts.firstIndex(where: { $0.id == focal }) {
-      ancestors.formUnion(posts.prefix(index).compactMap(\.id))
-    }
-    // A hidden parent can leave a visible nested reply disconnected from the loaded graph.
-    if posts.contains(where: {
-      $0.available && $0.id.map { !ancestors.contains($0) } == true
-        && ($0.filtered == nil || $0.id.map { revealed.contains($0.postID) } == true)
-    }) {
-      return nil
-    }
-    // Missing relationship data cannot establish an empty reply section.
-    if posts.contains(where: {
-      $0.available && $0.id.map { !ancestors.contains($0) } == true && $0.replyTo == nil
-    }) {
-      return nil
-    }
-    let children = posts.reduce(into: [PostIdentity: [PostRowModel]]()) {
-      if let parent = $1.replyTo { $0[parent, default: []].append($1) }
-    }
-    var queue = [focal]
-    var seen: Set<PostIdentity> = [focal]
-    var offset = 0
-    var hidden = false
-    while offset < queue.count {
-      for post in children[queue[offset]] ?? [] {
-        guard let id = post.id, seen.insert(id).inserted else { continue }
-        queue.append(id)
-        guard post.available else { continue }
-        if post.filtered != nil && !revealed.contains(id.postID) {
-          hidden = true
-        } else {
-          return nil
-        }
-      }
-      offset += 1
-    }
-    if hidden || hiddenReplies { return .filtered }
-    if incomplete { return .partial }
-    let unavailable = posts.contains {
-      !$0.available && $0.id.map { !ancestors.contains($0) } == true
-    }
-    return focus.counts[.replies] == 0 && !unavailable ? .noReplies : .notReturned
+    guard fresh, !loading, !failed else { return nil }
+    return Facts(focal: focal, posts: posts).resolve(
+      fresh: fresh, loading: loading, failed: failed, incomplete: incomplete,
+      revealed: revealed, hiddenReplies: hiddenReplies)
   }
 }

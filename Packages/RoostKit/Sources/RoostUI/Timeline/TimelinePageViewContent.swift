@@ -187,9 +187,7 @@ extension TimelinePageView {
     -> some View
   {
     if searchResults, query.timeline == .community {
-      if let header = model.localSearchRows.flatMap(\.children).first(where: {
-        if case .community = $0.content { true } else { false }
-      }), case .community(let community) = header.content {
+      if let community = Self.firstCommunity(in: model.localSearchRows) {
         CommunityHeaderView(
           community: community, owner: account, readStartedAt: pageState?.lastRefresh?.startedAt
         ).padding(.top, ReadingStyle.rowTop).readingColumn()
@@ -218,13 +216,9 @@ extension TimelinePageView {
   }
 
   @ViewBuilder var publishedReplyNotice: some View {
-    let visible = Set(
-      rows.flatMap(\.children).compactMap { child -> PostIdentity? in
-        if case .post(let post) = child.content, post.available { return post.id }
-        return nil
-      })
     if let reply = postManagementUpdates?.publishedReply(
-      for: query, owner: account, visible: visible)
+      for: query, owner: account,
+      isVisible: { Self.containsAvailablePost($0, in: rows) })
     {
       Button {
         openRoute?.open(.post(reply))
@@ -235,6 +229,30 @@ extension TimelinePageView {
           Text("View post")
         }.minimumTapTarget()
       }.readingColumn().accessibilityIdentifier("published-reply-link")
+    }
+  }
+
+  nonisolated static func firstCommunity(in rows: [TimelineEntryRow]) -> CommunitySummary? {
+    for row in rows {
+      for child in row.children {
+        if case .community(let community) = child.content {
+          return community
+        }
+      }
+    }
+    return nil
+  }
+
+  nonisolated static func containsAvailablePost(
+    _ id: PostIdentity, in rows: [TimelineEntryRow]
+  ) -> Bool {
+    rows.contains { row in
+      row.children.contains { child in
+        if case .post(let post) = child.content {
+          return post.available && post.id == id
+        }
+        return false
+      }
     }
   }
 
@@ -375,38 +393,33 @@ extension TimelinePageView {
         detailInlineRecovery(failure)
       }
     }
-    if query.timeline == .post, let focal = query.owner {
-      let posts = rows.flatMap(\.children).compactMap { child -> PostRowModel? in
-        if case .post(let post) = child.content { return post }
-        return nil
-      }
-      if let empty = DetailRepliesEmptyState.resolve(
-        focal: PostIdentity(postID: focal), posts: posts,
+    if query.timeline == .post,
+      let empty = pageFacts.detailRepliesEmptyState?.resolve(
         fresh: model.cacheState == .fresh && pageState?.lastRefresh?.issues.isEmpty == true,
         loading: model.hasActiveLoad,
         failed: pageState?.loads.values.contains { if case .failed = $0 { true } else { false } }
           == true,
         incomplete: DetailRepliesEmptyState.hasMore(in: pageState),
         revealed: revealed, hiddenReplies: model.hasFilteredReplies
+      )
+    {
+      // The replies section under the focused post, so a compact form of the app's empty state.
+      InlineEmptyState(
+        title: empty == .noReplies ? "No replies yet" : "No replies to show",
+        systemImage: empty == .filtered
+          ? "line.3.horizontal.decrease.circle" : "bubble.left.and.bubble.right",
+        titleIdentifier: "detail-empty-replies"
       ) {
-        // The replies section under the focused post, so a compact form of the app's empty state.
-        InlineEmptyState(
-          title: empty == .noReplies ? "No replies yet" : "No replies to show",
-          systemImage: empty == .filtered
-            ? "line.3.horizontal.decrease.circle" : "bubble.left.and.bubble.right",
-          titleIdentifier: "detail-empty-replies"
-        ) {
-          Group {
-            switch empty {
-            case .noReplies: EmptyView()
-            case .filtered: Text("Your filters hide the loaded replies.")
-            case .notReturned: Text("Some replies may be hidden or unavailable to you.")
-            case .partial:
-              Text("No visible replies in the loaded portion. More results may be available.")
-            }
-          }.accessibilityIdentifier("detail-replies-range")
-        }.readingColumn()
-      }
+        Group {
+          switch empty {
+          case .noReplies: EmptyView()
+          case .filtered: Text("Your filters hide the loaded replies.")
+          case .notReturned: Text("Some replies may be hidden or unavailable to you.")
+          case .partial:
+            Text("No visible replies in the loaded portion. More results may be available.")
+          }
+        }.accessibilityIdentifier("detail-replies-range")
+      }.readingColumn()
     }
     if [TimelineKind.user, .userName].contains(query.timeline), !rows.isEmpty,
       refreshFailure == nil, pageState?.loads[.refresh].isLoading != true,
@@ -455,8 +468,14 @@ extension TimelinePageView {
   }
 
   var offersWindowNavigationFallback: Bool {
-    pageState?.windowWasTrimmed == true
-      && !rows.contains { row in row.children.contains { row.windowGaps.contains($0.id) } }
+    Self.offersWindowNavigationFallback(
+      windowWasTrimmed: pageState?.windowWasTrimmed == true, facts: pageFacts)
+  }
+
+  nonisolated static func offersWindowNavigationFallback(
+    windowWasTrimmed: Bool, facts: TimelinePageFacts
+  ) -> Bool {
+    windowWasTrimmed && !facts.hasVisibleWindowGap
   }
 
   var hasRemoteContinuation: Bool {

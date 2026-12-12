@@ -11,6 +11,10 @@ private enum AppearanceIndexStep { case indexedEntry, indexedChild, lookup }
     @TaskLocal public static var record: (@Sendable (Step) -> Void)?
   }
 
+  package func recordProjectedEntry() {
+    TimelineProjectionWork.record?(.projectedEntry)
+  }
+
   public func recordFilterRuleMatchWork() {
     TimelineProjectionWork.record?(.filterRuleMatch)
   }
@@ -23,6 +27,7 @@ private enum AppearanceIndexStep { case indexedEntry, indexedChild, lookup }
     }
   }
 #else
+  @inlinable package func recordProjectedEntry() {}
   public func recordFilterRuleMatchWork() {}
   private func recordAppearanceIndex(_ step: AppearanceIndexStep) {}
 #endif
@@ -35,10 +40,14 @@ public struct TimelineAppearanceIndex: Sendable {
     case module([String: TimelineItemContent])
   }
   private var entries: [EntryIdentity: Entry] = [:]
+  package private(set) var hasDuplicateEntryIDs = false
   public init(entries: some Sequence<TimelineEntry>) {
     for entry in entries {
       recordAppearanceIndex(.indexedEntry)
-      guard self.entries[entry.id] == nil else { continue }
+      guard self.entries[entry.id] == nil else {
+        hasDuplicateEntryIDs = true
+        continue
+      }
       switch entry.content {
       case .item(let item): self.entries[entry.id] = .item(item)
       case .module(let children):

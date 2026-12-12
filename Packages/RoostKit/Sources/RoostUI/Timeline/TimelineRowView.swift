@@ -59,7 +59,11 @@ struct TimelineRowView: View, Equatable {
     model.renderingID == renderingID && model.owns(query: query, account: account)
   }
   private var hasDynamicHeader: Bool {
-    row.children.contains { child in
+    guard
+      query.timeline == .user || query.timeline == .userName || query.timeline == .post
+        || query.timeline == .community || query.timeline == .list
+    else { return false }
+    return row.children.contains { child in
       switch child.content {
       case .user(let user): isProfileOwner(user)
       case .post(let post): query.timeline == .post && post.id?.postID == query.owner
@@ -111,7 +115,8 @@ struct TimelineRowView: View, Equatable {
     let connections =
       mediaGrid ? [:] : TimelineConversationLayout.connections(for: row, timeline: query.timeline)
     // One VStack per child keeps ForEach on SwiftUI's fast path; its spacing matches the parent.
-    return ForEach(Array(row.renderingChildren.enumerated()), id: \.element.id) { index, rendered in
+    return ForEach(row.renderingChildren) { rendered in
+      let index = rendered.index
       let child = rendered.child
       let connection = connections[child.id] ?? .none
       let previousIsGap =
@@ -132,7 +137,7 @@ struct TimelineRowView: View, Equatable {
         childView(
           child.content,
           childIndex: index,
-          occurrence: row.occurrences.first { ($0.childID ?? row.id.entryID) == child.id },
+          occurrence: rendered.occurrence,
           entry: row.id, child: child.id, renderingID: renderingID, unread: row.unread,
           scope: scope, connection: connection)
       }

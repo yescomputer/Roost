@@ -1,4 +1,6 @@
+import Foundation
 import RoostDomain
+import RoostIdentity
 import SwiftUI
 
 /// Shared controls keep an original post's interactions separate from the post quoting it.
@@ -21,48 +23,92 @@ struct PostActionBar: View {
     ReadingCountFormat.string(
       count, style: preferences?.countDisplay ?? .compact, locale: locale)
   }
-  private var canInteract: Bool {
-    post.id != nil && (mode == .preview || interactions?.available == true)
-  }
-  private func hasVisibleCount(for action: PostAction) -> Bool {
-    (interactions?.count(action, of: post) ?? post.counts[action.count]) != nil
-  }
-  private var visibleActions: [TimelinePostAction] {
-    let arrangement =
-      preferences?.effectiveTimelineActionArrangement ?? TimelineActionArrangement.defaultValue
-    return arrangement.visibleActions.filter { action in
-      switch action {
-      case .reply:
-        showsReply
-          && ((post.id != nil && (mode == .preview || compose != nil))
-            || post.counts[.replies] != nil)
-      case .repost: canInteract || hasVisibleCount(for: .repost)
-      case .like: canInteract || hasVisibleCount(for: .like)
-      case .bookmark: canInteract
-      case .views: post.counts[.views] != nil
-      case .share: post.canonicalLink != nil
+  private nonisolated enum ResolvedAction: Identifiable {
+    case replyInteractive(id: PostIdentity, count: Int?)
+    case replyCount(Int)
+    case interactive(PostAction, count: Int?)
+    case countOnly(PostAction, count: Int)
+    case views(Int)
+    case share(URL)
+
+    var id: TimelinePostAction {
+      switch self {
+      case .replyInteractive, .replyCount: .reply
+      case .interactive(let action, _), .countOnly(let action, _):
+        switch action {
+        case .repost: .repost
+        case .like: .like
+        case .bookmark: .bookmark
+        }
+      case .views: .views
+      case .share: .share
       }
     }
+  }
+  private func resolveCountedAction(
+    _ action: PostAction, canInteract: Bool
+  ) -> ResolvedAction? {
+    let count = interactions?.count(action, of: post) ?? post.counts[action.count]
+    if canInteract {
+      return .interactive(action, count: count)
+    } else if let count {
+      return .countOnly(action, count: count)
+    }
+    return nil
+  }
+  private var resolvedActions: [ResolvedAction] {
+    let arrangement =
+      preferences?.effectiveTimelineActionArrangement ?? TimelineActionArrangement.defaultValue
+    let canInteract = post.id != nil && (mode == .preview || interactions?.available == true)
+    var actions: [ResolvedAction] = []
+    actions.reserveCapacity(max(0, arrangement.order.count - arrangement.hidden.count))
+    for action in arrangement.order where !arrangement.hidden.contains(action) {
+      switch action {
+      case .reply:
+        guard showsReply else { continue }
+        if let id = post.id, mode == .preview || compose != nil {
+          actions.append(.replyInteractive(id: id, count: post.counts[.replies]))
+        } else if let replies = post.counts[.replies] {
+          actions.append(.replyCount(replies))
+        }
+      case .repost:
+        if let resolved = resolveCountedAction(.repost, canInteract: canInteract) {
+          actions.append(resolved)
+        }
+      case .like:
+        if let resolved = resolveCountedAction(.like, canInteract: canInteract) {
+          actions.append(resolved)
+        }
+      case .bookmark:
+        if canInteract { actions.append(.interactive(.bookmark, count: nil)) }
+      case .views:
+        if let count = post.counts[.views] { actions.append(.views(count)) }
+      case .share:
+        if let url = post.canonicalLink { actions.append(.share(url)) }
+      }
+    }
+    return actions
   }
   /// Reply, repost, like, bookmark, views and share in the user's configured order.
   /// Without an interaction queue the counts are only shown.
   var body: some View {
+    let actions = resolvedActions
     Group {
       if preferences?.countDisplay == .full {
         ViewThatFits(in: .horizontal) {
-          actionLine
+          actionLine(actions)
           VStack(alignment: .leading, spacing: 4) {
-            ForEach(visibleActions, id: \.self) { action in
+            ForEach(actions) { action in
               actionView(for: action)
             }
           }
         }
       } else {
         ViewThatFits(in: .horizontal) {
-          actionLine
+          actionLine(actions)
           ScrollView(.horizontal) {
             HStack(spacing: 12) {
-              ForEach(visibleActions, id: \.self) { action in
+              ForEach(actions) { action in
                 actionView(for: action)
               }
             }
@@ -110,100 +156,100 @@ struct PostActionBar: View {
     }
     return items
   }
-  @ViewBuilder private func viewsAction(_ alignment: PostActionAlignment)
-    -> some View
-  {
-    if let count = post.counts[.views] {
-      actionLabel(count, systemImage: "chart.bar", alignment: alignment)
-        .accessibilityIdentifier(identifierPrefix + "post-views")
-    }
-  }
-  @ViewBuilder private func shareAction(_ alignment: PostActionAlignment)
-    -> some View
-  {
-    if let url = post.canonicalLink {
-      ShareLink(item: url) {
-        Label("Share post", systemImage: "square.and.arrow.up").labelStyle(.iconOnly)
-          .foregroundStyle(Self.iconColor)
-          .frame(minWidth: 44, minHeight: 44, alignment: alignment.frameAlignment)
-          .contentShape(Rectangle())
-      }.buttonStyle(.plain)
-        .contextMenu {
-          if mode == .interactive {
-            ShareLink(item: url) { Label("Share via…", systemImage: "square.and.arrow.up") }
-            Button("Copy link", systemImage: "link") { ReadingClipboard.copy(url.absoluteString) }
-            if let exportPostImage, post.available {
-              Button("Share as Image", systemImage: "photo.on.rectangle.angled") {
-                exportPostImage(post)
-              }
-              .accessibilityIdentifier(identifierPrefix + "post-share-image")
+  private func shareAction(url: URL, alignment: PostActionAlignment) -> some View {
+    ShareLink(item: url) {
+      Label("Share post", systemImage: "square.and.arrow.up").labelStyle(.iconOnly)
+        .foregroundStyle(Self.iconColor)
+        .frame(minWidth: 44, minHeight: 44, alignment: alignment.frameAlignment)
+        .contentShape(Rectangle())
+    }.buttonStyle(.plain)
+      .contextMenu {
+        if mode == .interactive {
+          ShareLink(item: url) { Label("Share via…", systemImage: "square.and.arrow.up") }
+          Button("Copy link", systemImage: "link") { ReadingClipboard.copy(url.absoluteString) }
+          if let exportPostImage, post.available {
+            Button("Share as Image", systemImage: "photo.on.rectangle.angled") {
+              exportPostImage(post)
             }
+            .accessibilityIdentifier(identifierPrefix + "post-share-image")
           }
         }
-        .accessibilityIdentifier(identifierPrefix + "post-share")
-    }
+      }
+      .accessibilityIdentifier(identifierPrefix + "post-share")
   }
   /// Icons start on evenly spaced columns from the text's leading edge, and the last action
   /// ends on its trailing edge. A count that grows extends into its own column, so it never
   /// moves its neighbours.
-  private var actionLine: some View {
-    let actions = visibleActions
+  private func actionLine(_ actions: [ResolvedAction]) -> some View {
+    let trailingAction = actions.count > 1 ? actions.last?.id : nil
     return PostActionBarLayout {
-      ForEach(Array(actions.enumerated()), id: \.element) { index, action in
+      ForEach(actions) { action in
         actionView(
           for: action,
-          alignment: index == actions.count - 1 && actions.count > 1 ? .trailing : .leading)
+          alignment: action.id == trailingAction ? .trailing : .leading)
       }
-    }.font(ReadingStyle.metadata).foregroundStyle(Self.actionColor)
+    }
   }
-  @ViewBuilder private func actionView(
-    for action: TimelinePostAction, alignment: PostActionAlignment = .center
+  /// Wraps each resolved action in a concrete container so `ForEach` always sees one static
+  /// child view per element across the primary and fallback layouts.
+  private func actionView(
+    for action: ResolvedAction, alignment: PostActionAlignment = .center
   ) -> some View {
-    switch action {
-    case .reply: replyAction(alignment)
-    case .repost: repostAction(alignment)
-    case .like: likeAction(alignment)
-    case .bookmark: bookmarkAction(alignment)
-    case .views: viewsAction(alignment)
-    case .share: shareAction(alignment)
-    }
-  }
-  @ViewBuilder private func replyAction(_ alignment: PostActionAlignment)
-    -> some View
-  {
-    if showsReply {
-      if let id = post.id, mode == .preview || compose != nil {
-        Button {
-          guard mode == .interactive else { return }
-          compose?.open(
-            .reply(id),
-            ComposeContext(
-              author: post.author?.username,
-              text: post.text.map { String($0.characters) }))
-        } label: {
-          actionLabel(post.counts[.replies], systemImage: "bubble.left", alignment: alignment)
-        }
-        .buttonStyle(.plain).accessibilityIdentifier("reply")
-        .accessibilityLabel(Text("Reply"))
-        .accessibilityValue(post.counts[.replies].map(displayCount) ?? "")
-      } else if let replies = post.counts[.replies] {
-        actionLabel(replies, systemImage: "bubble.left", alignment: alignment)
+    ZStack(alignment: alignment.frameAlignment) {
+      switch action {
+      case .replyInteractive(let id, let count):
+        replyButton(id: id, count: count, alignment: alignment)
+      case .replyCount(let count):
+        actionLabel(count, systemImage: "bubble.left", alignment: alignment)
+      case .interactive(let postAction, let count):
+        interactiveActionButton(postAction, count: count, alignment: alignment)
+      case .countOnly(let postAction, let count):
+        actionLabel(count, systemImage: Self.systemImage(for: postAction), alignment: alignment)
+      case .views(let count):
+        actionLabel(count, systemImage: "chart.bar", alignment: alignment)
+          .accessibilityIdentifier(identifierPrefix + "post-views")
+      case .share(let url):
+        shareAction(url: url, alignment: alignment)
       }
     }
   }
-  private func repostAction(_ alignment: PostActionAlignment) -> some View {
-    actionButton(
-      .repost, systemImage: "arrow.2.squarepath", onImage: "arrow.2.squarepath", tint: .green,
-      alignment: alignment)
+  private func replyButton(
+    id: PostIdentity, count: Int?, alignment: PostActionAlignment
+  ) -> some View {
+    Button {
+      guard mode == .interactive else { return }
+      compose?.open(
+        .reply(id),
+        ComposeContext(
+          author: post.author?.username,
+          text: post.text.map { String($0.characters) }))
+    } label: {
+      actionLabel(count, systemImage: "bubble.left", alignment: alignment)
+    }
+    .buttonStyle(.plain).accessibilityIdentifier("reply")
+    .accessibilityLabel(Text("Reply"))
+    .accessibilityValue(count.map(displayCount) ?? "")
   }
-  private func likeAction(_ alignment: PostActionAlignment) -> some View {
-    actionButton(
-      .like, systemImage: "heart", onImage: "heart.fill", tint: .pink, alignment: alignment)
+  private static func systemImage(for action: PostAction) -> String {
+    switch action {
+    case .repost: "arrow.2.squarepath"
+    case .like: "heart"
+    case .bookmark: "bookmark"
+    }
   }
-  private func bookmarkAction(_ alignment: PostActionAlignment) -> some View {
-    actionButton(
-      .bookmark, systemImage: "bookmark", onImage: "bookmark.fill", tint: .blue, showsCount: false,
-      alignment: alignment)
+  private static func onImage(for action: PostAction) -> String {
+    switch action {
+    case .repost: "arrow.2.squarepath"
+    case .like: "heart.fill"
+    case .bookmark: "bookmark.fill"
+    }
+  }
+  private static func tint(for action: PostAction) -> Color {
+    switch action {
+    case .repost: .green
+    case .like: .pink
+    case .bookmark: .blue
+    }
   }
 
   /// Counts stay readable at caption size in both appearances (about 8:1 light, 10:1 dark);
@@ -238,104 +284,102 @@ struct PostActionBar: View {
   /// A waiting change shows its new state and count at once (the control's status says X has
   /// not confirmed it yet); a refusal returns both to what X last confirmed. A selection differs
   /// in weight or fill as well as color, and a slow wait adds a mark to the symbol.
-  @ViewBuilder private func actionButton(
-    _ action: PostAction, systemImage: String, onImage: String, tint: Color,
-    showsCount: Bool = true, alignment: PostActionAlignment = .center
+  private func interactiveActionButton(
+    _ action: PostAction, count: Int?, alignment: PostActionAlignment
   ) -> some View {
-    let count =
-      showsCount ? (interactions?.count(action, of: post) ?? post.counts[action.count]) : nil
-    if post.id != nil, mode == .preview || interactions?.available == true {
-      let pending = interactions?.isPending(action, of: post) == true
-      let unknown = interactions?.isUnknown(action, of: post) == true
-      let checking = interactions?.isChecking(action, of: post) == true
-      let selected = interactions?.isOn(action, of: post) ?? post.viewer[action.field] ?? false
-      let status: String? =
-        pending
-        ? String(localized: "Waiting for X to confirm")
-        : unknown ? String(localized: "Result unknown") : nil
-      let tintShown = unknown ? Self.unknownTint : selected ? tint : Self.iconColor
-      Group {
-        #if canImport(UIKit)
-          BoundedPostButton(
-            count: count.flatMap { $0 == 0 ? nil : displayCount($0) },
-            image: selected ? onImage : systemImage,
-            tint: tintShown,
-            pending: pending || checking,
-            selected: selected,
-            identifier: identifierPrefix + "post-" + action.rawValue,
-            name: actionName(action, selected: selected),
-            contentAlignment: alignment,
-            spokenCount: count.map(displayCount),
-            status: status,
-            // A repost opens its choice and a confirmed like waits for the answer; neither
-            // taps before the reader has decided.
-            pressFeedback: preferences?.haptics != false && action != .repost && !unknown
-              && !(action == .like && preferences?.confirmLike == true),
-            emphasized: selected,
-            badge: unknown ? "questionmark.circle.fill" : nil,
-            menu: action == .repost && mode == .interactive ? repostChoices : nil,
-            action: {
-              guard mode == .interactive, let interactions, action != .repost else { return }
-              interactions.requestToggle(
-                action, of: post, confirmation: confirmation,
-                required: preferences?.confirmLike == true)
-            }
-          )
-          .fixedSize().frame(minHeight: 44)
-        #else
-          let label = actionLabel(
-            count, systemImage: selected ? onImage : systemImage,
-            tint: tintShown == Self.iconColor ? nil : tintShown, alignment: alignment
-          )
-          .fontWeight(selected ? .bold : nil)
-          .overlay(alignment: .topLeading) {
-            if unknown || pending {
-              Image(systemName: unknown ? "questionmark.circle.fill" : "ellipsis.circle.fill")
-                .font(.caption2.bold()).foregroundStyle(tintShown).offset(x: 12, y: 6)
-                .accessibilityHidden(true)
-            }
+    let systemImage = Self.systemImage(for: action)
+    let onImage = Self.onImage(for: action)
+    let tint = Self.tint(for: action)
+    let pending = interactions?.isPending(action, of: post) == true
+    let unknown = interactions?.isUnknown(action, of: post) == true
+    let checking = interactions?.isChecking(action, of: post) == true
+    let selected = interactions?.isOn(action, of: post) ?? post.viewer[action.field] ?? false
+    let status: String? =
+      pending
+      ? String(localized: "Waiting for X to confirm")
+      : unknown ? String(localized: "Result unknown") : nil
+    let tintShown = unknown ? Self.unknownTint : selected ? tint : Self.iconColor
+    return Group {
+      #if canImport(UIKit)
+        BoundedPostButton(
+          count: count.flatMap { $0 == 0 ? nil : displayCount($0) },
+          image: selected ? onImage : systemImage,
+          tint: tintShown,
+          pending: pending || checking,
+          selected: selected,
+          identifier: identifierPrefix + "post-" + action.rawValue,
+          name: actionName(action, selected: selected),
+          contentAlignment: alignment,
+          spokenCount: count.map(displayCount),
+          status: status,
+          // A repost opens its choice and a confirmed like waits for the answer; neither
+          // taps before the reader has decided.
+          pressFeedback: preferences?.haptics != false && action != .repost && !unknown
+            && !(action == .like && preferences?.confirmLike == true),
+          emphasized: selected,
+          badge: unknown ? "questionmark.circle.fill" : nil,
+          menu: action == .repost && mode == .interactive ? repostChoices : nil,
+          action: {
+            guard mode == .interactive, let interactions, action != .repost else { return }
+            interactions.requestToggle(
+              action, of: post, confirmation: confirmation,
+              required: preferences?.confirmLike == true)
           }
-          .opacity(pending ? 0.6 : 1)
-          if action == .repost {
-            Menu {
-              ForEach(Array(repostChoices.enumerated()), id: \.offset) { _, item in
-                Button(item.title, systemImage: item.image, action: item.perform)
-                  .disabled(item.disabled)
-                  .accessibilityIdentifier(item.identifier ?? "")
-              }
-            } label: {
-              label
-            }
-            .menuStyle(.button).buttonStyle(.plain)
-            .accessibilityLabel(actionName(action, selected: selected))
-            .accessibilityValue(
-              [count.map(displayCount), status].compactMap { $0 }.joined(separator: ", ")
-            )
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            .disabled(pending || checking)
-          } else {
-            Button {
-              guard mode == .interactive, let interactions else { return }
-              interactions.requestToggle(
-                action, of: post, confirmation: confirmation,
-                required: preferences?.confirmLike == true)
-            } label: {
-              label
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(actionName(action, selected: selected))
-            .accessibilityValue(
-              [count.map(displayCount), status].compactMap { $0 }.joined(separator: ", ")
-            )
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            .disabled(pending || checking)
+        )
+        .fixedSize().frame(minHeight: 44)
+      #else
+        let label = actionLabel(
+          count, systemImage: selected ? onImage : systemImage,
+          tint: tintShown == Self.iconColor ? nil : tintShown, alignment: alignment
+        )
+        .fontWeight(selected ? .bold : nil)
+        .overlay(alignment: .topLeading) {
+          if unknown || pending {
+            Image(systemName: unknown ? "questionmark.circle.fill" : "ellipsis.circle.fill")
+              .font(.caption2.bold()).foregroundStyle(tintShown).offset(x: 12, y: 6)
+              .accessibilityHidden(true)
           }
-        #endif
-      }
-      .accessibilityIdentifier(identifierPrefix + "post-" + action.rawValue)
-    } else if let count {
-      actionLabel(count, systemImage: systemImage, alignment: alignment)
+        }
+        .opacity(pending ? 0.6 : 1)
+        if action == .repost {
+          let choices = repostChoices
+          Menu {
+            ForEach(choices.indices, id: \.self) { index in
+              let item = choices[index]
+              Button(item.title, systemImage: item.image, action: item.perform)
+                .disabled(item.disabled)
+                .accessibilityIdentifier(item.identifier ?? "")
+            }
+          } label: {
+            label
+          }
+          .menuStyle(.button).buttonStyle(.plain)
+          .accessibilityLabel(actionName(action, selected: selected))
+          .accessibilityValue(
+            [count.map(displayCount), status].compactMap { $0 }.joined(separator: ", ")
+          )
+          .accessibilityAddTraits(selected ? .isSelected : [])
+          .disabled(pending || checking)
+        } else {
+          Button {
+            guard mode == .interactive, let interactions else { return }
+            interactions.requestToggle(
+              action, of: post, confirmation: confirmation,
+              required: preferences?.confirmLike == true)
+          } label: {
+            label
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(actionName(action, selected: selected))
+          .accessibilityValue(
+            [count.map(displayCount), status].compactMap { $0 }.joined(separator: ", ")
+          )
+          .accessibilityAddTraits(selected ? .isSelected : [])
+          .disabled(pending || checking)
+        }
+      #endif
     }
+    .accessibilityIdentifier(identifierPrefix + "post-" + action.rawValue)
   }
 
   private func actionName(_ action: PostAction, selected: Bool) -> String {
@@ -396,7 +440,7 @@ struct PostActionBarLayout: Layout {
     let sizes = sizes(subviews, cache: &cache)
     let natural =
       sizes.reduce(0) { $0 + $1.width } + Self.minimumGap * CGFloat(max(0, sizes.count - 1))
-    let height = sizes.map(\.height).max() ?? 0
+    let height = sizes.reduce(CGFloat.zero) { max($0, $1.height) }
     guard let width = proposal.width, width.isFinite, width >= natural else {
       return CGSize(width: natural, height: height)
     }
@@ -409,9 +453,10 @@ struct PostActionBarLayout: Layout {
     guard let lastSize = sizes.last else { return }
     // The widest the last action has been keeps the columns still while its count changes.
     cache.last = max(cache.last, lastSize.width)
+    let widths = sizes.map(\.width)
     let xs =
-      Self.columns(sizes.map(\.width), width: bounds.width, last: cache.last)
-      ?? Self.spread(sizes.map(\.width), width: bounds.width)
+      Self.columns(widths, width: bounds.width, last: cache.last)
+      ?? Self.spread(widths, width: bounds.width)
     for (index, subview) in subviews.enumerated() {
       subview.place(
         at: CGPoint(x: bounds.minX + xs[index], y: bounds.midY), anchor: .leading,

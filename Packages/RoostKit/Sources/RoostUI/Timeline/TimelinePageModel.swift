@@ -98,6 +98,24 @@ public final class TimelinePageModel {
     guard next != storedFeedbackIndex else { return }
     withMutation(keyPath: \.feedbackIndex) { storedFeedbackIndex = next }
   }
+  /// Reuses the installed feedback trees on loads-only state transitions, updating only the
+  /// generation without rebuilding or deep-comparing page-sized dictionaries on the main actor.
+  func updateFeedbackIndexGeneration(_ state: TimelineState, query: QueryIdentity) {
+    guard query.timeline == .home, query.sort == "ranked" else {
+      if storedFeedbackIndex.generation != nil {
+        withMutation(keyPath: \.feedbackIndex) { storedFeedbackIndex = TimelineFeedbackIndex() }
+      }
+      return
+    }
+    guard storedFeedbackIndex.generation != state.generation else { return }
+    if storedFeedbackIndex.generation != nil {
+      withMutation(keyPath: \.feedbackIndex) {
+        storedFeedbackIndex.updateGeneration(state.generation)
+      }
+    } else {
+      updateFeedbackIndex(state, query: query)
+    }
+  }
   public func trendPosition(entry: EntryIdentity, child: String?) -> FeedbackPosition? {
     guard let binding, let state,
       [.explore, .exploreSegment, .newsStory].contains(binding.query.timeline),
@@ -114,16 +132,30 @@ public final class TimelinePageModel {
     return displayedRows
   }
   /// Counts each change of `rows`, so a view can follow them without comparing the pages.
-  @ObservationIgnored var storedRowsRevision: UInt64 = 0
+  @ObservationIgnored var storedRowsRevision: UInt64 = 0 {
+    didSet { clearRowMemos() }
+  }
   public var rowsRevision: UInt64 {
     access(keyPath: \.rows)
     return storedRowsRevision
   }
-  @ObservationIgnored var storedLocalRowsRevision: UInt64 = 0
-  /// Read with `rows`, which they were worked out from.
+  @ObservationIgnored var storedLocalRowsRevision: UInt64 = 0 {
+    didSet { clearRowMemos() }
+  }
+  private func clearRowMemos() {
+    mediaSectionsMemo = nil
+    notificationSourcesMemo = nil
+  }
+  var hasMediaSectionsMemo: Bool { mediaSectionsMemo != nil }
+  var hasNotificationSourcesMemo: Bool { notificationSourcesMemo != nil }
+  /// Observe the same rows that the page uses, including behind an active local search.
   @ObservationIgnored var displayedFacts = TimelinePageFacts()
   var facts: TimelinePageFacts {
-    access(keyPath: \.rows)
+    if let input, LoadedPostSearch.showsOriginalRows(for: input) {
+      access(keyPath: \.localSearchRows)
+    } else {
+      access(keyPath: \.rows)
+    }
     return displayedFacts
   }
   @ObservationIgnored private var mediaSectionsMemo:
@@ -224,12 +256,31 @@ public final class TimelinePageModel {
   @ObservationIgnored var observation: Task<Void, Never>?
   var jobs: [LoadDirection: Job] = [:]
   let cooldown = LocalRequestCooldown()
-  @ObservationIgnored let projector: any TimelineProjecting
+  @ObservationIgnored private let projectionPurpose: TimelineProjectionPurpose
+  @ObservationIgnored private let injectedProjector: (any TimelineProjecting)?
+  @ObservationIgnored private(set) var ownedProjector: TimelineProjector?
+  var snapshotScope: TimelineSnapshotScope {
+    guard injectedProjector == nil else { return .full }
+    switch projectionPurpose {
+    case .full: return .full
+    case .ownProfileHeader: return .ownProfileHeader
+    case .stateOnly: return .stateOnly
+    }
+  }
+  var projector: any TimelineProjecting {
+    if let injectedProjector { return injectedProjector }
+    if let ownedProjector { return ownedProjector }
+    let created = TimelineProjector(purpose: projectionPurpose)
+    ownedProjector = created
+    return created
+  }
   @ObservationIgnored let preparePresentation:
     @Sendable (TimelinePresentationInput) async throws -> TimelinePresentation
   @ObservationIgnored var localPresentation: Task<Void, Never>?
   @ObservationIgnored var presentationRevision = UUID()
   @ObservationIgnored var presentationInputRevision = UUID()
+  @ObservationIgnored var installedPresentationInputRevision: UUID?
+  @ObservationIgnored var installedRulesRevision: UInt64?
   @ObservationIgnored var noticeDismissedThroughSequence: UInt64 = 0
   @ObservationIgnored var frames: [EntryIdentity: Double] = [:]
   @ObservationIgnored var contentPositions: [EntryIdentity: Double] = [:]
@@ -238,8 +289,7 @@ public final class TimelinePageModel {
   @ObservationIgnored var rowIDs: [String: EntryIdentity] = [:]
   @ObservationIgnored var orderedRowIDs: [EntryIdentity] = []
   @ObservationIgnored var focalEntry: EntryIdentity?
-  @ObservationIgnored var keyboardPosts: [EntryIdentity: PostRowModel] = [:]
-  @ObservationIgnored var keyboardRoutes: [EntryIdentity: AppRoute] = [:]
+  @ObservationIgnored var keyboardTargets = TimelineKeyboardTargets()
   @ObservationIgnored var rowVersions: [EntryIdentity: UUID] = [:]
   @ObservationIgnored var localRowVersions: [EntryIdentity: UUID] = [:]
   @ObservationIgnored var firstVisible: EntryIdentity?
@@ -303,12 +353,20 @@ public final class TimelinePageModel {
     let reason: ReadReason
     let readNotBefore: ContinuousClock.Instant?
   }
-  public init(
+  public convenience init(
     refreshGate: TimelineRefreshGate = TimelineRefreshGate(), now: @escaping () -> Date = Date.init
+  ) {
+    self.init(refreshGate: refreshGate, now: now, projectionPurpose: .full)
+  }
+  init(
+    refreshGate: TimelineRefreshGate = TimelineRefreshGate(),
+    now: @escaping () -> Date = Date.init,
+    projectionPurpose: TimelineProjectionPurpose
   ) {
     self.refreshGate = refreshGate
     self.now = now
-    projector = TimelineProjector()
+    self.projectionPurpose = projectionPurpose
+    injectedProjector = nil
     preparePresentation = TimelinePresentation.prepare
   }
   init(
@@ -316,7 +374,8 @@ public final class TimelinePageModel {
     prepare: @escaping @Sendable (TimelinePresentationInput) async throws -> TimelinePresentation =
       TimelinePresentation.prepare
   ) {
-    self.projector = projector
+    projectionPurpose = .full
+    injectedProjector = projector
     preparePresentation = prepare
     refreshGate = TimelineRefreshGate()
     now = Date.init
@@ -329,7 +388,9 @@ public final class TimelinePageModel {
     viewportSaveTask?.cancel()
     if let reader, let binding {
       let final = viewportUpdate()
-      Task { await reader.close(binding, viewport: final?.anchor, observation: final?.observation) }
+      TimelinePageStartup.launchClose(
+        previous: nil, reader: reader, binding: binding, anchor: final?.anchor,
+        observation: final?.observation)
     }
   }
   public func owns(query: QueryIdentity, account: AccountRef) -> Bool {
@@ -359,52 +420,24 @@ public final class TimelinePageModel {
     phase = .opening
     let token = renderingID
     let projector = self.projector
+    let preparePresentation = self.preparePresentation
+    let pendingClose = pendingCloses[query]?.task
+    let initial = TimelinePageStartup.InitialContext(
+      filters: filters.rules,
+      filterRevision: filters.revision,
+      feedKeywords: filters.feedKeywords,
+      replyKeywords: filters.replyKeywords,
+      hardLabor: filters.hardLabor,
+      options: projection,
+      includeExposure: exposure != nil,
+      presentationInputRevision: presentationInputRevision,
+      presentationRevision: presentationRevision)
     // Each opening owns a fresh slot, so a delayed close cannot unbind a reopened page.
     let slot = UUID()
-    startup = Task { @MainActor [weak self, reader, projector] in
-      var opened: TimelineBinding?
-      do {
-        let binding = try await reader.open(slotID: slot, query: query, account: account)
-        opened = binding
-        try Task.checkCancellation()
-        guard self?.install(binding, token: token) == true else {
-          await reader.close(binding)
-          return
-        }
-        let snapshots = try await reader.snapshots(binding)
-        let observer = Task { @MainActor [weak self, projector] in
-          do {
-            for await snapshot in snapshots {
-              guard let (sequence, filters, filterRevision) = self?.beginProjection(snapshot) else {
-                return
-              }
-              let rows = try await projector.project(snapshot, filters: filters)
-              try Task.checkCancellation()
-              try await self?.prepareAndAccept(
-                snapshot, rows: rows, token: token, sequence: sequence,
-                filterRevision: filterRevision)
-            }
-          } catch {
-            // The owner decides cancellation and page replacement.
-          }
-        }
-        guard self?.installObserver(observer, token: token) == true else {
-          observer.cancel()
-          await reader.close(binding)
-          return
-        }
-        if let pendingClose = self?.pendingCloses[query]?.task {
-          await pendingClose.value
-          try Task.checkCancellation()
-        }
-        let cache = try await reader.restore(binding)
-        try Task.checkCancellation()
-        self?.didRestore(cache, token: token, refresh: refresh)
-      } catch {
-        if let opened { await reader.close(opened) }
-        self?.failedOpening(token)
-      }
-    }
+    startup = TimelinePageStartup.startOpening(
+      slot: slot, query: query, account: account, reader: reader, pendingClose: pendingClose,
+      token: token, refresh: refresh, initial: initial, snapshotScope: snapshotScope,
+      projector: projector, preparePresentation: preparePresentation, model: self)
   }
   @discardableResult
   public func stop() -> Task<Void, Never>? {
@@ -428,6 +461,8 @@ public final class TimelinePageModel {
     localPresentation = nil
     presentationRevision = UUID()
     presentationInputRevision = UUID()
+    installedPresentationInputRevision = nil
+    installedRulesRevision = nil
     noticeDismissedThroughSequence = 0
     for job in jobs.values { job.task.cancel() }
     jobs.removeAll()
@@ -440,25 +475,33 @@ public final class TimelinePageModel {
       let query = binding.query
       let previous = pendingCloses[query]?.task
       let closeID = UUID()
-      let task = Task { [weak self] in
-        await previous?.value
-        await reader.close(
-          binding, viewport: finalViewport?.anchor, observation: finalViewport?.observation)
-        await MainActor.run {
-          if self?.pendingCloses[query]?.id == closeID {
-            self?.pendingCloses.removeValue(forKey: query)
-          }
+      let closeTask = TimelinePageStartup.launchClose(
+        previous: previous, reader: reader, binding: binding, anchor: finalViewport?.anchor,
+        observation: finalViewport?.observation)
+      pendingCloses[query] = (closeID, closeTask)
+      closing = Task { @MainActor [weak self] in
+        await closeTask.value
+        if self?.pendingCloses[query]?.id == closeID {
+          self?.pendingCloses.removeValue(forKey: query)
         }
       }
-      pendingCloses[query] = (closeID, task)
-      closing = task
     } else {
       closing = nil
     }
     binding = nil
+    reader = nil
+    ownedProjector = nil
+    filters = .empty
+    feedKeywords = .empty
+    replyKeywords = .empty
+    hardLabor = .empty
+    filterRevision = 0
+    projectionOptions = ReadingProjectionOptions()
     withMutation(keyPath: \.rows) {
       displayedRows = []
       displayedFacts = TimelinePageFacts()
+      rowIndices.removeAll()
+      keyboardTargets.removeAll()
       storedRowsRevision &+= 1
     }
     containsOwnerHeader = false
@@ -491,13 +534,10 @@ public final class TimelinePageModel {
     frames.removeAll()
     contentPositions.removeAll()
     visible.removeAll()
-    rowIndices.removeAll()
     rowIDs.removeAll()
     orderedRowIDs.removeAll()
     focalEntry = nil
     hasFilteredReplies = false
-    keyboardPosts.removeAll()
-    keyboardRoutes.removeAll()
     rowVersions.removeAll()
     localRowVersions.removeAll()
     firstVisible = nil
@@ -510,21 +550,92 @@ public final class TimelinePageModel {
     normalizedScrollOffset = nil
     return closing
   }
-  func install(_ binding: TimelineBinding, token: UUID) -> Bool {
-    guard token == renderingID else { return false }
+  func finishOpening(
+    binding: TimelineBinding,
+    cache: TimelineCacheState,
+    snapshots: AsyncStream<TimelineSnapshot>,
+    firstSnapshot: TimelineSnapshot?,
+    prepared: TimelinePageStartup.PreparedSnapshot?,
+    token: UUID,
+    refresh: Bool
+  ) -> Bool {
+    guard token == renderingID, !Task.isCancelled else { return false }
     self.binding = binding
+    startup = nil
+    var replayFirst = false
+    if let prepared,
+      filterRevision == prepared.context.filterRevision,
+      presentationInputRevision == prepared.context.presentationInputRevision,
+      presentationRevision == prepared.context.presentationRevision,
+      localSearchText.isEmpty,
+      noticeDismissedThroughSequence == 0,
+      displayedRows.isEmpty,
+      displayedState == nil
+    {
+      lastSnapshot = prepared.snapshot
+      projectionSequence += 1
+      rawRows = prepared.rawRows
+      projectedSnapshot = prepared.snapshot
+      acceptedSequence = projectionSequence
+      acceptedFilterRevision = prepared.context.filterRevision
+      installedRulesRevision = prepared.context.filters.revision
+      install(prepared.presentation, snapshot: prepared.snapshot)
+      installedPresentationInputRevision = prepared.context.presentationInputRevision
+      presentationRevision = UUID()
+    } else if let firstSnapshot {
+      lastSnapshot = firstSnapshot
+      replayFirst = true
+    }
+    observation = observeSnapshots(snapshots, replayFirst: replayFirst, token: token)
+    didRestore(cache, token: token, refresh: refresh)
     return true
   }
-  func installObserver(_ task: Task<Void, Never>, token: UUID) -> Bool {
-    guard token == renderingID else { return false }
-    observation = task
-    return true
+  private func observeSnapshots(
+    _ snapshots: AsyncStream<TimelineSnapshot>,
+    replayFirst: Bool,
+    token: UUID
+  ) -> Task<Void, Never> {
+    let projector = self.projector
+    return Task { @MainActor [weak self, projector] in
+      do {
+        var iterator = snapshots.makeAsyncIterator()
+        var pendingReplay = replayFirst
+        while true {
+          let snapshot: TimelineSnapshot
+          if pendingReplay {
+            pendingReplay = false
+            guard let first = self?.lastSnapshot else { return }
+            snapshot = first
+          } else if let next = await iterator.next() {
+            snapshot = next
+          } else {
+            return
+          }
+          try Task.checkCancellation()
+          guard self?.renderingID == token,
+            let (sequence, filters, filterRevision) = self?.beginProjection(snapshot)
+          else { return }
+          if self?.acceptReusablePresentationIfPossible(
+            snapshot, token: token, sequence: sequence, filterRevision: filterRevision) == true
+          {
+            continue
+          }
+          let rows = try await projector.project(snapshot, filters: filters)
+          try Task.checkCancellation()
+          try await self?.prepareAndAccept(
+            snapshot, rows: rows, token: token, sequence: sequence,
+            filterRevision: filterRevision)
+          guard self != nil else { return }
+        }
+      } catch {
+        // The owner decides cancellation and page replacement.
+      }
+    }
   }
   func didRestore(_ cache: TimelineCacheState, token: UUID, refresh: Bool) {
     guard token == renderingID else { return }
     cacheState = cache
     phase = .ready
-    startup = nil
     // A required reload can be queued either while visible or while covered. Returning
     // before restoration finishes must consume that intent even when the cache is fresh.
     if reloadWhenOpen || pendingRefresh != nil {
@@ -613,6 +724,8 @@ public final class TimelinePageModel {
     guard token == renderingID else { return }
     phase = .failed
     startup = nil
+    reader = nil
+    ownedProjector = nil
   }
   func beginProjection(_ snapshot: TimelineSnapshot) -> (UInt64, FilterRuleSet, UInt64)? {
     guard snapshot.binding == binding else { return nil }
@@ -647,6 +760,10 @@ nonisolated struct TimelineFeedbackIndex: Sendable, Equatable {
       }
       entries[entry.id] = Entry(tree: entry.feedback, children: children)
     }
+  }
+
+  mutating func updateGeneration(_ generation: UInt64) {
+    self.generation = generation
   }
 
   func tree(entry: EntryIdentity, child: String?) -> TimelineFeedback? {

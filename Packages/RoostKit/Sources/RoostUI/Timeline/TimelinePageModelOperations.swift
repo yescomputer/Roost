@@ -33,6 +33,7 @@ extension TimelinePageModel {
     _ snapshot: TimelineSnapshot, rows: [TimelineEntryRow], token: UUID, sequence: UInt64,
     filterRevision: UInt64, local: Bool = false
   ) async throws {
+    var allowIncremental = !local
     while true {
       try Task.checkCancellation()
       guard token == renderingID, snapshot.binding == binding else { return }
@@ -40,16 +41,59 @@ extension TimelinePageModel {
         guard sequence == acceptedSequence, filterRevision == acceptedFilterRevision else { return }
       } else {
         guard sequence > acceptedSequence, filterRevision == self.filterRevision else { return }
+        if acceptReusablePresentationIfPossible(
+          snapshot, token: token, sequence: sequence, filterRevision: filterRevision)
+        {
+          return
+        }
       }
       let baseline = presentationRevision
       let settings = presentationInputRevision
+      if allowIncremental,
+        let delta = homePostInteractionDeltaIfEligible(
+          snapshot: snapshot, filterRevision: filterRevision)
+      {
+        guard
+          let update = try await prepareHomePostInteraction(
+            snapshot: snapshot, rawRows: rows)
+        else {
+          allowIncremental = false
+          continue
+        }
+        try Task.checkCancellation()
+        guard token == renderingID, snapshot.binding == binding else { return }
+        guard sequence > acceptedSequence, filterRevision == self.filterRevision else { return }
+        guard baseline == presentationRevision,
+          settings == presentationInputRevision,
+          installedPresentationInputRevision == settings,
+          installedRulesRevision == filters.revision,
+          filterRevision == acceptedFilterRevision,
+          projectedSnapshot?.contentRevision == delta.previousContentRevision
+        else {
+          allowIncremental = false
+          continue
+        }
+        rawRows = rows
+        projectedSnapshot = snapshot
+        acceptedSequence = sequence
+        acceptedFilterRevision = filterRevision
+        installedRulesRevision = filters.revision
+        installHomePostInteraction(update, snapshot: snapshot)
+        installedPresentationInputRevision = settings
+        presentationRevision = UUID()
+        return
+      }
       let input = TimelinePresentationInput(
         snapshot: snapshot, rawRows: rows, previousRows: self.rows,
         previousLocalRows: localSearchRows, previousState: state, newPostEntries: newPostEntries,
         noticeDismissed: sequence <= noticeDismissedThroughSequence,
         options: projectionOptions, searchText: localSearchText,
         feedKeywords: feedKeywords, replyKeywords: replyKeywords, hardLabor: hardLabor,
-        previousRowVersions: rowVersions, previousLocalRowVersions: localRowVersions)
+        previousRowVersions: rowVersions, previousLocalRowVersions: localRowVersions,
+        previousLoadedPostCount: loadedLocalPostCount,
+        includeExposure: exposure != nil,
+        includeExposureStatuses: !local,
+        stateKnownUnchanged: local && displayedState != nil)
       let presentation = try await preparePresentation(input)
       try Task.checkCancellation()
       guard token == renderingID, snapshot.binding == binding else { return }
@@ -59,6 +103,7 @@ extension TimelinePageModel {
         guard sequence > acceptedSequence, filterRevision == self.filterRevision else { return }
       }
       guard baseline == presentationRevision, settings == presentationInputRevision else {
+        allowIncremental = false
         continue
       }
       if !local {
@@ -66,11 +111,104 @@ extension TimelinePageModel {
         projectedSnapshot = snapshot
         acceptedSequence = sequence
         acceptedFilterRevision = filterRevision
+        installedRulesRevision = filters.revision
       }
       install(presentation, snapshot: snapshot)
+      installedPresentationInputRevision = settings
       presentationRevision = UUID()
       return
     }
+  }
+  private func homePostInteractionDeltaIfEligible(
+    snapshot: TimelineSnapshot, filterRevision: UInt64
+  ) -> TimelinePostInteractionDelta? {
+    guard snapshot.binding == binding,
+      snapshot.binding.query.timeline == .home,
+      projector is TimelineProjector,
+      filterRevision == self.filterRevision,
+      filterRevision == acceptedFilterRevision,
+      installedRulesRevision == filters.revision,
+      installedPresentationInputRevision == presentationInputRevision,
+      focalEntry == nil,
+      !hasFilteredReplies,
+      displayedLocalRows.isEmpty,
+      localRowVersions.isEmpty,
+      displayedRows.count == rowIndices.count,
+      displayedRows.count == rowIDs.count,
+      displayedRows.count == orderedRowIDs.count,
+      displayedRows.count == rowVersions.count,
+      let previous = projectedSnapshot,
+      displayedState != nil,
+      let delta = TimelinePresentation.homePostInteractionDelta(from: previous, to: snapshot)
+    else { return nil }
+    return delta
+  }
+  private func prepareHomePostInteraction(
+    snapshot: TimelineSnapshot, rawRows: [TimelineEntryRow]
+  ) async throws -> TimelineHomePostInteractionUpdate? {
+    guard let previousState = displayedState else { return nil }
+    let input = TimelineHomePostInteractionInput(
+      snapshot: snapshot,
+      previousState: previousState,
+      previousRawRows: self.rawRows,
+      rawRows: rawRows,
+      previousRows: displayedRows,
+      rowIndices: rowIndices,
+      rowIDs: rowIDs,
+      anchorAliases: anchorAliases,
+      keyboardTargets: keyboardTargets,
+      options: projectionOptions,
+      feedKeywords: feedKeywords,
+      replyKeywords: replyKeywords,
+      hardLabor: hardLabor)
+    return try await TimelinePresentation.prepareHomePostInteraction(input)
+  }
+  private func installHomePostInteraction(
+    _ update: TimelineHomePostInteractionUpdate, snapshot: TimelineSnapshot
+  ) {
+    if !update.updates.isEmpty {
+      withMutation(keyPath: \.rows) {
+        for item in update.updates {
+          displayedRows[item.index] = item.row
+          rowVersions[item.id] = item.version
+          keyboardTargets.set(item.keyboardModuleTarget, at: item.index)
+        }
+        storedRowsRevision &+= 1
+      }
+    }
+    if !displayedRows.isEmpty, input?.timeline == .home { LaunchMilestone.firstTimelineRows() }
+    if update.stateChanged {
+      withMutation(keyPath: \.state) { displayedState = snapshot.state }
+      updateFeedbackIndexGeneration(snapshot.state, query: snapshot.binding.query)
+    }
+  }
+  /// Reuses the installed presentation when a non-zero `contentRevision` snapshot for the same
+  /// binding changes only loading, generation, or viewport state and no filter/local-projection
+  /// change is pending.
+  func acceptReusablePresentationIfPossible(
+    _ snapshot: TimelineSnapshot, token: UUID, sequence: UInt64, filterRevision: UInt64
+  ) -> Bool {
+    guard token == renderingID,
+      snapshot.binding == binding,
+      projector is TimelineProjector,
+      sequence > acceptedSequence,
+      filterRevision == self.filterRevision,
+      filterRevision == acceptedFilterRevision,
+      installedRulesRevision == filters.revision,
+      installedPresentationInputRevision == presentationInputRevision,
+      let previous = projectedSnapshot,
+      let previousState = displayedState,
+      TimelinePresentation.canReuse(from: previous, to: snapshot)
+    else { return false }
+    projectedSnapshot = snapshot
+    acceptedSequence = sequence
+    acceptedFilterRevision = filterRevision
+    if TimelinePresentation.reusableStateChanged(from: previousState, to: snapshot.state) {
+      withMutation(keyPath: \.state) { displayedState = snapshot.state }
+      updateFeedbackIndexGeneration(snapshot.state, query: snapshot.binding.query)
+    }
+    presentationRevision = UUID()
+    return true
   }
   func install(_ presentation: TimelinePresentation, snapshot: TimelineSnapshot) {
     detailDeletedByYou =
@@ -92,16 +230,15 @@ extension TimelinePageModel {
       withMutation(keyPath: \.rows) {
         displayedRows = presentation.rows
         displayedFacts = presentation.facts
+        rowIndices = presentation.indices
+        keyboardTargets = presentation.keyboardTargets
         storedRowsRevision &+= 1
       }
       containsOwnerHeader = presentation.ownerHeader
       containsAvailableProfileOwner = presentation.availableProfileOwner
       containsPost = presentation.containsPost
-      rowIndices = presentation.indices
       rowIDs = presentation.ids
       orderedRowIDs = presentation.orderedIDs
-      keyboardPosts = presentation.keyboardPosts
-      keyboardRoutes = presentation.keyboardRoutes
       // This visits only the on-screen identities, never the full page or all entity bodies.
       firstVisible = visible.min {
         (rowIndices[$0] ?? Int.max) < (rowIndices[$1] ?? Int.max)
@@ -116,6 +253,8 @@ extension TimelinePageModel {
     if presentation.localRowsChanged {
       withMutation(keyPath: \.localSearchRows) {
         displayedLocalRows = presentation.localSearchRows
+        // A refresh can move a window gap without changing any matching result.
+        if !presentation.rowsChanged { displayedFacts = presentation.facts }
         storedLocalRowsRevision &+= 1
       }
     }
@@ -124,7 +263,9 @@ extension TimelinePageModel {
     anchorAliases = presentation.aliases
     newPostEntries = presentation.newPostEntries
     updateNewPostNotice()
-    exposure?.update(presentation.exposure)
+    if presentation.hasExposureUpdate {
+      exposure?.update(presentation.exposure)
+    }
     if !presentation.rows.isEmpty, input?.timeline == .home { LaunchMilestone.firstTimelineRows() }
     if presentation.stateChanged {
       withMutation(keyPath: \.state) { displayedState = snapshot.state }
@@ -249,13 +390,21 @@ extension TimelinePageModel {
     focus.move(by: step, in: orderedRowIDs, indices: rowIndices)
     return focus.entry
   }
+  func keyboardRoute(for id: EntryIdentity) -> AppRoute? {
+    guard let index = rowIndices[id] else { return nil }
+    return keyboardTargets.route(in: displayedRows, at: index)
+  }
+  func keyboardPost(for id: EntryIdentity) -> PostRowModel? {
+    guard let index = rowIndices[id] else { return nil }
+    return keyboardTargets.post(in: displayedRows, at: index)
+  }
   public var focusedRoute: AppRoute? {
     access(keyPath: \.rows)
-    return focus.entry.flatMap { keyboardRoutes[$0] }
+    return focus.entry.flatMap { keyboardRoute(for: $0) }
   }
   public var focusedPost: PostRowModel? {
     access(keyPath: \.rows)
-    return focus.entry.flatMap { keyboardPosts[$0] }
+    return focus.entry.flatMap { keyboardPost(for: $0) }
   }
   public func focusedPost(matchingFilterRevision revision: UInt64) -> PostRowModel? {
     acceptedFilterRevision == revision ? focusedPost : nil

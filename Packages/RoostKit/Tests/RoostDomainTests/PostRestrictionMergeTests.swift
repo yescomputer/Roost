@@ -270,4 +270,253 @@ extension PostRestrictionMergeTests {
     #expect(committed.changedPosts.contains(post) && committed.changedPosts.contains(reply))
     #expect(after.conversationMuteReadVersion != before.conversationMuteReadVersion)
   }
+
+  private func memberPatch(_ id: PostIdentity, conversation: FieldInput<PostIdentity>) -> PostPatch
+  {
+    var patch = PostPatch(id: id)
+    patch.conversation = conversation
+    return patch
+  }
+
+  private func viewerPatch(
+    _ id: PostIdentity, account: AccountID? = nil, muted: FieldInput<Bool>?
+  ) -> PostViewerPatch {
+    var patch = PostViewerPatch(account: account ?? self.account, post: id, fields: [:])
+    patch.conversationMuted = muted
+    return patch
+  }
+
+  @Test(arguments: [false, true])
+  func sameBatchConversationMutePrefersTrueAndRespectsAbsentNullAndAccountIsolation(
+    _ trueLast: Bool
+  ) throws {
+    let otherAccount = AccountID(userID: "SYNTHETIC-other-owner")
+    let otherConversation = PostIdentity(postID: "SYNTHETIC-other-conversation")
+    let committedSibling = PostIdentity(postID: "SYNTHETIC-committed-sibling")
+    let stagedOnly = PostIdentity(postID: "SYNTHETIC-staged-only")
+    let unrelated = PostIdentity(postID: "SYNTHETIC-unrelated")
+    var store = EntityStore()
+    var seed = EntityDelta()
+    seed.posts = [
+      memberPatch(committedSibling, conversation: .value(conversation)),
+      memberPatch(unrelated, conversation: .value(otherConversation)),
+    ]
+    try store.apply(seed, account: account, order: 1)
+    var otherSeed = EntityDelta()
+    otherSeed.posts = [memberPatch(committedSibling, conversation: .value(conversation))]
+    try store.apply(otherSeed, account: otherAccount, order: 1)
+
+    let batchMembers = (0..<12).map { PostIdentity(postID: "SYNTHETIC-member-\($0)") }
+    let trueMember = PostIdentity(postID: "SYNTHETIC-true-member")
+    var batch = EntityDelta()
+    var orderedPosts = batchMembers.map { memberPatch($0, conversation: .value(conversation)) }
+    var orderedViewers: [PostViewerPatch] = batchMembers.enumerated().map { index, id in
+      let muted: FieldInput<Bool> =
+        switch index {
+        case 0: .missing
+        case 1: .null
+        default: .value(false)
+        }
+      return viewerPatch(id, muted: muted)
+    }
+    if trueLast {
+      orderedPosts.append(memberPatch(trueMember, conversation: .value(conversation)))
+      orderedViewers.append(viewerPatch(trueMember, muted: .value(true)))
+    } else {
+      orderedPosts.insert(memberPatch(trueMember, conversation: .value(conversation)), at: 0)
+      orderedViewers.insert(viewerPatch(trueMember, muted: .value(true)), at: 0)
+    }
+    orderedPosts.append(memberPatch(stagedOnly, conversation: .value(conversation)))
+    batch.posts = orderedPosts
+    batch.postViewers = orderedViewers
+
+    let applied = try store.apply(batch, account: account, order: 2)
+    let allMembers = batchMembers + [trueMember, committedSibling, stagedOnly]
+    for id in allMembers {
+      #expect(store.projection(account: account, id: id)?.viewer.conversationMuted == true)
+      #expect(applied.changedPosts.contains(id))
+    }
+    #expect(store.projection(account: account, id: unrelated)?.viewer.conversationMuted == nil)
+    #expect(!applied.changedPosts.contains(unrelated))
+    #expect(
+      store.projection(account: otherAccount, id: committedSibling)?.viewer.conversationMuted == nil
+    )
+
+    let versionBeforeAbsent = store.projection(account: account, id: committedSibling)?
+      .conversationMuteReadVersion
+    var absentOnly = EntityDelta()
+    absentOnly.postViewers = [
+      viewerPatch(batchMembers[0], muted: .missing),
+      viewerPatch(batchMembers[1], muted: .null),
+      viewerPatch(batchMembers[2], muted: nil),
+    ]
+    let preparedAbsent = try store.prepare(absentOnly, account: account, order: 3)
+    store.commit(preparedAbsent)
+    #expect(preparedAbsent.changedPosts.isEmpty)
+    #expect(preparedAbsent.stagedEntityCount == 3)
+    #expect(
+      store.projection(account: account, id: committedSibling)?.viewer.conversationMuted == true)
+    #expect(
+      store.projection(account: account, id: committedSibling)?.conversationMuteReadVersion
+        == versionBeforeAbsent)
+
+    var unmute = EntityDelta()
+    unmute.postViewers = [
+      viewerPatch(batchMembers[0], muted: .missing),
+      viewerPatch(batchMembers[1], muted: .null),
+      viewerPatch(batchMembers[2], muted: .value(false)),
+    ]
+    _ = try store.apply(unmute, account: account, order: 4)
+    for id in allMembers {
+      #expect(store.projection(account: account, id: id)?.viewer.conversationMuted == false)
+    }
+  }
+
+  @Test func sameBatchConversationMuteTracksJoiningLeavingAndMovingMembers() throws {
+    let otherConversation = PostIdentity(postID: "SYNTHETIC-conversation-2")
+    let c1Source = PostIdentity(postID: "SYNTHETIC-c1-source")
+    let staying = PostIdentity(postID: "SYNTHETIC-staying")
+    let movingToC2 = PostIdentity(postID: "SYNTHETIC-moving")
+    let leavingToNull = PostIdentity(postID: "SYNTHETIC-leaving")
+    let joiningC1 = PostIdentity(postID: "SYNTHETIC-joining")
+    let c2Source = PostIdentity(postID: "SYNTHETIC-c2-source")
+    let c2Sibling = PostIdentity(postID: "SYNTHETIC-c2-sibling")
+
+    var store = EntityStore()
+    var initial = EntityDelta()
+    initial.posts = [
+      memberPatch(c1Source, conversation: .value(conversation)),
+      memberPatch(staying, conversation: .value(conversation)),
+      memberPatch(movingToC2, conversation: .value(conversation)),
+      memberPatch(leavingToNull, conversation: .value(conversation)),
+      memberPatch(c2Source, conversation: .value(otherConversation)),
+      memberPatch(c2Sibling, conversation: .value(otherConversation)),
+    ]
+    try store.apply(initial, account: account, order: 1)
+
+    var update = EntityDelta()
+    update.posts = [
+      memberPatch(movingToC2, conversation: .value(otherConversation)),
+      memberPatch(leavingToNull, conversation: .null),
+      memberPatch(joiningC1, conversation: .value(conversation)),
+    ]
+    update.postViewers = [
+      viewerPatch(c1Source, muted: .value(true)),
+      viewerPatch(c2Source, muted: .value(false)),
+    ]
+    try store.apply(update, account: account, order: 2)
+
+    for id in [c1Source, staying, joiningC1] {
+      #expect(store.projection(account: account, id: id)?.viewer.conversationMuted == true)
+    }
+    for id in [c2Source, c2Sibling, movingToC2] {
+      #expect(store.projection(account: account, id: id)?.viewer.conversationMuted == false)
+    }
+    #expect(store.projection(account: account, id: leavingToNull)?.viewer.conversationMuted == nil)
+  }
+
+  @Test func conversationMutePropagationHonorsObservationOrderingAndWriteProtection() throws {
+    let sibling = PostIdentity(postID: "SYNTHETIC-sibling")
+    var store = EntityStore()
+    var initial = EntityDelta()
+    initial.posts = [
+      memberPatch(post, conversation: .value(conversation)),
+      memberPatch(sibling, conversation: .value(conversation)),
+    ]
+    try store.apply(initial, account: account, order: 1)
+
+    let owner1 = AccountRef(id: account, sessionGeneration: 1)
+    let owner2 = AccountRef(id: account, sessionGeneration: 2)
+    let clock = RequestObservationClock()
+    let obs1 = try clock.begin(owner1)
+    let obs2 = try clock.begin(owner1)
+    let obs3 = try clock.begin(owner1)
+    let otherClockObs = try RequestObservationClock().begin(owner1)
+    let nextSessionObs = try RequestObservationClock().begin(owner2)
+
+    func muteDelta(_ muted: Bool) -> EntityDelta {
+      var result = EntityDelta()
+      result.postViewers = [viewerPatch(post, muted: .value(muted))]
+      return result
+    }
+
+    try store.apply(muteDelta(true), account: account, order: 2, observation: obs2)
+    let expectedObs2 = PostProjectionVersion(store: obs2.clock, revision: obs2.sequence)
+    for id in [post, sibling] {
+      let projection = try #require(store.projection(account: account, id: id))
+      #expect(projection.viewer.conversationMuted == true)
+      #expect(projection.conversationMuteReadVersion == expectedObs2)
+    }
+
+    let rejectedObservations: [RequestObservation?] = [obs1, obs2, otherClockObs, nil]
+    for (index, rejected) in rejectedObservations.enumerated() {
+      let prepared = try store.prepare(
+        muteDelta(false), account: account, order: UInt64(3 + index), muteObservation: rejected)
+      store.commit(prepared)
+      #expect(prepared.changedPosts.isEmpty)
+      #expect(prepared.stagedEntityCount == 1)
+      for id in [post, sibling] {
+        let projection = try #require(store.projection(account: account, id: id))
+        #expect(projection.viewer.conversationMuted == true)
+        #expect(projection.conversationMuteReadVersion == expectedObs2)
+      }
+    }
+
+    let newer = try store.apply(muteDelta(false), account: account, order: 2, observation: obs3)
+    #expect(newer.changedPosts == [post, sibling])
+    let expectedObs3 = PostProjectionVersion(store: obs3.clock, revision: obs3.sequence)
+    for id in [post, sibling] {
+      let projection = try #require(store.projection(account: account, id: id))
+      #expect(projection.viewer.conversationMuted == false)
+      #expect(projection.conversationMuteReadVersion == expectedObs3)
+    }
+
+    _ = try store.apply(muteDelta(true), account: account, order: 1, observation: nextSessionObs)
+    let expectedNext = PostProjectionVersion(
+      store: nextSessionObs.clock, revision: nextSessionObs.sequence)
+    for id in [post, sibling] {
+      let projection = try #require(store.projection(account: account, id: id))
+      #expect(projection.viewer.conversationMuted == true)
+      #expect(projection.conversationMuteReadVersion == expectedNext)
+    }
+  }
+
+  @Test func conversationMutePreparationStagesAtomicallyAndRollsBackOnError() throws {
+    let sibling = PostIdentity(postID: "SYNTHETIC-sibling")
+    var initial = EntityDelta()
+    initial.posts = [
+      memberPatch(post, conversation: .value(conversation)),
+      memberPatch(sibling, conversation: .value(conversation)),
+    ]
+    var mute = EntityDelta()
+    mute.postViewers = [viewerPatch(post, muted: .value(true))]
+
+    var store = EntityStore()
+    try store.apply(initial, account: account, order: 1)
+    let prepared = try store.prepare(mute, account: account, order: 2)
+    #expect(prepared.changedPosts == [post, sibling])
+    #expect(store.projection(account: account, id: post)?.viewer.conversationMuted == nil)
+    #expect(store.projection(account: account, id: sibling)?.viewer.conversationMuted == nil)
+
+    var wrongAccountDelta = EntityDelta()
+    wrongAccountDelta.postViewers = [
+      viewerPatch(post, account: AccountID(userID: "SYNTHETIC-other-owner"), muted: .value(true))
+    ]
+    #expect(throws: EntityStoreError.wrongAccount) {
+      _ = try store.prepare(wrongAccountDelta, account: account, order: 2)
+    }
+    store.commit(prepared)
+    #expect(store.projection(account: account, id: post)?.viewer.conversationMuted == true)
+    #expect(store.projection(account: account, id: sibling)?.viewer.conversationMuted == true)
+
+    var limited = EntityStore(revision: UInt64.max - 3)
+    try limited.apply(initial, account: account, order: 1)
+    #expect(limited.currentRevision == UInt64.max - 1)
+    #expect(throws: EntityStoreError.revisionExhausted) {
+      _ = try limited.prepare(mute, account: account, order: 2)
+    }
+    #expect(limited.currentRevision == UInt64.max - 1)
+    #expect(limited.projection(account: account, id: post)?.viewer.conversationMuted == nil)
+    #expect(limited.projection(account: account, id: sibling)?.viewer.conversationMuted == nil)
+  }
 }

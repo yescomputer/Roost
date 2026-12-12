@@ -20,16 +20,55 @@ enum TextRecognizer {
   }()
 
   /// `coordinates` must be the map of `document.rawText` built for `document.indexUnit`.
-  static func entities(in document: TextDocument, coordinates: TextCoordinateMap) -> [TextEntity] {
+  static func entities(in document: TextDocument, coordinates: inout TextCoordinateMap)
+    -> [TextEntity]
+  {
+    var mayHaveURL = false
+    var mayHaveMention = false
+    var mayHaveHashtag = false
+    var mayHaveCashtag = false
+    var prev2: UInt8 = 0
+    var prev1: UInt8 = 0
+    for byte in document.rawText.utf8 {
+      switch byte {
+      case 0x2F:
+        if prev2 == 0x3A && prev1 == 0x2F { mayHaveURL = true }
+      case 0x40:
+        mayHaveMention = true
+      case 0x23:
+        mayHaveHashtag = true
+      case 0x24:
+        mayHaveCashtag = true
+      case 0xA0:
+        if prev2 == 0xEF && prev1 == 0xBC { mayHaveMention = true }
+      case 0x83:
+        if prev2 == 0xEF && prev1 == 0xBC { mayHaveHashtag = true }
+      case 0x84:
+        if prev2 == 0xEF && prev1 == 0xBC { mayHaveCashtag = true }
+      default:
+        break
+      }
+      prev2 = prev1
+      prev1 = byte
+    }
+    guard mayHaveURL || mayHaveMention || mayHaveHashtag || mayHaveCashtag else { return [] }
+
     let text = document.rawText as NSString
+    let fullRange = NSRange(location: 0, length: text.length)
     var result: [TextEntity] = []
     for (kind, regex) in patterns {
-      for match in regex.matches(
-        in: document.rawText, range: NSRange(location: 0, length: text.length))
-      {
+      switch kind {
+      case .url where !mayHaveURL: continue
+      case .mention where !mayHaveMention: continue
+      case .hashtag where !mayHaveHashtag: continue
+      case .cashtag where !mayHaveCashtag: continue
+      default: break
+      }
+      for match in regex.matches(in: document.rawText, range: fullRange) {
         var range = match.range
-        var value = text.substring(with: range)
+        var value: String
         if kind == .url {
+          value = text.substring(with: range)
           while let last = value.last, ".,;!".contains(last) {
             value.removeLast()
             range.length -= String(last).utf16.count

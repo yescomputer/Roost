@@ -5,60 +5,93 @@ public enum TextCoordinates {
   public static func utf16(_ range: TextOffsets, in text: String, unit: TextIndexUnit)
     -> TextOffsets?
   {
-    TextCoordinateMap(text, unit: unit).utf16(range, unit: unit)
+    if unit == .utf16 {
+      guard range.start >= 0, range.end >= range.start else { return nil }
+      let utf16 = text.utf16
+      guard range.end <= utf16.count else { return nil }
+      let start = utf16.index(utf16.startIndex, offsetBy: range.start)
+      let end = utf16.index(start, offsetBy: range.end - range.start)
+      guard start.samePosition(in: text.unicodeScalars) != nil,
+        end.samePosition(in: text.unicodeScalars) != nil
+      else {
+        return nil
+      }
+      return range
+    }
+    var coordinates = TextCoordinateMap(text, unit: unit)
+    return coordinates.utf16(range, unit: unit)
   }
 }
 
-/// Converts and checks text offsets. UTF-16 boundaries are checked through `String.Index`
-/// directly; the per-scalar table is built only for documents indexed by Unicode scalar.
+/// Converts and checks text offsets. UTF-16 code units and per-scalar tables are built lazily
+/// on demand so unannotated plain text avoids extra allocations while annotated or edited
+/// documents validate boundaries and slice in O(1) per offset.
 struct TextCoordinateMap {
   private let text: String
-  /// The UTF-16 offset where each scalar starts, plus the end; empty unless built for scalars.
-  private let boundaries: [Int]
+  private let unit: TextIndexUnit
+  /// The UTF-16 offset where each scalar starts, plus the end; built lazily for `.unicodeScalar`.
+  private var boundaries: [Int]?
+  /// Contiguous UTF-16 code units of `text`; built lazily when UTF-16 validation or slicing runs.
+  private var utf16Units: [UInt16]?
 
   init(_ text: String, unit: TextIndexUnit) {
     self.text = text
-    guard unit == .unicodeScalar else {
-      boundaries = []
-      return
-    }
-    var boundaries = [0]
-    boundaries.reserveCapacity(text.utf16.count + 1)
+    self.unit = unit
+  }
+
+  mutating func codeUnits() -> [UInt16] {
+    if let utf16Units { return utf16Units }
+    let units = Array(text.utf16)
+    utf16Units = units
+    return units
+  }
+
+  private mutating func scalarBoundaries() -> [Int] {
+    if let boundaries { return boundaries }
+    var table = [0]
+    table.reserveCapacity(text.utf8.count + 1)
     var offset = 0
     for scalar in text.unicodeScalars {
       offset += scalar.utf16.count
-      boundaries.append(offset)
+      table.append(offset)
     }
-    self.boundaries = boundaries
+    boundaries = table
+    return table
   }
 
-  /// Whether `offset` falls between two Unicode scalars (or at either end) of the text.
-  func isScalarBoundary(utf16 offset: Int) -> Bool {
-    let utf16 = text.utf16
-    guard offset >= 0, offset <= utf16.count else { return false }
-    let index = utf16.index(utf16.startIndex, offsetBy: offset)
-    return index.samePosition(in: text.unicodeScalars) != nil
+  /// Whether `offset` falls between two Unicode scalars (or at either end) of `units`.
+  static func isScalarBoundary(utf16 offset: Int, in units: [UInt16]) -> Bool {
+    guard offset >= 0, offset <= units.count else { return false }
+    if offset == 0 || offset == units.count { return true }
+    return !(UTF16.isLeadSurrogate(units[offset - 1]) && UTF16.isTrailSurrogate(units[offset]))
   }
 
   /// The scalar offset at a UTF-16 boundary; requires the map built for `.unicodeScalar`.
-  func scalarOffset(utf16 offset: Int) -> Int? {
+  mutating func scalarOffset(utf16 offset: Int) -> Int? {
+    guard unit == .unicodeScalar else { return nil }
+    let table = scalarBoundaries()
     var low = 0
-    var high = boundaries.count
+    var high = table.count
     while low < high {
-      let middle = (low + high) / 2
-      if boundaries[middle] < offset { low = middle + 1 } else { high = middle }
+      let middle = low + (high - low) / 2
+      if table[middle] < offset { low = middle + 1 } else { high = middle }
     }
-    return low < boundaries.count && boundaries[low] == offset ? low : nil
+    return low < table.count && table[low] == offset ? low : nil
   }
 
-  func utf16(_ range: TextOffsets, unit: TextIndexUnit) -> TextOffsets? {
+  mutating func utf16(_ range: TextOffsets, unit: TextIndexUnit) -> TextOffsets? {
     guard range.start >= 0, range.end >= range.start else { return nil }
     switch unit {
     case .unicodeScalar:
-      guard range.end < boundaries.count else { return nil }
-      return TextOffsets(boundaries[range.start], boundaries[range.end])
+      guard self.unit == .unicodeScalar else { return nil }
+      let table = scalarBoundaries()
+      guard range.end < table.count else { return nil }
+      return TextOffsets(table[range.start], table[range.end])
     case .utf16:
-      guard isScalarBoundary(utf16: range.start), isScalarBoundary(utf16: range.end) else {
+      let units = codeUnits()
+      guard Self.isScalarBoundary(utf16: range.start, in: units),
+        Self.isScalarBoundary(utf16: range.end, in: units)
+      else {
         return nil
       }
       return range
@@ -79,24 +112,41 @@ public enum TextRenderer {
     let entity: TextEntity
     let target: TextTarget?
   }
-  private struct Edit {
+
+  private struct PendingEdit {
+    let order: Int
     let range: TextOffsets
     let replacement: String
-    var delta: Int { replacement.utf16.count - range.length }
+  }
+
+  private struct AcceptedEdit {
+    let range: TextOffsets
+    let replacement: String
+    let replacementUTF16Length: Int
+    let deltaBefore: Int
+    let deltaAfter: Int
   }
 
   public static func render(
     _ document: TextDocument, recognizeEntities: Bool = true, maximumEntities: Int = 10_000
   ) -> RenderedText {
     var issues: [TextIssue] = []
-    let inputCoordinates = TextCoordinateMap(document.rawText, unit: document.indexUnit)
+    var inputCoordinates = TextCoordinateMap(document.rawText, unit: document.indexUnit)
     var entities = document.entities
     if recognizeEntities {
-      entities += TextRecognizer.entities(in: document, coordinates: inputCoordinates)
+      let recognized = TextRecognizer.entities(in: document, coordinates: &inputCoordinates)
+      if !recognized.isEmpty { entities += recognized }
     }
-    var candidates: [Candidate] = []
     if entities.count > maximumEntities { issues.append(TextIssue(.budgetExceeded)) }
-    for (index, entity) in entities.prefix(max(0, maximumEntities)).enumerated() {
+    if entities.isEmpty && document.displayEdits.isEmpty {
+      return RenderedText(
+        text: document.rawText, sourceRevision: document.textRevision, runs: [], issues: issues)
+    }
+
+    let cappedCount = min(entities.count, max(0, maximumEntities))
+    var candidates: [Candidate] = []
+    candidates.reserveCapacity(cappedCount)
+    for (index, entity) in entities.prefix(cappedCount).enumerated() {
       guard entity.textRevision == document.textRevision else {
         issues.append(TextIssue(.staleRevision, entityIndex: index))
         continue
@@ -131,6 +181,7 @@ public enum TextRenderer {
       return $0.index < $1.index
     }
     var selected: [Candidate] = []
+    selected.reserveCapacity(candidates.count)
     var lastInteractiveEnd = 0
     for candidate in candidates {
       if candidate.entity.kind.isInteractive {
@@ -142,8 +193,9 @@ public enum TextRenderer {
       }
       selected.append(candidate)
     }
-    let source = document.rawText as NSString
-    var edits: [Edit] = []
+
+    var edits: [PendingEdit] = []
+    edits.reserveCapacity(document.displayEdits.count)
     for edit in document.displayEdits {
       guard edit.textRevision == document.textRevision else {
         issues.append(TextIssue(.staleRevision))
@@ -155,72 +207,155 @@ public enum TextRenderer {
         issues.append(TextIssue(.invalidRange))
         continue
       }
-      edits.append(Edit(range: range, replacement: edit.replacement))
+      edits.append(PendingEdit(order: edits.count, range: range, replacement: edit.replacement))
     }
-    for candidate in selected where [.url, .media, .quote].contains(candidate.entity.kind) {
-      let raw = source.substring(
-        with: NSRange(location: candidate.range.start, length: candidate.range.length))
-      let suffix = source.substring(from: candidate.range.end)
-      if [.media, .quote].contains(candidate.entity.kind), candidate.entity.associatedAttachment,
-        candidate.entity.rawURL == raw,
-        suffix.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+    var cachedTrailingWhitespaceStart: Int?
+    for candidate in selected
+    where candidate.entity.kind == .url || candidate.entity.kind == .media
+      || candidate.entity.kind == .quote
+    {
+      guard let rawURL = candidate.entity.rawURL else { continue }
+      let hidesTrailing: Bool
+      if (candidate.entity.kind == .media || candidate.entity.kind == .quote)
+        && candidate.entity.associatedAttachment
       {
-        edits.append(Edit(range: candidate.range, replacement: ""))
-      } else if let display = candidate.entity.display, !display.isEmpty,
-        candidate.entity.rawURL == raw
-      {
-        edits.append(Edit(range: candidate.range, replacement: display))
+        let trailingStart: Int
+        if let cachedTrailingWhitespaceStart {
+          trailingStart = cachedTrailingWhitespaceStart
+        } else {
+          let start = Self.trailingWhitespaceStartUTF16(
+            in: document.rawText, utf16Count: inputCoordinates.codeUnits().count)
+          cachedTrailingWhitespaceStart = start
+          trailingStart = start
+        }
+        hidesTrailing = candidate.range.end >= trailingStart
+      } else {
+        hidesTrailing = false
       }
+      let replacement: String
+      if hidesTrailing {
+        replacement = ""
+      } else if let display = candidate.entity.display, !display.isEmpty {
+        replacement = display
+      } else {
+        continue
+      }
+      guard Self.matchesRawSlice(rawURL, range: candidate.range, in: inputCoordinates.codeUnits())
+      else {
+        continue
+      }
+      edits.append(
+        PendingEdit(order: edits.count, range: candidate.range, replacement: replacement))
     }
-    edits = edits.enumerated().sorted {
-      if $0.element.range.start != $1.element.range.start {
-        return $0.element.range.start < $1.element.range.start
+
+    if edits.isEmpty {
+      let runs = selected.map {
+        TextRun(utf16Range: $0.range, kind: $0.entity.kind, target: $0.target)
       }
-      if $0.element.range.end != $1.element.range.end {
-        return $0.element.range.end < $1.element.range.end
-      }
-      return $0.offset < $1.offset
-    }.map(\.element)
-    var accepted: [Edit] = []
+      return RenderedText(
+        text: document.rawText, sourceRevision: document.textRevision, runs: runs, issues: issues)
+    }
+
+    edits.sort {
+      if $0.range.start != $1.range.start { return $0.range.start < $1.range.start }
+      if $0.range.end != $1.range.end { return $0.range.end < $1.range.end }
+      return $0.order < $1.order
+    }
+    var accepted: [AcceptedEdit] = []
+    accepted.reserveCapacity(edits.count)
     var end = 0
+    var cumulativeDelta = 0
     for edit in edits {
       guard edit.range.start >= end else {
         issues.append(TextIssue(.overlap))
         continue
       }
-      accepted.append(edit)
+      let replacementUTF16Length = edit.replacement.utf16.count
+      let nextDelta = cumulativeDelta + replacementUTF16Length - edit.range.length
+      accepted.append(
+        AcceptedEdit(
+          range: edit.range, replacement: edit.replacement,
+          replacementUTF16Length: replacementUTF16Length, deltaBefore: cumulativeDelta,
+          deltaAfter: nextDelta))
+      cumulativeDelta = nextDelta
       end = edit.range.end
     }
-    var output = ""
+
+    let inputUTF16 = inputCoordinates.codeUnits()
+    var outputUTF16: [UInt16] = []
+    outputUTF16.reserveCapacity(inputUTF16.count + cumulativeDelta)
     var previous = 0
     for edit in accepted {
-      output += source.substring(
-        with: NSRange(location: previous, length: edit.range.start - previous))
-      output += edit.replacement
+      if edit.range.start > previous {
+        outputUTF16.append(contentsOf: inputUTF16[previous..<edit.range.start])
+      }
+      if !edit.replacement.isEmpty {
+        outputUTF16.append(contentsOf: edit.replacement.utf16)
+      }
       previous = edit.range.end
     }
-    output += source.substring(from: previous)
-    func remap(_ position: Int, trailing: Bool) -> Int {
-      var delta = 0
-      for edit in accepted {
-        if position <= edit.range.start { break }
-        if position < edit.range.end {
-          return edit.range.start + delta + (trailing ? edit.replacement.utf16.count : 0)
-        }
-        delta += edit.delta
-      }
-      return position + delta
+    if previous < inputUTF16.count {
+      outputUTF16.append(contentsOf: inputUTF16[previous...])
     }
-    let outputCoordinates = TextCoordinateMap(output, unit: .utf16)
-    let runs = selected.compactMap { item -> TextRun? in
+    let output = String(decoding: outputUTF16, as: UTF16.self)
+
+    var runs: [TextRun] = []
+    runs.reserveCapacity(selected.count)
+    for item in selected {
       let range = TextOffsets(
-        remap(item.range.start, trailing: false), remap(item.range.end, trailing: true))
-      guard range.length > 0, outputCoordinates.utf16(range, unit: .utf16) != nil else {
-        return nil
+        Self.remap(item.range.start, trailing: false, accepted: accepted),
+        Self.remap(item.range.end, trailing: true, accepted: accepted))
+      guard range.length > 0,
+        TextCoordinateMap.isScalarBoundary(utf16: range.start, in: outputUTF16),
+        TextCoordinateMap.isScalarBoundary(utf16: range.end, in: outputUTF16)
+      else {
+        continue
       }
-      return TextRun(utf16Range: range, kind: item.entity.kind, target: item.target)
+      runs.append(TextRun(utf16Range: range, kind: item.entity.kind, target: item.target))
     }
     return RenderedText(
       text: output, sourceRevision: document.textRevision, runs: runs, issues: issues)
+  }
+
+  private static func trailingWhitespaceStartUTF16(in text: String, utf16Count: Int) -> Int {
+    let whitespace = CharacterSet.whitespacesAndNewlines
+    var start = utf16Count
+    for scalar in text.unicodeScalars.reversed() {
+      guard whitespace.contains(scalar) else { break }
+      start -= scalar.utf16.count
+    }
+    return start
+  }
+
+  private static func matchesRawSlice(
+    _ rawURL: String, range: TextOffsets, in units: [UInt16]
+  ) -> Bool {
+    let slice = units[range.start..<range.end]
+    if rawURL.utf16.elementsEqual(slice) { return true }
+    return String(decoding: slice, as: UTF16.self) == rawURL
+  }
+
+  private static func remap(
+    _ position: Int, trailing: Bool, accepted: [AcceptedEdit]
+  ) -> Int {
+    var low = 0
+    var high = accepted.count
+    while low < high {
+      let middle = low + (high - low) / 2
+      if accepted[middle].range.end <= position {
+        low = middle + 1
+      } else {
+        high = middle
+      }
+    }
+    guard low < accepted.count else {
+      return position + (accepted.last?.deltaAfter ?? 0)
+    }
+    let edit = accepted[low]
+    if position <= edit.range.start {
+      return position + edit.deltaBefore
+    }
+    return edit.range.start + edit.deltaBefore + (trailing ? edit.replacementUTF16Length : 0)
   }
 }

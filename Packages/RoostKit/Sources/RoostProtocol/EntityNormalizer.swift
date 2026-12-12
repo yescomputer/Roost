@@ -9,6 +9,67 @@ extension NormalizationState {
   // Keep response compatibility separate from endpoint IDs and enabled request profiles.
   static let quotePaths = WirePaths.postQuote + [["nestedQuotedPostResults"]]
 
+  private static let userBannerPaths: [[String]] = [
+    ["banner", "image_url"], ["legacy", "profile_banner_url"],
+  ]
+  private static let userLocationPaths: [[String]] = [
+    ["location", "location"], ["legacy", "location"],
+  ]
+  private static let userWebsitePaths: [[String]] = [["website", "url"], ["legacy", "url"]]
+  private static let userJoinedPaths: [[String]] = [
+    ["core", "created_at_ms"], ["core", "created_at"], ["legacy", "created_at"],
+  ]
+  private static let userJoinedIssuePath = ["core", "created_at"]
+  private static let userProtectedPaths: [[String]] = [
+    ["privacy", "protected"], ["legacy", "protected"],
+  ]
+  private static let userFollowersPaths: [[String]] = [
+    ["relationship_counts", "followers"], ["legacy", "followers_count"], ["followers_count"],
+  ]
+  private static let userFollowingPaths: [[String]] = [
+    ["relationship_counts", "following"], ["legacy", "friends_count"], ["friends_count"],
+  ]
+  private static let userPostsPaths: [[String]] = [
+    ["tweet_counts", "tweets"], ["legacy", "statuses_count"], ["statuses_count"],
+  ]
+  private static let userWorkExperiencePaths: [[String]] = [
+    ["work_experience"], ["professional", "work_experience"], ["legacy", "work_experience"],
+  ]
+  private static let userRelationshipSpecs:
+    [(field: RelationshipField, issuePath: [String], aliases: [[String]])] = [
+      (.following, "following"), (.followedBy, "followed_by"), (.muted, "muting"),
+      (.blocked, "blocking"), (.blockedBy, "blocked_by"),
+    ].map { field, key in
+      (
+        field, ["relationship_perspectives", key],
+        [["relationship_perspectives", key], ["legacy", key], [key]]
+      )
+    }
+  private static let userWantsRepostsPath = ["legacy", "want_retweets"]
+  private static let postCreatedPaths: [[String]] = [
+    ["details", "created_at_ms"], ["legacy", "created_at"], ["created_at"],
+  ]
+  private static let postCreatedIssuePath = ["details", "created_at_ms"]
+  private static let postSourcePaths: [[String]] = [["source"], ["legacy", "source"]]
+  private static let postCountSpecs:
+    [(field: PostCount, issuePath: [String], aliases: [[String]])] = [
+      (.likes, "favorite_count"), (.reposts, "retweet_count"), (.replies, "reply_count"),
+      (.quotes, "quote_count"), (.bookmarks, "bookmark_count"),
+    ].map { field, key in
+      (field, ["counts", key], [["counts", key], ["legacy", key], [key]])
+    }
+  private static let postViewsPath = ["views", "count"]
+  private static let postViewerSpecs:
+    [(field: PostViewerField, issuePath: [String], aliases: [[String]])] = [
+      (.liked, "favorited"), (.reposted, "retweeted"), (.bookmarked, "bookmarked"),
+    ].map { field, key in
+      (field, ["perspective", key], [["perspective", key], ["legacy", key], [key]])
+    }
+  private static let postReplyPaths: [[String]] = [
+    ["reply_to_results", "rest_id"], ["legacy", "in_reply_to_status_id_str"],
+  ]
+  private static let postLangPaths: [[String]] = [["legacy", "lang"], ["lang"]]
+
   /// Normalizes a user object into a shared `UserPatch` plus an account-scoped `RelationshipPatch`
   /// so viewer relationship perspectives stay partitioned by viewing account.
   mutating func user(_ wrapper: JSONValue) -> UserIdentity? {
@@ -44,13 +105,12 @@ extension NormalizationState {
     let bio = pick(
       value, WirePaths.userBio)
     patch.bio = string(bio, path: ["profile_bio", "description"])
-    let banner = pick(value, [["banner", "image_url"], ["legacy", "profile_banner_url"]])
+    let banner = pick(value, Self.userBannerPaths)
     patch.bannerURL = field(banner == .string("") ? .null : banner, path: ["banner", "image_url"]) {
       SafeTextURL.parse($0.stringValue)
     }
-    patch.location = string(
-      pick(value, [["location", "location"], ["legacy", "location"]]), path: ["location"])
-    let website = pick(value, [["website", "url"], ["legacy", "url"]])
+    patch.location = string(pick(value, Self.userLocationPaths), path: ["location"])
+    let website = pick(value, Self.userWebsitePaths)
     patch.website = field(website == .string("") ? .null : website, path: ["website", "url"]) {
       guard let original = SafeTextURL.parse($0.stringValue) else { return nil }
       // The reviewed user shape carries website entities under profile_bio. Match the
@@ -62,58 +122,35 @@ extension NormalizationState {
       else { return original }
       return expanded
     }
-    let joined = pick(
-      value, [["core", "created_at_ms"], ["core", "created_at"], ["legacy", "created_at"]])
-    let formatter = dateParser
-    patch.joinedAt = field(joined, path: ["core", "created_at"]) {
-      if let milliseconds = $0.integerValue {
-        guard (0...253_402_300_799_999).contains(milliseconds) else { return nil }
-        return Date(timeIntervalSince1970: Double(milliseconds) / 1000)
-      }
-      return $0.stringValue.flatMap { formatter.date(from: $0) }
-    }
+    let joined = pick(value, Self.userJoinedPaths)
+    patch.joinedAt = dateField(
+      joined, path: Self.userJoinedIssuePath, millisecondRange: 0...253_402_300_799_999)
     patch.protected = boolean(
-      pick(value, [["privacy", "protected"], ["legacy", "protected"]]),
-      path: ["privacy", "protected"])
-    let verifiedFlags = [
-      value.at(["is_blue_verified"])?.boolValue,
-      value.at(["verification", "verified"])?.boolValue,
-      value.at(["legacy", "verified"])?.boolValue,
-    ].compactMap(\.self)
-    if !verifiedFlags.isEmpty {
-      patch.verified = .value(verifiedFlags.contains(true))
+      pick(value, Self.userProtectedPaths), path: ["privacy", "protected"])
+    let blueVerified = value.at(["is_blue_verified"])?.boolValue
+    let verified = value.at(["verification", "verified"])?.boolValue
+    let legacyVerified = value.at(["legacy", "verified"])?.boolValue
+    if blueVerified != nil || verified != nil || legacyVerified != nil {
+      patch.verified = .value(blueVerified == true || verified == true || legacyVerified == true)
     }
-    let followers = pick(
-      value,
-      [["relationship_counts", "followers"], ["legacy", "followers_count"], ["followers_count"]])
+    let followers = pick(value, Self.userFollowersPaths)
     patch.followers = count(followers, path: ["relationship_counts", "followers"])
-    let following = pick(
-      value,
-      [["relationship_counts", "following"], ["legacy", "friends_count"], ["friends_count"]])
+    let following = pick(value, Self.userFollowingPaths)
     patch.following = count(following, path: ["relationship_counts", "following"])
-    let posts = pick(
-      value, [["tweet_counts", "tweets"], ["legacy", "statuses_count"], ["statuses_count"]])
+    let posts = pick(value, Self.userPostsPaths)
     patch.posts = count(posts, path: ["tweet_counts", "tweets"])
-    if let rawWork = pick(
-      value,
-      [
-        ["work_experience"], ["professional", "work_experience"], ["legacy", "work_experience"],
-      ])
-    {
+    if let rawWork = pick(value, Self.userWorkExperiencePaths) {
       patch.workExperience = Self.workExperience(rawWork)
     }
     entities.users.append(patch)
-    let relationships: [(RelationshipField, String)] = [
-      (.following, "following"), (.followedBy, "followed_by"), (.muted, "muting"),
-      (.blocked, "blocking"), (.blockedBy, "blocked_by"),
-    ]
     var fields: [RelationshipField: FieldInput<Bool>] = [:]
-    for (kind, key) in relationships {
-      let raw = pick(value, [["relationship_perspectives", key], ["legacy", key], [key]])
-      fields[kind] = boolean(raw, path: ["relationship_perspectives", key])
+    fields.reserveCapacity(Self.userRelationshipSpecs.count + 1)
+    for spec in Self.userRelationshipSpecs {
+      let raw = pick(value, spec.aliases)
+      fields[spec.field] = boolean(raw, path: spec.issuePath)
     }
     fields[.wantsReposts] = boolean(
-      value.at(["legacy", "want_retweets"]), path: ["legacy", "want_retweets"])
+      value.at(Self.userWantsRepostsPath), path: Self.userWantsRepostsPath)
     entities.relationships.append(
       RelationshipPatch(
         account: context.query.account, user: id, fetchedAt: context.fetchedAt, fields: fields))
@@ -347,31 +384,20 @@ extension NormalizationState {
     patch.editHistory = editHistory(value, post: id)
     patch.articlePreview = article(value, post: id)
     patch.communityNote = communityNote(value, post: id)
-    let date = pick(
-      value, [["details", "created_at_ms"], ["legacy", "created_at"], ["created_at"]])
-    let formatter = dateParser
-    patch.createdAt = field(date, path: ["details", "created_at_ms"]) { raw in
-      if let ms = raw.integerValue { return Date(timeIntervalSince1970: Double(ms) / 1000) }
-      guard let text = raw.stringValue else { return nil }
-      return formatter.date(from: text)
-    }
-    let source = pick(value, [["source"], ["legacy", "source"]])
+    let date = pick(value, Self.postCreatedPaths)
+    patch.createdAt = dateField(date, path: Self.postCreatedIssuePath)
+    let source = pick(value, Self.postSourcePaths)
     patch.source = field(source, path: ["source"]) { $0.stringValue.map(SourceHTML.displayText) }
-    let countFields: [(PostCount, String)] = [
-      (.likes, "favorite_count"), (.reposts, "retweet_count"), (.replies, "reply_count"),
-      (.quotes, "quote_count"), (.bookmarks, "bookmark_count"),
-    ]
-    for (kind, key) in countFields {
-      let raw = pick(value, [["counts", key], ["legacy", key], [key]])
-      patch.counts[kind] = count(raw, path: ["counts", key])
+    for spec in Self.postCountSpecs {
+      let raw = pick(value, spec.aliases)
+      patch.counts[spec.field] = count(raw, path: spec.issuePath)
     }
-    patch.counts[.views] = count(value.at(["views", "count"]), path: ["views", "count"])
+    patch.counts[.views] = count(value.at(Self.postViewsPath), path: Self.postViewsPath)
     var viewer: [PostViewerField: FieldInput<Bool>] = [:]
-    for (kind, key) in [
-      (PostViewerField.liked, "favorited"), (.reposted, "retweeted"), (.bookmarked, "bookmarked"),
-    ] {
-      let raw = pick(value, [["perspective", key], ["legacy", key], [key]])
-      viewer[kind] = boolean(raw, path: ["perspective", key])
+    viewer.reserveCapacity(Self.postViewerSpecs.count)
+    for spec in Self.postViewerSpecs {
+      let raw = pick(value, spec.aliases)
+      viewer[spec.field] = boolean(raw, path: spec.issuePath)
     }
     let visibility: FieldInput<PostVisibility>
     if case .value = patch.author, case .value = patch.content {
@@ -385,11 +411,15 @@ extension NormalizationState {
       ConversationMuteField.value(value).map(FieldInput.value) ?? .missing
     entities.postViewers.append(viewerPatch)
     patch.media = media(value, post: id)
-    let sensitive = [value.at(["possibly_sensitive"]), value.at(["legacy", "possibly_sensitive"])]
-      .compactMap { $0?.boolValue }
-    patch.possiblySensitive =
-      sensitive.contains(true)
-      ? .value(true) : (sensitive.contains(false) ? .value(false) : .missing)
+    let directSensitive = value.at(["possibly_sensitive"])?.boolValue
+    let legacySensitive = value.at(["legacy", "possibly_sensitive"])?.boolValue
+    if directSensitive == true || legacySensitive == true {
+      patch.possiblySensitive = .value(true)
+    } else if directSensitive == false || legacySensitive == false {
+      patch.possiblySensitive = .value(false)
+    } else {
+      patch.possiblySensitive = .missing
+    }
     if case .value = patch.author, case .value = patch.content, context.query.timeline == .post {
       patch.sensitiveReadComplete = true
     }
@@ -419,8 +449,7 @@ extension NormalizationState {
       patch.repost =
         repost == .null ? .null : .value(try post(repost, depth: depth + 1, visited: next))
     }
-    let reply = pick(
-      value, [["reply_to_results", "rest_id"], ["legacy", "in_reply_to_status_id_str"]])
+    let reply = pick(value, Self.postReplyPaths)
     patch.replyTo = field(reply, path: ["reply_to_results", "rest_id"]) {
       $0.stringValue.flatMap { $0.isEmpty ? nil : PostIdentity(postID: $0) }
     }
@@ -438,7 +467,7 @@ extension NormalizationState {
     }
     patch.translatable = boolean(value.at(["is_translatable"]), path: ["is_translatable"])
     patch.translation = translation(value.at(["grok_translated_post_with_availability"]))
-    if let rawLang = pick(value, [["legacy", "lang"], ["lang"]])?.stringValue,
+    if let rawLang = pick(value, Self.postLangPaths)?.stringValue,
       let normalizedLang = TranslationSkipLanguages.normalizeCode(rawLang)
     {
       patch.language = .value(normalizedLang)

@@ -42,8 +42,11 @@ extension NormalizationState {
       issue(.budgetExceeded, [owner, "template", "from_users"])
     }
     var ids: [UserIdentity] = []
+    var seen: Set<UserIdentity> = []
     for reference in actors.prefix(profile.maximumEntries) {
-      if let value = reference.at(["user_results"]), let id = user(value), !ids.contains(id) {
+      if let value = reference.at(["user_results"]), let id = user(value),
+        seen.insert(id).inserted
+      {
         ids.append(id)
       }
     }
@@ -51,12 +54,10 @@ extension NormalizationState {
   }
   mutating func notificationTimestamp(_ raw: JSONValue?, owner: String) -> Date? {
     guard let raw, raw != .null else { return nil }
-    if let string = raw.stringValue, string.contains("T") {
-      let formatter = ISO8601DateFormatter()
-      formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-      if let date = formatter.date(from: string) { return date }
-      formatter.formatOptions = [.withInternetDateTime]
-      if let date = formatter.date(from: string) { return date }
+    if let string = raw.stringValue, string.utf8.contains(UInt8(ascii: "T")),
+      let date = isoDateParser.parse(string)
+    {
+      return date
     }
     let milliseconds: Double?
     if let integer = raw.integerValue {

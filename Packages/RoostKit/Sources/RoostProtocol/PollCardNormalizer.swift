@@ -109,10 +109,7 @@ extension NormalizationState {
     }
     var endsAt: Date?
     if let text = cardString(bindings["end_datetime_utc"], key: "end_datetime_utc") {
-      let formatter = ISO8601DateFormatter()
-      if text.utf8.count == 20, let date = formatter.date(from: text),
-        formatter.string(from: date) == text
-      {
+      if let date = isoDateParser.parseStrictUTCSeconds(text) {
         endsAt = date
       } else {
         issue(.invalidItem, ["card", "end_datetime_utc"])

@@ -18,6 +18,7 @@ public enum UnsentNormalizer {
     guard let rows = root.at(path)?.arrayValue else { throw UnsentDecodingError.incomplete }
     var result: [UnsentPost] = []
     var seen: [String: UnsentPost] = [:]
+    var isoDateParser = NormalizationISO8601DateParser()
     for row in rows {
       guard let id = row.at(["rest_id"])?.stringValue, UnsentContent.validID(id),
         var fields = row.at(["tweet_create_request"])?.objectValue
@@ -39,7 +40,7 @@ public enum UnsentNormalizer {
         id: id, kind: kind, content: UnsentContent(fields: fields), executeAtSeconds: seconds,
         state: kind == .scheduled ? ScheduledState(row.at(["scheduling_info", "state"])) : nil,
         authorID: row.at(["user_results", "result", "rest_id"])?.stringValue,
-        savedAt: savedDate(row))
+        savedAt: savedDate(row, isoDateParser: &isoDateParser))
       if let previous = seen[id] {
         guard previous == value else { throw UnsentDecodingError.duplicate }
         continue
@@ -54,21 +55,26 @@ public enum UnsentNormalizer {
     }
     return result
   }
+  private static let savedDateFields: [(path: [String], allowsMilliseconds: Bool)] = [
+    (["updated_at_ms"], true),
+    (["updated_at"], false),
+    (["created_at_ms"], true),
+    (["created_at"], false),
+  ]
+
   /// Optional metadata never comes from the opaque object ID or this device's clock.
-  private static func savedDate(_ row: JSONValue) -> Date? {
-    for key in ["updated_at_ms", "updated_at", "created_at_ms", "created_at"] {
-      guard let value = row.at([key]) else { continue }
-      if key.hasSuffix("_ms"), let milliseconds = value.integerValue,
+  private static func savedDate(
+    _ row: JSONValue, isoDateParser: inout NormalizationISO8601DateParser
+  ) -> Date? {
+    for field in savedDateFields {
+      guard let value = row.at(field.path) else { continue }
+      if field.allowsMilliseconds, let milliseconds = value.integerValue,
         milliseconds > 0, milliseconds <= 253_402_300_799_000
       {
         return Date(timeIntervalSince1970: Double(milliseconds) / 1000)
       }
-      if let text = value.stringValue {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = formatter.date(from: text) { return date }
-        formatter.formatOptions = [.withInternetDateTime]
-        if let date = formatter.date(from: text) { return date }
+      if let text = value.stringValue, let date = isoDateParser.parse(text) {
+        return date
       }
     }
     return nil

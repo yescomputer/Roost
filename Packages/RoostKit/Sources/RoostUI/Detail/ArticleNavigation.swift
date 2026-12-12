@@ -14,6 +14,16 @@ nonisolated struct ArticleScrollAnchor: Sendable, Hashable {
   let target: ArticleScrollTarget
 }
 nonisolated struct ArticleNavigation: Equatable {
+  /// Holds a page's current article closures on behalf of the environment value. Owned by
+  /// `ArticleNavigation` (never strongly by the page's `@State`) so closures capturing the page
+  /// do not form a retain cycle while every body pass still hands out an equal value.
+  @MainActor final class Forwarder {
+    var scroll: @MainActor (ArticleScrollAnchor) -> Void = { _ in }
+    var reportBlockFrame: @MainActor (ArticleScrollScope, String, String, CGRect) -> Void = {
+      _, _, _, _ in
+    }
+  }
+
   let scroll: @MainActor (ArticleScrollAnchor) -> Void
   var contentCoordinateSpace: Namespace.ID? = nil
   var reportBlockFrame: (@MainActor (ArticleScrollScope, String, String, CGRect) -> Void)? = nil
@@ -25,6 +35,17 @@ nonisolated struct ArticleNavigation: Equatable {
     guard let owner = lhs.owner, owner === rhs.owner else { return false }
     return lhs.contentCoordinateSpace == rhs.contentCoordinateSpace
       && (lhs.reportBlockFrame == nil) == (rhs.reportBlockFrame == nil)
+  }
+}
+nonisolated extension ArticleNavigation {
+  init(forwarder: Forwarder, contentCoordinateSpace: Namespace.ID?) {
+    self.init(
+      scroll: { [weak forwarder] in forwarder?.scroll($0) },
+      contentCoordinateSpace: contentCoordinateSpace,
+      reportBlockFrame: { [weak forwarder] in
+        forwarder?.reportBlockFrame($0, $1, $2, $3)
+      },
+      owner: forwarder)
   }
 }
 private struct ArticleNavigationKey: EnvironmentKey {

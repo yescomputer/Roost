@@ -86,9 +86,16 @@ public final class ArticleReadingPositionStore {
     let query: QueryIdentity
   }
   private var anchors: [SessionKey: ArticleParagraphAnchor] = [:]
+  private let recordsLiveFrames: Bool
   private var liveFrames: [SessionKey: [String: CGRect]] = [:]
 
-  public init() {}
+  public init() {
+    self.recordsLiveFrames = false
+  }
+
+  init(recordsLiveFrames: Bool) {
+    self.recordsLiveFrames = recordsLiveFrames
+  }
 
   func save(_ anchor: ArticleParagraphAnchor, for owner: AccountRef, query: QueryIdentity) {
     guard anchor.scope.owner == owner else { return }
@@ -105,7 +112,7 @@ public final class ArticleReadingPositionStore {
   func recordLiveFrame(
     _ frame: CGRect, blockID: String, for owner: AccountRef, query: QueryIdentity
   ) {
-    guard frame.height > 0, frame.minY.isFinite else { return }
+    guard recordsLiveFrames, frame.height > 0, frame.minY.isFinite else { return }
     liveFrames[SessionKey(owner: owner, query: query), default: [:]][blockID] = frame
   }
 
@@ -116,12 +123,16 @@ public final class ArticleReadingPositionStore {
   func clear(for owner: AccountRef, query: QueryIdentity) {
     let key = SessionKey(owner: owner, query: query)
     anchors.removeValue(forKey: key)
-    liveFrames.removeValue(forKey: key)
+    if !liveFrames.isEmpty {
+      liveFrames.removeValue(forKey: key)
+    }
   }
 
   public func retain(_ activeOwners: Set<AccountRef>) {
     anchors = anchors.filter { activeOwners.contains($0.key.owner) }
-    liveFrames = liveFrames.filter { activeOwners.contains($0.key.owner) }
+    if !liveFrames.isEmpty {
+      liveFrames = liveFrames.filter { activeOwners.contains($0.key.owner) }
+    }
   }
 
   public func clear() {
@@ -147,9 +158,116 @@ final class ArticleReadingPositionTracker {
     let account: AccountRef
   }
 
+  /// Lazily built spatial index of measured blocks sorted by `minY` with a monotonic prefix
+  /// maximum of `maxY`, allowing `O(log n)` lookup of the topmost block crossing any reading line.
+  private nonisolated struct BlockIndex {
+    nonisolated struct Entry {
+      let key: ArticleBlockKey
+      let frame: CGRect
+      var prefixMaxY: CGFloat
+    }
+
+    private(set) var entries: [Entry] = []
+    private(set) var rebuildCount = 0
+    private var isDirty = false
+
+    mutating func markDirty() {
+      isDirty = true
+    }
+
+    mutating func reset() {
+      entries.removeAll()
+      isDirty = false
+    }
+
+    mutating func rebuildIfNeeded(from blocks: [ArticleBlockKey: CGRect]) {
+      guard isDirty else { return }
+      entries.removeAll(keepingCapacity: true)
+      entries.reserveCapacity(blocks.count)
+      for (key, frame) in blocks {
+        entries.append(Entry(key: key, frame: frame, prefixMaxY: frame.maxY))
+      }
+      entries.sort(by: Self.areInOrder)
+      var runningMaxY = -CGFloat.infinity
+      for index in entries.indices {
+        runningMaxY = max(runningMaxY, entries[index].frame.maxY)
+        entries[index].prefixMaxY = runningMaxY
+      }
+      isDirty = false
+      rebuildCount += 1
+    }
+
+    func anchor(normalizedScrollOffset: CGFloat, visibleHeight: CGFloat) -> ArticleParagraphAnchor?
+    {
+      guard !entries.isEmpty else { return nil }
+      let readingLine = normalizedScrollOffset + 8
+      let top = entries[0].frame.minY
+      let bottom = entries[entries.count - 1].prefixMaxY
+      // If the reader scrolled past the entire article (e.g. into replies), stop holding an
+      // article paragraph anchor so changing font size in replies doesn't jump back up.
+      // If the article hasn't reached the upper reading area yet, keep anchor nil.
+      guard bottom > readingLine, top <= normalizedScrollOffset + visibleHeight * 0.5 else {
+        return nil
+      }
+      var low = 0
+      var high = entries.count - 1
+      while low < high {
+        let mid = low + (high - low) / 2
+        if entries[mid].prefixMaxY > readingLine {
+          high = mid
+        } else {
+          low = mid + 1
+        }
+      }
+      var chosen = entries[low]
+      let minY = chosen.frame.minY
+      var index = low + 1
+      while index < entries.count, entries[index].frame.minY - minY <= 0.5 {
+        let candidate = entries[index]
+        if candidate.frame.maxY > readingLine, candidate.key.blockID < chosen.key.blockID {
+          chosen = candidate
+        }
+        index += 1
+      }
+      let offsetInBlock = normalizedScrollOffset - chosen.frame.minY
+      let fractionInBlock: CGFloat =
+        offsetInBlock >= 0 ? min(1, max(0, offsetInBlock / max(1, chosen.frame.height))) : 0
+      return ArticleParagraphAnchor(
+        scope: chosen.key.scope, articleID: chosen.key.articleID, blockID: chosen.key.blockID,
+        offsetInBlock: offsetInBlock, fractionInBlock: fractionInBlock,
+        capturedBlockFrame: chosen.frame)
+    }
+
+    private static func areInOrder(_ lhs: Entry, _ rhs: Entry) -> Bool {
+      if lhs.frame.minY != rhs.frame.minY { return lhs.frame.minY < rhs.frame.minY }
+      if lhs.key.blockID != rhs.key.blockID { return lhs.key.blockID < rhs.key.blockID }
+      if lhs.key.articleID != rhs.key.articleID { return lhs.key.articleID < rhs.key.articleID }
+      return scopeLessThan(lhs.key.scope, rhs.key.scope)
+    }
+
+    private static func scopeLessThan(_ lhs: ArticleScrollScope, _ rhs: ArticleScrollScope) -> Bool
+    {
+      if lhs.owner.id.userID != rhs.owner.id.userID {
+        return lhs.owner.id.userID < rhs.owner.id.userID
+      }
+      if lhs.owner.sessionGeneration != rhs.owner.sessionGeneration {
+        return lhs.owner.sessionGeneration < rhs.owner.sessionGeneration
+      }
+      let lhsPost = lhs.post?.postID ?? ""
+      let rhsPost = rhs.post?.postID ?? ""
+      if lhsPost != rhsPost { return lhsPost < rhsPost }
+      let lhsEntry = lhs.entry?.entryID ?? ""
+      let rhsEntry = rhs.entry?.entryID ?? ""
+      if lhsEntry != rhsEntry { return lhsEntry < rhsEntry }
+      return (lhs.child ?? "") < (rhs.child ?? "")
+    }
+  }
+
   private var scope: AccountScope?
   private(set) var blocks: [ArticleBlockKey: CGRect] = [:]
-  private(set) var activeAnchor: ArticleParagraphAnchor?
+  private var blockIndex = BlockIndex()
+  private var storedActiveAnchor: ArticleParagraphAnchor?
+  private var pendingAnchorViewport: (offset: CGFloat, visibleHeight: CGFloat)?
   private(set) var pendingRestore: ArticleParagraphAnchor?
   private(set) var layoutSignature: ArticleLayoutSignature?
   private var savedReturnAnchor: ArticleParagraphAnchor?
@@ -160,6 +278,11 @@ final class ArticleReadingPositionTracker {
   private(set) var moves = ScrollCorrectionMoves()
 
   var trackedAccount: AccountRef? { scope?.account }
+  var indexRebuildCount: Int { blockIndex.rebuildCount }
+  var activeAnchor: ArticleParagraphAnchor? {
+    resolveActiveAnchorIfNeeded()
+    return storedActiveAnchor
+  }
 
   func configure(owner: AccountRef) {
     if scope?.account != owner {
@@ -170,7 +293,9 @@ final class ArticleReadingPositionTracker {
 
   func reset() {
     blocks.removeAll()
-    activeAnchor = nil
+    blockIndex.reset()
+    storedActiveAnchor = nil
+    pendingAnchorViewport = nil
     pendingRestore = nil
     savedReturnAnchor = nil
     layoutSignature = nil
@@ -190,7 +315,10 @@ final class ArticleReadingPositionTracker {
       frame.minY.isFinite
     else { return }
     let key = ArticleBlockKey(scope: scope, articleID: articleID, blockID: blockID)
+    guard blocks[key] != frame else { return }
+    resolveActiveAnchorIfNeeded()
     blocks[key] = frame
+    blockIndex.markDirty()
   }
 
   /// Records a block's current frame in the scroll content coordinate space.
@@ -208,15 +336,22 @@ final class ArticleReadingPositionTracker {
       _ = observeLayout(layout, scrollContentHeight: scrollContentHeight)
     }
     let key = ArticleBlockKey(scope: scope, articleID: articleID, blockID: blockID)
+    let existing = blocks[key]
     // If SwiftUI delivers a resized block frame before onScrollGeometryChange updates container
     // width, latch the previous paragraph anchor before overwriting block frames.
-    if pendingRestore == nil, let existing = blocks[key], existing.width > 0, frame.width > 0,
+    if pendingRestore == nil, let existing, existing.width > 0, frame.width > 0,
       abs(existing.width - frame.width) > 0.5, let anchor = activeAnchor
     {
       latchPendingRestore(
         anchor, awaitingReflow: true, scrollContentHeight: scrollContentHeight)
     }
-    blocks[key] = frame
+    if pendingRestore == nil, normalizedScrollOffset > 2, visibleHeight <= 0, existing != frame {
+      resolveActiveAnchorIfNeeded()
+    }
+    if existing != frame {
+      blocks[key] = frame
+      blockIndex.markDirty()
+    }
     if let pending = pendingRestore {
       if key == pending.key, awaitingReflow {
         if let previous = preChangeFrame, previous.height > 0 {
@@ -231,14 +366,16 @@ final class ArticleReadingPositionTracker {
       }
       return
     }
-    updateActiveAnchor(normalizedScrollOffset: normalizedScrollOffset, visibleHeight: visibleHeight)
+    scheduleActiveAnchorUpdate(
+      normalizedScrollOffset: normalizedScrollOffset, visibleHeight: visibleHeight)
   }
 
   /// Updates the active paragraph anchor while the reader scrolls normally.
   func observeScroll(normalizedScrollOffset: CGFloat, visibleHeight: CGFloat) {
     moves.reported()
     guard pendingRestore == nil else { return }
-    updateActiveAnchor(normalizedScrollOffset: normalizedScrollOffset, visibleHeight: visibleHeight)
+    scheduleActiveAnchorUpdate(
+      normalizedScrollOffset: normalizedScrollOffset, visibleHeight: visibleHeight)
   }
 
   /// Latches the current paragraph anchor when typography or viewport size changes.
@@ -261,6 +398,7 @@ final class ArticleReadingPositionTracker {
     _ anchor: ArticleParagraphAnchor, awaitingReflow needsReflow: Bool,
     scrollContentHeight: CGFloat?
   ) {
+    resolveActiveAnchorIfNeeded()
     let baselineFrame =
       anchor.capturedBlockFrame.height > 0 ? anchor.capturedBlockFrame : blocks[anchor.key]
     pendingRestore = anchor
@@ -368,10 +506,11 @@ final class ArticleReadingPositionTracker {
     guard let clamped = range.clamped(rawTarget) else { return .wait }
     switch moves.step(toward: clamped, from: Double(normalizedScrollOffset)) {
     case .reached:
-      activeAnchor = ArticleParagraphAnchor(
+      storedActiveAnchor = ArticleParagraphAnchor(
         scope: pending.scope, articleID: pending.articleID, blockID: pending.blockID,
         offsetInBlock: pending.offsetInBlock, fractionInBlock: pending.fractionInBlock,
         capturedBlockFrame: frame)
+      pendingAnchorViewport = nil
       pendingRestore = nil
       preChangeFrame = nil
       preChangeContentHeight = nil
@@ -392,46 +531,26 @@ final class ArticleReadingPositionTracker {
     }
   }
 
-  private func updateActiveAnchor(normalizedScrollOffset: CGFloat, visibleHeight: CGFloat) {
-    guard normalizedScrollOffset > 2, visibleHeight > 0, !blocks.isEmpty else {
-      if normalizedScrollOffset <= 2 { activeAnchor = nil }
+  private func scheduleActiveAnchorUpdate(normalizedScrollOffset: CGFloat, visibleHeight: CGFloat) {
+    if normalizedScrollOffset <= 2 {
+      storedActiveAnchor = nil
+      pendingAnchorViewport = nil
       return
     }
-    // One pass over the measured blocks: the article's top and bottom, and the topmost block
-    // still crossing the reading line (ties within half a point go to the lower block ID).
-    let readingLine = normalizedScrollOffset + 8
-    var top = CGFloat.infinity
-    var bottom = -CGFloat.infinity
-    var chosen: (key: ArticleBlockKey, value: CGRect)?
-    for block in blocks {
-      top = min(top, block.value.minY)
-      bottom = max(bottom, block.value.maxY)
-      guard block.value.maxY > readingLine else { continue }
-      if let current = chosen {
-        let earlier =
-          abs(block.value.minY - current.value.minY) > 0.5
-          ? block.value.minY < current.value.minY : block.key.blockID < current.key.blockID
-        if earlier { chosen = (block.key, block.value) }
-      } else {
-        chosen = (block.key, block.value)
-      }
-    }
-    // If the reader scrolled past the entire article (e.g. into replies), stop holding an
-    // article paragraph anchor so changing font size in replies doesn't jump back up.
-    // If the article hasn't reached the upper reading area yet, keep anchor nil.
-    guard bottom > readingLine, top <= normalizedScrollOffset + visibleHeight * 0.5,
-      let chosen
-    else {
-      activeAnchor = nil
+    guard visibleHeight > 0, !blocks.isEmpty else { return }
+    pendingAnchorViewport = (normalizedScrollOffset, visibleHeight)
+  }
+
+  private func resolveActiveAnchorIfNeeded() {
+    guard let viewport = pendingAnchorViewport else { return }
+    pendingAnchorViewport = nil
+    guard viewport.offset > 2, viewport.visibleHeight > 0, !blocks.isEmpty else {
+      if viewport.offset <= 2 { storedActiveAnchor = nil }
       return
     }
-    let offsetInBlock = normalizedScrollOffset - chosen.value.minY
-    let fractionInBlock: CGFloat =
-      offsetInBlock >= 0 ? min(1, max(0, offsetInBlock / max(1, chosen.value.height))) : 0
-    activeAnchor = ArticleParagraphAnchor(
-      scope: chosen.key.scope, articleID: chosen.key.articleID, blockID: chosen.key.blockID,
-      offsetInBlock: offsetInBlock, fractionInBlock: fractionInBlock,
-      capturedBlockFrame: chosen.value)
+    blockIndex.rebuildIfNeeded(from: blocks)
+    storedActiveAnchor = blockIndex.anchor(
+      normalizedScrollOffset: viewport.offset, visibleHeight: viewport.visibleHeight)
   }
 }
 

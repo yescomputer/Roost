@@ -210,6 +210,206 @@ struct ArticleOutlineTests {
   }
 
   @MainActor
+  @Test func readingPositionTrackerLazilyBuildsAndReusesSpatialIndexAcrossLargeArticles() {
+    let owner = AccountRef(id: AccountID(userID: "reader-large"), sessionGeneration: 1)
+    let query = QueryIdentity(account: owner.id, timeline: .post, owner: "post-large")
+    let scope = ArticleScrollScope(
+      owner: owner, post: PostIdentity(postID: "post-large"),
+      entry: EntryIdentity(query: query, entryID: "entry-large"), child: "child-large")
+    let tracker = ArticleReadingPositionTracker()
+    tracker.configure(owner: owner)
+
+    // Report 1000 blocks out of order at a non-zero scroll offset: index stays unbuilt until read.
+    let blockCount = 1000
+    let strideY: CGFloat = 120
+    let blockHeight: CGFloat = 100
+    let startY: CGFloat = 200
+    for step in 0..<blockCount {
+      let index = (step * 37) % blockCount
+      let y = startY + CGFloat(index) * strideY
+      tracker.recordBlock(
+        scope: scope, articleID: "art-large", blockID: String(index),
+        frame: CGRect(x: 0, y: y, width: 358, height: blockHeight),
+        normalizedScrollOffset: 50_000, visibleHeight: 700)
+    }
+    #expect(tracker.indexRebuildCount == 0)
+
+    // Reading activeAnchor builds the index once and resolves block 415 (200 + 415*120 = 50_000).
+    #expect(tracker.activeAnchor?.blockID == "415")
+    #expect(tracker.indexRebuildCount == 1)
+
+    // 600 scroll queries across the article, top, and replies reuse the index with zero rebuilds.
+    for step in 0..<600 {
+      if step == 598 {
+        tracker.observeScroll(normalizedScrollOffset: 2, visibleHeight: 700)
+        #expect(tracker.activeAnchor == nil)
+      } else if step == 599 {
+        let pastArticle = startY + CGFloat(blockCount) * strideY + 200
+        tracker.observeScroll(normalizedScrollOffset: pastArticle, visibleHeight: 700)
+        #expect(tracker.activeAnchor == nil)
+      } else {
+        let targetIndex = (step * 17) % blockCount
+        let offset = startY + CGFloat(targetIndex) * strideY + 25
+        tracker.observeScroll(normalizedScrollOffset: offset, visibleHeight: 700)
+        #expect(tracker.activeAnchor?.blockID == String(targetIndex))
+      }
+    }
+    #expect(tracker.indexRebuildCount == 1)
+
+    // Re-reporting identical frames does not dirty the index.
+    for index in 0..<20 {
+      let y = startY + CGFloat(index) * strideY
+      tracker.recordBlock(
+        scope: scope, articleID: "art-large", blockID: String(index),
+        frame: CGRect(x: 0, y: y, width: 358, height: blockHeight),
+        normalizedScrollOffset: 625, visibleHeight: 700)
+    }
+    #expect(tracker.activeAnchor?.blockID == "3")
+    #expect(tracker.indexRebuildCount == 1)
+
+    // Reflowing a batch of blocks rebuilds once on the next anchor read.
+    for index in 0..<blockCount {
+      let y = startY + CGFloat(index) * 160
+      tracker.recordBlock(
+        scope: scope, articleID: "art-large", blockID: String(index),
+        frame: CGRect(x: 0, y: y, width: 358, height: 140),
+        normalizedScrollOffset: 3420, visibleHeight: 700)
+    }
+    #expect(tracker.indexRebuildCount == 1)
+    // Block 20 starts at 200 + 20*160 = 3400 (height 140).
+    #expect(tracker.activeAnchor?.blockID == "20")
+    #expect(tracker.indexRebuildCount == 2)
+  }
+
+  @MainActor
+  @Test func readingPositionTrackerHandlesGapsOverlapsTiesCoveredFramesAndAccountSwitch() {
+    let ownerA = AccountRef(id: AccountID(userID: "reader-edge-a"), sessionGeneration: 1)
+    let ownerB = AccountRef(id: AccountID(userID: "reader-edge-b"), sessionGeneration: 1)
+    let queryA = QueryIdentity(account: ownerA.id, timeline: .post, owner: "post-edge")
+    let scopeA = ArticleScrollScope(
+      owner: ownerA, post: PostIdentity(postID: "post-edge"),
+      entry: EntryIdentity(query: queryA, entryID: "entry-edge"), child: "child-edge")
+
+    let tracker = ArticleReadingPositionTracker()
+    tracker.configure(owner: ownerA)
+
+    // Gaps, overlaps, and 0.5pt tie-breaking:
+    // - "short" [100, 200] ends before the reading line at 288.
+    // - "tall" [150, 700] overlaps "inner" [250, 350].
+    // - "0" [300.0, 340.0] does not cross reading line 358.
+    // - "b" [300.0, 500.0] and "a" [300.5, 500.0] are within 0.5pt; "!" [300.51, 500.0] is not.
+    // - "afterGap" [1000, 1200] sits across a gap from 700...1000.
+    let geometry: [(String, CGRect)] = [
+      ("afterGap", CGRect(x: 0, y: 1000, width: 358, height: 200)),
+      ("inner", CGRect(x: 0, y: 250, width: 358, height: 100)),
+      ("tall", CGRect(x: 0, y: 150, width: 358, height: 550)),
+      ("short", CGRect(x: 0, y: 100, width: 358, height: 100)),
+    ]
+    for (id, frame) in geometry {
+      tracker.recordBlock(
+        scope: scopeA, articleID: "art-edge", blockID: id, frame: frame,
+        normalizedScrollOffset: 280, visibleHeight: 700)
+    }
+
+    // Article hasn't reached upper half of viewport yet: top 100 > 10 + 160 * 0.5 (= 90).
+    tracker.observeScroll(normalizedScrollOffset: 10, visibleHeight: 160)
+    #expect(tracker.activeAnchor == nil)
+
+    // Overlapping tall block wins over enclosed inner block.
+    tracker.observeScroll(normalizedScrollOffset: 280, visibleHeight: 700)
+    #expect(tracker.activeAnchor?.blockID == "tall")
+
+    // Inside the gap (700...1000): reading line 758 selects "afterGap" with negative offsetInBlock.
+    tracker.observeScroll(normalizedScrollOffset: 750, visibleHeight: 700)
+    #expect(tracker.activeAnchor?.blockID == "afterGap")
+    #expect(tracker.activeAnchor?.offsetInBlock == -250)
+    #expect(tracker.activeAnchor?.fractionInBlock == 0)
+    #expect(
+      tracker.activeAnchor?.targetScrollOffset(
+        for: CGRect(x: 0, y: 1000, width: 358, height: 200)) == 750)
+
+    // Exact 0.5pt boundary tie-break by blockID, ignoring non-crossing and >0.5pt blocks.
+    tracker.reset()
+    tracker.configure(owner: ownerA)
+    let tieGeometry: [(String, CGRect)] = [
+      ("!", CGRect(x: 0, y: 300.51, width: 358, height: 200)),
+      ("a", CGRect(x: 0, y: 300.5, width: 358, height: 200)),
+      ("b", CGRect(x: 0, y: 300.0, width: 358, height: 200)),
+      ("0", CGRect(x: 0, y: 300.0, width: 358, height: 40)),
+    ]
+    for (id, frame) in tieGeometry {
+      tracker.recordBlock(
+        scope: scopeA, articleID: "art-tie", blockID: id, frame: frame,
+        normalizedScrollOffset: 350, visibleHeight: 700)
+    }
+    #expect(tracker.activeAnchor?.blockID == "a")
+
+    // Covered frame updates preserve activeAnchor while covered, then take effect on later scroll.
+    tracker.observeScroll(normalizedScrollOffset: 360, visibleHeight: 700)
+    tracker.recordCoveredBlockFrame(
+      scope: scopeA, articleID: "art-tie", blockID: "a",
+      frame: CGRect(x: 0, y: 900, width: 358, height: 200))
+    #expect(tracker.activeAnchor?.blockID == "a")
+    #expect(tracker.activeAnchor?.capturedBlockFrame.minY == 300.5)
+    tracker.observeScroll(normalizedScrollOffset: 360, visibleHeight: 700)
+    #expect(tracker.activeAnchor?.blockID == "b")
+
+    // Width change latches restore using pre-resize geometry even if activeAnchor wasn't read yet.
+    tracker.observeScroll(normalizedScrollOffset: 920, visibleHeight: 700)
+    tracker.recordBlock(
+      scope: scopeA, articleID: "art-tie", blockID: "b",
+      frame: CGRect(x: 0, y: 300, width: 640, height: 140),
+      normalizedScrollOffset: 920, visibleHeight: 700)
+    #expect(tracker.pendingRestore?.blockID == "a")
+    #expect(tracker.pendingRestore?.capturedBlockFrame.width == 358)
+
+    // Account switch resets all geometry/state and rejects frames from the previous account.
+    tracker.configure(owner: ownerB)
+    #expect(tracker.blocks.isEmpty)
+    #expect(tracker.activeAnchor == nil)
+    #expect(tracker.pendingRestore == nil)
+    tracker.recordBlock(
+      scope: scopeA, articleID: "art-tie", blockID: "b",
+      frame: CGRect(x: 0, y: 300, width: 358, height: 200),
+      normalizedScrollOffset: 350, visibleHeight: 700)
+    #expect(tracker.blocks.isEmpty)
+  }
+
+  @MainActor
+  @Test func articleReadingPositionStoreDisablesLiveFramesByDefaultAndSupportsOptIn() {
+    let ownerA = AccountRef(id: AccountID(userID: "store-a"), sessionGeneration: 1)
+    let ownerB = AccountRef(id: AccountID(userID: "store-b"), sessionGeneration: 1)
+    let queryA = QueryIdentity(account: ownerA.id, timeline: .post, owner: "post-a")
+    let queryB = QueryIdentity(account: ownerB.id, timeline: .post, owner: "post-b")
+    let scopeA = ArticleScrollScope(
+      owner: ownerA, post: PostIdentity(postID: "post-a"),
+      entry: EntryIdentity(query: queryA, entryID: "entry-a"), child: "c1")
+    let frame = CGRect(x: 0, y: 420, width: 358, height: 120)
+    let anchor = ArticleParagraphAnchor(
+      scope: scopeA, articleID: "art-1", blockID: "4", offsetInBlock: 20, fractionInBlock: 0.2,
+      capturedBlockFrame: frame)
+
+    // Default production store does not hold live frames, while anchor persistence still works.
+    let productionStore = ArticleReadingPositionStore()
+    productionStore.recordLiveFrame(frame, blockID: "4", for: ownerA, query: queryA)
+    #expect(productionStore.liveBlockFrame("4", for: ownerA, query: queryA) == nil)
+    productionStore.save(anchor, for: ownerA, query: queryA)
+    #expect(productionStore.anchor(for: ownerA, query: queryA) == anchor)
+
+    // Explicit opt-in store records and prunes live frames for diagnostics/tests.
+    let diagnosticStore = ArticleReadingPositionStore(recordsLiveFrames: true)
+    diagnosticStore.recordLiveFrame(frame, blockID: "4", for: ownerA, query: queryA)
+    diagnosticStore.recordLiveFrame(frame, blockID: "9", for: ownerB, query: queryB)
+    #expect(diagnosticStore.liveBlockFrame("4", for: ownerA, query: queryA) == frame)
+    #expect(diagnosticStore.liveBlockFrame("9", for: ownerB, query: queryB) == frame)
+    diagnosticStore.retain([ownerA])
+    #expect(diagnosticStore.liveBlockFrame("4", for: ownerA, query: queryA) == frame)
+    #expect(diagnosticStore.liveBlockFrame("9", for: ownerB, query: queryB) == nil)
+    diagnosticStore.clear(for: ownerA, query: queryA)
+    #expect(diagnosticStore.liveBlockFrame("4", for: ownerA, query: queryA) == nil)
+  }
+
+  @MainActor
   @Test func articleBlockRenderCacheReusesUnchangedBlocksAndUpdatesOnTextChange() {
     var renderCounts: [String: Int] = [:]
     var cjkCounts: [String: Int] = [:]

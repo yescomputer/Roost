@@ -194,7 +194,7 @@ private struct ArticleContinuityHarnessView: View {
     let preferences = PreferencesModel(
       store: PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true)))
     await preferences.loadDevice()
-    let positionStore = ArticleReadingPositionStore()
+    let positionStore = ArticleReadingPositionStore(recordsLiveFrames: true)
     let model = TimelinePageModel()
     let state = ArticleHarnessState()
 
@@ -335,5 +335,62 @@ private struct ArticleContinuityHarnessView: View {
     }
     let scrollB = try #require(findScrollView(in: hostB.view))
     #expect(abs(scrollB.contentOffset.y + scrollB.adjustedContentInset.top) <= 2)
+  }
+
+  // A dismissed page must release its presentation and close its reader slot. Driving the
+  // host to a different root exercises the real environment callbacks installed by SwiftUI.
+  @Test(.timeLimit(.minutes(1)))
+  func discardingTimelineReleasesPageAndClosesItsBinding() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = TimelineStore()
+    let reader = TimelineReader(
+      store: store, cache: try TimelineFileCache(root: root),
+      source: ArticleDetailSource(articlePostID: "article", embeddedPostID: "embedded"))
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let oldKey = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    let host = UIHostingController(rootView: AnyView(EmptyView()))
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+      oldKey?.makeKey()
+    }
+
+    for postID in ["ordinary", "article"] {
+      weak var released: TimelinePageModel?
+      do {
+        let page = TimelinePageModel()
+        released = page
+        host.rootView = AnyView(
+          TimelinePageView(
+            query: QueryIdentity(account: ownerA.id, timeline: .post, owner: postID),
+            account: ownerA, reader: reader, images: ArticleTestImages(),
+            environment: MediaEnvironment(
+              isExpensive: false, isConstrained: false, isLowPower: false),
+            model: page
+          )
+          .environment(\.scenePhase, .active)
+          .environment(\.timelinePageVisible, true))
+        try await waitStage("present \(postID)") {
+          host.view.layoutIfNeeded()
+          return !page.rows.isEmpty && self.findScrollView(in: host.view) != nil
+        }
+        #expect(await store.bindingCount == 1)
+        host.rootView = AnyView(EmptyView())
+        host.view.layoutIfNeeded()
+      }
+      do {
+        try await waitForNativeFrame { await store.bindingCount == 0 }
+      } catch {
+        let count = await store.bindingCount
+        Issue.record("Dismissing \(postID) left \(count) bindings, page alive \(released != nil)")
+        throw error
+      }
+      #expect(released == nil)
+    }
   }
 }

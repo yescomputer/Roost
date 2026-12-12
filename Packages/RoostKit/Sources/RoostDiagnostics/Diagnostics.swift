@@ -96,6 +96,25 @@ public struct Diagnostics: Sendable {
       throw error
     }
   }
+
+  /// Async counterpart of `measure`, closing the signpost interval on every exit.
+  package func measureAsync<Value: Sendable>(
+    _ interval: DiagnosticInterval, failure: DiagnosticEvent, stage: DiagnosticStage,
+    classify: @Sendable (any Error) -> FailureCategory = FailureCategory.classify,
+    operation: @Sendable () async throws -> Value
+  ) async rethrows -> Value {
+    let signposter = OSSignposter(logger: logger)
+    let state = signposter.beginInterval(interval.name, id: signposter.makeSignpostID())
+    observe?(.intervalBegan(interval))
+    defer {
+      signposter.endInterval(interval.name, state)
+      observe?(.intervalEnded(interval))
+    }
+    do { return try await operation() } catch {
+      record(failure, cause: classify(error), stage: stage)
+      throw error
+    }
+  }
 }
 
 /// A main-actor playback session explicitly closes each span on readiness, pause or termination.

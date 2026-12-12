@@ -9,7 +9,24 @@ import RoostIdentity
 struct TimelineCacheOverlay: Codable, Sendable {
   struct Interaction: Codable, Sendable {
     let action: PostAction
-    let projection: PostProjection
+    fileprivate let compactProjection: CompactPostProjection
+
+    var projection: PostProjection { compactProjection.projection }
+
+    init(action: PostAction, projection: PostProjection) {
+      self.action = action
+      compactProjection = CompactPostProjection(projection)
+    }
+
+    fileprivate init(action: PostAction, compactProjection: CompactPostProjection) {
+      self.action = action
+      self.compactProjection = compactProjection
+    }
+
+    private enum CodingKeys: String, CodingKey {
+      case action
+      case compactProjection = "projection"
+    }
   }
   struct Removal: Codable, Sendable {
     let original: PostIdentity
@@ -38,10 +55,11 @@ struct TimelineCacheOverlay: Codable, Sendable {
   let account: AccountID
   var revision: UInt64 = 0
   var interactions: [PostIdentity: Interaction] = [:]
-  private(set) var observedPosts: [PostIdentity: PostProjection] = [:]
+  private(set) var observedPosts: [PostIdentity: CompactPostProjection] = [:]
   private var observedOrder: [PostIdentity: UInt64] = [:]
   private var observedClock: UInt64 = 0
   static let maximumObservedPosts = 4_096
+
   var ownReposts: [PostIdentity: Set<PostIdentity>] = [:]
   var removals: [PostIdentity: Removal] = [:]
   var deletedPosts: Set<PostIdentity> = []
@@ -69,16 +87,7 @@ struct TimelineCacheOverlay: Codable, Sendable {
   }
 
   static func compact(_ projection: PostProjection) -> PostProjection {
-    var post = PostRecord(id: projection.post.id)
-    for action in PostAction.allCases {
-      post.counts[action.count] = projection.post.counts[action.count]
-    }
-    var viewer = ViewerState(account: projection.viewer.account)
-    viewer.revision = projection.viewer.revision
-    for action in PostAction.allCases {
-      viewer.fields[action.field] = projection.viewer.fields[action.field]
-    }
-    return PostProjection(post: post, viewer: viewer, version: projection.version)
+    CompactPostProjection(compacting: projection).projection
   }
 
   /// Keeps the memory-only observations of `other` when this overlay was reloaded from disk.
@@ -89,8 +98,8 @@ struct TimelineCacheOverlay: Codable, Sendable {
     observedClock = other.observedClock
   }
 
-  private mutating func noteObserved(_ projection: PostProjection) {
-    let id = projection.post.id
+  private mutating func noteObserved(_ projection: CompactPostProjection) {
+    let id = projection.postID
     observedPosts[id] = projection
     observedClock += 1
     observedOrder[id] = observedClock
@@ -114,7 +123,7 @@ struct TimelineCacheOverlay: Codable, Sendable {
     var changed = before != (deletedPosts.count, removedReposts.count, deletedLists.count)
     for projection in archive.posts {
       let id = projection.post.id
-      let incoming = Self.compact(projection)
+      let incoming = CompactPostProjection(compacting: projection)
       if let old = observedPosts[id], let before = old.version, let after = incoming.version,
         before.store == after.store, before.revision > after.revision
       {
@@ -129,8 +138,8 @@ struct TimelineCacheOverlay: Codable, Sendable {
       }
       // A genuinely newer read wins over a confirmation; a pre-confirmation store revision
       // does not. Revisions from a new process remain independent.
-      if let old = interactions[id], old.projection != incoming {
-        interactions[id] = Interaction(action: old.action, projection: incoming)
+      if let old = interactions[id], old.compactProjection != incoming {
+        interactions[id] = Interaction(action: old.action, compactProjection: incoming)
         changed = true
       }
       if let original = projection.post.repost?.identity,
@@ -173,14 +182,15 @@ struct TimelineCacheOverlay: Codable, Sendable {
   }
 
   mutating func confirm(_ value: ConfirmedPostInteraction) {
-    var projection = Self.compact(value.projection)
-    if let newer = observedPosts[projection.post.id], let before = projection.version,
+    var projection = CompactPostProjection(compacting: value.projection)
+    if let newer = observedPosts[projection.postID], let before = projection.version,
       let after = newer.version, before.store == after.store, before.revision < after.revision
     {
       projection = newer
     }
     noteObserved(projection)
-    interactions[projection.post.id] = Interaction(action: value.action, projection: projection)
+    interactions[projection.postID] = Interaction(
+      action: value.action, compactProjection: projection)
   }
 
   func apply(
@@ -199,55 +209,63 @@ struct TimelineCacheOverlay: Codable, Sendable {
       return nil
     }
     var result = archive
-    let postIDs = Set(archive.posts.map { $0.post.id })
-    if includingConfirmedFacts || pageRevision < revision {
-      result = try result.applyingPostInteractions(
-        Dictionary(
-          uniqueKeysWithValues:
-            postIDs.compactMap { id in interactions[id].map { (id, $0.projection) } }))
+    let applyConfirmedFacts = includingConfirmedFacts || pageRevision < revision
+    let needsPostIDs =
+      (applyConfirmedFacts && (!interactions.isEmpty || !removals.isEmpty))
+      || (!management.isEmpty && (query.timeline == .post || query.timeline == .hiddenReplies))
+    let postIDs = needsPostIDs ? Set(archive.posts.lazy.map { $0.post.id }) : []
+    if applyConfirmedFacts {
+      var pageInteractions: [PostIdentity: PostProjection] = [:]
+      var pageRemovals: [ConfirmedRepostRemoval] = []
       for id in postIDs {
-        if let removal = removals[id] {
-          result = result.applyingRepostRemoval(removal.confirmation)
-        }
+        if let fact = interactions[id] { pageInteractions[id] = fact.projection }
+        if let removal = removals[id] { pageRemovals.append(removal.confirmation) }
       }
-      for user in archive.users {
-        if let value = relationships[user.id] { result = try result.replacingRelationship(value) }
+      result = try result.applyingPostInteractions(pageInteractions)
+        .applyingRepostRemovals(pageRemovals)
+      if !relationships.isEmpty {
+        let changes = archive.users.compactMap { relationships[$0.id] }
+        result = try result.replacingRelationships(changes)
       }
       if let ownProfile { result = result.replacingUser(ownProfile) }
     }
     result = result.retiringReposts(removedReposts)
       .applyingPostDeletions(deletedPosts)
       .applyingListChanges(deleted: deletedLists, updated: listUpdates.mapValues(\.summary))
-    for (post, change) in management where pageRevision < change.revision {
-      let ownProfile =
-        change.profileRevision.map { pageRevision < $0 } == true
-        && [TimelineKind.user, .userName].contains(query.timeline)
-        && (query.owner == account.userID
-          || archive.entries.contains { entry in
-            guard entry.id.entryID == ProfileHeaderEntry.entryID,
-              case .item(.user(let user)) = entry.content
-            else { return false }
-            return user.userID == account.userID
-          })
-      let conversation =
-        [TimelineKind.post, .hiddenReplies].contains(query.timeline)
-        && (query.owner == post.postID || postIDs.contains(post))
-      if ownProfile || conversation { result = result.requiringRefresh() }
+    if !management.isEmpty {
+      if query.timeline == .user || query.timeline == .userName {
+        let hasProfileChange = management.values.contains { change in
+          pageRevision < change.revision && change.profileRevision.map { pageRevision < $0 } == true
+        }
+        if hasProfileChange,
+          query.owner == account.userID
+            || archive.entries.contains(where: { entry in
+              guard entry.id.entryID == ProfileHeaderEntry.entryID,
+                case .item(.user(let user)) = entry.content
+              else { return false }
+              return user.userID == account.userID
+            })
+        {
+          result = result.requiringRefresh()
+        }
+      } else if query.timeline == .post || query.timeline == .hiddenReplies {
+        if management.contains(where: { post, change in
+          pageRevision < change.revision && (query.owner == post.postID || postIDs.contains(post))
+        }) {
+          result = result.requiringRefresh()
+        }
+      }
     }
     return result
   }
 
   func validate() throws {
     func post(_ id: PostIdentity) -> Bool { id.provider == account.provider && !id.postID.isEmpty }
-    func projection(_ value: PostProjection) -> Bool {
-      post(value.post.id) && value.viewer.account == account && value.post.content == nil
-        && value.post.media == nil && value.post.card == nil
-    }
     guard formatVersion == Self.currentFormat,
       interactions.allSatisfy({
-        $0.key == $0.value.projection.post.id && projection($0.value.projection)
+        $0.value.compactProjection.isValid(for: $0.key, account: account)
       }),
-      observedPosts.allSatisfy({ $0.key == $0.value.post.id && projection($0.value) }),
+      observedPosts.allSatisfy({ $0.value.isValid(for: $0.key, account: account) }),
       ownReposts.allSatisfy({ post($0.key) && $0.value.allSatisfy(post) }),
       removals.allSatisfy({
         $0.key == $0.value.original && post($0.key) && $0.value.outerPosts.allSatisfy(post)

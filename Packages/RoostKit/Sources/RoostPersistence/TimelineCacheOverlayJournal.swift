@@ -76,26 +76,36 @@ struct TimelineCacheOverlayJournalRecord: Codable, Sendable {
   func frame() throws -> Data {
     let payload = try JSONEncoder().encode(self)
     guard let length = UInt32(exactly: payload.count) else { throw TimelineCacheError.oversized }
-    var data = Data((0..<4).reversed().map { UInt8(truncatingIfNeeded: length >> ($0 * 8)) })
+    var data = Data(capacity: 4 + payload.count + 32)
+    data.append(UInt8(truncatingIfNeeded: length >> 24))
+    data.append(UInt8(truncatingIfNeeded: length >> 16))
+    data.append(UInt8(truncatingIfNeeded: length >> 8))
+    data.append(UInt8(truncatingIfNeeded: length))
     data.append(payload)
     data.append(contentsOf: SHA256.hash(data: payload))
     return data
   }
 
   static func replay(_ data: Data, into overlay: inout TimelineCacheOverlay) throws {
-    var offset = 0
-    while offset < data.count {
-      guard data.count - offset >= 36 else { throw CocoaError(.fileReadCorruptFile) }
-      let length = data[offset..<offset + 4].reduce(0) { ($0 << 8) | Int($1) }
-      guard length > 0, length <= data.count - offset - 36 else {
+    let decoder = JSONDecoder()
+    var offset = data.startIndex
+    let end = data.endIndex
+    while offset < end {
+      let remaining = end - offset
+      guard remaining >= 36 else { throw CocoaError(.fileReadCorruptFile) }
+      let payloadStart = offset + 4
+      let length = data[offset..<payloadStart].reduce(0) { ($0 << 8) | Int($1) }
+      guard length > 0, length <= remaining - 36 else {
         throw CocoaError(.fileReadCorruptFile)
       }
-      let payload = data.subdata(in: offset + 4..<offset + 4 + length)
-      let digest = data.subdata(in: offset + 4 + length..<offset + 36 + length)
-      guard Data(SHA256.hash(data: payload)) == digest else {
+      let payloadEnd = payloadStart + length
+      let digestEnd = payloadEnd + 32
+      let payload = data[payloadStart..<payloadEnd]
+      let digest = data[payloadEnd..<digestEnd]
+      guard SHA256.hash(data: payload).elementsEqual(digest) else {
         throw CocoaError(.fileReadCorruptFile)
       }
-      let record = try JSONDecoder().decode(Self.self, from: payload)
+      let record = try decoder.decode(Self.self, from: payload)
       guard record.account == overlay.account else { throw TimelineCacheError.wrongOwner }
       if record.revision > overlay.revision {
         guard overlay.revision < UInt64.max, record.revision == overlay.revision + 1 else {
@@ -104,7 +114,7 @@ struct TimelineCacheOverlayJournalRecord: Codable, Sendable {
         record.change.apply(to: &overlay)
         overlay.revision = record.revision
       }
-      offset += length + 36
+      offset = digestEnd
     }
     try overlay.validate()
   }

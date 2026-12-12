@@ -137,11 +137,21 @@ public struct TimelineArchive: Sendable, Codable, Equatable {
     return copy
   }
 
+  /// Most reads just reapply the account's existing deletion and removal sets.
+  private static func merging<ID>(_ incoming: Set<ID>, with saved: Set<ID>?) -> Set<ID> {
+    guard let saved, !saved.isEmpty else { return incoming }
+    return incoming.isSubset(of: saved) ? saved : saved.union(incoming)
+  }
+
   public func applyingListChanges(
     deleted: Set<String>, updated: [String: ListSummary] = [:]
   ) -> TimelineArchive {
+    let removed = Self.merging(deleted, with: deletedLists)
+    func affected(_ item: TimelineItemContent) -> Bool {
+      guard case .list(let list) = item else { return false }
+      return removed.contains(list.id) || updated[list.id] != nil
+    }
     var copy = self
-    let removed = (deletedLists ?? []).union(deleted)
     copy.deletedLists = removed.isEmpty ? nil : removed
     if [TimelineKind.list, .listMembers].contains(query.timeline),
       query.owner.map({ removed.contains($0) }) == true
@@ -149,12 +159,21 @@ public struct TimelineArchive: Sendable, Codable, Equatable {
       copy.entries = []
       copy.cursors = [:]
       copy.exhaustedDirections = [.append, .prepend]
-    } else {
+    } else if entries.contains(where: { entry in
+      switch entry.content {
+      case .item(let item): affected(item)
+      case .module(let children): children.isEmpty || children.contains { affected($0.content) }
+      }
+    }) {
       copy.entries = ListTimelineProjection.entries(entries, deleted: removed, updated: updated)
     }
-    let kept = Set(copy.entries.map { $0.id.entryID })
-    copy.unreadEntries = unreadEntries?.filter { kept.contains($0.key) }
-    copy.viewport = viewport.flatMap { kept.contains($0.entryID) ? $0 : nil }
+    if let unreadEntries, !unreadEntries.isEmpty {
+      let kept = Set(copy.entries.lazy.map { $0.id.entryID })
+      copy.unreadEntries = unreadEntries.filter { kept.contains($0.key) }
+      copy.viewport = viewport.flatMap { kept.contains($0.entryID) ? $0 : nil }
+    } else if let viewport, !copy.entries.contains(where: { $0.id.entryID == viewport.entryID }) {
+      copy.viewport = nil
+    }
     return copy
   }
 
@@ -165,13 +184,15 @@ public struct TimelineArchive: Sendable, Codable, Equatable {
     guard
       values.allSatisfy({ $0.key == $0.value.post.id && $0.value.viewer.account == query.account })
     else { throw TimelineError.wrongQuery }
+    guard !values.isEmpty else { return applyingPostDeletions([]) }
     var copy = self
-    copy.posts = posts.map { old in
-      guard let incoming = values[old.post.id] else { return old }
+    for index in posts.indices {
+      let old = posts[index]
+      guard let incoming = values[old.post.id] else { continue }
       if let before = old.version, let after = incoming.version,
         before.store == after.store, before.revision > after.revision
       {
-        return old
+        continue
       }
       var post = old.post
       var viewer = old.viewer
@@ -182,9 +203,9 @@ public struct TimelineArchive: Sendable, Codable, Equatable {
       // The projection contains all currently known facts, including fields a read cleared.
       // An unknown value must not resurrect an older flag or total from this saved copy.
       viewer.revision = incoming.viewer.revision
-      return PostProjection(post: post, viewer: viewer, version: incoming.version)
+      copy.posts[index] = PostProjection(post: post, viewer: viewer, version: incoming.version)
     }
-    return copy.applyingPostDeletions(deletedPosts ?? [])
+    return copy.applyingPostDeletions([])
   }
 
   /// A pre-confirmation archive cannot overwrite a newer copy from the same entity store.
@@ -211,31 +232,77 @@ public struct TimelineArchive: Sendable, Codable, Equatable {
 
   public func replacingUser(_ user: UserRecord) -> TimelineArchive {
     var copy = self
-    copy.users = users.map { old in
-      guard old.id == user.id else { return old }
-      if let before = old.fetchedAt, let after = user.fetchedAt, before > after { return old }
-      return user
+    for index in users.indices {
+      let old = users[index]
+      guard old.id == user.id else { continue }
+      if let before = old.fetchedAt, let after = user.fetchedAt, before > after { continue }
+      copy.users[index] = user
     }
     return copy
   }
 
+  private static func mergeRelationship(
+    _ incoming: UserRelationship, into existing: inout UserRelationship
+  ) -> Bool {
+    if let old = existing.fetchedAt, let new = incoming.fetchedAt, old > new {
+      return false
+    }
+    existing.fields.merge(incoming.fields) { _, new in new }
+    existing.fetchedAt = incoming.fetchedAt
+    existing.revision = incoming.revision
+    return true
+  }
+
   /// Replace only explicitly known relationship fields, without extending page freshness.
   public func replacingRelationship(_ value: UserRelationship) throws -> TimelineArchive {
-    guard value.account == query.account else { throw TimelineError.wrongQuery }
-    var copy = self
-    guard users.contains(where: { $0.id == value.user }) else { return copy }
-    var saved = relationships ?? []
-    if let index = saved.firstIndex(where: { $0.user == value.user }) {
-      if let old = saved[index].fetchedAt, let new = value.fetchedAt, old > new { return copy }
-      var merged = saved[index]
-      merged.fields.merge(value.fields) { _, new in new }
-      merged.fetchedAt = value.fetchedAt
-      merged.revision = value.revision
-      saved[index] = merged
-    } else {
-      saved.append(value)
+    try replacingRelationships([value])
+  }
+
+  /// Replace only explicitly known relationship fields for a batch of users in one pass.
+  package func replacingRelationships(_ values: [UserRelationship]) throws -> TimelineArchive {
+    guard values.allSatisfy({ $0.account == query.account }) else {
+      throw TimelineError.wrongQuery
     }
-    copy.relationships = saved.sorted { $0.user.userID < $1.user.userID }
+    guard !values.isEmpty, !users.isEmpty else { return self }
+    if values.count == 1 {
+      let value = values[0]
+      guard users.contains(where: { $0.id == value.user }) else { return self }
+      var saved = relationships ?? []
+      if let index = saved.firstIndex(where: { $0.user == value.user }) {
+        guard Self.mergeRelationship(value, into: &saved[index]) else { return self }
+      } else {
+        saved.append(value)
+      }
+      saved.sort { $0.user.userID < $1.user.userID }
+      var copy = self
+      copy.relationships = saved
+      return copy
+    }
+    let userIDs = Set(users.map(\.id))
+    var saved = relationships ?? []
+    var indexByUser: [UserIdentity: Int] = Dictionary(minimumCapacity: saved.count)
+    for (index, existing) in saved.enumerated() {
+      if indexByUser[existing.user] == nil {
+        indexByUser[existing.user] = index
+      }
+    }
+    var changed = false
+    for value in values {
+      guard userIDs.contains(value.user) else { continue }
+      if let index = indexByUser[value.user] {
+        if Self.mergeRelationship(value, into: &saved[index]) {
+          changed = true
+        }
+      } else {
+        indexByUser[value.user] = saved.count
+        saved.append(value)
+        changed = true
+      }
+    }
+    guard changed else { return self }
+    saved.sort { $0.user.userID < $1.user.userID }
+    var copy = self
+    copy.relationships = saved
     return copy
   }
 
@@ -264,28 +331,54 @@ public struct TimelineArchive: Sendable, Codable, Equatable {
     else { throw TimelineError.wrongQuery }
   }
 
+  private func collectEntryOwnReposts(
+    matching originalLookup: (PostIdentity) -> ConfirmedRepostRemoval?,
+    into retired: inout Set<PostIdentity>
+  ) {
+    func collect(_ item: TimelineItemContent) {
+      guard case .post(_, let repost?) = item,
+        let original = repost.original.identity,
+        let removal = originalLookup(original),
+        let outerPost = removal.matchingOuterPost(item, account: query.account)
+      else { return }
+      retired.insert(outerPost)
+    }
+    for entry in entries {
+      switch entry.content {
+      case .item(let item):
+        collect(item)
+      case .module(let children):
+        for child in children { collect(child.content) }
+      }
+    }
+  }
+
+  private static func ownRepostOriginal(
+    in projection: PostProjection, actor: UserIdentity
+  ) -> PostIdentity? {
+    guard projection.post.author == actor,
+      let original = projection.post.repost?.identity,
+      projection.post.id != original
+    else { return nil }
+    return original
+  }
+
   public func ownReposts(of removal: ConfirmedRepostRemoval) -> Set<PostIdentity> {
     var result: Set<PostIdentity> = []
-    for entry in entries {
-      let items: [TimelineItemContent]
-      switch entry.content {
-      case .item(let item): items = [item]
-      case .module(let children): items = children.map(\.content)
-      }
-      result.formUnion(items.compactMap { removal.matchingOuterPost($0, account: query.account) })
-    }
+    collectEntryOwnReposts(
+      matching: { $0 == removal.original ? removal : nil }, into: &result)
     let actor = UserIdentity(provider: query.account.provider, userID: query.account.userID)
-    result.formUnion(
-      posts.compactMap {
-        $0.post.id != removal.original && $0.post.author == actor
-          && $0.post.repost?.identity == removal.original ? $0.post.id : nil
-      })
+    for projection in posts {
+      if Self.ownRepostOriginal(in: projection, actor: actor) == removal.original {
+        result.insert(projection.post.id)
+      }
+    }
     return result
   }
 
   public func retiringReposts(_ identities: Set<PostIdentity>) -> TimelineArchive {
+    let retired = Self.merging(identities, with: removedReposts)
     var copy = self
-    let retired = (removedReposts ?? []).union(identities)
     copy.removedReposts = retired.isEmpty ? nil : retired
     return copy
   }
@@ -293,39 +386,68 @@ public struct TimelineArchive: Sendable, Codable, Equatable {
   /// Keep occurrence/event identities, cursors, viewport and page age. Remove the old content
   /// of each confirmed original rather than deleting other posts which quote or repost it.
   public func applyingPostDeletions(_ identities: Set<PostIdentity>) -> TimelineArchive {
+    let deleted = Self.merging(identities, with: deletedPosts)
     var copy = self
-    let deleted = (deletedPosts ?? []).union(identities)
     copy.deletedPosts = deleted.isEmpty ? nil : deleted
-    copy.posts = posts.map { projection in
-      if deleted.contains(projection.post.id) { return projection.deleted() }
-      guard let original = projection.post.repost?.identity, deleted.contains(original) else {
-        return projection
+    guard !deleted.isEmpty else { return copy }
+    for index in posts.indices {
+      let projection = posts[index]
+      if deleted.contains(projection.post.id) {
+        copy.posts[index] = projection.deleted()
+      } else if let original = projection.post.repost?.identity, deleted.contains(original) {
+        copy.posts[index] = PostProjection(
+          post: projection.post.withoutRepostedContent(), viewer: projection.viewer,
+          version: projection.version)
       }
-      return PostProjection(
-        post: projection.post.withoutRepostedContent(), viewer: projection.viewer,
-        version: projection.version)
     }
     return copy
   }
 
+  private static func applyingRepostRemoval(
+    _ removal: ConfirmedRepostRemoval, to projection: PostProjection
+  ) -> PostProjection? {
+    if let saved = projection.version, let incoming = removal.version,
+      saved.store == incoming.store, saved.revision > incoming.revision
+    {
+      return nil
+    }
+    var viewer = projection.viewer
+    var post = projection.post
+    viewer.fields[.reposted] = false
+    post.counts[.reposts] = removal.repostCount
+    return PostProjection(
+      post: post, viewer: viewer, version: removal.version ?? projection.version)
+  }
+
   /// Preserve content, cursors, viewport and freshness; update only the confirmed interaction.
   public func applyingRepostRemoval(_ removal: ConfirmedRepostRemoval) -> TimelineArchive {
-    var copy = retiringReposts(removal.outerPosts.union(ownReposts(of: removal)))
-    copy.posts = posts.map { projection in
-      guard projection.post.id == removal.original else { return projection }
-      if let saved = projection.version, let incoming = removal.version,
-        saved.store == incoming.store, saved.revision > incoming.revision
+    applyingRepostRemovals([removal])
+  }
+
+  /// Preserve content, cursors, viewport and freshness; apply a batch of confirmed removals in one
+  /// scan of entries and posts.
+  package func applyingRepostRemovals(_ removals: [ConfirmedRepostRemoval]) -> TimelineArchive {
+    guard !removals.isEmpty else { return self }
+    var retired: Set<PostIdentity> = []
+    let byOriginal = Dictionary(grouping: removals, by: \.original)
+    for removal in removals { retired.formUnion(removal.outerPosts) }
+    collectEntryOwnReposts(matching: { byOriginal[$0]?.first }, into: &retired)
+    let actor = UserIdentity(provider: query.account.provider, userID: query.account.userID)
+    var copy = self
+    for (index, projection) in posts.enumerated() {
+      if let original = Self.ownRepostOriginal(in: projection, actor: actor),
+        byOriginal[original] != nil
       {
-        return projection
+        retired.insert(projection.post.id)
       }
-      var viewer = projection.viewer
-      var post = projection.post
-      viewer.fields[.reposted] = false
-      post.counts[.reposts] = removal.repostCount
-      return PostProjection(
-        post: post, viewer: viewer, version: removal.version ?? projection.version)
+      guard let confirmations = byOriginal[projection.post.id] else { continue }
+      for removal in confirmations {
+        if let updated = Self.applyingRepostRemoval(removal, to: copy.posts[index]) {
+          copy.posts[index] = updated
+        }
+      }
     }
-    return copy
+    return copy.retiringReposts(retired)
   }
 
   var entityDelta: EntityDelta {

@@ -234,6 +234,8 @@ struct TimelineOverlayTests {
     let f = try await fixture()
     defer { try? FileManager.default.removeItem(at: f.root) }
     try await f.cache.savePostDeletion(f.post, owner: f.owner)
+    // Repeating only the same deletion after a reset can legitimately yield identical bytes.
+    try await f.cache.savePostDeletion(PostIdentity(postID: "old-journal-only"), owner: f.owner)
     let folder = try await f.folder
     let journal = folder.appendingPathComponent("confirmations.journal")
     let original = try Data(contentsOf: journal)
@@ -247,11 +249,17 @@ struct TimelineOverlayTests {
     }
     // The page that predates the lost base went with the partition, so the deleted body cannot
     // return, and new confirmations are recorded again.
+    #expect(!FileManager.default.fileExists(atPath: journal.path))
     try await cold.savePostDeletion(f.post, owner: f.owner)
     #expect(
       FileManager.default.fileExists(
         atPath: folder.appendingPathComponent("confirmations.overlay").path))
-    #expect(try Data(contentsOf: journal) != original)
+    let replacement = try Data(contentsOf: journal)
+    #expect(replacement != original)
+    var replayed = TimelineCacheOverlay(account: f.owner.id)
+    try TimelineCacheOverlayJournalRecord.replay(replacement, into: &replayed)
+    #expect(replayed.revision == 1)
+    #expect(replayed.deletedPosts == [f.post])
     guard case .miss(.absent) = try await cold.read(query: f.binding.query, owner: f.owner) else {
       Issue.record("A reset partition still served a page")
       return

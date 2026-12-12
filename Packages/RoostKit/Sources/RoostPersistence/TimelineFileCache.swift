@@ -75,7 +75,7 @@ public struct CacheCleanup: Sendable, Equatable {
 /// - Production assembly always injects a shared `CredentialRevisionAuthority`.
 /// - No compatibility readers are retained for unpublished intermediate disk formats.
 public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInteractionSaving {
-  private struct Header: Decodable { let formatVersion: Int }
+  struct Header: Decodable { let formatVersion: Int }
   struct Envelope: Codable, Sendable {
     let formatVersion: Int
     let storedAt: Date
@@ -153,15 +153,15 @@ public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInt
 
   /// Runs a synchronous disk publish for `owner` under its partition publish lock, mapping a
   /// superseded session to `TimelineCacheError.superseded`.
-  func withPublishLock(owner: AccountRef, _ publish: () throws -> Void) throws {
+  func withPublishLock<Value>(owner: AccountRef, _ publish: () throws -> Value) throws -> Value {
     if let authority = credentialAuthority {
       do {
-        try authority.withAuthorizedSessionPublish(account: owner, publish)
+        return try authority.withAuthorizedSessionPublish(account: owner, publish)
       } catch OwnershipError.superseded {
         throw TimelineCacheError.superseded
       }
     } else {
-      try withLocalPublishLock(account: owner.id, publish)
+      return try withLocalPublishLock(account: owner.id, publish)
     }
   }
 
@@ -189,22 +189,41 @@ public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInt
   private var confirmedRelationshipRevisions:
     [AccountID: [UserIdentity: [RelationshipField: UInt64]]] = [:]
   private var profileArchiveOrders: [AccountID: [QueryIdentity: UInt64]] = [:]
-  struct LatestViewport { let anchor: ViewportAnchor? }
+  struct LatestViewport: Equatable, Sendable { let anchor: ViewportAnchor? }
   var latestViewports: [QueryIdentity: LatestViewport] = [:]
+  private typealias PageReadFlights = CoalescedReadFlights<
+    QueryIdentity, SnapshotFileStamp, PageRead
+  >
+  private typealias OverlayLoadFlights = CoalescedReadFlights<
+    AccountID, ConfirmedFactsStore.DiskStamps, ConfirmedFactsStore.PreparedColdOverlayLoad
+  >
+  private var pageReads = PageReadFlights()
+  @TaskLocal static var pageReadTaskDidFinish: (@Sendable (QueryIdentity) -> Void)?
+  var activePageReadCountForTesting: Int { pageReads.count }
+  private var pageWriteEpochs: [AccountID: UInt64] = [:]
+  enum OverlayLoadStep: Sendable {
+    case afterLoad(AccountID)
+    case joinedLoad(AccountID)
+  }
+  @TaskLocal static var overlayLoadStep: (@Sendable (OverlayLoadStep) async -> Void)?
+  private var overlayLoads = OverlayLoadFlights()
   var memory: LRUCache<QueryIdentity, Envelope>
   /// Recently inserted queries that may still be resident in `memory` (a bounded hint, oldest
   /// first), so lookups can scan resident pages before the disk.
   var memoryQueries: [QueryIdentity] = []
   var lastCleanup: Date?
+  var cleanupState = CleanupState()
   var confirmedFacts: ConfirmedFactsStore
   let names = TimelineCacheNames()
   struct MentionIndex {
     let overlayRevision: UInt64
     let builtAt: Date
-    let users: [UserIdentity: (UserRecord, Date)]
+    let users: [UserIdentity: (ValidatedMentionUser, Date)]
   }
   /// Recent saved users per account, rebuilt after a page write, clear or overlay change.
   var mentionIndexes: [AccountID: MentionIndex] = [:]
+  /// Bounded per-snapshot lookup summaries, invalidated by live on-disk file identity.
+  var lookupIndex = TimelineLookupIndex()
 
   public init(
     root: URL, policy: TimelineCachePolicy = .standard,
@@ -256,16 +275,25 @@ public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInt
   public func close() {
     guard !isClosed else { return }
     isClosed = true
+    cleanupState.markClosed()
+    overlayLoads.invalidateAll()
+    pageReads.invalidateAll()
     Self.releaseActiveRoot(key: activeRootKey, token: activeRootToken)
     memory.removeAll()
     memoryQueries.removeAll()
     mentionIndexes.removeAll()
+    lookupIndex = TimelineLookupIndex()
+    confirmedFacts.retainAccounts([])
+    relationshipFieldOrders.removeAll()
+    confirmedRelationshipRevisions.removeAll()
+    profileArchiveOrders.removeAll()
     latestViewports.removeAll()
+    pageWriteEpochs.removeAll()
     writes.removeAll()
     entityWrites.removeAll()
   }
 
-  private func invalidateRemovedInMemoryStateIfNeeded(for account: AccountID) {
+  func invalidateRemovedInMemoryStateIfNeeded(for account: AccountID) {
     let currentEpoch = credentialAuthority?.removalEpoch(for: account) ?? 0
     guard currentEpoch > (observedRemovalEpochs[account] ?? 0) else { return }
     observedRemovalEpochs[account] = currentEpoch
@@ -274,7 +302,11 @@ public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInt
 
   /// Drops every in-memory trace of `account` (pages, overlay, viewports, tickets, ordering).
   func forgetAccount(_ account: AccountID) {
-    forgetPages { $0.account == account }
+    cleanupState.markAccountCleared(account)
+    forgetPages(for: account) { $0.account == account }
+    pageReads.invalidate { $0.account == account }
+    pageWriteEpochs.removeValue(forKey: account)
+    invalidateOverlayLoads(for: account)
     confirmedFacts.clear(account: account)
     for query in writes.keys where query.account == account { writes.removeValue(forKey: query) }
     entityWrites = entityWrites.filter { $0.value.account != account }
@@ -408,107 +440,455 @@ public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInt
     }
   }
 
+  private static let offActorReadMinimumBytes = 16 * 1_024
+  private static let offActorWriteMinimumItems = 16
+  private static let maxOffActorAttempts = 3
+
+  private func pageStamp(_ path: URL) throws -> SnapshotFileStamp? {
+    try rejectSymlink(directory)
+    try rejectSymlink(path.deletingLastPathComponent())
+    if let stamp = try SnapshotFileStamp.read(path) { return stamp }
+    // A dangling link or a non-regular node is never a valid page.
+    try rejectSymlink(path)
+    if FileManager.default.fileExists(atPath: path.path) { throw TimelineCacheError.unsafePath }
+    return nil
+  }
+
+  private func validateWrite(_ ticket: TimelineCacheWrite, query: QueryIdentity) throws {
+    try Task.checkCancellation()
+    try validate(ticket.owner, query: ticket.query)
+    guard ticket.query == query else { throw TimelineCacheError.wrongOwner }
+    guard writes[query] == ticket.id else { throw TimelineCacheError.superseded }
+  }
+
   public func write(_ archive: TimelineArchive, ticket: TimelineCacheWrite, now: Date = Date())
-    throws
+    async throws
   {
-    return try diagnostics.measure(
+    try await performWrite(archive, ticket: ticket, now: now, stepHook: nil)
+  }
+
+  func writeForTesting(
+    _ archive: TimelineArchive, ticket: TimelineCacheWrite, now: Date = Date(),
+    stepHook: (@Sendable (WriteStep) async -> Void)? = nil
+  ) async throws {
+    try await performWrite(archive, ticket: ticket, now: now, stepHook: stepHook)
+  }
+
+  private func performWrite(
+    _ archive: TimelineArchive, ticket: TimelineCacheWrite, now: Date,
+    stepHook: (@Sendable (WriteStep) async -> Void)?
+  ) async throws {
+    try await diagnostics.measureAsync(
       .cachePageWrite, failure: .cacheWriteFailed, stage: .cacheWrite,
       classify: classifyPersistenceFailure
     ) {
-      try Task.checkCancellation()
-      try validate(ticket.owner, query: ticket.query)
-      guard ticket.query == archive.query else { throw TimelineCacheError.wrongOwner }
-      guard writes[ticket.query] == ticket.id else { throw TimelineCacheError.superseded }
-      try archive.validate()
-      try ensureConfirmedFacts(owner: ticket.owner)
-      let incoming: TimelineArchive
-      if case .hit(let saved, _) = try read(query: ticket.query, owner: ticket.owner, now: now) {
-        incoming = archive.preservingNewerPosts(from: saved)
-      } else {
-        incoming = archive
-      }
-      confirmedFacts.observe(incoming, account: ticket.owner.id)
-      let revision = confirmedFacts.revision(for: ticket.owner.id)
-      guard
-        let body = try confirmedFacts.apply(
-          incoming, account: ticket.owner.id, pageRevision: revision, includingConfirmedFacts: true)
-      else {
-        throw TimelineCacheError.superseded
-      }
-      let effective =
-        latestViewports[archive.query].map { body.replacingViewport($0.anchor) } ?? body
-      var envelope = Envelope(
-        formatVersion: Self.formatVersion, storedAt: now, archive: effective)
-      envelope.overlayRevision = revision
-      let data = try JSONEncoder().encode(envelope)
-      guard data.count <= policy.maximumEntryBytes, data.count <= policy.byteCapacity else {
-        throw TimelineCacheError.oversized
-      }
-      let path = try location(archive.query)
-      try ensureSafeDirectory(path.deletingLastPathComponent())
-      try rejectSymlink(path)
-      try confirmedFacts.persistOverlay(owner: ticket.owner, durable: false)
-      try writer.write(
-        data, to: path, durable: false, stagingDirectory: directory,
-        publishGate: { publish in try self.withPublishLock(owner: ticket.owner, publish) })
-      remember(envelope, for: archive.query, cost: data.count)
-      mentionIndexes.removeValue(forKey: ticket.owner.id)
-      writes.removeValue(forKey: ticket.query)
+      try await self.executeWrite(
+        archive, ticket: ticket, now: now, stepHook: stepHook)
     }
   }
 
-  public func read(query: QueryIdentity, owner: AccountRef, now: Date = Date()) throws
-    -> TimelineCacheRead
-  {
-    try Task.checkCancellation()
-    try validate(owner, query: query)
-    // This instance is the root's only writer (`claimActiveRoot`), so a loaded overlay is current
-    // and reads do not poll the overlay files. A damaged overlay resets the partition; that read
-    // still reports the failure, and later reads and writes start from an empty partition.
-    do {
-      if try ensureConfirmedFacts(owner: owner, persistBase: false, pollDisk: false) {
-        return .miss(.unreadable)
+  private func executeWrite(
+    _ archive: TimelineArchive, ticket: TimelineCacheWrite, now: Date,
+    stepHook: (@Sendable (WriteStep) async -> Void)?
+  ) async throws {
+    let account = ticket.owner.id
+    let query = archive.query
+    // Small operations and the last resort under persistent churn use the exact same
+    // preparation and publication logic, with no suspension inside the actor.
+    for attempt in 0...Self.maxOffActorAttempts {
+      try validateWrite(ticket, query: query)
+      try await ensureConfirmedFactsAsync(
+        owner: ticket.owner, persistBase: false, abortOnInvalidation: true)
+      try validateWrite(ticket, query: query)
+      guard let overlay = confirmedFacts.overlay(for: account) else {
+        throw TimelineCacheError.superseded
       }
+      let path = try location(query)
+      let stamp = try pageStamp(path)
+      let input = PageWriteInput(
+        archive: archive, cached: memory.value(for: query), path: path, stamp: stamp,
+        overlay: overlay, latestViewport: latestViewports[query], now: now, policy: policy)
+      let itemCount = archive.entries.count + archive.posts.count + archive.users.count
+      let large =
+        itemCount >= Self.offActorWriteMinimumItems
+        || (stamp?.size ?? 0) >= Int64(Self.offActorReadMinimumBytes)
+      let prepared: PreparedPageWrite
+      if attempt < Self.maxOffActorAttempts && (large || stepHook != nil) {
+        let observations = pageWriteEpochs[account]
+        let version = confirmedFacts.diskVersion(for: account)
+        prepared = try await input.prepareInBackground()
+        await stepHook?(.afterPrepare(query))
+
+        try validateWrite(ticket, query: query)
+        let didReset = try await ensureConfirmedFactsAsync(
+          owner: ticket.owner, persistBase: false, abortOnInvalidation: true)
+        try validateWrite(ticket, query: query)
+        guard !didReset,
+          confirmedFacts.diskVersion(for: account) == version,
+          confirmedFacts.revision(for: account) == overlay.revision,
+          latestViewports[query] == input.latestViewport,
+          try pageStamp(path) == stamp
+        else { continue }
+        if observations != pageWriteEpochs[account] {
+          // Observed versions only change page contents when they arbitrate a confirmation.
+          // Independent writes of other pages must not repeatedly encode each other.
+          guard !confirmedFacts.needsObservationRetry(for: prepared.incoming) else { continue }
+        }
+      } else {
+        prepared = try input.prepare()
+      }
+
+      try Task.checkCancellation()
+      if let failure = prepared.coldReadFailure {
+        diagnostics.record(.cacheReadFailed, cause: failure, stage: .cacheRead)
+      }
+      try ensureSafeDirectory(path.deletingLastPathComponent())
+      try rejectSymlink(path)
+      try ensureConfirmedFacts(owner: ticket.owner, persistBase: true, pollDisk: false)
+      // Keep the pre-existing write order. A page can reference only a base that has
+      // already been published, including any tombstones learned from this archive.
+      confirmedFacts.observe(prepared.incoming, account: account)
+      pageWriteEpochs[account, default: 0] &+= 1
+      cleanupState.markOverlayMutated(account)
+      try confirmedFacts.persistOverlay(owner: ticket.owner, durable: false)
+      try writer.write(
+        prepared.data, to: path, durable: false, stagingDirectory: directory,
+        publishGate: { publish in try self.withPublishLock(owner: ticket.owner, publish) })
+      remember(prepared.envelope, for: query, cost: prepared.data.count)
+      mentionIndexes.removeValue(forKey: account)
+      lookupIndex.invalidateScans(for: account)
+      writes.removeValue(forKey: query)
+      return
+    }
+  }
+
+  /// Ensures `owner`'s confirmed-facts overlay is resident, offloading large initial cold disk
+  /// loads to a bounded read-only `@concurrent` worker coalesced by `(account, diskStamps)` so
+  /// already-loaded accounts do not wait behind another account's cold overlay decode. Small
+  /// overlays and already-loaded accounts complete synchronously without suspending.
+  @discardableResult
+  func ensureConfirmedFactsAsync(
+    owner: AccountRef,
+    persistBase: Bool = true,
+    credentialRevision: UInt64? = nil,
+    pollDisk: Bool = true,
+    abortOnInvalidation: Bool = false
+  ) async throws -> Bool {
+    let account = owner.id
+    if confirmedFacts.overlay(for: account) != nil {
+      return try ensureConfirmedFacts(
+        owner: owner, persistBase: persistBase, credentialRevision: credentialRevision,
+        pollDisk: pollDisk)
+    }
+    for _ in 0..<Self.maxOffActorAttempts {
+      try Task.checkCancellation()
+      guard !isClosed else { throw TimelineCacheError.superseded }
+      invalidateRemovedInMemoryStateIfNeeded(for: account)
+      if let generation = generations[account], generation > owner.sessionGeneration {
+        throw TimelineCacheError.superseded
+      }
+      try confirmedFacts.ensureAuthorized(owner: owner, credentialRevision: credentialRevision)
+
+      guard
+        let request = try confirmedFacts.coldOverlayLoadRequest(
+          for: account, forceOffActor: Self.overlayLoadStep != nil)
+      else {
+        return try ensureConfirmedFacts(
+          owner: owner, persistBase: persistBase, credentialRevision: credentialRevision,
+          pollDisk: pollDisk)
+      }
+
+      let initialGeneration = generations[account] ?? 0
+      let initialRemovalEpoch = credentialAuthority?.removalEpoch(for: account) ?? 0
+      let subscription = startOverlayLoad(request)
+      defer { overlayLoads.leave(subscription) }
+      let onJoined: (@Sendable () async -> Void)?
+      if let stepHook = Self.overlayLoadStep {
+        onJoined = { await stepHook(.joinedLoad(account)) }
+      } else {
+        onJoined = nil
+      }
+      let outcome = try await awaitFlight(subscription, onJoined: onJoined)
+      guard !isClosed else { throw TimelineCacheError.superseded }
+      invalidateRemovedInMemoryStateIfNeeded(for: account)
+      guard (credentialAuthority?.removalEpoch(for: account) ?? 0) == initialRemovalEpoch,
+        (generations[account] ?? 0) == initialGeneration
+      else {
+        throw TimelineCacheError.superseded
+      }
+      try confirmedFacts.ensureAuthorized(owner: owner, credentialRevision: credentialRevision)
+
+      let prepared: ConfirmedFactsStore.PreparedColdOverlayLoad
+      switch outcome {
+      case .invalidated:
+        if abortOnInvalidation { throw TimelineCacheError.superseded }
+        continue
+      case .failed(let error):
+        if (try? confirmedFacts.currentDiskStamps(for: account)) != request.stamps {
+          continue
+        }
+        throw error
+      case .value(let value):
+        prepared = value
+      }
+
+      switch try confirmedFacts.installPreparedColdOverlayLoad(
+        prepared, request: request, owner: owner,
+        credentialRevision: credentialRevision)
+      {
+      case .alreadyLoaded:
+        return try ensureConfirmedFacts(
+          owner: owner, persistBase: persistBase, credentialRevision: credentialRevision,
+          pollDisk: pollDisk)
+      case .staleDisk:
+        continue
+      case .installed(let reset):
+        if reset {
+          forgetPages(for: account) { $0.account == account }
+          mentionIndexes.removeValue(forKey: account)
+          cleanupState.markAccountCleared(account)
+          invalidateOverlayLoads(for: account)
+        }
+        guard persistBase else { return reset }
+        _ = try ensureConfirmedFacts(
+          owner: owner, persistBase: true, credentialRevision: credentialRevision, pollDisk: false)
+        return reset
+      }
+    }
+
+    try Task.checkCancellation()
+    guard !isClosed else { throw TimelineCacheError.superseded }
+    invalidateRemovedInMemoryStateIfNeeded(for: account)
+    if let generation = generations[account], generation > owner.sessionGeneration {
+      throw TimelineCacheError.superseded
+    }
+    try confirmedFacts.ensureAuthorized(owner: owner, credentialRevision: credentialRevision)
+    return try ensureConfirmedFacts(
+      owner: owner, persistBase: persistBase, credentialRevision: credentialRevision,
+      pollDisk: pollDisk)
+  }
+
+  private func awaitFlight<Key, Stamp, Value>(
+    _ subscription: CoalescedReadFlights<Key, Stamp, Value>.Subscription,
+    onJoined: (@Sendable () async -> Void)? = nil
+  ) async throws -> CoalescedReadFlights<Key, Stamp, Value>.Outcome {
+    if subscription.joined, let onJoined {
+      await onJoined()
+      try Task.checkCancellation()
+    }
+    if subscription.flight.result == nil {
+      // Cancelling this caller ends only its stream. The last subscriber cancels the read.
+      var iterator = subscription.stream.makeAsyncIterator()
+      _ = await iterator.next()
+    }
+    try Task.checkCancellation()
+    return subscription.flight.result ?? .invalidated
+  }
+
+  /// Only the disk version is shared. Each caller rechecks the session and authority after waiting.
+  private func startOverlayLoad(
+    _ request: ConfirmedFactsStore.ColdOverlayLoadRequest
+  ) -> OverlayLoadFlights.Subscription {
+    let account = request.account
+    let subscription = overlayLoads.subscribe(for: account, stamp: request.stamps)
+    guard !subscription.joined else { return subscription }
+    let id = subscription.flight.id
+    subscription.flight.task = Task { [weak self] in
+      let outcome: OverlayLoadFlights.Outcome
+      do {
+        let prepared = try await ConfirmedFactsStore.prepareColdOverlayLoad(request) {
+          await Self.overlayLoadStep?(.afterLoad(account))
+        }
+        outcome = .value(prepared)
+      } catch {
+        outcome = .failed(error)
+      }
+      await self?.finishOverlayLoad(for: account, id: id, outcome: outcome)
+    }
+    return subscription
+  }
+
+  private func finishOverlayLoad(
+    for account: AccountID, id: UUID, outcome: OverlayLoadFlights.Outcome
+  ) {
+    overlayLoads.finish(for: account, id: id, outcome: outcome)
+  }
+
+  func invalidateOverlayLoads(for account: AccountID) {
+    overlayLoads.invalidate(for: account)
+  }
+
+  private func invalidateOverlayLoads(retaining retained: Set<AccountID>) {
+    overlayLoads.invalidate { !retained.contains($0) }
+  }
+
+  private func readOverlayAvailable(
+    _ owner: AccountRef
+  ) async throws -> Bool {
+    do {
+      return try await !ensureConfirmedFactsAsync(
+        owner: owner, persistBase: false, pollDisk: false)
+    } catch is CancellationError {
+      throw CancellationError()
+    } catch TimelineCacheError.superseded {
+      throw TimelineCacheError.superseded
     } catch {
       diagnostics.record(
         .cacheReadFailed, cause: classifyPersistenceFailure(error), stage: .cacheOverlay)
-      return .miss(.unreadable)
+      return false
     }
-    if let cached = memory.value(for: query) {
-      return try deletionAwareHit(cached, now: now)
-    }
-    let path = try location(query)
-    let data: Data
-    do {
-      try rejectSymlink(directory)
-      try rejectSymlink(path.deletingLastPathComponent())
-      try rejectSymlink(path)
-      guard FileManager.default.fileExists(atPath: path.path) else { return .miss(.absent) }
-      data = try boundedRead(path)
-    } catch {
-      diagnostics.record(
-        .cacheReadFailed, cause: classifyPersistenceFailure(error), stage: .cacheRead)
-      return .miss(.unreadable)
-    }
-    guard data.count <= policy.maximumEntryBytes else { return .miss(.oversized) }
-    // One decode on the normal path; only a failed decode reads the header to tell an older
-    // format from a damaged page.
-    guard var envelope = try? JSONDecoder().decode(Envelope.self, from: data) else {
-      if let header = try? JSONDecoder().decode(Header.self, from: data),
-        header.formatVersion != Self.formatVersion
-      {
-        return .miss(.incompatible)
-      }
-      return .miss(.corrupt)
-    }
-    guard envelope.formatVersion == Self.formatVersion else { return .miss(.incompatible) }
-    guard envelope.archive.query == query, (try? envelope.archive.validate()) != nil else {
-      return .miss(.corrupt)
-    }
-    envelope = replacingArchive(envelope, with: viewportAware(envelope.archive, snapshot: path))
-    remember(envelope, for: query, cost: data.count)
-    return try deletionAwareHit(envelope, now: now)
   }
+
+  private func startPageRead(
+    path: URL, query: QueryIdentity, stamp: SnapshotFileStamp,
+    stepHook: (@Sendable (ReadStep) async -> Void)?
+  ) -> PageReadFlights.Subscription {
+    let subscription = pageReads.subscribe(for: query, stamp: stamp)
+    guard !subscription.joined else { return subscription }
+    let id = subscription.flight.id
+    let limit = policy.maximumEntryBytes
+    let afterDecode: (@Sendable () async -> Void)?
+    if let stepHook {
+      afterDecode = { await stepHook(.afterDecode(query)) }
+    } else {
+      afterDecode = nil
+    }
+    subscription.flight.task = Task { [weak self] in
+      let outcome: PageReadFlights.Outcome
+      do {
+        let decoded = try await Self.decodeLargePage(
+          path, query: query, maximumEntryBytes: limit, afterDecode: afterDecode)
+        outcome = .value(decoded)
+      } catch {
+        outcome = .failed(error)
+      }
+      await self?.finishPageRead(for: query, id: id, outcome: outcome)
+    }
+    return subscription
+  }
+
+  private func finishPageRead(
+    for query: QueryIdentity, id: UUID, outcome: PageReadFlights.Outcome
+  ) {
+    pageReads.finish(for: query, id: id, outcome: outcome)
+    Self.pageReadTaskDidFinish?(query)
+  }
+
+  /// Concurrent windows share only the file decode. Each waiter still revalidates the account,
+  /// disk identity, current facts and viewport independently before returning anything.
+  private func loadPage(
+    path: URL, query: QueryIdentity, stamp: SnapshotFileStamp,
+    stepHook: (@Sendable (ReadStep) async -> Void)?
+  ) async throws -> PageRead? {
+    try Task.checkCancellation()
+    let subscription = startPageRead(path: path, query: query, stamp: stamp, stepHook: stepHook)
+    defer { pageReads.leave(subscription) }
+    let onJoined: (@Sendable () async -> Void)?
+    if let stepHook {
+      onJoined = { await stepHook(.joinedDecode(query)) }
+    } else {
+      onJoined = nil
+    }
+    switch try await awaitFlight(subscription, onJoined: onJoined) {
+    case .value(let decoded):
+      return decoded
+    case .invalidated:
+      return nil
+    case .failed(let error):
+      if error is CancellationError || isClosed || (try? pageStamp(path)) != stamp {
+        return nil
+      }
+      throw error
+    }
+  }
+
+  public func read(query: QueryIdentity, owner: AccountRef, now: Date = Date()) async throws
+    -> TimelineCacheRead
+  {
+    try await performRead(query: query, owner: owner, now: now, stepHook: nil)
+  }
+
+  func readForTesting(
+    query: QueryIdentity, owner: AccountRef, now: Date = Date(),
+    stepHook: (@Sendable (ReadStep) async -> Void)? = nil
+  ) async throws -> TimelineCacheRead {
+    try await performRead(query: query, owner: owner, now: now, stepHook: stepHook)
+  }
+
+  private func performRead(
+    query: QueryIdentity, owner: AccountRef, now: Date,
+    stepHook: (@Sendable (ReadStep) async -> Void)?
+  ) async throws -> TimelineCacheRead {
+    for attempt in 0...Self.maxOffActorAttempts {
+      try Task.checkCancellation()
+      try validate(owner, query: query)
+      guard try await readOverlayAvailable(owner) else {
+        return .miss(.unreadable)
+      }
+      if let cached = memory.value(for: query) {
+        return try deletionAwareHit(cached, now: now)
+      }
+      let path = try location(query)
+      let decoded: PageRead
+      do {
+        guard let stamp = try pageStamp(path) else { return .miss(.absent) }
+        if stamp.size > Int64(policy.maximumEntryBytes) {
+          let handle = try FileHandle(forReadingFrom: path)
+          defer { try? handle.close() }
+          _ = try handle.read(upToCount: 1)
+          return .miss(.oversized)
+        }
+        if attempt < Self.maxOffActorAttempts,
+          stepHook != nil || stamp.size >= Int64(Self.offActorReadMinimumBytes)
+        {
+          let epoch = credentialAuthority?.removalEpoch(for: owner.id)
+          let loaded = try await loadPage(
+            path: path, query: query, stamp: stamp, stepHook: stepHook)
+          try Task.checkCancellation()
+          try validate(owner, query: query)
+          guard credentialAuthority?.removalEpoch(for: owner.id) == epoch else {
+            throw TimelineCacheError.superseded
+          }
+          guard let loaded else { continue }
+          guard try await readOverlayAvailable(owner) else { return .miss(.unreadable) }
+          if let cached = memory.value(for: query) {
+            return try deletionAwareHit(cached, now: now)
+          }
+          guard try pageStamp(path) == stamp else { continue }
+          if case .decoded(_, _, let viewportStamp) = loaded,
+            latestViewports[query] == nil,
+            (try? SnapshotFileStamp.read(TimelineViewportFile.location(path))) != viewportStamp
+          {
+            continue
+          }
+          decoded = loaded
+        } else {
+          decoded = try Self.decodePage(
+            path, query: query, maximumEntryBytes: policy.maximumEntryBytes, includeViewport: true)
+        }
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch TimelineCacheError.superseded {
+        throw TimelineCacheError.superseded
+      } catch {
+        diagnostics.record(
+          .cacheReadFailed, cause: classifyPersistenceFailure(error), stage: .cacheRead)
+        return .miss(.unreadable)
+      }
+      switch decoded {
+      case .unreadable(let cause):
+        diagnostics.record(.cacheReadFailed, cause: cause, stage: .cacheRead)
+        return .miss(.unreadable)
+      case .miss(let reason): return .miss(reason)
+      case .decoded(let envelope, let cost, _):
+        let hit = try deletionAwareHit(envelope, now: now)
+        if case .hit = hit { remember(envelope, for: query, cost: cost) }
+        return hit
+      }
+    }
+    return .miss(.absent)
+  }
+
   private func deletionAwareHit(_ envelope: Envelope, now: Date) throws -> TimelineCacheRead {
     let account = envelope.archive.query.account
     guard
@@ -528,6 +908,10 @@ public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInt
     let fresh = age.map { $0 >= 0 && $0 <= policy.readFreshness } ?? false
     let bounded = envelope.archive.boundedWindow()
     return .hit(bounded, fresh && bounded.fetchedAt != nil ? .fresh : .stale)
+  }
+
+  private enum ViewportSidecarStatus: Sendable {
+    case current, snapshotChanged, needsWrite
   }
 
   public func updateViewport(_ anchor: ViewportAnchor?, query: QueryIdentity, owner: AccountRef)
@@ -554,6 +938,26 @@ public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInt
     }
     let position = TimelineViewportFile.location(path)
     try rejectSymlink(position)
+    let maxBytes = policy.maximumEntryBytes
+    let status: ViewportSidecarStatus = try withPublishLock(owner: owner) {
+      guard FileManager.default.fileExists(atPath: path.path),
+        (try? TimelineViewportFile.ContentIdentity(path, maximumBytes: maxBytes)) == content
+      else { return .snapshotChanged }
+      let freshPosition = URL(fileURLWithPath: position.path)
+      try self.rejectSymlink(freshPosition)
+      return self.sidecarMatches(freshPosition, expected: sidecar, encoded: data)
+        ? .current : .needsWrite
+    }
+    switch status {
+    case .current:
+      latestViewports[query] = LatestViewport(anchor: anchor)
+      return
+    case .snapshotChanged:
+      return
+    case .needsWrite:
+      break
+    }
+    try Task.checkCancellation()
     let beforeStage: (() throws -> Void)? = credentialAuthority.map { authority in
       {
         guard authority.isSessionCurrent(account: owner) else {
@@ -561,7 +965,6 @@ public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInt
         }
       }
     }
-    let maxBytes = policy.maximumEntryBytes
     let publishedSidecar = Mutex(false)
     try writer.write(
       data, to: position, durable: false, createDirectoryIfMissing: false,
@@ -571,6 +974,7 @@ public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInt
           guard FileManager.default.fileExists(atPath: path.path),
             (try? TimelineViewportFile.ContentIdentity(path, maximumBytes: maxBytes)) == content
           else { return }
+          try self.rejectSymlink(URL(fileURLWithPath: position.path))
           try publish()
           publishedSidecar.withLock { $0 = true }
         }
@@ -581,27 +985,30 @@ public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInt
     // Viewport changes do not supersede a pending content write, which adopts the latest anchor.
   }
 
-  private func replacingArchive(_ envelope: Envelope, with archive: TimelineArchive) -> Envelope {
-    Envelope(
-      formatVersion: envelope.formatVersion, storedAt: envelope.storedAt, archive: archive,
-      overlayRevision: envelope.overlayRevision)
+  private func sidecarMatches(
+    _ position: URL, expected: TimelineViewportFile, encoded: Data
+  ) -> Bool {
+    guard FileManager.default.fileExists(atPath: position.path) else { return false }
+    guard
+      let values = try? position.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+      values.isSymbolicLink != true,
+      values.isRegularFile == true
+    else { return false }
+    guard
+      let existing = try? boundedRead(position, maximumBytes: TimelineViewportFile.maximumBytes),
+      existing.count <= TimelineViewportFile.maximumBytes
+    else { return false }
+    if existing == encoded { return true }
+    guard let decoded = try? JSONDecoder().decode(TimelineViewportFile.self, from: existing) else {
+      return false
+    }
+    return decoded.formatVersion == expected.formatVersion
+      && decoded.query == expected.query
+      && decoded.content == expected.content
+      && decoded.anchor == expected.anchor
   }
 
-  func viewportAware(_ archive: TimelineArchive, snapshot: URL) -> TimelineArchive {
-    let path = TimelineViewportFile.location(snapshot)
-    do {
-      try rejectSymlink(path)
-      guard FileManager.default.fileExists(atPath: path.path) else { return archive }
-      let values = try path.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-      guard values.isSymbolicLink != true, values.isRegularFile == true else { return archive }
-      let data = try boundedRead(path, maximumBytes: TimelineViewportFile.maximumBytes)
-      let identity = try TimelineViewportFile.ContentIdentity(
-        snapshot, maximumBytes: policy.maximumEntryBytes)
-      return viewportAware(archive, snapshotIdentity: identity, viewportData: data)
-    } catch { return archive }
-  }
-
-  func viewportAware(
+  static func viewportAware(
     _ archive: TimelineArchive, snapshotIdentity: TimelineViewportFile.ContentIdentity,
     viewportData: Data?
   ) -> TimelineArchive {
@@ -799,6 +1206,7 @@ public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInt
         data, to: path, durable: false, stagingDirectory: directory, publishGate: publishGate)
       remember(envelope, for: archive.query, cost: data.count)
       mentionIndexes.removeValue(forKey: account)
+      lookupIndex.invalidateScans(for: account)
       profileArchiveOrders[account, default: [:]][archive.query] = effectiveArchiveOrder
       return true
     } catch is CancellationError {
@@ -898,10 +1306,12 @@ public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInt
   ) throws {
     try ensureConfirmedFacts(owner: owner, credentialRevision: credentialRevision)
     mentionIndexes.removeValue(forKey: owner.id)
+    lookupIndex.invalidateScans(for: owner.id)
     try confirmedFacts.changeOverlay(
       owner: owner,
       credentialRevision: credentialRevision,
       onMutated: {
+        cleanupState.markOverlayMutated(owner.id)
         for query in writes.keys where query.account == owner.id {
           writes.removeValue(forKey: query)
         }
@@ -972,7 +1382,7 @@ public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInt
     let liveAccounts = accounts.union(credentialAuthority?.activeAccountIDs() ?? [])
     let kept = Set(try liveAccounts.map { try digest($0) })
     for folder in try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-    where isDigest(folder.lastPathComponent) && !kept.contains(folder.lastPathComponent) {
+    where Self.isDigest(folder.lastPathComponent) && !kept.contains(folder.lastPathComponent) {
       if let authority = credentialAuthority {
         try authority.withInactivePartitionDigestCleanup(
           partitionDigest: folder.lastPathComponent,
@@ -989,8 +1399,12 @@ public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInt
       }
     }
     let retained = accounts.union(credentialAuthority?.activeAccountIDs() ?? [])
+    cleanupState.markAccountsRetained(retained)
     forgetPages { !retained.contains($0.account) }
+    pageReads.invalidate { !retained.contains($0.account) }
+    pageWriteEpochs = pageWriteEpochs.filter { retained.contains($0.key) }
     mentionIndexes = mentionIndexes.filter { retained.contains($0.key) }
+    invalidateOverlayLoads(retaining: retained)
     confirmedFacts.retainAccounts(retained)
     for query in writes.keys where !retained.contains(query.account) {
       writes.removeValue(forKey: query)
@@ -1014,7 +1428,7 @@ public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInt
   }
   func digest(_ account: AccountID) throws -> String { try names.account(account) }
   func digest(_ query: QueryIdentity) throws -> String { try names.query(query) }
-  func isDigest(_ value: String) -> Bool {
+  static func isDigest(_ value: String) -> Bool {
     value.utf8.count == 64
       && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
   }

@@ -24,20 +24,15 @@ struct ListMembershipRequest: Identifiable {
     @State private var openedAt = ContinuousClock.now
     @State private var creating = false
 
+    private nonisolated struct TaskKey: Hashable, Sendable {
+      let query: QueryIdentity
+      let owner: AccountRef
+    }
     private var query: QueryIdentity {
       QueryIdentity(
         account: owner.id, timeline: .userLists, owner: user.id.userID, child: "ownerships")
     }
     private var manager: ListManagementModel { collections.listManagement }
-    private var lists: [ListSummary] {
-      guard model.owns(query: query, account: owner) else { return [] }
-      return model.rows.flatMap(\.children).compactMap {
-        if case .list(let list) = $0.content, !manager.deleted.contains(list.id) {
-          return manager.summaries[list.id]?.keepingMembership(of: list) ?? list
-        }
-        return nil
-      }
-    }
     /// The marks shown were read after the sheet opened.
     private var fresh: Bool {
       guard let receipt = model.state?.lastRefresh else { return false }
@@ -48,6 +43,12 @@ struct ListMembershipRequest: Identifiable {
     }
 
     var body: some View {
+      let lists =
+        model.owns(query: query, account: owner)
+        ? ListPeopleProjection.visibleLists(
+          rows: model.rows, owner: owner, managerOwner: manager.owner,
+          deleted: manager.deleted, summaries: manager.summaries)
+        : []
       NavigationStack {
         List {
           Section {
@@ -106,7 +107,7 @@ struct ListMembershipRequest: Identifiable {
           }
         }
       }
-      .task(id: query) {
+      .task(id: TaskKey(query: query, owner: owner)) {
         openedAt = .now
         // A saved copy shows at once; one read for this sheet brings the latest marks.
         model.start(
@@ -125,7 +126,9 @@ struct ListMembershipRequest: Identifiable {
     }
 
     private func isMember(_ list: ListSummary) -> Bool? {
-      manager.membership[list.id]?[user.id] ?? list.isMember
+      ListPeopleProjection.overrides(
+        for: list.id, owner: owner, managerOwner: manager.owner, membership: manager.membership
+      )?[user.id] ?? list.isMember
     }
 
     private func row(_ list: ListSummary) -> some View {

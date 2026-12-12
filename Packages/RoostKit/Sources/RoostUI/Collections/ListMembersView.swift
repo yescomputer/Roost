@@ -10,14 +10,29 @@ import SwiftUI
     let owner: AccountRef
     let reading: ReadingServices
     let collections: CollectionServices
-    @State private var header: ListSummary?
     /// Members, X's suggested people for the owner's list, or a people search to add from.
-    private enum Mode: Hashable { case members, suggested, find }
+    private nonisolated enum Mode: Hashable, Sendable { case members, suggested, find }
+    private nonisolated struct ListScope: Hashable, Sendable {
+      let list: String
+      let owner: AccountRef
+    }
+    private struct ScopedHeader {
+      let scope: ListScope
+      let summary: ListSummary
+    }
+    private nonisolated struct SearchScope: Hashable, Sendable {
+      let list: String
+      let owner: AccountRef
+      let mode: Mode
+    }
+    private struct ScopedSearch: Equatable {
+      let scope: SearchScope
+      let query: String
+    }
+    @State private var headerState: ScopedHeader?
     @State private var mode: Mode
-    @State private var text = ""
-    @State private var submitted = ""
-    @FocusState private var searchFocused: Bool
-    @State private var knownMembers: Set<UserIdentity> = []
+    @State private var submittedState: ScopedSearch?
+    @State private var knownMembers = ListKnownMembersStore()
 
     init(
       list: String, owner: AccountRef, reading: ReadingServices, collections: CollectionServices,
@@ -31,21 +46,23 @@ import SwiftUI
     }
 
     private var manager: ListManagementModel { collections.listManagement }
+    private var scope: ListScope { ListScope(list: list, owner: owner) }
+    private var searchScope: SearchScope { SearchScope(list: list, owner: owner, mode: mode) }
     private var searchTitle: LocalizedStringKey {
       mode == .find ? "Search people" : "Search members"
     }
-    private func submitSearch() {
-      submitted = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-    private var canManage: Bool {
-      header.map { manager.canManage($0, owner: owner) } ?? false
-    }
     var body: some View {
+      let currentScope = scope
+      let currentSearchScope = searchScope
+      let currentHeader = headerState?.scope == currentScope ? headerState?.summary : nil
+      let activeSubmitted =
+        submittedState?.scope == currentSearchScope ? submittedState?.query ?? "" : ""
+      let canManage = currentHeader.map { manager.canManage($0, owner: owner) } ?? false
       VStack(spacing: 0) {
-        if let header {
-          Text(header.name).font(.headline).padding(.top, 8).readingColumn()
+        if let currentHeader {
+          Text(currentHeader.name).font(.headline).padding(.top, 8).readingColumn()
         }
-        if header?.ownerID == owner.id.userID, manager.available {
+        if currentHeader?.ownerID == owner.id.userID, manager.available {
           Picker("Directory", selection: $mode) {
             Text("Members").tag(Mode.members)
             Text("Suggested").tag(Mode.suggested)
@@ -54,81 +71,118 @@ import SwiftUI
             .accessibilityIdentifier("list-members-mode")
         }
         if mode != .suggested {
-          HStack(spacing: 8) {
-            // Clearing empties the field for a new word; the results stay until it is searched.
-            CapsuleSearchField(
-              Text(searchTitle), text: $text, focus: $searchFocused,
-              fieldIdentifier: "list-members-search",
-              clearIdentifier: "list-members-search-clear", submit: submitSearch)
-            Button(action: submitSearch) {
-              Text("Search").minimumTapTarget()
-            }
-            .fixedSize()
+          ListMembersSearchBar(title: searchTitle, resetToken: currentSearchScope) { query in
+            let next = ScopedSearch(scope: currentSearchScope, query: query)
+            if submittedState != next { submittedState = next }
           }
-          .padding(.vertical, 6)
-          .readingColumn()
         }
         ZStack {
           ListPeopleResults(
             query: QueryIdentity(account: owner.id, timeline: .listMembers, owner: list),
             list: list, owner: owner, reading: reading, collections: collections,
-            localSearch: mode == .members ? submitted : "",
-            memberDirectory: true, active: mode == .members, knownMembers: $knownMembers,
+            localSearch: mode == .members ? activeSubmitted : "",
+            memberDirectory: true, active: mode == .members, knownMembers: knownMembers,
             canManage: canManage,
-            isMember: { user in manager.membership[list]?[user] ?? knownMembers.contains(user) },
-            // A member is added back from the same page, so removing one needs no question.
-            action: { user in
-              Task { await manager.changeMember(false, user: user.id, list: list, owner: owner) }
-            }, knownEmptyMembers: header?.memberCount == 0,
+            knownEmptyMembers: currentHeader?.memberCount == 0,
             findPeople: { mode = .find }
           )
+          .equatable()
           .opacity(mode == .members ? 1 : 0).allowsHitTesting(mode == .members)
           if mode == .suggested {
             ListPeopleResults(
               query: QueryIdentity(account: owner.id, timeline: .listSuggestions, owner: list),
               list: list, owner: owner, reading: reading, collections: collections, localSearch: "",
               memberDirectory: false, suggestions: true, active: true,
-              knownMembers: $knownMembers, canManage: canManage,
-              isMember: { user in manager.membership[list]?[user] ?? knownMembers.contains(user) },
-              action: { user in
-                Task { await manager.changeMember(true, user: user.id, list: list, owner: owner) }
-              })
+              knownMembers: knownMembers, canManage: canManage
+            )
+            .equatable()
           }
           if mode == .find {
-            if submitted.isEmpty {
+            if activeSubmitted.isEmpty {
               ContentUnavailableView(
                 "Find people", systemImage: "person.crop.circle.badge.plus",
                 description: Text("Submit a name or username to find people to add."))
             } else {
               ListPeopleResults(
                 query: QueryIdentity(
-                  account: owner.id, timeline: .search, child: "user", filter: submitted),
+                  account: owner.id, timeline: .search, child: "user", filter: activeSubmitted),
                 list: list, owner: owner, reading: reading, collections: collections,
                 localSearch: "",
                 memberDirectory: false,
                 active: true,
-                knownMembers: $knownMembers, canManage: canManage,
-                isMember: { user in manager.membership[list]?[user] ?? knownMembers.contains(user)
-                },
-                action: { user in
-                  Task { await manager.changeMember(true, user: user.id, list: list, owner: owner) }
-                })
+                knownMembers: knownMembers, canManage: canManage
+              )
+              .equatable()
             }
           }
         }
         ListManagementNotice(manager: manager).readingColumn()
       }
       .navigationTitle("Members").navigationBarTitleDisplayMode(.inline)
-      .task(id: owner) { header = await manager.refresh(list, owner: owner) }
-      .onChange(of: mode) {
-        text = ""
-        submitted = ""
+      .task(id: currentScope) {
+        let refreshed = await manager.refresh(currentScope.list, owner: currentScope.owner)
+        guard !Task.isCancelled, scope == currentScope else { return }
+        if let refreshed {
+          headerState = ScopedHeader(scope: currentScope, summary: refreshed)
+        }
       }
-      .onChange(of: manager.revision) { header = manager.summaries[list] ?? header }
+      .onChange(of: currentScope) {
+        headerState = nil
+        knownMembers.clear(list: list, owner: owner)
+      }
+      .onChange(of: currentSearchScope) {
+        submittedState = nil
+      }
+      .onChange(of: manager.revision) {
+        if manager.owner == owner, let summary = manager.summaries[list] {
+          headerState = ScopedHeader(scope: scope, summary: summary)
+        }
+      }
     }
   }
 
-  private struct ListPeopleResults: View {
+  /// Isolates draft search text and focus from `ListMembersView` so typing before submit
+  /// does not invalidate the member directory or search results.
+  private struct ListMembersSearchBar<ResetToken: Equatable>: View {
+    let title: LocalizedStringKey
+    let resetToken: ResetToken
+    let onSubmit: (String) -> Void
+    @State private var text = ""
+    @FocusState private var searchFocused: Bool
+
+    private func submitSearch() {
+      onSubmit(text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    var body: some View {
+      HStack(spacing: 8) {
+        // Clearing empties the field for a new word; the results stay until it is searched.
+        CapsuleSearchField(
+          Text(title), text: $text, focus: $searchFocused,
+          fieldIdentifier: "list-members-search",
+          clearIdentifier: "list-members-search-clear", submit: submitSearch)
+        Button(action: submitSearch) {
+          Text("Search").minimumTapTarget()
+        }
+        .fixedSize()
+      }
+      .padding(.vertical, 6)
+      .readingColumn()
+      .onChange(of: resetToken) {
+        text = ""
+      }
+    }
+  }
+
+  private struct ListPeopleResults: View, Equatable {
+    private nonisolated struct TaskKey: Hashable, Sendable {
+      let query: QueryIdentity
+      let owner: AccountRef
+    }
+    private final class ProjectionMemo {
+      var projection = ListPeopleProjection()
+    }
+
     @Environment(\.readingDisplay.accent) private var readingAccent
     let query: QueryIdentity
     let list: String
@@ -139,37 +193,51 @@ import SwiftUI
     let memberDirectory: Bool
     var suggestions = false
     let active: Bool
-    @Binding var knownMembers: Set<UserIdentity>
+    let knownMembers: ListKnownMembersStore
     let canManage: Bool
-    let isMember: (UserIdentity) -> Bool
-    let action: (UserRowModel) -> Void
     var knownEmptyMembers = false
     var findPeople: (() -> Void)? = nil
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.timelinePageVisible) private var pageVisible
     @State private var model = TimelinePageModel()
+    @State private var projection = ProjectionMemo()
     @State private var shown = false
     @State private var scroll = ScrollPosition(idType: UserIdentity.self)
 
-    private var people: [UserRowModel] {
-      guard model.owns(query: query, account: owner) else { return [] }
-      return model.rows.flatMap(\.children).compactMap {
-        // A confirmed removal leaves the loaded directory without another read.
-        if case .user(let user) = $0.content, !memberDirectory || isMember(user.id) {
-          return user
-        }
-        return nil
-      }
+    static func == (lhs: Self, rhs: Self) -> Bool {
+      lhs.query == rhs.query
+        && lhs.list == rhs.list
+        && lhs.owner == rhs.owner
+        && lhs.reading.reader === rhs.reading.reader
+        && lhs.reading.images === rhs.reading.images
+        && lhs.reading.network === rhs.reading.network
+        && lhs.collections.listManagement === rhs.collections.listManagement
+        && lhs.localSearch == rhs.localSearch
+        && lhs.memberDirectory == rhs.memberDirectory
+        && lhs.suggestions == rhs.suggestions
+        && lhs.active == rhs.active
+        && lhs.knownMembers === rhs.knownMembers
+        && lhs.canManage == rhs.canManage
+        && lhs.knownEmptyMembers == rhs.knownEmptyMembers
+        && (lhs.findPeople != nil) == (rhs.findPeople != nil)
     }
-    private var filtered: [UserRowModel] {
-      guard !localSearch.isEmpty else { return people }
-      return people.filter {
-        $0.name.localizedStandardContains(localSearch)
-          || $0.username?.localizedStandardContains(localSearch) == true
-      }
-    }
+
+    private var manager: ListManagementModel { collections.listManagement }
+
     var body: some View {
-      let visible = filtered
+      let owns = model.owns(query: query, account: owner)
+      let baseKey = ListPeopleProjection.BaseKey(
+        query: query, owner: owner, list: list, memberDirectory: memberDirectory,
+        owns: owns, rowsRevision: model.rowsRevision, renderingID: model.renderingID)
+      let overrides =
+        memberDirectory || canManage
+        ? ListPeopleProjection.overrides(
+          for: list, owner: owner, managerOwner: manager.owner, membership: manager.membership)
+        : nil
+      let knownSnapshot = memberDirectory || !canManage ? nil : knownMembers.snapshot
+      let projected = projection.projection.resolve(
+        baseKey: baseKey, localSearch: localSearch, overrides: overrides, rows: { model.rows })
+      let visible = projected.visible
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
           LocalRequestCooldownNotice(cooldown: model.cooldown).readingColumn()
@@ -179,7 +247,7 @@ import SwiftUI
             resultStatus(empty: false)
           }
           ForEach(visible, id: \.id) { user in
-            personRow(user)
+            personRow(user, overrides: overrides, knownSnapshot: knownSnapshot)
             Divider()
           }
           pageControls
@@ -188,7 +256,7 @@ import SwiftUI
       .accessibilityIdentifier(memberDirectory ? "list-members-results" : "list-people-results")
       .scrollPosition($scroll)
       .refreshable { await model.refresh() }
-      .task(id: query) {
+      .task(id: TaskKey(query: query, owner: owner)) {
         if model.owns(query: query, account: owner) {
           model.refreshIfOlder(than: TimelineRefreshGate())
         } else {
@@ -213,7 +281,10 @@ import SwiftUI
       .onChange(of: reading.network.path) {
         model.networkPath(reading.network.path, renderingID: model.renderingID)
       }
-      .onChange(of: model.rows) { if memberDirectory { knownMembers = Set(people.map(\.id)) } }
+      .onChange(of: baseKey, initial: true) {
+        guard memberDirectory, let snapshot = projected.knownMembers else { return }
+        knownMembers.update(snapshot)
+      }
     }
     @ViewBuilder private func resultStatus(empty filteredIsEmpty: Bool) -> some View {
       if model.phase == .opening || model.state?.loads[.refresh].isLoading == true {
@@ -282,11 +353,11 @@ import SwiftUI
       model.sceneActivity(
         active && shown && scenePhase == .active && pageVisible, renderingID: model.renderingID)
     }
-    private func actionTitle(_ user: UserIdentity) -> String {
-      if memberDirectory { return String(localized: "Remove") }
-      return isMember(user) ? String(localized: "Added") : String(localized: "Add")
-    }
-    private func personRow(_ user: UserRowModel) -> some View {
+    private func personRow(
+      _ user: UserRowModel,
+      overrides: [UserIdentity: Bool]?,
+      knownSnapshot: ListKnownMembers?
+    ) -> some View {
       HStack(alignment: .top, spacing: ReadingStyle.columnSpacing) {
         NavigationLink(value: AppRoute.user(.id(user.id))) {
           HStack(alignment: .top, spacing: ReadingStyle.columnSpacing) {
@@ -303,19 +374,31 @@ import SwiftUI
           }
         }.buttonStyle(.plain).frame(minHeight: 44)
         if canManage, user.available {
-          let title = actionTitle(user.id)
-          let pending = collections.listManagement.isBusy(list, user: user.id)
+          let member =
+            memberDirectory
+            ? true
+            : ListPeopleProjection.isMember(
+              user.id, list: list, owner: owner, overrides: overrides, knownMembers: knownSnapshot)
+          let title =
+            memberDirectory
+            ? String(localized: "Remove")
+            : member ? String(localized: "Added") : String(localized: "Add")
+          let pending = manager.isBusy(list, user: user.id)
           BoundedPostButton(
             count: title,
-            image: memberDirectory ? "minus" : isMember(user.id) ? "checkmark" : "plus",
+            image: memberDirectory ? "minus" : member ? "checkmark" : "plus",
             tint: readingAccent,
             pending: pending, selected: false,
             identifier: memberDirectory
-              ? "list-member-remove" : isMember(user.id) ? "list-member-added" : "list-member-add",
-            action: { action(user) }
+              ? "list-member-remove" : member ? "list-member-added" : "list-member-add",
+            // A member is added back from the same page, so removing one needs no question.
+            action: {
+              let desired = !memberDirectory
+              Task { await manager.changeMember(desired, user: user.id, list: list, owner: owner) }
+            }
           )
           .fixedSize().frame(minHeight: 44)
-          .disabled(pending || (!memberDirectory && isMember(user.id)))
+          .disabled(pending || (!memberDirectory && member))
         }
       }.padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, ReadingStyle.rowTop)
         .frame(maxWidth: ReadingStyle.readingWidth).frame(maxWidth: .infinity).id(user.id)

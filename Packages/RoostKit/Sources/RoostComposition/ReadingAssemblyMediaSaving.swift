@@ -15,10 +15,15 @@ import RoostUI
 @MainActor final class SharedMediaSavingResources {
   let validator: MediaAccessValidator
   private let make: @MainActor () -> MediaSaver
+  private let startupCleanup: Task<Void, Never>?
   private var created: MediaSaver?
 
-  init(validator: MediaAccessValidator, make: @escaping @MainActor () -> MediaSaver) {
+  init(
+    validator: MediaAccessValidator, startupCleanup: Task<Void, Never>? = nil,
+    make: @escaping @MainActor () -> MediaSaver
+  ) {
     self.validator = validator
+    self.startupCleanup = startupCleanup
     self.make = make
   }
 
@@ -29,6 +34,10 @@ import RoostUI
     return saver
   }
 
+  func waitForStartupCleanup() async {
+    await startupCleanup?.value
+  }
+
   func makeServices(owner: AccountRef?) -> MediaSavingServices {
     MediaSavingServices(
       resolveSaver: { self.saver }, operations: MediaOperations(owner: owner),
@@ -37,14 +46,23 @@ import RoostUI
 }
 
 extension ReadingAssemblyCore {
-  func makeSharedMediaSaving() -> SharedMediaSavingResources {
-    // Nothing is being saved at launch, so whatever an interrupted save left is removed.
+  func makeSharedMediaSaving(
+    removeInterruptedSaves: (@Sendable (URL) async -> Void)? = nil
+  ) -> SharedMediaSavingResources {
+    // Nothing is being saved at launch, so whatever an interrupted save left is removed off the
+    // main actor. First real save/share/PNG work awaits this task before creating subdirectories.
     let saves =
       options.mediaSaveDirectory
       ?? FileManager.default.temporaryDirectory.appendingPathComponent(
         "Roost-media-save", isDirectory: true)
-    try? FileManager.default.removeItem(at: saves)
-    return SharedMediaSavingResources(validator: mediaAccess) { [self] in
+    let cleanup = Task.detached(priority: .utility) { () -> Void in
+      if let removeInterruptedSaves {
+        await removeInterruptedSaves(saves)
+      } else {
+        try? FileManager.default.removeItem(at: saves)
+      }
+    }
+    return SharedMediaSavingResources(validator: mediaAccess, startupCleanup: cleanup) { [self] in
       let adapters = backend.makeMediaSavingAdapters(context: backendContext)
       let mediaSaver = MediaSaver(
         downloader: adapters.files, library: adapters.photos, directory: saves,
@@ -53,7 +71,8 @@ extension ReadingAssemblyCore {
         },
         validateOwner: { [service] owner in
           try await service.validateImageAccess(owner)
-        })
+        },
+        startupCleanup: cleanup)
       constructed(.mediaSaving)
       return mediaSaver
     }

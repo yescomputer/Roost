@@ -11,16 +11,21 @@ public nonisolated protocol HLSFilePreparing: Sendable {
 
 /// Fetches finite, clear HLS resources through the same credential-free downloader as MP4.
 /// No remote URL is handed to AVFoundation; export uses only files owned by this operation.
-/// Segments download a few at a time and are appended in playlist order. `validate` runs once
-/// the downloads are assembled and once after export, not around every segment; the caller
-/// validates before starting.
+/// Segments download a few at a time and are appended in playlist order inside a dedicated
+/// staging directory that is removed before returning so callers retain only the exported MP4.
+/// `validate` runs once the downloads are assembled and once after export, not around every
+/// segment; the caller validates before starting.
 public nonisolated struct HLSFilePreparer: HLSFilePreparing {
   public init() {}
   @concurrent public func prepare(
     _ playlist: URL, directory: URL, downloader: any FileDownloading,
     validate: @escaping @Sendable () async throws -> Void
   ) async throws -> URL {
-    var worker = HLSDownloadWorker(directory: directory, downloader: downloader)
+    let staging = directory.appendingPathComponent(
+      "hls-staging-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: staging) }
+    var worker = HLSDownloadWorker(directory: staging, downloader: downloader)
     let video = try await worker.resolve(playlist)
     let localVideo = try await worker.assemble(video.segments)
     let localAudio: URL?
@@ -33,10 +38,15 @@ public nonisolated struct HLSFilePreparer: HLSFilePreparing {
     }
     try await validate()
     let output = directory.appendingPathComponent("hls-export.mp4")
-    try await HLSVideoExport.export(
-      video: localVideo, audio: localAudio, output: output,
-      expectedDuration: video.segments.reduce(0) { $0 + $1.duration })
-    try await validate()
+    do {
+      try await HLSVideoExport.export(
+        video: localVideo, audio: localAudio, output: output,
+        expectedDuration: video.segments.reduce(0) { $0 + $1.duration })
+      try await validate()
+    } catch {
+      try? FileManager.default.removeItem(at: output)
+      throw error
+    }
     return output
   }
 }

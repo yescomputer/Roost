@@ -2,9 +2,11 @@ import AVFoundation
 import Foundation
 import RoostAppleBridges
 import RoostDomain
+import RoostIdentity
 import RoostMedia
 import RoostNetworking
 import RoostProtocol
+import Synchronization
 import Testing
 
 private actor HLSFixtureFiles: FileDownloading {
@@ -182,5 +184,72 @@ private actor HLSExportPhotos: PhotoLibrarySaving {
     #expect(try await asset.loadTracks(withMediaType: .audio).count == 1)
     let requestedPaths = await files.requests.map(\.path)
     #expect(!requestedPaths.contains { $0.contains("/audio/") })
+  }
+
+  @Test(arguments: ["ts/index.m3u8", "master.m3u8"])
+  func exportLeavesOnlyTheFinishedMP4InTheWorkDirectory(_ path: String) async throws {
+    let fixtures = try #require(
+      Bundle.module.url(forResource: "HLS", withExtension: nil, subdirectory: "Fixtures"))
+    let files = HLSFixtureFiles(root: fixtures)
+    let work = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: work) }
+    let output = try await HLSFilePreparer().prepare(
+      try #require(URL(string: "https://hls.example.invalid/" + path)),
+      directory: work, downloader: files, validate: {})
+    #expect(
+      try FileManager.default.contentsOfDirectory(atPath: work.path) == [output.lastPathComponent])
+    #expect(try await AVURLAsset(url: output).load(.isPlayable))
+  }
+
+  @Test func preparedHLSLeaseRetainsOnlyCheckedVideoAndPostExportValidationFailureCleansStaging()
+    async throws
+  {
+    let fixtures = try #require(
+      Bundle.module.url(forResource: "HLS", withExtension: nil, subdirectory: "Fixtures"))
+    let files = HLSFixtureFiles(root: fixtures)
+    let photos = HLSExportPhotos()
+    let work = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: work) }
+    let saver = MediaSaver(downloader: files, library: photos, directory: work)
+    let media = Media(
+      id: .remote("SYNTHETIC-hls-lease"), kind: .video, previewURL: nil,
+      alt: nil, width: 160, height: 90, durationMilliseconds: 3000,
+      variants: [
+        .init(
+          url: try #require(URL(string: "https://hls.example.invalid/ts/index.m3u8")),
+          contentType: "application/vnd.apple.mpegurl", bitrate: nil)
+      ], allowDownload: false)
+    let file = try await saver.prepare(media)
+    let leaseDirectory = file.url.deletingLastPathComponent()
+    #expect(
+      try FileManager.default.contentsOfDirectory(atPath: leaseDirectory.path) == [
+        file.url.lastPathComponent
+      ])
+    #expect(try await AVURLAsset(url: file.url).load(.isPlayable))
+    file.close()
+    file.close()
+    #expect(!FileManager.default.fileExists(atPath: leaseDirectory.path))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: work.path).isEmpty)
+
+    let stagingWork = FileManager.default.temporaryDirectory.appendingPathComponent(
+      UUID().uuidString)
+    try FileManager.default.createDirectory(at: stagingWork, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: stagingWork) }
+    let checks = Mutex(0)
+    await #expect(throws: OwnershipError.superseded) {
+      try await HLSFilePreparer().prepare(
+        try #require(URL(string: "https://hls.example.invalid/ts/index.m3u8")),
+        directory: stagingWork, downloader: HLSFixtureFiles(root: fixtures)
+      ) {
+        let count = checks.withLock { value in
+          value += 1
+          return value
+        }
+        if count == 2 { throw OwnershipError.superseded }
+      }
+    }
+    #expect(checks.withLock { $0 } == 2)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: stagingWork.path).isEmpty)
   }
 }

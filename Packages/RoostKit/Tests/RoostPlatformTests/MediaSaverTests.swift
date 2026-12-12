@@ -1,6 +1,7 @@
 import Foundation
 import RoostAppleBridges
 import RoostDomain
+import RoostIdentity
 import RoostMedia
 import RoostNetworking
 import RoostPlatform
@@ -11,6 +12,8 @@ import Testing
 
 @testable import RoostSynthetic
 
+private func isOnMainThread() -> Bool { Thread.isMainThread }
+
 private final class ScriptedLibrary: PhotoLibrarySaving, Sendable {
   private struct State {
     var status: PhotoSaveAuthorization
@@ -18,6 +21,8 @@ private final class ScriptedLibrary: PhotoLibrarySaving, Sendable {
     var requests = 0
     var saved: [(String, MediaSaveKind)] = []
     var fails = false
+    var authorizationOnMain: [Bool] = []
+    var saveOnMain: [Bool] = []
   }
   private let state: Mutex<State>
   init(
@@ -27,7 +32,14 @@ private final class ScriptedLibrary: PhotoLibrarySaving, Sendable {
   }
   var requests: Int { state.withLock { $0.requests } }
   var saved: [(String, MediaSaveKind)] { state.withLock { $0.saved } }
-  func authorization() async -> PhotoSaveAuthorization { state.withLock { $0.status } }
+  var authorizationOnMain: [Bool] { state.withLock { $0.authorizationOnMain } }
+  var saveOnMain: [Bool] { state.withLock { $0.saveOnMain } }
+  func authorization() async -> PhotoSaveAuthorization {
+    state.withLock {
+      $0.authorizationOnMain.append(isOnMainThread())
+      return $0.status
+    }
+  }
   func requestAuthorization() async -> PhotoSaveAuthorization {
     state.withLock {
       $0.requests += 1
@@ -39,6 +51,7 @@ private final class ScriptedLibrary: PhotoLibrarySaving, Sendable {
     // The file must still exist while Photos takes it.
     let exists = FileManager.default.fileExists(atPath: file.path)
     try state.withLock {
+      $0.saveOnMain.append(isOnMainThread())
       if $0.fails || !exists { throw CocoaError(.fileWriteUnknown) }
       $0.saved.append((file.lastPathComponent, kind))
     }
@@ -55,10 +68,12 @@ private final class ScriptedFiles: FileDownloading, Sendable {
   let entered = TestEvents<Void>()
   private let suspension = TestSuspension()
   let requests = Mutex<[URL]>([])
+  let downloadOnMain = Mutex<[Bool]>([])
   init(answer: Answer) { self.answer = answer }
   func download(_ url: URL, to destination: URL, maximumBytes: Int64) async throws
     -> DownloadedFile
   {
+    downloadOnMain.withLock { $0.append(isOnMainThread()) }
     requests.withLock { $0.append(url) }
     switch answer {
     case .body(let data):
@@ -225,5 +240,131 @@ struct MediaSaverTests {
     save.cancel()
     await #expect(throws: CancellationError.self) { try await save.value }
     #expect(leftovers(root).isEmpty && library.saved.isEmpty)
+  }
+
+  @Test @MainActor func prepareSaveAndPNGWorkRunOffMainActorWhenCalledFromMainActor()
+    async throws
+  {
+    let root = directory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = ScriptedLibrary(status: .allowed)
+    let files = ScriptedFiles(answer: .body(mp4))
+    let saver = MediaSaver(downloader: files, library: library, directory: root)
+    let prepared = try await saver.prepare(try gif)
+    prepared.close()
+    _ = try await saver.save(try gif)
+    let preparedPNG = try await saver.preparePNG(png)
+    preparedPNG.close()
+    _ = try await saver.savePNG(png)
+    #expect(files.downloadOnMain.withLock { $0 } == [false, false])
+    #expect(library.authorizationOnMain == [false, false])
+    #expect(library.saveOnMain == [false, false])
+    #expect(leftovers(root).isEmpty)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func startupCleanupBarrierProtectsDownloadAndPNGFromConcurrentRemoval() async throws {
+    let root = directory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let staleDirectory = root.appendingPathComponent("interrupted", isDirectory: true)
+    let staleFile = staleDirectory.appendingPathComponent("stale.bin")
+    try FileManager.default.createDirectory(at: staleDirectory, withIntermediateDirectories: true)
+    try Data("stale".utf8).write(to: staleFile)
+
+    let cleanupStarted = TestEvents<Void>()
+    let cleanupGate = TestSuspension()
+    let seenBeforeDelete = Mutex<[String]>([])
+    let cleanup = Task.detached {
+      cleanupStarted.send(())
+      try? await cleanupGate.wait()
+      let entries = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+      seenBeforeDelete.withLock { $0 = entries }
+      try? FileManager.default.removeItem(at: root)
+    }
+    _ = try await cleanupStarted.next()
+
+    let videoValidated = TestEvents<Void>()
+    let pngValidated = TestEvents<Void>()
+    let files = ScriptedFiles(answer: .body(mp4))
+    let library = ScriptedLibrary(status: .allowed)
+    let saver = MediaSaver(
+      downloader: files, library: library, directory: root,
+      validateOwner: { _ in videoValidated.send(()) },
+      startupCleanup: cleanup)
+    let media = try gif
+    let owner = AccountRef(id: AccountID(userID: "owner"), sessionGeneration: 1)
+    let pngBytes = png
+
+    let videoTask = Task { try await saver.prepare(media, owner: owner) }
+    let pngTask = Task {
+      try await saver.preparePNG(pngBytes, validateSources: { pngValidated.send(()) })
+    }
+    _ = try await videoValidated.next()
+    _ = try await videoValidated.next()
+    _ = try await pngValidated.next()
+    await Task.yield()
+
+    #expect(files.requests.withLock { $0.isEmpty })
+    #expect(leftovers(root) == ["interrupted"])
+
+    cleanupGate.release()
+    let preparedVideo = try await videoTask.value
+    let preparedPNG = try await pngTask.value
+    defer {
+      preparedVideo.close()
+      preparedPNG.close()
+    }
+
+    #expect(seenBeforeDelete.withLock { $0 } == ["interrupted"])
+    #expect(!FileManager.default.fileExists(atPath: staleFile.path))
+    #expect(FileManager.default.fileExists(atPath: preparedVideo.url.path))
+    #expect(FileManager.default.fileExists(atPath: preparedPNG.url.path))
+    #expect(try Data(contentsOf: preparedPNG.url) == pngBytes)
+
+    preparedVideo.close()
+    preparedPNG.close()
+    #expect(leftovers(root).isEmpty)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func cancellingWhileWaitingOnStartupCleanupLeavesNoFilesAndFinishesCleanup() async throws {
+    let root = directory()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let staleDirectory = root.appendingPathComponent("interrupted", isDirectory: true)
+    let staleFile = staleDirectory.appendingPathComponent("stale.bin")
+    try FileManager.default.createDirectory(at: staleDirectory, withIntermediateDirectories: true)
+    try Data("stale".utf8).write(to: staleFile)
+
+    let cleanupStarted = TestEvents<Void>()
+    let cleanupGate = TestSuspension()
+    let cleanup = Task.detached {
+      cleanupStarted.send(())
+      try? await cleanupGate.wait()
+      try? FileManager.default.removeItem(at: root)
+    }
+    _ = try await cleanupStarted.next()
+
+    let validated = TestEvents<Void>()
+    let files = ScriptedFiles(answer: .body(mp4))
+    let library = ScriptedLibrary(status: .allowed)
+    let saver = MediaSaver(
+      downloader: files, library: library, directory: root,
+      validateOwner: { _ in validated.send(()) },
+      startupCleanup: cleanup)
+    let media = try gif
+    let owner = AccountRef(id: AccountID(userID: "owner"), sessionGeneration: 1)
+
+    let prepareTask = Task { try await saver.prepare(media, owner: owner) }
+    _ = try await validated.next()
+    _ = try await validated.next()
+    await Task.yield()
+
+    prepareTask.cancel()
+    cleanupGate.release()
+    await #expect(throws: CancellationError.self) { try await prepareTask.value }
+    await cleanup.value
+    #expect(files.requests.withLock { $0.isEmpty })
+    #expect(!FileManager.default.fileExists(atPath: staleFile.path))
+    #expect(leftovers(root).isEmpty)
   }
 }

@@ -120,6 +120,7 @@ public nonisolated struct MediaSaver: Sendable {
   private let hls: any HLSFilePreparing
   private let library: any PhotoLibrarySaving
   private let directory: URL
+  private let startupCleanup: Task<Void, Never>?
   private let validateOwner: (@Sendable (AccountRef) async throws -> Void)?
   private let validateMedia: (@Sendable (Media, PostAppearance?, AccountRef) async throws -> Void)?
   private let checkDownloadPermission:
@@ -130,12 +131,14 @@ public nonisolated struct MediaSaver: Sendable {
     validateOwner: (@Sendable (AccountRef) async throws -> Void)? = nil,
     checkDownloadPermission: (@Sendable (Media, PostIdentity?, AccountRef) async throws -> Void)? =
       nil,
-    hls: any HLSFilePreparing = HLSFilePreparer()
+    hls: any HLSFilePreparing = HLSFilePreparer(),
+    startupCleanup: Task<Void, Never>? = nil
   ) {
     self.downloader = downloader
     self.hls = hls
     self.library = library
     self.directory = directory
+    self.startupCleanup = startupCleanup
     self.validateOwner = validateOwner
     self.validateMedia = { media, appearance, owner in
       try await validateMedia(media, appearance?.original ?? appearance?.post, owner)
@@ -156,12 +159,14 @@ public nonisolated struct MediaSaver: Sendable {
     checkAppearancePermission: (
       @Sendable (Media, PostAppearance?, AccountRef) async throws -> Void
     )? = nil,
-    hls: any HLSFilePreparing = HLSFilePreparer()
+    hls: any HLSFilePreparing = HLSFilePreparer(),
+    startupCleanup: Task<Void, Never>? = nil
   ) {
     self.downloader = downloader
     self.hls = hls
     self.library = library
     self.directory = directory
+    self.startupCleanup = startupCleanup
     self.validateOwner = validateOwner
     self.validateMedia = validateAppearance
     self.checkDownloadPermission = checkAppearancePermission
@@ -169,12 +174,14 @@ public nonisolated struct MediaSaver: Sendable {
   public init(
     downloader: any FileDownloading, library: any PhotoLibrarySaving, directory: URL,
     validateOwner: (@Sendable (AccountRef) async throws -> Void)? = nil,
-    hls: any HLSFilePreparing = HLSFilePreparer()
+    hls: any HLSFilePreparing = HLSFilePreparer(),
+    startupCleanup: Task<Void, Never>? = nil
   ) {
     self.downloader = downloader
     self.hls = hls
     self.library = library
     self.directory = directory
+    self.startupCleanup = startupCleanup
     self.validateOwner = validateOwner
     validateMedia = nil
     checkDownloadPermission = nil
@@ -224,7 +231,7 @@ public nonisolated struct MediaSaver: Sendable {
   }
   /// Access and visibility are checked before the download and once more before the file is
   /// handed out, not around each downloaded piece.
-  public func prepare(
+  @concurrent public func prepare(
     _ media: Media, owner: AccountRef? = nil, post: PostIdentity? = nil,
     appearance: PostAppearance? = nil, selection: MediaDownloadSelection = .best
   ) async throws -> PreparedMediaFile {
@@ -234,7 +241,7 @@ public nonisolated struct MediaSaver: Sendable {
       media, owner: owner, post: post, appearance: appearance, selection: selection,
       validatesResult: true)
   }
-  private func download(
+  @concurrent private func download(
     _ media: Media, owner: AccountRef?, post: PostIdentity?, appearance: PostAppearance?,
     selection: MediaDownloadSelection, validatesResult: Bool
   ) async throws -> PreparedMediaFile {
@@ -244,6 +251,9 @@ public nonisolated struct MediaSaver: Sendable {
     case .failure(.noDirectFile): throw MediaSaveFailure.noDirectFile
     case .failure(.unsupportedMedia): throw MediaSaveFailure.unsupported
     }
+    try Task.checkCancellation()
+    await startupCleanup?.value
+    try Task.checkCancellation()
     let work = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     do {
       try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
@@ -300,7 +310,7 @@ public nonisolated struct MediaSaver: Sendable {
     case .readFailed: .downloadPermissionReadFailed
     }
   }
-  public func save(
+  @concurrent public func save(
     _ media: Media, owner: AccountRef? = nil, post: PostIdentity? = nil,
     appearance: PostAppearance? = nil, selection: MediaDownloadSelection = .best,
     stage: (@Sendable (MediaSaveStage) async -> Void)? = nil
@@ -369,6 +379,8 @@ public nonisolated struct MediaSaver: Sendable {
       width <= 12_000_000 / height
     else { throw MediaSaveFailure.invalidFile }
     try Task.checkCancellation()
+    await startupCleanup?.value
+    try Task.checkCancellation()
     let work = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     do {
       try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
@@ -395,7 +407,7 @@ public nonisolated struct MediaSaver: Sendable {
       throw MediaSaveFailure.saveFailed
     }
   }
-  public func savePNG(
+  @concurrent public func savePNG(
     _ bytes: Data, owner: AccountRef? = nil,
     validateSources: (@Sendable () async throws -> Void)? = nil
   ) async throws -> MediaSaveResult {

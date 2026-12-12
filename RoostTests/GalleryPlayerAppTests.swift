@@ -307,7 +307,19 @@ private actor GalleryAppAccess: ImageLoading {
     })
     defer { model.stop() }
     let owner = AccountRef(id: AccountID(userID: "synthetic-quality"), sessionGeneration: 1)
-    let item = media()
+    // High and standard can play the same file. Low needs a different, smaller variant.
+    // Both sessions read the local clip so this only exercises the player's transition.
+    let item = Media(
+      id: .remote("synthetic-quality"), kind: .video, previewURL: nil, alt: nil,
+      width: 64, height: 32, durationMilliseconds: 1000,
+      variants: [
+        MediaVariant(
+          url: URL(string: "https://video.twimg.com/large.mp4")!,
+          contentType: "video/mp4", bitrate: 1_500_000),
+        MediaVariant(
+          url: URL(string: "https://video.twimg.com/small.mp4")!,
+          contentType: "video/mp4", bitrate: 400_000),
+      ])
     await model.start(media: item, owner: owner, images: GalleryAppAccess(), quality: .high)
     let first = try #require(model.player)
     try await eventually("local item ready") { first.currentItem?.status == .readyToPlay }
@@ -315,6 +327,13 @@ private actor GalleryAppAccess: ImageLoading {
     _ = await first.seek(
       to: CMTime(seconds: 0.4, preferredTimescale: 600),
       toleranceBefore: .zero, toleranceAfter: .zero)
+    let originalItem = try #require(first.currentItem)
+    #expect(originalItem.preferredPeakBitRate == 6_000_000)
+    await model.start(media: item, owner: owner, images: GalleryAppAccess(), quality: .standard)
+    #expect(model.player === first && first.currentItem === originalItem)
+    #expect(originalItem.preferredPeakBitRate == 2_000_000)
+    #expect(first.rate == 0 && first.currentTime().seconds >= 0.35)
+
     await model.start(media: item, owner: owner, images: GalleryAppAccess(), quality: .low)
     let next = try #require(model.player)
     #expect(next !== first && first.currentItem == nil)

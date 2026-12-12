@@ -428,9 +428,7 @@
           .accessibilityIdentifier("thread-text-" + item.id.uuidString)
           HStack {
             Spacer()
-            ComposerRemainingCount(
-              remaining: model.remaining(for: item.id),
-              identifier: "thread-remaining-" + item.id.uuidString)
+            ThreadPartRemainingCount(model: model, itemID: item.id)
           }
         }
         if showsRecoveryStatus { recoveryStatus() }
@@ -439,7 +437,7 @@
             HStack {
               ForEach(item.attachments) { attachment in
                 ComposerAttachmentThumbnail(
-                  attachment: attachment, file: model.url(for: attachment)
+                  attachment: attachment, owner: model.owner, attachments: model.attachments
                 )
                 .frame(width: 96, height: 96)
                 .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
@@ -467,6 +465,17 @@
       .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier("thread-part-" + item.id.uuidString)
+    }
+  }
+
+  private struct ThreadPartRemainingCount: View {
+    let model: ThreadComposerModel
+    let itemID: UUID
+
+    var body: some View {
+      ComposerRemainingCount(
+        remaining: model.displayRemaining(for: itemID),
+        identifier: "thread-remaining-" + itemID.uuidString)
     }
   }
 

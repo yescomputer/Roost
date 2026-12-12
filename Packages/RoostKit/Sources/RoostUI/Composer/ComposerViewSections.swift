@@ -273,6 +273,8 @@
     let height: CGFloat
     let viewportSpace: Namespace.ID
     let showsInlineSuggestions: Bool
+    let tracksCaret: Bool
+    let caretTrackingToken: UInt64
     let focusChanged: (Bool) -> Void
     let caretRectChanged: (CGRect?) -> Void
     let editorFrameChanged: (CGRect) -> Void
@@ -284,6 +286,7 @@
         ComposerTextEditor(
           text: $model.text, selection: $selection, isComposing: $isComposing,
           replacement: replacement, focusChanged: focusChanged,
+          tracksCaret: tracksCaret, caretTrackingToken: caretTrackingToken,
           caretRectChanged: caretRectChanged, maximumHeight: height,
           canImportImages: {
             model.canAddAttachment && !model.sendDelay.locksEditing
@@ -325,7 +328,7 @@
     let edit: (UUID) -> Void
     var retryUpload: (() -> Void)? = nil
     var body: some View {
-      let uploadState = model.attachmentUploadState(for: attachment)
+      let uploadState = model.displayAttachmentUploadState(for: attachment)
       VStack(alignment: .leading, spacing: 4) {
         DisclosureGroup(isExpanded: $expanded) {
           expandedContents
@@ -583,7 +586,8 @@
     }
 
     @ViewBuilder private func thumbnail(_ attachment: DraftAttachment) -> some View {
-      ComposerAttachmentThumbnail(attachment: attachment, file: model.url(for: attachment))
+      ComposerAttachmentThumbnail(
+        attachment: attachment, owner: model.owner, attachments: model.store)
     }
   }
 

@@ -123,8 +123,13 @@ public final class ComposerModel {
     let byteCount: Int?
   }
   @ObservationIgnored var attachmentURLCache: [AttachmentURLKey: URL] = [:]
-  @ObservationIgnored private var cachedPublicationPlan:
+  @ObservationIgnored let publicationPlanOwnerID = UUID()
+  @ObservationIgnored var cachedPublicationPlan:
     (inputs: PublicationPlanInputs, plan: PublicationPlan)?
+  var publicationPlanRevision: UInt64 = 0
+  @ObservationIgnored var publicationPlanEvaluator:
+    @Sendable (PublicationPlanInputs) async throws -> PublicationPlan =
+      ComposerModel.defaultPublicationPlanEvaluator
 
   public init(
     owner: AccountRef, draft: Draft? = nil, context: ComposeContext? = nil,
@@ -167,15 +172,22 @@ public final class ComposerModel {
   }
 
   public var isThreadItem: Bool { draft.threadID != nil }
-  /// Measuring the text scans it for links, so the plan is kept until one of its inputs changes.
-  /// Reading the inputs here still registers each of them with observation.
-  var publicationPlan: PublicationPlan {
-    let inputs = PublicationPlanInputs(
+  var publicationPlanInputs: PublicationPlanInputs {
+    PublicationPlanInputs(
       text: text, target: target, attachments: attachments, poll: poll, options: options,
       videoSource: videoSource, creationIntent: unsentCandidate.creationIntent,
       hasUnsupportedMediaIntents: hasUnsupportedMediaIntents, isThreadItem: isThreadItem,
       allowsThreadRootOptions: allowsThreadRootOptions, mediaPolicy: mediaPolicy,
       hasAnimatedUploader: uploads.gif, hasVideoUploader: uploads.video)
+  }
+
+  /// Measuring the text scans it for links, so the plan is kept until one of its inputs changes.
+  /// Reading the inputs here still registers each of them with observation.
+  var publicationPlan: PublicationPlan {
+    publicationPlan(for: publicationPlanInputs)
+  }
+
+  func publicationPlan(for inputs: PublicationPlanInputs) -> PublicationPlan {
     if let cachedPublicationPlan, cachedPublicationPlan.inputs == inputs {
       return cachedPublicationPlan.plan
     }
@@ -452,16 +464,19 @@ public final class ComposerModel {
   /// Text with photos or one GIF. Unsupported or mixed animated attachments keep the draft
   /// from being posted, as does an attachment still being imported.
   public var canPost: Bool {
+    canPost(using: publicationPlan)
+  }
+
+  func canPost(using plan: @autoclosure () -> PublicationPlan?) -> Bool {
     if case .posted = postState { return false }
     if case .confirmedEarlier = postState { return false }
     if case .needsVerification = postState { return false }
-    let plan = publicationPlan
     return scheduleDate == nil && publishingAvailable && communityCanPost
       && postState != .posting && !mediaIntentLocked
       && !outcomeIsUnknown
       && !checkingPublication && saveState != .saving && !importing && !selectingAttachments
       && !editingMedia
-      && plan.isValidForPublish
+      && plan()?.isValidForPublish == true
       && !hasUnsupportedAttachments
       && !hasUnsupportedPoll
       && !hasUnsupportedMediaIntents
@@ -499,7 +514,12 @@ public final class ComposerModel {
     scheduleDate = date
   }
   public func canSchedule(now: Date = .now) -> Bool {
-    guard let scheduleDate, canSave, postState != .posting, remaining >= 0,
+    canSchedule(now: now, remainingCharacters: remaining)
+  }
+
+  func canSchedule(now: Date, remainingCharacters: @autoclosure () -> Int?) -> Bool {
+    guard let scheduleDate, canSave, postState != .posting, let remaining = remainingCharacters(),
+      remaining >= 0,
       !sendDelay.locksEditing,
       UnsentEligibility.local(unsentCandidate, scheduled: true) == .supported,
       (try? ScheduleTime.seconds(scheduleDate, now: now)) != nil
@@ -661,15 +681,31 @@ public final class ComposerModel {
   public func attachmentUploadState(for attachment: DraftAttachment)
     -> ComposerAttachmentUploadState
   {
-    ComposerAttachmentUploadState.resolve(
+    attachmentUploadState(for: attachment, canPost: canPost)
+  }
+
+  func displayAttachmentUploadState(for attachment: DraftAttachment)
+    -> ComposerAttachmentUploadState
+  {
+    attachmentUploadState(for: attachment, canPost: displayCanPost)
+  }
+
+  private func attachmentUploadState(
+    for attachment: DraftAttachment, canPost: @autoclosure () -> Bool
+  )
+    -> ComposerAttachmentUploadState
+  {
+    let state = ComposerAttachmentUploadState.resolve(
       attachment: attachment,
       draftID: draft.id,
       draftOwner: draft.owner,
       owner: owner,
       publication: publication,
       expectedCategory: uploads.category(attachment, .post),
-      canRetry: canPost && !sendDelay.locksEditing,
+      canRetry: false,
       sendDelayActive: sendDelay.isWaiting || sendDelay.phase == .paused)
+    guard case .failed = state else { return state }
+    return .failed(canRetry: canPost() && !sendDelay.locksEditing)
   }
 
   public func cancelPost() async {
@@ -714,30 +750,4 @@ public final class ComposerModel {
     }
   }
 
-}
-
-/// Everything `PublicationPlan.evaluate` reads, compared before the text is measured again.
-nonisolated struct PublicationPlanInputs: Equatable {
-  let text: String
-  let target: DraftTarget
-  let attachments: [DraftAttachment]
-  let poll: DraftPoll?
-  let options: DraftPostOptions
-  let videoSource: DraftVideoSource?
-  let creationIntent: DraftCreationIntent
-  let hasUnsupportedMediaIntents: Bool
-  let isThreadItem: Bool
-  let allowsThreadRootOptions: Bool
-  let mediaPolicy: PostMediaPolicy
-  let hasAnimatedUploader: Bool
-  let hasVideoUploader: Bool
-
-  func evaluate() -> PublicationPlan {
-    PublicationPlan.evaluate(
-      text: text, target: target, attachments: attachments, poll: poll, options: options,
-      videoSource: videoSource, creationIntent: creationIntent,
-      hasUnsupportedMediaIntents: hasUnsupportedMediaIntents, isThreadItem: isThreadItem,
-      allowsThreadRootOptions: allowsThreadRootOptions, mediaPolicy: mediaPolicy,
-      hasAnimatedUploader: hasAnimatedUploader, hasVideoUploader: hasVideoUploader)
-  }
 }

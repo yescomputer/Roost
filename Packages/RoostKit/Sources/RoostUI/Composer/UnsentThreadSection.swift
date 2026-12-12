@@ -2,7 +2,6 @@
   import Foundation
   import RoostDomain
   import RoostIdentity
-  import RoostText
   import SwiftUI
 
   /// The parts of an X draft thread. Each part keeps an identity from `partIDs`, which the editor
@@ -13,10 +12,11 @@
     @Binding var partIDs: [UUID]
     let parts: [[String: JSONValue]]
     let editable: Bool
+    let metrics: UnsentEditorMetrics
 
     var body: some View {
       Section("Thread") {
-        ForEach(Array(zip(partIDs, parts.indices)), id: \.0) { _, index in
+        ForEach(Array(zip(partIDs, parts.indices)), id: \.0) { partID, index in
           ZStack(alignment: .topLeading) {
             if parts[index]["status"]?.stringValue?.isEmpty != false {
               Text("What would you like to share?").foregroundStyle(.secondary)
@@ -56,8 +56,11 @@
             }.buttonStyle(.borderless).disabled(!editable)
               .accessibilityIdentifier("unsent-thread-remove-\(index)")
             Spacer()
-            ComposerRemainingCount(
-              remaining: PostLength.remaining(parts[index]["status"]?.stringValue ?? ""),
+            UnsentThreadPartRemainingCount(
+              metrics: metrics,
+              partID: partID,
+              text: parts[index]["status"]?.stringValue ?? "",
+              partIDs: partIDs,
               identifier: "unsent-thread-remaining-\(index)")
           }.alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
         }

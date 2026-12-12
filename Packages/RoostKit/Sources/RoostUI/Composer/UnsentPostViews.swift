@@ -4,7 +4,6 @@
   import RoostDomain
   import RoostIdentity
   import RoostApplication
-  import RoostText
   import SwiftUI
   import UIKit
 
@@ -394,6 +393,8 @@
     @State private var scheduleRange = ScheduleTime.range(now: .now)
     /// One identity per thread part; see `UnsentThreadSection`.
     @State private var threadPartIDs: [UUID]
+    @State private var metricsBox = LazyStateBox<UnsentEditorMetrics>()
+    private var metrics: UnsentEditorMetrics { metricsBox.value }
     init(model: UnsentPostsModel, post: UnsentPost?, local: Draft?, kind: UnsentKind) {
       self.model = model
       self.post = post
@@ -500,13 +501,18 @@
           UnsentDisclosureOptions(content: $content, editable: editable)
           if let parts = content.thread {
             UnsentThreadSection(
-              content: $content, partIDs: $threadPartIDs, parts: parts, editable: editable)
+              content: $content, partIDs: $threadPartIDs, parts: parts, editable: editable,
+              metrics: metrics)
           }
           if post != nil, kind == .draft, content.thread?.isEmpty == false {
             Text("You can save this thread here. Publish it on X.")
           }
         }
         .scrollDismissesKeyboard(.interactively)
+        .background {
+          UnsentEditorMetricsObserver(
+            metrics: metrics, owner: model.owner, content: content, partIDs: threadPartIDs)
+        }
         .onAppear {
           guard !didFocus else { return }
           didFocus = true
@@ -545,26 +551,19 @@
               .accessibilityIdentifier("unsent-close")
           }
           ToolbarItem(placement: .confirmationAction) {
-            if showsPublishAction {
-              Button(action: publishSavedDraft) {
-                ComposerPrimaryActionLabel(title: "Publish post")
-              }
-              .disabled(!canPublishSavedDraft)
-              .primaryConfirmation().accessibilityIdentifier("unsent-publish")
-            } else {
-              // Only a scheduled post's time goes stale, so only then does the button tick.
-              TimelineView(ScheduleCheckTimeline(active: kind == .scheduled)) { _ in
-                Button(action: saveToX) { ComposerPrimaryActionLabel(title: saveTitle) }
-                  .disabled(
-                    !editable || !hasRemoteChanges
-                      || UnsentEligibility.content(content, scheduled: kind == .scheduled)
-                        != .supported
-                      || (kind == .scheduled
-                        && (try? ScheduleTime.seconds(date, now: .now)) == nil)
-                  )
-                  .primaryConfirmation().accessibilityIdentifier("unsent-save")
-              }
-            }
+            UnsentEditorPrimaryAction(
+              metrics: metrics,
+              showsPublishAction: showsPublishAction,
+              canPublishSavedDraft: canPublishSavedDraft,
+              editable: editable,
+              hasRemoteChanges: hasRemoteChanges,
+              content: content,
+              scheduled: kind == .scheduled,
+              date: date,
+              partIDs: threadPartIDs,
+              saveTitle: saveTitle,
+              publishSavedDraft: publishSavedDraft,
+              saveToX: saveToX)
           }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { tools }
@@ -588,6 +587,8 @@
         .onReceive(
           NotificationCenter.default.publisher(for: NSNotification.Name.NSSystemTimeZoneDidChange)
         ) { _ in zoneRevision = UUID() }
+        .onChange(of: model.owner) { metrics.reset() }
+        .onChange(of: threadPartIDs) { metrics.syncThreadPartIDs(threadPartIDs) }
         .onChange(of: model.last) {
           guard let result = model.last, result.id == local?.id else { return }
           snapshot = result
@@ -601,10 +602,11 @@
     private var tools: some View {
       HStack(spacing: 12) {
         Spacer(minLength: 0)
-        ComposerRemainingCount(
-          remaining: PostLength.remaining(content.text ?? ""), identifier: "unsent-remaining"
+        UnsentEditorRootRemainingCount(
+          metrics: metrics,
+          text: content.text ?? "",
+          identifier: "unsent-remaining"
         )
-        .inEditorTools()
         Menu {
           Button("Save a local copy", systemImage: "square.and.arrow.down", action: saveLocalCopy)
             .disabled(locked).accessibilityIdentifier("unsent-save-local")
@@ -642,12 +644,18 @@
       default: false
       }
     }
+    private func isDisplaySaveDisabled() -> Bool {
+      metrics.isDisplaySaveDisabled(
+        editable: editable, hasRemoteChanges: hasRemoteChanges, content: content,
+        scheduled: kind == .scheduled, date: date, partIDs: threadPartIDs)
+    }
     private func saveToX() {
-      guard hasRemoteChanges else { return }
+      guard !isDisplaySaveDisabled() else { return }
       operation = saveProgressTitle
       snapshot = nil
       finishInput()
       Task {
+        guard !isDisplaySaveDisabled() else { return }
         if let result = await model.save(
           content: content, source: post, at: kind == .scheduled ? date : nil, local: local)
         {
@@ -671,10 +679,17 @@
       }
     }
     private func publishSavedDraft() {
+      guard post != nil,
+        !metrics.isDisplayPublishDisabled(
+          canPublish: canPublishSavedDraft, content: content, partIDs: threadPartIDs)
+      else { return }
       operation = "Posting…"
       finishInput()
       Task {
-        guard let post, canPublishSavedDraft else { return }
+        guard let post,
+          !metrics.isDisplayPublishDisabled(
+            canPublish: canPublishSavedDraft, content: content, partIDs: threadPartIDs)
+        else { return }
         snapshot = nil
         if let result = await model.publish(post, local: local) {
           snapshot = result

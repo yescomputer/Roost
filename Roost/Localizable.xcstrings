@@ -5665,6 +5665,22 @@
         }
       }
     },
+    "Counting characters": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Counting characters"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在统计字数"
+          }
+        }
+      }
+    },
     "Create": {
       "localizations": {
         "en": {

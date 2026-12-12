@@ -75,32 +75,35 @@
   }
 
   struct ComposerRemainingCount: View {
-    let remaining: Int
+    let remaining: Int?
     let identifier: String
     var body: some View {
-      Group {
-        if remaining >= 0 {
-          Text("\(remaining) left")
-        } else {
-          Text("\(-remaining) over")
+      if let remaining {
+        Group {
+          if remaining >= 0 {
+            Text("\(remaining) left")
+          } else {
+            Text("\(-remaining) over")
+          }
+        }
+        .font(.caption.monospacedDigit()).foregroundStyle(remaining < 0 ? Color.red : Color.primary)
+        .contentTransition(.numericText(value: Double(remaining)))
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: remaining)
+        .accessibilityIdentifier(identifier)
+      } else {
+        ZStack {
+          Text("\(PostLength.limit) left")
+            .font(.caption.monospacedDigit())
+            .hidden()
+            .accessibilityHidden(true)
+          ProgressView()
+            .controlSize(.small)
+            .accessibilityLabel("Counting characters")
+            .accessibilityIdentifier(identifier)
         }
       }
-      .font(.caption.monospacedDigit()).foregroundStyle(remaining < 0 ? Color.red : Color.primary)
-      .contentTransition(.numericText(value: Double(remaining)))
-      .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: remaining)
-      .accessibilityIdentifier(identifier)
     }
     @Environment(\.accessibilityReduceMotion) var reduceMotion
-  }
-
-  /// The post editor's count reads the text on its own, so typing redraws the count and not
-  /// the whole editor.
-  struct ComposerToolsRemainingCount: View {
-    let model: ComposerModel
-    var body: some View {
-      ComposerRemainingCount(remaining: model.remaining, identifier: "composer-remaining")
-        .inEditorTools()
-    }
   }
 
   /// A new post that only has text can grow into a thread where it is being written. Posts
@@ -362,7 +365,9 @@
       pickerLifecycle(presentationLifecycle(navigation))
     }
 
-    func composerSections(viewport: CGSize, showsInlineSuggestions: Bool) -> some View {
+    func composerSections(
+      viewport: CGSize, showsInlineSuggestions: Bool, tracksCaret: Bool, caretTrackingToken: UInt64
+    ) -> some View {
       VStack(alignment: .leading, spacing: 12) {
         Group {
           ComposerDestinationButton(model: model) { choosingDestination = true }
@@ -381,14 +386,14 @@
                   min(240, viewport.height - 32)))),
             viewportSpace: composerViewportSpace,
             showsInlineSuggestions: showsInlineSuggestions,
+            tracksCaret: tracksCaret,
+            caretTrackingToken: caretTrackingToken,
             focusChanged: { editorFocused = $0 },
             caretRectChanged: { rect in
-              caret.rectInEditor = rect
-              if !mentions.candidates.isEmpty { caretRevision &+= 1 }
+              if caret.updateCaretRect(rect, token: caretTrackingToken) { caretRevision &+= 1 }
             },
             editorFrameChanged: { frame in
-              caret.editorFrameInViewport = frame
-              if !mentions.candidates.isEmpty { caretRevision &+= 1 }
+              if caret.updateEditorFrame(frame) { caretRevision &+= 1 }
             },
             selectSuggestion: { selectSuggestion($0) },
             importImages: { importPastedOrDroppedImages($0) }
@@ -484,31 +489,39 @@
               !mentions.candidates.isEmpty && !model.sendDelay.locksEditing
               && model.postState != .posting && !model.mediaIntentLocked
               && !model.checkingPublication
-            let caretInViewport: CGRect? = {
-              // Read the revision only while suggestions show: then a caret move places them.
+            let tracksCaret =
+              suggestionsEnabled && !dynamicType.isAccessibilitySize
+              && geometry.size.width
+                >= ComposerSuggestionLayout.minimumWidth
+                + ComposerSuggestionLayout.horizontalInset * 2
+              && geometry.size.height > 0
+            let caretToken = caret.setTracking(tracksCaret)
+            let suggestionPlacement: ComposerSuggestionPlacement? = {
               guard suggestionsEnabled else { return nil }
+              guard tracksCaret else { return .inlineFallback }
+              // Read the revision only while anchored suggestions track the caret.
               _ = caretRevision
+              guard case .resolved(let rect) = caret.measurement else { return nil }
               let frame = caret.editorFrameInViewport
-              guard let rect = caret.rectInEditor, frame.height > 0 else { return nil }
-              return rect.offsetBy(dx: frame.minX, dy: frame.minY)
-            }()
-            let suggestionPlacement: ComposerSuggestionPlacement =
-              suggestionsEnabled
-              ? ComposerSuggestionLayout.resolve(
+              let caretInViewport = rect.flatMap {
+                frame.height > 0 ? $0.offsetBy(dx: frame.minX, dy: frame.minY) : nil
+              }
+              return ComposerSuggestionLayout.resolve(
                 viewportSize: geometry.size,
                 caretRectInViewport: caretInViewport,
                 candidateCount: mentions.candidates.count,
                 isAccessibilitySize: dynamicType.isAccessibilitySize)
-              : .inlineFallback
+            }()
             ScrollView {
               composerSections(
                 viewport: geometry.size,
-                showsInlineSuggestions: suggestionsEnabled
-                  && suggestionPlacement == .inlineFallback)
+                showsInlineSuggestions: suggestionPlacement == .inlineFallback,
+                tracksCaret: tracksCaret,
+                caretTrackingToken: caretToken)
             }
             .coordinateSpace(name: composerViewportSpace)
             .overlay(alignment: .topLeading) {
-              if suggestionsEnabled, case .anchored(let frame, _) = suggestionPlacement {
+              if case .anchored(let frame, _) = suggestionPlacement {
                 ComposerSuggestionsList(
                   candidates: mentions.candidates, floating: true,
                   select: { selectSuggestion($0) }
@@ -698,6 +711,7 @@
     var navigation: some View {
       NavigationStack {
         editorContent
+          .background { ComposerPublicationPlanObserver(model: model) }
           .modifier(
             ComposerMentionSync(
               model: model, selection: $selection, isComposing: $isComposing,
@@ -710,6 +724,8 @@
             importingTask?.cancel()
             importingTask = nil
             model.cancelAttachmentImport()
+            model.clearStalePublicationPlanCache()
+            caret.setTracking(false)
             mentions.cancel()
           }
           .modifier(ActionConfirmationPresenter(confirmation: postConfirmation, owner: model.owner))
@@ -734,26 +750,9 @@
               }
             } else if model.publishingAvailable {
               ToolbarItem(placement: .confirmationAction) {
-                // Only a scheduled time goes stale, so only then does the button tick.
-                TimelineView(ScheduleCheckTimeline(active: model.scheduleDate != nil)) { _ in
-                  Button(model.scheduleDate == nil ? postTitle : "Schedule") {
-                    switch model.primaryAction {
-                    case .post: requestPost()
-                    case .schedule(let date):
-                      guard let unsent, !unsent.busy, model.canSchedule() else { return }
-                      Task { if await model.moveToX(using: unsent, at: date) { dismiss() } }
-                    }
-                  }
-                  .disabled(
-                    model.scheduleDate == nil
-                      ? !model.canPost || model.sendDelay.locksEditing
-                      : unsent?.owner != model.owner || unsent?.busy != false
-                        || !model.canSchedule()
-                  )
-                  .primaryConfirmation()
-                  .keyboardShortcut(.return, modifiers: .command)
-                  .accessibilityIdentifier("composer-post")
-                }
+                ComposerPrimaryActionButton(
+                  model: model, unsent: unsent, postTitle: postTitle,
+                  requestPost: { requestPost() }, dismiss: { dismiss() })
               }
             }
           }
@@ -782,13 +781,6 @@
       }
     }
 
-  }
-
-  /// The caret's and the editor's latest frames. Not observed: they change with every caret
-  /// move and scroll, and matter only while suggestions are placed beside the caret.
-  @MainActor final class ComposerCaretTracking {
-    var rectInEditor: CGRect?
-    var editorFrameInViewport: CGRect = .zero
   }
 
   /// Holds the header-hairline scroll edge off `ComposerView`'s `@State`, so crossing the 1 pt

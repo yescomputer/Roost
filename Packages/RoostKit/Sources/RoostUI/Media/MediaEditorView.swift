@@ -42,6 +42,7 @@ enum VideoTrimBounds {
   import AVFoundation
   import AVKit
   import CoreGraphics
+  import RoostIdentity
   import RoostMedia
   import SwiftUI
   import UIKit
@@ -397,9 +398,16 @@ enum VideoTrimBounds {
 
   struct ComposerAttachmentThumbnail: View {
     let attachment: DraftAttachment
-    let file: URL?
+    let owner: AccountRef
+    let attachments: any AttachmentStoring
     @State private var image: UIImage?
     @State private var duration: Double?
+    @State private var loadToken: UInt64 = 0
+
+    private var identity: ComposerAttachmentThumbnailIdentity {
+      ComposerAttachmentThumbnailIdentity(owner: owner, attachment: attachment)
+    }
+
     var body: some View {
       MediaPreviewTile(aspectRatio: 1) {
         if let image {
@@ -416,32 +424,46 @@ enum VideoTrimBounds {
               .black.opacity(0.7), in: RoundedRectangle(cornerRadius: ReadingStyle.badgeRadius))
         }
       }
-      .task(id: ThumbnailIdentity(id: attachment.id, file: file, edit: attachment.edit)) {
+      .task(id: identity) {
+        loadToken &+= 1
+        let token = loadToken
         image = nil
         duration = nil
-        guard let file else { return }
-        if attachment.contentType?.hasPrefix("video/") == true {
+        guard !Task.isCancelled, !attachment.isRemote else { return }
+        let isVideo = attachment.contentType?.hasPrefix("video/") == true
+        guard
+          isVideo || attachment.contentType == "image/gif"
+            || PhotoAltText.supports(attachment.contentType)
+        else { return }
+        guard
+          let file = await ComposerAttachmentIO.resolveURL(
+            for: attachment, owner: owner.id, in: attachments),
+          !Task.isCancelled, loadToken == token
+        else { return }
+        if isVideo {
           let asset = AVURLAsset(url: file)
           let generator = AVAssetImageGenerator(asset: asset)
           generator.appliesPreferredTrackTransform = true
           generator.maximumSize = CGSize(width: 256, height: 256)
           let start: Double
+          let resolvedDuration: Double?
           if let edit = attachment.edit, case .videoTrim(let trim) = edit.operation {
             start = trim.start.seconds
-            duration = trim.end.seconds - trim.start.seconds
+            resolvedDuration = trim.end.seconds - trim.start.seconds
           } else {
             start = 0
-            duration = try? await asset.load(.duration).seconds
+            resolvedDuration = try? await asset.load(.duration).seconds
           }
+          guard !Task.isCancelled, loadToken == token else { return }
+          duration = resolvedDuration
           if let result = try? await generator.image(
-            at: CMTime(seconds: start, preferredTimescale: 600)), !Task.isCancelled
+            at: CMTime(seconds: start, preferredTimescale: 600)),
+            !Task.isCancelled, loadToken == token
           {
             image = UIImage(cgImage: result.image)
           }
           return
         }
-        guard attachment.contentType == "image/gif" || PhotoAltText.supports(attachment.contentType)
-        else { return }
         // A crop shows its own region at about the tile's size, so the whole picture is
         // decoded larger in proportion, within a bound.
         var crop: MediaPhotoCrop?
@@ -451,7 +473,7 @@ enum VideoTrimBounds {
         let fraction = crop.map { min($0.width, $0.height) } ?? 1
         let size = Int(min(1024, (256 / max(fraction, 0.01)).rounded(.up)))
         guard let pixels = try? await MediaBackgroundWork.thumbnail(file, maximumDimension: size),
-          !Task.isCancelled
+          !Task.isCancelled, loadToken == token
         else { return }
         if let crop,
           let cropped = pixels.cropping(
@@ -466,11 +488,6 @@ enum VideoTrimBounds {
           image = UIImage(cgImage: pixels)
         }
       }
-    }
-    private struct ThumbnailIdentity: Equatable {
-      let id: UUID
-      let file: URL?
-      let edit: DraftMediaEdit?
     }
   }
 #endif

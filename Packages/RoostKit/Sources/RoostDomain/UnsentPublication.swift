@@ -130,12 +130,27 @@ public enum UnsentEligibility: String, Sendable, Equatable, Codable {
     return .supported
   }
   public static func content(_ content: UnsentContent, scheduled: Bool) -> Self {
+    Self.content(content, scheduled: scheduled) { _, text in
+      PostLength.remaining(text)
+    }
+  }
+
+  /// Evaluates unsent content eligibility using a caller-supplied per-part length counter
+  /// (`nil` for the root post, or the zero-based thread part index) so editors can share
+  /// memoized counts without duplicating eligibility rules.
+  package static func content(
+    _ content: UnsentContent,
+    scheduled: Bool,
+    remaining: (_ threadPartIndex: Int?, _ text: String) -> Int
+  ) -> Self {
     guard content.isRestorable, let text = content.text, let parts = content.thread,
       content.hasMedia || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-      PostLength.remaining(text) >= 0,
-      parts.allSatisfy({ part in
+      remaining(nil, text) >= 0,
+      parts.indices.allSatisfy({ index in
+        let part = parts[index]
         guard let text = part["status"]?.stringValue else { return false }
-        return PostLength.remaining(text) >= 0 && (!text.isEmpty || part["media_ids"] != .array([]))
+        return (!text.isEmpty || part["media_ids"] != .array([]))
+          && remaining(index, text) >= 0
       })
     else { return .incomplete }
     if scheduled, content.replyTo != nil || content.quoteURL != nil { return .scheduleTarget }

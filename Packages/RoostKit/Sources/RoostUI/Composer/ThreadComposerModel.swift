@@ -56,32 +56,61 @@ public final class ThreadComposerModel {
   /// The first unsent part with nothing in it, which keeps the thread from publishing.
   public private(set) var emptyPart: Int? = nil
   public private(set) var canPublish = false
+  static let asyncLengthUTF8Threshold = ComposerTextCounting.synchronousByteLimit
   @ObservationIgnored private let textSlots = KeyedObservation<UUID, String>()
   @ObservationIgnored private let remainingSlots = KeyedObservation<UUID, Int>()
-  @ObservationIgnored private var remainingCache: [UUID: (text: String, remaining: Int)] = [:]
+  @ObservationIgnored private var itemStates: [UUID: PartLengthState] = [:]
+  @ObservationIgnored private var pendingLengthIDs: [UUID] = []
+  @ObservationIgnored private var lengthTask: Task<Void, Never>?
   @ObservationIgnored private let measureRemaining: (String) -> Int
+  @ObservationIgnored private let measureLongRemaining: (@Sendable (String) async -> Int)?
+
+  // Text shares its buffer with the current draft or edit. Moving an item or
+  // committing the same text keeps both its display and submission counts.
+  private nonisolated struct PartInput: Equatable, Sendable {
+    let text: String
+    let videoSource: DraftVideoSource?
+
+    @concurrent
+    func counts(using measure: @Sendable (String) async -> Int) async -> (Int, Int) {
+      let raw = await measure(text)
+      guard !Task.isCancelled, let videoSource else { return (raw, raw) }
+      let submitted = videoSource.compose(text)
+      return (raw, submitted == text ? raw : await measure(submitted))
+    }
+
+    var needsBackgroundCount: Bool {
+      ComposerTextCounting.requiresAsynchronousMeasurement(text, videoSource: videoSource)
+    }
+  }
+
+  private struct PartLengthState {
+    let input: PartInput
+    var raw: Int?
+    var submitted: Int?
+  }
+
+  private static func isBlankText(_ text: String) -> Bool {
+    if let first = text.utf8.first, first > 0x20, first < 0x7F { return false }
+    return !text.unicodeScalars.contains { !CharacterSet.whitespacesAndNewlines.contains($0) }
+  }
 
   private func currentText(for id: UUID) -> String {
     if let edit = storedTextEdits[id] { return edit }
     return group.items.first { $0.id == id }?.text ?? ""
   }
 
-  private func memoizedRemaining(for id: UUID, text: String) -> Int {
-    if let cached = remainingCache[id], cached.text == text {
-      return cached.remaining
-    }
-    let value = measureRemaining(text)
-    remainingCache[id] = (text, value)
-    return value
-  }
-
   public func text(for id: UUID) -> String {
     textSlots.value(for: id, current: currentText(for: id)) ?? ""
   }
 
+  /// Only the edited part observes its pending and completed count.
+  func displayRemaining(for id: UUID) -> Int? {
+    remainingSlots.value(for: id, current: itemStates[id]?.raw)
+  }
+
   public func remaining(for id: UUID) -> Int {
-    remainingSlots.value(for: id, current: memoizedRemaining(for: id, text: currentText(for: id)))
-      ?? PostLength.limit
+    displayRemaining(for: id) ?? measureRemaining(currentText(for: id))
   }
 
   subscript(partText id: UUID) -> String {
@@ -103,7 +132,8 @@ public final class ThreadComposerModel {
     }
     if value != previous {
       textSlots.publish(id, value)
-      remainingSlots.publish(id, memoizedRemaining(for: id, text: value))
+      updateLength(
+        for: id, text: value, videoSource: group.items[index].videoSource, prioritize: true)
       refreshDerivedState()
     }
   }
@@ -130,8 +160,7 @@ public final class ThreadComposerModel {
     group.confirmed.isEmpty
       && group.items.allSatisfy { item in
         let text = storedTextEdits[item.id] ?? item.text
-        return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-          && item.allAttachments.isEmpty && item.poll == nil
+        return Self.isBlankText(text) && item.allAttachments.isEmpty && item.poll == nil
       }
   }
   private func computeEmptyPart() -> Int? {
@@ -140,8 +169,7 @@ public final class ThreadComposerModel {
     return items.indices.dropFirst(group.confirmed.count).first { index in
       let item = items[index]
       let text = storedTextEdits[item.id] ?? item.text
-      return text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        && item.allAttachments.isEmpty && item.poll == nil
+      return Self.isBlankText(text) && item.allAttachments.isEmpty && item.poll == nil
     }
   }
   private func computeCanPublish() -> Bool {
@@ -152,11 +180,8 @@ public final class ThreadComposerModel {
     guard (2...ThreadDraft.maximumItems).contains(group.items.count) else { return false }
     for (index, item) in group.items.enumerated().dropFirst(group.confirmed.count) {
       let text = storedTextEdits[item.id] ?? item.text
+      guard let remaining = itemStates[item.id]?.submitted, remaining >= 0 else { return false }
       let submitted = item.videoSource?.compose(text) ?? text
-      let remaining =
-        item.videoSource == nil
-        ? memoizedRemaining(for: item.id, text: submitted)
-        : measureRemaining(submitted)
       if !ThreadPublishCoordinator.isItemSupported(
         item, index: index, submittedText: submitted, remaining: remaining,
         mediaPolicy: mediaPolicy)
@@ -167,27 +192,88 @@ public final class ThreadComposerModel {
     return true
   }
   private func publishChangedEdits(from old: [UUID: String], to new: [UUID: String]) {
-    for id in Set(old.keys).union(new.keys) where old[id] != new[id] {
-      let current = currentText(for: id)
-      textSlots.publish(id, current)
-      remainingSlots.publish(id, memoizedRemaining(for: id, text: current))
+    for (index, item) in group.items.enumerated() where old[item.id] != new[item.id] {
+      let text = new[item.id] ?? item.text
+      textSlots.publish(item.id, text)
+      if index >= group.confirmed.count {
+        updateLength(for: item.id, text: text, videoSource: item.videoSource)
+      }
     }
   }
+
   private func syncItemSlots(previousItems: [Draft]) {
     let currentIDs = Set(group.items.map(\.id))
-    for id in remainingCache.keys where !currentIDs.contains(id) {
-      remainingCache.removeValue(forKey: id)
-    }
-    for item in group.items {
-      let text = storedTextEdits[item.id] ?? item.text
-      textSlots.publish(item.id, text)
-      remainingSlots.publish(item.id, memoizedRemaining(for: item.id, text: text))
-    }
     for item in previousItems where !currentIDs.contains(item.id) {
       textSlots.publish(item.id, "")
       remainingSlots.publish(item.id, PostLength.limit)
+      itemStates[item.id] = nil
+    }
+    for (index, item) in group.items.enumerated() {
+      let text = storedTextEdits[item.id] ?? item.text
+      textSlots.publish(item.id, text)
+      if index < group.confirmed.count {
+        itemStates[item.id] = nil
+        remainingSlots.publish(item.id, nil)
+      } else {
+        updateLength(for: item.id, text: text, videoSource: item.videoSource)
+      }
+    }
+    pendingLengthIDs.removeAll { itemStates[$0] == nil }
+  }
+
+  private func updateLength(
+    for id: UUID, text: String, videoSource: DraftVideoSource?, prioritize: Bool = false
+  ) {
+    let input = PartInput(text: text, videoSource: videoSource)
+    guard itemStates[id]?.input != input else { return }
+    pendingLengthIDs.removeAll { $0 == id }
+    if let measureLongRemaining, input.needsBackgroundCount {
+      itemStates[id] = PartLengthState(input: input)
+      remainingSlots.publish(id, nil)
+      if prioritize { pendingLengthIDs.insert(id, at: 0) } else { pendingLengthIDs.append(id) }
+      startLengthWorkerIfNeeded(using: measureLongRemaining)
+    } else {
+      let raw = measureRemaining(text)
+      let submitted = videoSource?.compose(text) ?? text
+      itemStates[id] = PartLengthState(
+        input: input, raw: raw, submitted: submitted == text ? raw : measureRemaining(submitted))
+      remainingSlots.publish(id, raw)
     }
   }
+
+  private func cancelLengthWork() {
+    lengthTask?.cancel()
+    lengthTask = nil
+    pendingLengthIDs.removeAll()
+    itemStates.removeAll()
+  }
+
+  private func nextLengthJob() -> (id: UUID, input: PartInput)? {
+    while !pendingLengthIDs.isEmpty {
+      let id = pendingLengthIDs.removeFirst()
+      if let state = itemStates[id], state.raw == nil { return (id, state.input) }
+    }
+    return nil
+  }
+
+  // One worker per thread. A later edit replaces its queued ID. An in-flight
+  // result is valid only for the same part, text and attached video source.
+  private func startLengthWorkerIfNeeded(using measure: @escaping @Sendable (String) async -> Int) {
+    guard lengthTask == nil else { return }
+    lengthTask = Task { [weak self] in
+      defer { if !Task.isCancelled { self?.lengthTask = nil } }
+      while !Task.isCancelled, let job = self?.nextLengthJob() {
+        let (raw, submitted) = await job.input.counts(using: measure)
+        guard !Task.isCancelled, let self, self.itemStates[job.id]?.input == job.input else {
+          continue
+        }
+        self.itemStates[job.id] = PartLengthState(input: job.input, raw: raw, submitted: submitted)
+        self.remainingSlots.publish(job.id, raw)
+        self.refreshDerivedState()
+      }
+    }
+  }
+
   private func refreshDerivedState() {
     let nextUnsaved = !storedTextEdits.isEmpty
     if nextUnsaved != hasUnsavedText { hasUnsavedText = nextUnsaved }
@@ -199,8 +285,7 @@ public final class ThreadComposerModel {
   private static func isBlank(_ thread: ThreadDraft) -> Bool {
     thread.confirmed.isEmpty
       && thread.items.allSatisfy {
-        $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-          && $0.allAttachments.isEmpty && $0.poll == nil
+        isBlankText($0.text) && $0.allAttachments.isEmpty && $0.poll == nil
       }
   }
   public func finishEditing() async -> Bool {
@@ -230,7 +315,7 @@ public final class ThreadComposerModel {
   public let mediaPolicy: PostMediaPolicy
   @ObservationIgnored private let threads: any ThreadDraftStoring
   @ObservationIgnored private let drafts: any DraftStoring
-  @ObservationIgnored private let attachments: any AttachmentStoring
+  @ObservationIgnored let attachments: any AttachmentStoring
   @ObservationIgnored private let coordinator: ThreadPublishCoordinator
   @ObservationIgnored private let mentions: (any MentionSuggesting)?
   @ObservationIgnored private let uploads: PostUploadAvailability
@@ -248,7 +333,7 @@ public final class ThreadComposerModel {
       owner: owner, group: group, threads: threads, drafts: drafts, attachments: attachments,
       coordinator: coordinator, publishingAvailable: publishingAvailable, mentions: mentions,
       mediaPolicy: mediaPolicy, uploads: uploads,
-      measureRemaining: { PostLength.remaining($0) })
+      measureRemaining: nil, measureLongRemaining: { PostLength.remaining($0) })
   }
 
   package init(
@@ -258,7 +343,8 @@ public final class ThreadComposerModel {
     publishingAvailable: Bool, mentions: (any MentionSuggesting)? = nil,
     mediaPolicy: PostMediaPolicy = .ordinary,
     uploads: PostUploadAvailability = PostUploadAvailability(gif: true, video: true),
-    measureRemaining: @escaping (String) -> Int
+    measureRemaining: ((String) -> Int)?,
+    measureLongRemaining: (@Sendable (String) async -> Int)? = nil
   ) {
     self.owner = owner
     sendDelay = SendDelayController(owner: owner)
@@ -277,9 +363,13 @@ public final class ThreadComposerModel {
     self.mentions = mentions
     self.mediaPolicy = mediaPolicy
     self.uploads = uploads
-    self.measureRemaining = measureRemaining
+    self.measureRemaining = measureRemaining ?? { PostLength.remaining($0) }
+    self.measureLongRemaining = measureLongRemaining
+    syncItemSlots(previousItems: [])
     refreshDerivedState()
   }
+
+  deinit { lengthTask?.cancel() }
   public var isRunning: Bool { publication?.phase.isRunning == true }
   public var canEdit: Bool {
     guard !busy, !isRunning, group.revision != nil, !deleted else { return false }
@@ -301,6 +391,7 @@ public final class ThreadComposerModel {
   public func invalidate() {
     sendDelay.cancel()
     generation = UUID()
+    cancelLengthWork()
     busy = false
   }
 
@@ -337,8 +428,13 @@ public final class ThreadComposerModel {
   }
   private func apply(_ value: ThreadPublishSnapshot) {
     guard value.owner == owner, value.id == group.id else { return }
+    let groupChanged = group != value.group
     group = value.group
     publication = value
+    if !groupChanged {
+      syncItemSlots(previousItems: group.items)
+      refreshDerivedState()
+    }
   }
 
   public func editor(for id: UUID) -> ComposerModel? {
@@ -491,8 +587,11 @@ public final class ThreadComposerModel {
     defer { if generation == ticket { busy = false } }
     do {
       let files = try await threads.delete(group, owner: owner)
-      for file in files { try? attachments.remove(file, owner: owner.id) }
-      if generation == ticket { deleted = true }
+      await ComposerAttachmentIO.removeFiles(files, owner: owner.id, from: attachments)
+      if generation == ticket {
+        cancelLengthWork()
+        deleted = true
+      }
     } catch { if generation == ticket { failed = true } }
   }
 }

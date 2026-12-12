@@ -1,3 +1,4 @@
+import Foundation
 import Observation
 import RoostDomain
 import RoostProtocol
@@ -50,14 +51,19 @@ import UIKit
     }
     try await waitForNativeFrame { state.height >= 44 }
     #expect(state.height < 80)
-    state.text = String(repeating: "A line of text\n", count: 25)
-    state.replacement = ComposerEditorReplacement(text: state.text, selection: TextOffsets(0, 0))
-    try await waitForNativeFrame { state.height >= 179 }
-    #expect(state.height <= 180)
-    state.text = "Short again"
-    state.replacement = ComposerEditorReplacement(text: state.text, selection: TextOffsets(0, 0))
-    try await waitForNativeFrame { state.height < 80 }
-    #expect(state.height >= 44)
+    for text in [
+      String(repeating: "A line of text\n", count: 25),
+      String(repeating: "中文长文测试 👨‍👩‍👧‍👦 https://example.invalid/long/link\n", count: 120),
+    ] {
+      state.text = text
+      state.replacement = ComposerEditorReplacement(text: state.text, selection: TextOffsets(0, 0))
+      try await waitForNativeFrame { state.height >= 179 }
+      #expect(state.height <= 180)
+      state.text = "Short again"
+      state.replacement = ComposerEditorReplacement(text: state.text, selection: TextOffsets(0, 0))
+      try await waitForNativeFrame { state.height < 80 }
+      #expect(state.height >= 44)
+    }
   }
   @Test func unsentReasonsUseUserLanguageForEveryUnsupportedCase() {
     for reason in [
@@ -111,5 +117,176 @@ import UIKit
     parent.addSubview(editor)
     #expect(!editor.isFirstResponder)
     #expect(editor.text == "An existing draft")
+  }
+
+  private static func fullMeasurement(
+    _ view: UITextView, width: CGFloat, maximumHeight: CGFloat,
+    dynamicTypeSize: DynamicTypeSize = .large
+  ) -> (height: CGFloat, isScrollEnabled: Bool) {
+    let line = ceil(
+      ComposerTextEditor.font(dynamicTypeSize).lineHeight + view.textContainerInset.top
+        + view.textContainerInset.bottom)
+    let natural =
+      view.text.isEmpty
+      ? line
+      : view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+    let height = min(maximumHeight, max(44, natural, line))
+    return (height, natural > height)
+  }
+
+  private static func makeMeasuredTextView(
+    text: String, dynamicTypeSize: DynamicTypeSize = .large,
+    lineSpacing: CGFloat = 0, writingDirection: NSWritingDirection = .natural
+  ) -> UITextView {
+    let view = UITextView()
+    view.textContainer.lineFragmentPadding = 0
+    let font = ComposerTextEditor.font(dynamicTypeSize)
+    view.font = font
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.lineSpacing = lineSpacing
+    paragraph.baseWritingDirection = writingDirection
+    view.attributedText = NSAttributedString(
+      string: text,
+      attributes: [.font: font, .foregroundColor: UIColor.label, .paragraphStyle: paragraph])
+    return view
+  }
+
+  @Test func sizerShortCircuitsClearlyOverflowingLongDraftsAndMatchesFullUIKitMeasurement() {
+    let cases = [
+      (
+        String(repeating: "中文草稿 👨‍👩‍👧‍👦 https://example.invalid/post/12345\n", count: 200),
+        CGFloat(4)
+      ),
+      (
+        String(repeating: "https://example.invalid/path/segment/alpha/beta ", count: 160),
+        CGFloat(0)
+      ),
+      (String(repeating: "👨‍👩‍👧‍👦", count: 500), CGFloat(0)),
+    ]
+    for (text, spacing) in cases {
+      let sizer = ComposerTextSizer()
+      let view = Self.makeMeasuredTextView(text: text, lineSpacing: spacing)
+      let selection = NSRange(location: view.textStorage.length, length: 0)
+      view.selectedRange = selection
+      let expected = Self.fullMeasurement(view, width: 280, maximumHeight: 180)
+      let first = sizer.measure(view, width: 280, maximumHeight: 180, dynamicTypeSize: .large)
+      let second = sizer.measure(view, width: 280, maximumHeight: 180, dynamicTypeSize: .large)
+      #expect(first.height == expected.height && first.isScrollEnabled == expected.isScrollEnabled)
+      #expect(first.isScrollEnabled && first.usedPrefixShortCircuit)
+      #expect(second == first)
+      #expect(view.selectedRange == selection)
+
+      for (location, insertion) in [(view.textStorage.length, " tail"), (0, "Head ")] {
+        view.textStorage.replaceCharacters(
+          in: NSRange(location: location, length: 0), with: insertion)
+        let measured = sizer.measure(view, width: 280, maximumHeight: 180, dynamicTypeSize: .large)
+        let reference = Self.fullMeasurement(view, width: 280, maximumHeight: 180)
+        #expect(measured.height == reference.height)
+        #expect(measured.isScrollEnabled == reference.isScrollEnabled)
+        #expect(measured.usedPrefixShortCircuit)
+      }
+    }
+  }
+
+  @Test func sizerFallsBackForShortInvisibleSpacesCombiningBiDiAndBorderlineDrafts() {
+    let fallbackCases: [(String, NSWritingDirection)] = [
+      ("", .natural),
+      ("Short note 你好 😀", .natural),
+      (String(repeating: "\u{200B}", count: 2500), .natural),
+      (String(repeating: " ", count: 2500), .natural),
+      ("a" + String(repeating: "\u{0301}", count: 1200), .natural),
+      ("مرحبا hello " + String(repeating: "\u{200F}", count: 2000), .rightToLeft),
+      (
+        String(repeating: "Borderline line\n", count: 7)
+          + String(repeating: "\u{200B}", count: 800),
+        .natural
+      ),
+    ]
+    for (text, direction) in fallbackCases {
+      let sizer = ComposerTextSizer()
+      let view = Self.makeMeasuredTextView(text: text, writingDirection: direction)
+      let measured = sizer.measure(view, width: 280, maximumHeight: 180, dynamicTypeSize: .large)
+      let expected = Self.fullMeasurement(view, width: 280, maximumHeight: 180)
+      #expect(
+        measured.height == expected.height && measured.isScrollEnabled == expected.isScrollEnabled)
+      #expect(!measured.usedPrefixShortCircuit)
+    }
+
+    let longBiDi = Self.makeMeasuredTextView(
+      text: String(repeating: "مرحبا بالعالم https://example.invalid/ar/123 ", count: 80),
+      writingDirection: .rightToLeft)
+    let biDiSizer = ComposerTextSizer()
+    let biDiMeasured = biDiSizer.measure(
+      longBiDi, width: 280, maximumHeight: 180, dynamicTypeSize: .large)
+    let biDiExpected = Self.fullMeasurement(longBiDi, width: 280, maximumHeight: 180)
+    #expect(
+      biDiMeasured.height == biDiExpected.height
+        && biDiMeasured.isScrollEnabled == biDiExpected.isScrollEnabled
+        && biDiMeasured.usedPrefixShortCircuit)
+  }
+
+  @Test func sizerInvalidatesAcrossWidthFontShrinkAndPreservesMarkedText() throws {
+    let sizer = ComposerTextSizer()
+    let text = String(repeating: "Long paragraph content with words. ", count: 35)
+    let view = Self.makeMeasuredTextView(text: text, dynamicTypeSize: .large)
+
+    let narrow = sizer.measure(view, width: 280, maximumHeight: 180, dynamicTypeSize: .large)
+    let expectedNarrow = Self.fullMeasurement(view, width: 280, maximumHeight: 180)
+    #expect(
+      narrow.height == expectedNarrow.height
+        && narrow.isScrollEnabled == expectedNarrow.isScrollEnabled
+        && narrow.usedPrefixShortCircuit)
+
+    let wide = sizer.measure(view, width: 2400, maximumHeight: 180, dynamicTypeSize: .large)
+    let expectedWide = Self.fullMeasurement(view, width: 2400, maximumHeight: 180)
+    #expect(
+      wide.height == expectedWide.height && wide.isScrollEnabled == expectedWide.isScrollEnabled)
+    #expect(!wide.isScrollEnabled && !wide.usedPrefixShortCircuit && wide.height < 180)
+
+    let fontCases: [(DynamicTypeSize, CGFloat)] = [(.accessibility3, 280), (.xSmall, 1400)]
+    for (size, width) in fontCases {
+      let font = ComposerTextEditor.font(size)
+      view.font = font
+      view.attributedText = NSAttributedString(
+        string: text, attributes: [.font: font, .foregroundColor: UIColor.label])
+      let measured = sizer.measure(view, width: width, maximumHeight: 180, dynamicTypeSize: size)
+      let expected = Self.fullMeasurement(
+        view, width: width, maximumHeight: 180, dynamicTypeSize: size)
+      #expect(
+        measured.height == expected.height && measured.isScrollEnabled == expected.isScrollEnabled)
+    }
+
+    let bodyFont = ComposerTextEditor.font(.large)
+    view.font = bodyFont
+    view.attributedText = NSAttributedString(
+      string: text, attributes: [.font: bodyFont, .foregroundColor: UIColor.label])
+    #expect(
+      sizer.measure(view, width: 280, maximumHeight: 180, dynamicTypeSize: .large)
+        .usedPrefixShortCircuit)
+
+    view.text = "Short"
+    let shrunk = sizer.measure(view, width: 280, maximumHeight: 180, dynamicTypeSize: .large)
+    let expectedShrunk = Self.fullMeasurement(view, width: 280, maximumHeight: 180)
+    #expect(
+      shrunk.height == expectedShrunk.height
+        && shrunk.isScrollEnabled == expectedShrunk.isScrollEnabled)
+    #expect(!shrunk.isScrollEnabled && !shrunk.usedPrefixShortCircuit && shrunk.height < 80)
+
+    view.text = String(repeating: "中文输入法测试内容 ", count: 200)
+    view.selectedRange = NSRange(location: 4, length: 0)
+    view.setMarkedText("nihao", selectedRange: NSRange(location: 5, length: 0))
+    let markedBefore = try #require(view.markedTextRange)
+    let markedStartBefore = view.offset(from: view.beginningOfDocument, to: markedBefore.start)
+    let markedEndBefore = view.offset(from: view.beginningOfDocument, to: markedBefore.end)
+    let selectionBefore = view.selectedRange
+    let composing = sizer.measure(view, width: 280, maximumHeight: 180, dynamicTypeSize: .large)
+    let expectedComposing = Self.fullMeasurement(view, width: 280, maximumHeight: 180)
+    let markedAfter = try #require(view.markedTextRange)
+    #expect(view.offset(from: view.beginningOfDocument, to: markedAfter.start) == markedStartBefore)
+    #expect(view.offset(from: view.beginningOfDocument, to: markedAfter.end) == markedEndBefore)
+    #expect(view.selectedRange == selectionBefore)
+    #expect(
+      composing.height == expectedComposing.height
+        && composing.isScrollEnabled == expectedComposing.isScrollEnabled)
   }
 }

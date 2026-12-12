@@ -20,11 +20,17 @@ public import RoostIdentity
   @ObservationIgnored private var generation = UUID()
   @ObservationIgnored private var automaticRead: (id: UUID, task: Task<Void, Never>)?
   @ObservationIgnored private var observation: RequestObservation?
+  private nonisolated enum WriteField: Hashable, Sendable {
+    case toggle(ExploreSetting)
+    case place
+  }
+  private nonisolated struct WriteOutcome: Sendable {
+    let result: PostActionResult<ExploreSettings>
+    let recovery: ExplorePlacesRecovery
+  }
   @ObservationIgnored private var confirmedValue: ExploreSettings?
   @ObservationIgnored private var optimisticToggles: [ExploreSetting: Bool] = [:]
-  @ObservationIgnored private var pendingToggleSequences: [ExploreSetting: UInt64] = [:]
-  @ObservationIgnored private var nextSequence: UInt64 = 0
-  @ObservationIgnored private var writeQueue: Task<Void, Never>?
+  @ObservationIgnored private let writes = SerializedWriteQueue<WriteField, WriteOutcome>()
   public init(source: (any ExploreSettingsChanging)?, owner: AccountRef? = nil) {
     self.source = source
     self.owner = owner
@@ -56,12 +62,10 @@ public import RoostIdentity
     isInvalidated = true
     automaticRead?.task.cancel()
     automaticRead = nil
-    writeQueue?.cancel()
-    writeQueue = nil
+    writes.stop()
     generation = UUID()
     confirmedValue = nil
     optimisticToggles = [:]
-    pendingToggleSequences = [:]
     pendingSettings = []
     placeBusy = false
     value = nil
@@ -124,116 +128,97 @@ public import RoostIdentity
   public func change(_ field: ExploreSetting, to value: Bool) async {
     guard canChange(field.rawValue), let source, let owner else { return }
     let ticket = generation
-    nextSequence += 1
-    let seq = nextSequence
-    optimisticToggles[field] = value
-    pendingToggleSequences[field] = seq
-    pendingSettings.insert(field)
-    republish()
-    let previous = writeQueue
-    let task = Task { @MainActor [weak self] in
-      await previous?.value
-      guard let self, !self.isInvalidated, self.generation == ticket, self.owner == owner else {
-        return
-      }
-      guard self.pendingToggleSequences[field] == seq, self.result?.outcome != .unknown,
-        !self.cooldown.waiting
-      else {
-        if self.pendingToggleSequences[field] == seq {
-          self.pendingToggleSequences.removeValue(forKey: field)
-          self.optimisticToggles.removeValue(forKey: field)
-          self.pendingSettings.remove(field)
-          self.republish()
-        }
-        return
-      }
-      let next = await source.change(field, to: value, owner: owner)
-      let recovery = await source.placesRecovery(
-        owner: owner, matching: next.value ?? self.confirmedValue)
-      guard !self.isInvalidated, self.generation == ticket, self.owner == owner else { return }
-      self.result = next
-      if !next.dispatched, let duration = next.localRetryAfter {
-        self.cooldown.record(after: duration)
-      }
-      self.placesRecovery = recovery
-      if case .confirmed = next.outcome, let updated = next.value,
-        self.accepts(next.observation, owner: owner)
-      {
-        self.confirmedValue = updated
-        if self.pendingToggleSequences[field] == seq {
-          self.pendingToggleSequences.removeValue(forKey: field)
-          self.optimisticToggles.removeValue(forKey: field)
-          self.pendingSettings.remove(field)
-        }
-      } else if next.outcome == .unknown {
-        self.confirmedValue = nil
-        self.optimisticToggles = [:]
-        self.pendingToggleSequences = [:]
-        self.pendingSettings = []
-      } else if self.pendingToggleSequences[field] == seq {
-        self.pendingToggleSequences.removeValue(forKey: field)
-        self.optimisticToggles.removeValue(forKey: field)
-        self.pendingSettings.remove(field)
-      }
-      self.republish()
-    }
-    writeQueue = task
-    await task.value
+    await writes.submit(
+      value, for: .toggle(field),
+      publish: { publishPending($0) },
+      canSend: {
+        self.generation == ticket && self.owner == owner && self.canChange(field.rawValue)
+      },
+      send: {
+        let next = await source.change(field, to: value, owner: owner)
+        let recovery = await source.placesRecovery(
+          owner: owner, matching: next.value ?? self.confirmedValue)
+        return WriteOutcome(result: next, recovery: recovery)
+      },
+      receive: { apply($0, ticket: ticket, owner: owner) })
   }
   public func select(_ location: ExploreLocation, from selection: ExploreLocationSelection) async {
     guard canChange("places"), !placeBusy, let source, let owner, selection.owner == owner else {
       return
     }
-    await performPlace { await source.select(location, from: selection, owner: owner) }
+    await performPlace(source: source, owner: owner) {
+      await source.select(location, from: selection, owner: owner)
+    }
   }
   public func clearPlaces() async {
     guard canChange("places"), !placeBusy, let source, let owner else { return }
-    await performPlace { await source.clearPlaces(owner: owner) }
+    await performPlace(source: source, owner: owner) {
+      await source.clearPlaces(owner: owner)
+    }
   }
   public func undoPlaces() async {
     guard canRestorePlaces, canChange("places"), let source, let owner else { return }
-    await performPlace { await source.restorePlaces(owner: owner) }
+    await performPlace(source: source, owner: owner) {
+      await source.restorePlaces(owner: owner)
+    }
   }
   private func performPlace(
+    source: any ExploreSettingsChanging,
+    owner: AccountRef,
     _ action: @escaping @MainActor () async -> PostActionResult<ExploreSettings>
   ) async {
-    guard let owner else { return }
+    guard !isInvalidated, !Task.isCancelled else { return }
     let ticket = generation
-    placeBusy = true
     loading = false
     failed = false
     result = nil
-    let previous = writeQueue
-    let task = Task { @MainActor [weak self] in
-      await previous?.value
-      guard let self, !self.isInvalidated, self.generation == ticket, self.owner == owner else {
-        return
+    await writes.submit(
+      true, for: .place,
+      publish: { publishPending($0) },
+      canSend: {
+        self.generation == ticket && self.owner == owner && self.canChange("places")
+      },
+      send: {
+        let next = await action()
+        let recovery = await source.placesRecovery(
+          owner: owner, matching: next.value ?? self.confirmedValue)
+        return WriteOutcome(result: next, recovery: recovery)
+      },
+      receive: { apply($0, ticket: ticket, owner: owner) })
+  }
+  private func publishPending(_ pending: [WriteField: Bool]) {
+    var toggles: [ExploreSetting: Bool] = [:]
+    var hasPlace = false
+    for (field, enabled) in pending {
+      switch field {
+      case .toggle(let setting): toggles[setting] = enabled
+      case .place: hasPlace = true
       }
-      defer { if self.generation == ticket { self.placeBusy = false } }
-      guard self.result?.outcome != .unknown, !self.cooldown.waiting else { return }
-      let next = await action()
-      let recovery = await self.source?.placesRecovery(
-        owner: owner, matching: next.value ?? self.confirmedValue)
-      guard !self.isInvalidated, self.generation == ticket, self.owner == owner else { return }
-      self.result = next
-      if !next.dispatched, let duration = next.localRetryAfter {
-        self.cooldown.record(after: duration)
-      }
-      self.placesRecovery = recovery ?? .unavailable
-      if case .confirmed = next.outcome, let updated = next.value,
-        self.accepts(next.observation, owner: owner)
-      {
-        self.confirmedValue = updated
-      } else if next.outcome == .unknown {
-        self.confirmedValue = nil
-        self.optimisticToggles = [:]
-        self.pendingToggleSequences = [:]
-        self.pendingSettings = []
-      }
-      self.republish()
     }
-    writeQueue = task
-    await task.value
+    optimisticToggles = toggles
+    pendingSettings = Set(toggles.keys)
+    placeBusy = hasPlace
+    republish()
+  }
+  private func apply(_ outcome: WriteOutcome, ticket: UUID, owner: AccountRef) {
+    guard !isInvalidated, generation == ticket, self.owner == owner else { return }
+    guard let effective = outcome.result.acceptingSettingsChange() else { return }
+    result = effective
+    if !effective.dispatched, let duration = effective.localRetryAfter {
+      cooldown.record(after: duration)
+      writes.discardWaiting()
+    }
+    placesRecovery =
+      effective.requiresSettingsRefresh && outcome.recovery == .available
+      ? .awaitingRead : outcome.recovery
+    if case .confirmed = effective.outcome, let updated = effective.value,
+      accepts(effective.observation, owner: owner)
+    {
+      confirmedValue = updated
+    } else if effective.requiresSettingsRefresh {
+      confirmedValue = nil
+      writes.discardWaiting()
+    }
   }
   private func republish() {
     if var base = confirmedValue {

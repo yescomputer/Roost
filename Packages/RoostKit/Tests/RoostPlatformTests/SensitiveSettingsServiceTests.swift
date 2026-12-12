@@ -206,4 +206,158 @@ actor SensitiveSettingsTransport: HTTPTransport {
       model.result?.outcome == .refused([186]) && model.value?.displaySensitiveMedia == true
         && !model.busy)
   }
+
+  @Test(.timeLimit(.minutes(1)))
+  func cancellingAQueuedSensitiveMediaChangeDoesNotCancelTheInFlightWriteOrStickBusy() async throws
+  {
+    let system = try await PostActionsTestSystem.make()
+    defer { system.base.close() }
+    let service = LiveSensitiveMediaSettings(
+      context: system.context,
+      journal: SensitiveSettingsJournal(
+        root: try ApplicationSupportRoot.temporaryForTesting(system.base.root)))
+    let model = SensitiveMediaSettingsModel(source: service, owner: system.base.owner)
+    await model.loadIfNeeded()
+    #expect(model.value?.displaySensitiveMedia == false && model.writable)
+
+    let entered = TestEvents<Void>()
+    let gate = TestSuspension()
+    defer { gate.release() }
+    await system.transport.configureAfterWrite {
+      entered.send(())
+      try await gate.wait()
+    }
+    let first = Task { await model.change(true) }
+    _ = try await entered.next()
+    let queued = Task { await model.change(false) }
+    try await waitForObservation { model.value?.displaySensitiveMedia == false }
+
+    queued.cancel()
+    await queued.value
+    #expect(model.busy)
+    #expect(model.value?.displaySensitiveMedia == true)
+    #expect(model.result == nil)
+
+    gate.release()
+    await first.value
+    #expect(model.value?.displaySensitiveMedia == true && !model.busy && model.writable)
+    #expect(model.result?.outcome == .confirmed(.ack) && model.result?.dispatched == true)
+    #expect(await system.transport.writes == 1)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func rapidSensitiveMediaChangesCoalesceSupersededIntentsWithoutOverwritingNewerValue()
+    async throws
+  {
+    let owner = AccountRef(id: AccountID(userID: "100001"), sessionGeneration: 1)
+    let stub = ControlledSensitiveMediaSettings()
+    let model = SensitiveMediaSettingsModel(source: stub, owner: owner)
+    await model.load()
+    #expect(model.value?.displaySensitiveMedia == false && model.writable)
+
+    let firstGate = await stub.holdNext()
+    defer { firstGate.release() }
+    let first = Task { await model.change(true) }
+    #expect(try await stub.entered.next() == true)
+
+    let second = Task { await model.change(false) }
+    try await waitForObservation { model.value?.displaySensitiveMedia == false }
+    let third = Task { await model.change(true) }
+    try await waitForObservation { model.value?.displaySensitiveMedia == true }
+    let fourth = Task { await model.change(false) }
+    try await waitForObservation { model.value?.displaySensitiveMedia == false }
+
+    let finalGate = await stub.holdNext()
+    defer { finalGate.release() }
+    firstGate.release()
+    #expect(try await stub.entered.next() == false)
+    // First write confirmed `true`, but the newer queued intent `false` stays shown while busy.
+    #expect(model.value?.displaySensitiveMedia == false && model.busy)
+
+    finalGate.release()
+    await first.value
+    await second.value
+    await third.value
+    await fourth.value
+    #expect(await stub.calls == [true, false])
+    #expect(model.value?.displaySensitiveMedia == false && !model.busy && model.writable)
+    #expect(model.result?.outcome == .confirmed(.ack))
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func cancellingInFlightSensitiveMediaChangePropagatesCancellationDirectlyToSource() async throws {
+    let owner = AccountRef(id: AccountID(userID: "100001"), sessionGeneration: 1)
+    let stub = ControlledSensitiveMediaSettings()
+    let model = SensitiveMediaSettingsModel(source: stub, owner: owner)
+    await model.load()
+    #expect(model.value?.displaySensitiveMedia == false && model.writable)
+
+    // Undispatched cancellation hands off to a newer queued write without locking the toggle.
+    let undispatchedGate = await stub.holdNext(cancelAsDispatched: false)
+    defer { undispatchedGate.release() }
+    let first = Task { await model.change(true) }
+    #expect(try await stub.entered.next() == true)
+    let second = Task { await model.change(false) }
+    try await waitForObservation { model.value?.displaySensitiveMedia == false }
+    first.cancel()
+    await first.value
+    await second.value
+    #expect(try await stub.entered.next() == false)
+    #expect(await stub.cancelledCalls == [true])
+    #expect(await stub.calls == [true, false])
+    #expect(model.value?.displaySensitiveMedia == false && !model.busy && model.writable)
+    #expect(model.result?.outcome == .confirmed(.ack))
+
+    // Dispatched cancellation propagates directly into source.change and keeps the write barrier.
+    let dispatchedGate = await stub.holdNext(cancelAsDispatched: true)
+    defer { dispatchedGate.release() }
+    let dispatched = Task { await model.change(true) }
+    #expect(try await stub.entered.next() == true)
+    dispatched.cancel()
+    await dispatched.value
+    #expect(await stub.cancelledCalls == [true, true])
+    #expect(model.result?.outcome == .unknown && model.result?.dispatched == true)
+    #expect(model.value == nil && !model.busy && !model.writable)
+  }
+}
+
+private actor ControlledSensitiveMediaSettings: SensitiveMediaSettingsChanging {
+  var current = SensitiveMediaSettings(
+    displaySensitiveMedia: false, canAllow: true, adult: .warn, other: .warn, violent: .warn)
+  var calls: [Bool] = []
+  var cancelledCalls: [Bool] = []
+  private var nextGate: TestSuspension?
+  private var cancelAsDispatched = false
+  nonisolated let entered = TestEvents<Bool>()
+
+  func holdNext(cancelAsDispatched: Bool = false) -> TestSuspension {
+    let gate = TestSuspension()
+    nextGate = gate
+    self.cancelAsDispatched = cancelAsDispatched
+    return gate
+  }
+
+  func read(owner: AccountRef) async throws -> SensitiveMediaSettings { current }
+
+  func change(_ enabled: Bool, owner: AccountRef) async -> PostActionResult<SensitiveMediaSettings>
+  {
+    calls.append(enabled)
+    let gate = nextGate
+    let dispatchedOnCancel = cancelAsDispatched
+    nextGate = nil
+    cancelAsDispatched = false
+    entered.send(enabled)
+    if let gate {
+      do {
+        try await gate.wait()
+      } catch {
+        if error is CancellationError { cancelledCalls.append(enabled) }
+        return dispatchedOnCancel
+          ? .init(outcome: .unknown, dispatched: true)
+          : .init(outcome: .notSent(.cancelled), dispatched: false)
+      }
+    }
+    current.displaySensitiveMedia = enabled
+    return .init(outcome: .confirmed(.ack), dispatched: true, value: current)
+  }
 }

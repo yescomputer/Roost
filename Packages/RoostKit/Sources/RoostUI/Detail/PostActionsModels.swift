@@ -16,9 +16,7 @@ public import RoostIdentity
   @ObservationIgnored private var automaticRead: (id: UUID, task: Task<Void, Never>)?
   @ObservationIgnored private var confirmedValue: SensitiveMediaSettings?
   @ObservationIgnored private var optimisticEnabled: Bool?
-  @ObservationIgnored private var pendingSequence: UInt64?
-  @ObservationIgnored private var nextSequence: UInt64 = 0
-  @ObservationIgnored private var writeQueue: Task<Void, Never>?
+  @ObservationIgnored private let writes = ToggleWriteQueue<SingleToggle, SensitiveMediaSettings>()
   public func stop() { invalidate() }
   public var available: Bool { source != nil }
   public var writable: Bool {
@@ -37,12 +35,10 @@ public import RoostIdentity
     isInvalidated = true
     automaticRead?.task.cancel()
     automaticRead = nil
-    writeQueue?.cancel()
-    writeQueue = nil
+    writes.stop()
     generation = UUID()
     confirmedValue = nil
     optimisticEnabled = nil
-    pendingSequence = nil
     value = nil
     result = nil
     loading = false
@@ -111,60 +107,25 @@ public import RoostIdentity
       result?.outcome != .unknown || retryUnknown
     else { return }
     let token = generation
-    nextSequence += 1
-    let seq = nextSequence
-    if confirmedValue != nil { optimisticEnabled = enabled }
-    pendingSequence = seq
-    busy = true
-    republish()
-    let previous = writeQueue
-    let task = Task { @MainActor [weak self] in
-      await previous?.value
-      guard let self, !self.isInvalidated, self.generation == token, self.owner == owner else {
-        return
-      }
-      guard self.pendingSequence == seq else { return }
-      guard self.result?.outcome != .unknown || retryUnknown else { return }
-      let outcome = await source.change(enabled, owner: owner)
-      guard !self.isInvalidated, self.generation == token, self.owner == owner else { return }
-      if Task.isCancelled {
-        if outcome.dispatched {
-          self.result = .init(outcome: .unknown, dispatched: true)
-          self.confirmedValue = nil
-          self.optimisticEnabled = nil
-          self.pendingSequence = nil
-          self.busy = false
-          self.republish()
-        } else if self.pendingSequence == seq {
-          self.optimisticEnabled = nil
-          self.pendingSequence = nil
-          self.busy = false
-          self.republish()
+    await writes.submit(
+      enabled, for: .value,
+      publish: { pending in
+        optimisticEnabled = pending[.value]
+        busy = !pending.isEmpty
+        republish()
+      },
+      send: { await source.change(enabled, owner: owner) },
+      receive: { outcome in
+        guard !isInvalidated, generation == token, self.owner == owner else { return }
+        guard let outcome = outcome.acceptingSettingsChange() else { return }
+        result = outcome
+        if outcome.requiresSettingsRefresh {
+          confirmedValue = nil
+          writes.discardWaiting()
+        } else if case .confirmed = outcome.outcome, let updated = outcome.value {
+          confirmedValue = updated
         }
-        return
-      }
-      self.result = outcome
-      if case .confirmed = outcome.outcome, let updated = outcome.value {
-        self.confirmedValue = updated
-        if self.pendingSequence == seq {
-          self.optimisticEnabled = nil
-          self.pendingSequence = nil
-          self.busy = false
-        }
-      } else if outcome.outcome == .unknown {
-        self.confirmedValue = nil
-        self.optimisticEnabled = nil
-        self.pendingSequence = nil
-        self.busy = false
-      } else if self.pendingSequence == seq {
-        self.optimisticEnabled = nil
-        self.pendingSequence = nil
-        self.busy = false
-      }
-      self.republish()
-    }
-    writeQueue = task
-    await task.value
+      })
   }
   private func republish() {
     if var base = confirmedValue {

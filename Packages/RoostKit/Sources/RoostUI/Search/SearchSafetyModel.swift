@@ -18,9 +18,8 @@ public import RoostIdentity
   @ObservationIgnored private var observation: RequestObservation?
   @ObservationIgnored private var confirmedValue: SearchSafety?
   @ObservationIgnored private var optimistic: [SearchSafetySetting: Bool] = [:]
-  @ObservationIgnored private var pendingSequences: [SearchSafetySetting: UInt64] = [:]
-  @ObservationIgnored private var nextSequence: UInt64 = 0
-  @ObservationIgnored private var writeQueue: Task<Void, Never>?
+  @ObservationIgnored private let writes =
+    ToggleWriteQueue<SearchSafetySetting, SearchSafetyRead>()
   public var available: Bool { source != nil }
   public var writable: Bool {
     !isInvalidated && confirmedValue != nil && !loading && !failed && result?.outcome != .unknown
@@ -38,12 +37,10 @@ public import RoostIdentity
     isInvalidated = true
     automaticRead?.task.cancel()
     automaticRead = nil
-    writeQueue?.cancel()
-    writeQueue = nil
+    writes.stop()
     generation = UUID()
     confirmedValue = nil
     optimistic = [:]
-    pendingSequences = [:]
     pendingSettings = []
     value = nil
     observation = nil
@@ -93,45 +90,26 @@ public import RoostIdentity
   public func change(_ setting: SearchSafetySetting, enabled: Bool) async {
     guard !isInvalidated, let owner, let source, writable else { return }
     let ticket = generation
-    nextSequence += 1
-    let seq = nextSequence
-    optimistic[setting] = enabled
-    pendingSequences[setting] = seq
-    pendingSettings.insert(setting)
-    republish()
-    let previous = writeQueue
-    let task = Task { @MainActor [weak self] in
-      await previous?.value
-      guard let self, !self.isInvalidated, self.generation == ticket, self.owner == owner else {
-        return
-      }
-      guard self.pendingSequences[setting] == seq, self.result?.outcome != .unknown else { return }
-      let changed = await source.change(setting, enabled: enabled, owner: owner)
-      guard !self.isInvalidated, self.generation == ticket, self.owner == owner else { return }
-      self.result =
-        Task.isCancelled && changed.dispatched
-        ? .init(outcome: .unknown, dispatched: true) : changed
-      if case .confirmed = self.result?.outcome, let read = changed.value {
-        _ = self.install(read, owner: owner)
-        if self.pendingSequences[setting] == seq {
-          self.pendingSequences.removeValue(forKey: setting)
-          self.optimistic.removeValue(forKey: setting)
-          self.pendingSettings.remove(setting)
+    await writes.submit(
+      enabled, for: setting,
+      publish: { pending in
+        optimistic = pending
+        pendingSettings = Set(pending.keys)
+        republish()
+      },
+      canSend: { self.generation == ticket && self.owner == owner && self.writable },
+      send: { await source.change(setting, enabled: enabled, owner: owner) },
+      receive: { changed in
+        guard !isInvalidated, generation == ticket, self.owner == owner else { return }
+        guard let effective = changed.acceptingSettingsChange() else { return }
+        result = effective
+        if case .confirmed = effective.outcome, let read = effective.value {
+          _ = install(read, owner: owner)
+        } else if effective.requiresSettingsRefresh {
+          confirmedValue = nil
+          writes.discardWaiting()
         }
-      } else if self.result?.outcome == .unknown {
-        self.confirmedValue = nil
-        self.optimistic = [:]
-        self.pendingSequences = [:]
-        self.pendingSettings = []
-      } else if self.pendingSequences[setting] == seq {
-        self.pendingSequences.removeValue(forKey: setting)
-        self.optimistic.removeValue(forKey: setting)
-        self.pendingSettings.remove(setting)
-      }
-      self.republish()
-    }
-    writeQueue = task
-    await task.value
+      })
   }
   private func republish() {
     if var base = confirmedValue {

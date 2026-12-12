@@ -311,6 +311,100 @@ extension PostActionOwnershipTests {
     }
     #expect(await s.transport.writes == 1)
   }
+
+  @Test
+  func cancellingAnUndispatchedSettingsChangeReleasesJournalAndKeepsToggleWritable() async throws {
+    let s = try await PostActionsTestSystem.make()
+    defer { s.base.close() }
+    let journal = SensitiveSettingsJournal(
+      root: try ApplicationSupportRoot.temporaryForTesting(s.base.root))
+    let entered = TestEvents<Void>()
+    let gate = TestSuspension()
+    defer { gate.release() }
+    let shouldHold = Mutex(true)
+    let boundary = SettingsClaimBoundary(
+      base: journal,
+      afterClaim: {
+        guard shouldHold.withLock({ $0 }) else { return }
+        entered.send(())
+        // The real journal has already committed the claim and returns success.
+        // Cancellation at this point reaches the sender's pre-dispatch check.
+        do { try await gate.wait() } catch is CancellationError {}
+      })
+    let model = SensitiveMediaSettingsModel(
+      source: LiveSensitiveMediaSettings(context: s.context, journal: boundary),
+      owner: s.base.owner)
+    await model.load()
+    #expect(model.value?.displaySensitiveMedia == false && model.writable)
+
+    let job = Task { await model.change(true) }
+    _ = try await entered.next()
+    #expect(model.value?.displaySensitiveMedia == true && model.busy)
+    #expect(await s.transport.writes == 0)
+    #expect(try await journal.pending(owner: s.base.owner.id) != nil)
+
+    job.cancel()
+    await job.value
+    #expect(await s.transport.writes == 0)
+    #expect(try await journal.pending(owner: s.base.owner.id) == nil)
+    #expect(model.result == nil)
+    #expect(model.value?.displaySensitiveMedia == false && !model.busy && model.writable)
+
+    shouldHold.withLock { $0 = false }
+    await model.change(true)
+    #expect(await s.transport.writes == 1)
+    #expect(model.value?.displaySensitiveMedia == true && !model.busy)
+    #expect(model.result?.outcome == .confirmed(.ack))
+  }
+
+  @Test
+  func cancellingDispatchedSettingsChangeAbortsQueuedWriteAndRecoversOnLoadWithoutReplayingPOST()
+    async throws
+  {
+    let s = try await PostActionsTestSystem.make()
+    defer { s.base.close() }
+    let journal = SensitiveSettingsJournal(
+      root: try ApplicationSupportRoot.temporaryForTesting(s.base.root))
+    let model = SensitiveMediaSettingsModel(
+      source: LiveSensitiveMediaSettings(context: s.context, journal: journal),
+      owner: s.base.owner)
+    await model.load()
+    #expect(model.value?.displaySensitiveMedia == false && model.writable)
+
+    let entered = TestEvents<Void>()
+    let gate = TestSuspension()
+    defer { gate.release() }
+    await s.transport.configureAfterWrite {
+      entered.send(())
+      try await gate.wait()
+    }
+    let first = Task { await model.change(true) }
+    _ = try await entered.next()
+    let queued = Task { await model.change(false) }
+    try await waitForObservation { model.value?.displaySensitiveMedia == false }
+    first.cancel()
+    await first.value
+    await queued.value
+    #expect(model.result?.outcome == .unknown && model.result?.dispatched == true)
+    #expect(model.value == nil && !model.busy && !model.writable)
+    #expect(await s.transport.writes == 1)
+    #expect(try await journal.pending(owner: s.base.owner.id)?.dispatched == true)
+
+    await model.change(false)
+    #expect(await s.transport.writes == 1)
+
+    await s.transport.configureAfterWrite({})
+    await model.load()
+    #expect(model.value?.displaySensitiveMedia == true && model.writable && !model.busy)
+    #expect(model.result?.outcome == .confirmed(.readBack))
+    #expect(try await journal.pending(owner: s.base.owner.id) == nil)
+    #expect(await s.transport.writes == 1)
+
+    await model.change(false)
+    #expect(model.value?.displaySensitiveMedia == false && !model.busy)
+    #expect(model.result?.outcome == .confirmed(.ack))
+    #expect(await s.transport.writes == 2)
+  }
 }
 
 extension PostActionOwnershipTests {

@@ -196,6 +196,219 @@ import Testing
         && model.value == SearchSafety(optInBlocking: false, optInFiltering: false)
         && !model.isPending(.filtering))
   }
+
+  @Test func cancellingDispatchedSafetyWriteEndsPromptlyWithUnknownBarrierAndRecoversAfterLoad()
+    async throws
+  {
+    let s = try await SearchListMutationSystem.make()
+    defer { s.base.close() }
+    let source = LiveSearchSafety(context: s.context)
+    let model = SearchSafetyModel(source: source, owner: s.base.owner)
+    await model.loadIfNeeded()
+    await s.transport.arm("searchSafety")
+    let first = Task { await model.change(.filtering, enabled: false) }
+    _ = try await s.transport.held.next()
+    let queued = Task { await model.change(.blocking, enabled: false) }
+    try await waitForObservation { model.isPending(.blocking) }
+    // Cancel without releasing transport: the dispatched write settles promptly with unknown.
+    first.cancel()
+    await first.value
+    await queued.value
+    #expect(
+      !model.busy && model.pendingSettings.isEmpty && model.value == nil && !model.writable
+        && model.result?.outcome == .unknown && model.result?.dispatched == true)
+    #expect(await s.transport.writes.count == 1)
+
+    await model.change(.blocking, enabled: false)
+    #expect(await s.transport.writes.count == 1)
+    let blocked = await source.change(.blocking, enabled: false, owner: s.base.owner)
+    #expect(blocked.outcome == .unknown && blocked.dispatched)
+    #expect(await s.transport.writes.count == 1)
+
+    await model.load()
+    #expect(
+      model.value == SearchSafety(optInBlocking: true, optInFiltering: false) && model.writable
+        && model.result == nil)
+    await model.change(.blocking, enabled: false)
+    #expect(
+      model.value == SearchSafety(optInBlocking: false, optInFiltering: false)
+        && model.result?.outcome == .confirmed(.ack) && !model.busy)
+    #expect(await s.transport.writes.count == 2)
+  }
+
+  @Test
+  func cancellingQueuedSafetyWriteSkipsPostWithoutCancellingPredecessorOrReorderingSuccessor()
+    async throws
+  {
+    let s = try await SearchListMutationSystem.make()
+    defer { s.base.close() }
+    let model = SearchSafetyModel(
+      source: LiveSearchSafety(context: s.context), owner: s.base.owner)
+    await model.loadIfNeeded()
+    let requestsAfterLoad = await s.transport.requests.count
+    await s.transport.arm("searchSafety")
+    let first = Task { await model.change(.filtering, enabled: false) }
+    _ = try await s.transport.held.next()
+    let second = Task { await model.change(.blocking, enabled: false) }
+    try await waitForObservation { model.isPending(.blocking) }
+    let third = Task { await model.change(.filtering, enabled: true) }
+    try await waitForObservation { model.value?.optInFiltering == true }
+    second.cancel()
+    await second.value
+    #expect(
+      !model.isPending(.blocking) && model.value?.optInBlocking == true
+        && model.isPending(.filtering) && model.value?.optInFiltering == true)
+    #expect(await s.transport.writes.count == 1)
+    s.transport.release.release()
+    await first.value
+    await third.value
+    #expect(
+      !model.busy && model.result?.outcome == .confirmed(.ack) && model.result?.dispatched == true
+        && model.value == SearchSafety(optInBlocking: true, optInFiltering: true))
+    let writeRequests = Array((await s.transport.requests).dropFirst(requestsAfterLoad))
+    try #require(writeRequests.count == 2 && writeRequests.allSatisfy { $0.httpMethod == "POST" })
+    let payloads = try writeRequests.map { request in
+      try JSONDecoder().decode(SearchSafety.self, from: try #require(request.httpBody))
+    }
+    #expect(
+      payloads == [
+        SearchSafety(optInBlocking: true, optInFiltering: false),
+        SearchSafety(optInBlocking: true, optInFiltering: true),
+      ])
+  }
+
+  @Test func cancellingQueuedSameFieldSafetyToggleRestoresPriorIntentAndPreservesFIFO() async throws
+  {
+    let s = try await SearchListMutationSystem.make()
+    defer { s.base.close() }
+    let model = SearchSafetyModel(
+      source: LiveSearchSafety(context: s.context), owner: s.base.owner)
+    await model.loadIfNeeded()
+    let requestsAfterLoad = await s.transport.requests.count
+    await s.transport.arm("searchSafety")
+    let first = Task { await model.change(.filtering, enabled: false) }
+    _ = try await s.transport.held.next()
+    let second = Task { await model.change(.filtering, enabled: true) }
+    try await waitForObservation { model.value?.optInFiltering == true }
+    let third = Task { await model.change(.filtering, enabled: false) }
+    try await waitForObservation { model.value?.optInFiltering == false }
+    third.cancel()
+    await third.value
+    #expect(model.value?.optInFiltering == true && model.isPending(.filtering))
+    #expect(await s.transport.writes.count == 1)
+    s.transport.release.release()
+    await first.value
+    await second.value
+    #expect(
+      !model.busy && model.value == SearchSafety(optInBlocking: true, optInFiltering: true)
+        && model.result?.outcome == .confirmed(.ack) && model.result?.dispatched == true)
+    let writeRequests = Array((await s.transport.requests).dropFirst(requestsAfterLoad))
+    try #require(writeRequests.count == 2 && writeRequests.allSatisfy { $0.httpMethod == "POST" })
+    let payloads = try writeRequests.map { request in
+      try JSONDecoder().decode(SearchSafety.self, from: try #require(request.httpBody))
+    }
+    #expect(
+      payloads == [
+        SearchSafety(optInBlocking: true, optInFiltering: false),
+        SearchSafety(optInBlocking: true, optInFiltering: true),
+      ])
+  }
+
+  @Test func cancellingUndispatchedSafetyWriteRollsBackWithoutUnknownBarrierAndLetsSuccessorRun()
+    async throws
+  {
+    let s = try await SearchListMutationSystem.make()
+    defer { s.base.close() }
+    let material = HeldSafetyMaterial()
+    defer { material.release.release() }
+    let context = LiveRequestContext(
+      service: s.base.accounts,
+      pipeline: RequestPipeline(
+        transport: s.transport,
+        scheduler: try RequestScheduler(maximumRequests: 200, maximumPerOrigin: 30)),
+      webClient: material,
+      transactions: BrowserMaterialCache(generator: PostActionTestTransactions(fault: .none)))
+    let model = SearchSafetyModel(source: LiveSearchSafety(context: context), owner: s.base.owner)
+    await model.loadIfNeeded()
+    let requestsAfterLoad = await s.transport.requests.count
+    material.arm()
+    let first = Task { await model.change(.filtering, enabled: false) }
+    _ = try await material.held.next()
+    let second = Task { await model.change(.blocking, enabled: false) }
+    try await waitForObservation { model.isPending(.blocking) }
+    first.cancel()
+    await first.value
+    await second.value
+    #expect(
+      !model.busy && model.writable && model.result?.outcome == .confirmed(.ack)
+        && model.result?.dispatched == true
+        && model.value == SearchSafety(optInBlocking: false, optInFiltering: true))
+    let writeRequests = Array((await s.transport.requests).dropFirst(requestsAfterLoad))
+    try #require(writeRequests.count == 1 && writeRequests[0].httpMethod == "POST")
+    let posted = try JSONDecoder().decode(
+      SearchSafety.self, from: try #require(writeRequests[0].httpBody))
+    #expect(posted == SearchSafety(optInBlocking: false, optInFiltering: true))
+
+    let ready = TestEvents<Void>()
+    let go = TestSuspension()
+    let preCancelled = Task {
+      ready.send(())
+      try? await go.wait()
+      await model.change(.filtering, enabled: false)
+    }
+    _ = try await ready.next()
+    preCancelled.cancel()
+    go.release()
+    await preCancelled.value
+    #expect(
+      model.value == SearchSafety(optInBlocking: false, optInFiltering: true) && !model.busy
+        && model.writable)
+    #expect(await s.transport.writes.count == 1)
+  }
+
+  @Test func stoppingSafetyModelCancelsDispatchedWritePromptlyAndDropsQueuedWrites() async throws {
+    let s = try await SearchListMutationSystem.make()
+    defer { s.base.close() }
+    let model = SearchSafetyModel(
+      source: LiveSearchSafety(context: s.context), owner: s.base.owner)
+    await model.loadIfNeeded()
+    await s.transport.arm("searchSafety")
+    let first = Task { await model.change(.filtering, enabled: false) }
+    _ = try await s.transport.held.next()
+    let second = Task { await model.change(.blocking, enabled: false) }
+    try await waitForObservation { model.isPending(.blocking) }
+    model.stop()
+    await first.value
+    await second.value
+    #expect(
+      model.isInvalidated && !model.busy && model.pendingSettings.isEmpty && model.value == nil
+        && model.result == nil)
+    #expect(await s.transport.writes.count == 1)
+  }
+}
+
+private final class HeldSafetyMaterial: WebClientMaterialProviding, Sendable {
+  private let base = PostActionTestMaterial(.none)
+  private let armed = Mutex(false)
+  let held = TestEvents<Void>()
+  let release = TestSuspension()
+  init() { base.ready.withLock { $0 = true } }
+  func arm() { armed.withLock { $0 = true } }
+  func material(for owner: AccountRef, profile: BrowserProfile) async throws -> WebClientMaterial {
+    let shouldHold = armed.withLock { flag in
+      guard flag else { return false }
+      flag = false
+      return true
+    }
+    if shouldHold {
+      held.send(())
+      try await release.wait()
+    }
+    return try await base.material(for: owner, profile: profile)
+  }
+  func discard(_ account: AccountID) async {
+    await base.discard(account)
+  }
 }
 
 private struct RepeatedAppearanceRead: ListMuting {

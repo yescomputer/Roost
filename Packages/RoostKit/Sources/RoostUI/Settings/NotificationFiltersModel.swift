@@ -26,12 +26,9 @@ public import RoostIdentity
   @ObservationIgnored private var confirmedAdvanced: AdvancedNotificationFilters?
   @ObservationIgnored private var optimisticQuality: Bool?
   @ObservationIgnored private var optimisticAdvanced: [AdvancedNotificationFilter: Bool] = [:]
-  @ObservationIgnored private var pendingQualitySequence: UInt64?
-  @ObservationIgnored private var pendingAdvancedSequences: [AdvancedNotificationFilter: UInt64] =
-    [:]
-  @ObservationIgnored private var nextSequence: UInt64 = 0
-  @ObservationIgnored private var qualityQueue: Task<Void, Never>?
-  @ObservationIgnored private var advancedQueue: Task<Void, Never>?
+  @ObservationIgnored private let qualityWrites = ToggleWriteQueue<SingleToggle, Bool>()
+  @ObservationIgnored private let advancedWrites =
+    ToggleWriteQueue<AdvancedNotificationFilter, AdvancedNotificationFilters>()
   @ObservationIgnored private var qualityUnknown = false
   @ObservationIgnored private var advancedUnknown = false
   public init(source: (any NotificationSettingsChanging)?, owner: AccountRef? = nil) {
@@ -56,17 +53,13 @@ public import RoostIdentity
     isInvalidated = true
     automaticRead?.task.cancel()
     automaticRead = nil
-    qualityQueue?.cancel()
-    qualityQueue = nil
-    advancedQueue?.cancel()
-    advancedQueue = nil
+    qualityWrites.stop()
+    advancedWrites.stop()
     generation = UUID()
     confirmedQuality = nil
     confirmedAdvanced = nil
     optimisticQuality = nil
     optimisticAdvanced = [:]
-    pendingQualitySequence = nil
-    pendingAdvancedSequences = [:]
     qualityPending = false
     pendingAdvancedFields = []
     qualityUnknown = false
@@ -143,92 +136,54 @@ public import RoostIdentity
   public func changeQuality(_ value: Bool) async {
     guard let owner, let source, qualityWritable else { return }
     let ticket = generation
-    nextSequence += 1
-    let seq = nextSequence
-    optimisticQuality = value
-    pendingQualitySequence = seq
-    qualityPending = true
-    republish()
-    let previous = qualityQueue
-    let task = Task { @MainActor [weak self] in
-      await previous?.value
-      guard let self, !self.isInvalidated, self.generation == ticket, self.owner == owner else {
-        return
-      }
-      guard self.pendingQualitySequence == seq, !self.qualityUnknown else { return }
-      let result = await source.changeQuality(value, owner: owner)
-      guard !self.isInvalidated, self.generation == ticket, self.owner == owner else { return }
-      self.outcome = result.outcome
-      self.dispatched = result.dispatched
-      if case .confirmed = result.outcome, let read = result.value {
-        if self.accepts(result.observation, key: "quality", owner: owner) {
-          self.confirmedQuality = read
+    await qualityWrites.submit(
+      value, for: .value,
+      publish: { pending in
+        optimisticQuality = pending[.value]
+        qualityPending = !pending.isEmpty
+        republish()
+      },
+      send: { await source.changeQuality(value, owner: owner) },
+      receive: { result in
+        guard !isInvalidated, generation == ticket, self.owner == owner else { return }
+        outcome = result.outcome
+        dispatched = result.dispatched
+        if case .confirmed = result.outcome, let read = result.value,
+          accepts(result.observation, key: "quality", owner: owner)
+        {
+          confirmedQuality = read
+        } else if result.requiresSettingsRefresh {
+          qualityUnknown = true
+          confirmedQuality = nil
+          qualityWrites.discardWaiting()
         }
-        if self.pendingQualitySequence == seq {
-          self.pendingQualitySequence = nil
-          self.optimisticQuality = nil
-          self.qualityPending = false
-        }
-      } else if result.outcome == .unknown {
-        self.qualityUnknown = true
-        self.confirmedQuality = nil
-        self.optimisticQuality = nil
-        self.pendingQualitySequence = nil
-        self.qualityPending = false
-      } else if self.pendingQualitySequence == seq {
-        self.pendingQualitySequence = nil
-        self.optimisticQuality = nil
-        self.qualityPending = false
-      }
-      self.republish()
-    }
-    qualityQueue = task
-    await task.value
+      })
   }
   public func changeAdvanced(_ field: AdvancedNotificationFilter, to value: Bool) async {
     guard let owner, let source, advancedWritable else { return }
     let ticket = generation
-    nextSequence += 1
-    let seq = nextSequence
-    optimisticAdvanced[field] = value
-    pendingAdvancedSequences[field] = seq
-    pendingAdvancedFields.insert(field)
-    republish()
-    let previous = advancedQueue
-    let task = Task { @MainActor [weak self] in
-      await previous?.value
-      guard let self, !self.isInvalidated, self.generation == ticket, self.owner == owner else {
-        return
-      }
-      guard self.pendingAdvancedSequences[field] == seq, !self.advancedUnknown else { return }
-      let result = await source.changeAdvanced(field, value: value, owner: owner)
-      guard !self.isInvalidated, self.generation == ticket, self.owner == owner else { return }
-      self.outcome = result.outcome
-      self.dispatched = result.dispatched
-      if case .confirmed = result.outcome, let read = result.value {
-        if self.accepts(result.observation, key: "advanced", owner: owner) {
-          self.confirmedAdvanced = read
+    await advancedWrites.submit(
+      value, for: field,
+      publish: { pending in
+        optimisticAdvanced = pending
+        pendingAdvancedFields = Set(pending.keys)
+        republish()
+      },
+      send: { await source.changeAdvanced(field, value: value, owner: owner) },
+      receive: { result in
+        guard !isInvalidated, generation == ticket, self.owner == owner else { return }
+        outcome = result.outcome
+        dispatched = result.dispatched
+        if case .confirmed = result.outcome, let read = result.value,
+          accepts(result.observation, key: "advanced", owner: owner)
+        {
+          confirmedAdvanced = read
+        } else if result.requiresSettingsRefresh {
+          advancedUnknown = true
+          confirmedAdvanced = nil
+          advancedWrites.discardWaiting()
         }
-        if self.pendingAdvancedSequences[field] == seq {
-          self.pendingAdvancedSequences.removeValue(forKey: field)
-          self.optimisticAdvanced.removeValue(forKey: field)
-          self.pendingAdvancedFields.remove(field)
-        }
-      } else if result.outcome == .unknown {
-        self.advancedUnknown = true
-        self.confirmedAdvanced = nil
-        self.optimisticAdvanced = [:]
-        self.pendingAdvancedSequences = [:]
-        self.pendingAdvancedFields = []
-      } else if self.pendingAdvancedSequences[field] == seq {
-        self.pendingAdvancedSequences.removeValue(forKey: field)
-        self.optimisticAdvanced.removeValue(forKey: field)
-        self.pendingAdvancedFields.remove(field)
-      }
-      self.republish()
-    }
-    advancedQueue = task
-    await task.value
+      })
   }
   private func republish() {
     quality = optimisticQuality ?? confirmedQuality

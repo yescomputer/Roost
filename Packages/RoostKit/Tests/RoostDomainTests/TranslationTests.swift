@@ -63,9 +63,15 @@ struct TranslationTests {
   /// API keys and provider secrets never enter portable preferences or transfers.
   @Test func translationSecretsNeverEnterPreferencesOrTransfers() throws {
     let rawKeys = PreferenceKey.allCases.map(\.rawValue)
-    #expect(!rawKeys.contains { $0.lowercased().contains("apikey") || $0.lowercased().contains("secret") })
-    #expect(PreferenceKey.translationDisplayMode.defaultValue == TranslationDisplayMode.translation.rawValue)
-    #expect(PreferenceKey.translationTargetLanguage.defaultValue == TranslationTargetLanguage.appLocaleCode)
+    #expect(
+      !rawKeys.contains { $0.lowercased().contains("apikey") || $0.lowercased().contains("secret") }
+    )
+    #expect(
+      PreferenceKey.translationDisplayMode.defaultValue
+        == TranslationDisplayMode.translation.rawValue)
+    #expect(
+      PreferenceKey.translationTargetLanguage.defaultValue
+        == TranslationTargetLanguage.appLocaleCode)
     #expect(PreferenceKey.translationSkipLanguages.defaultValue == "")
     #expect(PreferenceKey.autoTranslateTimelinePosts.defaultValue == "on")
     #expect(PreferenceKey.autoTranslateReplies.defaultValue == "on")
@@ -114,7 +120,8 @@ struct TranslationTests {
     let anthropic = CloudTranslationService(
       name: "Claude", kind: .anthropic, baseURL: "https://api.anthropic.com",
       model: "claude-sonnet-4-5", anthropicInferenceGeo: "us")
-    #expect(anthropic.resolvedEndpointURL?.absoluteString == "https://api.anthropic.com/v1/messages")
+    #expect(
+      anthropic.resolvedEndpointURL?.absoluteString == "https://api.anthropic.com/v1/messages")
     var anthropicGlobal = anthropic
     anthropicGlobal.anthropicInferenceGeo = nil
     #expect(anthropic.configurationFingerprint != anthropicGlobal.configurationFingerprint)

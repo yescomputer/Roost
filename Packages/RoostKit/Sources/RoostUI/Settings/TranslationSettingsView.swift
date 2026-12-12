@@ -270,7 +270,9 @@ struct TranslationSettingsView: View {
     } header: {
       Text("On-device cache")
     } footer: {
-      Text("Translations are cached on this device per account, post version, language, and service configuration.")
+      Text(
+        "Translations are cached on this device per account, post version, language, and service configuration."
+      )
     }
   }
 
@@ -335,7 +337,9 @@ struct TranslationSkipLanguagesView: View {
           .accessibilityIdentifier("translation-skip-" + code)
         }
       } footer: {
-        Text("Posts written in these languages are skipped during automatic translation. You can still translate them manually.")
+        Text(
+          "Posts written in these languages are skipped during automatic translation. You can still translate them manually."
+        )
       }
       if !preferences.translationSkipLanguages.codes.isEmpty {
         Section {

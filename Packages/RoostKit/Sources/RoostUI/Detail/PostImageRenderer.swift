@@ -202,7 +202,9 @@ struct PostImageCanvas: View {
   }
 
   private func translationHeader(_ translation: PostImageTranslation) -> LocalizedStringKey {
-    let language = translation.sourceLanguage.flatMap { locale.localizedString(forLanguageCode: $0) }
+    let language = translation.sourceLanguage.flatMap {
+      locale.localizedString(forLanguageCode: $0)
+    }
     if let provider = translation.providerName, !provider.isEmpty {
       if let language { return "Translated from \(language) by \(provider)" }
       return "Translated by \(provider)"

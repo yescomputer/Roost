@@ -141,7 +141,8 @@ struct CloudTranslationTests {
     #expect(r3.text == "来自 Gemini 的译文" && r3.providerDisplayName == "My Gemini")
 
     let r4 = try await cloud.translatePost(makeReq(for: deepL), service: deepL)
-    #expect(r4.text == "DeepL 译文" && r4.detectedSource == "fr" && r4.providerDisplayName == "My DeepL JP")
+    #expect(
+      r4.text == "DeepL 译文" && r4.detectedSource == "fr" && r4.providerDisplayName == "My DeepL JP")
   }
 
   @Test func unauthorizedDestinationBlocksPostTransmissionWithoutNetworkOrFallback() async throws {
@@ -232,10 +233,15 @@ struct CloudTranslationTests {
   }
 
   @Test(arguments: [
-    (TranslationProviderKind.openAICompatible,
-      #"{"choices":[{"finish_reason":"length","message":{"content":"Partial"}}]}"#),
+    (
+      TranslationProviderKind.openAICompatible,
+      #"{"choices":[{"finish_reason":"length","message":{"content":"Partial"}}]}"#
+    ),
     (.anthropic, #"{"stop_reason":"max_tokens","content":[{"type":"text","text":"Partial"}]}"#),
-    (.gemini, #"{"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"Partial"}]}}]}"#),
+    (
+      .gemini,
+      #"{"candidates":[{"finishReason":"MAX_TOKENS","content":{"parts":[{"text":"Partial"}]}}]}"#
+    ),
   ])
   func incompleteModelOutputIsRejected(kind: TranslationProviderKind, body: String) async throws {
     let service = CloudTranslationService(name: "Sample", kind: kind, model: "sample-model")

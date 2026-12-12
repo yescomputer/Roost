@@ -263,9 +263,11 @@ struct TranslationServiceEditorView: View {
         Label("Authorized for current destination", systemImage: "checkmark.shield")
           .foregroundStyle(.secondary)
       } else {
-        Text("Changing the API address resets authorization. You will be asked to confirm again before translating posts.")
-          .font(.footnote)
-          .foregroundStyle(.orange)
+        Text(
+          "Changing the API address resets authorization. You will be asked to confirm again before translating posts."
+        )
+        .font(.footnote)
+        .foregroundStyle(.orange)
       }
     }
   }

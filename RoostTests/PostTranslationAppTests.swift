@@ -208,7 +208,8 @@ private actor TranslationAppSource: PostTranslating {
       rootView: ScrollView {
         TimelinePostView(
           post: row, images: TranslationAppImages(),
-          environment: MediaEnvironment(isExpensive: false, isConstrained: false, isLowPower: false),
+          environment: MediaEnvironment(
+            isExpensive: false, isConstrained: false, isLowPower: false),
           openMedia: { _, _ in })
       }
       .frame(width: 350)

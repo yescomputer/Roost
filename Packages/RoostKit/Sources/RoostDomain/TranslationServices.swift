@@ -173,7 +173,8 @@ public struct CloudTranslationService: Sendable, Equatable, Hashable, Codable, I
         path += "/v1/messages"
       }
     case .gemini:
-      let cleanModel = trimmedModel.hasPrefix("models/")
+      let cleanModel =
+        trimmedModel.hasPrefix("models/")
         ? String(trimmedModel.dropFirst("models/".count))
         : trimmedModel
       guard !cleanModel.isEmpty, !cleanModel.contains("/"), !cleanModel.contains(".."),
@@ -401,7 +402,8 @@ public enum TranslationTargetLanguage {
     if lower.hasPrefix("pt-br") { return "Brazilian Portuguese (pt-BR)" }
     if lower.hasPrefix("pt-pt") { return "European Portuguese (pt-PT)" }
     let english = Locale(identifier: "en_US")
-    let name = english.localizedString(forIdentifier: normalized)
+    let name =
+      english.localizedString(forIdentifier: normalized)
       ?? english.localizedString(forLanguageCode: normalized)
       ?? normalized
     return "\(name) (\(normalized))"
@@ -543,9 +545,12 @@ public enum TranslationPrompt {
   public static func sanitizeModelOutput(_ raw: String) -> String? {
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return nil }
-    guard trimmed.unicodeScalars.contains(where: {
-      !CharacterSet.controlCharacters.contains($0) && !CharacterSet.whitespacesAndNewlines.contains($0)
-    }) else { return nil }
+    guard
+      trimmed.unicodeScalars.contains(where: {
+        !CharacterSet.controlCharacters.contains($0)
+          && !CharacterSet.whitespacesAndNewlines.contains($0)
+      })
+    else { return nil }
     return trimmed
   }
 }

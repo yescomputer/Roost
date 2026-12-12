@@ -46,7 +46,8 @@
       guard let url = request.url, url.scheme?.lowercased() == "https" else {
         throw TransportError.insecureURL
       }
-      let auth = request.value(forHTTPHeaderField: "Authorization")
+      let auth =
+        request.value(forHTTPHeaderField: "Authorization")
         ?? request.value(forHTTPHeaderField: "x-api-key")
         ?? request.value(forHTTPHeaderField: "x-goog-api-key")
         ?? ""
@@ -57,9 +58,10 @@
         return NetworkResponse(url: url, status: 429, body: Data(#"{"error":"rate_limit"}"#.utf8))
       }
       let path = url.path
-      let bodyObject = (try? request.httpBody.flatMap {
-        try JSONSerialization.jsonObject(with: $0) as? [String: Any]
-      }) ?? [:]
+      let bodyObject =
+        (try? request.httpBody.flatMap {
+          try JSONSerialization.jsonObject(with: $0) as? [String: Any]
+        }) ?? [:]
 
       if path.hasSuffix("/chat/completions") {
         let model = bodyObject["model"] as? String ?? ""

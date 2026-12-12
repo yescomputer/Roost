@@ -126,9 +126,9 @@ struct MediaGalleryView: View {
         .overlay(alignment: .bottom) {
           if isPhoto {
             galleryBottomBar
-              .opacity(immersive ? 0 : 1)
-              .allowsHitTesting(!immersive)
-              .accessibilityHidden(immersive)
+            .opacity(immersive ? 0 : 1)
+            .allowsHitTesting(!immersive)
+            .accessibilityHidden(immersive)
           }
         }
       #endif

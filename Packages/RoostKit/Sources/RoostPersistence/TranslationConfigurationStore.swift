@@ -18,7 +18,8 @@ public actor TranslationConfigurationStore: TranslationConfigurationStoring {
   private let writer = AtomicCacheFile()
 
   public init(root: ApplicationSupportRoot) {
-    self.fileURL = root.url.appendingPathComponent("translation-services-v1.json", isDirectory: false)
+    self.fileURL = root.url.appendingPathComponent(
+      "translation-services-v1.json", isDirectory: false)
   }
 
   public init(fileURL: URL) {

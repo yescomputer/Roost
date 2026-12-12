@@ -26,6 +26,76 @@ import Testing
       throw UnsentError.unavailable
     }
   }
+  private actor ScriptedPosts: UnsentPostServing {
+    private var lists: [UnsentKind: [[UnsentPost]]]
+    init(_ lists: [UnsentKind: [[UnsentPost]]]) { self.lists = lists }
+    func list(_ kind: UnsentKind, owner: AccountRef) -> [UnsentPost] {
+      guard var queue = lists[kind], !queue.isEmpty else { return [] }
+      let next = queue.removeFirst()
+      if !queue.isEmpty { lists[kind] = queue }
+      return next
+    }
+    func write(
+      _ operation: UnsentOperation, content: UnsentContent, expected: [UnsentPost],
+      owner: AccountRef, beforeSend: @escaping @Sendable () async throws -> Void,
+      onDispatched: @escaping @Sendable () -> Void
+    ) async throws -> String? {
+      try await beforeSend()
+      onDispatched()
+      return operation.isCreate ? "SYNTHETIC-scripted-created" : nil
+    }
+  }
+  private actor WrappingDraftStore: DraftStoring {
+    let base: DraftStore
+    let overrideDrafts: [Draft]?
+    private(set) var reads = 0
+    init(_ base: DraftStore, overrideDrafts: [Draft]? = nil) {
+      self.base = base
+      self.overrideDrafts = overrideDrafts
+    }
+    func validateOwner(_ owner: AccountRef) async throws {
+      try await base.validateOwner(owner)
+    }
+    func drafts(owner: AccountRef) async throws -> DraftBatch {
+      reads += 1
+      if let overrideDrafts {
+        try await base.validateOwner(owner)
+        return DraftBatch(drafts: overrideDrafts, unreadable: [])
+      }
+      return try await base.drafts(owner: owner)
+    }
+    func draft(_ id: UUID, owner: AccountRef) async throws -> Draft? {
+      try await base.draft(id, owner: owner)
+    }
+    func save(_ draft: Draft, owner: AccountRef) async throws -> Draft {
+      try await base.save(draft, owner: owner)
+    }
+    func delete(_ id: UUID, revision: UUID, owner: AccountRef) async throws -> [DraftAttachment] {
+      try await base.delete(id, revision: revision, owner: owner)
+    }
+  }
+  private actor ReadGate {
+    private var arrived = false
+    private var released = false
+    private var entryWaiters: [CheckedContinuation<Void, Never>] = []
+    private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
+    func enterAndWait() async {
+      arrived = true
+      for waiter in entryWaiters { waiter.resume() }
+      entryWaiters.removeAll()
+      guard !released else { return }
+      await withCheckedContinuation { releaseWaiters.append($0) }
+    }
+    func waitForEntry() async {
+      guard !arrived else { return }
+      await withCheckedContinuation { entryWaiters.append($0) }
+    }
+    func release() {
+      released = true
+      for waiter in releaseWaiters { waiter.resume() }
+      releaseWaiters.removeAll()
+    }
+  }
   @Test func localCopyResultsAreVisibleWithoutTurningSaveFailureIntoReadFailure() async throws {
     let source = UnsentPost(
       id: "SYNTHETIC-copy", kind: .draft, content: .text("SYNTHETIC copy"), authorID: "100001")
@@ -313,5 +383,204 @@ import Testing
     #expect(throws: ScheduleTimeError.self) {
       try ScheduleTime.seconds(now.addingTimeInterval(60), now: now.addingTimeInterval(61))
     }
+  }
+
+  @Test func refreshPreservesFirstDuplicateMatchKnownContentConfirmedIntentAndScheduledOrder()
+    async throws
+  {
+    let system = try await UnsentTestSystem.make()
+    defer { system.close() }
+    let firstSavedAt = Date(timeIntervalSince1970: 100)
+    let secondSavedAt = Date(timeIntervalSince1970: 200)
+    let source = ScriptedPosts([
+      .draft: [
+        [
+          UnsentPost(
+            id: "dup", kind: .draft, content: .text("First", madeWithAI: true), authorID: "100001",
+            savedAt: firstSavedAt),
+          UnsentPost(
+            id: "dup", kind: .draft, content: .text("Second", paidPartnership: true),
+            authorID: "100001", savedAt: secondSavedAt),
+        ],
+        [
+          UnsentPost(
+            id: "dup", kind: .draft, content: UnsentContent(fields: ["status": .string("Partial")]),
+            authorID: "100001", savedAt: nil)
+        ],
+      ],
+      .scheduled: [
+        [
+          UnsentPost(
+            id: "nil-time", kind: .scheduled, content: .text("Nil time", madeWithAI: true),
+            executeAtSeconds: nil),
+          UnsentPost(
+            id: "tie-b", kind: .scheduled, content: .text("Tie B first", paidPartnership: true),
+            executeAtSeconds: 1_800_003_600),
+          UnsentPost(
+            id: "tie-b", kind: .scheduled, content: .text("Tie B second", madeWithAI: true),
+            executeAtSeconds: 1_800_003_600),
+          UnsentPost(
+            id: "tie-a", kind: .scheduled, content: .text("Tie A"), executeAtSeconds: 1_800_003_600),
+        ],
+        [
+          UnsentPost(
+            id: "nil-time", kind: .scheduled,
+            content: UnsentContent(fields: ["status": .string("Nil partial")]),
+            executeAtSeconds: nil),
+          UnsentPost(
+            id: "tie-b", kind: .scheduled,
+            content: UnsentContent(fields: ["status": .string("Tie B partial")]),
+            executeAtSeconds: 1_800_003_600),
+          UnsentPost(
+            id: "tie-a", kind: .scheduled,
+            content: UnsentContent(fields: ["status": .string("Tie A partial")]),
+            executeAtSeconds: 1_800_003_600),
+        ],
+      ],
+    ])
+    let coordinator = UnsentCoordinator(
+      service: source, drafts: system.drafts, journal: system.journal)
+    let model = UnsentPostsModel(
+      owner: system.owner, coordinator: coordinator, drafts: system.drafts,
+      journal: system.journal, publisher: try system.publisher())
+    await model.load()
+    #expect(model.scheduled.map(\.id) == ["tie-a", "tie-b", "tie-b", "nil-time"])
+    await model.load()
+    #expect(model.xDrafts.count == 1)
+    #expect(model.xDrafts[0].content.madeWithAI && !model.xDrafts[0].content.paidPartnership)
+    #expect(model.xDrafts[0].savedAt == firstSavedAt)
+    #expect(model.scheduled.map(\.id) == ["tie-a", "tie-b", "nil-time"])
+    #expect(model.scheduled[1].content.paidPartnership && !model.scheduled[1].content.madeWithAI)
+    #expect(model.scheduled[2].content.madeWithAI)
+
+    let editedSource = UnsentPost(
+      id: "SYNTHETIC-edit", kind: .draft, content: .text("Before", madeWithAI: true),
+      authorID: "100001")
+    let editedContent = UnsentContent.text("After", paidPartnership: true)
+    let editService = ScriptedPosts([
+      .draft: [
+        [
+          UnsentPost(
+            id: "SYNTHETIC-edit", kind: .draft,
+            content: UnsentContent(fields: ["status": .string("After")]), authorID: "100001")
+        ]
+      ],
+      .scheduled: [[]],
+    ])
+    let coldCoordinator = UnsentCoordinator(
+      service: editService, drafts: system.drafts, journal: system.journal)
+    let coldModel = UnsentPostsModel(
+      owner: system.owner, coordinator: coldCoordinator, drafts: system.drafts,
+      journal: system.journal, publisher: try system.publisher())
+    let saved = try #require(
+      await coldModel.save(content: editedContent, source: editedSource, at: nil))
+    #expect(saved.outcome == .confirmed)
+    #expect(
+      coldModel.xDrafts.first?.content.paidPartnership == true
+        && coldModel.xDrafts.first?.content.madeWithAI == false)
+  }
+
+  @Test func recoverLoadReusesUnchangedSameStoreAndRereadsAfterReconciliation() async throws {
+    let system = try await UnsentTestSystem.make()
+    defer { system.close() }
+    let plain = try await system.draft("SYNTHETIC plain")
+    let writer = try model(system)
+    let readyCopy = try #require(
+      await writer.saveLocalCopy(
+        content: .text("SYNTHETIC ready copy"), source: nil, kind: .draft, date: Date()))
+    let restored = try await system.coordinator().restore(
+      owner: system.owner, matching: system.drafts)
+    #expect(restored.tasks.isEmpty)
+    #expect(Set(restored.unchangedDrafts?.map(\.id) ?? []) == [plain.id, readyCopy.id])
+
+    let cold = try model(system)
+    await cold.load(recover: true)
+    #expect(cold.loaded && !cold.failed && cold.localCopies.map(\.id) == [readyCopy.id])
+
+    await system.transport.setFault(.timeout)
+    let unknown = try #require(
+      await cold.save(
+        content: .text("SYNTHETIC reconciled copy"), source: nil, at: nil, local: readyCopy))
+    #expect(unknown.outcome == .unknown)
+    await system.transport.setFault(.none)
+
+    let afterRecovery = try model(system)
+    await afterRecovery.load(recover: true)
+    #expect(afterRecovery.loaded && !afterRecovery.failed)
+    #expect(afterRecovery.tasks.first?.outcome == .confirmed)
+    #expect(afterRecovery.localCopies.isEmpty)
+    #expect(afterRecovery.xDrafts.count == 1)
+  }
+
+  @Test func recoverLoadNeverReusesSnapshotsAcrossWrappedOrDifferentDraftStores() async throws {
+    let system = try await UnsentTestSystem.make()
+    defer { system.close() }
+    let other = try await UnsentTestSystem.make()
+    defer { other.close() }
+    let primaryWriter = try model(system)
+    _ = try #require(
+      await primaryWriter.saveLocalCopy(
+        content: .text("SYNTHETIC primary"), source: nil, kind: .draft, date: Date()))
+    let otherWriter = try model(other)
+    let otherCopy = try #require(
+      await otherWriter.saveLocalCopy(
+        content: .text("SYNTHETIC other"), source: nil, kind: .draft, date: Date()))
+
+    let coordinator = system.coordinator()
+    #expect(
+      try await coordinator.restore(owner: system.owner, matching: other.drafts).unchangedDrafts
+        == nil)
+    let wrapped = WrappingDraftStore(system.drafts, overrideDrafts: [otherCopy])
+    #expect(
+      try await coordinator.restore(owner: system.owner, matching: wrapped).unchangedDrafts == nil)
+    #expect(await wrapped.reads == 0)
+
+    let wrappedModel = UnsentPostsModel(
+      owner: system.owner, coordinator: coordinator, drafts: wrapped,
+      journal: system.journal, publisher: try system.publisher())
+    await wrappedModel.load(recover: true)
+    #expect(await wrapped.reads == 1)
+    #expect(wrappedModel.loaded && !wrappedModel.failed)
+    #expect(wrappedModel.localCopies.map(\.id) == [otherCopy.id])
+
+    let differentStoreModel = UnsentPostsModel(
+      owner: system.owner, coordinator: coordinator, drafts: other.drafts,
+      journal: system.journal, publisher: try system.publisher())
+    await differentStoreModel.load(recover: true)
+    #expect(differentStoreModel.loaded && !differentStoreModel.failed)
+    #expect(differentStoreModel.localCopies.map(\.id) == [otherCopy.id])
+  }
+
+  @Test func staleInFlightRefreshCannotOverwriteNewerWriteAndRespectsCancellation() async throws {
+    let original = UnsentPost(
+      id: "SYNTHETIC-existing", kind: .draft, content: .text("SYNTHETIC old"), authorID: "100001")
+    let system = try await UnsentTestSystem.make(rows: [.draft: [original]])
+    defer { system.close() }
+    let model = try model(system)
+    await model.load()
+    #expect(model.loaded && model.xDrafts == [original])
+
+    let draft = try await system.draft("SYNTHETIC newer write")
+    let writeGate = ReadGate()
+    await system.transport.setAfterRead { await writeGate.enterAndWait() }
+    let staleLoad = Task { await model.load() }
+    await writeGate.waitForEntry()
+    #expect(model.loading)
+    let moved = try #require(await model.move(draft))
+    #expect(moved.outcome == .confirmed && model.xDrafts.count == 2 && !model.loading)
+    await writeGate.release()
+    await staleLoad.value
+    #expect(model.xDrafts.count == 2 && !model.loading && !model.failed)
+
+    let cancelGate = ReadGate()
+    await system.transport.setAfterRead { await cancelGate.enterAndWait() }
+    let cold = try self.model(system)
+    let cancelledLoad = Task { await cold.load() }
+    await cancelGate.waitForEntry()
+    #expect(cold.loading)
+    cancelledLoad.cancel()
+    await cancelGate.release()
+    await cancelledLoad.value
+    #expect(!cold.loading && !cold.failed && !cold.loaded && cold.xDrafts.isEmpty)
   }
 }

@@ -43,7 +43,13 @@ public final class DraftListModel: Identifiable {
     didSet { refreshActivities() }
   }
   public private(set) var threadPublications: [ThreadPublishSnapshot] = [] {
-    didSet { refreshCurrentThreads() }
+    didSet {
+      var byID: [UUID: ThreadPublishSnapshot] = [:]
+      byID.reserveCapacity(threadPublications.count)
+      for snapshot in threadPublications { byID[snapshot.id] = snapshot }
+      threadPublicationsByID = byID
+      refreshCurrentThreads()
+    }
   }
   public private(set) var committingDeletions = false
   private enum PendingDeletion {
@@ -58,22 +64,22 @@ public final class DraftListModel: Identifiable {
   }
   private var pendingDeletions: [PendingDeletion] = [] {
     didSet {
+      pendingIDs = Set(pendingDeletions.map(\.id))
       refreshActivities()
       refreshCurrentThreads()
     }
   }
   public var canUndoDeletion: Bool { !pendingDeletions.isEmpty && !committingDeletions }
-  private var pendingIDs: Set<UUID> { Set(pendingDeletions.map(\.id)) }
+  @ObservationIgnored private var pendingIDs: Set<UUID> = []
   @ObservationIgnored private let store: any DraftStoring
   @ObservationIgnored private let publishing: PublishCoordinator?
   @ObservationIgnored private let threadPublishing: ThreadPublishCoordinator?
   @ObservationIgnored private let threadStore: (any ThreadDraftStoring)?
   @ObservationIgnored private var generation = UUID()
   @ObservationIgnored private var presentation = UUID()
-  /// Saved drafts already handed to the coordinators, so a reload restores only new or
-  /// changed ones instead of broadcasting every row again.
-  @ObservationIgnored private var restoredDrafts: [UUID: Draft] = [:]
-  @ObservationIgnored private var restoredThreads: [UUID: ThreadDraft] = [:]
+  @ObservationIgnored private var activitiesByID: [UUID: DraftActivity] = [:]
+  @ObservationIgnored private var currentThreadsByID: [UUID: ThreadDraft] = [:]
+  @ObservationIgnored private var threadPublicationsByID: [UUID: ThreadPublishSnapshot] = [:]
   public let owner: AccountRef
   public let unsent: UnsentPostsModel?
 
@@ -83,29 +89,52 @@ public final class DraftListModel: Identifiable {
   public private(set) var activities: [DraftActivity] = []
   public private(set) var currentThreads: [ThreadDraft] = []
 
+  public func threadPublication(for id: UUID) -> ThreadPublishSnapshot? {
+    access(keyPath: \.threadPublications)
+    return threadPublicationsByID[id]
+  }
+
   private func refreshActivities() {
-    let pendingIDs = pendingIDs
-    var snapshots = Dictionary(uniqueKeysWithValues: publications.map { ($0.id, $0) })
-    var rows = drafts.map { draft in
+    var snapshots: [UUID: PublishTaskSnapshot] = [:]
+    snapshots.reserveCapacity(publications.count)
+    for snapshot in publications { snapshots[snapshot.id] = snapshot }
+    var rows: [DraftActivity] = []
+    rows.reserveCapacity(drafts.count + snapshots.count)
+    for draft in drafts {
       let snapshot = snapshots.removeValue(forKey: draft.id)
+      if pendingIDs.contains(draft.id) { continue }
       let latest =
         snapshot.map { $0.draft.updatedAt >= draft.updatedAt ? $0.draft : draft } ?? draft
-      return DraftActivity(draft: latest, publication: snapshot, saved: true)
+      rows.append(DraftActivity(draft: latest, publication: snapshot, saved: true))
     }
-    rows += snapshots.values.map { DraftActivity(draft: $0.draft, publication: $0, saved: false) }
-    activities = rows.filter { !pendingIDs.contains($0.id) }.sorted {
+    for snapshot in snapshots.values where !pendingIDs.contains(snapshot.id) {
+      rows.append(DraftActivity(draft: snapshot.draft, publication: snapshot, saved: false))
+    }
+    rows.sort {
       $0.draft.updatedAt != $1.draft.updatedAt
         ? $0.draft.updatedAt > $1.draft.updatedAt : $0.id.uuidString < $1.id.uuidString
     }
+    var byID: [UUID: DraftActivity] = [:]
+    byID.reserveCapacity(rows.count)
+    for row in rows { byID[row.id] = row }
+    activitiesByID = byID
+    activities = rows
   }
   private func refreshCurrentThreads() {
-    let pendingIDs = pendingIDs
-    currentThreads = threads.filter { !pendingIDs.contains($0.id) }.map { thread in
-      threadPublications.first { $0.id == thread.id }?.group ?? thread
-    }.sorted {
+    var rows: [ThreadDraft] = []
+    rows.reserveCapacity(threads.count)
+    for thread in threads where !pendingIDs.contains(thread.id) {
+      rows.append(threadPublicationsByID[thread.id]?.group ?? thread)
+    }
+    rows.sort {
       $0.updatedAt != $1.updatedAt
         ? $0.updatedAt > $1.updatedAt : $0.id.uuidString < $1.id.uuidString
     }
+    var byID: [UUID: ThreadDraft] = [:]
+    byID.reserveCapacity(rows.count)
+    for row in rows { byID[row.id] = row }
+    currentThreadsByID = byID
+    currentThreads = rows
   }
 
   public init(
@@ -132,8 +161,6 @@ public final class DraftListModel: Identifiable {
     publications = []
     threadPublications = []
     deletionFailed = false
-    restoredDrafts = [:]
-    restoredThreads = [:]
   }
 
   public func observePublications() async {
@@ -141,9 +168,8 @@ public final class DraftListModel: Identifiable {
     let ticket = presentation
     for await values in await publishing.updates(owner: owner) {
       guard !Task.isCancelled, presentation == ticket else { return }
-      publications = values.filter {
-        $0.owner == owner && $0.draft.threadID == nil
-      }
+      let next = values.filter { $0.owner == owner && $0.draft.threadID == nil }
+      if publications != next { publications = next }
     }
   }
 
@@ -152,7 +178,8 @@ public final class DraftListModel: Identifiable {
     let ticket = presentation
     for await values in await threadPublishing.updates(owner: owner) {
       guard !Task.isCancelled, presentation == ticket else { return }
-      threadPublications = values.filter { $0.owner == owner }
+      let next = values.filter { $0.owner == owner }
+      if threadPublications != next { threadPublications = next }
     }
   }
 
@@ -160,18 +187,21 @@ public final class DraftListModel: Identifiable {
   /// until the list closes, so Undo also preserves uploaded copies and confirmed prefixes.
   public func stageDeletion(_ draft: Draft) {
     guard !committingDeletions, !pendingIDs.contains(draft.id),
-      let activity = activities.first(where: { $0.id == draft.id }),
+      let activity = activitiesByID[draft.id],
       activity.draft == draft, activity.canDelete
     else { return }
     pendingDeletions.append(.post(draft))
   }
   public func canDelete(_ thread: ThreadDraft) -> Bool {
+    access(keyPath: \.currentThreads)
+    access(keyPath: \.threadPublications)
     guard threadStore != nil, thread.owner == owner.id, thread.revision != nil,
-      currentThreads.contains(thread), !committingDeletions
+      !committingDeletions, currentThreadsByID[thread.id] == thread
     else { return false }
-    switch threadPublications.first(where: { $0.id == thread.id })?.phase {
+    switch threadPublicationsByID[thread.id]?.phase {
     case .uncertain?, .needsVerification?: return false
-    default: return threadPublications.first(where: { $0.id == thread.id })?.phase.isRunning != true
+    case let phase?: return !phase.isRunning
+    case nil: return true
     }
   }
   public func stageDeletion(_ thread: ThreadDraft) {
@@ -189,30 +219,89 @@ public final class DraftListModel: Identifiable {
     committingDeletions = true
     defer { committingDeletions = false }
     pendingDeletions = []
-    var failed = false
-    var removed = Set<UUID>()
-    for removal in pending {
-      switch removal {
-      case .post(let draft):
-        await delete(draft, attachments: attachments, reload: false)
-        failed = failed || deletionFailed
-        if !deletionFailed { removed.insert(draft.id) }
-      case .thread(let thread):
-        do {
-          guard let threadStore else { throw DraftError.notFound }
-          let files = try await threadStore.delete(thread, owner: owner)
-          for file in files { try? attachments.remove(file, owner: owner.id) }
-          removed.insert(thread.id)
-        } catch { failed = true }
+    let posts = store as? any DraftBatchDeleting
+    let groups = threadStore as? any DraftBatchDeleting
+    var removed: Set<UUID> = []
+    if pending.count == 1 {
+      removed = await deleteIndividually(pending, attachments: attachments)
+    } else if let posts, posts.batchDeletionStoreID == groups?.batchDeletionStoreID {
+      removed = await commit(pending, using: posts, attachments: attachments)
+    } else {
+      // Wrappers or separate stores cannot safely share one transaction.
+      var singles: [PendingDeletion] = []
+      var threads: [PendingDeletion] = []
+      for removal in pending {
+        switch removal {
+        case .post: singles.append(removal)
+        case .thread: threads.append(removal)
+        }
       }
+      removed = await commit(singles, using: posts, attachments: attachments)
+      removed.formUnion(await commit(threads, using: groups, attachments: attachments))
     }
-    // Removed rows leave the loaded list directly; only a failure reads the store again,
-    // so the rows that are still saved come back.
+    let failed = removed.count != pending.count
     drafts.removeAll { removed.contains($0.id) }
     threads.removeAll { removed.contains($0.id) }
     if failed { await load() }
     deletionFailed = failed
     return !failed
+  }
+
+  private func commit(
+    _ pending: [PendingDeletion], using batchStore: (any DraftBatchDeleting)?,
+    attachments: any AttachmentStoring
+  ) async -> Set<UUID> {
+    guard !pending.isEmpty, !Task.isCancelled else { return [] }
+    guard let batchStore else { return await deleteIndividually(pending, attachments: attachments) }
+    var posts: [DraftDeletionTarget] = []
+    var threads: [ThreadDraft] = []
+    var eligible: [PendingDeletion] = []
+    for removal in pending {
+      switch removal {
+      case .post(let draft):
+        guard let revision = await deletableRevision(draft) else { continue }
+        posts.append(DraftDeletionTarget(id: draft.id, revision: revision))
+      case .thread(let thread):
+        guard thread.owner == owner.id, thread.revision != nil else { continue }
+        threads.append(thread)
+      }
+      eligible.append(removal)
+    }
+    guard !eligible.isEmpty else { return [] }
+    do {
+      let files = try await batchStore.deleteBatch(
+        DraftBatchDeletionRequest(drafts: posts, threads: threads), owner: owner)
+      await ComposerAttachmentIO.removeFiles(files, owner: owner.id, from: attachments)
+      return Set(eligible.map(\.id))
+    } catch {
+      guard !Task.isCancelled, !(error is CancellationError), (error as? DraftError) != .superseded
+      else { return [] }
+      // The transaction rolled back. Retry individually so a stale revision only prevents
+      // deletion of the item that changed in another window.
+      return await deleteIndividually(eligible, attachments: attachments)
+    }
+  }
+
+  private func deleteIndividually(
+    _ removals: [PendingDeletion],
+    attachments: any AttachmentStoring
+  ) async -> Set<UUID> {
+    var removed = Set<UUID>()
+    for removal in removals {
+      switch removal {
+      case .post(let draft):
+        await delete(draft, attachments: attachments, reload: false)
+        if !deletionFailed { removed.insert(draft.id) }
+      case .thread(let thread):
+        do {
+          guard let threadStore else { throw DraftError.notFound }
+          let files = try await threadStore.delete(thread, owner: owner)
+          await ComposerAttachmentIO.removeFiles(files, owner: owner.id, from: attachments)
+          removed.insert(thread.id)
+        } catch { continue }
+      }
+    }
+    return removed
   }
 
   public func stopThread(_ id: UUID) async { await threadPublishing?.stop(id, owner: owner) }
@@ -247,23 +336,19 @@ public final class DraftListModel: Identifiable {
             ? $0.updatedAt > $1.updatedAt : $0.id.uuidString < $1.id.uuidString
         }
       let savedThreads = batch.threads.filter { $0.owner == owner.id }
-      if let publishing {
-        for draft in savedDrafts where restoredDrafts[draft.id] != draft {
-          guard generation == ticket, !Task.isCancelled else { return }
-          _ = try await publishing.restore(draft, owner: owner)
-          restoredDrafts[draft.id] = draft
-        }
+      if let publishing, !savedDrafts.isEmpty {
+        guard generation == ticket, !Task.isCancelled else { return }
+        try await publishing.restore(
+          savedDrafts, owner: owner, snapshot: batch.publicationSnapshot)
       }
-      if let threadPublishing {
-        for thread in savedThreads where restoredThreads[thread.id] != thread {
-          guard generation == ticket, !Task.isCancelled else { return }
-          _ = try await threadPublishing.restore(thread, owner: owner)
-          restoredThreads[thread.id] = thread
-        }
+      if let threadPublishing, !savedThreads.isEmpty {
+        guard generation == ticket, !Task.isCancelled else { return }
+        try await threadPublishing.restore(
+          savedThreads, owner: owner, snapshot: batch.publicationSnapshot)
       }
       guard generation == ticket, !Task.isCancelled else { return }
-      drafts = savedDrafts
-      threads = savedThreads
+      if drafts != savedDrafts { drafts = savedDrafts }
+      if threads != savedThreads { threads = savedThreads }
       unreadable = batch.unreadable.count
       failed = false
     } catch {
@@ -273,25 +358,28 @@ public final class DraftListModel: Identifiable {
     }
   }
 
+  private func deletableRevision(_ draft: Draft) async -> UUID? {
+    guard draft.owner == owner.id, let revision = draft.revision else { return nil }
+    if let snapshot = await publishing?.task(draft.id, owner: owner),
+      snapshot.phase.isRunning || snapshot.publicationAttempt != nil
+    {
+      return nil
+    }
+    return revision
+  }
+
   public func delete(
     _ draft: Draft, attachments: any AttachmentStoring, reload: Bool = true
   ) async {
     deletionFailed = false
-    guard draft.owner == owner.id, let revision = draft.revision
-    else {
-      deletionFailed = true
-      return
-    }
-    if let snapshot = await publishing?.task(draft.id, owner: owner),
-      snapshot.phase.isRunning || snapshot.publicationAttempt != nil
-    {
+    guard let revision = await deletableRevision(draft) else {
       deletionFailed = true
       return
     }
     do {
       // Only attachments no other row still references come back for deletion.
       let files = try await store.delete(draft.id, revision: revision, owner: owner)
-      for attachment in files { try? attachments.remove(attachment, owner: owner.id) }
+      await ComposerAttachmentIO.removeFiles(files, owner: owner.id, from: attachments)
     } catch { deletionFailed = true }
     if reload { await load() }
   }

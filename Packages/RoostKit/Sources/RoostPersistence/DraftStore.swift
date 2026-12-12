@@ -6,7 +6,7 @@ import SwiftData
 /// Durable drafts, stored apart from every cache. Cache cleanup keeps them; removing an account
 /// deletes that account's drafts and local attachments.
 public struct DraftStore: DraftStoring {
-  let persistence: PersistenceActor
+  package let persistence: PersistenceActor
   #if DEBUG
     var debugPublications: DebugPublicationObserver?
     public func observingPublications(_ observer: @escaping DebugPublicationObserver) -> Self {
@@ -35,23 +35,33 @@ public struct DraftStore: DraftStoring {
   public func validateOwner(_ owner: AccountRef) async throws {
     try await persistence.validateDraftOwner(owner)
   }
+  /// Reads and decodes the account's draft list from a detached task with structured
+  /// cancellation propagation so SwiftData's model executor never runs list reads on MainActor.
   public func drafts(owner: AccountRef) async throws -> DraftBatch {
-    try await persistence.readDrafts(owner: owner)
+    try await persistence.runDetached {
+      try $0.readDrafts(owner: owner)
+    }
   }
   /// One ordinary post draft by identity, without decoding the account's other drafts. Thread
   /// items, unreadable rows, and another account's rows read as absent.
   public func draft(_ id: UUID, owner: AccountRef) async throws -> Draft? {
-    try await persistence.readDraft(id, owner: owner)
+    try await persistence.runDetached {
+      try $0.readDraft(id, owner: owner)
+    }
   }
   /// `draft.revision` is the revision the editor started from; nil creates a new draft.
   public func save(_ draft: Draft, owner: AccountRef) async throws -> Draft {
-    try await persistence.saveDraft(draft, owner: owner)
+    try await persistence.runDetached {
+      try $0.saveDraft(draft, owner: owner)
+    }
   }
   @discardableResult
   public func delete(_ id: UUID, revision: UUID, owner: AccountRef) async throws
     -> [DraftAttachment]
   {
-    try await persistence.deleteDraft(id, revision: revision, owner: owner)
+    try await persistence.runDetached {
+      try $0.deleteDraft(id, revision: revision, owner: owner)
+    }
   }
   /// Drops a pending attempt that provably never reached transport.
   public func abandonPublication(
@@ -135,9 +145,18 @@ struct DraftPayload: Codable {
   /// Invalidate cached successes atomically with the new intent. Even Undo clears an upload:
   /// the earlier media may represent an edited export rather than the original pixels.
   func changedMediaTasks(from previous: DraftPayload) throws -> Set<UUID> {
+    var previousByID: [UUID: DraftAttachment] = [:]
+    previousByID.reserveCapacity(previous.allAttachments.count)
+    for attachment in previous.allAttachments {
+      previousByID[attachment.id] = attachment
+    }
+    return try changedMediaTasks(comparing: previousByID)
+  }
+
+  func changedMediaTasks(comparing previousByID: [UUID: DraftAttachment]) throws -> Set<UUID> {
     var changed: Set<UUID> = []
     for next in allAttachments {
-      if let old = previous.allAttachments.first(where: { $0.id == next.id }),
+      if let old = previousByID[next.id],
         old.edit != next.edit || old.relativePath != next.relativePath
           || old.sensitiveWarnings != next.sensitiveWarnings
       {
@@ -150,6 +169,23 @@ struct DraftPayload: Codable {
 }
 
 extension PersistenceActor {
+  /// Runs a persistence call inside a detached task with structured cancellation propagation so
+  /// SwiftData's model executor never borrows the caller's MainActor thread.
+  nonisolated func runDetached<T: Sendable>(
+    _ operation: @escaping @Sendable (isolated PersistenceActor) throws -> T
+  ) async throws -> T {
+    try Task.checkCancellation()
+    let persistence = self
+    let task = Task.detached(priority: Task.currentPriority) {
+      try await operation(persistence)
+    }
+    return try await withTaskCancellationHandler {
+      try await task.value
+    } onCancel: {
+      task.cancel()
+    }
+  }
+
   func synchronizeDrafts(_ owner: AccountRef) {
     if owner.sessionGeneration > (draftGenerations[owner.id] ?? 0) {
       draftGenerations[owner.id] = owner.sessionGeneration
@@ -180,75 +216,165 @@ extension PersistenceActor {
     return try modelContext.fetch(descriptor).first
   }
 
+  /// Both callers validate the thread's unique item IDs before the lookup. Include other
+  /// accounts here so a conflicting UUID cannot be inserted as a new child.
+  func draftRows(_ ids: [UUID]) throws -> [UUID: DraftRecord] {
+    guard !ids.isEmpty else { return [:] }
+    guard ids.count <= ThreadDraft.maximumItems else { throw PersistenceError.corruptRecord }
+    if ids.count == 1, let id = ids.first {
+      guard let row = try draftRow(id) else { return [:] }
+      return [id: row]
+    }
+    return try indexDraftRows(
+      modelContext.fetch(
+        FetchDescriptor<DraftRecord>(predicate: #Predicate { ids.contains($0.draftID) })))
+  }
+
+  func indexDraftRows(_ rows: [DraftRecord]) -> [UUID: DraftRecord] {
+    var rowsByID: [UUID: DraftRecord] = [:]
+    rowsByID.reserveCapacity(rows.count)
+    for row in rows where rowsByID[row.draftID] == nil {
+      rowsByID[row.draftID] = row
+    }
+    return rowsByID
+  }
+
   /// Keep receipts still referenced by another draft. An unreadable neighboring draft cannot
   /// prove that an attachment is unreferenced, so cleanup is deliberately deferred in that case.
   func unreferencedAttachments(
-    of row: DraftRecord, keeping: Set<UUID> = []
+    of row: DraftRecord,
+    keeping: Set<UUID> = [],
+    previousAttachments: [DraftAttachment]? = nil
   ) throws -> Set<UUID> {
-    guard let previous = try? storedDraftAttachments(row) else { return [] }
-    var removed = Set(previous.map(\.id)).subtracting(keeping)
+    let previous: [DraftAttachment]
+    if let previousAttachments {
+      previous = previousAttachments
+    } else {
+      guard let decoded = try? storedDraftAttachments(row) else { return [] }
+      previous = decoded
+    }
+    let removed = Set(previous.map(\.id)).subtracting(keeping)
     guard !removed.isEmpty else { return [] }
     let key = row.accountKey
     let others = try modelContext.fetch(
       FetchDescriptor<DraftRecord>(predicate: #Predicate { $0.accountKey == key }))
-    for other in others where other.draftID != row.draftID {
-      guard let attachments = try? storedDraftAttachments(other) else { return [] }
-      removed.subtract(attachments.map(\.id))
-    }
-    return removed
+    return try unreferencedAttachments(from: removed, excluding: [row.draftID], among: others)
   }
 
-  private func decode(_ rows: [DraftRecord]) -> DraftBatch {
-    var drafts: [Draft] = []
-    var threads: [ThreadDraft] = []
-    var unreadable: [UnreadableDraft] = []
-    for row in rows {
-      let owner = AccountID(storageKey: row.accountKey)
+  func decodedDraftPayload(
+    _ row: DraftRecord,
+    cache: inout [UUID: Result<DraftPayload, any Error>]
+  ) throws -> DraftPayload {
+    let id = row.draftID
+    if let cached = cache[id] { return try cached.get() }
+    let result = Result { try draftPayload(row) }
+    cache[id] = result
+    return try result.get()
+  }
+
+  /// Evaluates attachment references across one fetched account snapshot, reusing indexed rows
+  /// and single-scope decoded payloads while preserving full read validation of every row.
+  func unreferencedAttachments(
+    from candidates: Set<UUID>,
+    excluding excludedIDs: Set<UUID>,
+    among rows: [DraftRecord]
+  ) throws -> Set<UUID> {
+    try Task.checkCancellation()
+    var remaining = candidates
+    guard !remaining.isEmpty else { return [] }
+    recordDraftNeighborScan()
+    let rowsByID = indexDraftRows(rows)
+    var payloads: [UUID: Result<DraftPayload, any Error>] = [:]
+    payloads.reserveCapacity(rows.count)
+    for row in rows where !excludedIDs.contains(row.draftID) {
+      try Task.checkCancellation()
       if row.isThreadManifest {
-        if let thread = try? readThreadRow(row) {
-          threads.append(thread)
-        } else {
-          unreadable.append(UnreadableDraft(id: row.draftID, owner: owner))
+        guard (try? readThreadRow(row, rowsByID: rowsByID, payloadCache: &payloads)) != nil else {
+          return []
         }
         continue
       }
-      guard let owner, let body = try? draftPayload(row) else {
-        unreadable.append(UnreadableDraft(id: row.draftID, owner: owner))
+      guard let body = try? decodedDraftPayload(row, cache: &payloads) else { return [] }
+      remaining.subtract(body.allAttachments.map(\.id))
+      if remaining.isEmpty { return [] }
+    }
+    return remaining
+  }
+
+  private func decode(_ rows: [DraftRecord], owner: AccountRef) throws -> DraftBatch {
+    try Task.checkCancellation()
+    let rowsByID = indexDraftRows(rows)
+    var payloads: [UUID: Result<DraftPayload, any Error>] = [:]
+    payloads.reserveCapacity(rows.count)
+    var drafts: [Draft] = []
+    var threads: [ThreadDraft] = []
+    var unreadable: [UnreadableDraft] = []
+    var receiptDraftIDs: Set<UUID> = []
+    for row in rows {
+      try Task.checkCancellation()
+      let rowOwner = AccountID(storageKey: row.accountKey)
+      if row.isThreadManifest {
+        if let thread = try? readThreadRow(row, rowsByID: rowsByID, payloadCache: &payloads) {
+          threads.append(thread)
+          if let nextItem = thread.nextItem,
+            let body = try? payloads[nextItem.id]?.get(),
+            body.publication != nil
+          {
+            receiptDraftIDs.insert(nextItem.id)
+          }
+        } else {
+          unreadable.append(UnreadableDraft(id: row.draftID, owner: rowOwner))
+        }
+        continue
+      }
+      guard let rowOwner, let body = try? decodedDraftPayload(row, cache: &payloads) else {
+        unreadable.append(UnreadableDraft(id: row.draftID, owner: rowOwner))
         continue
       }
       // Items stay inside their group, including orphaned groups. A broken link never
       // becomes an independent post in the ordinary composer.
       if let threadID = body.threadID {
-        if !rows.contains(where: { $0.draftID == threadID && $0.isThreadManifest }) {
-          unreadable.append(UnreadableDraft(id: row.draftID, owner: owner))
+        if rowsByID[threadID]?.isThreadManifest != true {
+          unreadable.append(UnreadableDraft(id: row.draftID, owner: rowOwner))
         }
         continue
       }
+      if body.publication != nil {
+        receiptDraftIDs.insert(row.draftID)
+      }
       drafts.append(
         Draft(
-          id: row.draftID, owner: owner, target: body.target, text: body.text,
+          id: row.draftID, owner: rowOwner, target: body.target, text: body.text,
           attachments: body.attachments, poll: body.poll,
           updatedAt: row.updatedAt, revision: row.revision,
           options: body.effectiveOptions, videoSource: body.videoSource, unsent: body.unsent))
     }
+    try Task.checkCancellation()
     return DraftBatch(
       drafts: drafts.sorted {
         $0.updatedAt != $1.updatedAt
           ? $0.updatedAt > $1.updatedAt : $0.id.uuidString < $1.id.uuidString
       },
       unreadable: unreadable.sorted { $0.id.uuidString < $1.id.uuidString },
-      threads: threads.sorted { $0.updatedAt > $1.updatedAt })
+      threads: threads.sorted { $0.updatedAt > $1.updatedAt },
+      publicationSnapshot: DraftBatchPublicationSnapshot(
+        storeID: ObjectIdentifier(self), owner: owner, receiptDraftIDs: receiptDraftIDs))
   }
 
   func readDrafts(owner: AccountRef) throws -> DraftBatch {
+    recordDraftActorEntry()
     try validateDraftOwner(owner)
     let key = owner.id.storageKey
-    return decode(
+    return try decode(
       try modelContext.fetch(
-        FetchDescriptor<DraftRecord>(predicate: #Predicate { $0.accountKey == key })))
+        FetchDescriptor<DraftRecord>(predicate: #Predicate { $0.accountKey == key })),
+      owner: owner)
   }
 
-  func readDraft(_ id: UUID, owner: AccountRef) throws -> Draft? {
+  func readDraft(_ id: UUID, owner: AccountRef) throws
+    -> Draft?
+  {
+    recordDraftActorEntry()
     try validateDraftOwner(owner)
     guard let row = try draftRow(id), row.accountKey == owner.id.storageKey,
       !row.isThreadManifest, let body = try? draftPayload(row), body.threadID == nil
@@ -260,7 +386,10 @@ extension PersistenceActor {
       options: body.effectiveOptions, videoSource: body.videoSource, unsent: body.unsent)
   }
 
-  func saveDraft(_ draft: Draft, owner: AccountRef) throws -> Draft {
+  func saveDraft(_ draft: Draft, owner: AccountRef) throws
+    -> Draft
+  {
+    recordDraftActorEntry()
     try validateDraftOwner(owner)
     guard draft.owner == owner.id else { throw DraftError.wrongOwner }
     guard draft.threadID == nil else { throw ThreadDraftError.linkedItem }
@@ -298,11 +427,12 @@ extension PersistenceActor {
         // An ordinary edit never acknowledges an uncertain request or erases a confirmed post.
         body.publication = previous.publication
         body.preparedPollCard = body.poll != nil ? previous.preparedPollCard : nil
+        let changed = try body.changedMediaTasks(from: previous)
         let payload = try JSONEncoder().encode(body)
         let removed = try unreferencedAttachments(
-          of: row, keeping: Set(draft.allAttachments.map(\.id)))
-        try deleteUploadRows(
-          forDraftAttachments: removed.union(body.changedMediaTasks(from: previous)), owner: owner)
+          of: row, keeping: Set(draft.allAttachments.map(\.id)),
+          previousAttachments: previous.allAttachments)
+        try deleteUploadRows(forDraftAttachments: removed.union(changed), owner: owner)
         row.formatVersion = DraftRecord.draftFormat
         row.payload = payload
         row.updatedAt = draft.updatedAt
@@ -327,9 +457,8 @@ extension PersistenceActor {
     return saved
   }
 
-  func deleteDraft(_ id: UUID, revision: UUID, owner: AccountRef) throws -> [DraftAttachment] {
-    try validateDraftOwner(owner)
-    guard let row = try draftRow(id) else { throw DraftError.notFound }
+  func deletableDraft(_ row: DraftRecord, revision: UUID, owner: AccountRef) throws -> DraftPayload
+  {
     guard row.accountKey == owner.id.storageKey else { throw DraftError.wrongOwner }
     guard row.revision == revision else { throw DraftError.changed }
     let body = try draftPayload(row)
@@ -338,12 +467,24 @@ extension PersistenceActor {
     if let receipt = body.publication, receipt.post == nil {
       throw DraftPublicationError.uncertain
     }
+    return body
+  }
+
+  func deleteDraft(
+    _ id: UUID, revision: UUID, owner: AccountRef
+  ) throws -> [DraftAttachment] {
+    recordDraftActorEntry()
+    try validateDraftOwner(owner)
+    guard let row = try draftRow(id) else { throw DraftError.notFound }
+    let body = try deletableDraft(row, revision: revision, owner: owner)
     // Files still referenced by another row are never returned for deletion.
-    let unreferenced = try unreferencedAttachments(of: row)
+    let unreferenced = try unreferencedAttachments(
+      of: row, previousAttachments: body.allAttachments)
     let files = body.allAttachments.filter { unreferenced.contains($0.id) }
     do {
       try deleteUploadRows(forDraftAttachments: unreferenced, owner: owner)
       modelContext.delete(row)
+      try Task.checkCancellation()
       try modelContext.saveRecordingFailure()
     } catch {
       modelContext.rollback()

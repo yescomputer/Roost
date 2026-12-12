@@ -702,11 +702,11 @@ extension ComposerModel {
         return
       }
     }
-    for file in files where !file.isRemote { try? store.remove(file, owner: owner.id) }
     attachmentURLCache.removeAll()
     attachments = []
     poll = nil
     videoSource = nil
     edited = false
+    await ComposerAttachmentIO.removeFiles(files, owner: owner.id, from: store)
   }
 }

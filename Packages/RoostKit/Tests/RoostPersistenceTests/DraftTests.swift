@@ -3,9 +3,18 @@ import RoostDomain
 import RoostIdentity
 import RoostMedia
 import SwiftData
+import Synchronization
 import Testing
 
 @testable import RoostPersistence
+
+final class DraftTestBox<Value: Sendable>: Sendable {
+  private let mutex: Mutex<Value>
+  init(_ value: Value) { mutex = Mutex(value) }
+  func withLock<Result: Sendable>(_ body: (inout Value) -> Result) -> Result {
+    mutex.withLock { body(&$0) }
+  }
+}
 
 struct DraftTests {
 
@@ -209,4 +218,151 @@ struct DraftTests {
       try store.url(for: attachment, owner: owner)
     }
   }
+
+  @Test @MainActor
+  func draftsListReadFromMainActorPreservesSnapshotOrderingAndSessionBounds() async throws {
+    let database = try await PersistenceActor.open(inMemory: true)
+    let owner = try await install("100001", store: database)
+    let store = DraftStore(persistence: database)
+    let threads = ThreadDraftStore(persistence: database)
+
+    let older = try await store.save(
+      Draft(
+        owner: owner.id, target: .newPost, text: "older",
+        updatedAt: Date(timeIntervalSince1970: 1_700_000_000)), owner: owner)
+    let newer = try await store.save(
+      Draft(
+        owner: owner.id, target: .newPost, text: "newer",
+        updatedAt: Date(timeIntervalSince1970: 1_700_000_100)), owner: owner)
+    _ = try await store.beginPublication(newer, owner: owner)
+
+    let savedThread = try await threads.save(
+      ThreadDraft(
+        owner: owner.id,
+        items: [
+          Draft(owner: owner.id, target: .newPost, text: "part 1"),
+          Draft(owner: owner.id, target: .newPost, text: "part 2"),
+        ]), owner: owner)
+    let grant = try await threads.begin(savedThread, owner: owner)
+    let nextItem = try #require(try await threads.prepareNext(grant, owner: owner))
+    _ = try await threads.beginPublication(nextItem, grant: grant, owner: owner)
+    await threads.end(grant)
+
+    let abstractStore: any DraftStoring = store
+    let batch = try await abstractStore.drafts(owner: owner)
+    #expect(batch.drafts == [newer, older])
+    #expect(batch.threads == [savedThread])
+    #expect(batch.unreadable.isEmpty)
+    let snapshot = try #require(batch.publicationSnapshot)
+    #expect(snapshot.storeID == ObjectIdentifier(database))
+    #expect(snapshot.owner == owner)
+    #expect(snapshot.receiptDraftIDs == [newer.id, nextItem.id])
+
+    let superseded = AccountRef(id: owner.id, sessionGeneration: 2)
+    await store.synchronize(superseded)
+    await #expect(throws: DraftError.superseded) { try await store.drafts(owner: owner) }
+
+    let batches = try await withThrowingTaskGroup(of: DraftBatch.self) { group in
+      for _ in 0..<4 {
+        group.addTask { try await store.drafts(owner: superseded) }
+      }
+      var results: [DraftBatch] = []
+      for try await item in group { results.append(item) }
+      return results
+    }
+    #expect(batches.count == 4)
+    #expect(
+      batches.allSatisfy {
+        $0.drafts == [newer, older] && $0.threads == [savedThread]
+          && $0.publicationSnapshot?.owner == superseded
+      })
+  }
+
+  @Test @MainActor
+  func cancelledDraftsReadPropagatesCancellationWithoutAdvancingSessionGeneration() async throws {
+    let database = try await PersistenceActor.open(inMemory: true)
+    let owner = try await install("100001", store: database)
+    let store = DraftStore(persistence: database)
+    let saved = try await store.save(reply(owner), owner: owner)
+    let futureSession = AccountRef(id: owner.id, sessionGeneration: 2)
+
+    let cancelled = Task { @MainActor in
+      try await store.drafts(owner: futureSession)
+    }
+    cancelled.cancel()
+    await #expect(throws: CancellationError.self) { try await cancelled.value }
+
+    // Cancellation prevented the read from synchronizing a higher generation onto the store.
+    let batch = try await store.drafts(owner: owner)
+    #expect(batch.drafts == [saved])
+  }
+
+  @Test @MainActor
+  func draftStoreOperationsFromMainActorRunOffMainThreadAndHonorPreCancellation() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let url = root.appendingPathComponent("detached-drafts.store")
+    let database = try await PersistenceActor.open(url: url)
+    let owner = try await install("100001", store: database)
+    let store = DraftStore(persistence: database)
+    #if DEBUG
+      let actorEntries = DraftTestBox<[Bool]>([])
+      await database.observeDraftOperations(onActorEntry: { onMain in
+        actorEntries.withLock { $0.append(onMain) }
+      })
+    #endif
+
+    let saved = try await store.save(reply(owner), owner: owner)
+    #expect(try await store.drafts(owner: owner).drafts == [saved])
+    #expect(try await store.draft(saved.id, owner: owner) == saved)
+    var edited = saved
+    edited.text = "updated off main"
+    let updated = try await store.save(edited, owner: owner)
+    let updatedRevision = try #require(updated.revision)
+    let removedFiles = try await store.delete(updated.id, revision: updatedRevision, owner: owner)
+    #expect(removedFiles.count == 2)
+    #if DEBUG
+      let recorded = actorEntries.withLock { $0 }
+      #expect(recorded.count == 5)
+      #expect(recorded.allSatisfy { !$0 })
+    #endif
+
+    // Pre-cancelled mutations propagate cancellation without entering the actor or advancing
+    // session generation.
+    let kept = try await store.save(reply(owner), owner: owner)
+    let keptRevision = try #require(kept.revision)
+    #if DEBUG
+      let countBeforeCancel = actorEntries.withLock { $0.count }
+    #endif
+    let futureSession = AccountRef(id: owner.id, sessionGeneration: 2)
+
+    let cancelledSave = Task { @MainActor in
+      try await store.save(reply(futureSession), owner: futureSession)
+    }
+    cancelledSave.cancel()
+    await #expect(throws: CancellationError.self) { try await cancelledSave.value }
+
+    let cancelledDelete = Task { @MainActor in
+      try await store.delete(kept.id, revision: keptRevision, owner: futureSession)
+    }
+    cancelledDelete.cancel()
+    await #expect(throws: CancellationError.self) { try await cancelledDelete.value }
+
+    #if DEBUG
+      #expect(actorEntries.withLock { $0.count } == countBeforeCancel)
+    #endif
+    #expect(try await store.draft(kept.id, owner: owner) == kept)
+  }
 }
+
+#if DEBUG
+  extension PersistenceActor {
+    func observeDraftOperations(
+      onActorEntry: (@Sendable (Bool) -> Void)? = nil,
+      onNeighborScan: (@Sendable () -> Void)? = nil
+    ) {
+      draftActorEntry = onActorEntry
+      draftNeighborScan = onNeighborScan
+    }
+  }
+#endif

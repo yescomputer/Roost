@@ -95,18 +95,32 @@ public actor ThreadPublishCoordinator {
       guard job.snapshot.owner == owner else { throw ThreadDraftError.busy }
       return job.snapshot
     }
-    let current = try await threads.read(group.id, owner: owner)
+    let loaded = try await readThreadsWithPublications([group.id], owner: owner)
+    guard let entry = loaded[group.id] else { throw DraftError.notFound }
+    if let job = jobs[group.id], job.snapshot.phase.isRunning {
+      guard job.snapshot.owner == owner else { throw ThreadDraftError.busy }
+      return job.snapshot
+    }
+    let value = restoredSnapshot(for: entry.group, receipt: entry.nextPublication, owner: owner)
+    if jobs[group.id]?.snapshot != value {
+      jobs[group.id] = Job(snapshot: value, runID: UUID())
+      changed()
+    }
+    return value
+  }
+
+  private func restoredSnapshot(
+    for current: ThreadDraft, receipt: DraftPublicationReceipt?, owner: AccountRef
+  ) -> ThreadPublishSnapshot {
     let phase: ThreadPublishPhase
     if current.isComplete {
       phase = .completed
-    } else if let item = current.nextItem,
-      let receipt = try await drafts.publication(for: item.id, owner: owner)
-    {
+    } else if let receipt {
       phase = receipt.post.map { .needsVerification($0) } ?? .uncertain(receipt.attempt)
     } else {
       // Only a journal-free failure/stop is reusable. The group value does not contain the
       // child's receipt, so even an identical group must first check for a newly claimed send.
-      if let job = jobs[group.id], job.snapshot.owner == owner, job.snapshot.group == current {
+      if let job = jobs[current.id], job.snapshot.owner == owner, job.snapshot.group == current {
         switch job.snapshot.phase {
         case .failed, .stopped: return job.snapshot
         default: break
@@ -114,15 +128,78 @@ public actor ThreadPublishCoordinator {
       }
       phase = .idle
     }
-    // Another window may have started while persistence was read.
-    if let job = jobs[group.id], job.snapshot.phase.isRunning {
-      guard job.snapshot.owner == owner else { throw ThreadDraftError.busy }
-      return job.snapshot
+    return ThreadPublishSnapshot(owner: owner, group: current, phase: phase, stopping: false)
+  }
+
+  /// List restoration uses receipt hints only from the same account session and store.
+  /// Re-read live jobs and receipts, then send one update for the whole batch.
+  package func restore(
+    _ groups: [ThreadDraft], owner: AccountRef, snapshot: DraftBatchPublicationSnapshot? = nil
+  ) async throws {
+    guard !groups.isEmpty else { return }
+    let trusted = snapshot.flatMap {
+      threads.persistence === drafts.persistence
+        && $0.storeID == ObjectIdentifier(threads.persistence) && $0.owner == owner ? $0 : nil
     }
-    let value = ThreadPublishSnapshot(owner: owner, group: current, phase: phase, stopping: false)
-    jobs[group.id] = Job(snapshot: value, runID: UUID())
-    changed()
-    return value
+    var liveIDs: [UUID] = []
+    for group in groups {
+      guard group.owner == owner.id else { throw DraftError.wrongOwner }
+      if let job = jobs[group.id] {
+        if job.snapshot.phase.isRunning {
+          guard job.snapshot.owner == owner else { throw ThreadDraftError.busy }
+          continue
+        }
+        if trusted != nil, group.isComplete, job.snapshot.owner == owner,
+          job.snapshot.phase == .completed, job.snapshot.group == group
+        {
+          continue
+        }
+      } else if let trusted, !group.isComplete,
+        group.nextItem.map({ !trusted.receiptDraftIDs.contains($0.id) }) ?? true
+      {
+        // No existing job or durable receipt. Do not retain a copy of an idle group.
+        continue
+      }
+      liveIDs.append(group.id)
+    }
+    let live = try await readThreadsWithPublications(liveIDs, owner: owner)
+    var didChange = false
+    defer { if didChange { changed() } }
+    for id in liveIDs {
+      try Task.checkCancellation()
+      // A send may have started in another window during the read.
+      if let job = jobs[id], job.snapshot.phase.isRunning {
+        guard job.snapshot.owner == owner else { throw ThreadDraftError.busy }
+        continue
+      }
+      guard let entry = live[id] else { throw DraftError.notFound }
+      let value = restoredSnapshot(for: entry.group, receipt: entry.nextPublication, owner: owner)
+      if value.phase == .idle, jobs[id]?.snapshot.owner != owner {
+        if jobs.removeValue(forKey: id) != nil { didChange = true }
+      } else if jobs[id]?.snapshot != value {
+        jobs[id] = Job(snapshot: value, runID: UUID())
+        didChange = true
+      }
+    }
+  }
+
+  private func readThreadsWithPublications(_ ids: [UUID], owner: AccountRef) async throws
+    -> [UUID: RestoredThreadDraft]
+  {
+    let loaded = try await threads.readWithPublications(ids, owner: owner)
+    guard threads.persistence !== drafts.persistence else {
+      return loaded
+    }
+    let nextItemIDs = Set(loaded.values.compactMap { $0.group.nextItem?.id })
+    let receipts =
+      nextItemIDs.isEmpty ? [:] : try await drafts.publications(for: nextItemIDs, owner: owner)
+    var merged: [UUID: RestoredThreadDraft] = [:]
+    merged.reserveCapacity(loaded.count)
+    for (id, entry) in loaded {
+      let receipt = entry.group.nextItem.flatMap { receipts[$0.id] }
+      merged[id] = RestoredThreadDraft(group: entry.group, nextPublication: receipt)
+    }
+    return merged
   }
 
   @discardableResult

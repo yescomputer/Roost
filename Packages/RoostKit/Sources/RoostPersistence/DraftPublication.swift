@@ -74,6 +74,12 @@ extension DraftStore {
     try await persistence.draftPublication(for: id, owner: owner)
   }
 
+  package func publications(for ids: Set<UUID>, owner: AccountRef) async throws
+    -> [UUID: DraftPublicationReceipt]
+  {
+    try await persistence.draftPublications(for: ids, owner: owner)
+  }
+
   /// A new receipt grants one caller permission to create. An existing pending receipt always
   /// throws; an existing confirmed receipt resolves the old attempt without another request.
   public func beginPublication(
@@ -261,6 +267,54 @@ extension PersistenceActor {
     guard let row = try draftRow(id) else { return nil }
     guard row.accountKey == owner.id.storageKey else { throw DraftError.wrongOwner }
     return try draftPayload(row).publication
+  }
+
+  func draftPublications(for ids: Set<UUID>, owner: AccountRef) throws
+    -> [UUID: DraftPublicationReceipt]
+  {
+    try validateDraftOwner(owner)
+    guard !ids.isEmpty else { return [:] }
+    let key = owner.id.storageKey
+    if ids.count == 1, let id = ids.first {
+      guard let row = try draftRow(id) else { return [:] }
+      guard row.accountKey == key else { throw DraftError.wrongOwner }
+      guard let receipt = try draftPayload(row).publication else { return [:] }
+      return [id: receipt]
+    }
+    let rows: [DraftRecord]
+    if ids.count <= 64 {
+      let requested = Array(ids)
+      rows = try modelContext.fetch(
+        FetchDescriptor<DraftRecord>(predicate: #Predicate { requested.contains($0.draftID) }))
+    } else {
+      rows = try modelContext.fetch(
+        FetchDescriptor<DraftRecord>(predicate: #Predicate { $0.accountKey == key }))
+    }
+    var receipts: [UUID: DraftPublicationReceipt] = [:]
+    var found: Set<UUID> = []
+    if ids.count > 64 { found.reserveCapacity(ids.count) }
+    for row in rows where ids.contains(row.draftID) {
+      guard row.accountKey == key else { throw DraftError.wrongOwner }
+      if ids.count > 64 { found.insert(row.draftID) }
+      if let receipt = try draftPayload(row).publication {
+        receipts[row.draftID] = receipt
+      }
+    }
+    if ids.count > 64, found.count < ids.count {
+      let missing = Array(ids.subtracting(found))
+      var index = 0
+      while index < missing.count {
+        let end = min(index + 64, missing.count)
+        let chunk = Array(missing[index..<end])
+        let foreign = try modelContext.fetch(
+          FetchDescriptor<DraftRecord>(predicate: #Predicate { chunk.contains($0.draftID) }))
+        if foreign.contains(where: { $0.accountKey != key }) {
+          throw DraftError.wrongOwner
+        }
+        index = end
+      }
+    }
+    return receipts
   }
 
   func draftPreparedPollCard(for id: UUID, owner: AccountRef) throws -> PreparedPollCard? {

@@ -331,13 +331,44 @@ public struct UnreadableDraft: Sendable, Equatable, Identifiable {
   }
 }
 
+/// Authoritative receipt presence captured during one validated `DraftStore` snapshot read, so
+/// list-level publish restoration skips per-item queries for drafts that carry no receipt.
+package struct DraftBatchPublicationSnapshot: Sendable, Equatable {
+  package let storeID: ObjectIdentifier
+  package let owner: AccountRef
+  package let receiptDraftIDs: Set<UUID>
+
+  package init(storeID: ObjectIdentifier, owner: AccountRef, receiptDraftIDs: Set<UUID>) {
+    self.storeID = storeID
+    self.owner = owner
+    self.receiptDraftIDs = receiptDraftIDs
+  }
+}
+
 public struct DraftBatch: Sendable, Equatable {
   public let drafts: [Draft]
   public let threads: [ThreadDraft]
   public let unreadable: [UnreadableDraft]
+  package let publicationSnapshot: DraftBatchPublicationSnapshot?
+
   public init(drafts: [Draft], unreadable: [UnreadableDraft], threads: [ThreadDraft] = []) {
     self.drafts = drafts
     self.threads = threads
     self.unreadable = unreadable
+    self.publicationSnapshot = nil
+  }
+
+  package init(
+    drafts: [Draft], unreadable: [UnreadableDraft], threads: [ThreadDraft] = [],
+    publicationSnapshot: DraftBatchPublicationSnapshot?
+  ) {
+    self.drafts = drafts
+    self.threads = threads
+    self.unreadable = unreadable
+    self.publicationSnapshot = publicationSnapshot
+  }
+
+  public static func == (lhs: DraftBatch, rhs: DraftBatch) -> Bool {
+    lhs.drafts == rhs.drafts && lhs.threads == rhs.threads && lhs.unreadable == rhs.unreadable
   }
 }

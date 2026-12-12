@@ -217,26 +217,7 @@ public actor PublishCoordinator {
       if receipt.post != nil, !receipt.verificationPending {
         await cleanupConfirmedPublication(receipt, owner: owner)
       }
-      let phase: PublishTaskPhase
-      if let post = receipt.post {
-        phase =
-          receipt.verificationPending
-          ? .needsVerification(post)
-          : (receipt.revision == draft.revision || draft.unsent?.publishedPost == post
-            ? .completed(post) : .confirmedEarlier(post))
-      } else {
-        phase = .failed(.publishing)
-      }
-      let snapshot = PublishTaskSnapshot(
-        attempt: receipt.attempt, publicationAttempt: receipt.attempt,
-        owner: owner, draft: draft, phase: phase,
-        completedAttachments: draft.allAttachments.filter { $0.upload != nil }.count,
-        totalAttachments: draft.allAttachments.count, upload: nil, stopping: false,
-        requiresMediaConfirmation: receipt.mediaVerification != nil,
-        requiresCommunityConfirmation: receipt.communityVerification != nil,
-        dispatched: receipt.post != nil || receipt.verificationPending
-          || receipt.mediaVerification != nil || receipt.communityVerification != nil
-          || phase == .failed(.publishing))
+      let snapshot = restoredSnapshot(for: draft, receipt: receipt, owner: owner)
       if let active = jobs[draft.id], active.snapshot.phase.isRunning {
         guard active.snapshot.owner == owner else {
           throw PublishFailure(stage: .preparing, draft: draft)
@@ -247,18 +228,110 @@ public actor PublishCoordinator {
       changed()
       return snapshot
     }
-    if jobs[draft.id]?.snapshot.owner != owner { jobs[draft.id] = nil }
+    if reconcileRestoredWithoutReceipt(draft, owner: owner) {
+      changed()
+    }
+    return jobs[draft.id]?.snapshot
+  }
+
+  /// Restore list activity without issuing creation requests or broadcasting per draft.
+  package func restore(
+    _ savedDrafts: [Draft], owner: AccountRef, snapshot: DraftBatchPublicationSnapshot? = nil
+  ) async throws {
+    guard !savedDrafts.isEmpty else { return }
+    let trusted = snapshot.flatMap {
+      $0.storeID == ObjectIdentifier(drafts.persistence) && $0.owner == owner ? $0 : nil
+    }
+    var liveIDs = Set<UUID>()
+    for draft in savedDrafts {
+      guard draft.threadID == nil else { throw ThreadDraftError.linkedItem }
+      guard draft.owner == owner.id else { throw PublishFailure(stage: .preparing, draft: draft) }
+      if let job = jobs[draft.id], job.snapshot.phase.isRunning {
+        guard job.snapshot.owner == owner else {
+          throw PublishFailure(stage: .preparing, draft: draft)
+        }
+        continue
+      }
+      guard draft.revision != nil else { continue }
+      if trusted?.receiptDraftIDs.contains(draft.id) != false || jobs[draft.id] != nil {
+        liveIDs.insert(draft.id)
+      }
+    }
+    let receipts = try await drafts.publications(for: liveIDs, owner: owner)
+    var didChange = false
+    defer { if didChange { changed() } }
+    for draft in savedDrafts where liveIDs.contains(draft.id) {
+      try Task.checkCancellation()
+      if let active = jobs[draft.id], active.snapshot.phase.isRunning {
+        guard active.snapshot.owner == owner else {
+          throw PublishFailure(stage: .preparing, draft: draft)
+        }
+        continue
+      }
+      if let receipt = receipts[draft.id] {
+        if receipt.post != nil, !receipt.verificationPending {
+          await cleanupConfirmedPublication(receipt, owner: owner)
+        }
+        if let active = jobs[draft.id], active.snapshot.phase.isRunning {
+          guard active.snapshot.owner == owner else {
+            throw PublishFailure(stage: .preparing, draft: draft)
+          }
+          continue
+        }
+        let value = restoredSnapshot(for: draft, receipt: receipt, owner: owner)
+        if jobs[draft.id]?.snapshot != value {
+          jobs[draft.id] = Job(snapshot: value, revisions: [receipt.revision])
+          didChange = true
+        }
+      } else if reconcileRestoredWithoutReceipt(draft, owner: owner) {
+        didChange = true
+      }
+    }
+  }
+
+  private func restoredSnapshot(
+    for draft: Draft, receipt: DraftPublicationReceipt, owner: AccountRef
+  ) -> PublishTaskSnapshot {
+    let phase: PublishTaskPhase
+    if let post = receipt.post {
+      phase =
+        receipt.verificationPending
+        ? .needsVerification(post)
+        : (receipt.revision == draft.revision || draft.unsent?.publishedPost == post
+          ? .completed(post) : .confirmedEarlier(post))
+    } else {
+      phase = .failed(.publishing)
+    }
+    return PublishTaskSnapshot(
+      attempt: receipt.attempt, publicationAttempt: receipt.attempt,
+      owner: owner, draft: draft, phase: phase,
+      completedAttachments: draft.allAttachments.filter { $0.upload != nil }.count,
+      totalAttachments: draft.allAttachments.count, upload: nil, stopping: false,
+      requiresMediaConfirmation: receipt.mediaVerification != nil,
+      requiresCommunityConfirmation: receipt.communityVerification != nil,
+      dispatched: receipt.post != nil || receipt.verificationPending
+        || receipt.mediaVerification != nil || receipt.communityVerification != nil
+        || phase == .failed(.publishing))
+  }
+
+  private func reconcileRestoredWithoutReceipt(_ draft: Draft, owner: AccountRef) -> Bool {
+    var mutated = false
+    if let existing = jobs[draft.id], existing.snapshot.owner != owner {
+      jobs[draft.id] = nil
+      mutated = true
+    }
     if let job = jobs[draft.id], let revision = draft.revision,
       job.snapshot.draft.revision != revision, !job.revisions.contains(revision)
     {
       let previous = job.snapshot
       switch previous.phase {
       case .completed(let post), .confirmedEarlier(let post):
-        replace(previous, phase: .confirmedEarlier(post), draft: draft)
+        updateJobSnapshot(previous, phase: .confirmedEarlier(post), draft: draft)
+        mutated = true
       default: break
       }
     }
-    return jobs[draft.id]?.snapshot
+    return mutated
   }
 
   private func runAttempt(_ draft: Draft, owner: AccountRef, attempt: UUID) async {
@@ -385,7 +458,7 @@ public actor PublishCoordinator {
     jobs[id]?.task = nil
   }
 
-  private func replace(
+  private func updateJobSnapshot(
     _ old: PublishTaskSnapshot, phase: PublishTaskPhase, draft: Draft? = nil,
     stopping: Bool = false,
     publicationAttempt: UUID? = nil, failureCause: FailureCategory? = nil,
@@ -405,6 +478,20 @@ public actor PublishCoordinator {
       failureCause: failureCause,
       refusalCodes: refusalCodes ?? old.refusalCodes, dispatched: dispatched ?? old.dispatched,
       activeAttachmentID: activeAttachmentID, failedAttachmentID: failedAttachmentID)
+  }
+
+  private func replace(
+    _ old: PublishTaskSnapshot, phase: PublishTaskPhase, draft: Draft? = nil,
+    stopping: Bool = false,
+    publicationAttempt: UUID? = nil, failureCause: FailureCategory? = nil,
+    refusalCodes: [Int]? = nil, dispatched: Bool? = nil,
+    failedAttachmentID: UUID? = nil
+  ) {
+    updateJobSnapshot(
+      old, phase: phase, draft: draft, stopping: stopping,
+      publicationAttempt: publicationAttempt, failureCause: failureCause,
+      refusalCodes: refusalCodes, dispatched: dispatched,
+      failedAttachmentID: failedAttachmentID)
     changed()
   }
 

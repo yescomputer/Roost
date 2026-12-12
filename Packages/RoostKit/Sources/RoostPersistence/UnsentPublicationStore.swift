@@ -11,12 +11,17 @@ public struct UnsentPublicationStore: UnsentPublicationPersisting {
   {
     var ready = receipt
     ready.phase = .ready
-    return try await persistence.beginUnsent(ready, draft: draft, owner: owner)
+    let staged = ready
+    return try await persistence.runDetached {
+      try $0.beginUnsent(staged, draft: draft, owner: owner)
+    }
   }
   public func begin(_ receipt: UnsentPublication, draft: Draft, owner: AccountRef) async throws
     -> Draft
   {
-    try await persistence.beginUnsent(receipt, draft: draft, owner: owner)
+    try await persistence.runDetached {
+      try $0.beginUnsent(receipt, draft: draft, owner: owner)
+    }
   }
   public func update(_ receipt: UnsentPublication, owner: AccountRef) async throws -> Draft {
     try await persistence.updateUnsent(receipt, owner: owner)
@@ -72,6 +77,7 @@ extension PersistenceActor {
   }
 
   func beginUnsent(_ receipt: UnsentPublication, draft: Draft, owner: AccountRef) throws -> Draft {
+    recordDraftActorEntry()
     try validateDraftOwner(owner)
     guard receipt.owner == owner, receipt.draftID == draft.id,
       draft.owner == owner.id, let row = try draftRow(draft.id),
@@ -84,17 +90,32 @@ extension PersistenceActor {
     // The target lock is durable and shared by every window and coordinator, including a
     // different local draft opened for the same remote object.
     let key = owner.id.storageKey
-    for other in try modelContext.fetch(
-      FetchDescriptor<DraftRecord>(predicate: #Predicate { $0.accountKey == key }))
-    {
-      if other.isThreadManifest { continue }
+    let carrierID = row.draftID
+    let manifestFormat = DraftRecord.threadManifestFormat
+    let receiptKind = receipt.operation.kind
+    let receiptTargets = receipt.operation.targetIDs
+    let singleTarget = receiptTargets.count == 1 ? receiptTargets[0] : nil
+    let multiTargets: Set<String> = receiptTargets.count > 1 ? Set(receiptTargets) : []
+    let others = try modelContext.fetch(
+      FetchDescriptor<DraftRecord>(
+        predicate: #Predicate {
+          $0.accountKey == key && $0.draftID != carrierID && $0.formatVersion != manifestFormat
+        }))
+    for other in others {
+      try Task.checkCancellation()
+      if other.isThreadManifest || other.draftID == carrierID { continue }
       let previous = try draftPayload(other)
-      if let active = previous.unsent, active.locksSending,
-        active.operation.kind == receipt.operation.kind,
-        !Set(active.operation.targetIDs).isDisjoint(with: receipt.operation.targetIDs)
-      {
-        throw DraftPublicationError.uncertain
-      }
+      guard !receiptTargets.isEmpty, let active = previous.unsent, active.locksSending,
+        active.operation.kind == receiptKind
+      else { continue }
+      let activeTargets = active.operation.targetIDs
+      let overlaps =
+        if let singleTarget {
+          activeTargets.contains(singleTarget)
+        } else {
+          activeTargets.contains(where: multiTargets.contains)
+        }
+      if overlaps { throw DraftPublicationError.uncertain }
     }
     if receipt.phase == .ready && receipt.auxiliary {
       guard body.attachments.isEmpty, body.poll == nil, body.videoSource == nil else {

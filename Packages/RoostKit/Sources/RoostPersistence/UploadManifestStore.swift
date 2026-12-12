@@ -139,7 +139,22 @@ extension PersistenceActor {
   func deleteUploadRows(forDraftAttachments tasks: Set<UUID>, owner: AccountRef) throws {
     guard !tasks.isEmpty else { return }
     try validateUploadOwner(owner)
-    for row in try uploadRows(owner.id) where tasks.contains(row.taskID) {
+    let key = owner.id.storageKey
+    let rows: [UploadTaskRecord]
+    if tasks.count == 1, let task = tasks.first {
+      rows = try modelContext.fetch(
+        FetchDescriptor<UploadTaskRecord>(
+          predicate: #Predicate { $0.accountKey == key && $0.taskID == task }))
+    } else if tasks.count <= 64 {
+      let taskIDs = Array(tasks)
+      rows = try modelContext.fetch(
+        FetchDescriptor<UploadTaskRecord>(
+          predicate: #Predicate { $0.accountKey == key && taskIDs.contains($0.taskID) }))
+    } else {
+      rows = try modelContext.fetch(
+        FetchDescriptor<UploadTaskRecord>(predicate: #Predicate { $0.accountKey == key }))
+    }
+    for row in rows where tasks.contains(row.taskID) {
       guard decodeUpload(row, account: owner.id) != nil else { continue }
       modelContext.delete(row)
     }

@@ -96,7 +96,7 @@
                       .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                   }.buttonStyle(.plain)
                     .accessibilityIdentifier("draft-thread-" + thread.id.uuidString)
-                  if let snapshot = list.threadPublications.first(where: { $0.id == thread.id }) {
+                  if let snapshot = list.threadPublication(for: thread.id) {
                     ThreadPublicationSummary(snapshot: snapshot) {
                       Task { await list.stopThread(thread.id) }
                     }.foregroundStyle(.secondary)

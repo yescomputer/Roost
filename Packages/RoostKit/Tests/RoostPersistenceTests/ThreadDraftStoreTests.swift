@@ -1,10 +1,66 @@
 import Foundation
 import RoostDomain
 import RoostIdentity
+import RoostMedia
 import SwiftData
+import Synchronization
 import Testing
 
 @testable import RoostPersistence
+
+private final class CancellingAttachmentStore: AttachmentStoring {
+  private struct State: Sendable {
+    var removedIDs: [UUID] = []
+    var removeOnMainThread: [Bool] = []
+    var didCancel = false
+  }
+
+  private let inner: AttachmentStore
+  private let state = Mutex(State())
+  private let onFirstRemove: @Sendable () -> Void
+
+  init(wrapping inner: AttachmentStore, onFirstRemove: @escaping @Sendable () -> Void) {
+    self.inner = inner
+    self.onFirstRemove = onFirstRemove
+  }
+
+  var removedIDs: [UUID] { state.withLock { $0.removedIDs } }
+  var removeOnMainThread: [Bool] { state.withLock { $0.removeOnMainThread } }
+  var didCancel: Bool { state.withLock { $0.didCancel } }
+
+  func importFile(from source: URL, owner: AccountID, contentType: String?) throws
+    -> DraftAttachment
+  {
+    try inner.importFile(from: source, owner: owner, contentType: contentType)
+  }
+
+  func url(for attachment: DraftAttachment, owner: AccountID) throws -> URL {
+    try inner.url(for: attachment, owner: owner)
+  }
+
+  func remove(_ attachment: DraftAttachment, owner: AccountID) throws {
+    let onMain = Thread.isMainThread
+    let shouldCancel = state.withLock { current -> Bool in
+      current.removedIDs.append(attachment.id)
+      current.removeOnMainThread.append(onMain)
+      if !current.didCancel {
+        current.didCancel = true
+        return true
+      }
+      return false
+    }
+    if shouldCancel { onFirstRemove() }
+    try inner.remove(attachment, owner: owner)
+  }
+
+  func removeIfPresent(_ attachment: DraftAttachment, owner: AccountID) throws {
+    try inner.removeIfPresent(attachment, owner: owner)
+  }
+
+  func removeAccount(_ owner: AccountID) throws {
+    try inner.removeAccount(owner)
+  }
+}
 
 @MainActor struct ThreadDraftStoreTests {
   @Test(arguments: [false, true])
@@ -453,5 +509,581 @@ import Testing
     let rows = try check.fetch(FetchDescriptor<DraftRecord>())
     #expect(rows.count == 4)
     #expect(rows.first { $0.draftID == child.draftID }?.payload == preserved)
+  }
+
+  @Test func multipleThreadsIncludingMaxSizeStayOrderedIsolatedAndEditable() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let url = root.appendingPathComponent("multi-thread.store")
+    let database = try await PersistenceActor.open(url: url)
+    let owner = try await install("offline-multi-owner", database: database)
+    let other = try await install("offline-multi-other", database: database)
+    let drafts = DraftStore(persistence: database)
+    let threads = ThreadDraftStore(persistence: database)
+
+    let olderThread = try await threads.save(
+      ThreadDraft(
+        owner: owner.id,
+        items: ["A0", "A1", "A2"].map { Draft(owner: owner.id, target: .newPost, text: $0) },
+        updatedAt: Date(timeIntervalSince1970: 1_700_000_100)),
+      owner: owner)
+    var fullThread = try await threads.save(
+      ThreadDraft(
+        owner: owner.id,
+        items: (0..<ThreadDraft.maximumItems).map {
+          Draft(owner: owner.id, target: .newPost, text: "Post \($0)")
+        },
+        updatedAt: Date(timeIntervalSince1970: 1_700_000_200)),
+      owner: owner)
+    let newestThread = try await threads.save(
+      ThreadDraft(
+        owner: owner.id,
+        items: ["C0", "C1", "C2", "C3"].map {
+          Draft(owner: owner.id, target: .newPost, text: $0)
+        },
+        updatedAt: Date(timeIntervalSince1970: 1_700_000_300)),
+      owner: owner)
+    let standaloneOld = try await drafts.save(
+      Draft(
+        owner: owner.id, target: .newPost, text: "Solo old",
+        updatedAt: Date(timeIntervalSince1970: 1_700_000_050)),
+      owner: owner)
+    let standaloneNew = try await drafts.save(
+      Draft(
+        owner: owner.id, target: .newPost, text: "Solo new",
+        updatedAt: Date(timeIntervalSince1970: 1_700_000_150)),
+      owner: owner)
+
+    let otherThread = try await threads.save(group(other), owner: other)
+    let otherStandalone = try await drafts.save(
+      Draft(owner: other.id, target: .newPost, text: "Other solo"), owner: other)
+
+    let initialBatch = try await drafts.drafts(owner: owner)
+    #expect(initialBatch.unreadable.isEmpty)
+    #expect(initialBatch.drafts == [standaloneNew, standaloneOld])
+    #expect(initialBatch.threads.map(\.id) == [newestThread.id, fullThread.id, olderThread.id])
+    #expect(initialBatch.threads == [newestThread, fullThread, olderThread])
+    #expect(try await threads.read(fullThread.id, owner: owner) == fullThread)
+    #expect(fullThread.items.count == ThreadDraft.maximumItems)
+
+    let stale = fullThread
+    fullThread.items[12].text = "Edited middle post"
+    fullThread.updatedAt = Date(timeIntervalSince1970: 1_700_000_400)
+    let edited = try await threads.save(fullThread, owner: owner)
+    #expect(edited.revision != stale.revision)
+    #expect(edited.items.map(\.id) == stale.items.map(\.id))
+    #expect(edited.items[12].text == "Edited middle post")
+    #expect(edited.items[0].text == "Post 0" && edited.items[24].text == "Post 24")
+    await #expect(throws: DraftError.changed) { try await threads.save(stale, owner: owner) }
+
+    let reopenedDatabase = try await PersistenceActor.open(url: url)
+    let reopenedDrafts = DraftStore(persistence: reopenedDatabase)
+    let reopenedThreads = ThreadDraftStore(persistence: reopenedDatabase)
+    let reopenedBatch = try await reopenedDrafts.drafts(owner: owner)
+    #expect(reopenedBatch.unreadable.isEmpty)
+    #expect(reopenedBatch.drafts == [standaloneNew, standaloneOld])
+    #expect(reopenedBatch.threads.map(\.id) == [edited.id, newestThread.id, olderThread.id])
+    #expect(reopenedBatch.threads.first == edited)
+    #expect(try await reopenedThreads.read(edited.id, owner: owner) == edited)
+
+    let otherBatch = try await reopenedDrafts.drafts(owner: other)
+    #expect(otherBatch.threads == [otherThread])
+    #expect(otherBatch.drafts == [otherStandalone])
+    #expect(otherBatch.unreadable.isEmpty)
+  }
+
+  @Test
+  func crossAccountMissingAndOrphanedChildrenStayIsolatedAndNeverBecomeStandaloneDrafts()
+    async throws
+  {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let url = root.appendingPathComponent("isolation.store")
+    let database = try await PersistenceActor.open(url: url)
+    let owner = try await install("offline-iso-owner", database: database)
+    let other = try await install("offline-iso-other", database: database)
+    let drafts = DraftStore(persistence: database)
+    let threads = ThreadDraftStore(persistence: database)
+
+    let validThread = try await threads.save(group(owner), owner: owner)
+    let missingChildThread = try await threads.save(group(owner), owner: owner)
+    let standalone = try await drafts.save(
+      Draft(owner: owner.id, target: .newPost, text: "Standalone"), owner: owner)
+    let otherThread = try await threads.save(group(other), owner: other)
+
+    let crossAccountManifestID = UUID()
+    let orphanNonManifestID = UUID()
+    let orphanOtherAccountID = UUID()
+    let context = ModelContext(try await PersistenceActor.makeContainer(url: url))
+    let missingRow = try #require(
+      try context.fetch(FetchDescriptor<DraftRecord>()).first {
+        $0.draftID == missingChildThread.items[1].id
+      })
+    context.delete(missingRow)
+    context.insert(
+      DraftRecord(
+        draftID: crossAccountManifestID, accountKey: owner.id.storageKey,
+        formatVersion: DraftRecord.threadManifestFormat,
+        payload: try JSONEncoder().encode(
+          ThreadManifest(itemIDs: [otherThread.items[0].id], confirmed: [])),
+        updatedAt: Date(), revision: UUID()))
+    context.insert(
+      DraftRecord(
+        draftID: orphanNonManifestID, accountKey: owner.id.storageKey,
+        formatVersion: DraftRecord.draftFormat,
+        payload: try JSONEncoder().encode(
+          DraftPayload(
+            target: .newPost, text: "Orphan non-manifest", attachments: [],
+            threadID: standalone.id)),
+        updatedAt: Date(), revision: UUID()))
+    context.insert(
+      DraftRecord(
+        draftID: orphanOtherAccountID, accountKey: owner.id.storageKey,
+        formatVersion: DraftRecord.draftFormat,
+        payload: try JSONEncoder().encode(
+          DraftPayload(
+            target: .newPost, text: "Orphan foreign manifest", attachments: [],
+            threadID: otherThread.id)),
+        updatedAt: Date(), revision: UUID()))
+    try context.save()
+
+    let reopened = try await PersistenceActor.open(url: url)
+    let reopenedDrafts = DraftStore(persistence: reopened)
+    let reopenedThreads = ThreadDraftStore(persistence: reopened)
+    let batch = try await reopenedDrafts.drafts(owner: owner)
+    #expect(batch.threads == [validThread])
+    #expect(batch.drafts == [standalone])
+    #expect(batch.unreadable.count == 4)
+    #expect(
+      Set(batch.unreadable.map(\.id))
+        == Set([
+          missingChildThread.id, crossAccountManifestID, orphanNonManifestID, orphanOtherAccountID,
+        ]))
+
+    await #expect(throws: PersistenceError.corruptRecord) {
+      try await reopenedThreads.read(missingChildThread.id, owner: owner)
+    }
+    await #expect(throws: PersistenceError.corruptRecord) {
+      try await reopenedThreads.read(crossAccountManifestID, owner: owner)
+    }
+    let foreignChildAdopt = ThreadDraft(
+      owner: owner.id,
+      items: [
+        Draft(
+          id: otherThread.items[0].id, owner: owner.id, target: .newPost, text: "Steal foreign")
+      ])
+    await #expect(throws: DraftError.changed) {
+      try await reopenedThreads.save(foreignChildAdopt, owner: owner)
+    }
+
+    let otherBatch = try await reopenedDrafts.drafts(owner: other)
+    #expect(otherBatch.threads == [otherThread])
+    #expect(otherBatch.drafts.isEmpty && otherBatch.unreadable.isEmpty)
+  }
+
+  @Test func sharedAttachmentsCorruptNeighborDeferralAndSaveRollbackHold() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let url = root.appendingPathComponent("attachments-thread.store")
+    let database = try await PersistenceActor.open(url: url)
+    let owner = try await install("offline-attach-owner", database: database)
+    let drafts = DraftStore(persistence: database)
+    let threads = ThreadDraftStore(persistence: database)
+    let attachments = AttachmentStore(root: root.appendingPathComponent("attachments"))
+
+    func importSynthetic(_ name: String) throws -> DraftAttachment {
+      let source = root.appendingPathComponent(name)
+      try Data(name.utf8).write(to: source)
+      return try attachments.importFile(from: source, owner: owner.id, contentType: "image/png")
+    }
+
+    let sharedFile = try importSynthetic("shared.png")
+    let exclusiveFile = try importSynthetic("exclusive.png")
+    let deferredFile = try importSynthetic("deferred.png")
+
+    _ = try await drafts.save(
+      Draft(
+        owner: owner.id, target: .newPost, text: "Keeps shared attachment",
+        attachments: [sharedFile]),
+      owner: owner)
+    var inputA = group(owner)
+    inputA.items[0].attachments = [sharedFile]
+    inputA.items[1].attachments = [exclusiveFile]
+    var savedA = try await threads.save(inputA, owner: owner)
+    savedA.items[0].attachments = []
+    savedA.items[1].attachments = []
+    savedA = try await threads.save(savedA, owner: owner, cleaningWith: attachments)
+
+    #expect(throws: AttachmentError.invalidReference) {
+      try attachments.url(for: exclusiveFile, owner: owner.id)
+    }
+    #expect((try? attachments.url(for: sharedFile, owner: owner.id)) != nil)
+
+    var invalidEdit = savedA
+    invalidEdit.items[0].text = "Must roll back"
+    invalidEdit.items[1].target = .quote(PostIdentity(postID: "999"))
+    await #expect(throws: ThreadDraftError.invalid) {
+      try await threads.save(invalidEdit, owner: owner)
+    }
+    let afterRollback = try await threads.read(savedA.id, owner: owner)
+    #expect(afterRollback == savedA)
+
+    var inputB = group(owner)
+    inputB.items[0].attachments = [deferredFile]
+    var savedB = try await threads.save(inputB, owner: owner)
+
+    let context = ModelContext(try await PersistenceActor.makeContainer(url: url))
+    context.insert(
+      DraftRecord(
+        draftID: UUID(), accountKey: owner.id.storageKey, formatVersion: DraftRecord.draftFormat,
+        payload: Data("corrupt neighbor".utf8), updatedAt: Date(), revision: UUID()))
+    try context.save()
+
+    let reopened = try await PersistenceActor.open(url: url)
+    let reopenedThreads = ThreadDraftStore(persistence: reopened)
+    savedB.items[0].attachments = []
+    _ = try await reopenedThreads.save(savedB, owner: owner, cleaningWith: attachments)
+    #expect((try? attachments.url(for: deferredFile, owner: owner.id)) != nil)
+
+    var inputC = group(owner)
+    inputC.items[0].attachments = [deferredFile]
+    let savedC = try await reopenedThreads.save(inputC, owner: owner)
+    let deletedFiles = try await reopenedThreads.delete(savedC, owner: owner)
+    #expect(deletedFiles.isEmpty)
+    #expect((try? attachments.url(for: deferredFile, owner: owner.id)) != nil)
+  }
+
+  private func uploadManifest(_ task: UUID, owner: AccountRef) -> UploadManifest {
+    UploadManifest(
+      task: task, owner: owner, purpose: .post, mediaType: "image/png", category: "tweet_image",
+      segmentBytes: 4096, totalBytes: 64, sourceSHA256: String(repeating: "b", count: 64),
+      stage: .appending, mediaID: "media-\(task.uuidString)", completedSegments: [0],
+      createdAt: Date(timeIntervalSince1970: 1_700_000_000))
+  }
+
+  @Test func threadStoreOperationsFromMainActorRunOffMainThreadAndHonorPreCancellation()
+    async throws
+  {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let url = root.appendingPathComponent("detached-thread.store")
+    let database = try await PersistenceActor.open(url: url)
+    let owner = try await install("offline-detached-thread", database: database)
+    let attachments = AttachmentStore(root: root.appendingPathComponent("attachments"))
+    let source = root.appendingPathComponent("photo.png")
+    try Data("photo".utf8).write(to: source)
+    let file = try attachments.importFile(from: source, owner: owner.id, contentType: "image/png")
+
+    let threads = ThreadDraftStore(persistence: database)
+    #if DEBUG
+      let actorEntries = DraftTestBox<[Bool]>([])
+      await database.observeDraftOperations(onActorEntry: { onMain in
+        actorEntries.withLock { $0.append(onMain) }
+      })
+    #endif
+
+    var input = group(owner)
+    input.items[0].attachments = [file]
+    let saved = try await threads.save(input, owner: owner)
+    #expect(try await threads.read(saved.id, owner: owner) == saved)
+    let restored = try await threads.readWithPublications([saved.id], owner: owner)
+    #expect(restored[saved.id]?.group == saved)
+
+    var cleaned = saved
+    cleaned.items[0].attachments = []
+    let afterClean = try await threads.save(cleaned, owner: owner, cleaningWith: attachments)
+    #expect(throws: AttachmentError.invalidReference) {
+      try attachments.url(for: file, owner: owner.id)
+    }
+    let deleted = try await threads.delete(afterClean, owner: owner)
+    #expect(deleted.isEmpty)
+
+    #if DEBUG
+      let recorded = actorEntries.withLock { $0 }
+      #expect(recorded.count == 5)
+      #expect(recorded.allSatisfy { !$0 })
+    #endif
+
+    // Pre-cancelled operations propagate cancellation without entering the actor or advancing
+    // session generation.
+    let kept = try await threads.save(group(owner), owner: owner)
+    #if DEBUG
+      let countBeforeCancel = actorEntries.withLock { $0.count }
+    #endif
+    let futureSession = AccountRef(id: owner.id, sessionGeneration: 2)
+
+    let cancelledRead = Task { @MainActor in
+      try await threads.read(kept.id, owner: futureSession)
+    }
+    cancelledRead.cancel()
+    await #expect(throws: CancellationError.self) { try await cancelledRead.value }
+
+    let cancelledSave = Task { @MainActor in
+      try await threads.save(kept, owner: futureSession)
+    }
+    cancelledSave.cancel()
+    await #expect(throws: CancellationError.self) { try await cancelledSave.value }
+
+    let cancelledCleanSave = Task { @MainActor in
+      try await threads.save(kept, owner: futureSession, cleaningWith: attachments)
+    }
+    cancelledCleanSave.cancel()
+    await #expect(throws: CancellationError.self) { try await cancelledCleanSave.value }
+
+    let cancelledDelete = Task { @MainActor in
+      try await threads.delete(kept, owner: futureSession)
+    }
+    cancelledDelete.cancel()
+    await #expect(throws: CancellationError.self) { try await cancelledDelete.value }
+
+    #if DEBUG
+      #expect(actorEntries.withLock { $0.count } == countBeforeCancel)
+    #endif
+    #expect(try await threads.read(kept.id, owner: owner) == kept)
+  }
+
+  @Test func threadSaveScansNeighborsOnceCoalescesReceiptsAndPreservesMovedOrSharedMedia()
+    async throws
+  {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let url = root.appendingPathComponent("single-scan-thread.store")
+    let database = try await PersistenceActor.open(url: url)
+    let owner = try await install("offline-scan-owner", database: database)
+    let other = try await install("offline-scan-other", database: database)
+    let drafts = DraftStore(persistence: database)
+    let uploads = UploadManifestStore(persistence: database)
+    let attachments = AttachmentStore(root: root.appendingPathComponent("attachments"))
+
+    let threads = ThreadDraftStore(persistence: database)
+    #if DEBUG
+      let neighborScans = DraftTestBox(0)
+      await database.observeDraftOperations(onNeighborScan: {
+        neighborScans.withLock { $0 += 1 }
+      })
+    #endif
+
+    func importSynthetic(_ name: String) throws -> DraftAttachment {
+      let source = root.appendingPathComponent(name)
+      try Data(name.utf8).write(to: source)
+      return try attachments.importFile(from: source, owner: owner.id, contentType: "image/png")
+    }
+
+    let movedFile = try importSynthetic("moved.png")
+    let removedFromItem1 = try importSynthetic("removed-1.png")
+    let removedFromItem2 = try importSynthetic("removed-2.png")
+    let removedItemFile = try importSynthetic("removed-item.png")
+    let sharedWithPost = try importSynthetic("shared-post.png")
+    let sharedWithPoll = try importSynthetic("shared-poll.png")
+    let sharedWithOtherThread = try importSynthetic("shared-thread.png")
+    let editedFile = try importSynthetic("edited.png")
+
+    _ = try await drafts.save(
+      Draft(
+        owner: owner.id, target: .newPost, text: "Standalone neighbor",
+        attachments: [sharedWithPost]),
+      owner: owner)
+    _ = try await drafts.save(
+      Draft(
+        owner: owner.id, target: .newPost, text: "Poll neighbor",
+        poll: DraftPoll(
+          choices: [
+            DraftPoll.Choice(label: "Choice A", image: sharedWithPoll),
+            DraftPoll.Choice(label: "Choice B"),
+          ],
+          durationMinutes: 60)),
+      owner: owner)
+    var otherThreadInput = group(owner)
+    otherThreadInput.items[0].attachments = [sharedWithOtherThread]
+    _ = try await threads.save(otherThreadInput, owner: owner)
+
+    let targetInput = ThreadDraft(
+      owner: owner.id,
+      items: [
+        Draft(owner: owner.id, target: .newPost, text: "Item 0", attachments: [movedFile]),
+        Draft(
+          owner: owner.id, target: .newPost, text: "Item 1",
+          attachments: [removedFromItem1, sharedWithPost]),
+        Draft(
+          owner: owner.id, target: .newPost, text: "Item 2",
+          attachments: [removedFromItem2, sharedWithPoll]),
+        Draft(
+          owner: owner.id, target: .newPost, text: "Item 3",
+          attachments: [removedItemFile, sharedWithOtherThread]),
+        Draft(owner: owner.id, target: .newPost, text: "Item 4", attachments: [editedFile]),
+      ])
+    var saved = try await threads.save(targetInput, owner: owner)
+
+    let allTracked = [
+      movedFile, removedFromItem1, removedFromItem2, removedItemFile,
+      sharedWithPost, sharedWithPoll, sharedWithOtherThread, editedFile,
+    ]
+    for file in allTracked {
+      try await uploads.save(uploadManifest(file.id, owner: owner))
+      try await uploads.save(uploadManifest(file.id, owner: other))
+    }
+
+    // Moving an attachment between items performs zero neighbor scans and keeps both its file
+    // and its upload receipt.
+    #if DEBUG
+      neighborScans.withLock { $0 = 0 }
+    #endif
+    saved.items[0].attachments = []
+    saved.items[1].attachments.append(movedFile)
+    saved = try await threads.save(saved, owner: owner, cleaningWith: attachments)
+    #if DEBUG
+      #expect(neighborScans.withLock { $0 } == 0)
+    #endif
+    #expect((try? attachments.url(for: movedFile, owner: owner.id)) != nil)
+    #expect(try await uploads.manifest(task: movedFile.id, owner: owner) != nil)
+
+    // Removing attachments across multiple items, dropping a whole item, and editing another
+    // attachment's crop in one save performs exactly one neighbor scan (no post-commit rescan).
+    #if DEBUG
+      neighborScans.withLock { $0 = 0 }
+    #endif
+    saved.items[1].attachments = [movedFile]
+    saved.items[2].attachments = []
+    saved.items.remove(at: 3)
+    let crop = DraftMediaEdit(
+      sourceSHA256: String(repeating: "a", count: 64),
+      operation: .photoCrop(
+        MediaPhotoCrop(
+          x: 0, y: 0.25, width: 1, height: 0.5, sourceWidth: 128, sourceHeight: 80,
+          sourceOrientation: 1)))
+    saved.items[3].attachments[0].edit = crop
+    saved = try await threads.save(saved, owner: owner, cleaningWith: attachments)
+    #if DEBUG
+      #expect(neighborScans.withLock { $0 } == 1)
+    #endif
+
+    for removed in [removedFromItem1, removedFromItem2, removedItemFile] {
+      #expect(throws: AttachmentError.invalidReference) {
+        try attachments.url(for: removed, owner: owner.id)
+      }
+      #expect(try await uploads.manifest(task: removed.id, owner: owner) == nil)
+    }
+    for preserved in [movedFile, sharedWithPost, sharedWithPoll, sharedWithOtherThread] {
+      #expect((try? attachments.url(for: preserved, owner: owner.id)) != nil)
+      #expect(try await uploads.manifest(task: preserved.id, owner: owner) != nil)
+    }
+    // Edited media invalidates its upload receipt while keeping its local file intact.
+    #expect((try? attachments.url(for: editedFile, owner: owner.id)) != nil)
+    #expect(try await uploads.manifest(task: editedFile.id, owner: owner) == nil)
+    // Other account's upload receipts remain isolated and untouched.
+    #expect(try await uploads.manifests(owner: other).count == allTracked.count)
+
+    // With a corrupt neighbor present, removed attachments defer both file and receipt cleanup,
+    // while changedMediaTasks still unconditionally invalidates its upload receipt.
+    let deferredFile = try importSynthetic("deferred-corrupt.png")
+    let editedUnderCorrupt = try importSynthetic("edited-corrupt.png")
+    let rollbackFile = try importSynthetic("rollback-guard.png")
+    let corruptCaseInput = ThreadDraft(
+      owner: owner.id,
+      items: [
+        Draft(owner: owner.id, target: .newPost, text: "Drop me", attachments: [deferredFile]),
+        Draft(
+          owner: owner.id, target: .newPost, text: "Edit me", attachments: [editedUnderCorrupt]),
+        Draft(owner: owner.id, target: .newPost, text: "Guard me", attachments: [rollbackFile]),
+      ])
+    var corruptSaved = try await threads.save(corruptCaseInput, owner: owner)
+    for file in [deferredFile, editedUnderCorrupt, rollbackFile] {
+      try await uploads.save(uploadManifest(file.id, owner: owner))
+    }
+
+    // Attempting to change media while keeping an upload receipt fails and rolls back without
+    // deleting removed attachments or receipts.
+    var badEdit = corruptSaved
+    badEdit.items[2].attachments = []
+    badEdit.items[1].attachments[0].setWarnings([.adultContent])
+    badEdit.items[1].attachments[0].upload = UploadedMedia(
+      mediaID: "stale-upload", byteCount: 64, sha256: String(repeating: "c", count: 64),
+      uploadedAt: Date())
+    await #expect(throws: PersistenceError.corruptRecord) {
+      try await threads.save(badEdit, owner: owner, cleaningWith: attachments)
+    }
+    #expect(try await threads.read(corruptSaved.id, owner: owner) == corruptSaved)
+    #expect((try? attachments.url(for: rollbackFile, owner: owner.id)) != nil)
+    #expect(try await uploads.manifest(task: rollbackFile.id, owner: owner) != nil)
+
+    let context = ModelContext(try await PersistenceActor.makeContainer(url: url))
+    context.insert(
+      DraftRecord(
+        draftID: UUID(), accountKey: owner.id.storageKey, formatVersion: DraftRecord.draftFormat,
+        payload: Data("corrupt neighbor".utf8), updatedAt: Date(), revision: UUID()))
+    try context.save()
+
+    let reopened = try await PersistenceActor.open(url: url)
+    let reopenedThreads = ThreadDraftStore(persistence: reopened)
+    #if DEBUG
+      let reopenedScans = DraftTestBox(0)
+      await reopened.observeDraftOperations(onNeighborScan: {
+        reopenedScans.withLock { $0 += 1 }
+      })
+    #endif
+    let reopenedUploads = UploadManifestStore(persistence: reopened)
+
+    corruptSaved.items[0].attachments = []
+    corruptSaved.items[1].attachments[0].setWarnings([.adultContent])
+    _ = try await reopenedThreads.save(corruptSaved, owner: owner, cleaningWith: attachments)
+    #if DEBUG
+      #expect(reopenedScans.withLock { $0 } == 1)
+    #endif
+    #expect((try? attachments.url(for: deferredFile, owner: owner.id)) != nil)
+    #expect(try await reopenedUploads.manifest(task: deferredFile.id, owner: owner) != nil)
+    #expect((try? attachments.url(for: editedUnderCorrupt, owner: owner.id)) != nil)
+    #expect(try await reopenedUploads.manifest(task: editedUnderCorrupt.id, owner: owner) == nil)
+  }
+
+  @Test func postCommitCancellationDoesNotLoseCommittedThreadSaveOrSkipCleanup() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let url = root.appendingPathComponent("post-commit-cancel.store")
+    let database = try await PersistenceActor.open(url: url)
+    let owner = try await install("offline-cancel-owner", database: database)
+    let threads = ThreadDraftStore(persistence: database)
+    let attachments = AttachmentStore(root: root.appendingPathComponent("attachments"))
+
+    func importSynthetic(_ name: String) throws -> DraftAttachment {
+      let source = root.appendingPathComponent(name)
+      try Data(name.utf8).write(to: source)
+      return try attachments.importFile(from: source, owner: owner.id, contentType: "image/png")
+    }
+
+    let firstFile = try importSynthetic("first.png")
+    let secondFile = try importSynthetic("second.png")
+    var input = group(owner)
+    input.items[0].attachments = [firstFile]
+    input.items[1].attachments = [secondFile]
+    let saved = try await threads.save(input, owner: owner)
+
+    var edited = saved
+    edited.items[0].attachments = []
+    edited.items[1].attachments = []
+
+    let taskBox = DraftTestBox<Task<ThreadDraft, any Error>?>(nil)
+    let spy = CancellingAttachmentStore(wrapping: attachments) {
+      taskBox.withLock { $0 }?.cancel()
+    }
+    let saveTask = Task { @MainActor in
+      try await threads.save(edited, owner: owner, cleaningWith: spy)
+    }
+    taskBox.withLock { $0 = saveTask }
+
+    let committed = try await saveTask.value
+    #expect(spy.didCancel)
+    #expect(Set(spy.removedIDs) == Set([firstFile.id, secondFile.id]))
+    #expect(spy.removeOnMainThread == [false, false])
+    #expect(throws: AttachmentError.invalidReference) {
+      try attachments.url(for: firstFile, owner: owner.id)
+    }
+    #expect(throws: AttachmentError.invalidReference) {
+      try attachments.url(for: secondFile, owner: owner.id)
+    }
+    #expect(try await threads.read(saved.id, owner: owner) == committed)
   }
 }

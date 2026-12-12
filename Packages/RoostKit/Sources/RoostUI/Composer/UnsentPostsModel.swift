@@ -94,13 +94,21 @@ import RoostPlatform
     defer { if active && generation == ticket { loading = false } }
     failed = false
     do {
-      let recovered =
-        recover
-        ? try await coordinator.restore(owner: owner) : await coordinator.snapshots(owner: owner)
-      guard accepts(ticket) else { return }
-      tasks = recovered
-      let local = try await drafts.drafts(owner: owner).drafts.filter {
-        $0.unsent?.auxiliary == true
+      let local: [Draft]
+      if recover {
+        let restored = try await coordinator.restore(owner: owner, matching: drafts)
+        guard accepts(ticket) else { return }
+        tasks = restored.tasks
+        if let unchangedDrafts = restored.unchangedDrafts {
+          local = unchangedDrafts.isEmpty ? [] : await Self.filterLocalCopies(unchangedDrafts)
+        } else {
+          local = try await Self.loadLocalCopies(from: drafts, owner: owner)
+        }
+      } else {
+        let recovered = await coordinator.snapshots(owner: owner)
+        guard accepts(ticket) else { return }
+        tasks = recovered
+        local = try await Self.loadLocalCopies(from: drafts, owner: owner)
       }
       guard accepts(ticket) else { return }
       localCopies = local
@@ -108,21 +116,17 @@ import RoostPlatform
       async let scheduledRead = coordinator.read(.scheduled, owner: owner)
       let incomingDrafts = try await draftRead
       let incomingScheduled = try await scheduledRead
+      guard accepts(ticket) else { return }
+      let merged = await Self.mergeRemoteLists(
+        incomingDrafts: incomingDrafts, previousDrafts: xDrafts,
+        incomingScheduled: incomingScheduled, previousScheduled: scheduled,
+        confirmed: confirmed)
+      guard accepts(ticket) else { return }
       let snapshots = await coordinator.snapshots(owner: owner)
       try await drafts.validateOwner(owner)
       guard accepts(ticket) else { return }
-      xDrafts = incomingDrafts.map { row in
-        row.preservingKnownContent(
-          from: confirmedContent(for: row, snapshot: confirmed)
-            ?? xDrafts.first { $0.id == row.id })
-      }
-      scheduled = incomingScheduled.map { row in
-        row.preservingKnownContent(
-          from: confirmedContent(for: row, snapshot: confirmed)
-            ?? scheduled.first { $0.id == row.id })
-      }.sorted {
-        ($0.executeAtSeconds ?? Int64.max, $0.id) < ($1.executeAtSeconds ?? Int64.max, $1.id)
-      }
+      xDrafts = merged.drafts
+      scheduled = merged.scheduled
       tasks = snapshots
       loaded = true
     } catch {
@@ -130,10 +134,74 @@ import RoostPlatform
       failed = true
     }
   }
+  private nonisolated static func scheduledBefore(_ lhs: UnsentPost, _ rhs: UnsentPost) -> Bool {
+    (lhs.executeAtSeconds ?? Int64.max, lhs.id) < (rhs.executeAtSeconds ?? Int64.max, rhs.id)
+  }
+  private nonisolated static func auxiliaryCopies(in drafts: [Draft]) -> [Draft] {
+    drafts.filter { $0.unsent?.auxiliary == true }
+  }
+  @concurrent private nonisolated static func filterLocalCopies(_ drafts: [Draft]) async
+    -> [Draft]
+  {
+    guard !Task.isCancelled else { return [] }
+    return auxiliaryCopies(in: drafts)
+  }
+  @concurrent private nonisolated static func loadLocalCopies(
+    from drafts: any DraftStoring, owner: AccountRef
+  ) async throws -> [Draft] {
+    auxiliaryCopies(in: try await drafts.drafts(owner: owner).drafts)
+  }
+  @concurrent private nonisolated static func findRetainedAuxiliary(
+    from drafts: any DraftStoring, operation: UnsentOperation, owner: AccountRef,
+    includeLocalCopies: Bool
+  ) async throws -> (draft: Draft, localCopies: [Draft]?)? {
+    let rows = try await drafts.drafts(owner: owner).drafts
+    guard
+      let retained = rows.first(where: {
+        $0.unsent?.operation == operation && $0.unsent?.auxiliary == true
+          && $0.unsent?.locksSending == true
+      })
+    else { return nil }
+    return (retained, includeLocalCopies ? auxiliaryCopies(in: rows) : nil)
+  }
+  private nonisolated static func mergeRows(
+    _ incoming: [UnsentPost], previous: [UnsentPost], confirmed: UnsentTaskSnapshot?,
+    sortScheduled: Bool
+  ) -> [UnsentPost] {
+    guard !incoming.isEmpty else { return [] }
+    var previousByID: [String: UnsentPost] = [:]
+    previousByID.reserveCapacity(previous.count)
+    for row in previous where previousByID[row.id] == nil {
+      previousByID[row.id] = row
+    }
+    var merged: [UnsentPost] = []
+    merged.reserveCapacity(incoming.count)
+    for row in incoming {
+      let known = confirmedContent(for: row, snapshot: confirmed) ?? previousByID[row.id]
+      merged.append(row.preservingKnownContent(from: known))
+    }
+    if sortScheduled { merged.sort(by: scheduledBefore) }
+    return merged
+  }
+  @concurrent private nonisolated static func mergeRemoteLists(
+    incomingDrafts: [UnsentPost], previousDrafts: [UnsentPost],
+    incomingScheduled: [UnsentPost], previousScheduled: [UnsentPost],
+    confirmed: UnsentTaskSnapshot?
+  ) async -> (drafts: [UnsentPost], scheduled: [UnsentPost]) {
+    guard !Task.isCancelled else { return ([], []) }
+    let drafts = mergeRows(
+      incomingDrafts, previous: previousDrafts, confirmed: confirmed, sortScheduled: false)
+    guard !Task.isCancelled else { return ([], []) }
+    let scheduled = mergeRows(
+      incomingScheduled, previous: previousScheduled, confirmed: confirmed, sortScheduled: true)
+    return (drafts, scheduled)
+  }
   /// A completed, independently matched edit is also evidence of the user's explicit intent.
   /// Use that baseline when, for example, the user removed a disclosure. A later partial list
   /// alone still cannot erase any previously known field.
-  private func confirmedContent(for row: UnsentPost, snapshot: UnsentTaskSnapshot?) -> UnsentPost? {
+  private nonisolated static func confirmedContent(
+    for row: UnsentPost, snapshot: UnsentTaskSnapshot?
+  ) -> UnsentPost? {
     guard snapshot?.outcome == .confirmed, let receipt = snapshot?.receipt,
       receipt.operation.kind == row.kind,
       (receipt.remoteID ?? receipt.operation.targetIDs.first) == row.id
@@ -153,9 +221,7 @@ import RoostPlatform
     guard accepts(ticket) else { return nil }
     if result.outcome == .confirmed, let receipt = result.receipt, loaded {
       apply(receipt)
-      let local = try await drafts.drafts(owner: owner).drafts.filter {
-        $0.unsent?.auxiliary == true
-      }
+      let local = try await Self.loadLocalCopies(from: drafts, owner: owner)
       let snapshots = await coordinator.snapshots(owner: owner)
       guard accepts(ticket) else { return nil }
       localCopies = local
@@ -197,9 +263,7 @@ import RoostPlatform
     if operation.kind == .draft {
       xDrafts = change(xDrafts)
     } else {
-      scheduled = change(scheduled).sorted {
-        ($0.executeAtSeconds ?? Int64.max, $0.id) < ($1.executeAtSeconds ?? Int64.max, $1.id)
-      }
+      scheduled = change(scheduled).sorted(by: Self.scheduledBefore)
     }
   }
   public func move(_ draft: Draft, at date: Date? = nil) async -> UnsentTaskSnapshot? {
@@ -380,10 +444,8 @@ import RoostPlatform
     defer { end(ticket) }
     do {
       let files = try await drafts.delete(draft.id, revision: revision, owner: owner)
-      for file in files { try? attachments.remove(file, owner: owner.id) }
-      let local = try await drafts.drafts(owner: owner).drafts.filter {
-        $0.unsent?.auxiliary == true
-      }
+      await ComposerAttachmentIO.removeFiles(files, owner: owner.id, from: attachments)
+      let local = try await Self.loadLocalCopies(from: drafts, owner: owner)
       if accepts(ticket) { localCopies = local }
       return true
     } catch {
@@ -405,16 +467,19 @@ import RoostPlatform
       } else {
         operation = source.map { .editDraft($0.id) } ?? .createDraft
       }
-      let saved = try await auxiliary(
+      let resolved = try await auxiliaryResult(
         content: content, operation: operation, expected: source.map { [$0] } ?? [],
-        existing: existing)
-      let local = try await drafts.drafts(owner: owner).drafts.filter {
-        $0.unsent?.auxiliary == true
+        existing: existing, includeLocalCopies: true)
+      let local: [Draft]
+      if let cached = resolved.localCopies {
+        local = cached
+      } else {
+        local = try await Self.loadLocalCopies(from: drafts, owner: owner)
       }
       guard accepts(ticket) else { return nil }
       localCopies = local
       localCopyResult = LocalCopyResult(saved: true)
-      return saved
+      return resolved.draft
     } catch {
       guard accepts(ticket) else { return nil }
       localCopyResult = LocalCopyResult(saved: false)
@@ -430,6 +495,15 @@ import RoostPlatform
     content: UnsentContent, operation: UnsentOperation, expected: [UnsentPost],
     existing: Draft? = nil, initial: Draft? = nil
   ) async throws -> Draft {
+    try await auxiliaryResult(
+      content: content, operation: operation, expected: expected, existing: existing,
+      initial: initial, includeLocalCopies: false
+    ).draft
+  }
+  private func auxiliaryResult(
+    content: UnsentContent, operation: UnsentOperation, expected: [UnsentPost],
+    existing: Draft? = nil, initial: Draft? = nil, includeLocalCopies: Bool
+  ) async throws -> (draft: Draft, localCopies: [Draft]?) {
     let restored: Draft?
     if let initial {
       restored = initial
@@ -443,7 +517,7 @@ import RoostPlatform
       restored = nil
     }
     if let existing {
-      if existing.unsent?.locksSending == true { return existing }
+      if existing.unsent?.locksSending == true { return (existing, nil) }
       let receipt = UnsentPublication(
         owner: owner, draftID: existing.id, operation: operation,
         content: content, baselineIDs: nil, auxiliary: true, targets: expected)
@@ -453,12 +527,11 @@ import RoostPlatform
         carrier.target = restored.target
         carrier.options = restored.options
       }
-      return try await journal.stage(receipt, draft: carrier, owner: owner)
+      return (try await journal.stage(receipt, draft: carrier, owner: owner), nil)
     }
-    if let retained = try await drafts.drafts(owner: owner).drafts.first(where: {
-      $0.unsent?.operation == operation && $0.unsent?.auxiliary == true
-        && $0.unsent?.locksSending == true
-    }) {
+    if let retained = try await Self.findRetainedAuxiliary(
+      from: drafts, operation: operation, owner: owner, includeLocalCopies: includeLocalCopies)
+    {
       return retained
     }
     let draft = try await drafts.save(
@@ -466,6 +539,6 @@ import RoostPlatform
     let ready = UnsentPublication(
       owner: owner, draftID: draft.id, operation: operation, content: content,
       baselineIDs: nil, auxiliary: true, targets: expected)
-    return try await journal.stage(ready, draft: draft, owner: owner)
+    return (try await journal.stage(ready, draft: draft, owner: owner), nil)
   }
 }

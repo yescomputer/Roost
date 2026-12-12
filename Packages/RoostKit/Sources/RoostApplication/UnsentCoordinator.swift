@@ -69,13 +69,34 @@ public actor UnsentCoordinator {
     try await service.list(kind, owner: owner)
   }
   public func restore(owner: AccountRef) async throws -> [UnsentTaskSnapshot] {
+    try await restore(owner: owner, matching: drafts).tasks
+  }
+
+  /// Restores pending journals and returns the read drafts only when no reconciliation ran and
+  /// `store` is provably the same `DraftStore` persistence actor for `owner`.
+  package func restore(owner: AccountRef, matching store: any DraftStoring) async throws -> (
+    tasks: [UnsentTaskSnapshot], unchangedDrafts: [Draft]?
+  ) {
     let batch = try await drafts.drafts(owner: owner)
+    var reconciled = false
     for draft in batch.drafts where draft.unsent?.locksSending == true {
+      reconciled = true
       // Pending journals surviving a crash may have crossed transport before the process
       // could persist its callback. Recovery is read-only and conservatively keeps the lock.
       _ = try await reconcile(draft, owner: owner)
     }
-    return snapshots(owner: owner)
+    let unchanged = !reconciled && matchesDraftStore(store, batch: batch, owner: owner)
+    return (snapshots(owner: owner), unchanged ? batch.drafts : nil)
+  }
+
+  private func matchesDraftStore(
+    _ store: any DraftStoring, batch: DraftBatch, owner: AccountRef
+  ) -> Bool {
+    guard let concrete = store as? DraftStore,
+      concrete.persistence === drafts.persistence,
+      let snapshot = batch.publicationSnapshot
+    else { return false }
+    return snapshot.storeID == ObjectIdentifier(concrete.persistence) && snapshot.owner == owner
   }
   /// `baseline` is the caller's latest list of that kind. It only narrows candidates when a
   /// create's outcome stays unknown; an acknowledged write is confirmed without reading X.

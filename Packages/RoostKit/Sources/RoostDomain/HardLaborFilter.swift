@@ -7,9 +7,11 @@ public struct HardLaborFilterList: Sendable, Equatable, Codable {
   public static let maximumHandles = 100_000
   public static let maximumHandleScalars = 64
   public static let refreshInterval: TimeInterval = 24 * 60 * 60
-  public static let disabled = HardLaborFilterList(enabled: false, handles: [], updatedAt: nil)
+  public static let disabled = HardLaborFilterList(
+    enabled: false, canonicalHandles: [], updatedAt: nil)
   /// An account that has never changed the setting: on, with the list fetched on first load.
-  public static let initial = HardLaborFilterList(enabled: true, handles: [], updatedAt: nil)
+  public static let initial = HardLaborFilterList(
+    enabled: true, canonicalHandles: [], updatedAt: nil)
 
   public let enabled: Bool
   /// Canonical lowercased handles without a leading `@`, deduplicated and sorted by UTF-8 bytes.
@@ -20,6 +22,22 @@ public struct HardLaborFilterList: Sendable, Equatable, Codable {
     self.enabled = enabled
     self.handles = Self.isCanonical(handles) ? handles : Self.canonicalize(handles)
     self.updatedAt = updatedAt
+  }
+
+  /// Builds a list from a trusted snapshot whose handles were already canonicalized.
+  public init(enabled: Bool = true, snapshot: HardLaborListedSnapshot) {
+    self.init(enabled: enabled, canonicalHandles: snapshot.handles, updatedAt: snapshot.fetchedAt)
+  }
+
+  private init(enabled: Bool, canonicalHandles: [String], updatedAt: Date?) {
+    self.enabled = enabled
+    self.handles = canonicalHandles
+    self.updatedAt = updatedAt
+  }
+
+  /// Returns a copy with `enabled` toggled, reusing the already-canonical handle list.
+  public func withEnabled(_ enabled: Bool) -> HardLaborFilterList {
+    HardLaborFilterList(enabled: enabled, canonicalHandles: handles, updatedAt: updatedAt)
   }
 
   public static func normalizeHandle(_ raw: String) -> String? {

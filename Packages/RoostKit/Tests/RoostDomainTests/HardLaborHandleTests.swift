@@ -55,4 +55,36 @@ struct HardLaborHandleTests {
       }
     }
   }
+
+  @Test func reusingCanonicalHandlesPreservesInvariantsAndRawInitStillCanonicalizes() throws {
+    let fetchedAt = Date(timeIntervalSince1970: 1_700_000_000)
+    let snapshot = HardLaborListedSnapshot(
+      handles: [" @Bob ", "alice", "ALICE", "bad handle", "carol"], fetchedAt: fetchedAt)
+    let fromSnapshot = HardLaborFilterList(enabled: true, snapshot: snapshot)
+    #expect(fromSnapshot.enabled)
+    #expect(fromSnapshot.handles == ["alice", "bob", "carol"])
+    #expect(fromSnapshot.updatedAt == fetchedAt)
+    #expect(
+      fromSnapshot
+        == HardLaborFilterList(enabled: true, handles: snapshot.handles, updatedAt: fetchedAt))
+    #expect(fromSnapshot.makeMatcher().matches("@BOB"))
+    let encoded = try JSONEncoder().encode(fromSnapshot)
+    #expect(try JSONDecoder().decode(HardLaborFilterList.self, from: encoded) == fromSnapshot)
+
+    let disabledFromSnapshot = HardLaborFilterList(enabled: false, snapshot: snapshot)
+    #expect(!disabledFromSnapshot.enabled)
+    #expect(disabledFromSnapshot.handles == ["alice", "bob", "carol"])
+    #expect(disabledFromSnapshot.makeMatcher().isEmpty)
+
+    let disabled = fromSnapshot.withEnabled(false)
+    #expect(disabled == disabledFromSnapshot)
+    #expect(disabled.makeMatcher().isEmpty)
+    let reenabled = disabled.withEnabled(true)
+    #expect(reenabled == fromSnapshot)
+    #expect(reenabled.makeMatcher().matches("carol"))
+
+    let raw = HardLaborFilterList(
+      enabled: true, handles: ["@Zed", "alpha", "ALPHA", "bad\nhandle"], updatedAt: nil)
+    #expect(raw.handles == ["alpha", "zed"])
+  }
 }

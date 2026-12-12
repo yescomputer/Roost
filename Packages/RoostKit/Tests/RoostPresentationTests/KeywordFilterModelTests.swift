@@ -78,11 +78,45 @@ private actor KeywordMemoryStore: FilterRuleStoring {
     #expect(
       await model.saveKeywords(String(repeating: "x", count: 129), scope: .feed, owner: first)
         == .invalid(.keywordTooLong(line: 1, limit: 128)))
-    #expect(model.keywordLists[.feed] == feed)
+    #expect(model.keywordLists[.feed] == feed && model.saveFailed && !model.saving)
     await store.refuse(false)
     #expect(await model.saveKeywords("\n  ", scope: .feed, owner: first) == .saved(.empty))
     #expect(model.filters.feedKeywords.isEmpty && !model.filters.replyKeywords.isEmpty)
     #expect(model.filters.revision > revision)
+  }
+
+  @Test func overlappingKeywordSavesPreserveQueueOrderAndKeepFinalValidList() async throws {
+    let store = KeywordMemoryStore()
+    let model = FilterRulesModel(store: store, owner: first)
+    try await waitForObservation { model.state == .ready }
+    await store.hold()
+    let firstSave = Task { await model.saveKeywords("first-word", scope: .feed, owner: first) }
+    #expect(try await store.entered.next() == first)
+    let secondQueued = TestEvents<Int>()
+    let secondSave = Task {
+      secondQueued.send(1)
+      return await model.saveKeywords("second-word", scope: .feed, owner: first)
+    }
+    _ = try await secondQueued.next()
+    let invalidQueued = TestEvents<Int>()
+    let invalidSave = Task {
+      invalidQueued.send(1)
+      return await model.saveKeywords(
+        String(repeating: "x", count: 129), scope: .feed, owner: first)
+    }
+    _ = try await invalidQueued.next()
+    await store.release()
+
+    let firstList = try KeywordFilterList(text: "first-word")
+    let secondList = try KeywordFilterList(text: "second-word")
+    #expect(await firstSave.value == .saved(firstList))
+    #expect(await secondSave.value == .saved(secondList))
+    #expect(await invalidSave.value == .invalid(.keywordTooLong(line: 1, limit: 128)))
+    #expect(model.keywordLists[.feed] == secondList)
+    #expect(model.filters.feedKeywords.matches("SECOND-WORD"))
+    #expect(!model.filters.feedKeywords.matches("first-word"))
+    #expect(try await store.read(owner: first).keywords[.feed] == secondList)
+    #expect(!model.saving && !model.saveFailed)
   }
 
   @Test func savesShareOneQueueAndLateResultsCannotCrossAccountOrSession() async throws {

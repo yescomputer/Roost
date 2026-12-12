@@ -8,15 +8,33 @@ import Testing
 
 private actor HardLaborMemoryStore: FilterRuleStoring {
   private var data: [AccountID: HardLaborFilterList]
+  private var local: [AccountID: [FilterRule]]
+  private var keywords: [AccountID: [KeywordFilterScope: KeywordFilterList]]
   private var unreadable: [AccountID: [String]] = [:]
   private var refuses = false
-  init(_ data: [AccountID: HardLaborFilterList] = [:]) { self.data = data }
+  private var gate: TestSuspension?
+  let entered = TestEvents<HardLaborFilterList>()
+  init(
+    _ data: [AccountID: HardLaborFilterList] = [:],
+    local: [AccountID: [FilterRule]] = [:],
+    keywords: [AccountID: [KeywordFilterScope: KeywordFilterList]] = [:]
+  ) {
+    self.data = data
+    self.local = local
+    self.keywords = keywords
+  }
   func markUnreadable(_ owner: AccountID) { unreadable[owner] = [HardLaborFilterList.sourceID] }
   func refuse(_ value: Bool) { refuses = value }
+  func hold() { gate = TestSuspension() }
+  func release() {
+    gate?.release()
+    gate = nil
+  }
+  func storedHardLabor(_ owner: AccountID) -> HardLaborFilterList? { data[owner] }
   func read(owner: AccountRef) async throws -> StoredFilterRules {
     StoredFilterRules(
-      local: [], bundles: [], unreadableSources: unreadable[owner.id] ?? [],
-      hardLabor: data[owner.id] ?? .initial)
+      local: local[owner.id] ?? [], bundles: [], unreadableSources: unreadable[owner.id] ?? [],
+      keywords: keywords[owner.id] ?? [:], hardLabor: data[owner.id] ?? .initial)
   }
   func saveLocal(_ rules: [FilterRule], owner: AccountRef) async throws {}
   func saveBundle(_ bundle: VerifiedFilterBundle, owner: AccountRef) async throws {}
@@ -25,6 +43,10 @@ private actor HardLaborMemoryStore: FilterRuleStoring {
     async throws
   {}
   func saveHardLabor(_ list: HardLaborFilterList, owner: AccountRef) async throws {
+    if let gate {
+      entered.send(list)
+      try await gate.wait()
+    }
     if refuses { throw FilterRuleStoreError.unsupportedVersion }
     data[owner.id] = list
   }
@@ -135,6 +157,55 @@ private actor ScriptedHardLaborFetcher: HardLaborListFetching {
     #expect(await wrongAccount.setHardLaborEnabled(true, owner: other) == .discarded)
     await fetcher.release()
     wrongAccount.invalidate()
+  }
+
+  @Test func initialLoadPublishesMatchersEvenWithRejectedRulesAndQueuedToggleWins() async throws {
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let brokenRule = FilterRule(
+      id: "broken", order: 0, expression: FilterExpression(kind: .pattern, source: ".*"))
+    let store = HardLaborMemoryStore(
+      [
+        account.id: HardLaborFilterList(
+          enabled: true, handles: ["bot_a", "bot_b"], updatedAt: now)
+      ],
+      local: [account.id: [brokenRule]],
+      keywords: [
+        account.id: [
+          .feed: try KeywordFilterList(text: "feedword"),
+          .replies: try KeywordFilterList(text: "replyword"),
+        ]
+      ])
+    let model = FilterRulesModel(store: store, owner: account, now: { now })
+    try await waitForObservation { model.state == .ready }
+    #expect(model.storedRejections.map(\.reason) == [.matchesEmptyText])
+    #expect(model.filters.feedKeywords.matches("FEEDWORD"))
+    #expect(model.filters.replyKeywords.matches("REPLYWORD"))
+    #expect(model.filters.hardLabor.matches("BOT_A"))
+
+    await store.refuse(true)
+    #expect(await model.setHardLaborEnabled(false, owner: account) == .saveFailed)
+    #expect(model.saveFailed && model.hardLaborStatus == .saveFailed)
+    #expect(model.hardLabor.enabled && model.filters.hardLabor.matches("bot_a"))
+    await store.refuse(false)
+
+    await store.hold()
+    let disable = Task { await model.setHardLaborEnabled(false, owner: account) }
+    let firstWrite = try await store.entered.next()
+    #expect(!firstWrite.enabled && firstWrite.handles == ["bot_a", "bot_b"])
+    let queued = TestEvents<Int>()
+    let reenable = Task {
+      queued.send(1)
+      return await model.setHardLaborEnabled(true, owner: account)
+    }
+    _ = try await queued.next()
+    await store.release()
+
+    #expect(await disable.value == .discarded)
+    #expect(await reenable.value == .enabled)
+    #expect(model.hardLabor.enabled && model.hardLabor.handles == ["bot_a", "bot_b"])
+    #expect(model.filters.hardLabor.matches("bot_b"))
+    #expect(await store.storedHardLabor(account.id)?.enabled == true)
+    #expect(!model.saveFailed)
   }
 
   @Test func projectionCollapsesPostsRepliesAndRepostsWithoutHidingQuotesOrEditHistory()

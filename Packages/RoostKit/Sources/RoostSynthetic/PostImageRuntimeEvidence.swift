@@ -6,11 +6,12 @@
   /// Explicit reserved-data capture only; ordinary and live-account runs never write a bitmap.
   @MainActor enum PostImageRuntimeEvidence {
     private static var events: [[String: String]] = []
+    static func isEnabled(arguments: [String] = DevelopmentLaunchArguments.current) -> Bool {
+      GalleryRuntimeEvidence.isEnabled(arguments: arguments)
+        && arguments.contains("--roost-synthetic-post-image")
+    }
     static func record(_ record: PostImageProbeRecord) {
-      let arguments = DevelopmentLaunchArguments.current
-      guard GalleryRuntimeEvidence.enabled, arguments.contains("--roost-synthetic-post-image"),
-        ["800050", "800052"].contains(record.postID)
-      else { return }
+      guard isEnabled(), ["800050", "800052"].contains(record.postID) else { return }
       let root = URL.documentsDirectory.appendingPathComponent("roost-post-image-fixture")
       try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
       var row = ["event": record.event]

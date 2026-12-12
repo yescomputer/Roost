@@ -110,6 +110,86 @@
       #expect(unscoped.syntheticSignedInAccountID == nil)
     }
 
+    @Test func scrollProbeRequiresValidUITestUUIDSyntheticTimelinesAndEvidenceFlag() {
+      let enabled = LaunchConfiguration(
+        arguments: [
+          "--roost-ui-test", namespace.uuidString, "--roost-synthetic-timelines",
+          "--roost-scroll-restore-evidence",
+        ], environment: [:])
+      #expect(DevelopmentRuntimeObservations.makeProbeSink(enabled).scroll != nil)
+
+      let rejected: [([String], [String: String])] = [
+        ([], [:]),
+        (["--roost-ui-test", namespace.uuidString, "--roost-synthetic-timelines"], [:]),
+        (["--roost-ui-test", namespace.uuidString, "--roost-scroll-restore-evidence"], [:]),
+        (["--roost-synthetic-timelines", "--roost-scroll-restore-evidence"], [:]),
+        (
+          ["--roost-synthetic-timelines", "--roost-scroll-restore-evidence"],
+          ["ROOST_TEST_MODE": "1"]
+        ),
+        (
+          [
+            "--roost-ui-test", "not-a-uuid", "--roost-synthetic-timelines",
+            "--roost-scroll-restore-evidence",
+          ],
+          ["ROOST_TEST_MODE": "1"]
+        ),
+        (
+          ["--roost-synthetic-timelines", "--roost-scroll-restore-evidence", "--roost-ui-test"],
+          [:]
+        ),
+      ]
+      for (arguments, environment) in rejected {
+        let launch = LaunchConfiguration(arguments: arguments, environment: environment)
+        #expect(DevelopmentRuntimeObservations.makeProbeSink(launch).scroll == nil)
+      }
+    }
+
+    @Test func postImageProbeRequiresSyntheticScopeMediaCollectionAndPostImageFlag() {
+      let enabled = LaunchConfiguration(
+        arguments: [
+          "--roost-ui-test", namespace.uuidString, "--roost-synthetic-timelines",
+          "--roost-synthetic-media-collection", "--roost-synthetic-post-image",
+        ], environment: [:])
+      #expect(DevelopmentRuntimeObservations.makeProbeSink(enabled).postImage != nil)
+
+      let testModeEnabled = LaunchConfiguration(
+        arguments: [
+          "--roost-synthetic-timelines", "--roost-synthetic-media-collection",
+          "--roost-synthetic-post-image",
+        ], environment: ["ROOST_TEST_MODE": "1"])
+      let testModeSink = DevelopmentRuntimeObservations.makeProbeSink(testModeEnabled)
+      #expect(testModeSink.postImage != nil)
+      #expect(testModeSink.scroll == nil)
+
+      let rejected: [([String], [String: String])] = [
+        ([], [:]),
+        (["--roost-ui-test", namespace.uuidString, "--roost-synthetic-timelines"], [:]),
+        (
+          [
+            "--roost-ui-test", namespace.uuidString, "--roost-synthetic-timelines",
+            "--roost-synthetic-media-collection",
+          ], [:]
+        ),
+        (
+          [
+            "--roost-ui-test", namespace.uuidString, "--roost-synthetic-timelines",
+            "--roost-synthetic-post-image",
+          ], [:]
+        ),
+        (
+          [
+            "--roost-synthetic-timelines", "--roost-synthetic-media-collection",
+            "--roost-synthetic-post-image",
+          ], [:]
+        ),
+      ]
+      for (arguments, environment) in rejected {
+        let launch = LaunchConfiguration(arguments: arguments, environment: environment)
+        #expect(DevelopmentRuntimeObservations.makeProbeSink(launch).postImage == nil)
+      }
+    }
+
     @Test func productionConfigurationHasNoDevelopmentEntryPoints() {
       let configuration = ApplicationConfiguration.production
       #expect(configuration.namespaceID == nil)

@@ -11,8 +11,10 @@
     static func makeProbeSink(_ launch: LaunchConfiguration) -> DebugProbeSink {
       DebugProbeSink(
         gallery: GalleryRuntimeEvidence.enabled ? { GalleryRuntimeEvidence.record($0) } : nil,
-        scroll: { TimelineScrollRuntimeEvidence.record($0) },
-        postImage: (launch.syntheticTimelines && launch.usesSyntheticLogin)
+        scroll: TimelineScrollRuntimeEvidence.isEnabled(arguments: launch.arguments)
+          ? { TimelineScrollRuntimeEvidence.record($0) } : nil,
+        postImage: (launch.syntheticTimelines && launch.usesSyntheticLogin
+          && PostImageRuntimeEvidence.isEnabled(arguments: launch.arguments))
           ? { PostImageRuntimeEvidence.record($0) } : nil,
         playbackURL: (launch.syntheticTimelines && launch.usesSyntheticLogin
           && launch.has("--roost-synthetic-media-collection"))

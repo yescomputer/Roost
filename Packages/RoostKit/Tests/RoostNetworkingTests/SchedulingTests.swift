@@ -341,4 +341,88 @@ struct SchedulingTests {
     await new.finish(NetworkResponse(url: url, status: 200, body: Data("new".utf8)))
     #expect(try await second.value.body == Data("new".utf8))
   }
+
+  @Test(.timeLimit(.minutes(1)))
+  func genericCoalescerSharesOneCompletionReferenceAcrossWaiters() async throws {
+    final class CompletionToken: Sendable {}
+    let coalescer = ReadFlightCoalescer<String, CompletionToken>()
+    let calls = Calls()
+    let gate = AsyncStream<Void>.makeStream()
+    var events = await coalescer.observations().makeAsyncIterator()
+    let tasks = (0..<4).map { _ in
+      Task {
+        try await coalescer.perform(key: "shared") {
+          await calls.increment()
+          var iterator = gate.stream.makeAsyncIterator()
+          _ = await iterator.next()
+          return CompletionToken()
+        }
+      }
+    }
+    while let stats = await events.next() { if stats.waiters == 4 { break } }
+    gate.continuation.yield(())
+    var tokens: [CompletionToken] = []
+    for task in tasks { tokens.append(try await task.value) }
+    let first = try #require(tokens.first)
+    #expect(tokens.allSatisfy { $0 === first })
+    #expect(await calls.count == 1)
+    let next = try await coalescer.perform(key: "shared") {
+      await calls.increment()
+      return CompletionToken()
+    }
+    #expect(next !== first)
+    #expect(await calls.count == 2)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func bulkWaiterCancellationPreservesSurvivingWaiterAndIndependentFlight() async throws {
+    let coalescer = ReadCoalescer<String>()
+    let sharedCalls = Calls()
+    let otherCalls = Calls()
+    let shared = HeldResponse()
+    let other = HeldResponse()
+    let url = try #require(URL(string: "https://fixture.invalid/"))
+    var events = await coalescer.observations().makeAsyncIterator()
+    let count = 25
+    let survivor = count / 2
+    let sharedTasks = (0..<count).map { _ in
+      Task {
+        try await coalescer.perform(key: "shared") {
+          await sharedCalls.increment()
+          let response = await shared.wait()
+          try Task.checkCancellation()
+          return response
+        }
+      }
+    }
+    let otherTask = Task {
+      try await coalescer.perform(key: "other") {
+        await otherCalls.increment()
+        let response = await other.wait()
+        try Task.checkCancellation()
+        return response
+      }
+    }
+    while let stats = await events.next() {
+      if stats == CoalescerStatistics(flights: 2, waiters: count + 1) { break }
+    }
+    await shared.waitForEntry()
+    await other.waitForEntry()
+    for index in sharedTasks.indices where index != survivor { sharedTasks[index].cancel() }
+    for index in sharedTasks.indices where index != survivor {
+      await #expect(throws: CancellationError.self) { try await sharedTasks[index].value }
+    }
+    #expect(await coalescer.statistics == CoalescerStatistics(flights: 2, waiters: 2))
+    #expect(await events.next() == CoalescerStatistics(flights: 2, waiters: 2))
+    await other.finish(NetworkResponse(url: url, status: 200, body: Data("other".utf8)))
+    #expect(try await otherTask.value.body == Data("other".utf8))
+    #expect(await coalescer.statistics == CoalescerStatistics(flights: 1, waiters: 1))
+    #expect(await events.next() == CoalescerStatistics(flights: 1, waiters: 1))
+    await shared.finish(NetworkResponse(url: url, status: 200, body: Data("shared".utf8)))
+    #expect(try await sharedTasks[survivor].value.body == Data("shared".utf8))
+    #expect(await sharedCalls.count == 1)
+    #expect(await otherCalls.count == 1)
+    #expect(await coalescer.statistics == CoalescerStatistics(flights: 0, waiters: 0))
+    #expect(await events.next() == CoalescerStatistics(flights: 0, waiters: 0))
+  }
 }

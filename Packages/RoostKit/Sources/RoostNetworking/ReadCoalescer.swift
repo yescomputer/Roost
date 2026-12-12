@@ -8,12 +8,12 @@ public struct CoalescerStatistics: Sendable, Equatable {
 /// Deduplicates concurrent idempotent reads that share an identical request fingerprint (including
 /// account, credential revision, query generation and encoded parameters). Cancelling one waiter
 /// only cancels that caller; the underlying flight is cancelled only when the last waiter leaves.
-public actor ReadCoalescer<Key: Hashable & Sendable> {
+public actor ReadFlightCoalescer<Key: Hashable & Sendable, Value: Sendable> {
   private struct Flight {
     let id: UUID
     let startedAt: ContinuousClock.Instant
     let task: Task<Void, Never>
-    var waiters: [UUID: CheckedContinuation<NetworkResponse, any Error>]
+    var waiters: [UUID: CheckedContinuation<Value, any Error>]
   }
   private var flights: [Key: Flight] = [:]
   private var observers: [UUID: AsyncStream<CoalescerStatistics>.Continuation] = [:]
@@ -38,16 +38,16 @@ public actor ReadCoalescer<Key: Hashable & Sendable> {
   /// created after that boundary; an older flight keeps its existing waiters and cancellation.
   public func perform(
     key: Key, notBefore: ContinuousClock.Instant? = nil,
-    operation: @escaping @Sendable () async throws -> NetworkResponse
-  ) async throws -> NetworkResponse {
+    operation: @escaping @Sendable () async throws -> Value
+  ) async throws -> Value {
     if let notBefore, let flight = flights[key], flight.startedAt < notBefore {
       try Task.checkCancellation()
-      let response = try await operation()
+      let value = try await operation()
       try Task.checkCancellation()
-      return response
+      return value
     }
     let waiter = UUID()
-    let response: NetworkResponse = try await withTaskCancellationHandler {
+    let value: Value = try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { continuation in
         if Task.isCancelled {
           continuation.resume(throwing: CancellationError())
@@ -60,7 +60,7 @@ public actor ReadCoalescer<Key: Hashable & Sendable> {
           // Capture before the task can dispatch HTTP: this is a conservative lower bound.
           let startedAt = ContinuousClock.now
           let task = Task.detached { [weak self] in
-            let result: Result<NetworkResponse, any Error>
+            let result: Result<Value, any Error>
             do { result = .success(try await operation()) } catch { result = .failure(error) }
             await self?.finish(key: key, id: id, result: result)
           }
@@ -73,10 +73,10 @@ public actor ReadCoalescer<Key: Hashable & Sendable> {
       Task { await self.cancel(key: key, waiter: waiter) }
     }
     try Task.checkCancellation()
-    return response
+    return value
   }
 
-  private func finish(key: Key, id: UUID, result: Result<NetworkResponse, any Error>) {
+  private func finish(key: Key, id: UUID, result: Result<Value, any Error>) {
     guard let flight = flights[key], flight.id == id else { return }
     flights.removeValue(forKey: key)
     for waiter in flight.waiters.values { waiter.resume(with: result) }
@@ -84,15 +84,14 @@ public actor ReadCoalescer<Key: Hashable & Sendable> {
   }
 
   private func cancel(key: Key, waiter: UUID) {
-    guard var flight = flights[key], let continuation = flight.waiters.removeValue(forKey: waiter)
-    else { return }
-    continuation.resume(throwing: CancellationError())
-    if flight.waiters.isEmpty {
-      flights.removeValue(forKey: key)
-      flight.task.cancel()
-    } else {
-      flights[key] = flight
+    guard let continuation = flights[key]?.waiters.removeValue(forKey: waiter) else { return }
+    if flights[key]?.waiters.isEmpty == true {
+      flights.removeValue(forKey: key)?.task.cancel()
     }
+    continuation.resume(throwing: CancellationError())
     publish()
   }
 }
+
+public typealias ReadCoalescer<Key: Hashable & Sendable> =
+  ReadFlightCoalescer<Key, NetworkResponse>

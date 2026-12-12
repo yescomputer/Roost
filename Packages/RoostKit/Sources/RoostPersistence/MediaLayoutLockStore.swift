@@ -14,6 +14,61 @@ public import RoostIdentity
 public actor MediaLayoutLockStore: MediaLayoutLockStoring {
   public typealias LockedDimensions = MediaLayoutDimensions
 
+  private struct ScopeEntries: Sendable {
+    var entries: [String: LockedDimensions] = [:]
+
+    mutating func record(
+      _ locked: LockedDimensions, for digest: String, capacity: Int
+    ) -> Bool {
+      if let existing = entries[digest],
+        existing.width == locked.width, existing.height == locked.height
+      {
+        return false
+      }
+      let wasPresent = entries.updateValue(locked, forKey: digest) != nil
+      let excess = entries.count - capacity
+      guard excess > 0 else { return true }
+      if excess == 1 {
+        guard let oldestIndex = oldestEntryIndex() else { return true }
+        let evictedKey = entries.remove(at: oldestIndex).key
+        return wasPresent || evictedKey != digest
+      }
+      trimExcess(excess)
+      return true
+    }
+
+    private func oldestEntryIndex() -> [String: LockedDimensions].Index? {
+      var index = entries.startIndex
+      guard index != entries.endIndex else { return nil }
+      let keys = entries.keys
+      let values = entries.values
+      var oldestIndex = index
+      var oldestDate = values[index].updatedAt
+      entries.formIndex(after: &index)
+      while index != entries.endIndex {
+        let date = values[index].updatedAt
+        if date < oldestDate || (date == oldestDate && keys[index] < keys[oldestIndex]) {
+          oldestIndex = index
+          oldestDate = date
+        }
+        entries.formIndex(after: &index)
+      }
+      return oldestIndex
+    }
+
+    private mutating func trimExcess(_ excess: Int) {
+      let ordered = entries.sorted { lhs, rhs in
+        if lhs.value.updatedAt != rhs.value.updatedAt {
+          return lhs.value.updatedAt < rhs.value.updatedAt
+        }
+        return lhs.key < rhs.key
+      }
+      for (evictKey, _) in ordered.prefix(excess) {
+        entries.removeValue(forKey: evictKey)
+      }
+    }
+  }
+
   private struct Envelope: Codable, Sendable {
     let formatVersion: Int
     let scopeKey: String
@@ -30,7 +85,7 @@ public actor MediaLayoutLockStore: MediaLayoutLockStoring {
   private let credentialAuthority: CredentialRevisionAuthority?
   private var generations: [AccountID: UInt64] = [:]
   private var observedRemovalEpochs: [AccountID: UInt64] = [:]
-  private var loadedScopes: [String: [String: LockedDimensions]] = [:]
+  private var loadedScopes: [String: ScopeEntries] = [:]
   /// Scopes recorded since their last write, with the owner whose session authorizes it.
   private var dirty: [String: AccountRef?] = [:]
   private var flushTask: Task<Void, Never>?
@@ -102,17 +157,20 @@ public actor MediaLayoutLockStore: MediaLayoutLockStoring {
   public func aspectRatio(for resourceKey: String, account: AccountID?) -> Double? {
     guard !resourceKey.isEmpty else { return nil }
     if let account { invalidateRemovedStateIfNeeded(for: account) }
-    let key = scopeKey(account)
-    let map = loadScopeIfNeeded(account: account, scope: key)
-    return map[Self.digest(for: resourceKey)]?.aspectRatio
+    let scope = scopeKey(account)
+    ensureScopeLoaded(account: account, scope: scope)
+    return loadedScopes[scope]?.entries[Self.digest(for: resourceKey)]?.aspectRatio
   }
 
   public func snapshot(account: AccountID?) -> [String: Double] {
     if let account { invalidateRemovedStateIfNeeded(for: account) }
-    let map = loadScopeIfNeeded(account: account, scope: scopeKey(account))
+    let scope = scopeKey(account)
+    ensureScopeLoaded(account: account, scope: scope)
+    guard let index = loadedScopes.index(forKey: scope) else { return [:] }
+    let entries = loadedScopes.values[index].entries
     var ratios: [String: Double] = [:]
-    ratios.reserveCapacity(map.count)
-    for (digest, item) in map {
+    ratios.reserveCapacity(entries.count)
+    for (digest, item) in entries {
       if let ratio = item.aspectRatio {
         ratios[digest] = ratio
       }
@@ -137,20 +195,15 @@ public actor MediaLayoutLockStore: MediaLayoutLockStoring {
       return nil
     }
     let scope = scopeKey(owner?.id)
-    var map = loadScopeIfNeeded(account: owner?.id, scope: scope)
+    ensureScopeLoaded(account: owner?.id, scope: scope)
     let digest = Self.digest(for: resourceKey)
     let locked = LockedDimensions(width: width, height: height, updatedAt: now)
-    if let existing = map[digest], existing.width == width, existing.height == height {
+    guard
+      loadedScopes[scope, default: ScopeEntries()].record(
+        locked, for: digest, capacity: capacityPerScope)
+    else {
       return locked.aspectRatio
     }
-    map[digest] = locked
-    if map.count > capacityPerScope {
-      let sorted = map.sorted { $0.value.updatedAt < $1.value.updatedAt }
-      for (evictKey, _) in sorted.prefix(map.count - capacityPerScope) {
-        map.removeValue(forKey: evictKey)
-      }
-    }
-    loadedScopes[scope] = map
     dirty[scope] = owner
     if flushTask == nil {
       let delay = flushDelay
@@ -176,10 +229,11 @@ public actor MediaLayoutLockStore: MediaLayoutLockStoring {
     let pending = dirty
     dirty.removeAll()
     for (scope, owner) in pending {
-      guard let map = loadedScopes[scope] else { continue }
+      guard let scopeEntries = loadedScopes[scope] else { continue }
       do {
         let data = try JSONEncoder().encode(
-          Envelope(formatVersion: Self.formatVersion, scopeKey: scope, entries: map))
+          Envelope(
+            formatVersion: Self.formatVersion, scopeKey: scope, entries: scopeEntries.entries))
         let publishGate: ((() throws -> Void) throws -> Void)? =
           if let owner, let authority = credentialAuthority {
             { publish in
@@ -299,8 +353,12 @@ public actor MediaLayoutLockStore: MediaLayoutLockStoring {
     return directory.appendingPathComponent(digest + ".json")
   }
 
-  private func loadScopeIfNeeded(account: AccountID?, scope: String) -> [String: LockedDimensions] {
-    if let cached = loadedScopes[scope] { return cached }
+  private func ensureScopeLoaded(account: AccountID?, scope: String) {
+    guard loadedScopes.index(forKey: scope) == nil else { return }
+    loadedScopes[scope] = loadScopeFromDisk(account: account, scope: scope)
+  }
+
+  private func loadScopeFromDisk(account: AccountID?, scope: String) -> ScopeEntries {
     let file = fileURL(account: account)
     guard FileManager.default.fileExists(atPath: file.path),
       let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
@@ -309,11 +367,9 @@ public actor MediaLayoutLockStore: MediaLayoutLockStoring {
       let envelope = try? JSONDecoder().decode(Envelope.self, from: data),
       envelope.formatVersion == Self.formatVersion, envelope.scopeKey == scope
     else {
-      loadedScopes[scope] = [:]
-      return [:]
+      return ScopeEntries()
     }
     let valid = envelope.entries.filter { $0.value.aspectRatio != nil }
-    loadedScopes[scope] = valid
-    return valid
+    return ScopeEntries(entries: valid)
   }
 }

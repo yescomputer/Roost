@@ -68,8 +68,8 @@ private actor DecodeGate: ImageDecoding {
   /// Each marker stands for different bytes, which a cache variant only gets under its own key.
   private func start(
     _ coordinator: ImageDecodeCoordinator, marker: UInt8 = 1, resource: String = "image",
-    dimension: Int = 32, owner: AccountRef? = nil, revision: UInt64? = nil,
-    priority: NetworkPriority = .normal, fromNetwork: Bool = false
+    variant: String? = nil, dimension: Int = 32, owner: AccountRef? = nil, revision: UInt64? = nil,
+    priority: NetworkPriority = .normal, origin: ImageDecodeCoordinator.Origin = .cached(1)
   ) -> Task<DecodedImage, any Error> {
     let access: ImageAccess = owner.map(ImageAccess.account) ?? .publicResource
     let credential = owner.flatMap { owner in
@@ -77,11 +77,11 @@ private actor DecodeGate: ImageDecoding {
     }
     let key = MediaByteKey(
       scope: owner.map { .account($0.id) } ?? .publicResource, resource: resource,
-      variant: "original-\(marker)")
+      variant: variant ?? "original-\(marker)")
     return Task {
       try await coordinator.decode(
         Data([marker]), maximumDimension: dimension, access: access, credential: credential,
-        resource: key, priority: priority, fromNetwork: fromNetwork)
+        resource: key, priority: priority, origin: origin)
     }
   }
 
@@ -91,13 +91,50 @@ private actor DecodeGate: ImageDecoding {
     var events = await decoder.started().makeAsyncIterator()
     let first = start(coordinator)
     #expect(await events.next() == 1)
-    let network = start(coordinator, fromNetwork: true)
+    let network = start(coordinator, origin: .network(UUID()))
     #expect(await events.next() == 2)
     await decoder.finish(1)
     await decoder.finish(2)
     _ = try await first.value
     _ = try await network.value
     #expect(await decoder.calls == 2)
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+  func differentByteGenerationsOfTheSameLengthNeverShareADecode(network: Bool) async throws {
+    let decoder = DecodeGate()
+    let coordinator = ImageDecodeCoordinator(decoder: decoder, limits: ImageLimits())
+    var events = await decoder.started().makeAsyncIterator()
+    let first = start(
+      coordinator, marker: 1, variant: "shared", origin: network ? .network(UUID()) : .cached(1))
+    #expect(await events.next() == 1)
+    let second = start(
+      coordinator, marker: 2, variant: "shared", origin: network ? .network(UUID()) : .cached(2))
+    #expect(await events.next() == 2)
+    #expect(await decoder.markers[1] == 1)
+    #expect(await decoder.markers[2] == 2)
+    await decoder.finish(1)
+    await decoder.finish(2)
+    _ = try await first.value
+    _ = try await second.value
+    #expect(await decoder.calls == 2)
+  }
+
+  @Test func consumersFromTheSameNetworkTransferShareOneDecode() async throws {
+    let decoder = DecodeGate()
+    let coordinator = ImageDecodeCoordinator(decoder: decoder, limits: ImageLimits())
+    var events = await decoder.started().makeAsyncIterator()
+    let observations = await coordinator.observations()
+    let transfer = UUID()
+    let first = start(coordinator, marker: 1, variant: "shared", origin: .network(transfer))
+    #expect(await events.next() == 1)
+    let second = start(coordinator, marker: 1, variant: "shared", origin: .network(transfer))
+    for await state in observations where state.consumers == 2 { break }
+    #expect(await decoder.calls == 1)
+    await decoder.finish(1)
+    _ = try await first.value
+    _ = try await second.value
+    #expect(await decoder.calls == 1)
   }
 
   @Test func twoSlotsKeepPriorityAndAnInteractiveConsumerPromotesSharedQueuedWork() async throws {
@@ -222,6 +259,201 @@ private actor DecodeGate: ImageDecoding {
     await decoder.finish(2)
     await decoder.finish(3)
     _ = try await retained.value
+    #expect(await decoder.maximumActive == 2)
+  }
+
+  @Test func samePriorityJobsStartInOriginalEnqueueOrderAndDemotedSharedWorkKeepsItsPlace()
+    async throws
+  {
+    let decoder = DecodeGate()
+    let coordinator = ImageDecodeCoordinator(decoder: decoder, limits: ImageLimits())
+    var events = await decoder.started().makeAsyncIterator()
+    let observations = await coordinator.observations()
+    let first = start(coordinator, marker: 1)
+    #expect(await events.next() == 1)
+    let second = start(coordinator, marker: 2)
+    #expect(await events.next() == 2)
+    let firstBackground = start(coordinator, marker: 3, priority: .background)
+    for await state in observations where state.queued == 1 { break }
+    let secondBackground = start(coordinator, marker: 4, priority: .background)
+    for await state in observations where state.queued == 2 { break }
+    let thirdBackground = start(coordinator, marker: 5, priority: .background)
+    for await state in observations where state.queued == 3 { break }
+    let promoted = start(coordinator, marker: 4, priority: .interactive)
+    for await state in observations where state.consumers == 6 { break }
+    let laterInteractive = start(coordinator, marker: 6, priority: .interactive)
+    for await state in observations where state.queued == 4 && state.consumers == 7 { break }
+    promoted.cancel()
+    await #expect(throws: CancellationError.self) { try await promoted.value }
+    for await state in observations where state.consumers == 6 {
+      #expect(state.queued == 4)
+      break
+    }
+    await decoder.finish(1)
+    #expect(await events.next() == 3)
+    #expect(await decoder.markers[3] == 6)
+    await decoder.finish(2)
+    #expect(await events.next() == 4)
+    #expect(await decoder.markers[4] == 3)
+    await decoder.finish(3)
+    #expect(await events.next() == 5)
+    #expect(await decoder.markers[5] == 4)
+    await decoder.finish(4)
+    #expect(await events.next() == 6)
+    #expect(await decoder.markers[6] == 5)
+    await decoder.finish(5)
+    await decoder.finish(6)
+    for task in [
+      first, second, firstBackground, secondBackground, thirdBackground, laterInteractive,
+    ] {
+      _ = try await task.value
+    }
+    for await state in observations where state.running == 0 {
+      #expect(state.queued == 0 && state.consumers == 0)
+      break
+    }
+    #expect(await decoder.calls == 6)
+    #expect(await decoder.maximumActive == 2)
+  }
+
+  @Test func promotedSharedWorkBeatsLaterInteractiveWorkWhileAnyInteractiveConsumerRemains()
+    async throws
+  {
+    let decoder = DecodeGate()
+    let coordinator = ImageDecodeCoordinator(decoder: decoder, limits: ImageLimits())
+    var events = await decoder.started().makeAsyncIterator()
+    let observations = await coordinator.observations()
+    let first = start(coordinator, marker: 1)
+    #expect(await events.next() == 1)
+    let second = start(coordinator, marker: 2)
+    #expect(await events.next() == 2)
+    let promotedBackground = start(coordinator, marker: 3, priority: .background)
+    for await state in observations where state.queued == 1 { break }
+    let remainingBackground = start(coordinator, marker: 4, priority: .background)
+    for await state in observations where state.queued == 2 { break }
+    let firstInteractive = start(coordinator, marker: 3, priority: .interactive)
+    for await state in observations where state.consumers == 5 { break }
+    let secondInteractive = start(coordinator, marker: 3, priority: .interactive)
+    for await state in observations where state.consumers == 6 { break }
+    let laterInteractive = start(coordinator, marker: 5, priority: .interactive)
+    for await state in observations where state.queued == 3 && state.consumers == 7 { break }
+    firstInteractive.cancel()
+    await #expect(throws: CancellationError.self) { try await firstInteractive.value }
+    for await state in observations where state.consumers == 6 { break }
+    await decoder.finish(1)
+    #expect(await events.next() == 3)
+    #expect(await decoder.markers[3] == 3)
+    await decoder.finish(2)
+    #expect(await events.next() == 4)
+    #expect(await decoder.markers[4] == 5)
+    await decoder.finish(3)
+    #expect(await events.next() == 5)
+    #expect(await decoder.markers[5] == 4)
+    await decoder.finish(4)
+    await decoder.finish(5)
+    for task in [
+      first, second, promotedBackground, remainingBackground, secondInteractive, laterInteractive,
+    ] {
+      _ = try await task.value
+    }
+    for await state in observations where state.running == 0 {
+      #expect(state.queued == 0 && state.consumers == 0)
+      break
+    }
+    #expect(await decoder.calls == 5)
+    #expect(await decoder.maximumActive == 2)
+  }
+
+  @Test func cancellingQueuedWorkAllowsImmediateReenqueueWithoutStaleEntries() async throws {
+    let decoder = DecodeGate()
+    let coordinator = ImageDecodeCoordinator(decoder: decoder, limits: ImageLimits())
+    var events = await decoder.started().makeAsyncIterator()
+    let observations = await coordinator.observations()
+    let first = start(coordinator, marker: 1)
+    #expect(await events.next() == 1)
+    let second = start(coordinator, marker: 2)
+    #expect(await events.next() == 2)
+    let third = start(coordinator, marker: 3)
+    for await state in observations where state.queued == 1 { break }
+    let cancelled = start(coordinator, marker: 4)
+    for await state in observations where state.queued == 2 { break }
+    let fifth = start(coordinator, marker: 5)
+    for await state in observations where state.queued == 3 { break }
+    cancelled.cancel()
+    await #expect(throws: CancellationError.self) { try await cancelled.value }
+    for await state in observations where state.queued == 2 && state.consumers == 4 { break }
+    let replacement = start(coordinator, marker: 4)
+    for await state in observations where state.queued == 3 && state.consumers == 5 { break }
+    await decoder.finish(1)
+    #expect(await events.next() == 3)
+    #expect(await decoder.markers[3] == 3)
+    await decoder.finish(2)
+    #expect(await events.next() == 4)
+    #expect(await decoder.markers[4] == 5)
+    await decoder.finish(3)
+    #expect(await events.next() == 5)
+    #expect(await decoder.markers[5] == 4)
+    await decoder.finish(4)
+    await decoder.finish(5)
+    for task in [first, second, third, fifth, replacement] { _ = try await task.value }
+    for await state in observations where state.running == 0 {
+      #expect(state.queued == 0 && state.consumers == 0)
+      break
+    }
+    #expect(await decoder.calls == 5)
+    #expect(await decoder.maximumActive == 2)
+  }
+
+  @Test func scopedAndGlobalInvalidationKeepSurvivingOrderAndResetStatistics() async throws {
+    let decoder = DecodeGate()
+    let coordinator = ImageDecodeCoordinator(decoder: decoder, limits: ImageLimits())
+    var events = await decoder.started().makeAsyncIterator()
+    let observations = await coordinator.observations()
+    let owner = AccountRef(id: AccountID(userID: "first"), sessionGeneration: 1)
+    let other = AccountRef(id: AccountID(userID: "second"), sessionGeneration: 1)
+    let first = start(coordinator, marker: 1, owner: owner)
+    #expect(await events.next() == 1)
+    let second = start(coordinator, marker: 2, owner: owner)
+    #expect(await events.next() == 2)
+    let otherBackground = start(coordinator, marker: 3, owner: other, priority: .background)
+    for await state in observations where state.queued == 1 { break }
+    let ownerInteractive = start(coordinator, marker: 4, owner: owner, priority: .interactive)
+    for await state in observations where state.queued == 2 { break }
+    let publicNormal = start(coordinator, marker: 5, priority: .normal)
+    for await state in observations where state.queued == 3 { break }
+    let ownerNormal = start(coordinator, marker: 6, owner: owner, priority: .normal)
+    for await state in observations where state.queued == 4 { break }
+    let otherInteractive = start(coordinator, marker: 7, owner: other, priority: .interactive)
+    for await state in observations where state.queued == 5 && state.consumers == 7 { break }
+    await coordinator.invalidate(scope: .account(owner.id))
+    for task in [first, second, ownerInteractive, ownerNormal] {
+      await #expect(throws: CancellationError.self) { try await task.value }
+    }
+    for await state in observations where state.queued == 3 && state.consumers == 3 {
+      #expect(state.running == 2)
+      break
+    }
+    await decoder.finish(1)
+    #expect(await events.next() == 3)
+    #expect(await decoder.markers[3] == 7)
+    await decoder.finish(2)
+    #expect(await events.next() == 4)
+    #expect(await decoder.markers[4] == 5)
+    await coordinator.invalidate(scope: nil)
+    for task in [otherBackground, publicNormal, otherInteractive] {
+      await #expect(throws: CancellationError.self) { try await task.value }
+    }
+    for await state in observations where state.queued == 0 && state.consumers == 0 {
+      #expect(state.running == 2)
+      break
+    }
+    await decoder.finish(3)
+    await decoder.finish(4)
+    for await state in observations where state.running == 0 {
+      #expect(state.queued == 0 && state.consumers == 0)
+      break
+    }
+    #expect(await decoder.calls == 4)
     #expect(await decoder.maximumActive == 2)
   }
 }

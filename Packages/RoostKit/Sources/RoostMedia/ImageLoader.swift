@@ -2,6 +2,7 @@ import Foundation
 import OSLog
 import RoostIdentity
 public import RoostNetworking
+import Synchronization
 
 /// One `Image` interval per media transport attempt, for Instruments: `timingSummary` only.
 private let imageSignposter = OSSignposter(
@@ -16,10 +17,12 @@ public actor ImageLoader: ImageLoading {
     let value: DecodedImage
     let expiresAt: Date
     let varyFields: [String]
-    init(_ value: DecodedImage, expiresAt: Date, varyFields: [String]) {
+    let transferID: UUID?
+    init(_ value: DecodedImage, expiresAt: Date, varyFields: [String], transferID: UUID? = nil) {
       self.value = value
       self.expiresAt = expiresAt
       self.varyFields = varyFields
+      self.transferID = transferID
     }
   }
   /// A memory-cache key compared by value, so a lookup hashes no digest.
@@ -87,13 +90,97 @@ public actor ImageLoader: ImageLoading {
       return Self(data: Data(data[index...]), varyFields: fields)
     }
   }
-  /// Foreground loads and prefetches of the same bytes share one transfer.
+  /// Foreground loads and prefetches of the same bytes share one transfer within the same cache
+  /// epoch, so a cancelling clear never lets a post-clear load join an older in-flight transfer.
   private struct FlightKey: Hashable, Sendable {
     let url: URL
     let access: ImageAccess
     let credential: CredentialRef?
     let headers: [String]
+    let cacheEpoch: UUID
+    let scopeEpoch: UUID?
   }
+  /// Concurrent reads of the same stable disk entry share one `cache.load` and off-actor Vary
+  /// unpack flight (hits and misses alike) while keeping candidate filtering, staleness, Vary
+  /// reuse checks, sizing and cancellation independent per caller.
+  private struct DiskReadKey: Hashable, Sendable {
+    let key: MediaByteKey
+    let access: ImageAccess
+    let diskGeneration: UInt64
+    let cacheEpoch: UUID
+    let scopeEpoch: UUID?
+  }
+  /// Unpacked result of one disk read flight so Vary-framed payloads copy once off-actor and are
+  /// shared across concurrent waiters without retaining a separate raw-byte cache.
+  private enum DiskReadResult: Sendable {
+    case missing
+    case entry(bytes: CachedBytes, expiresAt: Date)
+    case corrupt(expiresAt: Date)
+  }
+  private struct WriteKey: Hashable, Sendable {
+    let key: MediaByteKey
+    let access: ImageAccess
+    let credential: CredentialRef?
+    let varyFields: [String]
+    let cacheEpoch: UUID
+    let scopeEpoch: UUID?
+  }
+  private final class SequenceGenerator: Sendable {
+    private let value = Mutex<UInt64>(0)
+    func next() -> UInt64 {
+      value.withLock { current in
+        current += 1
+        return current
+      }
+    }
+  }
+  /// Tracks one cache write shared across consumers of the same HTTP transfer. Holds no response
+  /// bytes or decoded images so the receipt stays reusable even after a fast write completes.
+  private final class SharedCacheWrite: Sendable {
+    let receipt: ImageCacheWrite
+    private let expiresAt = Mutex<Date?>(nil)
+    init(receipt: ImageCacheWrite) { self.receipt = receipt }
+    var storedExpiresAt: Date? {
+      get { expiresAt.withLock { $0 } }
+      set { expiresAt.withLock { $0 = newValue } }
+    }
+  }
+  /// Shared lifetime of one actual HTTP transfer completion across its coalesced waiters.
+  private final class SharedTransfer: Sendable {
+    let id = UUID()
+    let sequence: UInt64
+    private let writes = Mutex<[WriteKey: SharedCacheWrite]>([:])
+    init(sequence: UInt64) { self.sequence = sequence }
+    func write(for key: WriteKey) -> SharedCacheWrite? { writes.withLock { $0[key] } }
+    func store(_ write: SharedCacheWrite, for key: WriteKey) { writes.withLock { $0[key] = write } }
+  }
+  private struct FetchedTransfer: Sendable {
+    let response: NetworkResponse
+    let shared: SharedTransfer
+  }
+  /// Bounded per-key ordering fence kept only while at least one load or disk read is active.
+  /// `committedSequence` and `committedTransferID` ensure only the latest valid transfer mutates
+  /// cache state while late consumers of that same transfer still share its write receipt and
+  /// populate additional decoded sizes. `diskGeneration` advances on every cache mutation and
+  /// settled disk operation so in-flight disk reads never restore stale memory, delete newer disk
+  /// bytes, or coalesce with a decode of older same-length bytes.
+  private struct KeyFence {
+    var activeCount = 0
+    var committedSequence: UInt64 = 0
+    var committedTransferID: UUID?
+    var diskGeneration: UInt64
+  }
+  private struct DiskReadMark {
+    let diskGeneration: UInt64
+    let hadPendingDiskOp: Bool
+  }
+  private struct ActiveDiskOp {
+    let id: UUID
+    let sequence: UInt64?
+    let task: Task<Void, Never>
+  }
+  private enum CacheableCommit { case commit, reuseSameTransfer, superseded }
+  private enum NonCacheableCommit { case commit, joinInFlight, superseded }
   private let transport: any HTTPTransport
   private let cache: any MediaByteCaching
   private let authorization: any ImageAuthorizing
@@ -104,7 +191,9 @@ public actor ImageLoader: ImageLoading {
   /// meets them, and the whole index is swept only when it has doubled since the last sweep.
   private var memoryKeys: [MediaByteKey: Set<Int>] = [:]
   private var memorySweepThreshold = 1_024
-  private let reads = ReadCoalescer<FlightKey>()
+  private let reads = ReadFlightCoalescer<FlightKey, FetchedTransfer>()
+  private let diskReads = ReadFlightCoalescer<DiskReadKey, DiskReadResult>()
+  private let sequences = SequenceGenerator()
   private struct PendingCacheWrite: Sendable {
     let key: MediaByteKey
     let task: Task<Void, Never>
@@ -113,9 +202,13 @@ public actor ImageLoader: ImageLoading {
     let expiresAt: Date
     let receipt: ImageCacheWrite
     let varyFields: [String]
+    let transferID: UUID
+    let sharedWrite: SharedCacheWrite
   }
   private var pendingWrites: [UUID: PendingCacheWrite] = [:]
   private var latestWrites: [MediaByteKey: UUID] = [:]
+  private var keyFences: [MediaByteKey: KeyFence] = [:]
+  private var activeDiskOps: [MediaByteKey: ActiveDiskOp] = [:]
   private var cacheEpoch = UUID()
   private var scopeEpochs: [MediaCacheScope: UUID] = [:]
   private var pendingWriteBytes = 0
@@ -164,15 +257,18 @@ public actor ImageLoader: ImageLoading {
       return cached
     }
     if request.cachePolicy == .cacheOnly { throw ImageLoadError.cacheMiss }
-    // The fetch validates the credential after its last suspension.
-    let (response, credential, requestHeaderNames) = try await fetch(
-      candidate.url, request: request)
-    guard response.status == 200 else { throw ImageLoadError.http(response.status) }
     let key = Self.key(request, candidate)
+    beginKeyActivity(for: key)
+    defer { endKeyActivity(for: key) }
+    // The fetch validates the credential after its last suspension.
+    let (transfer, credential, requestHeaderNames) = try await fetch(
+      candidate.url, request: request, cacheEpoch: startedEpoch, scopeEpoch: startedScopeEpoch)
+    let response = transfer.response
+    guard response.status == 200 else { throw ImageLoadError.http(response.status) }
     let decoded = try await decodes.decode(
       response.body, maximumDimension: request.maximumDimension,
       access: request.access, credential: credential, resource: key, priority: request.priority,
-      fromNetwork: true)
+      origin: .network(transfer.shared.id))
     try await authorization.validate(request.access, credential: credential)
     try Task.checkCancellation()
     let directives = (response.headers["cache-control"] ?? "").lowercased().split(separator: ",")
@@ -195,42 +291,162 @@ public actor ImageLoader: ImageLoading {
       !names.contains("no-store") && !requiresValidation && !unsupportedVary
       && !(privateResponse && request.access == .publicResource)
     var cacheWrite: ImageCacheWrite?
-    if mayCache, startedEpoch == cacheEpoch, startedScopeEpoch == scopeEpochs[scope] {
-      let maxAge = ImageCacheFreshness.maxAge(response)
-      // Memory reuse does not wait for the disk write; the stored lifetime replaces this one.
-      remember(
-        decoded, key: key,
-        expiresAt: maxAge.map { Date().addingTimeInterval($0) } ?? .distantFuture,
-        varyFields: varyFields)
-      cacheWrite = persist(
-        response.body, decoded: decoded, key: key, access: request.access,
-        credential: credential, maxAge: maxAge, varyFields: varyFields)
-    } else if !mayCache {
-      if let previous = latestWrites.removeValue(forKey: key), let pending = pendingWrites[previous]
-      {
-        pending.task.cancel()
-        await pending.task.value
+    if startedEpoch == cacheEpoch, startedScopeEpoch == scopeEpochs[scope] {
+      if mayCache {
+        let decision = cacheableCommit(transfer.shared, for: key)
+        if decision != .superseded {
+          if decision == .commit {
+            recordCommit(
+              for: key, sequence: transfer.shared.sequence, transferID: transfer.shared.id)
+          }
+          let maxAge = ImageCacheFreshness.maxAge(response)
+          let writeKey = WriteKey(
+            key: key, access: request.access, credential: credential, varyFields: varyFields,
+            cacheEpoch: startedEpoch, scopeEpoch: startedScopeEpoch)
+          cacheWrite = persist(
+            response.body, decoded: decoded, writeKey: writeKey, transfer: transfer.shared,
+            maxAge: maxAge)
+        }
+      } else {
+        switch nonCacheableCommit(transfer.shared, for: key) {
+        case .commit:
+          recordCommit(for: key, sequence: transfer.shared.sequence, transferID: nil)
+          forget(key)
+          await removeFromDisk(
+            key, owner: request.access.owner, sequence: transfer.shared.sequence)
+          try await authorization.validate(request.access, credential: credential)
+          try Task.checkCancellation()
+        case .joinInFlight:
+          if let active = activeDiskOps[key], active.sequence == transfer.shared.sequence {
+            await active.task.value
+            try await authorization.validate(request.access, credential: credential)
+            try Task.checkCancellation()
+          }
+        case .superseded:
+          break
+        }
       }
-      forget(key)
-      try? await cache.remove(key, owner: request.access.owner)
-      try await authorization.validate(request.access, credential: credential)
-      try Task.checkCancellation()
     }
     return LoadedImage(
       decoded: decoded, candidate: candidate, source: .network, isStale: false,
       cacheWrite: cacheWrite)
   }
 
+  @discardableResult
+  private func beginKeyActivity(for key: MediaByteKey) -> UInt64 {
+    if var fence = keyFences[key] {
+      fence.activeCount += 1
+      keyFences[key] = fence
+      return fence.diskGeneration
+    }
+    let generation = sequences.next()
+    keyFences[key] = KeyFence(activeCount: 1, diskGeneration: generation)
+    return generation
+  }
+  private func beginDiskRead(for key: MediaByteKey) -> DiskReadMark {
+    DiskReadMark(
+      diskGeneration: beginKeyActivity(for: key),
+      hadPendingDiskOp: latestWrites[key] != nil || activeDiskOps[key] != nil)
+  }
+  private func endKeyActivity(for key: MediaByteKey) {
+    guard var fence = keyFences[key] else { return }
+    fence.activeCount -= 1
+    if fence.activeCount <= 0 {
+      keyFences.removeValue(forKey: key)
+    } else {
+      keyFences[key] = fence
+    }
+  }
+  private func advanceDiskGeneration(for key: MediaByteKey) {
+    if var fence = keyFences[key] {
+      fence.diskGeneration = sequences.next()
+      keyFences[key] = fence
+    }
+  }
+  private func recordCommit(for key: MediaByteKey, sequence: UInt64, transferID: UUID?) {
+    if var fence = keyFences[key] {
+      fence.committedSequence = sequence
+      fence.committedTransferID = transferID
+      fence.diskGeneration = sequences.next()
+      keyFences[key] = fence
+    }
+  }
+  private func cacheableCommit(_ transfer: SharedTransfer, for key: MediaByteKey)
+    -> CacheableCommit
+  {
+    guard let fence = keyFences[key] else { return .commit }
+    if transfer.sequence > fence.committedSequence { return .commit }
+    if transfer.sequence == fence.committedSequence, fence.committedTransferID == transfer.id {
+      return .reuseSameTransfer
+    }
+    return .superseded
+  }
+  private func nonCacheableCommit(_ transfer: SharedTransfer, for key: MediaByteKey)
+    -> NonCacheableCommit
+  {
+    guard let fence = keyFences[key] else { return .commit }
+    if transfer.sequence > fence.committedSequence { return .commit }
+    if transfer.sequence == fence.committedSequence {
+      return fence.committedTransferID == nil ? .joinInFlight : .commit
+    }
+    return .superseded
+  }
+  private func canApplyDiskRead(
+    _ mark: DiskReadMark, for key: MediaByteKey, scope: MediaCacheScope, startedEpoch: UUID,
+    startedScopeEpoch: UUID?
+  ) -> Bool {
+    guard startedEpoch == cacheEpoch, startedScopeEpoch == scopeEpochs[scope],
+      !mark.hadPendingDiskOp, latestWrites[key] == nil, activeDiskOps[key] == nil
+    else { return false }
+    return keyFences[key]?.diskGeneration == mark.diskGeneration
+  }
+  private func removeFromDisk(
+    _ key: MediaByteKey, owner: AccountRef?, sequence: UInt64? = nil
+  ) async {
+    let previous = activeDiskOps[key]?.task
+    let id = UUID()
+    let task = Task(priority: .utility) { [weak self, cache] in
+      if let previous { await previous.value }
+      try? await cache.remove(key, owner: owner)
+      await self?.finishDiskOp(key, id: id)
+    }
+    activeDiskOps[key] = ActiveDiskOp(id: id, sequence: sequence, task: task)
+    await task.value
+  }
+  private func finishDiskOp(_ key: MediaByteKey, id: UUID) {
+    if activeDiskOps[key]?.id == id {
+      activeDiskOps.removeValue(forKey: key)
+    }
+    advanceDiskGeneration(for: key)
+  }
+
   private func persist(
-    _ data: Data, decoded: DecodedImage, key: MediaByteKey, access: ImageAccess,
-    credential: CredentialRef?, maxAge: TimeInterval?, varyFields: [String]
+    _ data: Data, decoded: DecodedImage, writeKey: WriteKey, transfer: SharedTransfer,
+    maxAge: TimeInterval?
   ) -> ImageCacheWrite {
-    if let previous = latestWrites[key] { pendingWrites[previous]?.task.cancel() }
+    let key = writeKey.key
+    let initialExpiresAt = maxAge.map { Date().addingTimeInterval($0) } ?? .distantFuture
+    if let existing = transfer.write(for: writeKey) {
+      remember(
+        decoded, key: key, expiresAt: existing.storedExpiresAt ?? initialExpiresAt,
+        varyFields: writeKey.varyFields, transferID: transfer.id)
+      return existing.receipt
+    }
+    if let previous = latestWrites.removeValue(forKey: key) {
+      pendingWrites[previous]?.task.cancel()
+    }
+    evictMemory(for: key, keepingTransfer: transfer.id)
+    // Memory reuse does not wait for the disk write; the stored lifetime replaces this one.
+    remember(
+      decoded, key: key, expiresAt: initialExpiresAt, varyFields: writeKey.varyFields,
+      transferID: transfer.id)
     let id = UUID()
     let receipt = ImageCacheWrite()
+    let sharedWrite = SharedCacheWrite(receipt: receipt)
+    transfer.store(sharedWrite, for: writeKey)
     let encoded: Data
     do {
-      encoded = try CachedBytes(data: data, varyFields: varyFields).encoded()
+      encoded = try CachedBytes(data: data, varyFields: writeKey.varyFields).encoded()
     } catch {
       receipt.complete(.failed)
       return receipt
@@ -241,7 +457,13 @@ public actor ImageLoader: ImageLoading {
       receipt.complete(.skipped)
       return receipt
     }
+    let access = writeKey.access
+    let credential = writeKey.credential
+    let varyFields = writeKey.varyFields
+    let transferID = transfer.id
+    let previousDiskOp = activeDiskOps[key]?.task
     let task = Task(priority: .utility) { [weak self, cache, authorization] in
+      if let previousDiskOp { await previousDiskOp.value }
       do {
         try await authorization.validate(access, credential: credential)
         try Task.checkCancellation()
@@ -261,21 +483,38 @@ public actor ImageLoader: ImageLoading {
     }
     pendingWrites[id] = PendingCacheWrite(
       key: key, task: task, bytes: cost.partialValue, image: decoded,
-      expiresAt: maxAge.map { Date().addingTimeInterval($0) } ?? .distantFuture,
-      receipt: receipt, varyFields: varyFields)
+      expiresAt: initialExpiresAt, receipt: receipt, varyFields: varyFields,
+      transferID: transferID, sharedWrite: sharedWrite)
     pendingWriteBytes += cost.partialValue
     latestWrites[key] = id
+    activeDiskOps[key] = ActiveDiskOp(id: id, sequence: transfer.sequence, task: task)
     return receipt
   }
   private func completeWrite(
     _ key: MediaByteKey, id: UUID, image: DecodedImage? = nil, expiresAt: Date? = nil,
     varyFields: [String] = []
-  ) async {
-    if let work = pendingWrites.removeValue(forKey: id) { pendingWriteBytes -= work.bytes }
+  ) {
+    if activeDiskOps[key]?.id == id {
+      activeDiskOps.removeValue(forKey: key)
+    }
+    guard let work = pendingWrites.removeValue(forKey: id) else { return }
+    pendingWriteBytes -= work.bytes
+    advanceDiskGeneration(for: key)
     guard latestWrites[key] == id else { return }
     latestWrites.removeValue(forKey: key)
     if let image, let expiresAt {
-      remember(image, key: key, expiresAt: expiresAt, varyFields: varyFields)
+      work.sharedWrite.storedExpiresAt = expiresAt
+      remember(
+        image, key: key, expiresAt: expiresAt, varyFields: varyFields, transferID: work.transferID)
+      for size in Array(memoryKeys[key] ?? []) where size != image.requestedMaximumDimension {
+        if let box = memory.object(forKey: MemoryKey(key, size)),
+          box.transferID == work.transferID
+        {
+          remember(
+            box.value, key: key, expiresAt: expiresAt, varyFields: varyFields,
+            transferID: work.transferID)
+        }
+      }
     }
   }
   /// Waits for the writes already scheduled, useful at controlled shutdowns and in tests.
@@ -338,40 +577,99 @@ public actor ImageLoader: ImageLoading {
     for candidate in candidates {
       try Task.checkCancellation()
       let key = Self.key(request, candidate)
-      let entry: MediaCachedBytes?
+      let readMark = beginDiskRead(for: key)
+      defer { endKeyActivity(for: key) }
+      let result: DiskReadResult
       do {
-        entry = try await cache.load(key, owner: request.access.owner)
+        result = try await loadFromDisk(
+          key, mark: readMark, access: request.access, scope: scope, startedEpoch: startedEpoch,
+          startedScopeEpoch: startedScopeEpoch)
       } catch is CancellationError {
         throw CancellationError()
       } catch { continue }
-      guard let entry, allowStale || entry.expiresAt > Date() else { continue }
-      guard let bytes = try? CachedBytes.decode(entry.data) else {
-        try? await cache.remove(key, owner: request.access.owner)
+      let bytes: CachedBytes
+      let expiresAt: Date
+      switch result {
+      case .missing:
         continue
+      case .corrupt(let entryExpiresAt):
+        guard allowStale || entryExpiresAt > Date() else { continue }
+        if canApplyDiskRead(
+          readMark, for: key, scope: scope, startedEpoch: startedEpoch,
+          startedScopeEpoch: startedScopeEpoch)
+        {
+          await removeFromDisk(key, owner: request.access.owner)
+        }
+        continue
+      case .entry(let decodedBytes, let entryExpiresAt):
+        guard allowStale || entryExpiresAt > Date() else { continue }
+        bytes = decodedBytes
+        expiresAt = entryExpiresAt
       }
       guard try await allowsVaryReuse(bytes.varyFields, url: candidate.url, access: request.access)
       else { continue }
+      let decodeGeneration =
+        canApplyDiskRead(
+          readMark, for: key, scope: scope, startedEpoch: startedEpoch,
+          startedScopeEpoch: startedScopeEpoch)
+        ? readMark.diskGeneration : sequences.next()
       let decoded: DecodedImage
       do {
         decoded = try await decodes.decode(
           bytes.data, maximumDimension: request.maximumDimension,
-          access: request.access, credential: nil, resource: key, priority: request.priority)
+          access: request.access, credential: nil, resource: key, priority: request.priority,
+          origin: .cached(decodeGeneration))
       } catch is CancellationError { throw CancellationError() } catch {
         // Undecodable bytes are how a damaged blob is found; the index entry goes with it.
-        try? await cache.remove(key, owner: request.access.owner)
+        if canApplyDiskRead(
+          readMark, for: key, scope: scope, startedEpoch: startedEpoch,
+          startedScopeEpoch: startedScopeEpoch)
+        {
+          await removeFromDisk(key, owner: request.access.owner)
+        }
         continue
       }
       try await authorization.validate(request.access, credential: nil)
       try Task.checkCancellation()
-      guard allowStale || entry.expiresAt > Date() else { continue }
-      if startedEpoch == cacheEpoch, startedScopeEpoch == scopeEpochs[scope] {
-        remember(decoded, key: key, expiresAt: entry.expiresAt, varyFields: bytes.varyFields)
+      guard allowStale || expiresAt > Date() else { continue }
+      if canApplyDiskRead(
+        readMark, for: key, scope: scope, startedEpoch: startedEpoch,
+        startedScopeEpoch: startedScopeEpoch)
+      {
+        remember(decoded, key: key, expiresAt: expiresAt, varyFields: bytes.varyFields)
       }
       return LoadedImage(
         decoded: decoded, candidate: candidate, source: .disk, cacheWriteFailed: false,
-        isStale: entry.expiresAt <= Date())
+        isStale: expiresAt <= Date())
     }
     return nil
+  }
+  private func loadFromDisk(
+    _ key: MediaByteKey, mark: DiskReadMark, access: ImageAccess, scope: MediaCacheScope,
+    startedEpoch: UUID, startedScopeEpoch: UUID?
+  ) async throws -> DiskReadResult {
+    let owner = access.owner
+    guard startedEpoch == cacheEpoch, startedScopeEpoch == scopeEpochs[scope],
+      !mark.hadPendingDiskOp
+    else {
+      return try await Self.loadDiskEntry(from: cache, key: key, owner: owner)
+    }
+    let diskReadKey = DiskReadKey(
+      key: key, access: access, diskGeneration: mark.diskGeneration,
+      cacheEpoch: startedEpoch, scopeEpoch: startedScopeEpoch)
+    return try await diskReads.perform(key: diskReadKey) { [cache] in
+      try await Self.loadDiskEntry(from: cache, key: key, owner: owner)
+    }
+  }
+  @concurrent private static func loadDiskEntry(
+    from cache: any MediaByteCaching, key: MediaByteKey, owner: AccountRef?
+  ) async throws -> DiskReadResult {
+    guard let entry = try await cache.load(key, owner: owner) else { return .missing }
+    try Task.checkCancellation()
+    guard let bytes = try? CachedBytes.decode(entry.data) else {
+      return .corrupt(expiresAt: entry.expiresAt)
+    }
+    return .entry(bytes: bytes, expiresAt: entry.expiresAt)
   }
   private func memoryHit(_ request: ImageRequest, candidate: ImageCandidate, allowStale: Bool)
     async throws -> LoadedImage?
@@ -391,9 +689,18 @@ public actor ImageLoader: ImageLoading {
       try await reusable(box.varyFields, url: candidate.url, access: request.access),
       allowStale || box.expiresAt > Date()
     {
+      let cacheWrite: ImageCacheWrite? =
+        if let id = latestWrites[key], let pending = pendingWrites[id],
+          let transferID = box.transferID, pending.transferID == transferID,
+          !pending.task.isCancelled, [.pending, .saved].contains(pending.receipt.state)
+        {
+          pending.receipt
+        } else {
+          nil
+        }
       return LoadedImage(
         decoded: box.value, candidate: candidate, source: .memory, cacheWriteFailed: false,
-        isStale: box.expiresAt <= Date())
+        isStale: box.expiresAt <= Date(), cacheWrite: cacheWrite)
     }
     return nil
   }
@@ -453,11 +760,12 @@ public actor ImageLoader: ImageLoading {
     return nil
   }
   private func remember(
-    _ value: DecodedImage, key: MediaByteKey, expiresAt: Date, varyFields: [String]
+    _ value: DecodedImage, key: MediaByteKey, expiresAt: Date, varyFields: [String],
+    transferID: UUID? = nil
   ) {
     guard limits.memoryBytes > 0, value.byteCost <= limits.memoryBytes else { return }
     memory.setObject(
-      Box(value, expiresAt: expiresAt, varyFields: varyFields),
+      Box(value, expiresAt: expiresAt, varyFields: varyFields, transferID: transferID),
       forKey: MemoryKey(key, value.requestedMaximumDimension), cost: value.byteCost)
     memoryKeys[key, default: []].insert(value.requestedMaximumDimension)
     if memoryKeys.count > memorySweepThreshold {
@@ -469,6 +777,19 @@ public actor ImageLoader: ImageLoading {
       memorySweepThreshold = max(1_024, memoryKeys.count * 2)
     }
   }
+  private func evictMemory(for key: MediaByteKey, keepingTransfer transferID: UUID) {
+    guard let sizes = memoryKeys[key] else { return }
+    var retained: Set<Int> = []
+    for size in sizes {
+      let memoryKey = MemoryKey(key, size)
+      if let box = memory.object(forKey: memoryKey), box.transferID == transferID {
+        retained.insert(size)
+      } else {
+        memory.removeObject(forKey: memoryKey)
+      }
+    }
+    memoryKeys[key] = retained.isEmpty ? nil : retained
+  }
   private func forget(_ key: MediaByteKey) {
     latestWrites.removeValue(forKey: key)
     for work in pendingWrites.values where work.key == key { work.task.cancel() }
@@ -478,6 +799,9 @@ public actor ImageLoader: ImageLoading {
   }
   func transferObservations() async -> AsyncStream<CoalescerStatistics> {
     await reads.observations()
+  }
+  func diskReadObservations() async -> AsyncStream<CoalescerStatistics> {
+    await diskReads.observations()
   }
   func decodeObservations() async -> AsyncStream<ImageDecodeStatistics> {
     await decodes.observations()
@@ -491,11 +815,20 @@ public actor ImageLoader: ImageLoading {
         cacheEpoch = UUID()
         scopeEpochs.removeAll()
       }
+      for key in Array(keyFences.keys) where scope == nil || key.scope == scope {
+        keyFences[key]?.committedTransferID = nil
+        keyFences[key]?.diskGeneration = sequences.next()
+      }
+      let writes = pendingWrites.values.filter { scope == nil || $0.key.scope == scope }.map(\.task)
+      for task in writes { task.cancel() }
+      let diskOps = activeDiskOps.filter { scope == nil || $0.key.scope == scope }.map(\.value.task)
+      for key in Set(memoryKeys.keys).union(latestWrites.keys)
+      where scope == nil || key.scope == scope {
+        forget(key)
+      }
       await decodes.invalidate(scope: scope)
-      let tasks = pendingWrites.values.filter { scope == nil || $0.key.scope == scope }.map(\.task)
-      for task in tasks { task.cancel() }
-      for task in tasks { await task.value }
-      for key in Array(memoryKeys.keys) where scope == nil || key.scope == scope { forget(key) }
+      for task in writes { await task.value }
+      for task in diskOps { await task.value }
     } else if let scope {
       for key in Array(memoryKeys.keys) where key.scope == scope {
         for size in memoryKeys.removeValue(forKey: key) ?? [] {
@@ -508,8 +841,10 @@ public actor ImageLoader: ImageLoading {
     }
   }
 
-  private func fetch(_ initial: URL, request: ImageRequest) async throws -> (
-    NetworkResponse, CredentialRef?, Set<String>
+  private func fetch(
+    _ initial: URL, request: ImageRequest, cacheEpoch: UUID, scopeEpoch: UUID?
+  ) async throws -> (
+    FetchedTransfer, CredentialRef?, Set<String>
   ) {
     var url = initial
     var initialHeaderNames: Set<String> = []
@@ -520,9 +855,11 @@ public actor ImageLoader: ImageLoading {
       let key = FlightKey(
         url: url, access: request.access, credential: authorized.credential,
         headers: (wire.allHTTPHeaderFields ?? [:]).map { $0.key.lowercased() + "\u{0}" + $0.value }
-          .sorted())
-      let response = try await reads.perform(key: key) { [transport, limits, wire] in
+          .sorted(),
+        cacheEpoch: cacheEpoch, scopeEpoch: scopeEpoch)
+      let transfer = try await reads.perform(key: key) { [transport, limits, wire, sequences] in
         let started = Date()
+        let sequence = sequences.next()
         let signpost = imageSignposter.beginInterval("Image", id: imageSignposter.makeSignpostID())
         let response: NetworkResponse
         do {
@@ -535,12 +872,14 @@ public actor ImageLoader: ImageLoading {
         }
         imageSignposter.endInterval(
           "Image", signpost, "\(response.timingSummary, privacy: .public)")
-        return NetworkResponse(
+        let normalized = NetworkResponse(
           url: response.url, status: response.status, headers: response.headers,
           body: response.body, timings: response.timings,
           requestStartedAt: response.requestStartedAt ?? started,
           responseReceivedAt: response.responseReceivedAt ?? Date())
+        return FetchedTransfer(response: normalized, shared: SharedTransfer(sequence: sequence))
       }
+      let response = transfer.response
       try await authorization.validate(request.access, credential: authorized.credential)
       try Task.checkCancellation()
       guard response.body.count <= limits.maximumEncodedBytes else {
@@ -558,7 +897,7 @@ public actor ImageLoader: ImageLoading {
         }
         url = target
       } else {
-        return (response, authorized.credential, initialHeaderNames.union(Self.headerNames(wire)))
+        return (transfer, authorized.credential, initialHeaderNames.union(Self.headerNames(wire)))
       }
     }
     throw ImageLoadError.tooManyRedirects

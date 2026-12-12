@@ -81,6 +81,161 @@ struct MediaLayoutLockStoreTests {
     #expect(await timed.aspectRatio(for: "timed", account: second.id) == 2)
   }
 
+  @Test func evictsOldestTimestampHandlesOutOfOrderAndSkipsNoOpRewrites() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    let store = MediaLayoutLockStore(root: root, capacityPerScope: 16, flushDelay: .seconds(3_600))
+    let directory = root.appendingPathComponent("roost-media-layout-v1", isDirectory: true)
+    let base = Date(timeIntervalSince1970: 1_760_000_000)
+
+    // Fill to capacity with an out-of-order older timestamp recorded mid-stream.
+    for index in 0..<16 {
+      let timestamp =
+        index == 7
+        ? base.addingTimeInterval(-100)
+        : base.addingTimeInterval(TimeInterval(index))
+      _ = try await store.record(
+        width: 100 + index, height: 100, for: "item-\(index)", owner: first, now: timestamp)
+    }
+    #expect(await store.snapshot(account: first.id).count == 16)
+
+    // Recording a 17th entry evicts the oldest timestamp (`item-7`), not insertion order (`item-0`).
+    _ = try await store.record(
+      width: 200, height: 100, for: "item-new", owner: first, now: base.addingTimeInterval(20))
+    #expect(await store.snapshot(account: first.id).count == 16)
+    #expect(await store.aspectRatio(for: "item-7", account: first.id) == nil)
+    #expect(await store.aspectRatio(for: "item-0", account: first.id) == 1.0)
+    #expect(await store.aspectRatio(for: "item-new", account: first.id) == 2.0)
+
+    // Flush, then remove the file on disk while memory stays warm so any unnecessary rewrite is visible.
+    await store.flush()
+    let filesBeforeNoOp = try FileManager.default.contentsOfDirectory(
+      at: directory, includingPropertiesForKeys: nil)
+    #expect(filesBeforeNoOp.count == 1)
+    try FileManager.default.removeItem(at: filesBeforeNoOp[0])
+
+    // Duplicate width/height neither marks dirty nor refreshes `updatedAt`.
+    let dupRatio = try await store.record(
+      width: 100, height: 100, for: "item-0", owner: first, now: base.addingTimeInterval(500))
+    #expect(dupRatio == 1.0)
+    await store.flush()
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+
+    // A brand-new entry older than every cached entry is evicted immediately without displacing
+    // newer entries or rewriting disk.
+    let staleRatio = try await store.record(
+      width: 400, height: 100, for: "item-stale", owner: first, now: base.addingTimeInterval(-50))
+    #expect(staleRatio == 4.0)
+    #expect(await store.aspectRatio(for: "item-stale", account: first.id) == nil)
+    #expect(await store.aspectRatio(for: "item-0", account: first.id) == 1.0)
+    await store.flush()
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+
+    // Updating an existing entry's dimensions refreshes its timestamp so it survives the next
+    // eviction, while `item-0` (whose duplicate write did not refresh its timestamp) is evicted.
+    _ = try await store.record(
+      width: 300, height: 100, for: "item-1", owner: first, now: base.addingTimeInterval(600))
+    _ = try await store.record(
+      width: 500, height: 100, for: "item-overflow", owner: first,
+      now: base.addingTimeInterval(601))
+    #expect(await store.aspectRatio(for: "item-0", account: first.id) == nil)
+    #expect(await store.aspectRatio(for: "item-1", account: first.id) == 3.0)
+    #expect(await store.aspectRatio(for: "item-overflow", account: first.id) == 5.0)
+    await store.flush()
+    let reopened = MediaLayoutLockStore(root: root, capacityPerScope: 16)
+    #expect(await reopened.snapshot(account: first.id).count == 16)
+    #expect(await reopened.aspectRatio(for: "item-0", account: first.id) == nil)
+    #expect(await reopened.aspectRatio(for: "item-1", account: first.id) == 3.0)
+    #expect(await reopened.aspectRatio(for: "item-overflow", account: first.id) == 5.0)
+  }
+
+  @Test func breaksEqualTimestampTiesDeterministicallyByDigest() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    let store = MediaLayoutLockStore(root: root, capacityPerScope: 16, flushDelay: .seconds(3_600))
+    let sameTime = Date(timeIntervalSince1970: 1_760_000_000)
+    let keys = (0..<18).map { "tie-\($0)" }
+    let byDigest = keys.sorted {
+      MediaLayoutLockStore.digest(for: $0) < MediaLayoutLockStore.digest(for: $1)
+    }
+
+    // Seed 16 entries including the smallest digest, then overflow once by evicting the existing
+    // smallest digest (`byDigest[0]`) and once by self-evicting a new smaller digest (`byDigest[1]`).
+    let insertionOrder = [byDigest[0]] + Array(byDigest[2..<17]) + [byDigest[17], byDigest[1]]
+    for (offset, key) in insertionOrder.enumerated() {
+      _ = try await store.record(
+        width: 100 + offset, height: 100, for: key, owner: first, now: sameTime)
+    }
+
+    let expectedKeptDigests = Set(byDigest.dropFirst(2).map(MediaLayoutLockStore.digest(for:)))
+    let inMemory = await store.snapshot(account: first.id)
+    #expect(Set(inMemory.keys) == expectedKeptDigests)
+    #expect(await store.aspectRatio(for: byDigest[0], account: first.id) == nil)
+    #expect(await store.aspectRatio(for: byDigest[1], account: first.id) == nil)
+
+    await store.flush()
+    let reopened = MediaLayoutLockStore(root: root, capacityPerScope: 16)
+    let persisted = await reopened.snapshot(account: first.id)
+    #expect(Set(persisted.keys) == expectedKeptDigests)
+  }
+
+  @Test func trimsOversizedDiskSnapshotAndEnforcesCredentialIsolation() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    let base = Date(timeIntervalSince1970: 1_760_000_000)
+    let writer = MediaLayoutLockStore(root: root, capacityPerScope: 32, flushDelay: .seconds(3_600))
+    for index in 0..<22 {
+      _ = try await writer.record(
+        width: 100 + index, height: 100, for: "snap-\(index)", owner: first,
+        now: base.addingTimeInterval(TimeInterval(index)))
+    }
+    await writer.flush()
+
+    // Reopen with a smaller capacity and an authority; reading keeps the snapshot intact until
+    // a mutating write trims all excess entries deterministically.
+    let authority = CredentialRevisionAuthority()
+    authority.record(account: first, revision: 1)
+    let reader = MediaLayoutLockStore(
+      root: root, capacityPerScope: 16, credentialAuthority: authority,
+      flushDelay: .seconds(3_600))
+    #expect(await reader.snapshot(account: first.id).count == 22)
+
+    // Duplicate dimensions remain a no-op even on an oversized loaded snapshot.
+    _ = try await reader.record(
+      width: 100, height: 100, for: "snap-0", owner: first, now: base.addingTimeInterval(999))
+    #expect(await reader.snapshot(account: first.id).count == 22)
+
+    // Next mutating write trims all excess entries down to the 16 newest entries.
+    _ = try await reader.record(
+      width: 300, height: 100, for: "snap-22", owner: first, now: base.addingTimeInterval(22))
+    let trimmed = await reader.snapshot(account: first.id)
+    let expectedKept = Set((7...22).map { MediaLayoutLockStore.digest(for: "snap-\($0)") })
+    #expect(Set(trimmed.keys) == expectedKept)
+    await reader.flush()
+
+    let reloaded = MediaLayoutLockStore(root: root, capacityPerScope: 16)
+    #expect(Set(await reloaded.snapshot(account: first.id).keys) == expectedKept)
+
+    // Superseded session generation is rejected without mutating memory, and removal invalidates cache.
+    let firstGen2 = AccountRef(id: first.id, sessionGeneration: 2)
+    authority.record(account: firstGen2, revision: 1)
+    await reader.synchronizeAccount(firstGen2)
+    await #expect(throws: OwnershipError.superseded) {
+      _ = try await reader.record(
+        width: 400, height: 100, for: "superseded", owner: first, now: base.addingTimeInterval(30))
+    }
+    #expect(await reader.aspectRatio(for: "superseded", account: first.id) == nil)
+    try await reader.clearIfNotActive(account: first.id)
+    #expect(await reader.snapshot(account: first.id).count == 16)
+
+    authority.removeAccount(first.id)
+    try await reader.clearIfNotActive(account: first.id)
+    #expect(await reader.snapshot(account: first.id).isEmpty)
+  }
+
   @Test func chatOutboxJournalPersistsPerAccountAndCleansRemovedAccounts() async throws {
 
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

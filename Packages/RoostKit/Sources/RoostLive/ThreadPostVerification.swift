@@ -5,7 +5,6 @@ public import RoostIdentity
 import RoostNetworking
 import RoostPlatform
 import RoostProtocol
-import Synchronization
 
 public struct LiveThreadPostVerifier: ThreadPostVerifying {
   private let sender: LiveRequestSender
@@ -75,25 +74,33 @@ final class SharedPostDetails: Sendable {
     let owner: AccountRef
     let post: PostIdentity
   }
-  private let reads = Mutex<[Key: Task<ThreadPostDetail, any Error>]>([:])
+  private let reads = ReadFlightCoalescer<Key, ThreadPostDetail>()
   func detail(
     _ post: PostIdentity, owner: AccountRef,
     read: @escaping @Sendable () async throws -> ThreadPostDetail
   ) async throws -> ThreadPostDetail {
-    let key = Key(owner: owner, post: post)
-    let task = reads.withLock { reads in
-      if let running = reads[key] { return running }
-      let task = Task { try await read() }
-      reads[key] = task
-      return task
-    }
-    defer { reads.withLock { if $0[key] == task { $0[key] = nil } } }
-    return try await task.value
+    try Task.checkCancellation()
+    return try await reads.perform(key: Key(owner: owner, post: post), operation: read)
   }
 }
 
 #if DEBUG
+  extension SharedPostDetails {
+    var statistics: CoalescerStatistics {
+      get async { await reads.statistics }
+    }
+    func observations() async -> AsyncStream<CoalescerStatistics> {
+      await reads.observations()
+    }
+  }
+
   extension LiveThreadPostVerifier {
+    func debugSharedFlights() async -> AsyncStream<CoalescerStatistics>? {
+      await shared?.observations()
+    }
+    func debugSharedStatistics() async -> CoalescerStatistics? {
+      await shared?.statistics
+    }
     /// Debug cleanup evidence: a fresh exact focal item with an empty tweet_results, the
     /// unavailable shape observed after deleting this run's own post. Missing roots, a missing
     /// focal item or a read error are not absence evidence.

@@ -106,6 +106,41 @@ struct SessionTests {
         == .recoverableInvalidSession)
   }
 
+  /// Only an account that waited on the keychain comes back in place once its credential reads;
+  /// a damaged one still has to sign in again.
+  @Test func unavailableSessionRecoversInPlaceButDamagedOneDoesNot() async throws {
+    let registry = SessionRegistry()
+    try await registry.restore(
+      [
+        RestoredSession(
+          registration: AccountRegistration(id: first, loginContextID: UUID()), credential: nil,
+          diagnostic: .credentialUnavailable),
+        RestoredSession(
+          registration: AccountRegistration(id: second, loginContextID: UUID()), credential: nil,
+          diagnostic: .corruptCredential),
+      ], active: first)
+    func credential(_ account: AccountID) -> CredentialRef {
+      CredentialRef(
+        account: AccountRef(id: account, sessionGeneration: 3), audience: .xWeb, mode: .cookie,
+        revision: 2)
+    }
+    await #expect(throws: SessionError.self) {
+      try await registry.recoverUnavailableSession(credential(second))
+    }
+    let reference = try await registry.recoverUnavailableSession(credential(first))
+    #expect(reference == AccountRef(id: first, sessionGeneration: 3))
+    let accounts = await registry.snapshot().accounts
+    #expect(accounts.first { $0.id == first }?.status == .ready)
+    #expect(accounts.first { $0.id == first }?.diagnostic == nil)
+    #expect(accounts.first { $0.id == second }?.status == .recoverableInvalidSession)
+    let request = try await registry.beginRequest(account: first)
+    #expect(request.lease.credential.revision == 2)
+    // A second try finds nothing left to recover.
+    await #expect(throws: SessionError.self) {
+      try await registry.recoverUnavailableSession(credential(first))
+    }
+  }
+
   @Test func test_SESSION_06_removalCancelsAllTasksAndOnlyConfirmsLocalRemoval() async throws {
     let registry = try await emptyRegistry()
     _ = try await add(first, to: registry)

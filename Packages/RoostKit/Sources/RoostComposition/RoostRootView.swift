@@ -101,7 +101,12 @@
           if isPostWindow, !postWindowReady || model.reading == nil {
             postWindowStatus
           } else if let reading = model.reading, let account = selectedAccount {
-            if let scope = reading.scope(ifPresentFor: account.reference) {
+            if !isPostWindow, account.status == .recoverableInvalidSession {
+              makeAccountManagementView(
+                service: service,
+                reading: reading.scope(ifPresentFor: account.reference)?.reading,
+                recovering: account.id, manageAccounts: { managingAccounts = true })
+            } else if let scope = reading.scope(ifPresentFor: account.reference) {
               ReadingShell(
                 account: account.reference, service: service, features: scope,
                 navigation: navigation, synthetic: model.usesSyntheticLogin,
@@ -167,7 +172,15 @@
           Task { _ = await model.reading?.flushMediaAccesses() }
         } else if scenePhase == .active {
           model.schedulePostReadyMaintenanceIfNeeded()
+          Task { await model.service?.retryUnavailableSessions() }
         }
+      }
+      // A session the keychain withheld before the first unlock is read again once it can be.
+      .onReceive(
+        NotificationCenter.default.publisher(
+          for: UIApplication.protectedDataDidBecomeAvailableNotification)
+      ) { _ in
+        Task { await model.service?.retryUnavailableSessions() }
       }
       .onChange(of: model.pendingRoute, initial: true) {
         drainPendingIncomingRoutes()
@@ -287,10 +300,12 @@
     }
 
     private func makeAccountManagementView(
-      service: AccountService, reading: ReadingServices? = nil
+      service: AccountService, reading: ReadingServices? = nil, recovering: AccountID? = nil,
+      manageAccounts: (() -> Void)? = nil
     ) -> AccountManagementView {
       RootObservationModifier.accountManagementView(
-        model: model, service: service, reading: reading)
+        model: model, service: service, reading: reading, recovering: recovering,
+        manageAccounts: manageAccounts)
     }
   }
 
@@ -304,20 +319,23 @@
       }
 
       static func accountManagementView(
-        model: ApplicationModel, service: AccountService, reading: ReadingServices?
+        model: ApplicationModel, service: AccountService, reading: ReadingServices?,
+        recovering: AccountID?, manageAccounts: (() -> Void)?
       ) -> AccountManagementView {
         AccountManagementView(
           service: service, synthetic: model.usesSyntheticLogin, reading: reading,
-          debugLogin: model.debugLogin)
+          recovering: recovering, manageAccounts: manageAccounts, debugLogin: model.debugLogin)
       }
     #else
       func body(content: Content) -> some View { content }
 
       static func accountManagementView(
-        model: ApplicationModel, service: AccountService, reading: ReadingServices?
+        model: ApplicationModel, service: AccountService, reading: ReadingServices?,
+        recovering: AccountID?, manageAccounts: (() -> Void)?
       ) -> AccountManagementView {
         AccountManagementView(
-          service: service, synthetic: model.usesSyntheticLogin, reading: reading)
+          service: service, synthetic: model.usesSyntheticLogin, reading: reading,
+          recovering: recovering, manageAccounts: manageAccounts)
       }
     #endif
   }
@@ -338,6 +356,10 @@
     let service: AccountService
     let synthetic: Bool
     let reading: ReadingServices?
+    /// The main window's account when it cannot be used: the view then asks to sign it in again
+    /// in place of the reading tabs, instead of listing accounts.
+    var recovering: AccountID? = nil
+    var manageAccounts: (() -> Void)? = nil
     @State private var profiles: [AccountID: UserRecord] = [:]
     @State private var login: LoginPresentation? = nil
     @State private var removing: AccountSessionSnapshot? = nil
@@ -391,11 +413,14 @@
       let debugLogin: CompositionDebugLoginConfiguration
       init(
         service: AccountService, synthetic: Bool, reading: ReadingServices? = nil,
+        recovering: AccountID? = nil, manageAccounts: (() -> Void)? = nil,
         debugLogin: CompositionDebugLoginConfiguration = CompositionDebugLoginConfiguration()
       ) {
         self.service = service
         self.synthetic = synthetic
         self.reading = reading
+        self.recovering = recovering
+        self.manageAccounts = manageAccounts
         self.debugLogin = debugLogin
       }
       private func makeLoginPresentation(lease: LoginLease) -> LoginPresentation {
@@ -403,10 +428,15 @@
           lease: lease, service: service, synthetic: synthetic, debugLogin: debugLogin)
       }
     #else
-      init(service: AccountService, synthetic: Bool, reading: ReadingServices? = nil) {
+      init(
+        service: AccountService, synthetic: Bool, reading: ReadingServices? = nil,
+        recovering: AccountID? = nil, manageAccounts: (() -> Void)? = nil
+      ) {
         self.service = service
         self.synthetic = synthetic
         self.reading = reading
+        self.recovering = recovering
+        self.manageAccounts = manageAccounts
       }
       private func makeLoginPresentation(lease: LoginLease) -> LoginPresentation {
         LoginPresentation(lease: lease, service: service, synthetic: synthetic)
@@ -416,7 +446,11 @@
     var body: some View {
       NavigationStack {
         Group {
-          if let snapshot = service.current, !snapshot.accounts.isEmpty {
+          if let snapshot = service.current,
+            let account = snapshot.accounts.first(where: { $0.id == recovering })
+          {
+            recovery(account, among: snapshot.accounts)
+          } else if let snapshot = service.current, !snapshot.accounts.isEmpty {
             List {
               if synthetic {
                 Section {
@@ -507,7 +541,7 @@
         .navigationBarTitleDisplayMode(.inline)
         .presentationDetents([.medium, .large])
         .toolbar {
-          if let snapshot = service.current, !snapshot.accounts.isEmpty {
+          if recovering == nil, let snapshot = service.current, !snapshot.accounts.isEmpty {
             ToolbarItem(placement: .topBarTrailing) {
               Button("Add account", systemImage: "person.badge.plus") { beginLogin() }
                 .disabled(service.isMutating)
@@ -570,6 +604,65 @@
           Text(errorMessage ?? String(localized: "Please try again."))
         }
       }
+    }
+
+    /// Shown in place of the reading tabs while the main window's account cannot be used. It
+    /// names the account and why, and offers signing in again; another account is only chosen
+    /// by the person, from the account panel.
+    private func recovery(
+      _ account: AccountSessionSnapshot, among accounts: [AccountSessionSnapshot]
+    ) -> some View {
+      let locked = account.diagnostic == .credentialUnavailable
+      let canSignIn = !locked && account.diagnostic != .cleanupFailed
+      return VStack(spacing: 12) {
+        AccountPanelAvatar(
+          owner: account.reference, url: profiles[account.id]?.avatarURL, reading: reading,
+          diameter: 64)
+        VStack(spacing: 4) {
+          Text(
+            profiles[account.id]?.name ?? account.registration.displayName
+              ?? account.registration.username ?? String(localized: "Account")
+          )
+          .font(.headline)
+          if let username = username(account) {
+            Text("@\(username)").font(.subheadline).foregroundStyle(.secondary)
+          } else if let line = fallbackLine(account, among: accounts) {
+            Text(line).font(.subheadline).foregroundStyle(.secondary)
+          }
+        }
+        VStack(spacing: 6) {
+          Text(locked ? "Unlock your device to continue" : "Sign in again to continue")
+            .font(.title3.bold())
+          Group {
+            if locked {
+              Text("Roost restores this sign-in after the device unlocks.")
+            } else {
+              Text(status(account) ?? String(localized: "This account needs attention"))
+              Text("Drafts, history and settings on this device are kept.")
+            }
+          }
+          .font(.callout).foregroundStyle(.secondary)
+        }
+        .multilineTextAlignment(.center)
+        .padding(.top, 12)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("account-recovery-reason")
+        if canSignIn {
+          Button("Sign in again") { beginLogin(target: account.id) }
+            .buttonStyle(.borderedProminent).controlSize(.large)
+            .padding(.top, 8)
+            .accessibilityIdentifier("account-recovery-sign-in")
+        }
+        if let manageAccounts {
+          Button("Switch or manage accounts", action: manageAccounts)
+            .accessibilityIdentifier("account-recovery-manage")
+        }
+      }
+      .disabled(service.isMutating)
+      .padding(24)
+      .frame(maxWidth: 480)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .accessibilityIdentifier("account-recovery")
     }
 
     /// From iOS 26 the sheet finishes with the system confirm button; a tinted text button there

@@ -534,6 +534,44 @@ import UniformTypeIdentifiers
     #expect(restarted.current?.accounts.first?.status == .ready)
   }
 
+  /// A launch before the first unlock leaves the session waiting; once the keychain reads, the
+  /// account becomes ready in place without signing in again. A session that turns out
+  /// damaged asks to sign in again instead.
+  @Test func sessionsTheKeychainWithheldRecoverAfterUnlock() async throws {
+    let f = try await Fixture.make()
+    try await f.signIn("100001")
+    let damaged = try await f.signIn("100002")
+    let key = SecretKey(
+      account: AccountID(userID: "100002"), audience: .xWeb, mode: .cookie,
+      contextID: damaged.contextID)
+    let old = await f.secrets.read(key)
+    try await f.secrets.replace(key, expected: old, value: nil)
+
+    let keychain = LockableSecrets(base: f.secrets)
+    let service = AccountService(
+      persistence: f.store, vault: CredentialVault(store: keychain), pointer: f.pointer,
+      webContexts: f.contexts, ownsAllWebContexts: false)
+    try await service.start()
+    func account(_ id: String) -> AccountSessionSnapshot? {
+      service.current?.accounts.first { $0.id.userID == id }
+    }
+    #expect(account("100001")?.diagnostic == .credentialUnavailable)
+    #expect(account("100002")?.diagnostic == .credentialUnavailable)
+
+    // Still locked: nothing changes and nothing is lost.
+    await service.retryUnavailableSessions()
+    #expect(account("100001")?.diagnostic == .credentialUnavailable)
+
+    await keychain.unlock()
+    await service.retryUnavailableSessions()
+    #expect(account("100001")?.status == .ready && account("100001")?.diagnostic == nil)
+    #expect(account("100002")?.diagnostic == .corruptCredential)
+    #expect(service.restoreFailures == [AccountID(userID: "100002"): .vaultMissing])
+    try await service.select(AccountID(userID: "100001"))
+    let owner = try #require(account("100001")?.reference)
+    _ = try await service.beginRequest(owner: owner)
+  }
+
   @Test func rotationsOfOneSessionPersistInOrderWithoutSupersedingItsRequests() async throws {
     let f = try await Fixture.make()
     let login = try await f.signIn("100001")

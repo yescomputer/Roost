@@ -283,6 +283,33 @@ public actor SessionRegistry {
     publish()
   }
 
+  /// Brings back an account whose saved session the keychain could not give at launch, once its
+  /// credential has been read. Only an account still waiting on the keychain changes; it
+  /// becomes ready in place under a generation newer than any it has used.
+  @discardableResult
+  public func recoverUnavailableSession(_ credential: CredentialRef) throws(SessionError)
+    -> AccountRef
+  {
+    let account = credential.account.id
+    guard initialized, var runtime = accounts[account],
+      runtime.status == .recoverableInvalidSession, runtime.diagnostic == .credentialUnavailable,
+      runtime.removal == nil, credential.audience == .xWeb, credential.revision > 0
+    else { throw .notReady }
+    let generation = max(credential.account.sessionGeneration, generations[account] ?? 0)
+    let reference = AccountRef(id: account, sessionGeneration: generation)
+    generations[account] = generation
+    runtime.reference = reference
+    runtime.credentials = [
+      .xWeb: CredentialRef(
+        account: reference, audience: .xWeb, mode: credential.mode, revision: credential.revision)
+    ]
+    runtime.status = .ready
+    runtime.diagnostic = nil
+    accounts[account] = runtime
+    publish()
+    return reference
+  }
+
   public func quarantine(_ account: AccountID, diagnostic: SessionDiagnostic) {
     guard var runtime = accounts[account] else { return }
     runtime.cancel()

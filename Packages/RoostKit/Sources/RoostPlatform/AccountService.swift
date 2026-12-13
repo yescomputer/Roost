@@ -259,6 +259,86 @@ public final class AccountService {
     return .signInCookiesMissing
   }
 
+  /// Reads one saved session back from the keychain and checks it; on success the account's
+  /// Cookie jar and session slot are installed and its credential is returned.
+  private enum RestoreOutcome {
+    case restored(CredentialRef)
+    case failed(SessionRestoreFailure)
+  }
+
+  private func restoreSession(_ metadata: AccountMetadata, origin: URL) async -> RestoreOutcome {
+    let account = metadata.registration.id
+    // Each step names itself before it runs, so a failure reports where it stopped.
+    var failure: SessionRestoreFailure = .vaultCorrupt
+    do {
+      switch try await vault.load(key(account, context: metadata.registration.loginContextID)) {
+      case .missing: return .failed(.vaultMissing)
+      case .corrupt: return .failed(.vaultCorrupt)
+      case .available(let stored):
+        let expected = metadata.vaultVersion
+        failure = .vaultVersionMismatch
+        guard stored.version.incarnation == expected.incarnation,
+          stored.version.revision >= expected.revision
+        else { throw WebIdentityError.invalidPayload }
+        failure = .payloadUnreadable
+        let payload = try JSONDecoder().decode(WebSessionPayload.self, from: stored.payload)
+        let newer = stored.version.revision > expected.revision
+        failure = .payloadMismatch
+        let jar = try payload.validated(for: metadata, newerVault: newer)
+        failure = Self.signInFailure(payload.cookieJar)
+        _ = try await jar.authentication(for: origin)
+        let restored = await jar.currentReference()
+        if newer {
+          // The vault commits Cookie rotations; metadata that lagged behind catches up here.
+          // A failed catch-up is retried on the next launch and does not block this session.
+          _ = try? await persistence.advanceCredential(
+            account: account, contextID: metadata.registration.loginContextID,
+            credential: restored, vaultVersion: stored.version)
+        }
+        jars[account] = jar
+        sessions[account] = WebSessionSlot(
+          contextID: metadata.registration.loginContextID, vaultVersion: stored.version,
+          profile: payload.profile)
+        credentialAuthority.record(restored)
+        return .restored(restored)
+      }
+    } catch is SecretStoreError {
+      return .failed(.keychainUnavailable)
+    } catch {
+      return .failed(failure)
+    }
+  }
+
+  /// Reads again the saved sessions the keychain could not give at launch, for example before
+  /// the device's first unlock. A session that now reads becomes ready in place; one that
+  /// fails another way asks to sign in again; one still unreadable waits for the next try.
+  public func retryUnavailableSessions() async {
+    guard started, !isMutating, let origin = URL(string: "https://x.com/") else { return }
+    let waiting = Set(
+      (current?.accounts ?? []).filter {
+        $0.status == .recoverableInvalidSession && $0.diagnostic == .credentialUnavailable
+      }.map(\.id))
+    guard !waiting.isEmpty else { return }
+    isMutating = true
+    defer { isMutating = false }
+    guard let batch = try? await persistence.loadAccounts() else { return }
+    for metadata in batch.accounts where waiting.contains(metadata.registration.id) {
+      let account = metadata.registration.id
+      switch await restoreSession(metadata, origin: origin) {
+      case .restored(let credential):
+        if (try? await registry.recoverUnavailableSession(credential)) != nil {
+          restoreFailures[account] = nil
+        }
+      case .failed(.keychainUnavailable): continue
+      case .failed(let failure):
+        restoreFailures[account] = failure
+        diagnostics.record(.sessionRestoreFailed, stage: failure.diagnosticStage)
+        await registry.quarantine(account, diagnostic: .corruptCredential)
+      }
+    }
+    accept(await registry.snapshot())
+  }
+
   public func start() async throws {
     if started { return }
     guard !isMutating else { throw AccountServiceError.busy }
@@ -285,43 +365,9 @@ public final class AccountService {
       if metadata.pendingRemoval || removalFailures.contains(account) {
         diagnostic = .cleanupFailed
       } else {
-        // Each step names itself before it runs, so a failure reports where it stopped.
-        var failure: SessionRestoreFailure? = .vaultCorrupt
-        do {
-          switch try await vault.load(key(account, context: metadata.registration.loginContextID)) {
-          case .missing: failure = .vaultMissing
-          case .corrupt: failure = .vaultCorrupt
-          case .available(let stored):
-            let expected = metadata.vaultVersion
-            failure = .vaultVersionMismatch
-            guard stored.version.incarnation == expected.incarnation,
-              stored.version.revision >= expected.revision
-            else { throw WebIdentityError.invalidPayload }
-            failure = .payloadUnreadable
-            let payload = try JSONDecoder().decode(WebSessionPayload.self, from: stored.payload)
-            let newer = stored.version.revision > expected.revision
-            failure = .payloadMismatch
-            let jar = try payload.validated(for: metadata, newerVault: newer)
-            failure = Self.signInFailure(payload.cookieJar)
-            _ = try await jar.authentication(for: origin)
-            failure = nil
-            let restored = await jar.currentReference()
-            if newer {
-              // The vault commits Cookie rotations; metadata that lagged behind catches up here.
-              // A failed catch-up is retried on the next launch and does not block this session.
-              _ = try? await persistence.advanceCredential(
-                account: account, contextID: metadata.registration.loginContextID,
-                credential: restored, vaultVersion: stored.version)
-            }
-            jars[account] = jar
-            sessions[account] = WebSessionSlot(
-              contextID: metadata.registration.loginContextID, vaultVersion: stored.version,
-              profile: payload.profile)
-            credential = restored
-            credentialAuthority.record(restored)
-          }
-        } catch is SecretStoreError { failure = .keychainUnavailable } catch {}
-        if let failure {
+        switch await restoreSession(metadata, origin: origin) {
+        case .restored(let read): credential = read
+        case .failed(let failure):
           restoreFailures[account] = failure
           diagnostics.record(.sessionRestoreFailed, stage: failure.diagnosticStage)
           diagnostic = failure == .keychainUnavailable ? .credentialUnavailable : .corruptCredential

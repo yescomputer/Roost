@@ -75,6 +75,22 @@ actor TestSecrets: SecretStore {
   }
 }
 
+/// A keychain that refuses every read while locked, as before the device's first unlock.
+actor LockableSecrets: SecretStore {
+  let base: TestSecrets
+  var locked = true
+  init(base: TestSecrets) { self.base = base }
+  func unlock() { locked = false }
+  func read(_ key: SecretKey) async throws -> Data? {
+    if locked { throw SecretStoreError.system(-25308) }
+    return await base.read(key)
+  }
+  func replace(_ key: SecretKey, expected: Data?, value: Data?) async throws {
+    if locked { throw SecretStoreError.system(-25308) }
+    try await base.replace(key, expected: expected, value: value)
+  }
+}
+
 @MainActor struct Fixture {
   let store: PersistenceActor
   let secrets: TestSecrets

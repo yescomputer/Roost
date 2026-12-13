@@ -7101,6 +7101,22 @@
         }
       }
     },
+    "Drafts, history and settings on this device are kept.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drafts, history and settings on this device are kept."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机的草稿、历史和设置都会保留。"
+          }
+        }
+      }
+    },
     "Drafts, reading history, settings and accounts stay. Pages and images load again when you open them.": {
       "localizations": {
         "en": {
@@ -20037,6 +20053,22 @@
         }
       }
     },
+    "Roost restores this sign-in after the device unlocks.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost restores this sign-in after the device unlocks."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备解锁后，Roost 会自动恢复登录。"
+          }
+        }
+      }
+    },
     "Roost tab": {
       "localizations": {
         "en": {
@@ -22417,6 +22449,22 @@
         }
       }
     },
+    "Sign in again to continue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in again to continue"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要重新登录"
+          }
+        }
+      }
+    },
     "Single snapshot": {
       "localizations": {
         "en": {
@@ -23357,6 +23405,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "支持向后翻页"
+          }
+        }
+      }
+    },
+    "Switch or manage accounts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch or manage accounts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换或管理账号"
           }
         }
       }

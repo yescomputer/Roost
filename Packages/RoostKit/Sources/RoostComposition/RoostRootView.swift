@@ -662,6 +662,7 @@
       .padding(24)
       .frame(maxWidth: 480)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .accessibilityElement(children: .contain)
       .accessibilityIdentifier("account-recovery")
     }
 

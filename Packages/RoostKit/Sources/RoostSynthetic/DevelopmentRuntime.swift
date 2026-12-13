@@ -2,9 +2,11 @@
   import Foundation
   import RoostDiagnostics
   import RoostDomain
+  import RoostIdentity
   import RoostPlatform
   import RoostComposition
   import RoostUI
+  import Security
 
   @MainActor final class DevelopmentRuntime {
     let launch: LaunchConfiguration
@@ -27,6 +29,19 @@
         launch.has("--roost-slow-startup")
       {
         configuration.beforeOpeningStore = { await SlowStartupSimulation().wait() }
+      }
+      if let runID = launch.testRunID, launch.usesSyntheticLogin,
+        launch.has("--roost-synthetic-lost-sign-in")
+      {
+        // The saved account stays; only its keychain sign-in is gone, so the launch has to ask
+        // for it again.
+        let service = RoostAppIdentity.testNamespace(runID)
+        configuration.beforeOpeningStore = {
+          let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+          ]
+          SecItemDelete(query as CFDictionary)
+        }
       }
       configuration.prepareShareInbox = { [launch] inbox in
         guard launch.testRunID != nil else { return }

@@ -90,6 +90,51 @@ final class RoostAccountSettingsUITests: RoostUITestCase {
     XCTAssertFalse(app.buttons["open-settings"].exists)
   }
 
+  /// A saved account whose sign-in is gone opens on a page that asks to sign in again in place
+  /// of the tabs. Nothing opens or switches by itself; the account panel stays one tap away,
+  /// a cancelled sign-in stays on the page and a completed one lands on Home.
+  @MainActor
+  func testLostSignInAsksToSignInAgainInPlaceOfTheTabs() {
+    let app = application()
+    app.launch()
+    signIn("100001", app: app)
+    app.terminate()
+    app.launchArguments.append("--roost-synthetic-lost-sign-in")
+    app.launch()
+
+    let page = app.descendants(matching: .any)["account-recovery"].firstMatch
+    XCTAssertTrue(page.waitForExistence(timeout: 10))
+    XCTAssertFalse(app.descendants(matching: .any)["reading-tabs"].firstMatch.exists)
+    XCTAssertFalse(app.buttons["synthetic-sign-in-100001"].exists)
+    let reason = app.descendants(matching: .any)["account-recovery-reason"].firstMatch
+    XCTAssertTrue(
+      reason.label.contains("This device no longer has this account's sign-in. Sign in again."))
+    XCTAssertTrue(reason.label.contains("Drafts, history and settings on this device are kept."))
+    keep(app, "Sign in again in place of the tabs")
+
+    app.buttons["account-recovery-manage"].tap()
+    XCTAssertTrue(app.buttons["select-account-100001"].waitForExistence(timeout: 5))
+    app.buttons["accounts-done"].tap()
+    XCTAssertTrue(app.buttons["select-account-100001"].waitForNonExistence(timeout: 5))
+    XCTAssertTrue(page.exists)
+
+    let signInAgain = app.buttons["account-recovery-sign-in"]
+    signInAgain.tap()
+    XCTAssertTrue(app.buttons["login-cancel"].waitForExistence(timeout: 5))
+    app.buttons["login-cancel"].tap()
+    XCTAssertTrue(signInAgain.waitForExistence(timeout: 5))
+    XCTAssertFalse(app.descendants(matching: .any)["reading-tabs"].firstMatch.exists)
+
+    signInAgain.tap()
+    let account = app.buttons["synthetic-sign-in-100001"]
+    XCTAssertTrue(account.waitForExistence(timeout: 5))
+    account.tap()
+    XCTAssertTrue(
+      app.descendants(matching: .any)["reading-tabs"].firstMatch.waitForExistence(timeout: 10))
+    XCTAssertFalse(page.exists)
+    waitForActive("100001", app: app)
+  }
+
   @MainActor
   func testSlowStartupCanStopAndContinueWithoutLosingTheSavedAccount() {
     let app = application()

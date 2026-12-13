@@ -123,6 +123,7 @@ let package = Package(
         "RoostApplication", "RoostComposition", "RoostPlatform", "RoostLive", "RoostAppleBridges",
         "RoostDomain", "RoostCredentials", "RoostPersistence", "RoostIdentity", "RoostMedia",
         "RoostUI", "RoostProtocol", "RoostNetworking", "RoostContracts", "RoostText",
+        "RoostDiagnostics",
       ], resources: [.copy("Fixtures")], swiftSettings: core),
     .target(
       name: "RoostPersistence",

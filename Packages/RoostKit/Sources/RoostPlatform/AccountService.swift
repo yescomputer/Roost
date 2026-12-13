@@ -1,6 +1,7 @@
 public import Foundation
 public import Observation
 public import RoostCredentials
+public import RoostDiagnostics
 public import RoostDomain
 public import RoostIdentity
 public import RoostPersistence
@@ -22,6 +23,21 @@ public enum SessionRestoreFailure: String, Sendable, Codable {
   case signInCookiesMissing
   /// The keychain could not be read, for example before the device's first unlock.
   case keychainUnavailable
+
+  /// The same step in the closed diagnostic vocabulary.
+  public var diagnosticStage: DiagnosticStage {
+    switch self {
+    case .vaultMissing: .vaultMissing
+    case .vaultCorrupt: .vaultCorrupt
+    case .vaultVersionMismatch: .vaultVersionMismatch
+    case .payloadUnreadable: .payloadUnreadable
+    case .payloadMismatch: .payloadMismatch
+    case .authTokenExpired: .authTokenExpired
+    case .csrfTokenExpired: .csrfTokenExpired
+    case .signInCookiesMissing: .signInCookiesMissing
+    case .keychainUnavailable: .keychainUnavailable
+    }
+  }
 }
 
 /// Coordinates multi-account lifecycle across `SessionRegistry`, Keychain `CredentialVault`,
@@ -38,11 +54,13 @@ public final class AccountService {
   public private(set) var current: SessionSnapshot?
   public private(set) var hasPendingCleanup = false
   public private(set) var unidentifiedRecordCount = 0
-  /// Why each saved session that failed to restore at this launch did so.
+  /// Why each saved session that failed to restore at this launch did so, until it signs in
+  /// again or is removed.
   @ObservationIgnored public private(set) var restoreFailures: [AccountID: SessionRestoreFailure] =
     [:]
   @ObservationIgnored let persistence: PersistenceActor
   @ObservationIgnored let vault: CredentialVault
+  @ObservationIgnored private let diagnostics: Diagnostics
   @ObservationIgnored private let chatPINStore: ChatPINStore?
   @ObservationIgnored private let attachments: (any AttachmentStoring)?
   @ObservationIgnored private let durableReceipts: (any AccountReceiptRemoving)?
@@ -150,6 +168,7 @@ public final class AccountService {
   ) {
     self.persistence = persistence
     self.vault = vault
+    diagnostics = Diagnostics(category: .persistence)
     self.chatPINStore = chatPINStore
     self.attachments = attachments
     self.durableReceipts = durableReceipts
@@ -166,10 +185,12 @@ public final class AccountService {
   package init(
     persistence: PersistenceActor, vault: CredentialVault, pointer: ActiveAccountPointer,
     webContexts: any WebContextStore, ownsAllWebContexts: Bool = false,
-    chatPINStore: ChatPINStore? = nil, defaultCacheRoot: URL? = nil
+    chatPINStore: ChatPINStore? = nil, defaultCacheRoot: URL? = nil,
+    diagnostics: Diagnostics = Diagnostics(category: .persistence)
   ) {
     self.persistence = persistence
     self.vault = vault
+    self.diagnostics = diagnostics
     self.chatPINStore = chatPINStore
     self.attachments = nil
     self.durableReceipts = nil
@@ -302,6 +323,7 @@ public final class AccountService {
         } catch is SecretStoreError { failure = .keychainUnavailable } catch {}
         if let failure {
           restoreFailures[account] = failure
+          diagnostics.record(.sessionRestoreFailed, stage: failure.diagnosticStage)
           diagnostic = failure == .keychainUnavailable ? .credentialUnavailable : .corruptCredential
         }
       }
@@ -537,6 +559,7 @@ public final class AccountService {
       sessions[candidate.account] = WebSessionSlot(
         contextID: lease.contextID, vaultVersion: stored.version, profile: candidate.profile)
       credentialAuthority.record(credential)
+      restoreFailures[candidate.account] = nil
       try pointer.write(candidate.account)
       accept(await registry.snapshot())
       await lockDepartedMainAccount(previous: previousActive, next: current?.activeAccount)
@@ -618,6 +641,7 @@ public final class AccountService {
       let plan = try await persistence.beginRemoval(account: account, expected: revision)
       try await cleanupRemoval(plan)
       _ = try await registry.completeRemoval(lease)
+      restoreFailures.removeValue(forKey: account)
       jars.removeValue(forKey: account)
       sessions.removeValue(forKey: account)
       accept(await registry.snapshot())

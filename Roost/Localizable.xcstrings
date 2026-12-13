@@ -24737,6 +24737,38 @@
         }
       }
     },
+    "The saved sign-in is damaged. Sign in again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved sign-in is damaged. Sign in again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存的登录信息已损坏，请重新登录"
+          }
+        }
+      }
+    },
+    "The saved sign-in is incomplete. Sign in again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved sign-in is incomplete. Sign in again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存的登录信息不完整，请重新登录"
+          }
+        }
+      }
+    },
     "The schedule isn’t saved with the draft.": {
       "localizations": {
         "en": {
@@ -24861,6 +24893,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法生成分享图片，请重试。"
+          }
+        }
+      }
+    },
+    "The sign-in has expired. Sign in again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sign-in has expired. Sign in again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录已过期，请重新登录"
           }
         }
       }
@@ -25501,6 +25549,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "本设备"
+          }
+        }
+      }
+    },
+    "This device no longer has this account's sign-in. Sign in again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device no longer has this account's sign-in. Sign in again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机已找不到这个账号的登录信息，请重新登录"
           }
         }
       }

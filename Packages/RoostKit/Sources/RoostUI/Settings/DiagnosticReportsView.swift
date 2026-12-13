@@ -63,7 +63,7 @@ struct DiagnosticReportsView: View {
           ForEach(Array(recentEvents.suffix(25).reversed().enumerated()), id: \.offset) {
             _, entry in
             VStack(alignment: .leading, spacing: 2) {
-              Text(verbatim: "\(entry.category.rawValue) · \(entry.event.rawValue)")
+              Text(verbatim: title(entry))
                 .font(.subheadline.monospaced())
               ReadingDate(
                 date: Date(timeIntervalSince1970: entry.timestamp), exact: true,
@@ -156,6 +156,12 @@ struct DiagnosticReportsView: View {
       reports = result
       loadFailed = false
     } catch { if !Task.isCancelled { loadFailed = true } }
+  }
+
+  /// Event names stay untranslated so a reader can quote them; the stage says where it stopped.
+  private func title(_ entry: ControlledLogEvent) -> String {
+    ([entry.category.rawValue, entry.event.rawValue] + [entry.stage?.rawValue].compactMap { $0 })
+      .joined(separator: " · ")
   }
 
   private func title(_ status: MetricReportStatus) -> LocalizedStringKey {

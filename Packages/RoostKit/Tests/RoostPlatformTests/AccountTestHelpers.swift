@@ -3,6 +3,7 @@ import Foundation
 import ImageIO
 import RoostContracts
 import RoostCredentials
+import RoostDiagnostics
 import RoostDomain
 import RoostIdentity
 import RoostMedia
@@ -116,10 +117,12 @@ actor TestSecrets: SecretStore {
     return lease
   }
 
-  func restart() async throws -> AccountService {
+  func restart(diagnostics: Diagnostics = Diagnostics(category: .persistence)) async throws
+    -> AccountService
+  {
     let service = AccountService(
       persistence: store, vault: vault, pointer: pointer, webContexts: contexts,
-      ownsAllWebContexts: false)
+      ownsAllWebContexts: false, diagnostics: diagnostics)
     try await service.start()
     return service
   }

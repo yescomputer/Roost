@@ -604,10 +604,29 @@
       case .ready: nil
       case .initializing: String(localized: "Preparing account…")
       case .recoverableInvalidSession:
-        account.diagnostic == .credentialUnavailable
-          ? String(localized: "Unlock your device to continue")
-          : String(localized: "This account needs attention")
+        switch account.diagnostic {
+        case .credentialUnavailable: String(localized: "Unlock your device to continue")
+        case .corruptCredential: restoreProblem(service.restoreFailures[account.id])
+        default: String(localized: "This account needs attention")
+        }
       case .signingOut: String(localized: "Removing account…")
+      }
+    }
+
+    /// Names what stopped the saved session at launch, so an expired sign-in reads differently
+    /// from storage this device no longer holds.
+    private func restoreProblem(_ failure: SessionRestoreFailure?) -> String {
+      switch failure {
+      case .vaultMissing:
+        String(localized: "This device no longer has this account's sign-in. Sign in again.")
+      case .vaultCorrupt, .vaultVersionMismatch, .payloadUnreadable, .payloadMismatch:
+        String(localized: "The saved sign-in is damaged. Sign in again.")
+      case .authTokenExpired, .csrfTokenExpired:
+        String(localized: "The sign-in has expired. Sign in again.")
+      case .signInCookiesMissing:
+        String(localized: "The saved sign-in is incomplete. Sign in again.")
+      case .keychainUnavailable: String(localized: "Unlock your device to continue")
+      case nil: String(localized: "This account needs attention")
       }
     }
   }

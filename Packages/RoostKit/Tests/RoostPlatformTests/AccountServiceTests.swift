@@ -3,6 +3,7 @@ import Foundation
 import ImageIO
 import RoostContracts
 import RoostCredentials
+import RoostDiagnostics
 import RoostDomain
 import RoostIdentity
 import RoostMedia
@@ -485,7 +486,13 @@ import UniformTypeIdentifiers
     try await f.secrets.replace(key, expected: old, value: Data("corrupt".utf8))
     try await f.signIn("100004")
 
-    let restarted = try await f.restart()
+    let buffer = DiagnosticEventBuffer()
+    let restarted = try await f.restart(
+      diagnostics: Diagnostics(category: .persistence, buffer: buffer))
+    // The diagnostics page and export carry only the step names, never the account.
+    let events = buffer.snapshot().events
+    #expect(Set(events.map(\.stage)) == [.csrfTokenExpired, .signInCookiesMissing, .vaultCorrupt])
+    #expect(events.allSatisfy { $0.event == .sessionRestoreFailed && $0.cause == nil })
     #expect(
       restarted.restoreFailures == [
         AccountID(userID: "100001"): .csrfTokenExpired,
@@ -503,6 +510,28 @@ import UniformTypeIdentifiers
       ])
     let encoded = try String(decoding: JSONEncoder().encode(report), as: UTF8.self)
     #expect(!encoded.contains("10000") && !encoded.contains("SYNTHETIC"))
+  }
+
+  /// Signing in again replaces the session that failed to restore, so its reason no longer
+  /// describes the account.
+  @Test func signingInAgainClearsTheRestoreFailure() async throws {
+    let f = try await Fixture.make()
+    let login = try await f.signIn("100001")
+    let key = SecretKey(
+      account: AccountID(userID: "100001"), audience: .xWeb, mode: .cookie,
+      contextID: login.contextID)
+    let old = await f.secrets.read(key)
+    try await f.secrets.replace(key, expected: old, value: nil)
+
+    let restarted = try await f.restart()
+    #expect(restarted.restoreFailures == [AccountID(userID: "100001"): .vaultMissing])
+    #expect(restarted.current?.accounts.first?.diagnostic == .corruptCredential)
+
+    let lease = try await restarted.beginLogin(target: AccountID(userID: "100001"))
+    f.contexts.contexts.insert(lease.contextID)
+    try await restarted.completeLogin(f.candidate("100001"), lease: lease)
+    #expect(restarted.restoreFailures.isEmpty)
+    #expect(restarted.current?.accounts.first?.status == .ready)
   }
 
   @Test func rotationsOfOneSessionPersistInOrderWithoutSupersedingItsRequests() async throws {

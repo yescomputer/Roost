@@ -21,7 +21,7 @@ public enum DiagnosticEvent: String, Sendable, Codable {
   case diagnosticCopyFailed, runtimeEvidenceFailed
   case publicationFailed, threadPublicationFailed
   case publicationCleanupFailed, publicationReceiptReadFailed, uploadReceiptCleanupFailed
-  case publicationRestoreFailed, threadRecoveryReadFailed
+  case publicationRestoreFailed, threadRecoveryReadFailed, sessionRestoreFailed
   case requestFailed, requestChallenged, cookieRotationConflict, cookieCommitFailed
   case cacheReadFailed, cacheWriteFailed, cacheOverlayCommitFailed
   case mediaCacheStoreFailed, mediaCacheReadFailed, mediaLayoutLockFailed

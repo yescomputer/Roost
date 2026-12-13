@@ -6,6 +6,9 @@ public enum DiagnosticStage: String, Sendable, Codable {
   case preflight, transport, responseEffects, decoding, committing
   case preparing, uploading, metadata, publishing, verifying
   case cacheRead, cacheWrite, cacheOverlay, mediaStore, databaseCommit
+  /// The step at which a saved session stopped restoring at launch.
+  case vaultMissing, vaultCorrupt, vaultVersionMismatch, payloadUnreadable, payloadMismatch
+  case authTokenExpired, csrfTokenExpired, signInCookiesMissing, keychainUnavailable
 }
 
 public enum DiagnosticHTTPStatus: String, Sendable, Codable {

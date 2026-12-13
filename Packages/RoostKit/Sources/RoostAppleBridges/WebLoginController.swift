@@ -10,6 +10,9 @@
   public enum WebLoginFailure: Sendable {
     case connection, tls, identityUnavailable, webProcess, unsupportedNavigation
   }
+  public enum WebLoginNotice: Sendable, Equatable {
+    case passkeyUnavailable
+  }
   public enum WebLoginPhase: Sendable, Equatable {
     case preparing, browsing, saving, completed, failed
   }
@@ -19,6 +22,8 @@
     public var phase: WebLoginPhase = .preparing
     public var host = "x.com"
     public var isLoading = false
+    public var isLanding = false
+    public var notice: WebLoginNotice?
     public var failure: WebLoginFailure?
     public var canRetry = false
     public init() {}
@@ -90,6 +95,11 @@
       guard active else { return }
       view.backgroundColor = .systemBackground
       let configuration = Self.configuration(contextID: contextID)
+      let feedbackProxy = WebLoginFeedbackProxy(owner: self)
+      configuration.userContentController.add(
+        feedbackProxy, name: WebLoginScripts.feedbackHandlerName)
+      WebLoginScripts.install(
+        on: configuration.userContentController, includeLandingGuard: true)
       let webView = WKWebView(frame: .zero, configuration: configuration)
       webView.navigationDelegate = self
       webView.uiDelegate = self
@@ -162,6 +172,8 @@
       guard active, let webView = rootWebView, let profile else { return }
       let url = initialLoginURL()
       state.failure = nil
+      state.notice = nil
+      state.isLanding = false
       state.phase = .browsing
       state.canRetry = false
       var request = URLRequest(url: url)
@@ -186,6 +198,8 @@
       cookieStore?.remove(self)
       cookieStore = nil
       for webView in popups + (rootWebView.map { [$0] } ?? []) {
+        webView.configuration.userContentController.removeScriptMessageHandler(
+          forName: WebLoginScripts.feedbackHandlerName)
         webView.stopLoading()
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
@@ -279,6 +293,7 @@
       guard active, webView === rootWebView else { return }
       navigationStamp = UUID()
       lastDocumentURL = nil
+      state.isLanding = false
       state.isLoading = true
     }
 
@@ -390,6 +405,12 @@
           url, scheme: source.protocol, host: source.host, port: source.port)
       else { return nil }
       configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: contextID)
+      configuration.userContentController.removeScriptMessageHandler(
+        forName: WebLoginScripts.feedbackHandlerName)
+      configuration.userContentController.add(
+        WebLoginFeedbackProxy(owner: self), name: WebLoginScripts.feedbackHandlerName)
+      WebLoginScripts.install(
+        on: configuration.userContentController, includeLandingGuard: false)
       let popup = WKWebView(frame: .zero, configuration: configuration)
       popup.customUserAgent = profile?.userAgent
       popup.navigationDelegate = self
@@ -424,6 +445,8 @@
 
     public func webViewDidClose(_ webView: WKWebView) {
       guard let index = popups.firstIndex(where: { $0 === webView }) else { return }
+      webView.configuration.userContentController.removeScriptMessageHandler(
+        forName: WebLoginScripts.feedbackHandlerName)
       webView.stopLoading()
       webView.navigationDelegate = nil
       webView.uiDelegate = nil
@@ -501,10 +524,32 @@
       host.present(alert, animated: true)
     }
 
+    fileprivate func handleFeedback(_ message: WebLoginFeedbackMessage) {
+      guard active else { return }
+      switch message {
+      case .passkeyUnavailable:
+        state.notice = .passkeyUnavailable
+      case .landing(let hidden):
+        state.isLanding = hidden
+        if hidden { scheduleCapture() }
+      }
+    }
+
     private var dialogHost: UIViewController {
       var current: UIViewController = self
       while let presented = current.presentedViewController { current = presented }
       return (current as? UINavigationController)?.visibleViewController ?? current
+    }
+  }
+
+  private final class WebLoginFeedbackProxy: NSObject, WKScriptMessageHandler {
+    private weak var owner: WebLoginController?
+    init(owner: WebLoginController) { self.owner = owner }
+    func userContentController(
+      _ userContentController: WKUserContentController, didReceive message: WKScriptMessage
+    ) {
+      guard let parsed = WebLoginScripts.parseFeedback(message.body) else { return }
+      owner?.handleFeedback(parsed)
     }
   }
 #endif

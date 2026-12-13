@@ -15225,6 +15225,22 @@
         }
       }
     },
+    "Passkeys aren’t available in the embedded sign-in window. Use your password or a verification code instead.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passkeys aren’t available in the embedded sign-in window. Use your password or a verification code instead."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内置登录窗口不支持通行密钥，请改用密码或验证码登录。"
+          }
+        }
+      }
+    },
     "Paste a github.com link to fill in the fields below.": {
       "localizations": {
         "en": {
@@ -30433,6 +30449,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "互相关注的人"
+          }
+        }
+      }
+    },
+    "You signed in to a different account. Sign in with %@ and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You signed in to a different account. Sign in with %@ and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你登录了另一个账号。请登录 %@ 后重试。"
+          }
+        }
+      }
+    },
+    "You signed in to a different account. Sign in with the account you are recovering and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You signed in to a different account. Sign in with the account you are recovering and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你登录了另一个账号。请登录需要恢复的原账号后重试。"
           }
         }
       }

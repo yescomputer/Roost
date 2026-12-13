@@ -363,6 +363,25 @@ public final class AccountService {
     return await jar.snapshot().revision
   }
 
+  /// Active cookies for a matching ready account session, used to keep the account's isolated
+  /// WebKit container aligned with native rotated cookies before opening in-app web flows.
+  public func webSessionCookies(for owner: AccountRef) async -> [CookieRecord] {
+    guard
+      current?.accounts.contains(where: { $0.reference == owner && $0.status == .ready }) == true,
+      let jar = jars[owner.id]
+    else { return [] }
+    return await jar.activeCookies()
+  }
+
+  /// Numeric user ID reported by the account's active `twid` cookie for `origin`, if present.
+  public func cookieUserID(for owner: AccountRef, origin: URL) async -> String? {
+    guard
+      current?.accounts.contains(where: { $0.reference == owner && $0.status == .ready }) == true,
+      let jar = jars[owner.id]
+    else { return nil }
+    return await jar.twidUserID(for: origin)
+  }
+
   /// Records a value-free session recovery lifecycle event in the service's diagnostics.
   public func recordSessionRecovery(started: Bool, reason: SessionAuthReason) {
     if started {
@@ -370,6 +389,33 @@ public final class AccountService {
     } else {
       diagnostics.record(.sessionRecoverySucceeded, stage: reason.diagnosticStage)
     }
+  }
+
+  /// Persists the account's latest observed display name and username onto its registration so
+  /// account panels and recovery screens still name the account when timeline caches are empty.
+  public func updateAccountIdentity(
+    for owner: AccountRef, displayName: String?, username: String?
+  ) async {
+    guard started,
+      let existing = current?.accounts.first(where: {
+        $0.reference == owner && $0.status != .signingOut
+      })
+    else { return }
+    let trimmedName = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmedHandle = username?.trimmingCharacters(in: .whitespacesAndNewlines)
+      .trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+    let nextName =
+      (trimmedName?.isEmpty == false ? trimmedName : nil) ?? existing.registration.displayName
+    let nextHandle =
+      (trimmedHandle?.isEmpty == false ? trimmedHandle : nil) ?? existing.registration.username
+    guard
+      nextName != existing.registration.displayName || nextHandle != existing.registration.username
+    else { return }
+    _ = try? await persistence.updateAccountIdentity(
+      account: owner.id, displayName: nextName, username: nextHandle)
+    await registry.updateRegistrationIdentity(
+      owner.id, displayName: nextName, username: nextHandle)
+    accept(await registry.snapshot())
   }
 
   /// Moves a session into `.recoverableInvalidSession` after runtime validation or recovery
@@ -642,8 +688,11 @@ public final class AccountService {
       let stored = try await vault.save(
         JSONEncoder().encode(payload), for: key(candidate.account, context: lease.contextID),
         expectedVersion: nil)
+      let priorRegistration = current?.accounts.first { $0.id == candidate.account }?.registration
       let metadata = AccountMetadata(
-        registration: AccountRegistration(id: candidate.account, loginContextID: lease.contextID),
+        registration: AccountRegistration(
+          id: candidate.account, loginContextID: lease.contextID,
+          displayName: priorRegistration?.displayName, username: priorRegistration?.username),
         credential: credential, vaultVersion: stored.version)
       try await persistence.installLogin(metadata)
       try Task.checkCancellation()

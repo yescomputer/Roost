@@ -268,6 +268,42 @@ public actor PersistenceActor {
     return next
   }
 
+  /// Persists the latest observed display name and `@username` onto the account's durable
+  /// registration so the account panel and recovery UI can identify the account even when timeline
+  /// caches are empty or its session has expired.
+  @discardableResult
+  public func updateAccountIdentity(
+    account: AccountID, displayName: String?, username: String?
+  ) throws -> AccountMetadata? {
+    let journals = try modelContext.fetch(FetchDescriptor<LoginJournalRecord>())
+    guard
+      !journals.contains(where: {
+        $0.accountKey == account.storageKey && $0.phase != LoginCommitPhase.committed.rawValue
+      })
+    else { return nil }
+    guard let row = try accountRow(account), !row.pendingRemoval else { return nil }
+    let current = try AccountRowData(row).metadata()
+    let trimmedName = displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmedHandle = username?.trimmingCharacters(in: .whitespacesAndNewlines)
+      .trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+    let nextName =
+      (trimmedName?.isEmpty == false ? trimmedName : nil) ?? current.registration.displayName
+    let nextHandle =
+      (trimmedHandle?.isEmpty == false ? trimmedHandle : nil) ?? current.registration.username
+    guard
+      nextName != current.registration.displayName || nextHandle != current.registration.username
+    else { return current }
+    var registration = current.registration
+    registration.displayName = nextName
+    registration.username = nextHandle
+    let next = AccountMetadata(
+      registration: registration, credential: current.credential,
+      vaultVersion: current.vaultVersion)
+    row.apply(AccountRowData(next))
+    try save()
+    return next
+  }
+
   public func rollbackLogin(contextID: UUID) throws {
     let journal = try journal(contextID)
     guard let phase = LoginCommitPhase(rawValue: journal.phase), phase != .committed else {

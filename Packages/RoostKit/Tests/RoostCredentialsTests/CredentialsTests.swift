@@ -135,6 +135,50 @@ struct CredentialsTests {
     }
   }
 
+  @Test func loginCandidateAcceptsWWWAndMobileXLandingHostsOnly() throws {
+    let profile = try BrowserProfile(
+      userAgent: "SYNTHETIC-WebKit", acceptLanguage: "en", source: .runtime)
+    let cookies = try [
+      CookieRecord(name: "auth_token", value: "SYNTHETIC", domain: ".x.com"),
+      CookieRecord(name: "ct0", value: "SYNTHETIC", domain: ".x.com"),
+      CookieRecord(name: "twid", value: "u%3D100001", domain: ".x.com"),
+    ]
+    for allowed in ["https://x.com/home", "https://www.x.com/home", "https://mobile.x.com/home"] {
+      let url = try #require(URL(string: allowed))
+      let candidate = try WebIdentity.candidate(cookies: cookies, profile: profile, at: url)
+      #expect(candidate.account.userID == "100001")
+    }
+    for rejected in [
+      "https://api.x.com/home", "https://evil.x.com/home", "https://x.com/i/flow/login",
+    ] {
+      let url = try #require(URL(string: rejected))
+      #expect(throws: WebIdentityError.untrustedPage) {
+        try WebIdentity.candidate(cookies: cookies, profile: profile, at: url)
+      }
+    }
+  }
+
+  @Test func cookieJarExportsActiveCookiesAndTWIDUserID() async throws {
+    let origin = try #require(URL(string: "https://x.com/home"))
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let jar = CookieJar(account: AccountRef(id: account, sessionGeneration: 1))
+    _ = try await jar.merge(
+      [
+        CookieRecord(
+          name: "auth_token", value: "SYNTHETIC", domain: ".x.com",
+          expires: now.addingTimeInterval(3600)),
+        CookieRecord(
+          name: "ct0", value: "SYNTHETIC-CSRF", domain: ".x.com",
+          expires: now.addingTimeInterval(-60)),
+        CookieRecord(
+          name: "twid", value: "u%3D100001", domain: ".x.com",
+          expires: now.addingTimeInterval(3600)),
+      ], from: origin, expected: jar.currentReference(), now: .distantPast)
+    let active = await jar.activeCookies(now: now)
+    #expect(active.map(\.name) == ["auth_token", "twid"])
+    #expect(await jar.twidUserID(for: origin, now: now) == "100001")
+  }
+
   @Test func proposalsStayInvisibleUntilInstalledAndStaleProposalsCannotInstall() async throws {
     let jar = CookieJar(account: AccountRef(id: account, sessionGeneration: 1))
     let source = try #require(URL(string: "https://x.com/"))

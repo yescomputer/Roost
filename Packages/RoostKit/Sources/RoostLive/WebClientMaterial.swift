@@ -64,6 +64,7 @@ public actor WebClientMaterialCache: WebClientMaterialProviding, WebClientPageLo
   private struct Contents: Sendable {
     let page: String
     let material: WebClientMaterial
+    let identity: WebClientSessionIdentity?
   }
   private struct Entry: Sendable {
     let id: UUID
@@ -85,6 +86,9 @@ public actor WebClientMaterialCache: WebClientMaterialProviding, WebClientPageLo
   private let lifetime: Duration
   private let now: @Sendable () -> ContinuousClock.Instant
   private let onSessionExpired: (@Sendable (AccountRef) async -> Void)?
+  private let onSessionIdentity: (@Sendable (AccountRef, WebClientSessionIdentity) async -> Void)?
+  private var verifySession:
+    (@Sendable (AccountRef, BrowserProfile, String) async throws -> String?)?
   private var entries: [Key: Entry] = [:]
   private var activeFlights: [Key: UUID] = [:]
   private var flights: [UUID: Flight] = [:]
@@ -103,13 +107,17 @@ public actor WebClientMaterialCache: WebClientMaterialProviding, WebClientPageLo
       pages: any WebClientPageLoading, lifetime: Duration = .seconds(12 * 3600),
       now: @escaping @Sendable () -> ContinuousClock.Instant = { .now },
       report: ProbeReporter? = nil,
-      onSessionExpired: (@Sendable (AccountRef) async -> Void)? = nil
+      onSessionExpired: (@Sendable (AccountRef) async -> Void)? = nil,
+      onSessionIdentity: (@Sendable (AccountRef, WebClientSessionIdentity) async -> Void)? = nil,
+      verifySession: (@Sendable (AccountRef, BrowserProfile, String) async throws -> String?)? = nil
     ) {
       self.report = report
       self.pages = pages
       self.lifetime = lifetime
       self.now = now
       self.onSessionExpired = onSessionExpired
+      self.onSessionIdentity = onSessionIdentity
+      self.verifySession = verifySession
     }
 
     func observeFlights(_ observer: @escaping @Sendable (DebugFlightStatistics) -> Void) {
@@ -139,7 +147,8 @@ public actor WebClientMaterialCache: WebClientMaterialProviding, WebClientPageLo
       }
       do {
         let page = try await pages.homePage(owner: owner, profile: profile)
-        let session = WebClientDocument.sessionUserID(in: page)
+        let identity = WebClientDocument.sessionIdentity(in: page)
+        let session = identity?.userID
         sessionFound = session != nil
         matches = session.map { $0 == owner.id.userID }
         if matches == false { throw WebClientMaterialError.accountMismatch }
@@ -150,7 +159,8 @@ public actor WebClientMaterialCache: WebClientMaterialProviding, WebClientPageLo
         record(.ready, bearer: bearer.utf8.count)
         return Contents(
           page: page,
-          material: WebClientMaterial(bearer: bearer, sessionUserID: session, scriptURL: url))
+          material: WebClientMaterial(bearer: bearer, sessionUserID: session, scriptURL: url),
+          identity: identity)
       } catch let error as WebClientMaterialError {
         switch error {
         case .unavailable: record(.unavailable)
@@ -178,12 +188,16 @@ public actor WebClientMaterialCache: WebClientMaterialProviding, WebClientPageLo
     public init(
       pages: any WebClientPageLoading, lifetime: Duration = .seconds(12 * 3600),
       now: @escaping @Sendable () -> ContinuousClock.Instant = { .now },
-      onSessionExpired: (@Sendable (AccountRef) async -> Void)? = nil
+      onSessionExpired: (@Sendable (AccountRef) async -> Void)? = nil,
+      onSessionIdentity: (@Sendable (AccountRef, WebClientSessionIdentity) async -> Void)? = nil,
+      verifySession: (@Sendable (AccountRef, BrowserProfile, String) async throws -> String?)? = nil
     ) {
       self.pages = pages
       self.lifetime = lifetime
       self.now = now
       self.onSessionExpired = onSessionExpired
+      self.onSessionIdentity = onSessionIdentity
+      self.verifySession = verifySession
     }
 
     private func publishFlightStatistics() {}
@@ -192,14 +206,16 @@ public actor WebClientMaterialCache: WebClientMaterialProviding, WebClientPageLo
       async throws -> Contents
     {
       let page = try await pages.homePage(owner: owner, profile: profile)
-      let session = WebClientDocument.sessionUserID(in: page)
+      let identity = WebClientDocument.sessionIdentity(in: page)
+      let session = identity?.userID
       if let session, session != owner.id.userID { throw WebClientMaterialError.accountMismatch }
       let url = try WebClientDocument.mainScript(in: page)
       let bearer = try WebClientDocument.bearer(
         in: try await pages.script(url, profile: profile))
       return Contents(
         page: page,
-        material: WebClientMaterial(bearer: bearer, sessionUserID: session, scriptURL: url))
+        material: WebClientMaterial(bearer: bearer, sessionUserID: session, scriptURL: url),
+        identity: identity)
     }
   #endif
 
@@ -251,13 +267,33 @@ public actor WebClientMaterialCache: WebClientMaterialProviding, WebClientPageLo
     // Register synchronously so a reader cancelling before this task starts leaves prewarming alive.
     let subscription = subscribe(for: key, profile: profile)
     let notify = onSessionExpired
+    let notifyIdentity = onSessionIdentity
+    let verify = verifySession
     return Task {
-      do { _ = try await self.receive(subscription, for: key) } catch let error
-        as WebClientMaterialError where error == .sessionExpired || error == .accountMismatch
+      do {
+        let entry = try await self.receive(subscription, for: key)
+        if let identity = entry.contents.identity {
+          await notifyIdentity?(owner, identity)
+        } else if let verify {
+          if let screenName = try await verify(owner, profile, entry.contents.material.bearer) {
+            await notifyIdentity?(
+              owner,
+              WebClientSessionIdentity(
+                userID: owner.id.userID, displayName: nil, username: screenName))
+          }
+        }
+      } catch let error as WebClientMaterialError
+        where error == .sessionExpired || error == .accountMismatch
       {
         await notify?(owner)
       } catch {}
     }
+  }
+
+  public func configureSessionVerifier(
+    _ verifier: (@Sendable (AccountRef, BrowserProfile, String) async throws -> String?)?
+  ) {
+    verifySession = verifier
   }
 
   /// Activation retains other accounts and removes only this account's older sessions.
@@ -436,6 +472,11 @@ public struct LiveWebClientPages: WebClientPageLoading {
       if let landed = finalURL.withLock({ $0 }), Self.isLoginRedirect(landed) {
         throw WebClientMaterialError.sessionExpired
       }
+      if let cookieUserID = await service.cookieUserID(for: owner, origin: url),
+        cookieUserID != owner.id.userID
+      {
+        throw WebClientMaterialError.accountMismatch
+      }
       return String(decoding: body, as: UTF8.self)
     } catch {
       await service.finishRequest(id: request.lease.requestID, account: request.lease.credential)
@@ -451,6 +492,64 @@ public struct LiveWebClientPages: WebClientPageLoading {
 
   private static func isLoginRedirect(_ url: URL) -> Bool {
     ["/login", "/i/flow/login"].contains(url.path.lowercased())
+  }
+
+  /// Cross-checks the active session via the reviewed `X-REST-01` account settings endpoint when
+  /// the home document did not expose `session.user_id`. Returns the account's `screen_name` when
+  /// verified, throws `.sessionExpired`/`.accountMismatch` on confirmed invalidation, and lets
+  /// transient transport errors propagate without expiring the account.
+  public func verifyAccountSession(
+    owner: AccountRef, profile: BrowserProfile, bearer: String,
+    transactions: (any TransactionStamping)? = nil
+  ) async throws -> String? {
+    guard
+      let settingsProfile = try SettingsRequestProfile.reviewed(
+        EndpointRegistry.bundled.reviewed(.xRest01Web1), browser: profile)
+    else { return nil }
+    let request = try await service.beginRequest(owner: owner, scope: .background)
+    let transactionContext =
+      settingsProfile.transactionIDs
+      ? transactions.map { TransactionContext(stamping: $0, method: settingsProfile.read.method) }
+      : nil
+    let context = await service.pipelineContext(
+      for: request, bearer: bearer, transactions: transactionContext, requireCSRF: true)
+    let targetURL = settingsProfile.read.baseURL
+    do {
+      let screenName: String? = try await pipeline.execute(
+        endpoint: settingsProfile.read, context: context,
+        buildRequest: {
+          var components = URLComponents(url: targetURL, resolvingAgainstBaseURL: false)
+          if !settingsProfile.readQuery.isEmpty {
+            components?.queryItems = settingsProfile.readQuery
+          }
+          var req = URLRequest(url: components?.url ?? targetURL)
+          req.httpMethod = settingsProfile.read.method
+          return req
+        },
+        decode: { envelope in
+          envelope.data?.at(["screen_name"])?.stringValue?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        },
+        commit: { _, _ in })
+      await service.finishRequest(id: request.lease.requestID, account: request.lease.credential)
+      if let cookieUserID = await service.cookieUserID(for: owner, origin: targetURL),
+        cookieUserID != owner.id.userID
+      {
+        throw WebClientMaterialError.accountMismatch
+      }
+      return screenName?.isEmpty == false ? screenName : nil
+    } catch {
+      await service.finishRequest(id: request.lease.requestID, account: request.lease.credential)
+      if let reason = SessionAuthClassification.reason(for: error) {
+        switch reason {
+        case .invalidCredentials, .expiredToken, .unconfirmedUnauthorized:
+          throw WebClientMaterialError.sessionExpired
+        case .missingCSRF, .csrfMismatch:
+          break
+        }
+      }
+      throw error
+    }
   }
 
   public func script(_ url: URL, profile: BrowserProfile) async throws -> String {

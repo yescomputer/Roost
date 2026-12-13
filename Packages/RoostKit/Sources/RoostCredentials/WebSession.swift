@@ -44,13 +44,35 @@ public struct WebSessionPayload: Sendable, Codable {
 }
 
 public enum WebIdentity {
+  private static let allowedLoginLandingHosts: Set<String> = [
+    "x.com", "www.x.com", "mobile.x.com",
+  ]
+
+  /// Parses an X `twid` cookie value (`u=<digits>`, optionally URL-encoded or quoted) into its
+  /// numeric user ID, returning `nil` if malformed.
+  public static func parseTWID(_ raw: String) -> String? {
+    var twid = raw
+    if let decoded = twid.removingPercentEncoding { twid = decoded }
+    if twid.count >= 2, twid.first == "\"", twid.last == "\"" {
+      twid = String(twid.dropFirst().dropLast())
+    }
+    guard twid.hasPrefix("u=") else { return nil }
+    let id = String(twid.dropFirst(2))
+    guard !id.isEmpty, id.utf8.count <= 128,
+      id.unicodeScalars.allSatisfy({ $0.value >= 48 && $0.value <= 57 })
+    else { return nil }
+    return id
+  }
+
   /// twid is a locally observed identity candidate, not proof of remote API compatibility.
   public static func candidate(
     cookies: [CookieRecord], profile: BrowserProfile, at url: URL,
     now: Date = Date()
   ) throws(WebIdentityError) -> WebLoginCandidate {
-    guard url.scheme == "https", url.host?.lowercased() == "x.com", url.user == nil,
-      url.password == nil,
+    guard url.scheme == "https",
+      let host = url.host?.lowercased(),
+      allowedLoginLandingHosts.contains(host),
+      url.user == nil, url.password == nil,
       url.port == nil || url.port == 443, !url.path.hasPrefix("/i/flow/")
     else { throw .untrustedPage }
     let eligible = cookies.filter {
@@ -68,14 +90,7 @@ public enum WebIdentity {
     else {
       throw .notAuthenticated
     }
-    guard var twid = try unique("twid") else { throw .identityUnavailable }
-    if let decoded = twid.removingPercentEncoding { twid = decoded }
-    if twid.first == "\"", twid.last == "\"" { twid = String(twid.dropFirst().dropLast()) }
-    guard twid.hasPrefix("u=") else { throw .identityUnavailable }
-    let id = String(twid.dropFirst(2))
-    guard !id.isEmpty, id.utf8.count <= 128,
-      id.unicodeScalars.allSatisfy({ $0.value >= 48 && $0.value <= 57 })
-    else {
+    guard let rawTWID = try unique("twid"), let id = parseTWID(rawTWID) else {
       throw .identityUnavailable
     }
     return WebLoginCandidate(

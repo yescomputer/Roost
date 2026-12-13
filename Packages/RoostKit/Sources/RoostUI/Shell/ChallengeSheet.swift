@@ -80,6 +80,11 @@
       // A pull past the top of the verification page must not drop it; Cancel leaves.
       .interactiveDismissDisabled(true)
       .task(id: presentation.id) {
+        if let context = service.webContext(for: presentation.account) {
+          await WebSessionCookieBridge.sync(
+            owner: presentation.account, contextID: context, service: service)
+        }
+        guard !Task.isCancelled else { return }
         session = ChallengeSession(presentation: presentation, center: center, service: service)
         prepared = true
       }

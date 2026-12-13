@@ -119,6 +119,9 @@
         guard active, let context = service.webContext(for: target.owner),
           let profile = service.browserProfile(for: target.owner), !Task.isCancelled
         else { throw PostManagementError.unavailable }
+        await WebSessionCookieBridge.sync(
+          owner: target.owner, contextID: context, service: service)
+        guard active, !Task.isCancelled else { throw PostManagementError.unavailable }
         controller = ReportPostWebController(page: page, contextID: context, profile: profile) {
           guard active else { return false }
           do {

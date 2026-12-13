@@ -319,11 +319,17 @@
     }
 
     private func beginDirectLogin(service: AccountService, target: AccountID?) {
+      let label: String? = {
+        guard let target, let accounts = service.current?.accounts,
+          let account = accounts.first(where: { $0.id == target })
+        else { return nil }
+        return AccountSessionCopy.distinguishingName(account, among: accounts, profiles: [:])
+      }()
       Task {
         do {
           let lease = try await service.beginLogin(target: target)
           directLogin = RootObservationModifier.makeLoginPresentation(
-            model: model, service: service, lease: lease)
+            model: model, service: service, lease: lease, targetLabel: label)
         } catch AccountServiceError.busy {
           directLoginError = String(
             localized: "Another account change is being saved. Please try again.")
@@ -394,11 +400,12 @@
       }
 
       static func makeLoginPresentation(
-        model: ApplicationModel, service: AccountService, lease: LoginLease
+        model: ApplicationModel, service: AccountService, lease: LoginLease,
+        targetLabel: String? = nil
       ) -> LoginPresentation {
         LoginPresentation(
           lease: lease, service: service, synthetic: model.usesSyntheticLogin,
-          debugLogin: model.debugLogin)
+          targetLabel: targetLabel, debugLogin: model.debugLogin)
       }
     #else
       func body(content: Content) -> some View { content }
@@ -411,9 +418,12 @@
       }
 
       static func makeLoginPresentation(
-        model: ApplicationModel, service: AccountService, lease: LoginLease
+        model: ApplicationModel, service: AccountService, lease: LoginLease,
+        targetLabel: String? = nil
       ) -> LoginPresentation {
-        LoginPresentation(lease: lease, service: service, synthetic: model.usesSyntheticLogin)
+        LoginPresentation(
+          lease: lease, service: service, synthetic: model.usesSyntheticLogin,
+          targetLabel: targetLabel)
       }
     #endif
   }
@@ -457,20 +467,7 @@
     private func distinguishingName(
       _ account: AccountSessionSnapshot, among accounts: [AccountSessionSnapshot]
     ) -> String {
-      if let username = username(account) { return "@" + username }
-      if let name = displayName(account),
-        accounts.filter({ displayName($0) == name }).count == 1
-      {
-        return name
-      }
-      // Four digits, or as many more as it takes to differ from the other accounts.
-      let others = accounts.filter { $0.id != account.id }.map(\.id.userID)
-      let id = account.id.userID
-      let length =
-        (4..<max(4, id.count)).first { length in
-          !others.contains { $0.hasSuffix(id.suffix(length)) }
-        } ?? id.count
-      return String(localized: "Account ending in \(String(id.suffix(length)))")
+      AccountSessionCopy.distinguishingName(account, among: accounts, profiles: profiles)
     }
     /// The row's second line names the account when it has no username to show.
     private func fallbackLine(
@@ -494,9 +491,12 @@
         self.reading = reading
         self.debugLogin = debugLogin
       }
-      private func makeLoginPresentation(lease: LoginLease) -> LoginPresentation {
+      private func makeLoginPresentation(
+        lease: LoginLease, targetLabel: String?
+      ) -> LoginPresentation {
         LoginPresentation(
-          lease: lease, service: service, synthetic: synthetic, debugLogin: debugLogin)
+          lease: lease, service: service, synthetic: synthetic, targetLabel: targetLabel,
+          debugLogin: debugLogin)
       }
     #else
       init(
@@ -506,8 +506,11 @@
         self.synthetic = synthetic
         self.reading = reading
       }
-      private func makeLoginPresentation(lease: LoginLease) -> LoginPresentation {
-        LoginPresentation(lease: lease, service: service, synthetic: synthetic)
+      private func makeLoginPresentation(
+        lease: LoginLease, targetLabel: String?
+      ) -> LoginPresentation {
+        LoginPresentation(
+          lease: lease, service: service, synthetic: synthetic, targetLabel: targetLabel)
       }
     #endif
 
@@ -729,10 +732,16 @@
     /// does not keep enough contrast in the dark appearance.
     private var doneButton: some View { ModalDoneButton { dismiss() } }
     private func beginLogin(target: AccountID? = nil) {
+      let label: String? = {
+        guard let target, let accounts = service.current?.accounts,
+          let account = accounts.first(where: { $0.id == target })
+        else { return nil }
+        return distinguishingName(account, among: accounts)
+      }()
       Task {
         await perform {
           let lease = try await service.beginLogin(target: target)
-          login = makeLoginPresentation(lease: lease)
+          login = makeLoginPresentation(lease: lease, targetLabel: label)
         }
       }
     }
@@ -758,6 +767,31 @@
   }
 
   private enum AccountSessionCopy {
+    static func distinguishingName(
+      _ account: AccountSessionSnapshot, among accounts: [AccountSessionSnapshot],
+      profiles: [AccountID: UserRecord]
+    ) -> String {
+      if let username = profiles[account.id]?.username ?? account.registration.username {
+        return "@" + username
+      }
+      let displayName: (AccountSessionSnapshot) -> String? = {
+        profiles[$0.id]?.name ?? $0.registration.displayName
+      }
+      if let name = displayName(account),
+        accounts.filter({ displayName($0) == name }).count == 1
+      {
+        return name
+      }
+      // Four digits, or as many more as it takes to differ from the other accounts.
+      let others = accounts.filter { $0.id != account.id }.map(\.id.userID)
+      let id = account.id.userID
+      let length =
+        (4..<max(4, id.count)).first { length in
+          !others.contains { $0.hasSuffix(id.suffix(length)) }
+        } ?? id.count
+      return String(localized: "Account ending in \(String(id.suffix(length)))")
+    }
+
     static func status(
       for account: AccountSessionSnapshot, restoreFailures: [AccountID: SessionRestoreFailure]
     ) -> String? {

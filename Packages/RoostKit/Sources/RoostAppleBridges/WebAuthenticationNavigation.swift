@@ -3,8 +3,8 @@ import RoostNetworking
 
 /// Enforces top-level navigation boundaries independently of system TLS trust evaluation (which
 /// never overrides certificate errors or pins certificates). Login main documents are restricted
-/// to default-port HTTPS X/Twitter domains plus exact `accounts.google.com` and
-/// `appleid.apple.com`; challenge pages stay pinned to the request's captured HTTPS origin and
+/// to default-port HTTPS X/Twitter domains plus exact `accounts.google.com` and Apple sign-in
+/// hosts (`appleid.apple.com`, `idmsa.apple.com`, `account.apple.com`); challenge pages stay pinned to the request's captured HTTPS origin and
 /// port. HTTPS captcha subframes can load third-party providers, but foreign subframes can never
 /// open account-backed popups or trusted blank popups.
 public nonisolated struct WebAuthenticationNavigation: Sendable {
@@ -77,7 +77,10 @@ public nonisolated struct WebAuthenticationNavigation: Sendable {
     guard origin.port == 443 else { return false }
     return ["x.com", "twitter.com"].contains { host in
       origin.host == host || origin.host.hasSuffix("." + host)
-    } || ["accounts.google.com", "appleid.apple.com"].contains(origin.host)
+    }
+      || [
+        "accounts.google.com", "appleid.apple.com", "idmsa.apple.com", "account.apple.com",
+      ].contains(origin.host)
   }
 }
 

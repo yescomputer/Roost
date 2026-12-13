@@ -559,6 +559,37 @@ import UniformTypeIdentifiers
     #expect(restarted.restoreFailures.isEmpty)
   }
 
+  /// Display name and username persisted onto an account's registration survive restarts and
+  /// re-login so the account stays identifiable even when timeline caches are empty.
+  @Test func persistedAccountIdentitySurvivesRestartAndReLogin() async throws {
+    let f = try await Fixture.make()
+    try await f.signIn("100001")
+    let owner = try #require(f.service.current?.accounts.first?.reference)
+    await f.service.updateAccountIdentity(
+      for: owner, displayName: "  Ada Lovelace  ", username: "@ada")
+    #expect(f.service.current?.accounts.first?.registration.displayName == "Ada Lovelace")
+    #expect(f.service.current?.accounts.first?.registration.username == "ada")
+
+    let restarted = try await f.restart()
+    #expect(restarted.current?.accounts.first?.registration.displayName == "Ada Lovelace")
+    #expect(restarted.current?.accounts.first?.registration.username == "ada")
+
+    // Re-signing in to the same account preserves its stored display name and username.
+    let lease = try await restarted.beginLogin(target: AccountID(userID: "100001"))
+    f.contexts.contexts.insert(lease.contextID)
+    try await restarted.completeLogin(f.candidate("100001"), lease: lease)
+    #expect(restarted.current?.accounts.first?.registration.displayName == "Ada Lovelace")
+    #expect(restarted.current?.accounts.first?.registration.username == "ada")
+
+    // Re-signing in to target 100001 with a different account is rejected with invalidIdentity.
+    let wrongLease = try await restarted.beginLogin(target: AccountID(userID: "100001"))
+    f.contexts.contexts.insert(wrongLease.contextID)
+    await #expect(throws: SessionError.invalidIdentity) {
+      try await restarted.completeLogin(f.candidate("100002"), lease: wrongLease)
+    }
+    #expect(restarted.current?.accounts.map(\.id) == [AccountID(userID: "100001")])
+  }
+
   /// Signing in again replaces the session that failed to restore, so its reason no longer
   /// describes the account.
   @Test func signingInAgainClearsTheRestoreFailure() async throws {

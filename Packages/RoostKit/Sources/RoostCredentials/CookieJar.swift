@@ -109,6 +109,22 @@ extension CookieRecord {
       try? CookieRecord($0)
     }
   }
+
+  /// Converts a non-expired cookie record back to a Foundation `HTTPCookie` for synchronizing into
+  /// an isolated `WKHTTPCookieStore`. Preserves domain-matching semantics (`hostOnly == false` keeps
+  /// the leading dot) and security attributes.
+  public func httpCookie(now: Date = Date()) -> HTTPCookie? {
+    if let expires, expires <= now { return nil }
+    var properties: [HTTPCookiePropertyKey: Any] = [
+      .name: name,
+      .value: value,
+      .domain: hostOnly ? domain : "." + domain,
+      .path: path,
+    ]
+    if secure { properties[.secure] = "TRUE" }
+    if let expires { properties[.expires] = expires }
+    return HTTPCookie(properties: properties)
+  }
 }
 
 public struct CookieHeaderSnapshot: Sendable, CustomStringConvertible {
@@ -278,6 +294,22 @@ public actor CookieJar {
 
   public func snapshot() -> CookieJarSnapshot {
     CookieJarSnapshot(account: account, revision: revision, cookies: Self.sorted(cookies))
+  }
+
+  /// Non-expired cookies currently held by this jar, sorted deterministically for syncing into the
+  /// account's isolated WebKit data store before opening an in-app web flow.
+  public func activeCookies(now: Date = Date()) -> [CookieRecord] {
+    Self.sorted(cookies).filter { cookie in
+      cookie.expires.map { $0 > now } ?? true
+    }
+  }
+
+  /// Extracts the numeric X user ID from the active `twid` cookie matching `origin`, if present and
+  /// unambiguous. Used for runtime session identity cross-checks without trusting page markup alone.
+  public func twidUserID(for origin: URL, now: Date = Date()) -> String? {
+    let matches = cookies.values.filter { $0.name == "twid" && $0.matches(url: origin, now: now) }
+    let parsed = Set(matches.compactMap { WebIdentity.parseTWID($0.value) })
+    return parsed.count == 1 ? parsed.first : nil
   }
 
   private static func sorted(_ cookies: [CookieRecord.Key: CookieRecord]) -> [CookieRecord] {

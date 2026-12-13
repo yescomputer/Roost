@@ -60,6 +60,12 @@
     @ViewBuilder let content: () -> Content
     var body: some View { content() }
   }
+  struct OwnAccountIdentity: Equatable {
+    let owner: AccountRef
+    let displayName: String?
+    let username: String?
+  }
+
   /// Keeps the account picture on the account's own profile picture. The profile is read once
   /// when nothing saved knows the account, and again while the account drawer shows counts
   /// older than a page's usual refresh age, as the profile page would be on opening.
@@ -67,6 +73,8 @@
     let profile: TimelinePageModel
     let avatar: AccountAvatarModel
     let source: OwnAvatar
+    let identity: OwnAccountIdentity?
+    let service: AccountService
     let navigation: SceneNavigation
     let uncovered: Bool
     let reading: ReadingServices
@@ -77,6 +85,11 @@
     }
     func body(content: Content) -> some View {
       content
+        .task(id: identity) {
+          guard let identity else { return }
+          await service.updateAccountIdentity(
+            for: identity.owner, displayName: identity.displayName, username: identity.username)
+        }
         .onChange(of: profile.phase, initial: true) {
           // Nothing saved knows the account yet: read its profile once.
           if profile.phase == .ready,

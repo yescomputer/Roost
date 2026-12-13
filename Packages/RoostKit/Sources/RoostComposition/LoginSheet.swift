@@ -15,6 +15,7 @@
     let lease: LoginLease
     let service: AccountService
     let synthetic: Bool
+    let targetLabel: String?
     let controller: WebLoginController?
     let webState: WebLoginViewState
     var saving = false
@@ -29,11 +30,13 @@
 
       init(
         lease: LoginLease, service: AccountService, synthetic: Bool,
+        targetLabel: String? = nil,
         debugLogin: CompositionDebugLoginConfiguration = CompositionDebugLoginConfiguration()
       ) {
         self.lease = lease
         self.service = service
         self.synthetic = synthetic
+        self.targetLabel = targetLabel
         self.debugLogin = debugLogin
         let controller: WebLoginController? =
           synthetic
@@ -55,10 +58,14 @@
         } catch { errorMessage = String(localized: "The synthetic sign-in could not be prepared.") }
       }
     #else
-      init(lease: LoginLease, service: AccountService, synthetic: Bool) {
+      init(
+        lease: LoginLease, service: AccountService, synthetic: Bool,
+        targetLabel: String? = nil
+      ) {
         self.lease = lease
         self.service = service
         self.synthetic = synthetic
+        self.targetLabel = targetLabel
         let controller = synthetic ? nil : WebLoginController(contextID: lease.contextID)
         self.controller = controller
         self.webState = controller?.state ?? WebLoginViewState()
@@ -82,6 +89,18 @@
         } catch AccountServiceError.reloadRequired {
           errorMessage = String(
             localized: "The account was saved. Reopen Roost to finish loading it.")
+        } catch SessionError.invalidIdentity {
+          canRetry = true
+          if let targetLabel {
+            errorMessage = String(
+              localized:
+                "You signed in to a different account. Sign in with \(targetLabel) and try again.")
+          } else {
+            errorMessage = String(
+              localized:
+                "You signed in to a different account. Sign in with the account you are recovering and try again."
+            )
+          }
         } catch is SessionError {
           errorMessage = String(
             localized: "This sign-in is no longer current. Close it and try again.")
@@ -131,7 +150,7 @@
             loginContent
           }
         }
-        .navigationTitle("Add account")
+        .navigationTitle(presentation.lease.target == nil ? "Add account" : "Sign in again")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .cancellationAction) {
@@ -183,10 +202,33 @@
           HStack {
             Image(systemName: "lock.shield")
             Text(presentation.webState.host).lineLimit(1)
+            if presentation.lease.target != nil, let targetLabel = presentation.targetLabel {
+              Text("·")
+              Text(targetLabel).lineLimit(1)
+            }
             Spacer()
             if presentation.webState.isLoading { ProgressView() }
           }
           .font(.caption).padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8)
+          if presentation.webState.notice == .passkeyUnavailable {
+            HStack(alignment: .top, spacing: 8) {
+              Image(systemName: "key.slash").foregroundStyle(.secondary)
+              Text(
+                "Passkeys aren’t available in the embedded sign-in window. Use your password or a verification code instead."
+              )
+              .font(.footnote)
+              Spacer(minLength: 0)
+              Button("Dismiss", systemImage: "xmark") { presentation.webState.notice = nil }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("login-passkey-dismiss")
+            }
+            .padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.regularMaterial)
+            .accessibilityIdentifier("login-passkey-notice")
+          }
           if let failure = presentation.webState.failure {
             VStack(spacing: 8) {
               Text(message(for: failure)).font(.callout).multilineTextAlignment(.center)
@@ -195,7 +237,17 @@
               }
             }.padding().frame(maxWidth: .infinity).background(.regularMaterial)
           }
-          if let controller = presentation.controller { LoginWebView(controller: controller) }
+          if let controller = presentation.controller {
+            ZStack {
+              LoginWebView(controller: controller)
+              if presentation.webState.isLanding {
+                ProgressView("Saving account…")
+                  .frame(maxWidth: .infinity, maxHeight: .infinity)
+                  .background(.background)
+                  .accessibilityIdentifier("login-landing-saving")
+              }
+            }
+          }
         }
       }
     }

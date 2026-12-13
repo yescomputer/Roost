@@ -218,7 +218,11 @@
           OwnProfileSync(
             profile: ownProfile, avatar: avatar,
             source: OwnAvatar(url: ownAvatarURL, owner: account, scale: displayScale),
-            navigation: navigation, uncovered: readingUncovered, reading: features.reading)
+            identity: ownUser.map {
+              OwnAccountIdentity(owner: account, displayName: $0.name, username: $0.username)
+            },
+            service: service, navigation: navigation, uncovered: readingUncovered,
+            reading: features.reading)
         )
         .onChange(of: scenePhase) {
           pinned.sceneActivity(scenePhase == .active, renderingID: pinned.renderingID)

@@ -2,6 +2,19 @@ public import Foundation
 public import RoostDomain
 import RoostIdentity
 
+/// Signed-in user identity parsed from X's home document initial state.
+public struct WebClientSessionIdentity: Sendable, Equatable {
+  public let userID: String
+  public let displayName: String?
+  public let username: String?
+
+  public init(userID: String, displayName: String? = nil, username: String? = nil) {
+    self.userID = userID
+    self.displayName = displayName
+    self.username = username
+  }
+}
+
 /// Reads web client material out of X's pages. Pure functions over untrusted text: each
 /// accepts exactly one unambiguous candidate and reports what it could not find.
 public enum WebClientDocument {
@@ -99,13 +112,27 @@ public enum WebClientDocument {
   /// The signed-in user from the page's initial state (`session.user_id`), read as JSON rather
   /// than by pattern, so a user ID elsewhere in the state cannot be mistaken for the session's.
   public static func sessionUserID(in page: String) -> String? {
+    sessionIdentity(in: page)?.userID
+  }
+
+  /// The signed-in user ID together with its display name and `@username` when present in
+  /// `window.__INITIAL_STATE__.entities.users.entities[session.user_id]`.
+  public static func sessionIdentity(in page: String) -> WebClientSessionIdentity? {
     guard let marker = page.range(of: "window.__INITIAL_STATE__="),
       let object = balancedObject(in: page[marker.upperBound...]),
       let state = try? JSONValue.parse(Data(object.utf8)),
       let id = state.at(["session", "user_id"])?.stringValue,
       !id.isEmpty, id.utf8.count <= 32, id.allSatisfy(\.isASCII), id.allSatisfy(\.isNumber)
     else { return nil }
-    return id
+    let user = state.at(["entities", "users", "entities", id])
+    let name = user?.at(["name"])?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let handle = user?.at(["screen_name"])?.stringValue?
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+      .trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+    return WebClientSessionIdentity(
+      userID: id,
+      displayName: name?.isEmpty == false ? name : nil,
+      username: handle?.isEmpty == false ? handle : nil)
   }
 
   static func matches(_ pattern: String, in text: String, group: Int) -> [String] {

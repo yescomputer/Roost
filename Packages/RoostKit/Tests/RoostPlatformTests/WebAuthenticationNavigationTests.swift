@@ -1,4 +1,5 @@
 import Foundation
+import RoostCredentials
 import Testing
 
 @testable import RoostAppleBridges
@@ -54,7 +55,8 @@ struct WebAuthenticationNavigationTests {
 
   @Test(arguments: [
     "https://x.com/i/flow/login", "https://api.x.com/", "https://mobile.twitter.com/",
-    "https://accounts.google.com/", "https://appleid.apple.com/", "https://x.com:443/home",
+    "https://accounts.google.com/", "https://appleid.apple.com/",
+    "https://idmsa.apple.com/", "https://account.apple.com/", "https://x.com:443/home",
   ])
   func loginMainDocumentsRemainWithinAuthenticationProviders(address: String) throws {
     let policy = WebAuthenticationNavigation()
@@ -171,6 +173,45 @@ struct WebAuthenticationNavigationTests {
       #expect(WebNavigationFailure.classify(NSError(domain: NSURLErrorDomain, code: code)) == .tls)
       #expect(WebNavigationFailure.classify(NSError(domain: "other", code: code)) == .connection)
     }
+  }
+
+  @Test func loginScriptsParseFeedbackMessagesAndExposeAllAdaptations() {
+    #expect(
+      WebLoginScripts.parseFeedback(["kind": "passkeyUnavailable"]) == .passkeyUnavailable)
+    #expect(WebLoginScripts.parseFeedback(["kind": "landing", "landing": true]) == .landing(true))
+    #expect(
+      WebLoginScripts.parseFeedback(["kind": "landing", "landing": false]) == .landing(false))
+    #expect(WebLoginScripts.parseFeedback(["kind": "landing"]) == nil)
+    #expect(WebLoginScripts.parseFeedback(["kind": "other"]) == nil)
+    #expect(WebLoginScripts.parseFeedback("unexpected") == nil)
+    #expect(!WebLoginScripts.compositionProtection.isEmpty)
+    #expect(!WebLoginScripts.focusVisibility.isEmpty)
+    #expect(!WebLoginScripts.keyboardPreference.isEmpty)
+    #expect(!WebLoginScripts.verificationFeedback.isEmpty)
+    #expect(!WebLoginScripts.landingGuard.isEmpty)
+  }
+
+  @Test func webSessionCookieBridgeConvertsOnlyActiveXAndTwitterCookies() throws {
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let records = try [
+      CookieRecord(
+        name: "auth_token", value: "SYNTHETIC-AUTH", domain: ".x.com", hostOnly: false,
+        secure: true, expires: now.addingTimeInterval(3600)),
+      CookieRecord(
+        name: "ct0", value: "SYNTHETIC-CSRF", domain: "x.com", hostOnly: true,
+        secure: true, expires: now.addingTimeInterval(3600)),
+      CookieRecord(
+        name: "expired_cookie", value: "OLD", domain: ".x.com", hostOnly: false,
+        secure: true, expires: now.addingTimeInterval(-60)),
+      CookieRecord(
+        name: "other", value: "FOREIGN", domain: ".example.invalid", hostOnly: false,
+        secure: true, expires: now.addingTimeInterval(3600)),
+    ]
+    let bridged = WebSessionCookieBridge.cookiesToSync(records, now: now)
+    #expect(bridged.map(\.name) == ["auth_token", "ct0"])
+    #expect(bridged.first?.domain == ".x.com")
+    #expect(bridged.first?.isSecure == true)
+    #expect(bridged.last?.domain == "x.com")
   }
 }
 

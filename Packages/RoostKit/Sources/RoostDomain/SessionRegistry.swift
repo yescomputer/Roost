@@ -320,6 +320,23 @@ public actor SessionRegistry {
     publish()
   }
 
+  /// Updates the cached display name and username on an existing account's registration when newer
+  /// profile metadata is observed, keeping its session status and generation untouched.
+  public func updateRegistrationIdentity(
+    _ account: AccountID, displayName: String?, username: String?
+  ) {
+    guard var runtime = accounts[account], runtime.status != .signingOut else { return }
+    let nextName = displayName ?? runtime.registration.displayName
+    let nextHandle = username ?? runtime.registration.username
+    guard
+      nextName != runtime.registration.displayName || nextHandle != runtime.registration.username
+    else { return }
+    runtime.registration.displayName = nextName
+    runtime.registration.username = nextHandle
+    accounts[account] = runtime
+    publish()
+  }
+
   public func validate(_ request: SessionRequest) throws(SessionError) {
     let captured = request.lease.credential
     guard let runtime = accounts[captured.account.id],

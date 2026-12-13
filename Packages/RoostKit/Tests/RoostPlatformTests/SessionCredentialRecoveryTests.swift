@@ -547,4 +547,110 @@ private actor FakePages: WebClientPageLoading {
     #expect(service.current?.accounts.first?.status == .recoverableInvalidSession)
     #expect(service.restoreFailures[owner.id] == .authTokenExpired)
   }
+
+  /// Background prewarm extracts and persists display name / username from the home document,
+  /// cross-checks the active `twid` cookie against the account owner, and falls back to the
+  /// reviewed `X-REST-01` settings endpoint when `session.user_id` is absent from the home page.
+  @Test func backgroundPrewarmPersistsIdentityAndCrossChecksSession() async throws {
+    // Part A: home document carries session.user_id + user entity -> persists displayName/username.
+    let richHTML =
+      #"<html><head><script src=""# + syntheticScriptURL.absoluteString
+      + #"" nonce="n"></script></head><body><script>window.__INITIAL_STATE__={"entities":{"users":{"entities":{"100001":{"name":"Grace Hopper","screen_name":"grace"}}}},"session":{"user_id":"100001"}};window.__META_DATA__={};</script></body></html>"#
+    let parsed = try #require(WebClientDocument.sessionIdentity(in: richHTML))
+    #expect(
+      parsed.userID == "100001" && parsed.displayName == "Grace Hopper"
+        && parsed.username == "grace")
+
+    let f1 = try await Fixture.make()
+    try await f1.signIn("100001")
+    let service1 = try await f1.restart()
+    let owner1 = try #require(service1.current?.accounts.first?.reference)
+    let identityUpdated = RecoveryGate()
+    let cache1 = WebClientMaterialCache(
+      pages: FakePages { _, _ in richHTML },
+      onSessionIdentity: { owner, identity in
+        await service1.updateAccountIdentity(
+          for: owner, displayName: identity.displayName, username: identity.username)
+        await identityUpdated.release()
+      })
+    await cache1.activate(owner1, profile: try profile(), revision: 1)
+    await identityUpdated.enter()
+    #expect(service1.current?.accounts.first?.registration.displayName == "Grace Hopper")
+    #expect(service1.current?.accounts.first?.registration.username == "grace")
+
+    // Part B: twid cookie rotated to another account during X-WEB-03 -> accountMismatch -> expired.
+    let f2 = try await Fixture.make()
+    try await f2.signIn("100001")
+    let service2 = try await f2.restart()
+    let owner2 = try #require(service2.current?.accounts.first?.reference)
+    let mismatchTransport = RoutingTransport { [homeURL] request in
+      if request.url?.path == "/home" {
+        return NetworkResponse(
+          url: homeURL, status: 200,
+          headers: [
+            "Content-Type": "text/html",
+            "Set-Cookie": "twid=u%3D999999; Domain=.x.com; Path=/; Secure",
+          ],
+          body: syntheticHomeHTML())
+      }
+      return NetworkResponse(url: syntheticScriptURL, status: 200, body: syntheticScriptData())
+    }
+    let mismatchPages = LiveWebClientPages(
+      service: service2, pipeline: try openPipeline(mismatchTransport),
+      transport: mismatchTransport)
+    await #expect(throws: WebClientMaterialError.accountMismatch) {
+      _ = try await mismatchPages.homePage(owner: owner2, profile: try profile())
+    }
+
+    // Part C: home page omits session.user_id -> prewarm runs verifySession fallback.
+    let f3 = try await Fixture.make()
+    try await f3.signIn("100001")
+    let service3 = try await f3.restart()
+    let owner3 = try #require(service3.current?.accounts.first?.reference)
+    let fallbackHTML =
+      #"<html><head><script src=""# + syntheticScriptURL.absoluteString
+      + #"" nonce="n"></script></head><body></body></html>"#
+    let settingsTransport = RoutingTransport { request in
+      if request.url?.path == "/1.1/account/settings.json" {
+        return NetworkResponse(
+          url: try #require(request.url), status: 200,
+          body: Data(
+            #"{"screen_name":"verified_handle","universal_quality_filtering_enabled":"enabled"}"#
+              .utf8))
+      }
+      return NetworkResponse(url: syntheticScriptURL, status: 200, body: syntheticScriptData())
+    }
+    let settingsPages = LiveWebClientPages(
+      service: service3, pipeline: try openPipeline(settingsTransport),
+      transport: settingsTransport)
+    let verifiedUpdated = RecoveryGate()
+    let cache3 = WebClientMaterialCache(
+      pages: FakePages { _, _ in fallbackHTML },
+      onSessionIdentity: { owner, identity in
+        await service3.updateAccountIdentity(
+          for: owner, displayName: identity.displayName, username: identity.username)
+        await verifiedUpdated.release()
+      },
+      verifySession: { owner, profile, bearer in
+        try await settingsPages.verifyAccountSession(
+          owner: owner, profile: profile, bearer: bearer)
+      })
+    await cache3.activate(owner3, profile: try profile(), revision: 1)
+    await verifiedUpdated.enter()
+    #expect(service3.current?.accounts.first?.registration.username == "verified_handle")
+
+    // Part D: verifySession receiving HTTP 401 marks session expired.
+    let unauthorizedTransport = RoutingTransport { request in
+      NetworkResponse(
+        url: try #require(request.url), status: 401,
+        body: Data(#"{"errors":[{"code":32,"message":"Could not authenticate you."}]}"#.utf8))
+    }
+    let unauthorizedPages = LiveWebClientPages(
+      service: service3, pipeline: try openPipeline(unauthorizedTransport),
+      transport: unauthorizedTransport)
+    await #expect(throws: WebClientMaterialError.sessionExpired) {
+      _ = try await unauthorizedPages.verifyAccountSession(
+        owner: owner3, profile: try profile(), bearer: syntheticBearer)
+    }
+  }
 }

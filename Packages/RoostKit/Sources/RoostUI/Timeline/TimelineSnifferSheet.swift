@@ -75,7 +75,7 @@
         }
       }
       .task(id: owner) {
-        setupSession()
+        await setupSession()
       }
       .onChange(of: model.owner) {
         if model.owner != owner { dismiss() }
@@ -259,7 +259,7 @@
       }
     }
 
-    private func setupSession() {
+    private func setupSession() async {
       if let synthetic = model.syntheticCandidates {
         syntheticCandidates = synthetic(preset)
         prepared = true
@@ -271,6 +271,8 @@
         prepared = true
         return
       }
+      await WebSessionCookieBridge.sync(owner: owner, contextID: context, service: service)
+      guard !Task.isCancelled, service.webContext(for: owner) == context else { return }
       controller?.stop()
       controller = WebTimelineSnifferController(
         initialPreset: preset,

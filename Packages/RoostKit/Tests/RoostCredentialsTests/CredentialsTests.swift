@@ -100,6 +100,41 @@ struct CredentialsTests {
     #expect(recovered.credential.revision == snapshot.revision)
   }
 
+  @Test func requireCSRFControlsWhetherExpiredOrMissingCT0IsPermitted() async throws {
+    let source = try #require(URL(string: "https://x.com/home"))
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let past = now.addingTimeInterval(-60)
+    let future = now.addingTimeInterval(3600)
+
+    let expiredCSRF = CookieJar(account: AccountRef(id: account, sessionGeneration: 1))
+    _ = try await expiredCSRF.merge(
+      [
+        CookieRecord(
+          name: "auth_token", value: "SYNTHETIC-AUTH", domain: ".x.com", expires: future),
+        CookieRecord(name: "ct0", value: "SYNTHETIC-CSRF", domain: ".x.com", expires: past),
+      ], from: source, expected: expiredCSRF.currentReference(), now: .distantPast)
+    let authOnly = try await expiredCSRF.authentication(for: source, requireCSRF: false, now: now)
+    #expect(authOnly.csrf == nil)
+    #expect(authOnly.cookie.contains("auth_token=SYNTHETIC-AUTH"))
+    #expect(!authOnly.cookie.contains("ct0="))
+    await #expect(throws: CookieError.missingCSRF) {
+      _ = try await expiredCSRF.authentication(for: source, requireCSRF: true, now: now)
+    }
+
+    let expiredAuth = CookieJar(account: AccountRef(id: account, sessionGeneration: 1))
+    _ = try await expiredAuth.merge(
+      [
+        CookieRecord(name: "auth_token", value: "SYNTHETIC-AUTH", domain: ".x.com", expires: past),
+        CookieRecord(name: "ct0", value: "SYNTHETIC-CSRF", domain: ".x.com", expires: future),
+      ], from: source, expected: expiredAuth.currentReference(), now: .distantPast)
+    await #expect(throws: CookieError.missingAuthentication) {
+      _ = try await expiredAuth.authentication(for: source, requireCSRF: false, now: now)
+    }
+    await #expect(throws: CookieError.missingAuthentication) {
+      _ = try await expiredAuth.authentication(for: source, requireCSRF: true, now: now)
+    }
+  }
+
   @Test func proposalsStayInvisibleUntilInstalledAndStaleProposalsCannotInstall() async throws {
     let jar = CookieJar(account: AccountRef(id: account, sessionGeneration: 1))
     let source = try #require(URL(string: "https://x.com/"))

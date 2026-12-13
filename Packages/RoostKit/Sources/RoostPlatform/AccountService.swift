@@ -245,8 +245,9 @@ public final class AccountService {
     SecretKey(account: account, audience: .xWeb, mode: .cookie, contextID: context)
   }
 
-  /// The step to report if the saved Cookies cannot authenticate: an `auth_token` or `ct0` that
-  /// exists only past its expiry, otherwise missing sign-in Cookies.
+  /// The step to report if the saved Cookies cannot restore a sign-in: an `auth_token` that
+  /// exists only past its expiry, otherwise missing sign-in Cookies. An expired or missing `ct0`
+  /// is recovered from the web home response at runtime rather than blocking launch.
   private static func signInFailure(_ jar: CookieJarSnapshot, now: Date = Date())
     -> SessionRestoreFailure
   {
@@ -255,7 +256,6 @@ public final class AccountService {
       return !named.isEmpty && named.allSatisfy { $0.expires.map { $0 <= now } ?? false }
     }
     if expired("auth_token") { return .authTokenExpired }
-    if expired("ct0") { return .csrfTokenExpired }
     return .signInCookiesMissing
   }
 
@@ -286,7 +286,7 @@ public final class AccountService {
         failure = .payloadMismatch
         let jar = try payload.validated(for: metadata, newerVault: newer)
         failure = Self.signInFailure(payload.cookieJar)
-        _ = try await jar.authentication(for: origin)
+        _ = try await jar.authentication(for: origin, requireCSRF: false)
         let restored = await jar.currentReference()
         if newer {
           // The vault commits Cookie rotations; metadata that lagged behind catches up here.
@@ -337,6 +337,59 @@ public final class AccountService {
       }
     }
     accept(await registry.snapshot())
+  }
+
+  /// Current session status of a known account, if loaded.
+  public func sessionStatus(for account: AccountID) -> SessionStatus? {
+    current?.accounts.first { $0.id == account }?.status
+  }
+
+  /// Whether the account's jar currently holds a non-expired `auth_token` and `ct0` for `origin`.
+  public func hasUsableCSRF(for owner: AccountRef, origin: URL) async -> Bool {
+    guard
+      current?.accounts.contains(where: { $0.reference == owner && $0.status == .ready }) == true,
+      let jar = jars[owner.id]
+    else { return false }
+    return (try? await jar.authentication(for: origin, requireCSRF: true)) != nil
+  }
+
+  /// Current stored Cookie jar revision for `owner`, used to avoid redundant back-to-back CSRF
+  /// refreshes after another request already rotated Cookies.
+  public func cookieRevision(for owner: AccountRef) async -> UInt64? {
+    guard
+      current?.accounts.contains(where: { $0.reference == owner && $0.status == .ready }) == true,
+      let jar = jars[owner.id]
+    else { return nil }
+    return await jar.snapshot().revision
+  }
+
+  /// Records a value-free session recovery lifecycle event in the service's diagnostics.
+  public func recordSessionRecovery(started: Bool, reason: SessionAuthReason) {
+    if started {
+      diagnostics.record(.sessionRecoveryStarted, stage: reason.diagnosticStage)
+    } else {
+      diagnostics.record(.sessionRecoverySucceeded, stage: reason.diagnosticStage)
+    }
+  }
+
+  /// Moves a session into `.recoverableInvalidSession` after runtime validation or recovery
+  /// confirms the server rejected its credentials. Stale generations or sessions already replaced
+  /// are ignored so late failures never disturb a newer sign-in. Returns true when this call
+  /// performed the transition.
+  @discardableResult
+  public func markSessionExpired(
+    _ owner: AccountRef, failure: SessionRestoreFailure = .authTokenExpired,
+    reason: SessionAuthReason = .expiredToken
+  ) async -> Bool {
+    guard
+      current?.accounts.contains(where: { $0.reference == owner && $0.status == .ready }) == true
+    else { return false }
+    restoreFailures[owner.id] = failure
+    await registry.quarantine(owner.id, diagnostic: .corruptCredential)
+    accept(await registry.snapshot())
+    diagnostics.record(
+      .sessionRecoveryFailed, cause: .authentication, stage: reason.diagnosticStage)
+    return true
   }
 
   public func start() async throws {

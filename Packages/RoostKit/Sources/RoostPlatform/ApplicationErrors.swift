@@ -23,11 +23,19 @@ public nonisolated enum ApplicationErrors {
     if case RequestFailure.envelope(let envelope) = error {
       let codes = Set(envelope.serviceErrors.compactMap(\.code))
       if envelope.transportStatus == 429 || codes.contains(88) { return .rateLimited }
-      if envelope.transportStatus == 401 || !codes.isDisjoint(with: [32, 64, 89, 326]) {
+      if envelope.transportStatus == 401 || !codes.isDisjoint(with: [32, 64, 89, 215, 326]) {
         return .accountAccess
       }
     }
-    if (error as? WebClientMaterialError) == .accountMismatch { return .accountAccess }
+    if case RequestFailure.missingCSRF = error { return .accountAccess }
+    if (error as? AccountServiceError) == .notReady || (error as? SessionError) == .notReady {
+      return .accountAccess
+    }
+    if let material = error as? WebClientMaterialError,
+      material == .accountMismatch || material == .sessionExpired
+    {
+      return .accountAccess
+    }
     if error is CancellationError { return .cancelled }
     if case RequestFailure.cancelled = error { return .cancelled }
     if case RequestFailure.superseded = error { return .superseded }

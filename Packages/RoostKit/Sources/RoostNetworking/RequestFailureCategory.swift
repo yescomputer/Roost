@@ -6,6 +6,7 @@ extension RequestFailure {
     switch self {
     case .unavailable: .unavailable
     case .invalidRequest: .invalidInput
+    case .missingCSRF: .authentication
     case .cancelled: .cancelled
     case .superseded: .superseded
     case .responseEffectsUnavailable: .responseEffects

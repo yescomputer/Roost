@@ -225,6 +225,11 @@ extension TimelinePageView {
       .modifier(TimelineNetworkPathSync(model: model, renderingID: renderingID))
       .onChange(of: exposureIsActive) { synchronizeActivity() }
       .onChange(of: readIsActive) { synchronizeActivity() }
+      .onChange(of: sessionRecovery == nil) {
+        if sessionRecovery == nil, refreshFailure == .accountAccess {
+          model.load(.refresh)
+        }
+      }
     return
       started
       .onAppear {

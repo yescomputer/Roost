@@ -13,6 +13,7 @@
     @Bindable var navigation: SceneNavigation
     let synthetic: Bool
     @Binding var managingAccounts: Bool
+    let sessionRecovery: SessionRecoveryPrompt?
     @Environment(\.scenePhase) var scenePhase
     @Environment(\.openURL) var openURL
     @Environment(\.readingDiagnostics.appOpeningRequests) var openingRequests
@@ -63,7 +64,8 @@
     }
     package init(
       account: AccountRef, service: AccountService, features: any ReadingFeaturesProviding,
-      navigation: SceneNavigation, synthetic: Bool, managingAccounts: Binding<Bool>
+      navigation: SceneNavigation, synthetic: Bool, managingAccounts: Binding<Bool>,
+      sessionRecovery: SessionRecoveryPrompt? = nil
     ) {
       self.account = account
       self.service = service
@@ -71,6 +73,7 @@
       self.navigation = navigation
       self.synthetic = synthetic
       _managingAccounts = managingAccounts
+      self.sessionRecovery = sessionRecovery
       _actionConfirmation = State(initialValue: ActionConfirmation(owner: account))
       _keyboard = State(initialValue: ReadingKeyboardCoordinator(owner: account))
       _chrome = State(initialValue: ReadingChromeCoordinator(owner: account))

@@ -2,7 +2,7 @@ public import Foundation
 public import RoostIdentity
 
 public enum CookieError: Error, Sendable {
-  case malformed, untrustedOrigin, missingAuthentication, superseded, revisionExhausted
+  case malformed, untrustedOrigin, missingAuthentication, missingCSRF, superseded, revisionExhausted
 }
 
 public struct CookieRecord: Sendable, Codable, Equatable, CustomStringConvertible {
@@ -114,7 +114,7 @@ extension CookieRecord {
 public struct CookieHeaderSnapshot: Sendable, CustomStringConvertible {
   public let credential: CredentialRef
   public let cookie: String
-  public let csrf: String
+  public let csrf: String?
   public var description: String { "CookieHeaderSnapshot([redacted])" }
 }
 
@@ -253,9 +253,10 @@ public actor CookieJar {
 
   /// Derives the `Cookie` header and matching `x-csrf-token` (`ct0`) from the same jar revision.
   /// Both values always come from one consistent snapshot so CSRF never drifts from the active
-  /// session cookies.
-  public func authentication(for url: URL, now: Date = Date()) throws(CookieError)
-    -> CookieHeaderSnapshot
+  /// session cookies. When `requireCSRF` is false (session restore and web-document bootstrap), a
+  /// valid `auth_token` alone is enough so the server can issue a fresh `ct0` via `Set-Cookie`.
+  public func authentication(for url: URL, requireCSRF: Bool = true, now: Date = Date())
+    throws(CookieError) -> CookieHeaderSnapshot
   {
     guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased(),
       allowedDomains.contains(where: { host == $0 || host.hasSuffix("." + $0) })
@@ -265,9 +266,11 @@ public actor CookieJar {
       if $0.domain != $1.domain { return $0.domain < $1.domain }
       return $0.name < $1.name
     }
-    guard let csrf = matches.first(where: { $0.name == "ct0" })?.value, !csrf.isEmpty,
-      matches.contains(where: { $0.name == "auth_token" && !$0.value.isEmpty })
-    else { throw .missingAuthentication }
+    guard matches.contains(where: { $0.name == "auth_token" && !$0.value.isEmpty }) else {
+      throw .missingAuthentication
+    }
+    let csrf = matches.first(where: { $0.name == "ct0" && !$0.value.isEmpty })?.value
+    if requireCSRF, csrf == nil { throw .missingCSRF }
     return CookieHeaderSnapshot(
       credential: reference,
       cookie: matches.map { "\($0.name)=\($0.value)" }.joined(separator: "; "), csrf: csrf)

@@ -84,11 +84,50 @@ nonisolated struct ReadingServicesScope: Equatable {
   }
 }
 
+/// Recovery state and actions for the shown account when its saved session cannot be used.
+package struct SessionRecoveryPrompt: Equatable {
+  package let title: String
+  package let reason: String
+  package let isKeychainLocked: Bool
+  package let canSignIn: Bool
+  package let isBusy: Bool
+  package let signInAgain: @MainActor () -> Void
+  package let manageAccounts: @MainActor () -> Void
+  package let retryUnlock: @MainActor () -> Void
+
+  package init(
+    title: String,
+    reason: String,
+    isKeychainLocked: Bool,
+    canSignIn: Bool,
+    isBusy: Bool,
+    signInAgain: @escaping @MainActor () -> Void,
+    manageAccounts: @escaping @MainActor () -> Void,
+    retryUnlock: @escaping @MainActor () -> Void
+  ) {
+    self.title = title
+    self.reason = reason
+    self.isKeychainLocked = isKeychainLocked
+    self.canSignIn = canSignIn
+    self.isBusy = isBusy
+    self.signInAgain = signInAgain
+    self.manageAccounts = manageAccounts
+    self.retryUnlock = retryUnlock
+  }
+
+  package static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.title == rhs.title && lhs.reason == rhs.reason
+      && lhs.isKeychainLocked == rhs.isKeychainLocked
+      && lhs.canSignIn == rhs.canSignIn && lhs.isBusy == rhs.isBusy
+  }
+}
+
 /// Values about the shown account that change while it is shown, kept apart from the stable
 /// scopes so a change here redraws only the views that read it.
 struct ReadingAccountScope {
   /// How many accounts the account follows, inside a tab's pages.
   var followingCount: Int? = nil
+  var sessionRecovery: SessionRecoveryPrompt? = nil
   #if canImport(UIKit)
     var composerAccount: ComposerAccount? = nil
   #endif

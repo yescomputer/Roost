@@ -1,6 +1,7 @@
 public import Foundation
 import OSLog
 public import RoostContracts
+import RoostCredentials
 import RoostDiagnostics
 public import RoostIdentity
 
@@ -10,7 +11,7 @@ private let requestSignposter = OSSignposter(
   subsystem: RoostAppIdentity.namespace, category: "network")
 
 public enum RequestFailure: Error, Sendable {
-  case unavailable, invalidRequest, cancelled, superseded, responseEffectsUnavailable
+  case unavailable, invalidRequest, cancelled, superseded, responseEffectsUnavailable, missingCSRF
   case commitFailed(FailureCategory)
   case processing(FailureCategory)
   case scheduling(SchedulingError)
@@ -330,7 +331,9 @@ public struct RequestPipeline: Sendable {
       }
     } catch let failure as RequestFailure { throw recorded(failure) } catch is CancellationError {
       throw recorded(.cancelled)
-    } catch is OwnershipError { throw recorded(.superseded) } catch is ContractError {
+    } catch CookieError.missingCSRF { throw recorded(.missingCSRF) } catch is OwnershipError {
+      throw recorded(.superseded)
+    } catch is ContractError {
       throw recorded(.unavailable)
     } catch let error as SchedulingError {
       throw recorded(.scheduling(error))
@@ -347,7 +350,7 @@ public struct RequestPipeline: Sendable {
     let stage: DiagnosticStage?
     var status: DiagnosticHTTPStatus?
     switch failure {
-    case .unavailable, .invalidRequest: stage = .preflight
+    case .unavailable, .invalidRequest, .missingCSRF: stage = .preflight
     case .processing: stage = nil
     case .scheduling: stage = .transport
     case .responseEffectsUnavailable: stage = .responseEffects

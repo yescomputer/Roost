@@ -158,7 +158,9 @@ public enum RequestAuthenticator {
       guard expected == snapshot.credential, expected?.mode == .cookie, expected?.audience == .xWeb
       else { throw AuthenticationError.mismatchedCredential }
       request.setValue(snapshot.cookie, forHTTPHeaderField: "Cookie")
-      request.setValue(snapshot.csrf, forHTTPHeaderField: "x-csrf-token")
+      if let csrf = snapshot.csrf {
+        request.setValue(csrf, forHTTPHeaderField: "x-csrf-token")
+      }
       if explicit == nil, let bearer {
         request.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization")
       }

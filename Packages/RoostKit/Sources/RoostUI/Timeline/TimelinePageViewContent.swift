@@ -264,7 +264,9 @@ extension TimelinePageView {
     }()
     let statusFailure = showsInlineDetailRecovery ? nil : refreshFailure
     if !rows.isEmpty || model.isSearchingLoadedPosts || hasPreheatedOffline {
-      if offline || saved || statusFailure != nil {
+      if let recovery = sessionRecovery, !offline {
+        TimelineAuthRecoveryBar(recovery: recovery)
+      } else if offline || saved || statusFailure != nil {
         HStack(alignment: .center, spacing: ReadingStyle.columnSpacing) {
           // At regular sizes the statuses share one line in a compact capsule; at
           // accessibility sizes each takes its own lines.
@@ -333,7 +335,7 @@ extension TimelinePageView {
       hasContent: !rows.isEmpty || model.isSearchingLoadedPosts || hasPreheatedOffline,
       offline: !networkSatisfied || refreshFailure == .offline,
       saved: model.cacheState == .stale || model.cacheState == .entityOnly,
-      failed: statusFailure != nil && statusFailure != .offline)
+      failed: sessionRecovery != nil || (statusFailure != nil && statusFailure != .offline))
   }
   /// One subtitle modifier for every status. Separate branches gave the page a new identity
   /// whenever "Showing cached content" came or went, such as when a launch refresh finished or the title

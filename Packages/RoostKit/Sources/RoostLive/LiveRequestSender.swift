@@ -23,6 +23,7 @@ struct LiveRequestSender: Sendable {
   let challenges: ChallengeCoordinator
   let webClient: (any WebClientMaterialProviding)?
   let transactions: (any TransactionStamping)?
+  let credentialRecovery: (any SessionCredentialRecovering)?
   #if DEBUG
     /// Debug probes only: each raw answer with its contract ID, and each step's value-free report.
     let responses: (@Sendable (String, JSONValue) -> Void)?
@@ -32,6 +33,7 @@ struct LiveRequestSender: Sendable {
       service: AccountService, pipeline: RequestPipeline,
       challenges: ChallengeCoordinator = ChallengeCoordinator(),
       webClient: (any WebClientMaterialProviding)?, transactions: (any TransactionStamping)?,
+      credentialRecovery: (any SessionCredentialRecovering)? = nil,
       responses: (@Sendable (String, JSONValue) -> Void)?, report: ProbeReporter?,
       observations: RequestObservationClock? = nil
     ) {
@@ -41,6 +43,7 @@ struct LiveRequestSender: Sendable {
       self.challenges = challenges
       self.webClient = webClient
       self.transactions = transactions
+      self.credentialRecovery = credentialRecovery
       self.responses = responses
       self.report = report
     }
@@ -49,6 +52,7 @@ struct LiveRequestSender: Sendable {
       service: AccountService, pipeline: RequestPipeline,
       challenges: ChallengeCoordinator = ChallengeCoordinator(),
       webClient: (any WebClientMaterialProviding)?, transactions: (any TransactionStamping)?,
+      credentialRecovery: (any SessionCredentialRecovering)? = nil,
       observations: RequestObservationClock? = nil
     ) {
       self.service = service
@@ -57,6 +61,7 @@ struct LiveRequestSender: Sendable {
       self.challenges = challenges
       self.webClient = webClient
       self.transactions = transactions
+      self.credentialRecovery = credentialRecovery
     }
   #endif
 
@@ -90,18 +95,26 @@ struct LiveRequestSender: Sendable {
   ) async throws -> Value {
     switch challengePolicy {
     case .stopWithoutReplay:
-      return try await sendOnce(
-        endpoint, bearer: bearer, transactionIDs: transactionIDs, owner: owner, browser: browser,
-        scope: scope, bodyFile: bodyFile, uploadProgress: uploadProgress,
-        readNotBefore: readNotBefore, beforeSend: beforeSend, wasDispatched: wasDispatched,
-        record: record, build: build, decode: decode)
-    case .recoverAndReplay:
-      return try await performWithChallengeRecovery(coordinator: challenges, account: owner) {
+      return try await runWithSessionRecovery(
+        owner: owner, browser: browser, replayOnRecovery: false
+      ) {
         try await sendOnce(
           endpoint, bearer: bearer, transactionIDs: transactionIDs, owner: owner, browser: browser,
           scope: scope, bodyFile: bodyFile, uploadProgress: uploadProgress,
           readNotBefore: readNotBefore, beforeSend: beforeSend, wasDispatched: wasDispatched,
           record: record, build: build, decode: decode)
+      }
+    case .recoverAndReplay:
+      return try await performWithChallengeRecovery(coordinator: challenges, account: owner) {
+        try await runWithSessionRecovery(
+          owner: owner, browser: browser, replayOnRecovery: true
+        ) {
+          try await sendOnce(
+            endpoint, bearer: bearer, transactionIDs: transactionIDs, owner: owner,
+            browser: browser, scope: scope, bodyFile: bodyFile, uploadProgress: uploadProgress,
+            readNotBefore: readNotBefore, beforeSend: beforeSend, wasDispatched: wasDispatched,
+            record: record, build: build, decode: decode)
+        }
       }
     }
   }
@@ -181,6 +194,9 @@ struct LiveRequestSender: Sendable {
   ) async throws -> Value {
     let token: String?
     do {
+      if let credentialRecovery {
+        try await credentialRecovery.ensureCSRF(for: owner, profile: browser)
+      }
       switch bearer {
       case .none: token = nil
       case .fixed(let value): token = value
@@ -250,6 +266,72 @@ struct LiveRequestSender: Sendable {
     build: @escaping @Sendable () throws -> URLRequest,
     decode: @escaping @Sendable (DecodedEnvelope, String) async throws -> (Value, Int?)
   ) async throws -> (value: Value, lease: RequestLease, status: Int?) {
+    try await runWithSessionRecovery(
+      owner: owner, browser: browser, replayOnRecovery: requestLease == nil
+    ) {
+      try await sendPageOnce(
+        endpoint, bearer: bearer, transactions: transactions, owner: owner, browser: browser,
+        queryGeneration: queryGeneration, readNotBefore: readNotBefore,
+        continuing: requestLease, onPreparationFailure: onPreparationFailure, build: build,
+        decode: decode)
+    }
+  }
+
+  private func runWithSessionRecovery<Value: Sendable>(
+    owner: AccountRef, browser: BrowserProfile, replayOnRecovery: Bool,
+    operation: () async throws -> Value
+  ) async throws -> Value {
+    guard let credentialRecovery else { return try await operation() }
+    let observedRevision = await service.cookieRevision(for: owner)
+    do {
+      return try await operation()
+    } catch {
+      guard let reason = SessionAuthClassification.reason(for: error) else { throw error }
+      guard reason.isRecoverable else {
+        await credentialRecovery.confirmExpired(owner: owner, reason: reason)
+        throw error
+      }
+      guard replayOnRecovery else {
+        _ = try? await credentialRecovery.recover(
+          owner: owner, profile: browser, reason: reason, observedRevision: observedRevision)
+        throw error
+      }
+      let recovered = try await credentialRecovery.recover(
+        owner: owner, profile: browser, reason: reason, observedRevision: observedRevision)
+      guard recovered else { throw error }
+      do {
+        return try await operation()
+      } catch let retryError {
+        if let retryReason = SessionAuthClassification.reason(for: retryError) {
+          await credentialRecovery.confirmExpired(
+            owner: owner, reason: retryReason.isRecoverable ? .expiredToken : retryReason)
+        }
+        throw retryError
+      }
+    }
+  }
+
+  private func sendPageOnce<Value: Sendable>(
+    _ endpoint: PipelineEndpoint,
+    bearer: TimelineBearer,
+    transactions: TransactionContext?,
+    owner: AccountRef,
+    browser: BrowserProfile,
+    queryGeneration: UInt64,
+    readNotBefore: ContinuousClock.Instant?,
+    continuing requestLease: RequestLease? = nil,
+    onPreparationFailure: ((any Error) -> Void)? = nil,
+    build: @escaping @Sendable () throws -> URLRequest,
+    decode: @escaping @Sendable (DecodedEnvelope, String) async throws -> (Value, Int?)
+  ) async throws -> (value: Value, lease: RequestLease, status: Int?) {
+    if let credentialRecovery {
+      do {
+        try await credentialRecovery.ensureCSRF(for: owner, profile: browser)
+      } catch {
+        onPreparationFailure?(error)
+        throw error
+      }
+    }
     let token: String?
     switch bearer {
     case .none: token = nil

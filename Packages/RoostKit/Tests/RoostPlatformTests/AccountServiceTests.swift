@@ -452,14 +452,17 @@ import UniformTypeIdentifiers
   }
 
   /// A session that cannot restore names the step it stopped at, so an expired sign-in can be
-  /// told apart from damaged storage; the Debug report carries only statuses and step names.
+  /// told apart from damaged storage; an expired or missing `ct0` with a valid `auth_token`
+  /// restores ready so runtime recovery can refresh it without interrupting launch.
   @Test func failedRestoresNameTheStepTheyStoppedAt() async throws {
     let f = try await Fixture.make()
     let home = try #require(URL(string: "https://x.com/home"))
-    func rotate(_ id: String, _ login: LoginLease, ct0: CookieRecord, at now: Date) async throws {
+    func rotate(
+      _ id: String, _ login: LoginLease, cookie: CookieRecord, at now: Date
+    ) async throws {
       let (stored, payload) = try await payload(f, id, context: login.contextID)
       let jar = try CookieJar(restoring: payload.cookieJar)
-      try await jar.merge([ct0], from: home, expected: jar.currentReference(), now: now)
+      try await jar.merge([cookie], from: home, expected: jar.currentReference(), now: now)
       try await f.vault.save(
         JSONEncoder().encode(
           WebSessionPayload(cookieJar: await jar.snapshot(), profile: payload.profile)),
@@ -469,33 +472,44 @@ import UniformTypeIdentifiers
         expectedVersion: stored.version)
     }
     let past = Date(timeIntervalSinceNow: -60)
-    // A ct0 saved while still valid that has since expired.
+    // An auth_token saved while still valid that has since expired.
     try await rotate(
       "100001", f.signIn("100001"),
-      ct0: CookieRecord(name: "ct0", value: "SYNTHETIC-CSRF-B", domain: ".x.com", expires: past),
+      cookie: CookieRecord(
+        name: "auth_token", value: "SYNTHETIC-AUTH-B", domain: ".x.com", expires: past),
       at: .distantPast)
-    // A ct0 the server deleted.
+    // An auth_token the server deleted.
     try await rotate(
       "100002", f.signIn("100002"),
-      ct0: CookieRecord(name: "ct0", value: "", domain: ".x.com", expires: past), at: Date())
+      cookie: CookieRecord(name: "auth_token", value: "", domain: ".x.com", expires: past),
+      at: Date())
     let damaged = try await f.signIn("100003")
     let key = SecretKey(
       account: AccountID(userID: "100003"), audience: .xWeb, mode: .cookie,
       contextID: damaged.contextID)
     let old = await f.secrets.read(key)
     try await f.secrets.replace(key, expected: old, value: Data("corrupt".utf8))
-    try await f.signIn("100004")
+    // An expired ct0 and a deleted ct0 with valid auth_token still restore ready.
+    try await rotate(
+      "100004", f.signIn("100004"),
+      cookie: CookieRecord(
+        name: "ct0", value: "SYNTHETIC-CSRF-B", domain: ".x.com", expires: past),
+      at: .distantPast)
+    try await rotate(
+      "100005", f.signIn("100005"),
+      cookie: CookieRecord(name: "ct0", value: "", domain: ".x.com", expires: past),
+      at: Date())
 
     let buffer = DiagnosticEventBuffer()
     let restarted = try await f.restart(
       diagnostics: Diagnostics(category: .persistence, buffer: buffer))
     // The diagnostics page and export carry only the step names, never the account.
     let events = buffer.snapshot().events
-    #expect(Set(events.map(\.stage)) == [.csrfTokenExpired, .signInCookiesMissing, .vaultCorrupt])
+    #expect(Set(events.map(\.stage)) == [.authTokenExpired, .signInCookiesMissing, .vaultCorrupt])
     #expect(events.allSatisfy { $0.event == .sessionRestoreFailed && $0.cause == nil })
     #expect(
       restarted.restoreFailures == [
-        AccountID(userID: "100001"): .csrfTokenExpired,
+        AccountID(userID: "100001"): .authTokenExpired,
         AccountID(userID: "100002"): .signInCookiesMissing,
         AccountID(userID: "100003"): .vaultCorrupt,
       ])
@@ -503,13 +517,46 @@ import UniformTypeIdentifiers
       uniqueKeysWithValues: (restarted.current?.accounts ?? []).map { ($0.id.userID, $0) })
     #expect(status["100001"]?.diagnostic == .corruptCredential)
     #expect(status["100004"]?.status == .ready && status["100004"]?.diagnostic == nil)
+    #expect(status["100005"]?.status == .ready && status["100005"]?.diagnostic == nil)
+    let owner4 = try #require(status["100004"]?.reference)
+    #expect(await !restarted.hasUsableCSRF(for: owner4, origin: home))
     let report = restarted.restoreReport()
     #expect(
       report.accounts.compactMap(\.failure).sorted() == [
-        "csrfTokenExpired", "signInCookiesMissing", "vaultCorrupt",
+        "authTokenExpired", "signInCookiesMissing", "vaultCorrupt",
       ])
     let encoded = try String(decoding: JSONEncoder().encode(report), as: UTF8.self)
     #expect(!encoded.contains("10000") && !encoded.contains("SYNTHETIC"))
+  }
+
+  /// Runtime expiry quarantines only the matching ready generation, records a failure event once,
+  /// and clears after signing in again.
+  @Test func markSessionExpiredRespectsGenerationAndClearsOnReSignIn() async throws {
+    let f = try await Fixture.make()
+    try await f.signIn("100001")
+    let buffer = DiagnosticEventBuffer()
+    let restarted = try await f.restart(
+      diagnostics: Diagnostics(category: .persistence, buffer: buffer))
+    let owner = try #require(restarted.current?.accounts.first?.reference)
+    let stale = AccountRef(id: owner.id, sessionGeneration: owner.sessionGeneration + 99)
+
+    #expect(await !restarted.markSessionExpired(stale, reason: .expiredToken))
+    #expect(restarted.current?.accounts.first?.status == .ready)
+
+    #expect(await restarted.markSessionExpired(owner, reason: .invalidCredentials))
+    #expect(await !restarted.markSessionExpired(owner, reason: .expiredToken))
+    #expect(restarted.current?.accounts.first?.status == .recoverableInvalidSession)
+    #expect(restarted.restoreFailures == [owner.id: .authTokenExpired])
+    let events = buffer.snapshot().events
+    #expect(events.count == 1)
+    #expect(events.first?.event == .sessionRecoveryFailed)
+    #expect(events.first?.stage == .invalidCredentials)
+
+    let lease = try await restarted.beginLogin(target: owner.id)
+    f.contexts.contexts.insert(lease.contextID)
+    try await restarted.completeLogin(f.candidate("100001"), lease: lease)
+    #expect(restarted.current?.accounts.first?.status == .ready)
+    #expect(restarted.restoreFailures.isEmpty)
   }
 
   /// Signing in again replaces the session that failed to restore, so its reason no longer

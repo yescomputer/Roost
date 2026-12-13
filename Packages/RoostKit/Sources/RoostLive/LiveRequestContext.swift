@@ -17,12 +17,14 @@ public struct LiveRequestContext: Sendable {
       challenges: ChallengeCoordinator = ChallengeCoordinator(),
       webClient: (any WebClientMaterialProviding)? = nil,
       transactions: (any TransactionStamping)? = nil,
+      credentialRecovery: (any SessionCredentialRecovering)? = nil,
       responses: (@Sendable (String, JSONValue) -> Void)? = nil, report: ProbeReporter? = nil,
       observations: RequestObservationClock? = nil
     ) {
       sender = LiveRequestSender(
         service: service, pipeline: pipeline, challenges: challenges, webClient: webClient,
-        transactions: transactions, responses: responses, report: report, observations: observations
+        transactions: transactions, credentialRecovery: credentialRecovery, responses: responses,
+        report: report, observations: observations
       )
       self.challenges = challenges
       self.observations = observations ?? service.observations
@@ -35,7 +37,8 @@ public struct LiveRequestContext: Sendable {
     ) -> Self {
       Self(
         service: sender.service, pipeline: sender.pipeline, challenges: challenges,
-        webClient: webClient, transactions: transactions, responses: sender.responses,
+        webClient: webClient, transactions: transactions,
+        credentialRecovery: sender.credentialRecovery, responses: sender.responses,
         report: sender.report, observations: observations)
     }
   #else
@@ -44,11 +47,13 @@ public struct LiveRequestContext: Sendable {
       challenges: ChallengeCoordinator = ChallengeCoordinator(),
       webClient: (any WebClientMaterialProviding)? = nil,
       transactions: (any TransactionStamping)? = nil,
+      credentialRecovery: (any SessionCredentialRecovering)? = nil,
       observations: RequestObservationClock? = nil
     ) {
       sender = LiveRequestSender(
         service: service, pipeline: pipeline, challenges: challenges, webClient: webClient,
-        transactions: transactions, observations: observations)
+        transactions: transactions, credentialRecovery: credentialRecovery,
+        observations: observations)
       self.challenges = challenges
       self.observations = observations ?? service.observations
     }
@@ -60,7 +65,8 @@ public struct LiveRequestContext: Sendable {
     ) -> Self {
       Self(
         service: sender.service, pipeline: sender.pipeline, challenges: challenges,
-        webClient: webClient, transactions: transactions, observations: observations)
+        webClient: webClient, transactions: transactions,
+        credentialRecovery: sender.credentialRecovery, observations: observations)
     }
   #endif
 }

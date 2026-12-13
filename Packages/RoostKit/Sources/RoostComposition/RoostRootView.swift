@@ -23,6 +23,8 @@
     @State private var openedPostWindow: PostWindowBinding?
     @State private var deferredIncomingURLs: [URL] = []
     @State private var managingAccounts = false
+    @State private var directLogin: LoginPresentation? = nil
+    @State private var directLoginError: String? = nil
     public init(model: ApplicationModel) {
       self.model = model
       postWindow = nil
@@ -96,21 +98,22 @@
     }
 
     public var body: some View {
+      accountPresentations(rootContent)
+    }
+
+    private var rootContent: some View {
       Group {
         if let service = model.service, model.state == .ready {
           if isPostWindow, !postWindowReady || model.reading == nil {
             postWindowStatus
           } else if let reading = model.reading, let account = selectedAccount {
-            if !isPostWindow, account.status == .recoverableInvalidSession {
-              makeAccountManagementView(
-                service: service,
-                reading: reading.scope(ifPresentFor: account.reference)?.reading,
-                recovering: account.id, manageAccounts: { managingAccounts = true })
-            } else if let scope = reading.scope(ifPresentFor: account.reference) {
+            if let scope = reading.scope(ifPresentFor: account.reference) {
               ReadingShell(
                 account: account.reference, service: service, features: scope,
                 navigation: navigation, synthetic: model.usesSyntheticLogin,
-                managingAccounts: $managingAccounts
+                managingAccounts: $managingAccounts,
+                sessionRecovery: isPostWindow
+                  ? nil : sessionRecoveryPrompt(for: account, service: service)
               )
               .id(account.reference)
             } else {
@@ -255,12 +258,78 @@
           }
         }
       )
-      .sheet(isPresented: $managingAccounts) {
-        if let service = model.service {
-          let activeReading = selectedAccount.flatMap {
-            model.reading?.scope(ifPresentFor: $0.reference)?.reading
+    }
+
+    private func accountPresentations<Content: View>(_ content: Content) -> some View {
+      content
+        .sheet(isPresented: $managingAccounts) {
+          if let service = model.service {
+            let activeReading = selectedAccount.flatMap {
+              model.reading?.scope(ifPresentFor: $0.reference)?.reading
+            }
+            makeAccountManagementView(service: service, reading: activeReading)
           }
-          makeAccountManagementView(service: service, reading: activeReading)
+        }
+        .sheet(item: $directLogin) { presentation in
+          if let service = model.service {
+            LoginSheet(presentation: presentation) {
+              presentation.stop()
+              Task {
+                await service.endLogin(presentation.lease)
+                beginDirectLogin(service: service, target: presentation.lease.target)
+              }
+            }
+          }
+        }
+        .alert(
+          "Account change failed",
+          isPresented: Binding(
+            get: { directLoginError != nil }, set: { if !$0 { directLoginError = nil } })
+        ) {
+          Button("OK", role: .cancel) {}
+        } message: {
+          Text(directLoginError ?? String(localized: "Please try again."))
+        }
+    }
+
+    private func sessionRecoveryPrompt(
+      for account: AccountSessionSnapshot, service: AccountService
+    ) -> SessionRecoveryPrompt? {
+      guard account.status == .recoverableInvalidSession else { return nil }
+      let locked = account.diagnostic == .credentialUnavailable
+      let canSignIn = !locked && account.diagnostic != .cleanupFailed
+      let title =
+        locked
+        ? String(localized: "Unlock your device to continue")
+        : String(localized: "Sign in again to continue")
+      let reason =
+        locked
+        ? String(localized: "Roost restores this sign-in after the device unlocks.")
+        : AccountSessionCopy.status(for: account, restoreFailures: service.restoreFailures)
+          ?? String(localized: "This account needs attention")
+      return SessionRecoveryPrompt(
+        title: title,
+        reason: reason,
+        isKeychainLocked: locked,
+        canSignIn: canSignIn,
+        isBusy: service.isMutating,
+        signInAgain: { beginDirectLogin(service: service, target: account.id) },
+        manageAccounts: { managingAccounts = true },
+        retryUnlock: { Task { await service.retryUnavailableSessions() } })
+    }
+
+    private func beginDirectLogin(service: AccountService, target: AccountID?) {
+      Task {
+        do {
+          let lease = try await service.beginLogin(target: target)
+          directLogin = RootObservationModifier.makeLoginPresentation(
+            model: model, service: service, lease: lease)
+        } catch AccountServiceError.busy {
+          directLoginError = String(
+            localized: "Another account change is being saved. Please try again.")
+        } catch {
+          directLoginError = String(
+            localized: "The account could not be changed. Your saved data has been kept.")
         }
       }
     }
@@ -300,12 +369,10 @@
     }
 
     private func makeAccountManagementView(
-      service: AccountService, reading: ReadingServices? = nil, recovering: AccountID? = nil,
-      manageAccounts: (() -> Void)? = nil
+      service: AccountService, reading: ReadingServices? = nil
     ) -> AccountManagementView {
       RootObservationModifier.accountManagementView(
-        model: model, service: service, reading: reading, recovering: recovering,
-        manageAccounts: manageAccounts)
+        model: model, service: service, reading: reading)
     }
   }
 
@@ -319,23 +386,34 @@
       }
 
       static func accountManagementView(
-        model: ApplicationModel, service: AccountService, reading: ReadingServices?,
-        recovering: AccountID?, manageAccounts: (() -> Void)?
+        model: ApplicationModel, service: AccountService, reading: ReadingServices?
       ) -> AccountManagementView {
         AccountManagementView(
           service: service, synthetic: model.usesSyntheticLogin, reading: reading,
-          recovering: recovering, manageAccounts: manageAccounts, debugLogin: model.debugLogin)
+          debugLogin: model.debugLogin)
+      }
+
+      static func makeLoginPresentation(
+        model: ApplicationModel, service: AccountService, lease: LoginLease
+      ) -> LoginPresentation {
+        LoginPresentation(
+          lease: lease, service: service, synthetic: model.usesSyntheticLogin,
+          debugLogin: model.debugLogin)
       }
     #else
       func body(content: Content) -> some View { content }
 
       static func accountManagementView(
-        model: ApplicationModel, service: AccountService, reading: ReadingServices?,
-        recovering: AccountID?, manageAccounts: (() -> Void)?
+        model: ApplicationModel, service: AccountService, reading: ReadingServices?
       ) -> AccountManagementView {
         AccountManagementView(
-          service: service, synthetic: model.usesSyntheticLogin, reading: reading,
-          recovering: recovering, manageAccounts: manageAccounts)
+          service: service, synthetic: model.usesSyntheticLogin, reading: reading)
+      }
+
+      static func makeLoginPresentation(
+        model: ApplicationModel, service: AccountService, lease: LoginLease
+      ) -> LoginPresentation {
+        LoginPresentation(lease: lease, service: service, synthetic: model.usesSyntheticLogin)
       }
     #endif
   }
@@ -356,10 +434,6 @@
     let service: AccountService
     let synthetic: Bool
     let reading: ReadingServices?
-    /// The main window's account when it cannot be used: the view then asks to sign it in again
-    /// in place of the reading tabs, instead of listing accounts.
-    var recovering: AccountID? = nil
-    var manageAccounts: (() -> Void)? = nil
     @State private var profiles: [AccountID: UserRecord] = [:]
     @State private var login: LoginPresentation? = nil
     @State private var removing: AccountSessionSnapshot? = nil
@@ -413,14 +487,11 @@
       let debugLogin: CompositionDebugLoginConfiguration
       init(
         service: AccountService, synthetic: Bool, reading: ReadingServices? = nil,
-        recovering: AccountID? = nil, manageAccounts: (() -> Void)? = nil,
         debugLogin: CompositionDebugLoginConfiguration = CompositionDebugLoginConfiguration()
       ) {
         self.service = service
         self.synthetic = synthetic
         self.reading = reading
-        self.recovering = recovering
-        self.manageAccounts = manageAccounts
         self.debugLogin = debugLogin
       }
       private func makeLoginPresentation(lease: LoginLease) -> LoginPresentation {
@@ -429,14 +500,11 @@
       }
     #else
       init(
-        service: AccountService, synthetic: Bool, reading: ReadingServices? = nil,
-        recovering: AccountID? = nil, manageAccounts: (() -> Void)? = nil
+        service: AccountService, synthetic: Bool, reading: ReadingServices? = nil
       ) {
         self.service = service
         self.synthetic = synthetic
         self.reading = reading
-        self.recovering = recovering
-        self.manageAccounts = manageAccounts
       }
       private func makeLoginPresentation(lease: LoginLease) -> LoginPresentation {
         LoginPresentation(lease: lease, service: service, synthetic: synthetic)
@@ -446,16 +514,19 @@
     var body: some View {
       NavigationStack {
         Group {
-          if let snapshot = service.current,
-            let account = snapshot.accounts.first(where: { $0.id == recovering })
-          {
-            recovery(account, among: snapshot.accounts)
-          } else if let snapshot = service.current, !snapshot.accounts.isEmpty {
+          if let snapshot = service.current, !snapshot.accounts.isEmpty {
             List {
               if synthetic {
                 Section {
                   Label("Local UI test session", systemImage: "testtube.2").font(.caption)
                     .foregroundStyle(.secondary)
+                }
+              }
+              if let active = snapshot.accounts.first(where: {
+                $0.id == snapshot.activeAccount && $0.status == .recoverableInvalidSession
+              }) {
+                Section {
+                  recoveryCard(active, among: snapshot.accounts)
                 }
               }
               Section {
@@ -541,7 +612,7 @@
         .navigationBarTitleDisplayMode(.inline)
         .presentationDetents([.medium, .large])
         .toolbar {
-          if recovering == nil, let snapshot = service.current, !snapshot.accounts.isEmpty {
+          if let snapshot = service.current, !snapshot.accounts.isEmpty {
             ToolbarItem(placement: .topBarTrailing) {
               Button("Add account", systemImage: "person.badge.plus") { beginLogin() }
                 .disabled(service.isMutating)
@@ -606,64 +677,52 @@
       }
     }
 
-    /// Shown in place of the reading tabs while the main window's account cannot be used. It
-    /// names the account and why, and offers signing in again; another account is only chosen
-    /// by the person, from the account panel.
-    private func recovery(
+    /// Shown at the top of the accounts panel when the current account's saved session cannot be
+    /// used, naming the reason and offering direct recovery without hiding the account list.
+    private func recoveryCard(
       _ account: AccountSessionSnapshot, among accounts: [AccountSessionSnapshot]
     ) -> some View {
       let locked = account.diagnostic == .credentialUnavailable
       let canSignIn = !locked && account.diagnostic != .cleanupFailed
-      return VStack(spacing: 12) {
-        AccountPanelAvatar(
-          owner: account.reference, url: profiles[account.id]?.avatarURL, reading: reading,
-          diameter: 64)
-        VStack(spacing: 4) {
-          Text(
-            profiles[account.id]?.name ?? account.registration.displayName
-              ?? account.registration.username ?? String(localized: "Account")
-          )
-          .font(.headline)
-          if let username = username(account) {
-            Text("@\(username)").font(.subheadline).foregroundStyle(.secondary)
-          } else if let line = fallbackLine(account, among: accounts) {
-            Text(line).font(.subheadline).foregroundStyle(.secondary)
+      return VStack(alignment: .leading, spacing: 10) {
+        HStack(spacing: ReadingStyle.columnSpacing) {
+          AccountPanelAvatar(
+            owner: account.reference, url: profiles[account.id]?.avatarURL, reading: reading)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(locked ? "Unlock your device to continue" : "Sign in again to continue")
+              .font(.headline)
+            Text(
+              username(account).map { "@\($0)" }
+                ?? distinguishingName(account, among: accounts)
+            )
+            .font(ReadingStyle.metadata).foregroundStyle(.secondary)
           }
         }
-        VStack(spacing: 6) {
-          Text(locked ? "Unlock your device to continue" : "Sign in again to continue")
-            .font(.title3.bold())
-          Group {
-            if locked {
-              Text("Roost restores this sign-in after the device unlocks.")
-            } else {
-              Text(status(account) ?? String(localized: "This account needs attention"))
-              Text("Drafts, history and settings on this device are kept.")
-            }
+        VStack(alignment: .leading, spacing: 4) {
+          if locked {
+            Text("Roost restores this sign-in after the device unlocks.")
+          } else {
+            Text(status(account) ?? String(localized: "This account needs attention"))
+            Text("Drafts, history and settings on this device are kept.")
           }
-          .font(.callout).foregroundStyle(.secondary)
         }
-        .multilineTextAlignment(.center)
-        .padding(.top, 12)
+        .font(.callout).foregroundStyle(.secondary)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("account-recovery-reason")
-        if canSignIn {
+        if locked {
+          Button("Retry") { Task { await service.retryUnavailableSessions() } }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("account-recovery-retry")
+        } else if canSignIn {
           Button("Sign in again") { beginLogin(target: account.id) }
-            .buttonStyle(.borderedProminent).controlSize(.large)
-            .padding(.top, 8)
+            .buttonStyle(.borderedProminent)
             .accessibilityIdentifier("account-recovery-sign-in")
-        }
-        if let manageAccounts {
-          Button("Switch or manage accounts", action: manageAccounts)
-            .accessibilityIdentifier("account-recovery-manage")
         }
       }
       .disabled(service.isMutating)
-      .padding(24)
-      .frame(maxWidth: 480)
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .padding(.vertical, 4)
       .accessibilityElement(children: .contain)
-      .accessibilityIdentifier("account-recovery")
+      .accessibilityIdentifier("account-recovery-card")
     }
 
     /// From iOS 26 the sheet finishes with the system confirm button; a tinted text button there
@@ -694,22 +753,30 @@
     }
 
     private func status(_ account: AccountSessionSnapshot) -> String? {
+      AccountSessionCopy.status(for: account, restoreFailures: service.restoreFailures)
+    }
+  }
+
+  private enum AccountSessionCopy {
+    static func status(
+      for account: AccountSessionSnapshot, restoreFailures: [AccountID: SessionRestoreFailure]
+    ) -> String? {
       switch account.status {
       case .ready: nil
       case .initializing: String(localized: "Preparing account…")
       case .recoverableInvalidSession:
         switch account.diagnostic {
         case .credentialUnavailable: String(localized: "Unlock your device to continue")
-        case .corruptCredential: restoreProblem(service.restoreFailures[account.id])
+        case .corruptCredential: restoreProblem(restoreFailures[account.id])
         default: String(localized: "This account needs attention")
         }
       case .signingOut: String(localized: "Removing account…")
       }
     }
 
-    /// Names what stopped the saved session at launch, so an expired sign-in reads differently
-    /// from storage this device no longer holds.
-    private func restoreProblem(_ failure: SessionRestoreFailure?) -> String {
+    /// Names what stopped the saved session, so an expired sign-in reads differently from storage
+    /// this device no longer holds.
+    static func restoreProblem(_ failure: SessionRestoreFailure?) -> String {
       switch failure {
       case .vaultMissing:
         String(localized: "This device no longer has this account's sign-in. Sign in again.")

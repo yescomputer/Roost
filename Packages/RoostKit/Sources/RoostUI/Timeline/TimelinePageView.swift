@@ -83,6 +83,7 @@ public struct TimelinePageView: View {
   var createList: (() -> Void)?
   var listCreationDisabled = false
   @Environment(\.readingAccount.followingCount) var followingCount
+  @Environment(\.readingAccount.sessionRecovery) var sessionRecovery
   @Environment(\.readingServices) var readingServices
   @Environment(\.postActions) var postActions
   @Environment(\.socialActions) var socialActions

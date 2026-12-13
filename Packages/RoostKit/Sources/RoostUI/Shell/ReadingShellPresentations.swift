@@ -203,6 +203,8 @@
         pinning: features.collections.pinning,
         memberships: features.collections.memberships,
         actionsOwner: actions)
+      let accountScope = ReadingAccountScope(
+        sessionRecovery: sessionRecovery, composerAccount: composerIdentity)
       return
         content
         .environment(\.timelineOverlayPresented, !readingUncovered)
@@ -225,7 +227,7 @@
             images: features.reading.images, environment: features.reading.network.environment)
         }
         .environment(\.readingServices, servicesScope)
-        .environment(\.readingAccount, ReadingAccountScope(composerAccount: composerIdentity))
+        .environment(\.readingAccount, accountScope)
         .environment(\.postActions, postActionsScope)
         .environment(\.socialActions, socialScope)
         .environment(

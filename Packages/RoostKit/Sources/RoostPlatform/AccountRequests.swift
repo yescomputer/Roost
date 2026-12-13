@@ -101,6 +101,7 @@ extension AccountService {
   /// keeps the session's credential, so concurrent requests stay valid across it.
   public func pipelineContext(
     for request: SessionRequest, bearer: String?, transactions: TransactionContext? = nil,
+    requireCSRF: Bool = true,
     observeResponse: (@Sendable (NetworkResponse) -> Void)? = nil,
     observations: RequestObservationClock? = nil,
     readNotBefore: ContinuousClock.Instant? = nil
@@ -114,7 +115,8 @@ extension AccountService {
       },
       authentication: { [self] url, reference in
         try await authentication(
-          for: url, reference: reference, bearer: bearer, transactions: transactions)
+          for: url, reference: reference, bearer: bearer, transactions: transactions,
+          requireCSRF: requireCSRF)
       },
       responseEffects: { [self] response, reference in
         guard let reference, let header = response.headers["set-cookie"] else { return reference }
@@ -127,7 +129,8 @@ extension AccountService {
   }
 
   private func authentication(
-    for url: URL, reference: CredentialRef?, bearer: String?, transactions: TransactionContext?
+    for url: URL, reference: CredentialRef?, bearer: String?, transactions: TransactionContext?,
+    requireCSRF: Bool
   ) async throws -> AuthenticationMaterial {
     guard let reference, let jar = jars[reference.account.id] else {
       throw OwnershipError.superseded
@@ -140,7 +143,7 @@ extension AccountService {
       transactionID = try await transactions.stamping.header(
         method: transactions.method, url: url, owner: reference.account, profile: profile)
     }
-    let snapshot = try await jar.authentication(for: url)
+    let snapshot = try await jar.authentication(for: url, requireCSRF: requireCSRF)
     guard snapshot.credential == reference else { throw OwnershipError.superseded }
     return AuthenticationMaterial(
       reference: reference, target: url,

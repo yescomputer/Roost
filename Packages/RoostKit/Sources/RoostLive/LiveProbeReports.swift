@@ -233,7 +233,7 @@
     public var name: String { "material" }
     public enum Outcome: String, Sendable, Codable {
       case ready, unavailable, missingScript, ambiguousScript, missingBearer, ambiguousBearer
-      case accountMismatch, scriptFailed, requestFailed, challenged
+      case accountMismatch, sessionExpired, scriptFailed, requestFailed, challenged
     }
     public let outcome: Outcome
     public let scriptFound: Bool

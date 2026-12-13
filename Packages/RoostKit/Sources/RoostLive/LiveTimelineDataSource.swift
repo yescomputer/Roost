@@ -76,6 +76,7 @@ public enum RequestOutcome {
       case .superseded: return ("superseded", nil, [])
       case .cancelled: return ("cancelled", nil, [])
       case .invalidRequest: return ("invalid-request", nil, [])
+      case .missingCSRF: return ("missing-csrf", nil, [])
       case .responseEffectsUnavailable: return ("response-effects-unavailable", nil, [])
       case .commitFailed(let category): return ("commit-failed-\(category.rawValue)", nil, [])
       case .processing(let category): return ("processing-\(category.rawValue)", nil, [])
@@ -137,6 +138,9 @@ public struct LiveTimelineDataSource: TimelineDataSource {
         unconfigured(ticket, contractID: nil, reason: "unsupported-topic-exclusions")
         throw TimelineReadError.unconfigured
       }
+    }
+    if await service.sessionStatus(for: ticket.binding.account.id) == .recoverableInvalidSession {
+      throw AccountServiceError.notReady
     }
     guard let browser = await service.browserProfile(for: ticket.binding.account) else {
       unconfigured(ticket, contractID: nil, reason: "no-browser-profile")

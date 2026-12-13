@@ -90,11 +90,11 @@ final class RoostAccountSettingsUITests: RoostUITestCase {
     XCTAssertFalse(app.buttons["open-settings"].exists)
   }
 
-  /// A saved account whose sign-in is gone opens on a page that asks to sign in again in place
-  /// of the tabs. Nothing opens or switches by itself; the account panel stays one tap away,
-  /// a cancelled sign-in stays on the page and a completed one lands on Home.
+  /// A saved account whose sign-in is gone still opens into the reading tabs so local data stays
+  /// reachable, without popping up login or switching accounts. Empty timelines and the accounts
+  /// panel explain the reason and let the person sign in again directly.
   @MainActor
-  func testLostSignInAsksToSignInAgainInPlaceOfTheTabs() {
+  func testLostSignInKeepsTabsAndOffersRecoveryInTimelineAndAccounts() {
     let app = application()
     app.launch()
     signIn("100001", app: app)
@@ -102,36 +102,40 @@ final class RoostAccountSettingsUITests: RoostUITestCase {
     app.launchArguments.append("--roost-synthetic-lost-sign-in")
     app.launch()
 
-    let page = app.descendants(matching: .any)["account-recovery"].firstMatch
-    XCTAssertTrue(page.waitForExistence(timeout: 10))
-    XCTAssertFalse(app.descendants(matching: .any)["reading-tabs"].firstMatch.exists)
+    let tabs = app.descendants(matching: .any)["reading-tabs"].firstMatch
+    XCTAssertTrue(tabs.waitForExistence(timeout: 10))
     XCTAssertFalse(app.buttons["synthetic-sign-in-100001"].exists)
-    let reason = app.descendants(matching: .any)["account-recovery-reason"].firstMatch
+    let recovery = app.descendants(matching: .any)["timeline-auth-recovery"].firstMatch
+    XCTAssertTrue(recovery.waitForExistence(timeout: 10))
+    let reason = app.descendants(matching: .any)["timeline-auth-recovery-reason"].firstMatch
     XCTAssertTrue(
       reason.label.contains("This device no longer has this account's sign-in. Sign in again."))
     XCTAssertTrue(reason.label.contains("Drafts, history and settings on this device are kept."))
-    keep(app, "Sign in again in place of the tabs")
+    keep(app, "Lost sign-in recovery inside reading tabs")
 
-    app.buttons["account-recovery-manage"].tap()
-    XCTAssertTrue(app.buttons["select-account-100001"].waitForExistence(timeout: 5))
+    app.buttons["timeline-recovery-manage"].tap()
+    XCTAssertTrue(
+      app.descendants(matching: .any)["account-recovery-card"].firstMatch
+        .waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["account-recovery-sign-in"].exists)
+    XCTAssertTrue(app.buttons["select-account-100001"].exists)
     app.buttons["accounts-done"].tap()
     XCTAssertTrue(app.buttons["select-account-100001"].waitForNonExistence(timeout: 5))
-    XCTAssertTrue(page.exists)
+    XCTAssertTrue(recovery.exists)
 
-    let signInAgain = app.buttons["account-recovery-sign-in"]
+    let signInAgain = app.buttons["timeline-recovery-sign-in"]
     signInAgain.tap()
     XCTAssertTrue(app.buttons["login-cancel"].waitForExistence(timeout: 5))
     app.buttons["login-cancel"].tap()
     XCTAssertTrue(signInAgain.waitForExistence(timeout: 5))
-    XCTAssertFalse(app.descendants(matching: .any)["reading-tabs"].firstMatch.exists)
+    XCTAssertTrue(tabs.exists)
 
     signInAgain.tap()
     let account = app.buttons["synthetic-sign-in-100001"]
     XCTAssertTrue(account.waitForExistence(timeout: 5))
     account.tap()
-    XCTAssertTrue(
-      app.descendants(matching: .any)["reading-tabs"].firstMatch.waitForExistence(timeout: 10))
-    XCTAssertFalse(page.exists)
+    XCTAssertTrue(tabs.waitForExistence(timeout: 10))
+    XCTAssertTrue(recovery.waitForNonExistence(timeout: 10))
     waitForActive("100001", app: app)
   }
 

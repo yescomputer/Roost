@@ -10,6 +10,7 @@ struct TimelineStage<Content: View>: View {
   var body: some View { content() }
 }
 struct TimelineEmptyStateView: View {
+  @Environment(\.readingAccount.sessionRecovery) private var sessionRecovery
   let query: QueryIdentity
   let pagePhase: TimelinePagePhase
   var postDeleted = false
@@ -62,6 +63,11 @@ struct TimelineEmptyStateView: View {
             "No matching loaded community posts", systemImage: "magnifyingglass",
             description: Text("Try another search or load more posts from this community."))
         }
+      } else if let recovery = sessionRecovery,
+        refreshFailure != .offline,
+        !entriesRemain || refreshFailure == .accountAccess
+      {
+        TimelineAuthRecoveryView(recovery: recovery)
       } else if refreshFailure == .offline {
         ContentUnavailableView(
           "No network connection", systemImage: "wifi.slash",
@@ -235,6 +241,97 @@ struct TimelineEmptyStateView: View {
   }
   private func message(_ failure: TimelineFailure) -> LocalizedStringKey {
     TimelineFailureLabel.key(failure)
+  }
+}
+
+private struct TimelineAuthRecoveryView: View {
+  let recovery: SessionRecoveryPrompt
+  var body: some View {
+    ContentUnavailableView {
+      Label(
+        recovery.title,
+        systemImage: recovery.isKeychainLocked
+          ? "lock.fill" : "person.crop.circle.badge.exclamationmark")
+    } description: {
+      VStack(spacing: 4) {
+        Text(recovery.reason)
+        if !recovery.isKeychainLocked {
+          Text("Drafts, history and settings on this device are kept.")
+        }
+      }
+      .accessibilityElement(children: .combine)
+      .accessibilityIdentifier("timeline-auth-recovery-reason")
+    } actions: {
+      if recovery.isKeychainLocked {
+        Button("Retry", action: recovery.retryUnlock)
+          .buttonStyle(.borderedProminent)
+          .disabled(recovery.isBusy)
+          .accessibilityIdentifier("timeline-recovery-retry")
+      } else if recovery.canSignIn {
+        Button("Sign in again", action: recovery.signInAgain)
+          .buttonStyle(.borderedProminent)
+          .disabled(recovery.isBusy)
+          .accessibilityIdentifier("timeline-recovery-sign-in")
+      }
+      Button("Switch or manage accounts", action: recovery.manageAccounts)
+        .disabled(recovery.isBusy)
+        .accessibilityIdentifier("timeline-recovery-manage")
+    }
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("timeline-auth-recovery")
+  }
+}
+
+struct TimelineAuthRecoveryBar: View {
+  let recovery: SessionRecoveryPrompt
+  @Environment(\.dynamicTypeSize) private var dynamicType
+  var body: some View {
+    let layout =
+      dynamicType.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+      : AnyLayout(HStackLayout(alignment: .center, spacing: ReadingStyle.columnSpacing))
+    layout {
+      Label {
+        Text(recovery.reason)
+          .font(.footnote)
+          .foregroundStyle(.primary)
+          .fixedSize(horizontal: false, vertical: true)
+      } icon: {
+        Image(
+          systemName: recovery.isKeychainLocked
+            ? "lock.fill" : "person.crop.circle.badge.exclamationmark"
+        )
+        .foregroundStyle(.secondary)
+        .accessibilityHidden(true)
+      }
+      .accessibilityIdentifier("timeline-auth-recovery-reason")
+      if !dynamicType.isAccessibilitySize { Spacer(minLength: 0) }
+      if recovery.isKeychainLocked {
+        Button {
+          recovery.retryUnlock()
+        } label: {
+          Text("Retry").minimumTapTarget()
+        }
+        .buttonStyle(.borderedProminent).controlSize(.small)
+        .disabled(recovery.isBusy)
+        .accessibilityIdentifier("timeline-status-retry")
+      } else if recovery.canSignIn {
+        Button {
+          recovery.signInAgain()
+        } label: {
+          Text("Sign in again").minimumTapTarget()
+        }
+        .buttonStyle(.borderedProminent).controlSize(.small)
+        .disabled(recovery.isBusy)
+        .accessibilityIdentifier("timeline-status-sign-in")
+      }
+    }
+    .padding(.horizontal, ReadingStyle.pageInset)
+    .padding(.vertical, 8)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(.bar)
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("timeline-reading-status")
   }
 }
 

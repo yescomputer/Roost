@@ -166,6 +166,32 @@ jobs:
 
           (cd "$WORK_DIR/export" && shasum -a 256 "$IPA_NAME" > "${IPA_NAME}.sha256")
 
+      # Read through releases/latest/download/, so each source carries the versions of
+      # the latest published release forward. Prereleases never become latest.
+      - name: Build AltStore source
+        if: ${{ !contains(github.ref_name, '-') }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          WORK_DIR="$RUNNER_TEMP/roost-release"
+          SOURCE_ASSET=altstore-source.json
+          PREVIOUS_ARGS=()
+          LATEST=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // ""')
+          LATEST_ASSETS=""
+          if [ -n "$LATEST" ]; then
+            LATEST_ASSETS=$(gh release view "$LATEST" --json assets --jq '.assets[].name')
+          fi
+          if grep -qx "$SOURCE_ASSET" <<<"$LATEST_ASSETS"; then
+            gh release download "$LATEST" --pattern "$SOURCE_ASSET" --output "$WORK_DIR/previous-source.json"
+            PREVIOUS_ARGS=(--previous "$WORK_DIR/previous-source.json")
+          fi
+          python3 scripts/altstore_source.py --ipa "$WORK_DIR/export/Roost-${RELEASE_TAG}-unsigned.ipa" \
+            --tag "$RELEASE_TAG" --repository "$GH_REPO" --output "$WORK_DIR/export/$SOURCE_ASSET" \
+            ${PREVIOUS_ARGS[@]+"${PREVIOUS_ARGS[@]}"}
+
       - name: Transfer verified release files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -215,7 +241,11 @@ jobs:
             echo "FAIL: Remote tag $RELEASE_TAG points to $TAG_COMMIT, expected $GITHUB_SHA" >&2
             exit 1
           fi
-          gh release create "$RELEASE_TAG" "$IPA_PATH" "$SHA_PATH" \
+          ASSETS=("$IPA_PATH" "$SHA_PATH")
+          if [ -f altstore-source.json ]; then
+            ASSETS+=(altstore-source.json)
+          fi
+          gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
             --verify-tag \
             --title "Roost $RELEASE_TAG" \
             --generate-notes \

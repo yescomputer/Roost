@@ -88,9 +88,19 @@
 
 用 Xcode 27 打开 `Roost.xcodeproj`，选择 Roost scheme 和 iOS 模拟器即可运行。安装到自己的设备时，把 `Config/Local.xcconfig.example` 复制为 `Config/Local.xcconfig`，填入开发团队和自己的 Bundle ID 前缀。详见[参与贡献](CONTRIBUTING.md)。
 
-**侧载发行版**
+**AltStore / SideStore 订阅源**
 
-发行版提供 IPA 后，可在 [Releases](https://github.com/yescomputer/Roost/releases) 下载 `Roost-vX.Y.Z-unsigned.ipa` 和同名 `.sha256` 校验文件，核对后用 [SideStore](https://sidestore.io) 或 [AltStore](https://altstore.io) 安装。App 和两个扩展各占一个 App ID。
+在 [AltStore](https://altstore.io) 或 [SideStore](https://sidestore.io) 的“源”（Sources）页面点“+”，添加下面的地址，即可安装 Roost，并在应用内收到新版本更新：
+
+```
+https://github.com/yescomputer/Roost/releases/latest/download/altstore-source.json
+```
+
+App 和两个扩展各占一个 App ID。
+
+**手动侧载**
+
+也可以在 [Releases](https://github.com/yescomputer/Roost/releases) 下载 `Roost-vX.Y.Z-unsigned.ipa` 和同名 `.sha256` 校验文件，核对后用 SideStore 或 AltStore 安装。
 
 ## 反馈与参与
 

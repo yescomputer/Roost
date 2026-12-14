@@ -88,9 +88,19 @@ Requires iOS / iPadOS 18.0 or later.
 
 Open `Roost.xcodeproj` in Xcode 27, select the Roost scheme and an iOS simulator, and run the app. To install it on your own device, copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig` and enter your development team and bundle ID prefix. See [Contributing](CONTRIBUTING.md).
 
-**Sideload a release**
+**AltStore / SideStore source**
 
-When a release includes an IPA, download `Roost-vX.Y.Z-unsigned.ipa` and its matching `.sha256` file from [Releases](https://github.com/yescomputer/Roost/releases). Verify the checksum, then install with [SideStore](https://sidestore.io) or [AltStore](https://altstore.io). The app and its two extensions each use one App ID.
+In [AltStore](https://altstore.io) or [SideStore](https://sidestore.io), open Sources, tap +, and add this URL to install Roost and get new versions as in-app updates:
+
+```
+https://github.com/yescomputer/Roost/releases/latest/download/altstore-source.json
+```
+
+The app and its two extensions each use one App ID.
+
+**Sideload manually**
+
+You can also download `Roost-vX.Y.Z-unsigned.ipa` and its matching `.sha256` file from [Releases](https://github.com/yescomputer/Roost/releases), verify the checksum, then install it with SideStore or AltStore.
 
 ## Feedback and contributing
 

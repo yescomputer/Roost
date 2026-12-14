@@ -178,16 +178,6 @@ private actor GatedPreparation {
       issues: [])
   }
 
-  private func commit(_ batch: NormalizedBatch, into store: TimelineStore, binding: TimelineBinding)
-    async throws
-  {
-    let ticket = try await store.begin(.refresh, binding: binding)
-    let lease = RequestLease(
-      credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-      queryGeneration: ticket.generation)
-    try await store.commit(batch, ticket: ticket, lease: lease)
-  }
-
   private func post(in model: TimelinePageModel, entryID: String, childIndex: Int = 0)
     -> PostRowModel?
   {
@@ -215,20 +205,11 @@ private actor GatedPreparation {
     let options = ReadingProjectionOptions(
       hideRecommendedFollows: true, deduplicate: true, hiddenPostTypes: [])
 
-    let fastPrepares = Mutex(0)
-    let fullPrepares = Mutex(0)
-    let fastModel = TimelinePageModel(
-      projector: TimelineProjector(),
-      prepare: { input in
-        fastPrepares.withLock { $0 += 1 }
-        return try await TimelinePresentation.prepare(input)
-      })
+    let fastPrepares = PresentationProbe()
+    let fullPrepares = PresentationProbe()
+    let fastModel = TimelinePageModel(projector: TimelineProjector(), prepare: fastPrepares.prepare)
     let fullModel = TimelinePageModel(
-      projector: ForwardingProjector(),
-      prepare: { input in
-        fullPrepares.withLock { $0 += 1 }
-        return try await TimelinePresentation.prepare(input)
-      })
+      projector: ForwardingProjector(), prepare: fullPrepares.prepare)
     defer {
       fastModel.stop()
       fullModel.stop()
@@ -247,8 +228,8 @@ private actor GatedPreparation {
     let fastBinding = try #require(fastModel.binding)
     let fullBinding = try #require(fullModel.binding)
     let batch = seedBatch(for: query)
-    try await commit(batch, into: store, binding: fastBinding)
-    try await commit(batch, into: store, binding: fullBinding)
+    try await refreshPage(store, binding: fastBinding, batch: batch)
+    try await refreshPage(store, binding: fullBinding, batch: batch)
     try await waitForObservation { fastModel.rows.count == 4 && fullModel.rows.count == 4 }
 
     fastModel.moveFocus(by: 1)
@@ -257,8 +238,8 @@ private actor GatedPreparation {
     #expect(fastModel.anchorAliases == ["entry-duplicate": "entry-direct"])
     #expect(fastModel.rows == fullModel.rows)
 
-    let baselineFastPrepares = fastPrepares.withLock { $0 }
-    let baselineFullPrepares = fullPrepares.withLock { $0 }
+    let baselineFastPrepares = fastPrepares.count
+    let baselineFullPrepares = fullPrepares.count
     let initialVersions = fastModel.rowVersions
     let directID = EntryIdentity(query: query, entryID: "entry-direct")
     let quoteID = EntryIdentity(query: query, entryID: "entry-quote")
@@ -292,8 +273,8 @@ private actor GatedPreparation {
         && self.post(in: fullModel, entryID: "entry-direct")?.viewer[.bookmarked] == true
     }
 
-    #expect(fastPrepares.withLock { $0 } == baselineFastPrepares)
-    #expect(fullPrepares.withLock { $0 } == baselineFullPrepares + 2)
+    #expect(fastPrepares.count == baselineFastPrepares)
+    #expect(fullPrepares.count == baselineFullPrepares + 2)
     #expect(stateNotifications.withLock { $0 } == 0)
     #expect(feedbackNotifications.withLock { $0 } == 0)
 
@@ -350,7 +331,7 @@ private actor GatedPreparation {
       fastModel.state?.loads[.refresh] == .loading(hiddenDrainTicket.requestID)
     }
     #expect(fastModel.projectedSnapshot?.contentRevision == expectedRevision)
-    #expect(fastPrepares.withLock { $0 } == baselineFastPrepares)
+    #expect(fastPrepares.count == baselineFastPrepares)
     #expect(rowNotifications.withLock { $0 } == 0)
     #expect(fastModel.rowsRevision == revisionBeforeHiddenLike)
     #expect(fastModel.rowVersions == versionsBeforeHiddenLike)
@@ -364,21 +345,16 @@ private actor GatedPreparation {
       store: store, cache: try TimelineFileCache(root: root),
       source: UnconfiguredTimelineDataSource())
     let query = homeQuery()
-    let prepares = Mutex(0)
-    let model = TimelinePageModel(
-      projector: TimelineProjector(),
-      prepare: { input in
-        prepares.withLock { $0 += 1 }
-        return try await TimelinePresentation.prepare(input)
-      })
+    let prepares = PresentationProbe()
+    let model = TimelinePageModel(projector: TimelineProjector(), prepare: prepares.prepare)
     defer { model.stop() }
 
     model.start(query: query, account: owner, reader: reader, refresh: false)
     try await waitForObservation { model.phase == .ready && model.binding != nil }
     let binding = try #require(model.binding)
-    try await commit(seedBatch(for: query), into: store, binding: binding)
+    try await refreshPage(store, binding: binding, batch: seedBatch(for: query))
     try await waitForObservation { model.rows.count == 6 }
-    let baselinePrepares = prepares.withLock { $0 }
+    let baselinePrepares = prepares.count
 
     // Viewport update followed by a like carries the new viewport in the same delta snapshot.
     let anchor = ViewportAnchor(entryID: "entry-quote", offset: 42)
@@ -395,7 +371,7 @@ private actor GatedPreparation {
       self.post(in: model, entryID: "entry-direct")?.viewer[.liked] == true
         && model.state?.viewport == anchor
     }
-    #expect(prepares.withLock { $0 } == baselinePrepares)
+    #expect(prepares.count == baselinePrepares)
     #expect(stateChanges.withLock { $0 } == 1)
 
     // Detach the live stream so we can deterministically feed snapshots combining a post
@@ -415,7 +391,7 @@ private actor GatedPreparation {
     try await model.prepareAndAccept(
       loadingWithDelta, rows: loadingRaw, token: model.renderingID, sequence: loadingSequence,
       filterRevision: model.filterRevision)
-    #expect(prepares.withLock { $0 } == baselinePrepares)
+    #expect(prepares.count == baselinePrepares)
     #expect(post(in: model, entryID: "entry-direct")?.viewer[.bookmarked] == true)
     #expect(model.state?.loads[.refresh] == .loading(refreshTicket.requestID))
     #expect(model.storedFeedbackIndex.generation == loadingWithDelta.state.generation)
@@ -431,7 +407,7 @@ private actor GatedPreparation {
     try await model.prepareAndAccept(
       failedWithDelta, rows: failedRaw, token: model.renderingID, sequence: loadingSequence + 1,
       filterRevision: model.filterRevision)
-    #expect(prepares.withLock { $0 } == baselinePrepares)
+    #expect(prepares.count == baselinePrepares)
     #expect(post(in: model, entryID: "entry-direct")?.viewer[.liked] == false)
     #expect(model.state?.loads[.refresh] == .failed(.offline))
   }
@@ -444,20 +420,12 @@ private actor GatedPreparation {
       store: store, cache: try TimelineFileCache(root: root),
       source: UnconfiguredTimelineDataSource())
 
-    let bookmarksPrepares = Mutex(0)
+    let bookmarksPrepares = PresentationProbe()
     let bookmarksModel = TimelinePageModel(
-      projector: TimelineProjector(),
-      prepare: { input in
-        bookmarksPrepares.withLock { $0 += 1 }
-        return try await TimelinePresentation.prepare(input)
-      })
-    let customPrepares = Mutex(0)
+      projector: TimelineProjector(), prepare: bookmarksPrepares.prepare)
+    let customPrepares = PresentationProbe()
     let customProjectorModel = TimelinePageModel(
-      projector: ForwardingProjector(),
-      prepare: { input in
-        customPrepares.withLock { $0 += 1 }
-        return try await TimelinePresentation.prepare(input)
-      })
+      projector: ForwardingProjector(), prepare: customPrepares.prepare)
     defer {
       bookmarksModel.stop()
       customProjectorModel.stop()
@@ -471,24 +439,24 @@ private actor GatedPreparation {
       bookmarksModel.phase == .ready && bookmarksModel.binding != nil
         && customProjectorModel.phase == .ready && customProjectorModel.binding != nil
     }
-    try await commit(
-      seedBatch(for: bookmarksQuery), into: store, binding: try #require(bookmarksModel.binding))
-    try await commit(
-      seedBatch(for: home), into: store, binding: try #require(customProjectorModel.binding))
+    try await refreshPage(
+      store, binding: try #require(bookmarksModel.binding), batch: seedBatch(for: bookmarksQuery))
+    try await refreshPage(
+      store, binding: try #require(customProjectorModel.binding), batch: seedBatch(for: home))
     try await waitForObservation {
       bookmarksModel.rows.count == 6 && customProjectorModel.rows.count == 6
     }
 
-    let baselineBookmarks = bookmarksPrepares.withLock { $0 }
-    let baselineCustom = customPrepares.withLock { $0 }
+    let baselineBookmarks = bookmarksPrepares.count
+    let baselineCustom = customPrepares.count
     _ = try await store.confirmPostInteraction(
       .like, value: true, outcome: .applied, post: PostIdentity(postID: "p1"), account: owner)
     try await waitForObservation {
       self.post(in: bookmarksModel, entryID: "entry-direct")?.viewer[.liked] == true
         && self.post(in: customProjectorModel, entryID: "entry-direct")?.viewer[.liked] == true
     }
-    #expect(bookmarksPrepares.withLock { $0 } == baselineBookmarks + 1)
-    #expect(customPrepares.withLock { $0 } == baselineCustom + 1)
+    #expect(bookmarksPrepares.count == baselineBookmarks + 1)
+    #expect(customPrepares.count == baselineCustom + 1)
   }
 
   @Test func interleavedOptionsRebaseSkippedRevisionAndStopFallBackSafely() async throws {
@@ -508,7 +476,7 @@ private actor GatedPreparation {
     model.start(query: query, account: owner, reader: reader, refresh: false)
     try await waitForObservation { model.phase == .ready && model.binding != nil }
     let binding = try #require(model.binding)
-    try await commit(seedBatch(for: query), into: store, binding: binding)
+    try await refreshPage(store, binding: binding, batch: seedBatch(for: query))
     try await waitForObservation { model.rows.count == 6 }
     let baselineCalls = await gate.count()
 
@@ -569,7 +537,7 @@ private actor GatedPreparation {
     let store = TimelineStore()
     let query = homeQuery()
     let binding = try await store.bind(slotID: UUID(), query: query, account: owner)
-    try await commit(seedBatch(for: query), into: store, binding: binding)
+    try await refreshPage(store, binding: binding, batch: seedBatch(for: query))
     let previous = try await store.snapshot(binding)
     let projector = TimelineProjector()
     let previousRaw = try await projector.project(previous, filters: .empty)

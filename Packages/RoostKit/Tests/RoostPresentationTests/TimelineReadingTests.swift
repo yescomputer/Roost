@@ -68,31 +68,30 @@ private actor ControlledTimelineProjector: TimelineProjecting {
   }
 }
 
-/// Holds the completed CPU work at the delivery boundary, without blocking the main actor.
-private actor ControlledTimelinePresentation {
-  struct Result: Sendable {
-    let id: UUID
-    let input: TimelinePresentationInput
-    let presentation: TimelinePresentation
-  }
-  private let starts = AsyncStream<Result>.makeStream(bufferingPolicy: .bufferingNewest(10))
-  private var suspended = false
-  private var pending: [UUID: CheckedContinuation<Void, Never>] = [:]
-  func started() -> AsyncStream<Result> { starts.stream }
-  func pause() { suspended = true }
-  func pass() { suspended = false }
-  func resume(_ id: UUID) { pending.removeValue(forKey: id)?.resume() }
-  func prepare(_ input: TimelinePresentationInput) async throws -> TimelinePresentation {
-    let value = try await TimelinePresentation.prepare(input)
-    if suspended {
-      let id = UUID()
-      await withCheckedContinuation {
-        pending[id] = $0
-        starts.continuation.yield(Result(id: id, input: input, presentation: value))
-      }
+/// A reader over a temporary file cache; the test removes the directory with
+/// `defer { page.remove() }`.
+private struct ReadingPage {
+  let root: URL
+  let cache: TimelineFileCache
+  let store = TimelineStore()
+  let source = ControlledTimelineSource()
+  let reader: TimelineReader
+
+  /// With `live`, the reader reads from `source`; without it, live reading is unavailable.
+  init(live: Bool) throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    self.root = root
+    do {
+      cache = try TimelineFileCache(root: root)
+    } catch {
+      try? FileManager.default.removeItem(at: root)
+      throw error
     }
-    return value
+    reader = TimelineReader(
+      store: store, cache: cache, source: live ? source : UnconfiguredTimelineDataSource())
   }
+
+  func remove() { try? FileManager.default.removeItem(at: root) }
 }
 
 func delivery(
@@ -195,16 +194,7 @@ struct TimelineReadingTests {
       id: EntryIdentity(query: profile, entryID: "onboarding"), sortIndex: "1",
       content: .item(
         .tile(title: "Turn on notifications", link: URL(string: "https://twitter.com/"))))
-    try await store.commit(
-      NormalizedBatch(
-        entities: EntityDelta(),
-        patch: TimelinePatch(
-          query: profile,
-          direction: .refresh, instructions: [.add([tile])], cursors: [:]), issues: []),
-      ticket: ticket,
-      lease: RequestLease(
-        credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
-        queryGeneration: ticket.generation))
+    try await commitPage(store, ticket: ticket, instructions: [.add([tile])])
     #expect(try await TimelineProjector().project(store.snapshot(page)).isEmpty)
     let archive = try await store.archive(page)
     let restored = TimelineStore()
@@ -215,19 +205,15 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func cachedOffsetCanRestoreFromAnAlreadyVisibleTopRowWithoutAnotherFrameCallback() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
+    let page = try await makePage(live: false)
+    defer { page.remove() }
     let writer = TimelineStore()
     let saved = try await seed(writer)
     let anchor = ViewportAnchor(entryID: "fixture-entry", offset: 367)
     try await writer.setViewport(anchor, binding: saved)
-    try await write(writer, binding: saved, cache: cache)
+    try await write(writer, binding: saved, cache: page.cache)
     let model = TimelinePageModel()
-    model.start(
-      query: query, account: account,
-      reader: TimelineReader(
-        store: TimelineStore(), cache: cache, source: UnconfiguredTimelineDataSource()))
+    model.start(query: query, account: account, reader: page.reader)
     try await waitForObservation { model.phase == .ready && !model.rows.isEmpty }
     #expect(model.state?.viewport == anchor)
     let entry = try #require(model.rows.first?.id)
@@ -251,19 +237,13 @@ struct TimelineReadingTests {
   }
   @Test(.timeLimit(.minutes(1))) @MainActor
   func typingLoadedPostSearchCannotOvertakeAnInFlightPrivacyProjection() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
-    let writer = TimelineStore()
     let bookmarks = QueryIdentity(account: account.id, timeline: .bookmarks)
-    try await write(writer, binding: try await seed(writer, query: bookmarks), cache: cache)
+    let page = try await makePage(cached: bookmarks, live: false)
+    defer { page.remove() }
     let projector = ControlledTimelineProjector()
     var starts = await projector.started().makeAsyncIterator()
     let model = TimelinePageModel(projector: projector)
-    model.start(
-      query: bookmarks, account: account,
-      reader: TimelineReader(
-        store: TimelineStore(), cache: cache, source: UnconfiguredTimelineDataSource()))
+    model.start(query: bookmarks, account: account, reader: page.reader)
     try await waitForObservation { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
     let hidden = try FilterRuleSet.compile([
       FilterRule(
@@ -292,9 +272,8 @@ struct TimelineReadingTests {
   )
     async throws
   {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
+    let page = try await makePage()
+    defer { page.remove() }
     let writer = TimelineStore()
     let bookmarks = QueryIdentity(
       account: account.id, timeline: timeline,
@@ -302,11 +281,9 @@ struct TimelineReadingTests {
     let saved = try await seed(writer, query: bookmarks, text: "Café 中文")
     try await writer.setViewport(
       ViewportAnchor(entryID: "fixture-entry", offset: 120), binding: saved)
-    try await write(writer, binding: saved, cache: cache)
-    let source = ControlledTimelineSource()
-    let reader = TimelineReader(store: TimelineStore(), cache: cache, source: source)
+    try await write(writer, binding: saved, cache: page.cache)
     let model = TimelinePageModel()
-    model.start(query: bookmarks, account: account, reader: reader)
+    model.start(query: bookmarks, account: account, reader: page.reader)
     try await waitForObservation { model.phase == .ready && !model.rows.isEmpty }
     let original = model.rows
     let entry = try #require(original.first?.id)
@@ -329,7 +306,7 @@ struct TimelineReadingTests {
     model.saveViewport()
     model.loadOlderIfAvailable()
     await Task.yield()
-    #expect(await source.requestCount() == 0)
+    #expect(await page.source.requestCount() == 0)
     #expect(model.state?.query == bookmarks && model.state?.cursors == cursors)
     #expect(model.state?.viewport?.offset == 120)
     await model.searchLoadedPosts("")?.value
@@ -399,17 +376,13 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func scrollPagingRecoversAfterRefreshRefusalAndKeepsAppendFailuresManual() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    var reads = await source.started().makeAsyncIterator()
+    let page = try await makePage()
+    defer { page.remove() }
+    var reads = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
-    model.start(
-      query: query, account: account,
-      reader: TimelineReader(
-        store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source))
+    model.start(query: query, account: account, reader: page.reader)
     defer { model.stop() }
-    await source.complete(try #require(await reads.next()), text: "Initial")
+    await page.source.complete(try #require(await reads.next()), text: "Initial")
     try await waitForObservation { model.state?.loads[.refresh] == .idle && !model.rows.isEmpty }
     try await waitForObservation { model.loadingDirections.isEmpty }
 
@@ -421,7 +394,7 @@ struct TimelineReadingTests {
     #expect(began)
     if began, model.loadOlderIfAvailable() { pagination.didRequest() }
     #expect(model.loadingDirections == [.refresh])
-    await source.complete(refresh, text: "Replacement", replacing: true)
+    await page.source.complete(refresh, text: "Replacement", replacing: true)
     try await waitForObservation {
       model.state?.loads[.refresh] == .idle
         && model.state?.lastRefresh?.startedAt == refresh.startedAt
@@ -435,18 +408,18 @@ struct TimelineReadingTests {
     let append = try #require(await reads.next())
     #expect(append.direction == .append && append.cursor?.token == "older")
     for _ in 0..<3 { model.loadOlderIfAvailable() }
-    #expect(await source.requestCount() == 3)
-    await source.fail(append, URLError(.badServerResponse))
+    #expect(await page.source.requestCount() == 3)
+    await page.source.fail(append, URLError(.badServerResponse))
     try await waitForObservation { model.state?.loads[.append] == .failed(.transport) }
     try await waitForObservation { model.loadingDirections.isEmpty }
     for _ in 0..<3 { model.loadOlderIfAvailable() }
     #expect(model.loadingDirections.isEmpty)
-    #expect(await source.requestCount() == 3)
+    #expect(await page.source.requestCount() == 3)
 
     model.load(.append)
     let manual = try #require(await reads.next())
     #expect(manual.direction == .append && manual.cursor == append.cursor)
-    await source.complete(manual, text: "Older", entryID: "older-entry")
+    await page.source.complete(manual, text: "Older", entryID: "older-entry")
     try await waitForObservation { model.state?.loads[.append] == .idle }
     try await waitForObservation { model.loadingDirections.isEmpty }
     // Appending rows can leave the bottom visible. The next gesture still pages.
@@ -455,12 +428,12 @@ struct TimelineReadingTests {
     if next, model.loadOlderIfAvailable() { pagination.didRequest() }
     try #require(model.loadingDirections == [.append])
     let unchanged = try #require(await reads.next())
-    await source.complete(unchanged, text: "Older", entryID: "older-entry")
+    await page.source.complete(unchanged, text: "Older", entryID: "older-entry")
     try await waitForObservation { model.state?.loads[.append] == .exhausted }
     try await waitForObservation { model.loadingDirections.isEmpty }
     model.loadOlderIfAvailable()
     #expect(model.loadingDirections.isEmpty)
-    #expect(await source.requestCount() == 5)
+    #expect(await page.source.requestCount() == 5)
   }
 
   /// Rows name recent posts relatively and older ones by date, adding the year only when it
@@ -493,23 +466,17 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func delayedPresentationCannotRestoreAnOldSearchOrOverwriteTheLoadedIndex() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
-    let writer = TimelineStore()
     let bookmarks = QueryIdentity(account: account.id, timeline: .bookmarks)
-    try await write(writer, binding: try await seed(writer, query: bookmarks), cache: cache)
-    let gate = ControlledTimelinePresentation()
+    let page = try await makePage(cached: bookmarks)
+    defer { page.remove() }
+    let gate = PresentationProbe()
     var results = await gate.started().makeAsyncIterator()
     let model = TimelinePageModel(
       projector: TimelineProjector(),
       prepare: { input in
         try await gate.prepare(input)
       })
-    let source = ControlledTimelineSource()
-    model.start(
-      query: bookmarks, account: account,
-      reader: TimelineReader(store: TimelineStore(), cache: cache, source: source))
+    model.start(query: bookmarks, account: account, reader: page.reader)
     try await waitForObservation { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
     await gate.pause()
     let old = try #require(model.searchLoadedPosts("cached"))
@@ -530,28 +497,22 @@ struct TimelineReadingTests {
     #expect(model.matchingLocalPostCount == 0 && model.loadedLocalPostCount == 1)
     #expect(model.localSearchRows.count == 1 && model.focusedPost == nil)
     #expect(model.acceptedFilterRevision == 0)
-    #expect(await source.requestCount() == 0)
+    #expect(await page.source.requestCount() == 0)
     model.stop()
   }
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func changedReadingPreferencesRebaseADelayedFilterPresentation() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
-    let writer = TimelineStore()
-    try await write(writer, binding: try await seed(writer), cache: cache)
-    let gate = ControlledTimelinePresentation()
+    let page = try await makePage(cached: query, live: false)
+    defer { page.remove() }
+    let gate = PresentationProbe()
     var results = await gate.started().makeAsyncIterator()
     let model = TimelinePageModel(
       projector: TimelineProjector(),
       prepare: { input in
         try await gate.prepare(input)
       })
-    model.start(
-      query: query, account: account,
-      reader: TimelineReader(
-        store: TimelineStore(), cache: cache, source: UnconfiguredTimelineDataSource()))
+    model.start(query: query, account: account, reader: page.reader)
     try await waitForObservation { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
     await gate.pause()
     let pending = try #require(
@@ -584,25 +545,21 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func dismissedNewPostsNoticeIsNotRestoredByADelayedPresentation() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    var reads = await source.started().makeAsyncIterator()
-    let gate = ControlledTimelinePresentation()
+    let page = try await makePage()
+    defer { page.remove() }
+    var reads = await page.source.started().makeAsyncIterator()
+    let gate = PresentationProbe()
     var results = await gate.started().makeAsyncIterator()
     let model = TimelinePageModel(
       projector: TimelineProjector(),
       prepare: { input in
         try await gate.prepare(input)
       })
-    model.start(
-      query: query, account: account,
-      reader: TimelineReader(
-        store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source))
-    await source.complete(try #require(await reads.next()), text: "Initial")
+    model.start(query: query, account: account, reader: page.reader)
+    await page.source.complete(try #require(await reads.next()), text: "Initial")
     try await waitForObservation { !model.rows.isEmpty }
     model.reload()
-    await source.complete(try #require(await reads.next()), text: "Second", entryID: "second")
+    await page.source.complete(try #require(await reads.next()), text: "Second", entryID: "second")
     try await waitForObservation { model.hasNewPosts }
     await gate.pause()
     let pending = try #require(model.applyReadingProjection(.init(deduplicate: true)))
@@ -618,7 +575,7 @@ struct TimelineReadingTests {
     #expect(model.rows.count == 2 && !model.hasNewPosts)
     // A genuinely later read may establish a new prefix again.
     model.reload()
-    await source.complete(try #require(await reads.next()), text: "Third", entryID: "third")
+    await page.source.complete(try #require(await reads.next()), text: "Third", entryID: "third")
     try await waitForObservation { model.rows.first?.id.entryID == "third" }
     #expect(model.hasNewPosts)
     model.stop()
@@ -626,21 +583,16 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func stoppedPageRejectsPreparedRowsEvenWhenReopenedUnderTheSameQuery() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
-    let writer = TimelineStore()
-    try await write(writer, binding: try await seed(writer), cache: cache)
-    let gate = ControlledTimelinePresentation()
+    let page = try await makePage(cached: query, live: false)
+    defer { page.remove() }
+    let gate = PresentationProbe()
     var results = await gate.started().makeAsyncIterator()
     let model = TimelinePageModel(
       projector: TimelineProjector(),
       prepare: { input in
         try await gate.prepare(input)
       })
-    let reader = TimelineReader(
-      store: TimelineStore(), cache: cache, source: UnconfiguredTimelineDataSource())
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     try await waitForObservation { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
     await gate.pause()
     let pending = try #require(
@@ -650,7 +602,7 @@ struct TimelineReadingTests {
     let oldRendering = model.renderingID
     model.stop()
     await gate.pass()
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     try await waitForObservation { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
     let current = model.rows
     await gate.resume(old.id)
@@ -665,22 +617,16 @@ struct TimelineReadingTests {
   func preparedOldFilterResultCannotInstallBeforeOrAfterTheCurrentResult(scopedKeywords: Bool)
     async throws
   {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
-    let writer = TimelineStore()
-    try await write(writer, binding: try await seed(writer), cache: cache)
-    let gate = ControlledTimelinePresentation()
+    let page = try await makePage(cached: query, live: false)
+    defer { page.remove() }
+    let gate = PresentationProbe()
     var results = await gate.started().makeAsyncIterator()
     let model = TimelinePageModel(
       projector: TimelineProjector(),
       prepare: { input in
         try await gate.prepare(input)
       })
-    model.start(
-      query: query, account: account,
-      reader: TimelineReader(
-        store: TimelineStore(), cache: cache, source: UnconfiguredTimelineDataSource()))
+    model.start(query: query, account: account, reader: page.reader)
     try await waitForObservation { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
     let hidden = try FilterRuleSet.compile([
       FilterRule(
@@ -719,34 +665,27 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func keyboardChangesDuringPreparationSurviveAndUnchangedRowsDoNotNotifyObservers() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    var reads = await source.started().makeAsyncIterator()
-    let gate = ControlledTimelinePresentation()
+    let page = try await makePage()
+    defer { page.remove() }
+    var reads = await page.source.started().makeAsyncIterator()
+    let gate = PresentationProbe()
     var results = await gate.started().makeAsyncIterator()
     let model = TimelinePageModel(
       projector: TimelineProjector(),
       prepare: { input in
         try await gate.prepare(input)
       })
-    model.start(
-      query: query, account: account,
-      reader: TimelineReader(
-        store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source))
-    await source.complete(try #require(await reads.next()), text: "First")
+    model.start(query: query, account: account, reader: page.reader)
+    await page.source.complete(try #require(await reads.next()), text: "First")
     try await waitForObservation { !model.rows.isEmpty }
     model.reload()
-    await source.complete(try #require(await reads.next()), text: "Second", entryID: "second")
+    await page.source.complete(try #require(await reads.next()), text: "Second", entryID: "second")
     try await waitForObservation { model.rows.count == 2 }
     model.moveFocus(by: 1)
     #expect(model.focus.entry == model.rows[0].id)
-    let changes = AsyncStream<Void>.makeStream()
-    withObservationTracking {
+    let changes = trackChanges {
       _ = model.rows
       _ = model.localSearchRows
-    } onChange: {
-      changes.continuation.yield(())
     }
     await gate.pause()
     let pending = try #require(
@@ -763,28 +702,17 @@ struct TimelineReadingTests {
     #expect(
       model.focusedPost(matchingFilterRevision: 1)?.id == PostIdentity(postID: "fixture-post"))
     #expect(model.focusedRoute == .post(PostIdentity(postID: "fixture-post")))
-    changes.continuation.finish()
-    var notifications = 0
-    for await _ in changes.stream { notifications += 1 }
-    #expect(notifications == 0)
+    #expect(await changeCount(changes) == 0)
     // The indexed shortcut target must still invalidate when its row body changes.
-    let postChanges = AsyncStream<Void>.makeStream()
-    withObservationTracking {
-      _ = model.focusedPost?.text
-    } onChange: {
-      postChanges.continuation.yield(())
-    }
+    let postChanges = trackChanges { _ = model.focusedPost?.text }
     await gate.pass()
     model.reload()
-    await source.complete(try #require(await reads.next()), text: "Updated focused body")
+    await page.source.complete(try #require(await reads.next()), text: "Updated focused body")
     try await waitForObservation {
       model.focusedPost?.text.map { String($0.characters) } == "Updated focused body"
     }
     #expect(model.focus.entry == selected)
-    postChanges.continuation.finish()
-    var postNotifications = 0
-    for await _ in postChanges.stream { postNotifications += 1 }
-    #expect(postNotifications == 1)
+    #expect(await changeCount(postChanges) == 1)
     model.stop()
   }
 
@@ -847,17 +775,13 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func loadingAndClosingUseTheCurrentAnchorWithoutAnIdleCallback() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
-    let store = TimelineStore()
-    let source = ControlledTimelineSource()
-    var reads = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(store: store, cache: cache, source: source)
+    let page = try await makePage()
+    defer { page.remove() }
+    var reads = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     let first = try #require(await reads.next())
-    await source.complete(first, text: "Initial")
+    await page.source.complete(first, text: "Initial")
     try await waitForObservation { model.cacheState == .fresh && !model.rows.isEmpty }
     let entry = try #require(model.rows.first?.id)
     let rendering = model.renderingID
@@ -867,10 +791,10 @@ struct TimelineReadingTests {
     model.load(.append)
     let append = try #require(await reads.next())
     #expect(
-      try await store.viewport(first.binding)
+      try await page.store.viewport(first.binding)
         == ViewportAnchor(
           entryID: entry.entryID, offset: 205))
-    await source.complete(append, text: "Updated")
+    await page.source.complete(append, text: "Updated")
     try await waitForObservation { model.loadingDirections.isEmpty }
     model.recordScrollOffset(800, renderingID: rendering, normalizedOffset: 844)
     model.recordContentPosition(entry, y: 444, renderingID: rendering)
@@ -880,8 +804,8 @@ struct TimelineReadingTests {
     model.recordContentPosition(entry, y: 9999, renderingID: UUID())
     #expect(model.currentViewport == ViewportAnchor(entryID: entry.entryID, offset: 400))
     await model.stop()?.value
-    await cache.close()
-    let cold = try TimelineFileCache(root: root)
+    await page.cache.close()
+    let cold = try TimelineFileCache(root: page.root)
     if case .hit(let archive, _) = try await cold.read(query: query, owner: account) {
       #expect(archive.viewport == ViewportAnchor(entryID: entry.entryID, offset: 400))
     } else {
@@ -892,17 +816,13 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func galleryRetainsViewportThroughRotationAndNewContent() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
-    let store = TimelineStore()
-    let source = ControlledTimelineSource()
-    var reads = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(store: store, cache: cache, source: source)
+    let page = try await makePage()
+    defer { page.remove() }
+    var reads = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     let first = try #require(await reads.next())
-    await source.complete(first, text: "Initial")
+    await page.source.complete(first, text: "Initial")
     try await waitForObservation { model.cacheState == .fresh && !model.rows.isEmpty }
     let entry = try #require(model.rows.first?.id)
     let generation = model.renderingID
@@ -918,8 +838,8 @@ struct TimelineReadingTests {
     model.retainViewport(renderingID: generation)
     model.load(.append)
     let next = try #require(await reads.next())
-    #expect(try await store.viewport(first.binding) == expected)
-    await source.complete(next, text: "Another post", entryID: "next-entry")
+    #expect(try await page.store.viewport(first.binding) == expected)
+    await page.source.complete(next, text: "Another post", entryID: "next-entry")
     try await waitForObservation { model.loadingDirections.isEmpty }
     #expect(model.currentViewport == expected)
     #expect(model.isVisible(entry.entryID))
@@ -934,17 +854,13 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func closingCoveredPagePersistsOriginalViewportAndRetiresItsRestore() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
-    let store = TimelineStore()
-    let source = ControlledTimelineSource()
-    var reads = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(store: store, cache: cache, source: source)
+    let page = try await makePage()
+    defer { page.remove() }
+    var reads = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     let first = try #require(await reads.next())
-    await source.complete(first, text: "Initial")
+    await page.source.complete(first, text: "Initial")
     try await waitForObservation { model.cacheState == .fresh && !model.rows.isEmpty }
     let entry = try #require(model.rows.first?.id)
     let generation = model.renderingID
@@ -956,7 +872,7 @@ struct TimelineReadingTests {
     model.recordContentPosition(entry, y: 800, renderingID: generation)
     model.recordScrollOffset(900, renderingID: generation, normalizedOffset: 950)
     await model.stop()?.value
-    guard case .hit(let archive, _) = try await cache.read(query: query, owner: account) else {
+    guard case .hit(let archive, _) = try await page.cache.read(query: query, owner: account) else {
       Issue.record("Covered page did not save its viewport")
       return
     }
@@ -984,19 +900,33 @@ struct TimelineReadingTests {
     let ticket = try await cache.prepareWrite(query: binding.query, owner: binding.account)
     try await cache.write(store.archive(binding), ticket: ticket)
   }
+  /// A reader over a new temporary cache. With `cached`, `seed`'s page for that query is
+  /// saved first.
+  private func makePage(cached: QueryIdentity? = nil, live: Bool = true) async throws
+    -> ReadingPage
+  {
+    let page = try ReadingPage(live: live)
+    if let cached {
+      do {
+        let writer = TimelineStore()
+        try await write(writer, binding: try await seed(writer, query: cached), cache: page.cache)
+      } catch {
+        page.remove()
+        throw error
+      }
+    }
+    return page
+  }
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func cancelledVerificationWaitsForAnExplicitRetryAcrossRepeatedReturns() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    var iterator = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(
-      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let page = try await makePage()
+    defer { page.remove() }
+    var iterator = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel(refreshGate: TimelineRefreshGate(minimumAge: 0))
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     let initial = try #require(await iterator.next())
-    await source.complete(initial, text: "Cached page before verification")
+    await page.source.complete(initial, text: "Cached page before verification")
     try await waitForObservation { !model.rows.isEmpty }
     try await waitForObservation { model.loadingDirections.isEmpty }
     let rendering = model.renderingID
@@ -1004,7 +934,7 @@ struct TimelineReadingTests {
       model.load(.refresh)
       let retry = try #require(await iterator.next())
       model.sceneActivity(false, renderingID: rendering)
-      await source.fail(retry, ChallengeFailure(outcome: .cancelled))
+      await page.source.fail(retry, ChallengeFailure(outcome: .cancelled))
       try await waitForObservation { model.state?.loads[.refresh] == .failed(.verification) }
       try await waitForObservation { model.loadingDirections.isEmpty }
       for generation: UInt64 in 1...4 {
@@ -1020,13 +950,13 @@ struct TimelineReadingTests {
     }
     model.load(.refresh)
     let completed = try #require(await iterator.next())
-    await source.complete(completed, text: "Verified page")
+    await page.source.complete(completed, text: "Verified page")
     try await waitForObservation { model.state?.loads[.refresh] == .idle }
     try await waitForObservation { model.loadingDirections.isEmpty }
     model.sceneActivity(false, renderingID: rendering)
     model.sceneActivity(true, renderingID: rendering)
     let ordinary = try #require(await iterator.next())
-    await source.complete(ordinary, text: "Ordinary stale return")
+    await page.source.complete(ordinary, text: "Ordinary stale return")
     try await waitForObservation { model.state?.loads[.refresh] == .idle }
     model.stop()
   }
@@ -1139,35 +1069,31 @@ struct TimelineReadingTests {
   }
 
   @Test func unavailableLiveSourcePreservesRestoredContentAndClosingKeepsNewerFile() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
+    let page = try await makePage(live: false)
+    defer { page.remove() }
     let original = TimelineStore()
-    let cache = try TimelineFileCache(root: root)
     let old = try await seed(original)
-    try await write(original, binding: old, cache: cache)
-    let store = TimelineStore()
-    let reader = TimelineReader(
-      store: store, cache: cache, source: UnconfiguredTimelineDataSource())
-    let binding = try await reader.open(slotID: UUID(), query: query, account: account)
-    #expect(try await reader.restore(binding) == .fresh)
+    try await write(original, binding: old, cache: page.cache)
+    let binding = try await page.reader.open(slotID: UUID(), query: query, account: account)
+    #expect(try await page.reader.restore(binding) == .fresh)
     await #expect(throws: TimelineReadError.self) {
-      try await reader.load(.refresh, binding: binding)
+      try await page.reader.load(.refresh, binding: binding)
     }
-    #expect(try await store.snapshot(binding).state.entries.count == 1)
-    #expect(try await store.snapshot(binding).state.loads[.refresh] == .failed(.unavailable))
-    let latest = try await seed(original, text: "Newer cache body")
-    try await write(original, binding: latest, cache: cache)
-    await reader.close(binding)
-    guard case .hit(let result, _) = try await cache.read(query: query, owner: account) else {
-      Issue.record("Missing latest cache")
+    #expect(try await page.store.snapshot(binding).state.entries.count == 1)
+    #expect(try await page.store.snapshot(binding).state.loads[.refresh] == .failed(.unavailable))
+    let latest = try await seed(original, text: "Newer page.cache body")
+    try await write(original, binding: latest, cache: page.cache)
+    await page.reader.close(binding)
+    guard case .hit(let result, _) = try await page.cache.read(query: query, owner: account) else {
+      Issue.record("Missing latest page.cache")
       return
     }
     guard case .plain(let text) = result.posts.first?.post.content else {
       Issue.record("Missing body")
       return
     }
-    #expect(text.rawText == "Newer cache body")
-    await #expect(throws: OwnershipError.self) { try await store.snapshot(binding) }
+    #expect(text.rawText == "Newer page.cache body")
+    await #expect(throws: OwnershipError.self) { try await page.store.snapshot(binding) }
   }
 
   @Test func coldDetailAndProfileResolveFromOnlyTheCapturedAccountSnapshots() async throws {
@@ -1305,23 +1231,20 @@ struct TimelineReadingTests {
   )
     async throws
   {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
+    let page = try await makePage()
+    defer { page.remove() }
     let writer = TimelineStore()
-    try await write(writer, binding: try await seed(writer), cache: cache)
-    let source = ControlledTimelineSource()
-    var iterator = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(store: TimelineStore(), cache: cache, source: source)
+    try await write(writer, binding: try await seed(writer), cache: page.cache)
+    var iterator = await page.source.started().makeAsyncIterator()
     let detail = QueryIdentity(
       account: account.id, timeline: .post, owner: "fixture-post", sort: sort)
     if savedFocal {
       let focal = try await writer.bind(slotID: UUID(), query: detail, account: account)
       #expect(try await writer.seedEntityPage(focal))
-      try await write(writer, binding: focal, cache: cache)
+      try await write(writer, binding: focal, cache: page.cache)
     }
     let model = TimelinePageModel()
-    model.start(query: detail, account: account, reader: reader, automaticRefresh: false)
+    model.start(query: detail, account: account, reader: page.reader, automaticRefresh: false)
     let first = try #require(await iterator.next())
     #expect(first.binding.query == detail && first.direction == .refresh && first.cursor == nil)
     try await waitForObservation { !model.rows.isEmpty }
@@ -1337,7 +1260,7 @@ struct TimelineReadingTests {
     model.recordScrollOffset(56, renderingID: rendering, normalizedOffset: 56)
     model.automaticRefresh(false, renderingID: model.renderingID)
     #expect(model.loadingDirections == [.refresh])
-    await source.complete(first, text: "First actual reply page", entryID: "reply-first")
+    await page.source.complete(first, text: "First actual reply page", entryID: "reply-first")
     try await waitForObservation {
       model.cacheState == .fresh && model.rows.first?.id.entryID == "reply-first"
     }
@@ -1356,7 +1279,7 @@ struct TimelineReadingTests {
     model.stop()
     #expect(model.entryIdentity(for: focalIdentity) == nil)
     let reopened = TimelinePageModel()
-    reopened.start(query: detail, account: account, reader: reader, automaticRefresh: false)
+    reopened.start(query: detail, account: account, reader: page.reader, automaticRefresh: false)
     try await waitForObservation { reopened.phase == .ready && !reopened.rows.isEmpty }
     #expect(reopened.cacheState == .fresh && reopened.loadingDirections.isEmpty)
     #expect(reopened.rows.first?.id.entryID == "reply-first")
@@ -1365,34 +1288,31 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func replySortSwitchRejectsOldResultsAndReadsOnlyTheNewModesBottom() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    let starts = await source.started()
-    let reader = TimelineReader(
-      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let page = try await makePage()
+    defer { page.remove() }
+    let starts = await page.source.started()
     let model = TimelinePageModel()
     let recent = QueryIdentity(
       account: account.id, timeline: .post, owner: "SYNTHETIC", sort: "recent")
     let likes = QueryIdentity(
       account: account.id, timeline: .post, owner: "SYNTHETIC", sort: "likes")
-    model.start(query: recent, account: account, reader: reader)
+    model.start(query: recent, account: account, reader: page.reader)
     var iterator = starts.makeAsyncIterator()
     let old = try #require(await iterator.next())
-    model.start(query: likes, account: account, reader: reader)
+    model.start(query: likes, account: account, reader: page.reader)
     let current = try #require(await iterator.next())
     #expect(current.binding.query == likes && old.binding.query == recent)
-    await source.complete(current, text: "Likes current", entryID: "likes-first")
+    await page.source.complete(current, text: "Likes current", entryID: "likes-first")
     try await waitForObservation({
       model.state?.fetchedAt != nil && !model.rows.isEmpty && model.loadingDirections.isEmpty
     })
-    await source.complete(old, text: "Recent stale", entryID: "recent-stale")
+    await page.source.complete(old, text: "Recent stale", entryID: "recent-stale")
     await Task.yield()
     #expect(model.rows.map(\.id.entryID) == ["likes-first"])
     model.load(.append)
     let append = try #require(await iterator.next())
     #expect(append.binding.query == likes && append.cursor?.token == "older")
-    await source.complete(append, text: "Likes next", entryID: "likes-next")
+    await page.source.complete(append, text: "Likes next", entryID: "likes-next")
     try await waitForObservation({ model.rows.count == 2 })
     #expect(model.rows.map(\.id.entryID) == ["likes-first", "likes-next"])
     model.stop()
@@ -1400,26 +1320,22 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func reopeningSameQueryDoesNotReuseOldBindingOrAcceptItsLateResponse() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    let starts = await source.started()
-    let store = TimelineStore()
-    let reader = TimelineReader(
-      store: store, cache: try TimelineFileCache(root: root), source: source)
+    let page = try await makePage()
+    defer { page.remove() }
+    let starts = await page.source.started()
     let model = TimelinePageModel()
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     var iterator = starts.makeAsyncIterator()
     let old = try #require(await iterator.next())
-    let oldSnapshots = try await store.snapshots(old.binding)
+    let oldSnapshots = try await page.store.snapshots(old.binding)
     model.stop()
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     let current = try #require(await iterator.next())
     #expect(old.binding.identity != current.binding.identity)
     for await _ in oldSnapshots {}
-    await source.complete(current, text: "Current body")
+    await page.source.complete(current, text: "Current body")
     try await waitForObservation({ model.state?.fetchedAt != nil && !model.rows.isEmpty })
-    await source.complete(old, text: "Stale body")
+    await page.source.complete(old, text: "Stale body")
     await Task.yield()
     guard case .post(let post) = model.rows.first?.children.first?.content else {
       Issue.record("Missing current row")
@@ -1432,23 +1348,19 @@ struct TimelineReadingTests {
   }
   @Test(.timeLimit(.minutes(1))) @MainActor
   func newPostJumpClearsTheWholeNoticeAndIgnoresStalePages() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    var reads = await source.started().makeAsyncIterator()
+    let page = try await makePage()
+    defer { page.remove() }
+    var reads = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
-    model.start(
-      query: query, account: account,
-      reader: TimelineReader(
-        store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source))
+    model.start(query: query, account: account, reader: page.reader)
     defer { model.stop() }
-    await source.complete(try #require(await reads.next()), text: "Initial")
+    await page.source.complete(try #require(await reads.next()), text: "Initial")
     try await waitForObservation { !model.rows.isEmpty }
     let original = try #require(model.rows.first?.id)
     model.visibleEntries([original], renderingID: model.renderingID)
     for number in 1...3 {
       model.reload()
-      await source.complete(
+      await page.source.complete(
         try #require(await reads.next()), text: "New \(number)", entryID: "new-\(number)")
       try await waitForObservation { model.rows.first?.id.entryID == "new-\(number)" }
     }
@@ -1466,22 +1378,18 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func newPostCountTracksAppearancesAndNeverRecountsReadRows() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    var reads = await source.started().makeAsyncIterator()
+    let page = try await makePage()
+    defer { page.remove() }
+    var reads = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
-    model.start(
-      query: query, account: account,
-      reader: TimelineReader(
-        store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source))
-    await source.complete(try #require(await reads.next()), text: "Initial")
+    model.start(query: query, account: account, reader: page.reader)
+    await page.source.complete(try #require(await reads.next()), text: "Initial")
     try await waitForObservation { !model.rows.isEmpty }
     let original = try #require(model.rows.first?.id)
     model.visibleEntries([original], renderingID: model.renderingID)
     for number in 1...3 {
       model.reload()
-      await source.complete(
+      await page.source.complete(
         try #require(await reads.next()), text: "New \(number)", entryID: "new-\(number)")
       try await waitForObservation { model.rows.first?.id.entryID == "new-\(number)" }
       #expect(model.newPostCount == number)
@@ -1506,22 +1414,18 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func readingANewPostWhilePresentationIsSuspendedCannotRestoreItsCount() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    var reads = await source.started().makeAsyncIterator()
-    let gate = ControlledTimelinePresentation()
+    let page = try await makePage()
+    defer { page.remove() }
+    var reads = await page.source.started().makeAsyncIterator()
+    let gate = PresentationProbe()
     var results = await gate.started().makeAsyncIterator()
     let model = TimelinePageModel(
       projector: TimelineProjector(), prepare: { input in try await gate.prepare(input) })
-    model.start(
-      query: query, account: account,
-      reader: TimelineReader(
-        store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source))
-    await source.complete(try #require(await reads.next()), text: "Initial")
+    model.start(query: query, account: account, reader: page.reader)
+    await page.source.complete(try #require(await reads.next()), text: "Initial")
     try await waitForObservation { !model.rows.isEmpty }
     model.reload()
-    await source.complete(try #require(await reads.next()), text: "New", entryID: "new")
+    await page.source.complete(try #require(await reads.next()), text: "New", entryID: "new")
     try await waitForObservation { model.hasNewPosts }
     await gate.pause()
     let pending = try #require(model.applyReadingProjection(.init(hideRecommendedFollows: false)))
@@ -1538,19 +1442,16 @@ struct TimelineReadingTests {
   @Test(.timeLimit(.minutes(1))) @MainActor
   func newPostsNoticeOnlyTracksNewVisibleAppearancesAfterARefreshAndClearsWithThePage() async throws
   {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    var iterator = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(
-      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let page = try await makePage()
+    defer { page.remove() }
+    var iterator = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
-    model.start(query: query, account: account, reader: reader)
-    await source.complete(try #require(await iterator.next()), text: "Initial")
+    model.start(query: query, account: account, reader: page.reader)
+    await page.source.complete(try #require(await iterator.next()), text: "Initial")
     try await waitForObservation { !model.rows.isEmpty }
     #expect(!model.hasNewPosts)
     model.reload()
-    await source.complete(
+    await page.source.complete(
       try #require(await iterator.next()), text: "New appearance", entryID: "new-entry")
     try await waitForObservation { model.hasNewPosts }
     #expect(model.rows.contains { $0.id.entryID == "fixture-entry" })
@@ -1562,21 +1463,18 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1)), arguments: [TimelineKind.post, .user]) @MainActor
   func placeholderReplacementNeverReportsANewPrefix(_ timeline: TimelineKind) async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    var iterator = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(
-      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let page = try await makePage()
+    defer { page.remove() }
+    var iterator = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
     model.start(
       query: QueryIdentity(account: account.id, timeline: timeline, owner: "fixture-post"),
-      account: account, reader: reader)
-    await source.complete(try #require(await iterator.next()), text: "Initial")
+      account: account, reader: page.reader)
+    await page.source.complete(try #require(await iterator.next()), text: "Initial")
     try await waitForObservation { !model.rows.isEmpty }
     #expect(!model.hasNewPosts)
     model.reload()
-    await source.complete(
+    await page.source.complete(
       try #require(await iterator.next()), text: "New appearance", entryID: "new-entry",
       replacing: true)
     try await waitForObservation { model.rows.contains { $0.id.entryID == "new-entry" } }
@@ -1590,27 +1488,25 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func localSearchRangeDoesNotStartAnInitialOrAutomaticReadButAllowsExplicitReading() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    var events = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(
-      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let page = try await makePage()
+    defer { page.remove() }
+    var events = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     model.useLoadedContentOnly(true)
     try await waitForObservation { model.phase == .ready }
     model.sceneActivity(false, renderingID: model.renderingID)
     model.sceneActivity(true, renderingID: model.renderingID)
     model.load(.refresh, reason: .automatic)
     #expect(model.loadingDirections.isEmpty)
-    #expect(await source.requestCount() == 0)
+    #expect(await page.source.requestCount() == 0)
     model.load(.refresh)
-    await source.complete(try #require(await events.next()), text: "Explicit local-range refresh")
+    await page.source.complete(
+      try #require(await events.next()), text: "Explicit local-range refresh")
     try await waitForObservation { model.state?.loads[.refresh] == .idle }
-    #expect(await source.requestCount() == 1)
+    #expect(await page.source.requestCount() == 1)
     model.useLoadedContentOnly(false)
-    #expect(await source.requestCount() == 1)
+    #expect(await page.source.requestCount() == 1)
     model.stop()
   }
 
@@ -1618,44 +1514,38 @@ struct TimelineReadingTests {
   /// page becoming active again) reads once more.
   @Test(.timeLimit(.minutes(1))) @MainActor
   func transportFailureReadsAgainOnTheNextAutomaticChance() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    var events = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(
-      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let page = try await makePage()
+    defer { page.remove() }
+    var events = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
-    model.start(query: query, account: account, reader: reader)
-    await source.fail(try #require(await events.next()), URLError(.secureConnectionFailed))
+    model.start(query: query, account: account, reader: page.reader)
+    await page.source.fail(try #require(await events.next()), URLError(.secureConnectionFailed))
     try await waitForObservation { model.state?.loads[.refresh] == .failed(.transport) }
     try await waitForObservation { model.loadingDirections.isEmpty }
     model.sceneActivity(false, renderingID: model.renderingID)
     model.sceneActivity(true, renderingID: model.renderingID)
     if model.loadingDirections.isEmpty { model.load(.refresh, reason: .automatic) }
     #expect(model.loadingDirections == [.refresh])
-    await source.complete(try #require(await events.next()), text: "Automatic read recovered")
+    await page.source.complete(try #require(await events.next()), text: "Automatic read recovered")
     try await waitForObservation { model.state?.loads[.refresh] == .idle }
-    #expect(await source.requestCount() == 2)
+    #expect(await page.source.requestCount() == 2)
     model.stop()
   }
 
   /// A refresh that stops the page's automatic reads does not stop scrolling for older posts.
   @Test(.timeLimit(.minutes(1))) @MainActor
   func aStoppedRefreshStillLetsScrollingLoadOlderPosts() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    var events = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(
-      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let page = try await makePage()
+    defer { page.remove() }
+    var events = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     defer { model.stop() }
-    await source.complete(try #require(await events.next()), text: "Initial")
+    await page.source.complete(try #require(await events.next()), text: "Initial")
     try await waitForObservation { model.state?.loads[.refresh] == .idle && !model.rows.isEmpty }
     try await waitForObservation { model.loadingDirections.isEmpty }
     model.load(.refresh)
-    await source.fail(try #require(await events.next()), RequestFailure.unavailable)
+    await page.source.fail(try #require(await events.next()), RequestFailure.unavailable)
     try await waitForObservation { model.state?.loads[.refresh] == .failed(.unavailable) }
     try await waitForObservation { model.loadingDirections.isEmpty }
     model.load(.refresh, reason: .automatic)
@@ -1663,23 +1553,21 @@ struct TimelineReadingTests {
     #expect(model.loadOlderIfAvailable())
     let older = try #require(await events.next())
     #expect(older.direction == .append)
-    await source.complete(older, text: "Older", entryID: "older-entry")
+    await page.source.complete(older, text: "Older", entryID: "older-entry")
     try await waitForObservation { model.state?.loads[.append] != .loading(older.requestID) }
-    #expect(await source.requestCount() == 3)
+    #expect(await page.source.requestCount() == 3)
   }
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func localThrottleHasItsOwnFailureAndStopsRepeatedAndAutomaticReads() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    var events = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(
-      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let page = try await makePage()
+    defer { page.remove() }
+    var events = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     let first = try #require(await events.next())
-    await source.fail(first, RequestFailure.scheduling(.localThrottle(retryAfter: .seconds(30))))
+    await page.source.fail(
+      first, RequestFailure.scheduling(.localThrottle(retryAfter: .seconds(30))))
     try await waitForObservation {
       model.state?.loads[.refresh] == .failed(.localThrottle) && model.cooldown.waiting
     }
@@ -1687,46 +1575,43 @@ struct TimelineReadingTests {
     model.load(.refresh)
     model.sceneActivity(false, renderingID: model.renderingID)
     model.sceneActivity(true, renderingID: model.renderingID)
-    #expect(await source.requestCount() == 1)
+    #expect(await page.source.requestCount() == 1)
     #expect(model.loadingDirections.isEmpty)
     model.cooldown.reset()
     model.load(.refresh)
     let retry = try #require(await events.next())
-    await source.complete(retry, text: "Explicit retry after the local wait")
+    await page.source.complete(retry, text: "Explicit retry after the local wait")
     try await waitForObservation { model.state?.loads[.refresh] == .idle }
-    #expect(await source.requestCount() == 2)
+    #expect(await page.source.requestCount() == 2)
     model.stop()
   }
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func confirmationEntriesShareOneFreshReadButANewerWriteStartsAnother() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    var events = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(
-      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let page = try await makePage()
+    defer { page.remove() }
+    var events = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
-    model.start(query: query, account: account, reader: reader, refresh: false)
+    model.start(query: query, account: account, reader: page.reader, refresh: false)
     try await waitForObservation { model.phase == .ready }
     let barrier = ContinuousClock.now
     model.reload(notBefore: barrier)
     let first = try #require(await events.next())
     #expect(first.readNotBefore == barrier)
     model.reload(notBefore: barrier)
-    await source.complete(first, text: "One shared fresh read")
+    await page.source.complete(first, text: "One shared fresh read")
     try await waitForObservation { !model.rows.isEmpty && model.state?.loads[.refresh] == .idle }
     try await waitForObservation { model.loadingDirections.isEmpty }
     model.reload(notBefore: barrier)
     #expect(model.loadingDirections.isEmpty)
-    #expect(await source.requestCount() == 1)
+    #expect(await page.source.requestCount() == 1)
     let afterWrite = ContinuousClock.now
     model.reload(notBefore: afterWrite)
     let second = try #require(await events.next())
     #expect(second.readNotBefore == afterWrite && second.requestID != first.requestID)
-    await source.complete(second, text: "After a later write")
+    await page.source.complete(second, text: "After a later write")
     try await waitForObservation { model.state?.loads[.refresh] == .idle }
-    #expect(await source.requestCount() == 2)
+    #expect(await page.source.requestCount() == 2)
     model.stop()
   }
 
@@ -1734,22 +1619,19 @@ struct TimelineReadingTests {
   /// predate a change, never reaches the page.
   @Test(.timeLimit(.minutes(1))) @MainActor
   func reloadReplacesARefreshUnderWay() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    var iterator = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(
-      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let page = try await makePage()
+    defer { page.remove() }
+    var iterator = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     let early = try #require(await iterator.next())
     model.load(.refresh)
     model.reload()
     let late = try #require(await iterator.next())
     #expect(late.direction == .refresh && late.requestID != early.requestID)
     #expect(late.readNotBefore != nil && early.readNotBefore == nil)
-    await source.complete(early, text: "Before the change")
-    await source.complete(late, text: "After the change")
+    await page.source.complete(early, text: "Before the change")
+    await page.source.complete(late, text: "After the change")
     try await waitForObservation { model.state?.loads[.refresh] == .idle && !model.rows.isEmpty }
     guard case .post(let post) = model.rows.first?.children.first?.content else {
       Issue.record("Missing row")
@@ -1763,16 +1645,13 @@ struct TimelineReadingTests {
   /// wait for that page to become active again.
   @Test(.timeLimit(.minutes(1))) @MainActor
   func coveredPageKeepsRowsAndDefersReloadUntilReturn() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    var iterator = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(
-      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let page = try await makePage()
+    defer { page.remove() }
+    var iterator = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     let initial = try #require(await iterator.next())
-    await source.complete(initial, text: "Return source")
+    await page.source.complete(initial, text: "Return page.source")
     try await waitForObservation { !model.rows.isEmpty && model.state?.loads[.refresh] == .idle }
     // jobs is ObservationIgnored: its completion follows the observable idle snapshot and
     // cannot wake waitFor. Wait cooperatively for that finite job under the test time limit.
@@ -1789,7 +1668,7 @@ struct TimelineReadingTests {
     model.sceneActivity(true, renderingID: rendering)
     let resumed = try #require(await iterator.next())
     #expect(resumed.direction == .refresh)
-    await source.complete(resumed, text: "Updated on return")
+    await page.source.complete(resumed, text: "Updated on return")
     try await waitForObservation { model.state?.loads[.refresh] == .idle }
     try await waitForObservation { model.loadingDirections.isEmpty }
     #expect(model.renderingID == rendering)
@@ -1800,22 +1679,19 @@ struct TimelineReadingTests {
   /// Resuming the current rendering starts the initial read without requiring another task.
   @Test(.timeLimit(.minutes(1))) @MainActor
   func currentRenderingResumesInitialReadDuringOpening() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    var iterator = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(
-      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let page = try await makePage()
+    defer { page.remove() }
+    var iterator = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
     let beforeStart = model.renderingID
-    model.start(query: query, account: account, reader: reader, sceneActive: false)
+    model.start(query: query, account: account, reader: page.reader, sceneActive: false)
     #expect(model.renderingID != beforeStart && model.phase == .opening)
     model.sceneActivity(true, renderingID: beforeStart)
     #expect(model.loadingDirections.isEmpty)
     model.sceneActivity(true, renderingID: model.renderingID)
     let initial = try #require(await iterator.next())
     #expect(initial.direction == .refresh)
-    await source.complete(initial, text: "Visible after starting")
+    await page.source.complete(initial, text: "Visible after starting")
     try await waitForObservation { !model.rows.isEmpty && model.state?.loads[.refresh] == .idle }
     try await waitForObservation { model.loadingDirections.isEmpty }
     model.stop()
@@ -1825,16 +1701,11 @@ struct TimelineReadingTests {
   /// restoration defers the request until the page returns.
   @Test(.timeLimit(.minutes(1))) @MainActor
   func coveredOpeningDefersRequestedFreshReloadUntilReturn() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
-    let writer = TimelineStore()
-    try await write(writer, binding: try await seed(writer), cache: cache)
-    let source = ControlledTimelineSource()
-    var iterator = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(store: TimelineStore(), cache: cache, source: source)
+    let page = try await makePage(cached: query)
+    defer { page.remove() }
+    var iterator = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     let rendering = model.renderingID
     #expect(model.phase == .opening)
     model.reload()
@@ -1844,7 +1715,7 @@ struct TimelineReadingTests {
     model.sceneActivity(true, renderingID: rendering)
     let deferred = try #require(await iterator.next())
     #expect(deferred.direction == .refresh)
-    await source.complete(deferred, text: "Required fresh reload on return")
+    await page.source.complete(deferred, text: "Required fresh reload on return")
     try await waitForObservation { model.state?.loads[.refresh] == .idle }
     try await waitForObservation { model.loadingDirections.isEmpty }
     guard case .post(let post) = model.rows.first?.children.first?.content else {
@@ -1862,23 +1733,18 @@ struct TimelineReadingTests {
   /// Restoration must consume that pending request, rather than letting the fresh gate skip it.
   @Test(.timeLimit(.minutes(1))) @MainActor
   func returnBeforeFreshRestoreConsumesHiddenReloadExactlyOnce() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
-    let writer = TimelineStore()
-    try await write(writer, binding: try await seed(writer), cache: cache)
-    let source = ControlledTimelineSource()
-    var iterator = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(store: TimelineStore(), cache: cache, source: source)
+    let page = try await makePage(cached: query)
+    defer { page.remove() }
+    var iterator = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
-    model.start(query: query, account: account, reader: reader, sceneActive: false)
+    model.start(query: query, account: account, reader: page.reader, sceneActive: false)
     let rendering = model.renderingID
     model.reload()
     model.sceneActivity(true, renderingID: rendering)
     #expect(model.phase == .opening)
     let requested = try #require(await iterator.next())
     #expect(model.cacheState == .fresh && requested.direction == .refresh)
-    await source.complete(requested, text: "Pending reload completed after early return")
+    await page.source.complete(requested, text: "Pending reload completed after early return")
     try await waitForObservation { model.state?.loads[.refresh] == .idle && !model.rows.isEmpty }
     try await waitForObservation { model.loadingDirections.isEmpty }
     // Consuming the pending intent avoids another request on a later ordinary return.
@@ -1899,17 +1765,12 @@ struct TimelineReadingTests {
   /// Results from superseded rule revisions are rejected both before and after the new result.
   @Test(.timeLimit(.minutes(1))) @MainActor
   func keyboardWritesWaitForCurrentFiltersAndRejectSupersededProjections() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
-    let writer = TimelineStore()
-    try await write(writer, binding: try await seed(writer), cache: cache)
+    let page = try await makePage(cached: query, live: false)
+    defer { page.remove() }
     let projector = ControlledTimelineProjector()
     var starts = await projector.started().makeAsyncIterator()
-    let reader = TimelineReader(
-      store: TimelineStore(), cache: cache, source: UnconfiguredTimelineDataSource())
     let model = TimelinePageModel(projector: projector)
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     try await waitForObservation { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
     model.moveFocus(by: 1)
     #expect(model.focusedPost(matchingFilterRevision: 0)?.id != nil)
@@ -1954,22 +1815,17 @@ struct TimelineReadingTests {
   /// snapshot that would otherwise stay on screen without a read.
   @Test(.timeLimit(.minutes(1))) @MainActor
   func reloadDuringOpeningRefreshesAFreshSnapshot() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
-    let writer = TimelineStore()
-    try await write(writer, binding: try await seed(writer), cache: cache)
-    let source = ControlledTimelineSource()
-    var iterator = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(store: TimelineStore(), cache: cache, source: source)
+    let page = try await makePage(cached: query)
+    defer { page.remove() }
+    var iterator = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     #expect(model.phase == .opening)
     model.reload()
     let ticket = try #require(await iterator.next())
     #expect(ticket.direction == .refresh)
     #expect(model.cacheState == .fresh)
-    await source.complete(ticket, text: "Read again")
+    await page.source.complete(ticket, text: "Read again")
     try await waitForObservation { model.state?.loads[.refresh] == .idle }
     model.stop()
   }
@@ -1978,19 +1834,17 @@ struct TimelineReadingTests {
   func disablingAutomaticRefreshKeepsExplicitAndConfirmationReasonsAcrossOfflineRecovery()
     async throws
   {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
+    let page = try await makePage()
+    defer { page.remove() }
     let writer = TimelineStore()
     try await write(
       writer, binding: try await seed(writer, fetchedAt: Date().addingTimeInterval(-600)),
-      cache: cache)
-    let source = ControlledTimelineSource()
-    var iterator = await source.started().makeAsyncIterator()
+      cache: page.cache)
+    var iterator = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
     model.start(
       query: query, account: account,
-      reader: TimelineReader(store: TimelineStore(), cache: cache, source: source),
+      reader: page.reader,
       path: NetworkPathState(generation: 1, isSatisfied: false), automaticRefresh: false)
     try await waitForObservation { model.phase == .ready && !model.rows.isEmpty }
     #expect(model.loadingDirections.isEmpty && model.cacheState == .stale)
@@ -2001,41 +1855,39 @@ struct TimelineReadingTests {
     #expect(model.loadingDirections.isEmpty)
     model.load(.refresh)
     let explicit = try #require(await iterator.next())
-    await source.fail(explicit, URLError(.notConnectedToInternet))
+    await page.source.fail(explicit, URLError(.notConnectedToInternet))
     while model.awaitingPathDirections != [.refresh] { await Task.yield() }
     model.networkPath(
       NetworkPathState(generation: 2, isSatisfied: true), renderingID: model.renderingID)
     let retry = try #require(await iterator.next())
-    await source.complete(retry, text: "Explicit recovery")
+    await page.source.complete(retry, text: "Explicit recovery")
     try await waitForObservation { model.state?.loads[.refresh] == .idle }
     try await waitForObservation { model.loadingDirections.isEmpty }
     model.sceneActivity(false, renderingID: model.renderingID)
     model.reload()
     model.sceneActivity(true, renderingID: model.renderingID)
     let confirmation = try #require(await iterator.next())
-    await source.complete(confirmation, text: "Necessary confirmation")
+    await page.source.complete(confirmation, text: "Necessary confirmation")
     try await waitForObservation { model.state?.loads[.refresh] == .idle }
     model.stop()
   }
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func automaticOfflineIntentDoesNotBecomeAnExplicitRetryWhenTheSettingChanges() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
+    let page = try await makePage()
+    defer { page.remove() }
     let writer = TimelineStore()
     try await write(
       writer, binding: try await seed(writer, fetchedAt: Date().addingTimeInterval(-600)),
-      cache: cache)
-    let source = ControlledTimelineSource()
-    var iterator = await source.started().makeAsyncIterator()
+      cache: page.cache)
+    var iterator = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
     model.start(
       query: query, account: account,
-      reader: TimelineReader(store: TimelineStore(), cache: cache, source: source),
+      reader: page.reader,
       path: NetworkPathState(generation: 1, isSatisfied: false))
     let automatic = try #require(await iterator.next())
-    await source.fail(automatic, URLError(.notConnectedToInternet))
+    await page.source.fail(automatic, URLError(.notConnectedToInternet))
     while model.awaitingPathDirections != [.refresh] { await Task.yield() }
     model.automaticRefresh(false, renderingID: model.renderingID)
     model.networkPath(
@@ -2048,17 +1900,14 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func test_PLATFORM_07_freshPagesReopenOfflineWhileStalePagesRefresh() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
-    let source = ControlledTimelineSource()
-    var iterator = await source.started().makeAsyncIterator()
+    let page = try await makePage()
+    defer { page.remove() }
+    var iterator = await page.source.started().makeAsyncIterator()
     let writer = TimelineStore()
-    try await write(writer, binding: try await seed(writer), cache: cache)
-    let reader = TimelineReader(store: TimelineStore(), cache: cache, source: source)
+    try await write(writer, binding: try await seed(writer), cache: page.cache)
     // Switching back to a tab reopens the page; a fresh snapshot stays on screen offline.
     let fresh = TimelinePageModel()
-    fresh.start(query: query, account: account, reader: reader)
+    fresh.start(query: query, account: account, reader: page.reader)
     try await waitForObservation { fresh.phase == .ready && !fresh.rows.isEmpty }
     #expect(fresh.cacheState == .fresh)
     #expect(fresh.loadingDirections.isEmpty)
@@ -2067,9 +1916,9 @@ struct TimelineReadingTests {
     let staleQuery = QueryIdentity(account: account.id, timeline: .home, sort: "ranked")
     let old = try await seed(
       writer, query: staleQuery, fetchedAt: Date().addingTimeInterval(-301))
-    try await write(writer, binding: old, cache: cache)
+    try await write(writer, binding: old, cache: page.cache)
     let stale = TimelinePageModel()
-    stale.start(query: staleQuery, account: account, reader: reader)
+    stale.start(query: staleQuery, account: account, reader: page.reader)
     let ticket = try #require(await iterator.next())
     #expect(ticket.binding.query == staleQuery && ticket.direction == .refresh)
     #expect(stale.cacheState == .stale)
@@ -2078,7 +1927,7 @@ struct TimelineReadingTests {
     stale.loadOlderIfAvailable()
     stale.load(.append)
     #expect(stale.loadingDirections == [.refresh])
-    await source.complete(ticket, text: "Refreshed")
+    await page.source.complete(ticket, text: "Refreshed")
     try await waitForObservation { stale.state?.loads[.refresh] == .idle }
     // A committed refresh replaces the saved page, so it is no longer labelled as saved content.
     try await waitForObservation { stale.cacheState == .fresh }
@@ -2087,19 +1936,16 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func test_SESSION_07_readsWithoutAPathRetryOnceUnderANewerUsablePath() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let source = ControlledTimelineSource()
-    var iterator = await source.started().makeAsyncIterator()
-    let reader = TimelineReader(
-      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let page = try await makePage()
+    defer { page.remove() }
+    var iterator = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
     model.start(
-      query: query, account: account, reader: reader,
+      query: query, account: account, reader: page.reader,
       path: NetworkPathState(generation: 1, isSatisfied: false))
     let rendering = model.renderingID
     let first = try #require(await iterator.next())
-    await source.fail(first, URLError(.notConnectedToInternet))
+    await page.source.fail(first, URLError(.notConnectedToInternet))
     try await waitForObservation { model.state?.loads[.refresh] == .failed(.offline) }
     while model.awaitingPathDirections != [.refresh] { await Task.yield() }
     #expect(model.loadingDirections.isEmpty)
@@ -2115,7 +1961,7 @@ struct TimelineReadingTests {
     let second = try #require(await iterator.next())
     #expect(second.direction == .refresh)
     // Failing again under the path it started with waits for yet another path.
-    await source.fail(second, URLError(.cannotFindHost))
+    await page.source.fail(second, URLError(.cannotFindHost))
     while model.awaitingPathDirections != [.refresh] { await Task.yield() }
     #expect(model.loadingDirections.isEmpty)
 
@@ -2126,7 +1972,7 @@ struct TimelineReadingTests {
     model.sceneActivity(true, renderingID: rendering)
     #expect(model.loadingDirections == [.refresh])
     let third = try #require(await iterator.next())
-    await source.complete(third, text: "Back online")
+    await page.source.complete(third, text: "Back online")
     try await waitForObservation { model.state?.loads[.refresh] == .idle && !model.rows.isEmpty }
     // The refresh job ends after its snapshot is saved, a little after the rows appear.
     try await waitForObservation { model.loadingDirections.isEmpty }
@@ -2138,12 +1984,12 @@ struct TimelineReadingTests {
     let older = try #require(await iterator.next())
     #expect(older.direction == .append)
     model.networkPath(NetworkPathState(generation: 5, isSatisfied: true), renderingID: rendering)
-    await source.fail(older, URLError(.networkConnectionLost))
+    await page.source.fail(older, URLError(.networkConnectionLost))
     let retried = try #require(await iterator.next())
     #expect(retried.direction == .append && model.loadingDirections == [.append])
     #expect(!model.rows.isEmpty)
     // Any other failure waits for the person, whatever the path does.
-    await source.fail(retried, URLError(.badServerResponse))
+    await page.source.fail(retried, URLError(.badServerResponse))
     try await waitForObservation { model.state?.loads[.append] == .failed(.transport) }
     try await waitForObservation { model.loadingDirections.isEmpty }
     model.networkPath(NetworkPathState(generation: 6, isSatisfied: true), renderingID: rendering)
@@ -2152,7 +1998,7 @@ struct TimelineReadingTests {
     // Returning to a page whose data is still fresh retries only what waited for a path.
     model.load(.append)
     let manual = try #require(await iterator.next())
-    await source.fail(manual, URLError(.dnsLookupFailed))
+    await page.source.fail(manual, URLError(.dnsLookupFailed))
     while model.awaitingPathDirections != [.append] { await Task.yield() }
     model.sceneActivity(false, renderingID: rendering)
     model.networkPath(NetworkPathState(generation: 7, isSatisfied: true), renderingID: rendering)
@@ -2161,7 +2007,7 @@ struct TimelineReadingTests {
     #expect(model.loadingDirections == [.append])
     let resumed = try #require(await iterator.next())
     #expect(resumed.direction == .append)
-    await source.complete(resumed, text: "Older")
+    await page.source.complete(resumed, text: "Older")
     try await waitForObservation { model.loadingDirections.isEmpty }
     #expect(model.awaitingPathDirections.isEmpty)
     model.stop()
@@ -2170,17 +2016,12 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func test_PLATFORM_07_foregroundReturnRefreshesOnlyPastTheThreshold() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
-    let source = ControlledTimelineSource()
-    var iterator = await source.started().makeAsyncIterator()
-    let writer = TimelineStore()
-    try await write(writer, binding: try await seed(writer), cache: cache)
-    let reader = TimelineReader(store: TimelineStore(), cache: cache, source: source)
+    let page = try await makePage(cached: query)
+    defer { page.remove() }
+    var iterator = await page.source.started().makeAsyncIterator()
     var now = Date()
     let model = TimelinePageModel(now: { now })
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     try await waitForObservation { model.phase == .ready && model.state?.fetchedAt != nil }
     let rendering = model.renderingID
     model.sceneActivity(false, renderingID: rendering)
@@ -2194,20 +2035,20 @@ struct TimelineReadingTests {
     model.sceneActivity(true, renderingID: rendering)
     #expect(model.loadingDirections == [.refresh])
     let ticket = try #require(await iterator.next())
-    await source.complete(ticket, text: "Foreground")
+    await page.source.complete(ticket, text: "Foreground")
     try await waitForObservation { model.state?.loads[.refresh] == .idle }
     model.stop()
 
     // A page opened while the scene is inactive waits for activation, even without a snapshot.
     let waiting = TimelinePageModel(now: { now })
     let other = QueryIdentity(account: account.id, timeline: .bookmarks)
-    waiting.start(query: other, account: account, reader: reader, sceneActive: false)
+    waiting.start(query: other, account: account, reader: page.reader, sceneActive: false)
     try await waitForObservation { waiting.phase == .ready }
     #expect(waiting.cacheState == .missing && waiting.loadingDirections.isEmpty)
     waiting.sceneActivity(true, renderingID: waiting.renderingID)
     let pending = try #require(await iterator.next())
     #expect(pending.binding.query == other)
-    await source.complete(pending, text: "Pending")
+    await page.source.complete(pending, text: "Pending")
     try await waitForObservation { waiting.state?.loads[.refresh] == .idle }
     waiting.stop()
     #expect(!TimelineRefreshGate().isStale(fetchedAt: now, now: now.addingTimeInterval(299)))
@@ -2218,21 +2059,16 @@ struct TimelineReadingTests {
   /// while its scene is active and its data is older than the gate the caller names.
   @Test(.timeLimit(.minutes(1))) @MainActor
   func askedRefreshesOnlyPastTheNamedGateWhileActive() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
-    let source = ControlledTimelineSource()
-    var iterator = await source.started().makeAsyncIterator()
-    let writer = TimelineStore()
-    try await write(writer, binding: try await seed(writer), cache: cache)
-    let reader = TimelineReader(store: TimelineStore(), cache: cache, source: source)
+    let page = try await makePage(cached: query)
+    defer { page.remove() }
+    var iterator = await page.source.started().makeAsyncIterator()
     var now = Date()
     let model = TimelinePageModel(
       refreshGate: TimelineRefreshGate(minimumAge: .greatestFiniteMagnitude), now: { now })
     // Asked before the page has opened: nothing to compare yet.
     model.refreshIfOlder(than: TimelineRefreshGate())
     #expect(model.loadingDirections.isEmpty)
-    model.start(query: query, account: account, reader: reader, refresh: false)
+    model.start(query: query, account: account, reader: page.reader, refresh: false)
     try await waitForObservation { model.phase == .ready && model.state?.fetchedAt != nil }
     let rendering = model.renderingID
     now += 60
@@ -2250,7 +2086,7 @@ struct TimelineReadingTests {
     model.refreshIfOlder(than: TimelineRefreshGate())
     let ticket = try #require(await iterator.next())
     #expect(ticket.direction == .refresh)
-    await source.complete(ticket, text: "Read while shown")
+    await page.source.complete(ticket, text: "Read while shown")
     try await waitForObservation { model.state?.loads[.refresh] == .idle }
     try await waitForObservation { model.loadingDirections.isEmpty }
     // Just read: shown again soon after, it stays as it is.
@@ -2274,15 +2110,7 @@ struct TimelineReadingTests {
     let entry = TimelineEntry(
       id: EntryIdentity(query: profileQuery, entryID: "profile"), sortIndex: "1",
       content: .item(.user(UserIdentity(userID: "fixture-user"))))
-    try await store.commit(
-      NormalizedBatch(
-        entities: entities,
-        patch: TimelinePatch(
-          query: profileQuery, direction: .refresh, instructions: [.add([entry])]), issues: []),
-      ticket: ticket,
-      lease: RequestLease(
-        credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
-        queryGeneration: ticket.generation))
+    try await commitPage(store, ticket: ticket, entities: entities, instructions: [.add([entry])])
     let rows = try await TimelineProjector().project(store.snapshot(binding))
     guard case .user(let row) = rows.first?.children.first?.content else {
       Issue.record("Missing profile row")
@@ -2294,16 +2122,11 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func keyboardFocusFollowsLoadedRowsAndResetsWhenThePageCloses() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
-    let writer = TimelineStore()
-    try await write(writer, binding: try await seed(writer), cache: cache)
-    let reader = TimelineReader(
-      store: TimelineStore(), cache: cache, source: UnconfiguredTimelineDataSource())
+    let page = try await makePage(cached: query, live: false)
+    defer { page.remove() }
     let model = TimelinePageModel()
     #expect(model.moveFocus(by: 1) == nil)
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     try await waitForObservation { !model.rows.isEmpty }
     #expect(model.moveFocus(by: 1)?.entryID == "fixture-entry")
     #expect(model.focusedRoute == .post(PostIdentity(postID: "fixture-post")))
@@ -2314,17 +2137,14 @@ struct TimelineReadingTests {
   @Test @MainActor func retainedSectionsReturnOnlyWhenExplicitlySelectedAndRejectStaleClaims()
     async throws
   {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let reader = TimelineReader(
-      store: TimelineStore(), cache: try TimelineFileCache(root: root),
-      source: UnconfiguredTimelineDataSource())
+    let page = try await makePage(live: false)
+    defer { page.remove() }
     let other = QueryIdentity(
       account: account.id, timeline: .user, owner: "subject", child: "replies")
     let first = TimelinePageModel()
     let second = TimelinePageModel()
-    first.start(query: query, account: account, reader: reader, refresh: false)
-    second.start(query: other, account: account, reader: reader, refresh: false)
+    first.start(query: query, account: account, reader: page.reader, refresh: false)
+    second.start(query: other, account: account, reader: page.reader, refresh: false)
     defer {
       first.stop()
       second.stop()
@@ -2360,15 +2180,10 @@ struct TimelineReadingTests {
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func keyboardClaimsSelectCurrentDepthAndRetireOnlyTheirOwnPage() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
-    let writer = TimelineStore()
-    try await write(writer, binding: try await seed(writer), cache: cache)
-    let reader = TimelineReader(
-      store: TimelineStore(), cache: cache, source: UnconfiguredTimelineDataSource())
+    let page = try await makePage(cached: query, live: false)
+    defer { page.remove() }
     let model = TimelinePageModel()
-    model.start(query: query, account: account, reader: reader)
+    model.start(query: query, account: account, reader: page.reader)
     defer { model.stop() }
     try await waitForObservation { !model.rows.isEmpty }
     let hub = ReadingKeyboardCoordinator(owner: account)

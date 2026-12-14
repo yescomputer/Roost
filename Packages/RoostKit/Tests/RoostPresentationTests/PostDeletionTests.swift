@@ -8,24 +8,6 @@ import Testing
 
 @testable import RoostUI
 
-private actor ControlledDeletion: PostDeleting {
-  private var pending: CheckedContinuation<Void, any Error>?
-  private(set) var calls = 0
-  var waiting: Bool { pending != nil }
-  func delete(_ post: PostIdentity, owner: AccountRef) async throws {
-    calls += 1
-    try await withCheckedThrowingContinuation { pending = $0 }
-  }
-  func answer(_ confirmed: Bool) {
-    if confirmed {
-      pending?.resume()
-    } else {
-      pending?.resume(throwing: URLError(.badServerResponse))
-    }
-    pending = nil
-  }
-}
-
 private actor RefusedDeletionSave: PostDeletionSaving {
   private(set) var calls = 0
   func savePostDeletion(_ post: PostIdentity, owner: AccountRef) async throws {
@@ -60,12 +42,8 @@ struct PostDeletionTests {
           TimelineModuleItem(id: $0.postID, content: .post(.present($0), repost: nil))
         }))
     let ticket = try await store.begin(.refresh, binding: binding)
-    try await store.commit(
-      NormalizedBatch(
-        entities: delta,
-        patch: TimelinePatch(
-          query: query, direction: .refresh, instructions: [.clear, .add([entry])]),
-        issues: []), ticket: ticket, lease: lease(ticket))
+    try await commitPage(
+      store, ticket: ticket, entities: delta, instructions: [.clear, .add([entry])])
     try await store.applyPostDeletion(original, account: owner)
     let archive = try await store.archive(binding)
     let cold = TimelineStore()
@@ -138,22 +116,7 @@ struct PostDeletionTests {
   )
     async throws -> TimelineBinding
   {
-    let account = account ?? owner
-    let binding = try await store.bind(
-      slotID: UUID(), query: QueryIdentity(account: account.id, timeline: timeline),
-      account: account)
-    try await refresh(store, binding: binding)
-    return binding
-  }
-  private func refresh(_ store: TimelineStore, binding: TimelineBinding) async throws {
-    let ticket = try await store.begin(.refresh, binding: binding)
-    try await store.commit(batch(binding), ticket: ticket, lease: lease(ticket))
-  }
-  private func lease(_ ticket: TimelineLoadTicket) -> RequestLease {
-    RequestLease(
-      credential: CredentialRef(
-        account: ticket.binding.account, audience: .xWeb, mode: .cookie, revision: 1),
-      queryGeneration: ticket.generation)
+    try await refreshedPage(store, account: account ?? owner, timeline: timeline) { batch($0) }
   }
   private func rows(_ store: TimelineStore, binding: TimelineBinding) async throws -> [PostRowModel]
   {
@@ -175,8 +138,8 @@ struct PostDeletionTests {
     let oldArchive = try await store.archive(home)
     let late = try await store.begin(.refresh, binding: home)
     try await store.applyPostDeletion(original, account: owner)
-    try await store.commit(batch(home), ticket: late, lease: lease(late))
-    try await refresh(store, binding: home)
+    try await store.commit(batch(home), ticket: late, lease: pageLease(late))
+    try await refreshPage(store, binding: home, batch: batch(home))
     for binding in [home, details] {
       let shown = try await rows(store, binding: binding)
       #expect(
@@ -247,13 +210,11 @@ struct PostDeletionTests {
     #expect(try JSONDecoder().decode(TimelineArchive.self, from: legacy) == oldHome)
     try await cache.write(oldHome, ticket: cache.prepareWrite(query: home.query, owner: owner))
     try await cache.write(oldClosed, ticket: cache.prepareWrite(query: closed.query, owner: owner))
-    let other = AccountRef(id: AccountID(userID: "synthetic-second"), sessionGeneration: 1)
-    let otherHome = try await page(store, account: other)
-    let otherArchive = try await store.archive(otherHome)
-    try await cache.write(
-      otherArchive, ticket: cache.prepareWrite(query: otherHome.query, owner: other))
+    let (other, otherHome, otherArchive) = try await saveOtherAccountHome(store, cache: cache) {
+      try await page($0, account: $1)
+    }
     let stale = try await cache.prepareWrite(query: home.query, owner: owner)
-    let writes = ControlledDeletion()
+    let writes = ControlledPostWrite()
     let coordinator = PostDeletionCoordinator(store: store, performer: writes, persistence: cache)
     let operation = Task { try await coordinator.delete(original, owner: owner) }
     while !(await writes.waiting) { await Task.yield() }
@@ -261,7 +222,7 @@ struct PostDeletionTests {
     await #expect(throws: PostDeletionError.inProgress) {
       try await coordinator.delete(original, owner: owner)
     }
-    await writes.answer(true)
+    await writes.answer(.applied)
     #expect(try await operation.value)
     await #expect(throws: TimelineCacheError.self) { try await cache.write(oldHome, ticket: stale) }
     // A cold cache must adopt the saved confirmation even before its first read.
@@ -317,7 +278,7 @@ struct PostDeletionTests {
   func refusedForeignOrSupersededDeletionDoesNotChangeAnySavedState() async throws {
     let store = TimelineStore()
     let home = try await page(store)
-    let writes = ControlledDeletion()
+    let writes = ControlledPostWrite()
     let saves = RefusedDeletionSave()
     let coordinator = PostDeletionCoordinator(store: store, performer: writes, persistence: saves)
     await #expect(throws: PostDeletionError.notOwned) {
@@ -327,7 +288,7 @@ struct PostDeletionTests {
     #expect(await saves.calls == 0)
     let refused = Task { try await coordinator.delete(original, owner: owner) }
     while !(await writes.waiting) { await Task.yield() }
-    await writes.answer(false)
+    await writes.answer(nil)
     await #expect(throws: URLError(.badServerResponse)) { try await refused.value }
     #expect(try await store.snapshot(home).deletedPosts.isEmpty)
     #expect(await saves.calls == 0)
@@ -335,7 +296,7 @@ struct PostDeletionTests {
     while !(await writes.waiting) { await Task.yield() }
     let next = AccountRef(id: owner.id, sessionGeneration: 2)
     let replaced = try await page(store, account: next)
-    await writes.answer(true)
+    await writes.answer(.applied)
     await #expect(throws: OwnershipError.self) { try await stale.value }
     #expect(try await store.snapshot(replaced).deletedPosts.isEmpty)
     #expect(await saves.calls == 0)
@@ -345,12 +306,12 @@ struct PostDeletionTests {
   func offlineCopyFailureDoesNotRepeatSuccessfulRemoteDeletion() async throws {
     let store = TimelineStore()
     let home = try await page(store)
-    let writes = ControlledDeletion()
+    let writes = ControlledPostWrite()
     let saves = RefusedDeletionSave()
     let coordinator = PostDeletionCoordinator(store: store, performer: writes, persistence: saves)
     let operation = Task { try await coordinator.delete(original, owner: owner) }
     while !(await writes.waiting) { await Task.yield() }
-    await writes.answer(true)
+    await writes.answer(.applied)
     #expect(!(try await operation.value))
     #expect(!(try await coordinator.delete(original, owner: owner)))
     #expect(await writes.calls == 1)
@@ -365,7 +326,7 @@ struct PostDeletionTests {
   func deletionPresentationSharesPendingStateAndRejectsDuplicateOrLateResults() async throws {
     let store = TimelineStore()
     let home = try await page(store)
-    let writes = ControlledDeletion()
+    let writes = ControlledPostWrite()
     let updates = PostManagementUpdates()
     updates.retain([owner])
     let model = PostDeletionModel(
@@ -382,7 +343,7 @@ struct PostDeletionTests {
     // Invalidating the scope invalidates its UI completion.
     model.invalidate()
     #expect(!model.isPending(row))
-    await writes.answer(true)
+    await writes.answer(.applied)
     await #expect(throws: OwnershipError.self) { try await operation.value }
     #expect(
       updates.version(

@@ -21,34 +21,7 @@ import Testing
   ) async throws {
     let store = TimelineStore()
     let binding = try await store.bind(slotID: UUID(), query: query, account: account)
-    let ticket = try await store.begin(.refresh, binding: binding)
-    var posts: [PostPatch] = []
-    var entries: [TimelineEntry] = []
-    for (index, item) in items.enumerated() {
-      let postID = PostIdentity(postID: item.postID)
-      var patch = PostPatch(id: postID)
-      patch.content = .value(
-        .plain(
-          TextDocument(
-            rawText: item.text, textRevision: "\(item.postID)-rev", indexUnit: .utf16)))
-      posts.append(patch)
-      entries.append(
-        TimelineEntry(
-          id: EntryIdentity(query: query, entryID: item.entryID),
-          sortIndex: String(1000 - index),
-          content: .item(.post(.present(postID), repost: nil))))
-    }
-    var delta = EntityDelta()
-    delta.posts = posts
-    try await store.commit(
-      NormalizedBatch(
-        entities: delta,
-        patch: TimelinePatch(
-          query: query, direction: .refresh, instructions: [.clear, .add(entries)]), issues: []),
-      ticket: ticket,
-      lease: RequestLease(
-        credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
-        queryGeneration: ticket.generation))
+    try await commitRefresh(in: store, binding: binding, entries: items)
     if let viewport {
       try await store.setViewport(viewport, binding: binding)
     }
@@ -373,15 +346,7 @@ import Testing
     var delta = EntityDelta()
     delta.posts = posts
     let instructions: [TimelineInstruction] = entries.isEmpty ? [.clear] : [.clear, .add(entries)]
-    try await store.commit(
-      NormalizedBatch(
-        entities: delta,
-        patch: TimelinePatch(
-          query: binding.query, direction: .refresh, instructions: instructions), issues: []),
-      ticket: ticket,
-      lease: RequestLease(
-        credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
-        queryGeneration: ticket.generation))
+    try await commitPage(store, ticket: ticket, entities: delta, instructions: instructions)
   }
   @Test(.timeLimit(.minutes(1))) @MainActor
   func stopReleasesReaderOwnedProjectorFiltersAndMemosAndReopensCleanly() async throws {

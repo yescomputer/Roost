@@ -98,12 +98,8 @@ import Testing
           sortIndex: String(99_000 - index),
           content: .item(.post(.present(postID), repost: nil))))
     }
-    try await store.commit(
-      NormalizedBatch(
-        entities: delta,
-        patch: TimelinePatch(query: query, direction: .refresh, instructions: [.add(entries)]),
-        issues: []),
-      ticket: firstTicket, lease: lease(for: owner, ticket: firstTicket), now: now)
+    try await commitPage(
+      store, ticket: firstTicket, entities: delta, instructions: [.add(entries)], now: now)
 
     let rules = try FilterRuleSet.compile([
       FilterRule(
@@ -160,12 +156,8 @@ import Testing
     updatedMe.avatarURL = .value(avatarB)
     updatedMe.followers = .value(99)
     updateDelta.users = [updatedMe]
-    try await store.commit(
-      NormalizedBatch(
-        entities: updateDelta,
-        patch: TimelinePatch(query: query, direction: .refresh, instructions: [.add(entries)]),
-        issues: []),
-      ticket: updateTicket, lease: lease(for: owner, ticket: updateTicket),
+    try await commitPage(
+      store, ticket: updateTicket, entities: updateDelta, instructions: [.add(entries)],
       now: now.addingTimeInterval(60))
 
     let updatedSnapshot = try await store.snapshot(binding)
@@ -182,13 +174,8 @@ import Testing
 
     // Clearing the timeline clears the projected header.
     let clearTicket = try await store.begin(.refresh, binding: binding)
-    try await store.commit(
-      NormalizedBatch(
-        entities: EntityDelta(),
-        patch: TimelinePatch(query: query, direction: .refresh, instructions: [.clear]),
-        issues: []),
-      ticket: clearTicket, lease: lease(for: owner, ticket: clearTicket),
-      now: now.addingTimeInterval(120))
+    try await commitPage(
+      store, ticket: clearTicket, instructions: [.clear], now: now.addingTimeInterval(120))
     let clearedSnapshot = try await store.snapshot(binding)
     let clearedHeader = try await measure(
       headerProjector, snapshot: clearedSnapshot, filters: rules)
@@ -220,13 +207,8 @@ import Testing
         .plain(
           TextDocument(rawText: "Unrelated post", textRevision: "r1", indexUnit: .unicodeScalar)))
       delta.posts = [post]
-      try await store.commit(
-        NormalizedBatch(
-          entities: delta,
-          patch: TimelinePatch(
-            query: query, direction: .refresh, instructions: [.clear, .add(entries)]),
-          issues: []),
-        ticket: ticket, lease: lease(for: owner, ticket: ticket), now: now)
+      try await commitPage(
+        store, ticket: ticket, entities: delta, instructions: [.clear, .add(entries)], now: now)
       return try await store.snapshot(binding)
     }
 
@@ -401,20 +383,15 @@ import Testing
       .plain(TextDocument(rawText: "Seed home post", textRevision: "r1", indexUnit: .unicodeScalar))
     )
     deltaA.posts = [patchPostA]
-    try await seedStoreA.commit(
-      NormalizedBatch(
-        entities: deltaA,
-        patch: TimelinePatch(
-          query: homeQueryA, direction: .refresh,
-          instructions: [
-            .add([
-              TimelineEntry(
-                id: EntryIdentity(query: homeQueryA, entryID: "home-1"), sortIndex: "100",
-                content: .item(.post(.present(postA), repost: nil)))
-            ])
-          ]),
-        issues: []),
-      ticket: homeTicketA, lease: lease(for: owner, ticket: homeTicketA))
+    try await commitPage(
+      seedStoreA, ticket: homeTicketA, entities: deltaA,
+      instructions: [
+        .add([
+          TimelineEntry(
+            id: EntryIdentity(query: homeQueryA, entryID: "home-1"), sortIndex: "100",
+            content: .item(.post(.present(postA), repost: nil)))
+        ])
+      ])
     let writeTicketA = try await cache.prepareWrite(query: homeQueryA, owner: owner)
     try await cache.write(seedStoreA.archive(homeBindingA), ticket: writeTicketA)
 
@@ -453,13 +430,8 @@ import Testing
           sortIndex: String(900 - index),
           content: .item(.post(.present(id), repost: nil))))
     }
-    try await seedStoreB.commit(
-      NormalizedBatch(
-        entities: deltaB,
-        patch: TimelinePatch(
-          query: profileQueryB, direction: .refresh, instructions: [.add(entriesB)]),
-        issues: []),
-      ticket: profileTicketB, lease: lease(for: secondAccount, ticket: profileTicketB))
+    try await commitPage(
+      seedStoreB, ticket: profileTicketB, entities: deltaB, instructions: [.add(entriesB)])
     let writeTicketB = try await cache.prepareWrite(query: profileQueryB, owner: secondAccount)
     try await cache.write(seedStoreB.archive(profileBindingB), ticket: writeTicketB)
 
@@ -549,14 +521,9 @@ import Testing
           id: EntryIdentity(query: query, entryID: "n-\(index)"),
           sortIndex: String(99_000 - index), content: .item(content)))
     }
-    try await seedStore.commit(
-      NormalizedBatch(
-        entities: delta,
-        patch: TimelinePatch(
-          query: query, direction: .refresh,
-          instructions: [.add(entries), .markUnreadGreaterThan("98998")]),
-        issues: []),
-      ticket: seedTicket, lease: lease(for: owner, ticket: seedTicket), now: olderDate)
+    try await commitPage(
+      seedStore, ticket: seedTicket, entities: delta,
+      instructions: [.add(entries), .markUnreadGreaterThan("98998")], now: olderDate)
 
     let seedSnapshot = try await seedStore.snapshot(seedBinding)
     let rules = try FilterRuleSet.compile([
@@ -624,14 +591,9 @@ import Testing
             id: "fresh-notif", icon: "heart_icon",
             message: TextDocument(rawText: "Fresh", textRevision: "n2", indexUnit: .utf16),
             targets: []))))
-    try await liveStore.commit(
-      NormalizedBatch(
-        entities: EntityDelta(),
-        patch: TimelinePatch(
-          query: query, direction: .refresh,
-          instructions: [.clear, .add([freshEntry]), .markUnreadGreaterThan("99999")]),
-        issues: []),
-      ticket: nextTicket, lease: lease(for: owner, ticket: nextTicket), now: newestDate)
+    try await commitPage(
+      liveStore, ticket: nextTicket,
+      instructions: [.clear, .add([freshEntry]), .markUnreadGreaterThan("99999")], now: newestDate)
 
     await expectObservation { badge.state?.fetchedAt == newestDate }
     #expect(badge.rows.isEmpty)
@@ -678,23 +640,18 @@ import Testing
     post.content = .value(
       .plain(TextDocument(rawText: "Visible post", textRevision: "r1", indexUnit: .unicodeScalar)))
     delta.posts = [post]
-    try await store.commit(
-      NormalizedBatch(
-        entities: delta,
-        patch: TimelinePatch(
-          query: query, direction: .refresh,
-          instructions: [
-            .add([
-              TimelineEntry(
-                id: EntryIdentity(query: query, entryID: "header"), sortIndex: "2",
-                content: .item(.user(me))),
-              TimelineEntry(
-                id: EntryIdentity(query: query, entryID: "post"), sortIndex: "1",
-                content: .item(.post(.present(postID), repost: nil))),
-            ])
-          ]),
-        issues: []),
-      ticket: ticket, lease: lease(for: owner, ticket: ticket))
+    try await commitPage(
+      store, ticket: ticket, entities: delta,
+      instructions: [
+        .add([
+          TimelineEntry(
+            id: EntryIdentity(query: query, entryID: "header"), sortIndex: "2",
+            content: .item(.user(me))),
+          TimelineEntry(
+            id: EntryIdentity(query: query, entryID: "post"), sortIndex: "1",
+            content: .item(.post(.present(postID), repost: nil))),
+        ])
+      ])
 
     let snapshot = try await store.snapshot(binding)
     let rows = try await model.projector.project(snapshot, filters: .empty)
@@ -761,12 +718,8 @@ import Testing
           sortIndex: String(900_000 - index),
           content: .item(.post(.present(postID), repost: nil))))
     }
-    try await seedStore.commit(
-      NormalizedBatch(
-        entities: delta,
-        patch: TimelinePatch(query: query, direction: .refresh, instructions: [.add(entries)]),
-        issues: []),
-      ticket: ticket, lease: lease(for: account, ticket: ticket), now: now)
+    try await commitPage(
+      seedStore, ticket: ticket, entities: delta, instructions: [.add(entries)], now: now)
     let writeTicket = try await cache.prepareWrite(query: query, owner: account)
     try await cache.write(seedStore.archive(binding), ticket: writeTicket)
   }
@@ -811,14 +764,9 @@ import Testing
                   rawText: "Liked \(index)", textRevision: "n1", indexUnit: .utf16),
                 targets: [.present(postID)], actors: [actor])))))
     }
-    try await seedStore.commit(
-      NormalizedBatch(
-        entities: delta,
-        patch: TimelinePatch(
-          query: query, direction: .refresh,
-          instructions: [.add(entries), .markUnreadGreaterThan("98998")]),
-        issues: []),
-      ticket: ticket, lease: lease(for: account, ticket: ticket), now: now)
+    try await commitPage(
+      seedStore, ticket: ticket, entities: delta,
+      instructions: [.add(entries), .markUnreadGreaterThan("98998")], now: now)
     let writeTicket = try await cache.prepareWrite(query: query, owner: account)
     try await cache.write(seedStore.archive(binding), ticket: writeTicket)
   }
@@ -914,14 +862,9 @@ import Testing
             id: "fresh-owner-notif", icon: "heart_icon",
             message: TextDocument(rawText: "Fresh", textRevision: "n2", indexUnit: .utf16),
             targets: []))))
-    try await liveStore.commit(
-      NormalizedBatch(
-        entities: EntityDelta(),
-        patch: TimelinePatch(
-          query: ownerNotificationQuery, direction: .refresh,
-          instructions: [.clear, .add([freshNotif]), .markUnreadGreaterThan("99999")]),
-        issues: []),
-      ticket: notifTicket, lease: lease(for: owner, ticket: notifTicket), now: Date())
+    try await commitPage(
+      liveStore, ticket: notifTicket,
+      instructions: [.clear, .add([freshNotif]), .markUnreadGreaterThan("99999")], now: Date())
     await expectObservation { badge.state?.unreadEntries == ["fresh-owner-notif": true] }
     #expect(badge.rows.isEmpty)
     #expect(await liveStore.snapshotProjectionBuildCount == 0)
@@ -930,13 +873,7 @@ import Testing
     // Clearing ownProfile removes the header row and clears snapshot.users.
     let profileBinding = try #require(ownProfile.binding)
     let clearTicket = try await liveStore.begin(.refresh, binding: profileBinding)
-    try await liveStore.commit(
-      NormalizedBatch(
-        entities: EntityDelta(),
-        patch: TimelinePatch(
-          query: ownerProfileQuery, direction: .refresh, instructions: [.clear]),
-        issues: []),
-      ticket: clearTicket, lease: lease(for: owner, ticket: clearTicket), now: Date())
+    try await commitPage(liveStore, ticket: clearTicket, instructions: [.clear], now: Date())
     await expectObservation { ownProfile.rows.isEmpty }
     #expect(ownProfile.lastSnapshot?.users.isEmpty == true)
     #expect(ownProfile.lastSnapshot?.relationships.isEmpty == true)

@@ -14,47 +14,31 @@ import Testing
 @MainActor struct KeyedObservationTests {
   private let owner = AccountRef(id: AccountID(userID: "reader"), sessionGeneration: 1)
 
-  private typealias Changes = (
-    stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation
-  )
-  /// Starts tracking what `read` reads; `count` then says how often that would have redrawn.
-  private func tracking(_ read: () -> Void) -> Changes {
-    let changes = AsyncStream<Void>.makeStream()
-    withObservationTracking(read) { changes.continuation.yield(()) }
-    return changes
-  }
-  private func count(_ changes: Changes) async -> Int {
-    changes.continuation.finish()
-    var count = 0
-    for await _ in changes.stream { count += 1 }
-    return count
-  }
-
   @Test func oneKeyChangesWithoutRedrawingAnother() async {
     let slots = KeyedObservation<String, Int>()
     var values: [String: Int] = ["a": 1]
     #expect(slots.value(for: "a", current: values["a"]) == 1)
     #expect(slots.value(for: "b", current: values["b"]) == nil)
-    let quiet = tracking { _ = slots.value(for: "a", current: nil) }
+    let quiet = trackChanges { _ = slots.value(for: "a", current: nil) }
     var old = values
     values["b"] = 2
     slots.publish(from: old, to: values)
-    #expect(await count(quiet) == 0)
+    #expect(await changeCount(quiet) == 0)
     #expect(slots.value(for: "b", current: nil) == 2)
-    let loud = tracking { _ = slots.value(for: "a", current: nil) }
+    let loud = trackChanges { _ = slots.value(for: "a", current: nil) }
     old = values
     values["a"] = 3
     slots.publish(from: old, to: values)
-    #expect(await count(loud) == 1)
+    #expect(await changeCount(loud) == 1)
     // The same value again tells no one.
-    let same = tracking { _ = slots.value(for: "a", current: nil) }
+    let same = trackChanges { _ = slots.value(for: "a", current: nil) }
     slots.publish("a", 3)
-    #expect(await count(same) == 0)
+    #expect(await changeCount(same) == 0)
     let set = KeyedObservation<String, Bool>()
     #expect(!set.contains("x", current: false))
-    let flipped = tracking { _ = set.contains("x", current: false) }
+    let flipped = trackChanges { _ = set.contains("x", current: false) }
     set.publish(from: Set<String>(), to: ["y"])
-    #expect(await count(flipped) == 0)
+    #expect(await changeCount(flipped) == 0)
   }
 
   @Test func interactionStateOfOnePostDoesNotRedrawAnother() async {
@@ -63,12 +47,12 @@ import Testing
     let second = PostInteractionTarget(
       owner: owner, post: PostIdentity(postID: "2"), action: .like)
     #expect(model.state(first) == nil && !model.isChecking(first))
-    let changes = tracking {
+    let changes = trackChanges {
       _ = model.state(first)
       _ = model.isChecking(first)
     }
     await model.synchronize([owner])
-    #expect(await count(changes) == 0)
+    #expect(await changeCount(changes) == 0)
     #expect(model.state(second) == nil)
   }
 
@@ -81,9 +65,9 @@ import Testing
     #expect(model.needsRestore(touched))
     #expect(!model.needsRestore(untouched))
     // A restore that finds nothing writes nothing, so the row is not drawn a second time.
-    let changes = tracking { _ = model.states }
+    let changes = trackChanges { _ = model.states }
     await model.restore(untouched)
-    #expect(await count(changes) == 0 && model.states.isEmpty)
+    #expect(await changeCount(changes) == 0 && model.states.isEmpty)
     let other = AccountRef(id: AccountID(userID: "other"), sessionGeneration: 1)
     #expect(
       !TimelineFeedbackModel(source: Source(touched: touched), owner: other).needsRestore(
@@ -143,16 +127,8 @@ import Testing
         id: EntryIdentity(query: query, entryID: id.postID), sortIndex: "\(10 - index)",
         content: .item(.post(.present(id), repost: nil)))
     }
-    let lease = RequestLease(
-      credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-      queryGeneration: ticket.generation)
-    try await store.commit(
-      NormalizedBatch(
-        entities: entities,
-        patch: TimelinePatch(
-          query: query, direction: .refresh, instructions: [.clear, .add(entries)]),
-        issues: []),
-      ticket: ticket, lease: lease)
+    try await commitPage(
+      store, ticket: ticket, entities: entities, instructions: [.clear, .add(entries)])
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -176,24 +152,24 @@ import Testing
     let postC = postRow("C")
     let postD = postRow("D")
 
-    let bDuringStart = tracking { _ = model.isPending(postB) }
-    let aDuringStart = tracking { _ = model.isPending(postA) }
+    let bDuringStart = trackChanges { _ = model.isPending(postB) }
+    let aDuringStart = trackChanges { _ = model.isPending(postA) }
     let deleteA = Task { try await model.delete(postA) }
     while !(await deleter.isWaiting(idA)) {
       try Task.checkCancellation()
       await Task.yield()
     }
     #expect(model.isPending(postA) && !model.isPending(postB))
-    #expect(await count(bDuringStart) == 0)
-    #expect(await count(aDuringStart) == 1)
+    #expect(await changeCount(bDuringStart) == 0)
+    #expect(await changeCount(aDuringStart) == 1)
 
-    let bDuringFinish = tracking { _ = model.isPending(postB) }
-    let aDuringFinish = tracking { _ = model.isPending(postA) }
+    let bDuringFinish = trackChanges { _ = model.isPending(postB) }
+    let aDuringFinish = trackChanges { _ = model.isPending(postA) }
     await deleter.resume(idA)
     try await deleteA.value
     #expect(!model.isPending(postA) && !model.isPending(postB))
-    #expect(await count(bDuringFinish) == 0)
-    #expect(await count(aDuringFinish) == 1)
+    #expect(await changeCount(bDuringFinish) == 0)
+    #expect(await changeCount(aDuringFinish) == 1)
 
     // With C and D pending, invalidate() notifies both C and D readers without notifying B.
     let deleteC = Task { try? await model.delete(postC) }
@@ -208,14 +184,14 @@ import Testing
     }
     #expect(model.isPending(postC) && model.isPending(postD) && !model.isPending(postB))
 
-    let cOnInvalidate = tracking { _ = model.isPending(postC) }
-    let dOnInvalidate = tracking { _ = model.isPending(postD) }
-    let bOnInvalidate = tracking { _ = model.isPending(postB) }
+    let cOnInvalidate = trackChanges { _ = model.isPending(postC) }
+    let dOnInvalidate = trackChanges { _ = model.isPending(postD) }
+    let bOnInvalidate = trackChanges { _ = model.isPending(postB) }
     model.invalidate()
     #expect(!model.isPending(postC) && !model.isPending(postD) && !model.isPending(postB))
-    #expect(await count(cOnInvalidate) == 1)
-    #expect(await count(dOnInvalidate) == 1)
-    #expect(await count(bOnInvalidate) == 0)
+    #expect(await changeCount(cOnInvalidate) == 1)
+    #expect(await changeCount(dOnInvalidate) == 1)
+    #expect(await changeCount(bOnInvalidate) == 0)
 
     await deleter.resume(idC)
     await deleter.resume(idD)

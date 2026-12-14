@@ -16,11 +16,7 @@ struct TimelinePresentationTests {
   ) async throws
     -> TimelineSnapshot
   {
-    let store = TimelineStore()
-    let account = account ?? self.owner
-    let query = QueryIdentity(account: account.id, timeline: timeline, owner: owner, sort: sort)
-    let binding = try await store.bind(slotID: UUID(), query: query, account: account)
-    return try await store.snapshot(binding)
+    try await emptySnapshot(timeline, owner: owner, account: account ?? self.owner, sort: sort)
   }
   private func row(
     _ entry: String, post: String, query: QueryIdentity, text: String = "Café 中文",
@@ -34,33 +30,22 @@ struct TimelinePresentationTests {
       id: PostIdentity(postID: post), owner: account ?? owner, revision: revision, author: author,
       text: AttributedString(text), createdAt: nil, counts: [.likes: Int(revision)], media: [],
       quote: nil, repostedBy: nil, article: nil, available: true)
-    return TimelineEntryRow(
-      id: EntryIdentity(query: query, entryID: entry), pinned: false,
-      children: [TimelineChildRow(id: entry, content: .post(post))], occurrences: [],
-      purpose: purpose, preservesContext: context)
-  }
-  private func input(
-    _ snapshot: TimelineSnapshot, rows: [TimelineEntryRow], previous: [TimelineEntryRow] = [],
-    options: ReadingProjectionOptions = .init(), text: String = ""
-  ) -> TimelinePresentationInput {
-    TimelinePresentationInput(
-      snapshot: snapshot, rawRows: rows, previousRows: previous, previousLocalRows: [],
-      previousState: snapshot.state, newPostEntries: [], noticeDismissed: false,
-      options: options, searchText: text)
+    return makeRow(
+      entry: entry, query: query, post: post, purpose: purpose, preservesContext: context)
   }
 
   @Test func focalRenderingIdentitySurvivesInitialPostToThreadCommit() async throws {
     let snapshot = try await snapshot(.post, owner: "focal")
     let query = snapshot.binding.query
     let initial = row("local-detail", post: "focal", query: query)
-    let first = try await TimelinePresentation.prepare(input(snapshot, rows: [initial]))
+    let first = try await TimelinePresentation.prepare(presentationInput(snapshot, rows: [initial]))
     let thread = [
       row("opaque-ancestor", post: "ancestor", query: query),
       row("opaque-focal", post: "focal", query: query, revision: 2),
       row("opaque-reply", post: "reply", query: query),
     ]
     let committed = try await TimelinePresentation.prepare(
-      input(snapshot, rows: thread, previous: first.rows))
+      presentationInput(snapshot, rows: thread, previous: first.rows))
     let before = try #require(first.rows.first)
     let after = committed.rows[1]
     #expect(before.id != after.id && before.children[0].id != after.children[0].id)
@@ -74,7 +59,7 @@ struct TimelinePresentationTests {
     let snapshot = try await snapshot(.post, owner: "focal")
     let query = snapshot.binding.query
     let initial = row("local-detail", post: "focal", query: query)
-    let first = try await TimelinePresentation.prepare(input(snapshot, rows: [initial]))
+    let first = try await TimelinePresentation.prepare(presentationInput(snapshot, rows: [initial]))
     let ancestor = row("ancestor", post: "ancestor", query: query)
     let focal = row("focal-child", post: "focal", query: query)
     let duplicate = row("duplicate", post: "focal", query: query)
@@ -86,7 +71,7 @@ struct TimelinePresentationTests {
       id: entry, pinned: false, children: ancestor.children + focal.children + duplicate.children,
       occurrences: [occurrence], preservesContext: true)
     let committed = try await TimelinePresentation.prepare(
-      input(snapshot, rows: [module, duplicate], previous: first.rows))
+      presentationInput(snapshot, rows: [module, duplicate], previous: first.rows))
     #expect(first.rows[0].renderingIdentity == committed.rows[0].renderingIdentity)
     #expect(first.rows[0].renderingChildren[0].id == committed.rows[0].renderingChildren[1].id)
     #expect(committed.rows[0].children == module.children)
@@ -100,7 +85,8 @@ struct TimelinePresentationTests {
   @Test func focalRenderingIdentityChangesWithAccountSessionAndQuery() async throws {
     let snapshot = try await snapshot(.post, owner: "focal")
     let first = try await TimelinePresentation.prepare(
-      input(snapshot, rows: [row("local-detail", post: "focal", query: snapshot.binding.query)]))
+      presentationInput(
+        snapshot, rows: [row("local-detail", post: "focal", query: snapshot.binding.query)]))
     for (account, post, sort) in [
       (AccountRef(id: AccountID(userID: "other"), sessionGeneration: 1), "focal", "latest"),
       (AccountRef(id: owner.id, sessionGeneration: 2), "focal", "latest"),
@@ -108,14 +94,14 @@ struct TimelinePresentationTests {
     ] {
       let changed = try await self.snapshot(.post, owner: post, account: account, sort: sort)
       let prepared = try await TimelinePresentation.prepare(
-        input(
+        presentationInput(
           changed,
           rows: [row("local-detail", post: post, query: changed.binding.query, account: account)]))
       #expect(first.rows[0].renderingIdentity != prepared.rows[0].renderingIdentity)
     }
     let home = try await self.snapshot(.home)
     let homeRow = row("local-detail", post: "focal", query: home.binding.query)
-    let prepared = try await TimelinePresentation.prepare(input(home, rows: [homeRow]))
+    let prepared = try await TimelinePresentation.prepare(presentationInput(home, rows: [homeRow]))
     #expect(prepared.rows[0].renderingIdentity == .entry(homeRow.id))
     #expect(prepared.focalEntry == nil)
   }
@@ -135,7 +121,7 @@ struct TimelinePresentationTests {
       row("other", post: "q", query: query, text: "Another body"),
     ]
     let prepared = try await TimelinePresentation.prepare(
-      input(
+      presentationInput(
         snapshot, rows: rows, previous: rows, options: .init(deduplicate: true),
         text: "CAFE fixture 中文"))
     #expect(prepared.rows.map(\.id.entryID) == ["first", "context"])
@@ -159,7 +145,8 @@ struct TimelinePresentationTests {
     let query = snapshot.binding.query
     let body = String(repeating: "梧桐 🦜 café ", count: 512)
     let rows = (0..<300).map { row("e\($0)", post: "p\($0)", query: query, text: body) }
-    let same = try await TimelinePresentation.prepare(input(snapshot, rows: rows, previous: rows))
+    let same = try await TimelinePresentation.prepare(
+      presentationInput(snapshot, rows: rows, previous: rows))
     #expect(!same.rowsChanged && !same.stateChanged && same.removedIDs.isEmpty)
     #expect(same.orderedIDs == rows.map(\.id) && same.matchingPostCount == 300)
     #expect(same.indices.count == 300 && same.keyboardTargets.isEmpty)
@@ -173,7 +160,7 @@ struct TimelinePresentationTests {
     changed.insert(row("new", post: "new", query: query, text: body), at: 0)
     changed[151] = row("e151", post: "p151", query: query, text: body, revision: 2)
     let next = try await TimelinePresentation.prepare(
-      input(
+      presentationInput(
         snapshot, rows: changed, previous: rows))
     #expect(next.rowsChanged && next.removedIDs == [rows[0].id])
     #expect(next.indices[rows[151].id] == 151)
@@ -198,7 +185,8 @@ struct TimelinePresentationTests {
     let userRow = TimelineEntryRow(
       id: EntryIdentity(query: query, entryID: "profile"), pinned: false,
       children: [TimelineChildRow(id: "profile", content: .user(user))], occurrences: [])
-    let prepared = try await TimelinePresentation.prepare(input(snapshot, rows: [userRow]))
+    let prepared = try await TimelinePresentation.prepare(
+      presentationInput(snapshot, rows: [userRow]))
     #expect(prepared.ownerHeader && prepared.availableProfileOwner && !prepared.containsPost)
     #expect(prepared.keyboardRoute(for: userRow.id) == .user(.id(user.id)))
     #expect(prepared.keyboardPost(for: userRow.id) == nil && prepared.keyboardTargets.isEmpty)
@@ -207,7 +195,8 @@ struct TimelinePresentationTests {
 
   @Test @MainActor func cancelledPreparationDoesNotProduceAPresentation() async throws {
     let snapshot = try await snapshot(.home)
-    let input = input(snapshot, rows: [row("a", post: "a", query: snapshot.binding.query)])
+    let input = presentationInput(
+      snapshot, rows: [row("a", post: "a", query: snapshot.binding.query)])
     let pending = Task { @MainActor in try await TimelinePresentation.prepare(input) }
     pending.cancel()
     do {
@@ -221,22 +210,14 @@ struct TimelinePresentationTests {
     let snapshot = try await snapshot(.bookmarks)
     let query = snapshot.binding.query
     let rows = [row("a", post: "a", query: query), row("b", post: "b", query: query)]
-    let first = try await TimelinePresentation.prepare(input(snapshot, rows: rows))
-    var nextInput = TimelinePresentationInput(
-      snapshot: snapshot, rawRows: rows, previousRows: first.rows,
-      previousLocalRows: first.localSearchRows, previousState: snapshot.state,
-      newPostEntries: [], noticeDismissed: false, options: .init(), searchText: "Café",
-      previousRowVersions: first.rowVersions, previousLocalRowVersions: first.localRowVersions)
+    let first = try await TimelinePresentation.prepare(presentationInput(snapshot, rows: rows))
+    var nextInput = presentationInput(snapshot, rows: rows, text: "Café", after: first)
     let same = try await TimelinePresentation.prepare(nextInput)
     #expect(
       same.rowVersions == first.rowVersions && same.localRowVersions == first.localRowVersions)
-    nextInput = TimelinePresentationInput(
-      snapshot: snapshot,
-      rawRows: [rows[0], row("b", post: "b", query: query, revision: 2)],
-      previousRows: same.rows, previousLocalRows: same.localSearchRows,
-      previousState: snapshot.state, newPostEntries: [], noticeDismissed: false,
-      options: .init(), searchText: "does not match",
-      previousRowVersions: same.rowVersions, previousLocalRowVersions: same.localRowVersions)
+    nextInput = presentationInput(
+      snapshot, rows: [rows[0], row("b", post: "b", query: query, revision: 2)],
+      text: "does not match", after: same)
     let searched = try await TimelinePresentation.prepare(nextInput)
     #expect(searched.rowVersions.isEmpty && searched.rows.isEmpty)
     #expect(searched.localRowVersions[rows[0].id] == first.localRowVersions[rows[0].id])
@@ -252,13 +233,9 @@ struct TimelinePresentationTests {
     let module = TimelineEntryRow(
       id: EntryIdentity(query: query, entryID: "module"), pinned: false,
       children: a.children + b.children, occurrences: [], preservesContext: true)
-    let first = try await TimelinePresentation.prepare(input(snapshot, rows: [module]))
+    let first = try await TimelinePresentation.prepare(presentationInput(snapshot, rows: [module]))
     let next = try await TimelinePresentation.prepare(
-      TimelinePresentationInput(
-        snapshot: snapshot, rawRows: [module], previousRows: first.rows,
-        previousLocalRows: first.localSearchRows, previousState: snapshot.state,
-        newPostEntries: [], noticeDismissed: false, options: .init(), searchText: "Café",
-        previousRowVersions: first.rowVersions, previousLocalRowVersions: first.localRowVersions))
+      presentationInput(snapshot, rows: [module], text: "Café", after: first))
     #expect(first.keyboardTargets.modules == [0: .init(postIndex: 0, routeIndex: 0)])
     #expect(next.rows.first?.children.map(\.id) == ["a"])
     #expect(next.keyboardTargets.isEmpty)
@@ -313,7 +290,7 @@ struct TimelinePresentationTests {
     let singleRow = row("single", post: "single-post", query: query)
 
     let prepared = try await TimelinePresentation.prepare(
-      input(snapshot, rows: [largeModule, unroutableModule, singleRow]))
+      presentationInput(snapshot, rows: [largeModule, unroutableModule, singleRow]))
     #expect(
       prepared.keyboardTargets.modules == [
         0: .init(postIndex: 206, routeIndex: 1),
@@ -340,7 +317,7 @@ struct TimelinePresentationTests {
       children: [postChild("empty", postID: ""), postChild("real", postID: "real")],
       occurrences: [])
     let replaced = try await TimelinePresentation.prepare(
-      input(
+      presentationInput(
         snapshot, rows: [shrunkModule, unroutableModule, expandedSingle], previous: prepared.rows))
     #expect(
       replaced.keyboardTargets.modules == [

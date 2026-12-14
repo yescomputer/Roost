@@ -15,11 +15,7 @@ struct LoadedPostSearchTests {
   private func snapshot(
     _ timeline: TimelineKind, owner: String? = nil, account: AccountRef? = nil
   ) async throws -> TimelineSnapshot {
-    let store = TimelineStore()
-    let account = account ?? self.owner
-    let query = QueryIdentity(account: account.id, timeline: timeline, owner: owner)
-    let binding = try await store.bind(slotID: UUID(), query: query, account: account)
-    return try await store.snapshot(binding)
+    try await emptySnapshot(timeline, owner: owner, account: account ?? self.owner)
   }
 
   private func makePost(
@@ -39,17 +35,6 @@ struct LoadedPostSearchTests {
       id: PostIdentity(postID: id), owner: account ?? owner, revision: revision, author: author,
       text: text.map(AttributedString.init), createdAt: nil, counts: [:], media: [], quote: nil,
       repostedBy: nil, article: article, available: available, isRepost: isRepost)
-  }
-
-  private func makeRow(
-    entry: String, query: QueryIdentity, post: PostRowModel,
-    occurrences: [OccurrenceIdentity] = [], purpose: TimelineModulePurpose? = nil,
-    preservesContext: Bool = false
-  ) -> TimelineEntryRow {
-    TimelineEntryRow(
-      id: EntryIdentity(query: query, entryID: entry), pinned: false,
-      children: [TimelineChildRow(id: entry, content: .post(post))], occurrences: occurrences,
-      purpose: purpose, preservesContext: preservesContext)
   }
 
   private func post(in row: TimelineEntryRow, childIndex: Int = 0) -> PostRowModel? {
@@ -181,10 +166,8 @@ struct LoadedPostSearchTests {
 
     // Active search indexes only the projected visible, available post.
     let searched = try await TimelinePresentation.prepare(
-      TimelinePresentationInput(
-        snapshot: localSnapshot, rawRows: rawRows, previousRows: [], previousLocalRows: [],
-        previousState: localSnapshot.state, newPostEntries: [], noticeDismissed: false,
-        options: options, searchText: "cafe", feedKeywords: feedKeywords))
+      presentationInput(
+        localSnapshot, rows: rawRows, options: options, text: "cafe", feedKeywords: feedKeywords))
     #expect(searched.rows.map(\.id.entryID) == ["visible"])
     #expect(searched.loadedPostCount == 1 && searched.matchingPostCount == 1)
     #expect(post(in: visible)?.hasLoadedSearchDocument == true)
@@ -199,10 +182,7 @@ struct LoadedPostSearchTests {
       entry: "home-row", query: homeSnapshot.binding.query,
       post: makePost(id: "hp1", text: "Home café post"))
     let homePrepared = try await TimelinePresentation.prepare(
-      TimelinePresentationInput(
-        snapshot: homeSnapshot, rawRows: [homeRow], previousRows: [], previousLocalRows: [],
-        previousState: homeSnapshot.state, newPostEntries: [], noticeDismissed: false,
-        options: .init(), searchText: "cafe"))
+      presentationInput(homeSnapshot, rows: [homeRow], text: "cafe"))
     #expect(homePrepared.rows.count == 1 && homePrepared.loadedPostCount == 0)
     #expect(post(in: homeRow)?.hasLoadedSearchDocument == false)
   }
@@ -213,33 +193,20 @@ struct LoadedPostSearchTests {
     let original = makeRow(
       entry: "e1", query: firstQuery, post: makePost(id: "p1", text: "Original alpha", revision: 1))
     let firstSearch = try await TimelinePresentation.prepare(
-      TimelinePresentationInput(
-        snapshot: firstSnapshot, rawRows: [original], previousRows: [], previousLocalRows: [],
-        previousState: firstSnapshot.state, newPostEntries: [], noticeDismissed: false,
-        options: .init(), searchText: "alpha"))
+      presentationInput(firstSnapshot, rows: [original], text: "alpha"))
     #expect(firstSearch.rows.count == 1)
 
     // New edit revision replaces text; old term must not match, new term must match.
     let edited = makeRow(
       entry: "e1", query: firstQuery, post: makePost(id: "p1", text: "Edited beta", revision: 2))
     let staleCheck = try await TimelinePresentation.prepare(
-      TimelinePresentationInput(
-        snapshot: firstSnapshot, rawRows: [edited], previousRows: firstSearch.rows,
-        previousLocalRows: firstSearch.localSearchRows, previousState: firstSnapshot.state,
-        newPostEntries: [], noticeDismissed: false, options: .init(), searchText: "alpha",
-        previousRowVersions: firstSearch.rowVersions,
-        previousLocalRowVersions: firstSearch.localRowVersions))
+      presentationInput(firstSnapshot, rows: [edited], text: "alpha", after: firstSearch))
     #expect(staleCheck.rows.isEmpty && staleCheck.matchingPostCount == 0)
     #expect(staleCheck.loadedPostCount == 1)
     #expect(staleCheck.localRowVersions[edited.id] != firstSearch.localRowVersions[original.id])
 
     let updatedMatch = try await TimelinePresentation.prepare(
-      TimelinePresentationInput(
-        snapshot: firstSnapshot, rawRows: [edited], previousRows: staleCheck.rows,
-        previousLocalRows: staleCheck.localSearchRows, previousState: firstSnapshot.state,
-        newPostEntries: [], noticeDismissed: false, options: .init(), searchText: "beta",
-        previousRowVersions: staleCheck.rowVersions,
-        previousLocalRowVersions: staleCheck.localRowVersions))
+      presentationInput(firstSnapshot, rows: [edited], text: "beta", after: staleCheck))
     #expect(updatedMatch.rows.map(\.id.entryID) == ["e1"])
 
     // Availability flip to unavailable removes post from matches and counts.
@@ -247,12 +214,7 @@ struct LoadedPostSearchTests {
       entry: "e1", query: firstQuery,
       post: makePost(id: "p1", text: "Edited beta", available: false, revision: 3))
     let unavailableResult = try await TimelinePresentation.prepare(
-      TimelinePresentationInput(
-        snapshot: firstSnapshot, rawRows: [unavailable], previousRows: updatedMatch.rows,
-        previousLocalRows: updatedMatch.localSearchRows, previousState: firstSnapshot.state,
-        newPostEntries: [], noticeDismissed: false, options: .init(), searchText: "beta",
-        previousRowVersions: updatedMatch.rowVersions,
-        previousLocalRowVersions: updatedMatch.localRowVersions))
+      presentationInput(firstSnapshot, rows: [unavailable], text: "beta", after: updatedMatch))
     #expect(unavailableResult.rows.isEmpty && unavailableResult.loadedPostCount == 0)
     #expect(post(in: unavailable)?.hasLoadedSearchDocument == false)
 
@@ -263,10 +225,7 @@ struct LoadedPostSearchTests {
       entry: "e1", query: otherSnapshot.binding.query,
       post: makePost(id: "p1", text: "Gamma", account: otherOwner))
     let otherResult = try await TimelinePresentation.prepare(
-      TimelinePresentationInput(
-        snapshot: otherSnapshot, rawRows: [otherRow], previousRows: [], previousLocalRows: [],
-        previousState: otherSnapshot.state, newPostEntries: [], noticeDismissed: false,
-        options: .init(), searchText: "beta"))
+      presentationInput(otherSnapshot, rows: [otherRow], text: "beta"))
     #expect(otherResult.rows.isEmpty && otherResult.loadedPostCount == 1)
   }
 
@@ -295,21 +254,12 @@ struct LoadedPostSearchTests {
     let rows = [module, duplicate]
 
     let initial = try await TimelinePresentation.prepare(
-      TimelinePresentationInput(
-        snapshot: community, rawRows: rows, previousRows: [], previousLocalRows: [],
-        previousState: community.state, newPostEntries: [], noticeDismissed: false,
-        options: .init(), searchText: ""))
+      presentationInput(community, rows: rows))
     #expect(initial.loadedPostCount == 2 && initial.matchingPostCount == 2)
 
     // Matching all children keeps exact rows, occurrences, and row versions.
     let allMatched = try await TimelinePresentation.prepare(
-      TimelinePresentationInput(
-        snapshot: community, rawRows: rows, previousRows: initial.rows,
-        previousLocalRows: initial.localSearchRows, previousState: community.state,
-        newPostEntries: [], noticeDismissed: false, options: .init(), searchText: "cafe",
-        previousRowVersions: initial.rowVersions,
-        previousLocalRowVersions: initial.localRowVersions,
-        previousLoadedPostCount: initial.loadedPostCount))
+      presentationInput(community, rows: rows, text: "cafe", after: initial, loadedCount: true))
     #expect(!allMatched.rowsChanged && !allMatched.localRowsChanged)
     #expect(allMatched.rowVersions == initial.rowVersions)
     #expect(allMatched.localRowVersions == initial.localRowVersions)
@@ -319,13 +269,8 @@ struct LoadedPostSearchTests {
     // Partial module match filters children and occurrences, rotates module rowVersion,
     // deduplicates repeated matching post ID, and leaves mounted original untouched.
     let partial = try await TimelinePresentation.prepare(
-      TimelinePresentationInput(
-        snapshot: community, rawRows: rows, previousRows: allMatched.rows,
-        previousLocalRows: allMatched.localSearchRows, previousState: community.state,
-        newPostEntries: [], noticeDismissed: false, options: .init(), searchText: "cafe 250",
-        previousRowVersions: allMatched.rowVersions,
-        previousLocalRowVersions: allMatched.localRowVersions,
-        previousLoadedPostCount: allMatched.loadedPostCount))
+      presentationInput(
+        community, rows: rows, text: "cafe 250", after: allMatched, loadedCount: true))
     #expect(partial.rowsChanged && !partial.localRowsChanged)
     #expect(partial.rows.count == 2)
     #expect(partial.rows[0].children.map(\.id) == ["child-a"])
@@ -338,13 +283,7 @@ struct LoadedPostSearchTests {
 
     // Clearing restores both children and occurrences.
     let cleared = try await TimelinePresentation.prepare(
-      TimelinePresentationInput(
-        snapshot: community, rawRows: rows, previousRows: partial.rows,
-        previousLocalRows: partial.localSearchRows, previousState: community.state,
-        newPostEntries: [], noticeDismissed: false, options: .init(), searchText: "",
-        previousRowVersions: partial.rowVersions,
-        previousLocalRowVersions: partial.localRowVersions,
-        previousLoadedPostCount: partial.loadedPostCount))
+      presentationInput(community, rows: rows, after: partial, loadedCount: true))
     #expect(cleared.rows == initial.rows)
     #expect(cleared.localRowVersions == initial.localRowVersions)
     #expect(cleared.loadedPostCount == 2 && cleared.matchingPostCount == 2)

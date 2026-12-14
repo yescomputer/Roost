@@ -15,18 +15,6 @@ private struct ScriptedPaths: NetworkPathObserving {
 }
 
 struct NetworkStatusTests {
-  @MainActor private func countNotifications(
-    observing read: () -> Void, during change: () async throws -> Void
-  ) async rethrows -> Int {
-    let changes = AsyncStream<Void>.makeStream()
-    withObservationTracking(read) { changes.continuation.yield(()) }
-    try await change()
-    changes.continuation.finish()
-    var count = 0
-    for await _ in changes.stream { count += 1 }
-    return count
-  }
-
   @Test(.timeLimit(.minutes(1))) @MainActor
   func everyPathReportAdvancesTheGenerationPagesCompareAgainst() async throws {
     let (stream, continuation) = AsyncStream<NetworkPathReading>.makeStream()

@@ -87,6 +87,34 @@ private actor AssemblyMaterialPages: WebClientPageLoading {
   }
 }
 
+/// An account service whose attachments and receipts live under `primary`.
+@MainActor private func makeAccountService(
+  _ persistence: PersistenceActor, primary: ApplicationSupportRoot,
+  contexts: any WebContextStore, secrets: any SecretStore = AssemblySecrets(),
+  pointerStorage: InMemoryAccountPointerStorage = InMemoryAccountPointerStorage(),
+  ownsAllWebContexts: Bool = false, defaultCacheRoot: URL? = nil
+) -> AccountService {
+  makeAccountService(
+    persistence, attachments: AttachmentStore(root: primary.url),
+    receipts: DurableAccountReceipts(root: primary), contexts: contexts, secrets: secrets,
+    pointerStorage: pointerStorage, ownsAllWebContexts: ownsAllWebContexts,
+    defaultCacheRoot: defaultCacheRoot)
+}
+
+@MainActor private func makeAccountService(
+  _ persistence: PersistenceActor, attachments: any AttachmentStoring,
+  receipts: any AccountReceiptRemoving, contexts: any WebContextStore,
+  secrets: any SecretStore = AssemblySecrets(),
+  pointerStorage: InMemoryAccountPointerStorage = InMemoryAccountPointerStorage(),
+  ownsAllWebContexts: Bool = false, defaultCacheRoot: URL? = nil
+) -> AccountService {
+  AccountService(
+    persistence: persistence, vault: CredentialVault(store: secrets),
+    pointer: ActiveAccountPointer.inMemory(storage: pointerStorage), webContexts: contexts,
+    ownsAllWebContexts: ownsAllWebContexts, attachments: attachments,
+    durableReceipts: receipts, defaultCacheRoot: defaultCacheRoot)
+}
+
 @MainActor struct AssemblyFixture {
   let persistence: PersistenceActor
   let service: AccountService
@@ -111,11 +139,9 @@ private actor AssemblyMaterialPages: WebClientPageLoading {
     let sharedAttachmentStore = AttachmentStore(root: attachmentsDir, gated: true)
     let durableReceipts = DurableAccountReceipts(root: dataRoot)
     let contexts = AssemblyWebContexts()
-    let service = AccountService(
-      persistence: persistence, vault: CredentialVault(store: AssemblySecrets()),
-      pointer: ActiveAccountPointer.inMemory(), webContexts: contexts,
-      ownsAllWebContexts: false, attachments: sharedAttachmentStore,
-      durableReceipts: durableReceipts)
+    let service = makeAccountService(
+      persistence, attachments: sharedAttachmentStore, receipts: durableReceipts, contexts: contexts
+    )
     try await service.start()
     if signInAccounts {
       try await signIn("100101", service: service, contexts: contexts)
@@ -177,6 +203,22 @@ private actor AssemblyMaterialPages: WebClientPageLoading {
   func synchronize() async throws { await environment.synchronize(try #require(service.current)) }
   func clean() {
     try? FileManager.default.removeItem(at: base)
+  }
+}
+
+extension AssemblyFixture {
+  /// Keeps `account` open in a secondary post window and unlocks its chat there.
+  func unlockChatInSecondaryWindow(_ account: AccountRef, sceneID: UUID) async throws
+    -> AccountScope
+  {
+    await service.registerWindowAccount(account.id, sceneID: sceneID)
+    try await synchronize()
+    let scope = try #require(environment.scope(ifPresentFor: account))
+    #expect(await scope.reading.chat.submitPIN(SyntheticChat.defaultPIN, rememberOnDevice: false))
+    #expect(scope.reading.chat.keyringState != .locked)
+    #expect(!scope.reading.chat.conversations.isEmpty)
+    #expect(try await environment.core.chatCoordinator.keyringState(for: account) != .locked)
+    return scope
   }
 }
 
@@ -757,10 +799,9 @@ struct ReadingEnvironmentTests {
     let durableReceipts = DurableAccountReceipts(root: dataRoot)
     let secrets = AssemblySecrets()
     let contexts = AssemblyWebContexts()
-    let service = AccountService(
-      persistence: persistence, vault: CredentialVault(store: secrets),
-      pointer: ActiveAccountPointer.inMemory(storage: pointerStorage), webContexts: contexts,
-      ownsAllWebContexts: false, attachments: flaky, durableReceipts: durableReceipts)
+    let service = makeAccountService(
+      persistence, attachments: flaky, receipts: durableReceipts, contexts: contexts,
+      secrets: secrets, pointerStorage: pointerStorage)
     try await service.start()
     try await AssemblyFixture.signIn("100101", service: service, contexts: contexts)
     let owner = try #require(service.current?.accounts.first?.reference)
@@ -780,10 +821,9 @@ struct ReadingEnvironmentTests {
 
     // Next launch retries pending removal and cleans up both drafts and attachments.
     flaky.shouldFailRemoval.withLock { $0 = false }
-    let restarted = AccountService(
-      persistence: persistence, vault: CredentialVault(store: secrets),
-      pointer: ActiveAccountPointer.inMemory(storage: pointerStorage), webContexts: contexts,
-      ownsAllWebContexts: false, attachments: flaky, durableReceipts: durableReceipts)
+    let restarted = makeAccountService(
+      persistence, attachments: flaky, receipts: durableReceipts, contexts: contexts,
+      secrets: secrets, pointerStorage: pointerStorage)
     try await restarted.start()
     #expect(restarted.current?.accounts.isEmpty == true)
     #expect(restarted.current?.confirmedRemovals[owner.id] != nil)
@@ -1042,14 +1082,7 @@ struct ReadingEnvironmentTests {
     let postScene = UUID()
 
     // Keep A open in a secondary post window so A -> B -> A does not rotate A's generation.
-    await fixture.service.registerWindowAccount(accountA.id, sceneID: postScene)
-    try await fixture.synchronize()
-    let scopeA = try #require(fixture.environment.scope(ifPresentFor: accountA))
-    #expect(await scopeA.reading.chat.submitPIN(SyntheticChat.defaultPIN, rememberOnDevice: false))
-    #expect(scopeA.reading.chat.keyringState != .locked)
-    #expect(!scopeA.reading.chat.conversations.isEmpty)
-    #expect(
-      try await fixture.environment.core.chatCoordinator.keyringState(for: accountA) != .locked)
+    let scopeA = try await fixture.unlockChatInSecondaryWindow(accountA, sceneID: postScene)
 
     // Perform A -> B -> A BEFORE feeding any intermediate snapshot to ReadingEnvironment,
     // simulating `.bufferingNewest(1)` coalescing B while maintenance is busy.
@@ -1250,14 +1283,7 @@ struct ReadingEnvironmentTests {
     let accountBID = AccountID(userID: "100102")
     let postScene = UUID()
 
-    await fixture.service.registerWindowAccount(accountA.id, sceneID: postScene)
-    try await fixture.synchronize()
-    let scopeA = try #require(fixture.environment.scope(ifPresentFor: accountA))
-    #expect(await scopeA.reading.chat.submitPIN(SyntheticChat.defaultPIN, rememberOnDevice: false))
-    #expect(scopeA.reading.chat.keyringState != .locked)
-    #expect(!scopeA.reading.chat.conversations.isEmpty)
-    #expect(
-      try await fixture.environment.core.chatCoordinator.keyringState(for: accountA) != .locked)
+    let scopeA = try await fixture.unlockChatInSecondaryWindow(accountA, sceneID: postScene)
 
     // Perform ONLY the first A -> B switch and do NOT call fixture.synchronize() yet (simulating
     // slow maintenance blocking the snapshot stream). A must ALREADY be locked upon return.
@@ -1302,11 +1328,8 @@ struct ReadingEnvironmentTests {
     contexts.add(orphanID)
     let dataRoot = try ApplicationSupportRoot.temporaryForTesting(
       base.appendingPathComponent("attachments"))
-    let service = AccountService(
-      persistence: persistence, vault: CredentialVault(store: AssemblySecrets()),
-      pointer: ActiveAccountPointer.inMemory(), webContexts: contexts,
-      ownsAllWebContexts: true, attachments: AttachmentStore(root: dataRoot.url),
-      durableReceipts: DurableAccountReceipts(root: dataRoot))
+    let service = makeAccountService(
+      persistence, primary: dataRoot, contexts: contexts, ownsAllWebContexts: true)
     try await service.start()
 
     // First sweep hits transient failure: orphan remains and sweep flag stays pending.
@@ -1330,14 +1353,7 @@ struct ReadingEnvironmentTests {
     let accountA = try fixture.currentOwner()
     let postScene = UUID()
 
-    await fixture.service.registerWindowAccount(accountA.id, sceneID: postScene)
-    try await fixture.synchronize()
-    let scopeA = try #require(fixture.environment.scope(ifPresentFor: accountA))
-    #expect(await scopeA.reading.chat.submitPIN(SyntheticChat.defaultPIN, rememberOnDevice: false))
-    #expect(scopeA.reading.chat.keyringState != .locked)
-    #expect(!scopeA.reading.chat.conversations.isEmpty)
-    #expect(
-      try await fixture.environment.core.chatCoordinator.keyringState(for: accountA) != .locked)
+    let scopeA = try await fixture.unlockChatInSecondaryWindow(accountA, sceneID: postScene)
 
     // Sign in a 3rd account C via real `AccountService.completeLogin` WITHOUT running `synchronize`.
     try await AssemblyFixture.signIn("100103", service: fixture.service, contexts: fixture.contexts)
@@ -1528,10 +1544,9 @@ struct ReadingEnvironmentTests {
     let wrapped = ForwardingAttachments(base: realAttachments)
     let receipts = DurableAccountReceipts(root: root1)
     let contexts = AssemblyWebContexts()
-    let service = AccountService(
-      persistence: persistence, vault: CredentialVault(store: AssemblySecrets()),
-      pointer: ActiveAccountPointer.inMemory(storage: pointerStorage), webContexts: contexts,
-      ownsAllWebContexts: false, attachments: wrapped, durableReceipts: receipts)
+    let service = makeAccountService(
+      persistence, attachments: wrapped, receipts: receipts, contexts: contexts,
+      pointerStorage: pointerStorage)
     try await service.start()
     try await AssemblyFixture.signIn("100101", service: service, contexts: contexts)
     let owner = try #require(service.current?.accounts.first?.reference)
@@ -1620,10 +1635,9 @@ struct ReadingEnvironmentTests {
     // Reconstruct DurableAccountReceipts + AccountService (cold restart): root3 MUST be cleaned
     // on removal, while rootFailed (whose init threw) MUST remain untouched.
     let restartedReceipts = DurableAccountReceipts(root: root1)
-    let restartedService = AccountService(
-      persistence: persistence, vault: CredentialVault(store: AssemblySecrets()),
-      pointer: ActiveAccountPointer.inMemory(storage: pointerStorage), webContexts: contexts,
-      ownsAllWebContexts: false, attachments: wrapped, durableReceipts: restartedReceipts)
+    let restartedService = makeAccountService(
+      persistence, attachments: wrapped, receipts: restartedReceipts, contexts: contexts,
+      pointerStorage: pointerStorage)
     try await restartedService.start()
     try await restartedService.remove(owner2.id)
     #expect(!FileManager.default.fileExists(atPath: root3BannerDir.path))
@@ -1649,10 +1663,9 @@ struct ReadingEnvironmentTests {
     let root4 = try ApplicationSupportRoot.temporaryForTesting(
       base.appendingPathComponent("durable-4"))
     let wrappedReceipts = ForwardingReceipts(base: DurableAccountReceipts(root: root1))
-    let wrappedService = AccountService(
-      persistence: filePersistence, vault: CredentialVault(store: fileSecrets),
-      pointer: ActiveAccountPointer.inMemory(storage: pointerStorage), webContexts: contexts,
-      ownsAllWebContexts: false, attachments: wrapped, durableReceipts: wrappedReceipts)
+    let wrappedService = makeAccountService(
+      filePersistence, attachments: wrapped, receipts: wrappedReceipts, contexts: contexts,
+      secrets: fileSecrets, pointerStorage: pointerStorage)
     try await wrappedService.start()
     try await AssemblyFixture.signIn("100103", service: wrappedService, contexts: contexts)
     let owner3 = try #require(wrappedService.current?.accounts.first?.reference)
@@ -1686,11 +1699,10 @@ struct ReadingEnvironmentTests {
     // remove BEFORE constructing any new ReadingEnvironment -> BOTH `root4` banner files AND
     // `cache-4` timeline snapshots MUST be deleted!
     let reopenedFilePersistence = try await PersistenceActor.open(url: dbURL)
-    let coldWrappedService = AccountService(
-      persistence: reopenedFilePersistence, vault: CredentialVault(store: fileSecrets),
-      pointer: ActiveAccountPointer.inMemory(storage: pointerStorage), webContexts: contexts,
-      ownsAllWebContexts: false, attachments: wrapped,
-      durableReceipts: ForwardingReceipts(base: DurableAccountReceipts(root: root1)))
+    let coldWrappedService = makeAccountService(
+      reopenedFilePersistence, attachments: wrapped,
+      receipts: ForwardingReceipts(base: DurableAccountReceipts(root: root1)), contexts: contexts,
+      secrets: fileSecrets, pointerStorage: pointerStorage)
     try await coldWrappedService.start()
     try await coldWrappedService.remove(owner3.id)
     #expect(!FileManager.default.fileExists(atPath: root4BannerDir.path))
@@ -1796,11 +1808,9 @@ struct ReadingEnvironmentTests {
     contexts.add(orphanID)
     let dataRoot = try ApplicationSupportRoot.temporaryForTesting(
       base.appendingPathComponent("attachments"))
-    let service = AccountService(
-      persistence: persistence, vault: CredentialVault(store: AssemblySecrets()),
-      pointer: ActiveAccountPointer.inMemory(storage: pointerStorage), webContexts: contexts,
-      ownsAllWebContexts: true, attachments: AttachmentStore(root: dataRoot.url),
-      durableReceipts: DurableAccountReceipts(root: dataRoot))
+    let service = makeAccountService(
+      persistence, primary: dataRoot, contexts: contexts, pointerStorage: pointerStorage,
+      ownsAllWebContexts: true)
     try await service.start()
 
     // Case 1: sole caller cancels -> inner sweep stops before removing orphan, AND a fresh caller
@@ -1821,11 +1831,9 @@ struct ReadingEnvironmentTests {
     // Case 2: two concurrent callers; cancelling caller 1 lets caller 2 finish deleting the orphan.
     let orphan2 = UUID()
     contexts.add(orphan2)
-    let service2 = AccountService(
-      persistence: persistence, vault: CredentialVault(store: AssemblySecrets()),
-      pointer: ActiveAccountPointer.inMemory(storage: pointerStorage), webContexts: contexts,
-      ownsAllWebContexts: true, attachments: AttachmentStore(root: dataRoot.url),
-      durableReceipts: DurableAccountReceipts(root: dataRoot))
+    let service2 = makeAccountService(
+      persistence, primary: dataRoot, contexts: contexts, pointerStorage: pointerStorage,
+      ownsAllWebContexts: true)
     try await service2.start()
     contexts.resetPause()
     let caller1 = Task { await service2.sweepOrphanWebContextsIfNeeded() }
@@ -1878,18 +1886,8 @@ struct ReadingEnvironmentTests {
     let cacheB = base.appendingPathComponent("cacheB", isDirectory: true)
     let contextsA = AssemblyWebContexts()
     let contextsB = AssemblyWebContexts()
-    let serviceA = AccountService(
-      persistence: persistenceA, vault: CredentialVault(store: AssemblySecrets()),
-      pointer: ActiveAccountPointer.inMemory(),
-      webContexts: contextsA, ownsAllWebContexts: false,
-      attachments: AttachmentStore(root: primA.url),
-      durableReceipts: DurableAccountReceipts(root: primA))
-    let serviceB = AccountService(
-      persistence: persistenceB, vault: CredentialVault(store: AssemblySecrets()),
-      pointer: ActiveAccountPointer.inMemory(),
-      webContexts: contextsB, ownsAllWebContexts: false,
-      attachments: AttachmentStore(root: primB.url),
-      durableReceipts: DurableAccountReceipts(root: primB))
+    let serviceA = makeAccountService(persistenceA, primary: primA, contexts: contextsA)
+    let serviceB = makeAccountService(persistenceB, primary: primB, contexts: contextsB)
     try await serviceA.start()
     try await serviceB.start()
     try await AssemblyFixture.signIn("100201", service: serviceA, contexts: contextsA)
@@ -1974,12 +1972,8 @@ struct ReadingEnvironmentTests {
     let rollbackCandidate = try ApplicationSupportRoot.temporaryForTesting(
       base.appendingPathComponent("rollback-candidate", isDirectory: true))
     let rollbackContexts = AssemblyWebContexts()
-    let rollbackService = AccountService(
-      persistence: rollbackPersistence, vault: CredentialVault(store: AssemblySecrets()),
-      pointer: ActiveAccountPointer.inMemory(),
-      webContexts: rollbackContexts, ownsAllWebContexts: false,
-      attachments: AttachmentStore(root: rollbackPrimary.url),
-      durableReceipts: DurableAccountReceipts(root: rollbackPrimary))
+    let rollbackService = makeAccountService(
+      rollbackPersistence, primary: rollbackPrimary, contexts: rollbackContexts)
     try await rollbackService.start()
     try await AssemblyFixture.signIn("100202", service: rollbackService, contexts: rollbackContexts)
     let rollbackOwner = try #require(rollbackService.current?.accounts.first?.reference)
@@ -2018,12 +2012,9 @@ struct ReadingEnvironmentTests {
     let legacyContexts = AssemblyWebContexts()
     let legacySecrets = AssemblySecrets()
     let legacyPointerStorage = InMemoryAccountPointerStorage()
-    let seedService = AccountService(
-      persistence: legacyPersistence, vault: CredentialVault(store: legacySecrets),
-      pointer: ActiveAccountPointer.inMemory(storage: legacyPointerStorage),
-      webContexts: legacyContexts, ownsAllWebContexts: false,
-      attachments: AttachmentStore(root: legacyPrimary.url),
-      durableReceipts: DurableAccountReceipts(root: legacyPrimary))
+    let seedService = makeAccountService(
+      legacyPersistence, primary: legacyPrimary, contexts: legacyContexts, secrets: legacySecrets,
+      pointerStorage: legacyPointerStorage)
     try await seedService.start()
     try await AssemblyFixture.signIn("100203", service: seedService, contexts: legacyContexts)
     let legacyOwner = try #require(seedService.current?.accounts.first?.reference)
@@ -2044,12 +2035,9 @@ struct ReadingEnvironmentTests {
     _ = try await legacyPersistence.beginRemoval(account: legacyOwner.id, expected: revision)
     // Cold restart with `defaultCacheRoot: legacyCacheRoot` and NO manifest -> start() cleans it!
     let reopenedLegacyPersistence = try await PersistenceActor.open(url: dbLegacy)
-    let recoveringService = AccountService(
-      persistence: reopenedLegacyPersistence, vault: CredentialVault(store: legacySecrets),
-      pointer: ActiveAccountPointer.inMemory(storage: legacyPointerStorage),
-      webContexts: legacyContexts, ownsAllWebContexts: false,
-      attachments: AttachmentStore(root: legacyPrimary.url),
-      durableReceipts: DurableAccountReceipts(root: legacyPrimary),
+    let recoveringService = makeAccountService(
+      reopenedLegacyPersistence, primary: legacyPrimary, contexts: legacyContexts,
+      secrets: legacySecrets, pointerStorage: legacyPointerStorage,
       defaultCacheRoot: legacyCacheRoot)
     try await recoveringService.start()
     #expect(recoveringService.current?.accounts.isEmpty == true)
@@ -2236,12 +2224,8 @@ struct ReadingEnvironmentTests {
     let stagedCandidate = try ApplicationSupportRoot.temporaryForTesting(
       base.appendingPathComponent("staged-candidate", isDirectory: true))
     let stagedContexts = AssemblyWebContexts()
-    let stagedService = AccountService(
-      persistence: stagedPersistence, vault: CredentialVault(store: AssemblySecrets()),
-      pointer: ActiveAccountPointer.inMemory(),
-      webContexts: stagedContexts, ownsAllWebContexts: false,
-      attachments: AttachmentStore(root: stagedPrimary.url),
-      durableReceipts: DurableAccountReceipts(root: stagedPrimary))
+    let stagedService = makeAccountService(
+      stagedPersistence, primary: stagedPrimary, contexts: stagedContexts)
     try await stagedService.start()
     try await AssemblyFixture.signIn("100205", service: stagedService, contexts: stagedContexts)
     let stagedOwner = try #require(stagedService.current?.accounts.first?.reference)

@@ -155,18 +155,11 @@ import Testing
     let model = TimelineFeedbackModel(source: FeedbackSource(), owner: owner)
     #expect(model.state(at: first) == nil && !model.isBusy(first))
     func notifications(during change: () async -> Void) async -> Int {
-      let changes = AsyncStream<Void>.makeStream()
-      withObservationTracking {
-        _ = model.state(at: first)
-        _ = model.isBusy(first)
-      } onChange: {
-        changes.continuation.yield(())
-      }
-      await change()
-      changes.continuation.finish()
-      var count = 0
-      for await _ in changes.stream { count += 1 }
-      return count
+      await countNotifications(
+        observing: {
+          _ = model.state(at: first)
+          _ = model.isBusy(first)
+        }, during: change)
     }
     #expect(await notifications { await model.restore(second) } == 0)
     #expect(model.state(at: second) == model.states[second] && model.states[second] != nil)
@@ -524,16 +517,7 @@ import Testing
         id: EntryIdentity(query: query, entryID: "e-\(index)"), sortIndex: "\(10 - index)",
         content: .item(.post(.present(id), repost: nil)))
     }
-    let lease = RequestLease(
-      credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-      queryGeneration: ticket.generation)
-    try await store.commit(
-      NormalizedBatch(
-        entities: delta,
-        patch: TimelinePatch(
-          query: query, direction: .refresh, instructions: [.add(entries)], cursors: [:]),
-        issues: []),
-      ticket: ticket, lease: lease)
+    try await commitPage(store, ticket: ticket, entities: delta, instructions: [.add(entries)])
 
     let rulesV1 = try FilterRuleSet.compile([
       FilterRule(
@@ -613,16 +597,8 @@ import Testing
           rawText: "Updated with spoiler", textRevision: "r2", indexUnit: .unicodeScalar)))
     var editDelta = EntityDelta()
     editDelta.posts = [editedPatch]
-    let refreshLease = RequestLease(
-      credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-      queryGeneration: refreshTicket.generation)
-    try await store.commit(
-      NormalizedBatch(
-        entities: editDelta,
-        patch: TimelinePatch(
-          query: query, direction: .refresh, instructions: [.add(entries)], cursors: [:]),
-        issues: []),
-      ticket: refreshTicket, lease: refreshLease)
+    try await commitPage(
+      store, ticket: refreshTicket, entities: editDelta, instructions: [.add(entries)])
     let editedSnapshot = try await store.snapshot(binding)
     let afterEdit = try await measure(editedSnapshot, filters: rulesV1)
     #expect(afterEdit.counts[.filterRuleMatch] == 1)
@@ -650,31 +626,6 @@ import Testing
       #expect(surviving.filtered == nil)
     } else {
       Issue.record("Expected surviving post row")
-    }
-  }
-
-  private actor PresentationGate {
-    private let starts = AsyncStream<UUID>.makeStream(bufferingPolicy: .bufferingNewest(10))
-    private var suspended = false
-    private var pending: [UUID: CheckedContinuation<Void, Never>] = [:]
-    private var calls = 0
-
-    func started() -> AsyncStream<UUID> { starts.stream }
-    func callCount() -> Int { calls }
-    func pause() { suspended = true }
-    func pass() { suspended = false }
-    func resume(_ id: UUID) { pending.removeValue(forKey: id)?.resume() }
-    func prepare(_ input: TimelinePresentationInput) async throws -> TimelinePresentation {
-      calls += 1
-      let value = try await TimelinePresentation.prepare(input)
-      if suspended {
-        let id = UUID()
-        await withCheckedContinuation {
-          pending[id] = $0
-          starts.continuation.yield(id)
-        }
-      }
-      return value
     }
   }
 
@@ -731,17 +682,8 @@ import Testing
         content: .item(.post(.present(PostIdentity(postID: item.postID)), repost: nil)),
         feedback: item.feedback)
     }
-    let lease = RequestLease(
-      credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
-      queryGeneration: ticket.generation)
     let instructions: [TimelineInstruction] = (clearing ? [.clear] : []) + [.add(entries)]
-    try await store.commit(
-      NormalizedBatch(
-        entities: delta,
-        patch: TimelinePatch(
-          query: query, direction: .refresh, instructions: instructions, cursors: [:]),
-        issues: []),
-      ticket: ticket, lease: lease)
+    try await commitPage(store, ticket: ticket, entities: delta, instructions: instructions)
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -754,13 +696,8 @@ import Testing
     let reader = TimelineReader(
       store: store, cache: try TimelineFileCache(root: root),
       source: UnconfiguredTimelineDataSource())
-    let prepareCalls = Mutex(0)
-    let model = TimelinePageModel(
-      projector: TimelineProjector(),
-      prepare: { input in
-        prepareCalls.withLock { $0 += 1 }
-        return try await TimelinePresentation.prepare(input)
-      })
+    let prepareCalls = PresentationProbe()
+    let model = TimelinePageModel(projector: TimelineProjector(), prepare: prepareCalls.prepare)
     defer { model.stop() }
     let query = QueryIdentity(account: owner.id, timeline: .home, sort: "ranked")
     model.start(query: query, account: owner, reader: reader, refresh: false)
@@ -778,7 +715,7 @@ import Testing
     try await waitForObservation { model.rows.count == 2 && model.state?.loads[.refresh] == .idle }
 
     let entry0 = EntryIdentity(query: query, entryID: "e-0")
-    let baselineCalls = prepareCalls.withLock { $0 }
+    let baselineCalls = prepareCalls.count
     let baselineRowsRevision = model.rowsRevision
     let initialGeneration = try #require(model.state?.generation)
     let initialFeedback = try #require(model.feedbackContext(entry: entry0, child: nil))
@@ -826,7 +763,7 @@ import Testing
     #expect(model.state?.generation == initialGeneration + 4)
     #expect(model.feedbackContext(entry: entry0, child: nil)?.0.generation == initialGeneration + 4)
 
-    #expect(prepareCalls.withLock { $0 } == baselineCalls)
+    #expect(prepareCalls.count == baselineCalls)
     #expect(model.rowsRevision == baselineRowsRevision)
     #expect(!rowsMutated.withLock { $0 })
 
@@ -837,18 +774,18 @@ import Testing
       guard case .post(let first) = model.rows.first?.children.first?.content else { return false }
       return first.viewer[.liked] == true && first.counts[.likes] == 2
     }
-    #expect(prepareCalls.withLock { $0 } == baselineCalls)
+    #expect(prepareCalls.count == baselineCalls)
     #expect(model.rowsRevision == baselineRowsRevision + 1)
     #expect(rowsMutated.withLock { $0 })
 
     // Committing a different entity refreshes rows and feedback trees while begin(.refresh) stays on
     // the fast path.
-    let beforeCommitCalls = prepareCalls.withLock { $0 }
+    let beforeCommitCalls = prepareCalls.count
     try await commitPosts(
       [(entryID: "e-new", postID: "p-new", text: "Fresh post", feedback: Self.tree("fresh"))],
       query: query, account: owner, binding: binding, store: store, clearing: true)
     try await waitForObservation { model.rows.map(\.id.entryID) == ["e-new"] }
-    #expect(prepareCalls.withLock { $0 } == beforeCommitCalls + 1)
+    #expect(prepareCalls.count == beforeCommitCalls + 1)
     #expect(
       model.feedbackContext(entry: EntryIdentity(query: query, entryID: "e-new"), child: nil)?.1
         == Self.tree("fresh"))
@@ -856,10 +793,10 @@ import Testing
     // Account switch resets the installed presentation and never leaks old rows or feedback.
     let otherAccount = AccountRef(id: AccountID(userID: "other-reader"), sessionGeneration: 1)
     let otherQuery = QueryIdentity(account: otherAccount.id, timeline: .home, sort: "ranked")
-    let beforeSwitchCalls = prepareCalls.withLock { $0 }
+    let beforeSwitchCalls = prepareCalls.count
     model.start(query: otherQuery, account: otherAccount, reader: reader, refresh: false)
     try await waitForObservation { model.phase == .ready && model.state?.query == otherQuery }
-    #expect(prepareCalls.withLock { $0 } > beforeSwitchCalls)
+    #expect(prepareCalls.count > beforeSwitchCalls)
     #expect(model.rows.isEmpty)
     #expect(
       model.feedbackContext(entry: EntryIdentity(query: query, entryID: "e-new"), child: nil) == nil
@@ -879,7 +816,7 @@ import Testing
       store: searchStore,
       cache: try TimelineFileCache(root: root.appendingPathComponent("search")),
       source: UnconfiguredTimelineDataSource())
-    let searchGate = PresentationGate()
+    let searchGate = PresentationProbe()
     var searchStarts = await searchGate.started().makeAsyncIterator()
     let searchModel = TimelinePageModel(
       projector: TimelineProjector(),
@@ -927,7 +864,7 @@ import Testing
       store: filterStore,
       cache: try TimelineFileCache(root: root.appendingPathComponent("filter")),
       source: UnconfiguredTimelineDataSource())
-    let filterGate = PresentationGate()
+    let filterGate = PresentationProbe()
     var filterStarts = await filterGate.started().makeAsyncIterator()
     let filterModel = TimelinePageModel(
       projector: TimelineProjector(),
@@ -1006,13 +943,9 @@ import Testing
       cache: try TimelineFileCache(root: root.appendingPathComponent("custom")),
       source: UnconfiguredTimelineDataSource())
     let customProjector = SyntheticRowProjector()
-    let customPrepareCalls = Mutex(0)
+    let customPrepareCalls = PresentationProbe()
     let customModel = TimelinePageModel(
-      projector: customProjector,
-      prepare: { input in
-        customPrepareCalls.withLock { $0 += 1 }
-        return try await TimelinePresentation.prepare(input)
-      })
+      projector: customProjector, prepare: customPrepareCalls.prepare)
     defer { customModel.stop() }
     let home = QueryIdentity(account: owner.id, timeline: .home)
     customModel.start(query: home, account: owner, reader: customReader, refresh: false)
@@ -1021,7 +954,7 @@ import Testing
     }
     let customBinding = try #require(customModel.binding)
     let initialProjectCalls = await customProjector.callCount()
-    let initialPrepareCalls = customPrepareCalls.withLock { $0 }
+    let initialPrepareCalls = customPrepareCalls.count
     #expect(
       customModel.rows.first?.children.first?.content == .label("pass-\(initialProjectCalls)"))
 
@@ -1030,7 +963,7 @@ import Testing
       customModel.state?.loads[.refresh] == .loading(customTicket.requestID)
     }
     #expect(await customProjector.callCount() == initialProjectCalls + 1)
-    #expect(customPrepareCalls.withLock { $0 } == initialPrepareCalls + 1)
+    #expect(customPrepareCalls.count == initialPrepareCalls + 1)
     #expect(
       customModel.rows.first?.children.first?.content
         == .label("pass-\(initialProjectCalls + 1)"))
@@ -1041,13 +974,9 @@ import Testing
       store: zeroStore,
       cache: try TimelineFileCache(root: root.appendingPathComponent("zero")),
       source: UnconfiguredTimelineDataSource())
-    let zeroPrepareCalls = Mutex(0)
+    let zeroPrepareCalls = PresentationProbe()
     let zeroModel = TimelinePageModel(
-      projector: TimelineProjector(),
-      prepare: { input in
-        zeroPrepareCalls.withLock { $0 += 1 }
-        return try await TimelinePresentation.prepare(input)
-      })
+      projector: TimelineProjector(), prepare: zeroPrepareCalls.prepare)
     defer { zeroModel.stop() }
     zeroModel.start(query: home, account: owner, reader: zeroReader, refresh: false)
     try await waitForObservation { zeroModel.phase == .ready && zeroModel.binding != nil }
@@ -1065,7 +994,7 @@ import Testing
       binding: snapshot.binding, state: zeroState, posts: snapshot.posts, users: snapshot.users,
       relationships: snapshot.relationships, removedReposts: snapshot.removedReposts,
       deletedPosts: snapshot.deletedPosts, deletedLists: snapshot.deletedLists, contentRevision: 0)
-    let beforeZeroCalls = zeroPrepareCalls.withLock { $0 }
+    let beforeZeroCalls = zeroPrepareCalls.count
     let nextSequence = zeroModel.projectionSequence + 1
     #expect(
       !zeroModel.acceptReusablePresentationIfPossible(
@@ -1074,7 +1003,7 @@ import Testing
     try await zeroModel.prepareAndAccept(
       zeroSnapshot, rows: zeroModel.rawRows, token: zeroModel.renderingID, sequence: nextSequence,
       filterRevision: zeroModel.filterRevision)
-    #expect(zeroPrepareCalls.withLock { $0 } == beforeZeroCalls + 1)
+    #expect(zeroPrepareCalls.count == beforeZeroCalls + 1)
     #expect(zeroModel.state?.generation == zeroState.generation)
     #expect(zeroModel.state?.loads[.refresh] == zeroState.loads[.refresh])
   }
@@ -1127,16 +1056,7 @@ import Testing
           sortIndex: String(9999 - index),
           content: .item(.post(.present(id), repost: nil))))
     }
-    let lease = RequestLease(
-      credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-      queryGeneration: ticket.generation)
-    try await store.commit(
-      NormalizedBatch(
-        entities: delta,
-        patch: TimelinePatch(
-          query: query, direction: .refresh, instructions: [.add(entries)], cursors: [:]),
-        issues: []),
-      ticket: ticket, lease: lease)
+    try await commitPage(store, ticket: ticket, entities: delta, instructions: [.add(entries)])
 
     var stream = try await store.snapshots(binding).makeAsyncIterator()
     let initial = try #require(await stream.next())
@@ -1308,16 +1228,7 @@ import Testing
         id: EntryIdentity(query: query, entryID: "e-hidden"), sortIndex: "30",
         content: .item(.post(.present(hiddenID), repost: nil))),
     ]
-    let lease = RequestLease(
-      credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-      queryGeneration: ticket.generation)
-    try await store.commit(
-      NormalizedBatch(
-        entities: delta,
-        patch: TimelinePatch(
-          query: query, direction: .refresh, instructions: [.add(entries)], cursors: [:]),
-        issues: []),
-      ticket: ticket, lease: lease)
+    try await commitPage(store, ticket: ticket, entities: delta, instructions: [.add(entries)])
 
     let rules = try FilterRuleSet.compile([
       FilterRule(
@@ -1598,16 +1509,8 @@ import Testing
         id: EntryIdentity(query: notifQuery, entryID: "n-1"), sortIndex: "1",
         content: .item(.post(.present(dupPostID), repost: nil))),
     ]
-    let notifLease = RequestLease(
-      credential: CredentialRef(account: otherOwner, audience: .xWeb, mode: .cookie, revision: 1),
-      queryGeneration: notifTicket.generation)
-    try await store.commit(
-      NormalizedBatch(
-        entities: notifDelta,
-        patch: TimelinePatch(
-          query: notifQuery, direction: .refresh, instructions: [.add(notifEntries)], cursors: [:]),
-        issues: []),
-      ticket: notifTicket, lease: notifLease)
+    try await commitPage(
+      store, ticket: notifTicket, entities: notifDelta, instructions: [.add(notifEntries)])
     let notifProjector = TimelineProjector()
     _ = try await measureProjection(
       notifProjector, snapshot: try await store.snapshot(notifBinding))

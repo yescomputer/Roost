@@ -9,30 +9,6 @@ import Testing
 
 @testable import RoostUI
 
-private actor RemovalWrites: PostMutationPerforming {
-  private var pending: CheckedContinuation<MutationOutcome, any Error>?
-  private(set) var calls = 0
-  nonisolated let entered = TestEvents<Void>()
-  func perform(_ action: PostAction, desired: Bool, post: PostIdentity, owner: AccountRef)
-    async throws -> MutationOutcome
-  {
-    calls += 1
-    return try await withCheckedThrowingContinuation {
-      pending = $0
-      entered.send(())
-    }
-  }
-  func answer(_ outcome: MutationOutcome?) {
-    if let outcome {
-      pending?.resume(returning: outcome)
-    } else {
-      pending?.resume(throwing: URLError(.badServerResponse))
-    }
-    pending = nil
-  }
-  var waiting: Bool { pending != nil }
-}
-
 private struct RefusedRemovalSave: RepostRemovalSaving {
   func saveRepostRemoval(_ removal: ConfirmedRepostRemoval, owner: AccountRef) async throws -> Set<
     PostIdentity
@@ -52,11 +28,7 @@ struct RepostRemovalTests {
   )
     async throws -> TimelineBinding
   {
-    let account = account ?? owner
-    let query = QueryIdentity(account: account.id, timeline: timeline)
-    let binding = try await store.bind(slotID: UUID(), query: query, account: account)
-    try await refresh(store, binding: binding)
-    return binding
+    try await refreshedPage(store, account: account ?? owner, timeline: timeline) { batch($0) }
   }
 
   private func batch(_ binding: TimelineBinding, ownID: PostIdentity? = nil) -> NormalizedBatch {
@@ -112,18 +84,6 @@ struct RepostRemovalTests {
       entities: entities,
       patch: TimelinePatch(
         query: query, direction: .refresh, instructions: [.clear, .add(entries)]), issues: [])
-  }
-
-  private func refresh(_ store: TimelineStore, binding: TimelineBinding) async throws {
-    let ticket = try await store.begin(.refresh, binding: binding)
-    try await store.commit(batch(binding), ticket: ticket, lease: lease(ticket))
-  }
-
-  private func lease(_ ticket: TimelineLoadTicket) -> RequestLease {
-    RequestLease(
-      credential: CredentialRef(
-        account: ticket.binding.account, audience: .xWeb, mode: .cookie, revision: 1),
-      queryGeneration: ticket.generation)
   }
 
   private func rows(_ store: TimelineStore, binding: TimelineBinding) async throws
@@ -270,10 +230,10 @@ struct RepostRemovalTests {
     let pending = try await store.begin(.refresh, binding: home)
     _ = try await store.confirmPostInteraction(
       .repost, value: false, outcome: .applied, post: original, account: owner)
-    try await store.commit(batch(home), ticket: pending, lease: lease(pending))
+    try await store.commit(batch(home), ticket: pending, lease: pageLease(pending))
     #expect(try await rows(store, binding: home).count == 3)
     #expect(try await store.snapshot(home).posts[original]?.viewer.fields[.reposted] == false)
-    try await refresh(store, binding: home)
+    try await refreshPage(store, binding: home, batch: batch(home))
     #expect(try await rows(store, binding: home).count == 3)
     let reopened = try await store.bind(slotID: UUID(), query: home.query, account: owner)
     try await store.replay(oldArchive, ticket: store.beginReplay(reopened))
@@ -289,7 +249,7 @@ struct RepostRemovalTests {
     let fresh = try await store.begin(.refresh, binding: home)
     try await store.commit(
       batch(home, ownID: PostIdentity(postID: "synthetic-new-wrapper")), ticket: fresh,
-      lease: lease(fresh))
+      lease: pageLease(fresh))
     #expect(try await rows(store, binding: home).count == 5)
     #expect(try await store.snapshot(home).removedReposts == [ownWrapper])
   }
@@ -299,7 +259,7 @@ struct RepostRemovalTests {
   {
     let store = TimelineStore()
     let home = try await page(store)
-    let writes = RemovalWrites()
+    let writes = ControlledPostWrite()
     let coordinator = PostInteractionCoordinator(store: store, performer: writes)
     let target = PostInteractionTarget(owner: owner, post: original, action: .repost)
     let changes = await coordinator.changes()
@@ -343,7 +303,7 @@ struct RepostRemovalTests {
     let alternate = PostIdentity(postID: "synthetic-closed-wrapper")
     let ticket = try await closedStore.begin(.refresh, binding: closed)
     try await closedStore.commit(
-      batch(closed, ownID: alternate), ticket: ticket, lease: lease(ticket))
+      batch(closed, ownID: alternate), ticket: ticket, lease: pageLease(ticket))
     let oldHome = try await store.archive(home)
     let oldClosed = try await closedStore.close(closed)
     let legacyData = try JSONEncoder().encode(oldHome)
@@ -353,13 +313,11 @@ struct RepostRemovalTests {
     #expect(try JSONDecoder().decode(TimelineArchive.self, from: legacyData) == oldHome)
     try await cache.write(oldHome, ticket: cache.prepareWrite(query: home.query, owner: owner))
     try await cache.write(oldClosed, ticket: cache.prepareWrite(query: closed.query, owner: owner))
-    let other = AccountRef(id: AccountID(userID: "synthetic-second"), sessionGeneration: 1)
-    let otherHome = try await page(store, account: other)
-    let otherArchive = try await store.archive(otherHome)
-    try await cache.write(
-      otherArchive, ticket: cache.prepareWrite(query: otherHome.query, owner: other))
+    let (other, otherHome, otherArchive) = try await saveOtherAccountHome(store, cache: cache) {
+      try await page($0, account: $1)
+    }
     let stale = try await cache.prepareWrite(query: home.query, owner: owner)
-    let writes = RemovalWrites()
+    let writes = ControlledPostWrite()
     let coordinator = PostInteractionCoordinator(
       store: store, performer: writes, persistence: cache)
     let events = await coordinator.events()
@@ -422,7 +380,7 @@ struct RepostRemovalTests {
   func cacheFailureWarnsWithoutRepeatingSuccessfulRemoteCancellation() async throws {
     let store = TimelineStore()
     let home = try await page(store)
-    let writes = RemovalWrites()
+    let writes = ControlledPostWrite()
     let coordinator = PostInteractionCoordinator(
       store: store, performer: writes, persistence: RefusedRemovalSave())
     let model = PostInteractionsModel(coordinator: coordinator)

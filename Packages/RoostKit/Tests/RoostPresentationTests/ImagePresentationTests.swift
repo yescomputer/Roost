@@ -79,6 +79,25 @@ struct ImagePresentationTests {
       maximumDimension: 2)
   }
 
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func test_PLATFORM_05_reusedPresentationRejectsPreviousImage() async throws {
+    let loader = ControlledImageLoader()
+    let starts = await loader.started()
+    let model = ImagePresentation()
+    model.start(try request("old"), using: loader)
+    for await index in starts where index == 1 { break }
+    #expect(!model.owns(try request("new"), loader: loader))
+    model.start(try request("new"), using: loader)
+    for await index in starts where index == 2 { break }
+    let current = try image("new")
+    await loader.complete(2, with: current)
+    try await waitForObservation { model.phase == .loaded }
+    await loader.complete(1, with: try image("old"))
+    await Task.yield()
+    #expect(model.image?.candidate.url == current.candidate.url)
+    #expect(model.phase == .loaded)
+  }
+
   /// A new quality or size of the picture already shown keeps its pixels until the new ones
   /// arrive, and leaving the screen stops the request without dropping a loaded image.
   @Test(.timeLimit(.minutes(1))) @MainActor

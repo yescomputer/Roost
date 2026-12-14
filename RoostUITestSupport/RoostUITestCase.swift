@@ -449,7 +449,7 @@ class RoostUITestCase: XCTestCase {
     }
     XCTAssertGreaterThanOrEqual(item.frame.minX, viewport.minX)
     XCTAssertLessThanOrEqual(item.frame.maxX, viewport.maxX)
-    // Once posts scroll under the strip, iOS 26 and later report the timeline's scroll edge at
+    // Once posts scroll under the strip, the system reports the timeline's scroll edge at
     // the strip's buttons, so `isHittable` is false although a tap reaches the button. Check
     // that the button is on screen instead.
     XCTAssertTrue(item.exists)

@@ -378,7 +378,7 @@ private struct TabBarSettingsView: View {
       Section {
         // Always in edit mode: drag handles to reorder and the system delete control, with
         // the same moves in each row's menu and as VoiceOver actions.
-        ForEach(Array(configuration.tabs.enumerated()), id: \.element) { index, tab in
+        ForEach(configuration.tabs.enumerated(), id: \.element) { index, tab in
           Label(appTabTitleString(tab), systemImage: appTabSystemImage(tab))
             .foregroundStyle(.primary)
             .contextMenu {

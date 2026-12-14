@@ -728,8 +728,8 @@
       .accessibilityIdentifier("account-recovery-card")
     }
 
-    /// From iOS 26 the sheet finishes with the system confirm button; a tinted text button there
-    /// does not keep enough contrast in the dark appearance.
+    /// The sheet finishes with the system confirm button; a tinted text button there does not keep
+    /// enough contrast in the dark appearance.
     private var doneButton: some View { ModalDoneButton { dismiss() } }
     private func beginLogin(target: AccountID? = nil) {
       let label: String? = {

@@ -147,7 +147,7 @@
     }
     var tabCommands: some View {
       Group {
-        ForEach(Array(effectiveTabs.prefix(9).enumerated()), id: \.element) { index, tab in
+        ForEach(effectiveTabs.prefix(9).enumerated(), id: \.element) { index, tab in
           // As choosing the tab does: the shown tab goes back to its root, then to the top.
           Button(title(tab)) { navigation.reselect(tab) }
             .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)

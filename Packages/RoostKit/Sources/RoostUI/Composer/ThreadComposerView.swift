@@ -61,9 +61,7 @@
             if !recoversCurrentPart { status }
           }
           Section {
-            // EnumeratedSequence's collection conformance requires iOS 26; keep the iOS 18
-            // editor on an Array, keyed by each stable item identity.
-            ForEach(Array(model.group.items.enumerated()), id: \.element.id) { index, item in
+            ForEach(model.group.items.enumerated(), id: \.element.id) { index, item in
               ThreadComposerPartRow(
                 model: model, item: item, index: index,
                 confirmed: index < model.group.confirmed.count

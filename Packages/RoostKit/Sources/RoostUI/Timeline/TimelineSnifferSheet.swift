@@ -392,7 +392,7 @@
                   .lineLimit(1)
               }
             }
-            ForEach(Array(preview.sampleSnippets.enumerated()), id: \.offset) { _, snippet in
+            ForEach(preview.sampleSnippets.enumerated(), id: \.offset) { _, snippet in
               Text(verbatim: snippet)
                 .font(.footnote)
                 .foregroundStyle(.secondary)

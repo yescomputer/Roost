@@ -36,7 +36,9 @@ struct FeedStrip<ID: Hashable>: View {
       // The first title starts at the page's text margin.
       .contentMargins(.leading, ReadingStyle.pageInset, for: .scrollContent)
       .scrollIndicators(.hidden)
-      .modifier(FeedStripEdgeEffect())
+      // This horizontal strip is a control, not the page's scrolling content. It must not
+      // paint a partial-width navigation-bar backdrop when SwiftUI extends its safe area.
+      .scrollEdgeEffectHidden()
       .fixedSize(horizontal: false, vertical: true)
       .clipped()
       // A row that scrolls fades out at its end, so a title cut there reads as more to come.
@@ -110,37 +112,13 @@ struct FeedStrip<ID: Hashable>: View {
   }
 }
 
-private struct FeedStripEdgeEffect: ViewModifier {
-  @ViewBuilder func body(content: Content) -> some View {
-    // This horizontal strip is a control, not the page's scrolling content. It must not
-    // paint a partial-width navigation-bar backdrop when SwiftUI extends its safe area.
-    if #available(iOS 26, macOS 26, *) {
-      content.scrollEdgeEffectHidden()
-    } else {
-      content
-    }
-  }
-}
-
-/// From iOS 26 the strip floats over the timeline in glass: the chosen title in tinted glass,
-/// the others in plain glass. Earlier systems keep the tinted capsules.
+/// The strip floats over the timeline in glass: the chosen title in tinted glass, the others in
+/// plain glass.
 private struct FeedStripCapsule: ViewModifier {
   @Environment(\.readingDisplay.accent) private var readingAccent
   let selected: Bool
   func body(content: Content) -> some View {
-    #if os(iOS)
-      if #available(iOS 26, *) {
-        content.floatingGlass(
-          in: Capsule(), tint: selected ? readingAccent.opacity(0.3) : nil, interactive: true)
-      } else {
-        fallback(content)
-      }
-    #else
-      fallback(content)
-    #endif
-  }
-  private func fallback(_ content: Content) -> some View {
-    content.background(
-      selected ? readingAccent.opacity(0.14) : Color.secondary.opacity(0.08), in: Capsule())
+    content.floatingGlass(
+      in: Capsule(), tint: selected ? readingAccent.opacity(0.3) : nil, interactive: true)
   }
 }

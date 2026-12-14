@@ -6,8 +6,7 @@ struct PostIntent: AppIntent {
   static let title = LocalizedStringResource("Compose in Roost")
   static let description = IntentDescription(
     "Open Roost’s editor with text you can review and send.")
-  static let openAppWhenRun = true
-  @available(iOS 26.0, *) static var supportedModes: IntentModes { .foreground }
+  static var supportedModes: IntentModes { .foreground }
   @Parameter(title: "Post content", inputConnectionBehavior: .connectToPreviousIntentResult)
   var content: String?
   static var parameterSummary: some ParameterSummary {
@@ -57,8 +56,7 @@ enum RoostIntentTab: String, AppEnum {
 struct TabIntent: AppIntent {
   static let title = LocalizedStringResource("Open a Roost tab")
   static let description = IntentDescription("Open the Roost tab you choose.")
-  static let openAppWhenRun = true
-  @available(iOS 26.0, *) static var supportedModes: IntentModes { .foreground }
+  static var supportedModes: IntentModes { .foreground }
   @Parameter(title: "Selected tab") var tab: RoostIntentTab
   static var parameterSummary: some ParameterSummary {
     Summary("Open \(\.$tab)")

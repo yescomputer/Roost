@@ -22,7 +22,7 @@
       List {
         Section {
           if draft.base != nil {
-            ForEach(Array(draft.items.enumerated()), id: \.element.id) { index, item in
+            ForEach(draft.items.enumerated(), id: \.element.id) { index, item in
               let layout =
                 dynamicType.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))

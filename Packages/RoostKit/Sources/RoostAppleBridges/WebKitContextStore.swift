@@ -8,10 +8,7 @@ import WebKit
 public final class WebKitContextStore: WebContextStore {
   private static let removalAttemptLimit = 5
   private static let removalRetryDelayStep: Duration = .milliseconds(200)
-  // iOS 18.6 can crash in WebsiteDataStoreIO when enumeration is the process's first
-  // WebKit operation. Creating an isolated in-memory store initializes WebKit safely.
-  private let bootstrapStore: WKWebsiteDataStore
-  public init() { bootstrapStore = .nonPersistent() }
+  public init() {}
 
   public func identifiers() async -> [UUID] {
     await WKWebsiteDataStore.allDataStoreIdentifiers

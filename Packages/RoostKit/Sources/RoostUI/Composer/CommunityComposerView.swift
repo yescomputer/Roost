@@ -59,7 +59,7 @@ struct CommunityComposeStatus: View {
             .font(.footnote).foregroundStyle(.secondary)
           if let rules = model.communityContext?.community.rules, !rules.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-              ForEach(Array(rules.enumerated()), id: \.offset) { index, rule in
+              ForEach(rules.enumerated(), id: \.offset) { index, rule in
                 VStack(alignment: .leading, spacing: 4) {
                   Text(verbatim: "\(index + 1). \(rule.name)").font(.subheadline.bold())
                   if let detail = rule.description { Text(detail).font(.subheadline) }

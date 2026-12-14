@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import altstore_source
 
 INFO = {'CFBundleIdentifier': 'yes.computer.roost', 'CFBundleShortVersionString': '1.2.0',
-        'CFBundleVersion': '4', 'MinimumOSVersion': '18.0'}
+        'CFBundleVersion': '4', 'MinimumOSVersion': '26.0'}
 
 
 def build(previous=None, tag='v1.2.0', info=INFO):

@@ -16,45 +16,36 @@ struct AppearanceRefinementTests {
   @Test func onlyTheSavedContentNoteUsesTheNavigationSubtitle() {
     #expect(
       ReadingStatusPlacement.resolve(
-        hasContent: true, offline: false, saved: true, failed: false,
-        modernNavigation: true, titleHidden: false) == .savedSubtitle)
+        hasContent: true, offline: false, saved: true, failed: false, titleHidden: false)
+        == .savedSubtitle)
     #expect(
       ReadingStatusPlacement.resolve(
-        hasContent: true, offline: false, saved: false, failed: false,
-        modernNavigation: true, titleHidden: false) == .none)
+        hasContent: true, offline: false, saved: false, failed: false, titleHidden: false)
+        == .none)
   }
   @Test(arguments: [false, true])
   func offlineAlwaysKeepsTheStatusStrip(saved: Bool) {
-    for modern in [false, true] {
-      #expect(
-        ReadingStatusPlacement.resolve(
-          hasContent: true, offline: true, saved: saved, failed: false,
-          modernNavigation: modern, titleHidden: false) == .bar)
-    }
+    #expect(
+      ReadingStatusPlacement.resolve(
+        hasContent: true, offline: true, saved: saved, failed: false, titleHidden: false) == .bar)
   }
   @Test(arguments: [false, true])
-  func actionableFailuresNeverMoveIntoTheNavigationTitle(modern: Bool) {
-    for hidden in [false, true] {
-      #expect(
-        ReadingStatusPlacement.resolve(
-          hasContent: true, offline: true, saved: true, failed: true,
-          modernNavigation: modern, titleHidden: hidden) == .bar)
-    }
+  func actionableFailuresNeverMoveIntoTheNavigationTitle(hidden: Bool) {
+    #expect(
+      ReadingStatusPlacement.resolve(
+        hasContent: true, offline: true, saved: true, failed: true, titleHidden: hidden) == .bar)
   }
   @Test(arguments: [false, true])
-  func oldSystemsAndHiddenTitlesKeepTheStatusStrip(saved: Bool) {
+  func hiddenTitlesKeepTheStatusStrip(saved: Bool) {
     #expect(
       ReadingStatusPlacement.resolve(
-        hasContent: true, offline: true, saved: saved, failed: false,
-        modernNavigation: false, titleHidden: false) == .bar)
+        hasContent: true, offline: false, saved: true, failed: false, titleHidden: true) == .bar)
     #expect(
       ReadingStatusPlacement.resolve(
-        hasContent: true, offline: true, saved: saved, failed: false,
-        modernNavigation: true, titleHidden: true) == .bar)
+        hasContent: true, offline: true, saved: saved, failed: false, titleHidden: true) == .bar)
     #expect(
       ReadingStatusPlacement.resolve(
-        hasContent: false, offline: true, saved: saved, failed: true,
-        modernNavigation: true, titleHidden: true) == .none)
+        hasContent: false, offline: true, saved: saved, failed: true, titleHidden: true) == .none)
   }
   @Test func settingsExampleHasNoResourceThatCouldStartAnImageMediaOrTranslationRead() {
     let post = PostAppearancePreviewData.post

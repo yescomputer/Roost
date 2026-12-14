@@ -13,7 +13,7 @@ let core: [SwiftSetting] = [
 
 let package = Package(
   name: "RoostKit",
-  platforms: [.iOS(.v18), .macOS(.v15)],
+  platforms: [.iOS(.v26), .macOS(.v26)],
   products: [
     .library(
       name: "RoostKit",

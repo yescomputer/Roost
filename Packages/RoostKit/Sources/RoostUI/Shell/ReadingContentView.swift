@@ -361,7 +361,7 @@ private struct ReadingSourcesView: View {
   @Environment(\.openRoute) private var openRoute
 
   var body: some View {
-    ForEach(Array(sources.enumerated()), id: \.offset) { index, source in
+    ForEach(sources.enumerated(), id: \.offset) { index, source in
       if let openRoute, case .route(.post(let postID, let media)) = LinkResolver.resolve(source.url)
       {
         Button {

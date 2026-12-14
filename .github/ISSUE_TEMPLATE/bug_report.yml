@@ -42,7 +42,7 @@ body:
     id: os
     attributes:
       label: iOS / iPadOS version & device / 系统版本与机型
-      placeholder: e.g. iOS 18.5, iPhone 16 Pro
+      placeholder: e.g. iOS 26.2, iPhone 16 Pro
     validations:
       required: true
   - type: checkboxes

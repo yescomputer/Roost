@@ -82,7 +82,7 @@ Bookmarks are searchable and recently read posts are kept in your history, so fi
 
 ## Install
 
-Requires iOS / iPadOS 18.0 or later.
+Requires iOS / iPadOS 26.0 or later.
 
 **Build from source**
 

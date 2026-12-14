@@ -475,7 +475,7 @@ extension View {
 
 /// Liquid Glass belongs only to controls fixed on screen above the content: the Home strip,
 /// the composer's tools and full-screen media controls. Rows, cards, badges and banners that
-/// scroll with the content keep plain materials. Before iOS 26 these controls use a material.
+/// scroll with the content keep plain materials.
 enum FloatingGlass {
   /// A control over the page's content.
   case regular
@@ -495,71 +495,37 @@ private struct FloatingGlassModifier<S: Shape>: ViewModifier {
   }
   @Environment(\.colorScheme) private var colorScheme
   @ViewBuilder private func glass(_ content: Content) -> some View {
-    #if os(iOS)
-      if #available(iOS 26, *) {
-        switch style {
-        case .regular:
-          content.glassEffect(glass(.regular), in: shape)
-        case .overMedia:
-          content.background(.black.opacity(0.35), in: shape)
-            .glassEffect(glass(.clear), in: shape)
-        }
-      } else {
-        content.background(.regularMaterial, in: shape)
-      }
-    #else
-      content.background(.regularMaterial, in: shape)
-    #endif
-  }
-  #if os(iOS)
-    @available(iOS 26, *)
-    private func glass(_ base: Glass) -> Glass {
-      var glass = base
-      if let tint { glass = glass.tint(tint) }
-      if interactive { glass = glass.interactive() }
-      return glass
+    switch style {
+    case .regular:
+      content.glassEffect(glass(.regular), in: shape)
+    case .overMedia:
+      content.background(.black.opacity(0.35), in: shape)
+        .glassEffect(glass(.clear), in: shape)
     }
-  #endif
-}
-
-/// A page with a bar of its own over the top of its scrolling content, or one at accessibility
-/// text sizes, ends that content at a hard edge, so text never shows through the bar's titles.
-/// The style changes in place, so the scroll view keeps its identity and position.
-private struct TopBarScrollEdge: ViewModifier {
-  let hard: Bool
-  func body(content: Content) -> some View {
-    #if os(iOS)
-      if #available(iOS 26, *) {
-        content.scrollEdgeEffectStyle(hard ? .hard : .automatic, for: .top)
-      } else {
-        content
-      }
-    #else
-      content
-    #endif
+  }
+  private func glass(_ base: Glass) -> Glass {
+    var glass = base
+    if let tint { glass = glass.tint(tint) }
+    if interactive { glass = glass.interactive() }
+    return glass
   }
 }
 
 extension View {
+  /// A page with a bar of its own over the top of its scrolling content, or one at accessibility
+  /// text sizes, ends that content at a hard edge, so text never shows through the bar's titles.
+  /// The style changes in place, so the scroll view keeps its identity and position.
   func topBarScrollEdge(_ hard: Bool = true) -> some View {
-    modifier(TopBarScrollEdge(hard: hard))
+    scrollEdgeEffectStyle(hard ? .hard : .automatic, for: .top)
   }
 }
 
-/// Lets neighbouring glass shapes blend as one group where the system supports it.
+/// Lets neighbouring glass shapes blend as one group.
 struct FloatingGlassGroup<Content: View>: View {
   var spacing: CGFloat? = nil
   @ViewBuilder let content: Content
   var body: some View {
-    #if os(iOS)
-      if #available(iOS 26, *) {
-        GlassEffectContainer(spacing: spacing) { content }
-      } else {
-        content
-      }
-    #else
-      content
-    #endif
+    GlassEffectContainer(spacing: spacing) { content }
   }
 }
 

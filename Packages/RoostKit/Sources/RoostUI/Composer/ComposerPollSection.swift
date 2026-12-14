@@ -40,7 +40,7 @@
             }
             .accessibilityIdentifier("composer-poll-use-images")
           }
-          ForEach(Array(poll.choices.enumerated()), id: \.element.id) { index, choice in
+          ForEach(poll.choices.enumerated(), id: \.element.id) { index, choice in
             VStack(alignment: .leading, spacing: 6) {
               HStack {
                 Text("Choice \(index + 1)").font(.caption).foregroundStyle(.secondary)

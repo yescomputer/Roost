@@ -51,13 +51,11 @@ import UIKit
     func scrollViews(_ view: UIView) -> [UIScrollView] {
       (view as? UIScrollView).map { [$0] } ?? view.subviews.flatMap(scrollViews)
     }
-    if #available(iOS 26, *) {
-      let strip = try #require(
-        scrollViews(host.view).first {
-          $0.contentSize.width > $0.bounds.width || $0.bounds.height < 200
-        })
-      #expect(strip.topEdgeEffect.isHidden)
-      #expect(strip.bottomEdgeEffect.isHidden)
-    }
+    let strip = try #require(
+      scrollViews(host.view).first {
+        $0.contentSize.width > $0.bounds.width || $0.bounds.height < 200
+      })
+    #expect(strip.topEdgeEffect.isHidden)
+    #expect(strip.bottomEdgeEffect.isHidden)
   }
 }

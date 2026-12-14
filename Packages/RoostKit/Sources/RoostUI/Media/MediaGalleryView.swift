@@ -585,7 +585,7 @@ struct MediaGalleryView: View {
   private var results: some View {
     NavigationStack {
       List {
-        ForEach(Array(item.collection.enumerated()), id: \.element.id) { index, media in
+        ForEach(item.collection.enumerated(), id: \.element.id) { index, media in
           MediaSaveResultRow(
             media: media, index: index, state: batch?.states[media.id] ?? .pending,
             owner: item.owner, images: images, environment: environment, allowed: canView)

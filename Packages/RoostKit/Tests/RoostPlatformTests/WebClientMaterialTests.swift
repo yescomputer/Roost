@@ -144,7 +144,9 @@ struct WebClientMaterialTests {
     let pages = SyntheticPages(page: page())
     let failure = URLError(
       .secureConnectionFailed,
-      userInfo: [NSURLErrorFailingURLStringErrorKey: "https://example.invalid/SYNTHETIC-PRIVATE"])
+      userInfo: [
+        NSURLErrorFailingURLErrorKey: URL(string: "https://example.invalid/SYNTHETIC-PRIVATE")!
+      ])
     await pages.set(failure: failure)
     let reports = Mutex<[WebClientMaterialReport]>([])
     let cache = WebClientMaterialCache(

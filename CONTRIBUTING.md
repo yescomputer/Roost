@@ -10,7 +10,7 @@ Thank you for your interest in contributing to Roost! Roost is an independent, n
 
 - macOS with **Xcode 27** (verified on Xcode 27.2 / Swift 6.4 / iOS 27.2 SDK)
 - Python 3
-- At least one available iOS 18+ Simulator in Xcode
+- At least one available iOS 26+ Simulator in Xcode
 
 ```sh
 ./scripts/bootstrap.sh

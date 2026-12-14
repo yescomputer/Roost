@@ -316,8 +316,8 @@
       mentions.completed(text: edit.text, selection: edit.selection)
     }
 
-    /// Closing keeps the draft: with unsaved changes it first asks whether to save them. From
-    /// iOS 26 the sheet uses the system close button, which that role describes.
+    /// Closing keeps the draft: with unsaved changes it first asks whether to save them. The
+    /// sheet uses the system close button, which that role describes.
     var closeButton: some View {
       ModalCloseButton(action: close)
     }

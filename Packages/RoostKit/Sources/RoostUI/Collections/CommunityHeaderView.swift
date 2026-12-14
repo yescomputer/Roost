@@ -70,7 +70,7 @@ struct CommunityHeaderView: View {
       if let rules = community.rules, !rules.isEmpty {
         DisclosureGroup {
           VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(rules.enumerated()), id: \.offset) { index, rule in
+            ForEach(rules.enumerated(), id: \.offset) { index, rule in
               VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: "\(index + 1). \(rule.name)").font(.subheadline.bold())
                   .foregroundStyle(.primary)
@@ -302,7 +302,7 @@ private struct CommunityRulesSheet: View {
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }
-        ForEach(Array((community.rules ?? []).enumerated()), id: \.offset) { index, rule in
+        ForEach((community.rules ?? []).enumerated(), id: \.offset) { index, rule in
           Section {
             Text(verbatim: "\(index + 1). \(rule.name)")
               .font(.headline)

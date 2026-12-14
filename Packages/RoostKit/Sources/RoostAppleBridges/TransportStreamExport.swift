@@ -6,8 +6,8 @@ import RoostMedia
 actor TransportStreamExport {
   private let source: URL
   private let output: URL
-  private var video: TransportWriterInput?
-  private var audio: TransportWriterInput?
+  private var video: AVAssetWriterInput.SampleBufferReceiver?
+  private var audio: AVAssetWriterInput.SampleBufferReceiver?
   init(source: URL, output: URL) {
     self.source = source
     self.output = output
@@ -34,10 +34,10 @@ actor TransportStreamExport {
     }
     let writer = try AVAssetWriter(outputURL: output, fileType: .mp4)
     video = try formats.videoFormat.map {
-      try TransportWriterInput(writer: writer, kind: .video, format: $0)
+      try Self.makeInputReceiver(writer: writer, kind: .video, format: $0)
     }
     audio = try formats.audioFormat.map {
-      try TransportWriterInput(writer: writer, kind: .audio, format: $0)
+      try Self.makeInputReceiver(writer: writer, kind: .audio, format: $0)
     }
     guard writer.startWriting() else { throw HLSFailure.exportFailed }
     writer.startSession(atSourceTime: CMTime(value: start, timescale: 90000))
@@ -71,14 +71,16 @@ actor TransportStreamExport {
       guard packet.kind == kind else { continue }
       if kind == .audio {
         for sample in try samples.audio(packet) {
-          try await input.append(sample)
+          try Task.checkCancellation()
+          try await input.append(sample.ready())
         }
       } else {
         if let previous {
           duration = packet.decode - previous.decode
           guard duration > 0 else { throw HLSFailure.unsupportedLayout }
           if let sample = try samples.video(previous, duration: duration) {
-            try await input.append(sample)
+            try Task.checkCancellation()
+            try await input.append(sample.ready())
           }
         }
         previous = packet
@@ -86,41 +88,16 @@ actor TransportStreamExport {
       await Task.yield()
     }
     if let previous, let sample = try samples.video(previous, duration: duration) {
-      try await input.append(sample)
+      try Task.checkCancellation()
+      try await input.append(sample.ready())
     }
   }
-}
 
-/// Keeps both the current receiver API and the iOS 18 writer API behind one actor boundary.
-private nonisolated final class TransportWriterInput {
-  private let appendBuffer: (TransportMediaSample) async throws -> Void
-  private let finishInput: () -> Void
-
-  init(writer: AVAssetWriter, kind: AVMediaType, format: CMFormatDescription) throws {
+  private static func makeInputReceiver(
+    writer: AVAssetWriter, kind: AVMediaType, format: CMFormatDescription
+  ) throws -> AVAssetWriterInput.SampleBufferReceiver {
     let input = AVAssetWriterInput(mediaType: kind, outputSettings: nil, sourceFormatHint: format)
     guard writer.canAdd(input) else { throw HLSFailure.unsupportedLayout }
-    if #available(iOS 26, macOS 26, *) {
-      let receiver = writer.inputReceiver(for: input)
-      appendBuffer = { buffer in
-        try Task.checkCancellation()
-        try await receiver.append(buffer.ready())
-      }
-      finishInput = { receiver.finish() }
-    } else {
-      writer.add(input)
-      appendBuffer = { buffer in
-        while !input.isReadyForMoreMediaData {
-          try Task.checkCancellation()
-          guard writer.status == .writing else { throw HLSFailure.exportFailed }
-          try await Task.sleep(for: .milliseconds(2))
-        }
-        try Task.checkCancellation()
-        guard input.append(try buffer.legacy()) else { throw HLSFailure.exportFailed }
-      }
-      finishInput = { input.markAsFinished() }
-    }
+    return writer.inputReceiver(for: input)
   }
-
-  func append(_ buffer: TransportMediaSample) async throws { try await appendBuffer(buffer) }
-  func finish() { finishInput() }
 }

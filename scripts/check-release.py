@@ -77,7 +77,7 @@ def begin(directory):
 
 def macho(data):
     # Constants and command layout follow the current SDK mach-o/loader.h. Device
-    # archives for the iOS 18 minimum are thin arm64; reject unknown representations.
+    # archives for the iOS 26 minimum are thin arm64; reject unknown representations.
     if len(data) < 32 or data[:4] != MACHO_MAGICS[0]:
         raise ValueError('Expected a thin little-endian arm64 Mach-O')
     _, cpu, _, kind, count, command_bytes, _, _ = struct.unpack_from('<IiiIIIII', data)

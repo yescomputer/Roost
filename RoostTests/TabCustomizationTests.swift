@@ -16,17 +16,15 @@ import Testing
       defaults.removeObject(forKey: Self.secondaryKey)
     }
     var layout = TabViewCustomization()
-    if #available(iOS 18.4, *) { layout[tab: "roost.search"].sidebarVisibility = .hidden }
+    layout[tab: "roost.search"].sidebarVisibility = .hidden
     let stored = AppStorage(wrappedValue: TabViewCustomization(), Self.primaryKey, store: defaults)
     stored.wrappedValue = layout
     let reopened = AppStorage(
       wrappedValue: TabViewCustomization(), Self.primaryKey, store: defaults)
     let other = AppStorage(wrappedValue: TabViewCustomization(), Self.secondaryKey, store: defaults)
     #expect(reopened.wrappedValue == layout)
-    if #available(iOS 18.4, *) {
-      #expect(reopened.wrappedValue[tab: "roost.search"].sidebarVisibility == .hidden)
-      #expect(other.wrappedValue[tab: "roost.search"].sidebarVisibility != .hidden)
-    }
+    #expect(reopened.wrappedValue[tab: "roost.search"].sidebarVisibility == .hidden)
+    #expect(other.wrappedValue[tab: "roost.search"].sidebarVisibility != .hidden)
     #expect(defaults.object(forKey: Self.secondaryKey) == nil)
   }
 }

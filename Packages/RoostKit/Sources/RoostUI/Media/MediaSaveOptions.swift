@@ -19,7 +19,7 @@ struct VideoSaveOptions: View {
         .accessibilityIdentifier("media-download-not-allowed")
     } else {
       Button("Best available quality") { save(.best) }
-      ForEach(Array(MediaSavePlanner.videoOptions(media).enumerated()), id: \.element.variant.url) {
+      ForEach(MediaSavePlanner.videoOptions(media).enumerated(), id: \.element.variant.url) {
         index, option in
         Button {
           save(.video(option.variant.url))
@@ -50,7 +50,7 @@ struct PostMediaSaveActions: View {
     } else if !media.isEmpty {
       Menu {
         MediaSaveScopeActions(media: media, save: save)
-        ForEach(Array(media.enumerated()), id: \.element.id) { index, item in
+        ForEach(media.enumerated(), id: \.element.id) { index, item in
           if [.video, .animatedGIF].contains(item.kind) {
             Menu("Media \(index + 1)") {
               VideoSaveOptions(media: item) { save([item.id], $0) }
@@ -201,7 +201,7 @@ struct MediaSaveResultsView: View {
   var body: some View {
     NavigationStack {
       List {
-        ForEach(Array(presentation.media.enumerated()), id: \.element.id) { index, media in
+        ForEach(presentation.media.enumerated(), id: \.element.id) { index, media in
           MediaSaveResultRow(
             media: media, index: index, state: batch.states[media.id] ?? .pending,
             owner: presentation.owner, images: images, environment: environment)

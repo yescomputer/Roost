@@ -60,7 +60,7 @@ struct DiagnosticReportsView: View {
       }
       if !recentEvents.isEmpty {
         Section("Recent app events") {
-          ForEach(Array(recentEvents.suffix(25).reversed().enumerated()), id: \.offset) {
+          ForEach(recentEvents.suffix(25).reversed().enumerated(), id: \.offset) {
             _, entry in
             VStack(alignment: .leading, spacing: 2) {
               Text(verbatim: title(entry))

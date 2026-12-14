@@ -412,12 +412,16 @@ private actor PostPreviewImages: ImageLoading {
 
   @Test func nativeActionNameCountAndPendingStateUpdateWithoutExpandingHitBounds() async throws {
     let host = UIHostingController(rootView: AnyView(EmptyView()))
-    let window = UIWindow(frame: UIScreen.main.bounds)
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let oldKey = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
     window.rootViewController = host
     window.makeKeyAndVisible()
     defer {
       window.isHidden = true
       window.rootViewController = nil
+      oldKey?.makeKey()
     }
     func find(_ view: UIView) -> BoundedPostControl? {
       if let control = view as? BoundedPostControl { return control }
@@ -458,12 +462,16 @@ private actor PostPreviewImages: ImageLoading {
           selected: true, identifier: "hosted-management", action: {}
         ).fixedSize().frame(minHeight: 44)
       }.onTapGesture {})
-    let window = UIWindow(frame: UIScreen.main.bounds)
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let oldKey = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
     window.rootViewController = host
     window.makeKeyAndVisible()
     defer {
       window.isHidden = true
       window.rootViewController = nil
+      oldKey?.makeKey()
     }
     for _ in 0..<10 {
       await Task.yield()
@@ -495,12 +503,16 @@ private actor PostPreviewImages: ImageLoading {
         count: "GIF", image: "play.fill", tint: .primary, pending: false, selected: false,
         identifier: "inline-media-play", name: "Play media", horizontalPadding: 8
       ) { toggles += 1 }.fixedSize().background(.regularMaterial, in: Capsule()))
-    let window = UIWindow(frame: UIScreen.main.bounds)
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let oldKey = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
     window.rootViewController = host
     window.makeKeyAndVisible()
     defer {
       window.isHidden = true
       window.rootViewController = nil
+      oldKey?.makeKey()
     }
     func find(_ view: UIView) -> BoundedPostControl? {
       if let control = view as? BoundedPostControl { return control }

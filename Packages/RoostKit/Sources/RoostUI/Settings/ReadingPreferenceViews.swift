@@ -165,7 +165,7 @@ struct PostActionBarSettingsView: View {
       Section {
         // Always in edit mode: drag handles to reorder, with the same moves in each row's menu
         // and as VoiceOver actions; the switch shows or hides the action.
-        ForEach(Array(arrangement.order.enumerated()), id: \.element) { index, action in
+        ForEach(arrangement.order.enumerated(), id: \.element) { index, action in
           Toggle(
             isOn: Binding(
               get: { arrangement.isVisible(action) },

@@ -290,15 +290,16 @@ import UniformTypeIdentifiers
     #expect(fallback.source == .fallback)
     #expect(fallback.profile.source == .fallback)
     // Without Safari's tokens X sends the sign-in to Safari, so the fallback carries them too.
-    #expect(fallback.profile.userAgent.hasSuffix("Version/18.0 Mobile/15E148 Safari/604.1"))
+    #expect(fallback.profile.userAgent.hasSuffix("Version/26.0 Mobile/15E148 Safari/604.1"))
   }
 
   @Test func loginAgentsTakeSafarisMobileFormForTheRunningSystem() {
     #expect(
-      SafariUserAgent.applicationName(systemVersion: "18.6")
-        == "Version/18.6 Mobile/15E148 Safari/604.1")
-    #expect(SafariUserAgent.applicationName(systemVersion: "18.6.2").hasPrefix("Version/18.6 "))
-    #expect(SafariUserAgent.applicationName(systemVersion: "18").hasPrefix("Version/18.0 "))
+      SafariUserAgent.applicationName(systemVersion: "26.1")
+        == "Version/26.1 Mobile/15E148 Safari/604.1")
+    #expect(SafariUserAgent.applicationName(systemVersion: "26.1.2").hasPrefix("Version/26.1 "))
+    #expect(SafariUserAgent.applicationName(systemVersion: "26").hasPrefix("Version/26.0 "))
+    #expect(SafariUserAgent.applicationName(systemVersion: "").hasPrefix("Version/26.0 "))
     #expect(SafariUserAgent.applicationName(systemVersion: "27.0").hasPrefix("Version/27.0 "))
   }
   @Test func accountBoundImagesDoNotSendSessionCookiesAndRejectPreviousOwner() async throws {

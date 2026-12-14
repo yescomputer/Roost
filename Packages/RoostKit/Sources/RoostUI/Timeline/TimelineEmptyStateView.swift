@@ -495,24 +495,16 @@ struct StackedTimelineNavigationModifier: ViewModifier {
   let account: AccountRef
   @State private var showsSavedSubtitle = false
   func body(content: Content) -> some View {
-    let base = content.onPreferenceChange(TimelineNavigationSubtitleKey.self) {
-      showsSavedSubtitle = $0
-    }
-    let withSubtitle = applySubtitle(base)
+    let withSubtitle =
+      content
+      .onPreferenceChange(TimelineNavigationSubtitleKey.self) { showsSavedSubtitle = $0 }
+      .navigationSubtitle(showsSavedSubtitle ? Text("Showing cached content") : Text(verbatim: ""))
     if let query, TimelineContentFilters.supports(query) {
       withSubtitle.toolbarTitleMenu {
         TimelineTypeFilterMenuContent(query: query, account: account)
       }
     } else {
       withSubtitle
-    }
-  }
-  @ViewBuilder private func applySubtitle<V: View>(_ view: V) -> some View {
-    if #available(iOS 26, *) {
-      view.navigationSubtitle(
-        showsSavedSubtitle ? Text("Showing cached content") : Text(verbatim: ""))
-    } else {
-      view
     }
   }
 }
@@ -542,7 +534,7 @@ struct TimelineSkeleton: View {
   var body: some View {
     VStack(spacing: 0) {
       if shown {
-        ForEach(Array(Self.lines.enumerated()), id: \.offset) { _, lines in
+        ForEach(Self.lines.enumerated(), id: \.offset) { _, lines in
           row(lines: lines)
           Divider()
         }

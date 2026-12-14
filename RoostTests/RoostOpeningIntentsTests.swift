@@ -16,8 +16,7 @@ import Testing
     _ = try await intent.perform()
     #expect(requests.pending?.action == .compose(text))
     #expect(requests.pending?.owner == owner)
-    #expect(PostIntent.openAppWhenRun)
-    if #available(iOS 26.0, *) { #expect(PostIntent.supportedModes == .foreground) }
+    #expect(PostIntent.supportedModes == .foreground)
     #expect(requests.take(for: owner) == .compose(text))
     #expect(requests.take(for: owner) == nil)
   }
@@ -34,8 +33,7 @@ import Testing
       _ = try await TabIntent(requests: requests, tab: tab).perform()
       #expect(requests.take(for: owner) == .tab(tab.appTab))
     }
-    #expect(TabIntent.openAppWhenRun)
-    if #available(iOS 26.0, *) { #expect(TabIntent.supportedModes == .foreground) }
+    #expect(TabIntent.supportedModes == .foreground)
   }
   /// Two App Shortcuts, well under the system's limit of ten; their phrases are checked
   /// against AppShortcuts.xcstrings by check-localization.py.

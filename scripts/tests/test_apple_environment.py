@@ -12,7 +12,7 @@ OTHER_UDID = '22222222-3333-4444-8555-666666666666'
 
 class AppleEnvironmentTests(unittest.TestCase):
     def inventory(self, **changes):
-        return {'devices': {'com.apple.CoreSimulator.SimRuntime.iOS-18-5': [
+        return {'devices': {'com.apple.CoreSimulator.SimRuntime.iOS-26-2': [
             dict(udid=SAMPLE_UDID, name='iPhone 16 Pro', isAvailable=True, state='Shutdown', **changes),
         ]}}
 
@@ -31,7 +31,7 @@ class AppleEnvironmentTests(unittest.TestCase):
         self.assertEqual(result['xcodeBuild'], '27C5a')
 
     def test_auto_prefers_booted_device_and_explicit_id_or_name_resolves(self):
-        inventory = {'devices': {'com.apple.CoreSimulator.SimRuntime.iOS-18-5': [
+        inventory = {'devices': {'com.apple.CoreSimulator.SimRuntime.iOS-26-2': [
             dict(udid=SAMPLE_UDID, name='iPhone 16 Pro', isAvailable=True, state='Shutdown'),
             dict(udid=OTHER_UDID, name='iPhone 16', isAvailable=True, state='Booted'),
         ]}}
@@ -43,15 +43,15 @@ class AppleEnvironmentTests(unittest.TestCase):
             self.validate(destination='platform=iOS Simulator,name=iPhone 16 Pro', inventory=inventory)['udid'],
             SAMPLE_UDID)
 
-    def test_auto_skips_booted_runtime_below_ios_18_deployment_target(self):
+    def test_auto_skips_booted_runtime_below_ios_26_deployment_target(self):
         inventory = {'devices': {
-            'com.apple.CoreSimulator.SimRuntime.iOS-17-5': [
+            'com.apple.CoreSimulator.SimRuntime.iOS-18-5': [
                 dict(udid=OTHER_UDID, name='iPhone 15 Pro', isAvailable=True, state='Booted'),
             ],
-            'com.apple.CoreSimulator.SimRuntime.tvOS-18-5': [
+            'com.apple.CoreSimulator.SimRuntime.tvOS-26-2': [
                 dict(udid='33333333-4444-4555-8666-777777777777', name='Apple TV 4K', isAvailable=True, state='Booted'),
             ],
-            'com.apple.CoreSimulator.SimRuntime.iOS-18-5': [
+            'com.apple.CoreSimulator.SimRuntime.iOS-26-2': [
                 dict(udid=SAMPLE_UDID, name='iPhone 16 Pro', isAvailable=True, state='Shutdown'),
             ],
         }}
@@ -94,8 +94,8 @@ class AppleEnvironmentTests(unittest.TestCase):
     def test_missing_unavailable_or_malformed_destination_is_rejected(self):
         base = self.inventory()
         for inventory in [{'devices': {}},
-                          {'devices': {'com.apple.CoreSimulator.SimRuntime.iOS-18-5': [
-                              dict(base['devices']['com.apple.CoreSimulator.SimRuntime.iOS-18-5'][0], isAvailable=False)]}}]:
+                          {'devices': {'com.apple.CoreSimulator.SimRuntime.iOS-26-2': [
+                              dict(base['devices']['com.apple.CoreSimulator.SimRuntime.iOS-26-2'][0], isAvailable=False)]}}]:
             with self.subTest(inventory=inventory), self.assertRaises(ValueError):
                 self.validate(inventory=inventory)
         for bad in ['', 'generic/platform=iOS Simulator', 'platform=iOS Simulator,id=not-a-uuid',

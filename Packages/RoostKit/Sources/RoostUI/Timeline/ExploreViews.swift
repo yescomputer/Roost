@@ -289,7 +289,7 @@ struct ExploreSettingsView: View {
           if value.places.isEmpty {
             Text("No selected location").accessibilityIdentifier("explore-places-empty")
           } else {
-            ForEach(Array(value.places.enumerated()), id: \.offset) { _, place in
+            ForEach(value.places.enumerated(), id: \.offset) { _, place in
               Text(verbatim: place.at(["name"])?.stringValue ?? "")
                 .accessibilityIdentifier("explore-selected-location")
             }

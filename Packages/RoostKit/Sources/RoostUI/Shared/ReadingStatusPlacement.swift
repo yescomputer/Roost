@@ -6,11 +6,10 @@ import SwiftUI
 nonisolated enum ReadingStatusPlacement: Equatable, Sendable {
   case none, bar, savedSubtitle
   static func resolve(
-    hasContent: Bool, offline: Bool, saved: Bool, failed: Bool,
-    modernNavigation: Bool, titleHidden: Bool
+    hasContent: Bool, offline: Bool, saved: Bool, failed: Bool, titleHidden: Bool
   ) -> Self {
     guard hasContent, offline || saved || failed else { return .none }
-    guard modernNavigation, !titleHidden, !failed, !offline else { return .bar }
+    guard !titleHidden, !failed, !offline else { return .bar }
     return .savedSubtitle
   }
 }

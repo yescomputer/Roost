@@ -18,7 +18,7 @@ struct FailureCategoryTests {
       domain: NSCocoaErrorDomain, code: CocoaError.fileWriteOutOfSpace.rawValue,
       userInfo: [
         NSFilePathErrorKey: "/PRIVATE-PATH", NSLocalizedDescriptionKey: "PRIVATE-BODY",
-        NSURLErrorFailingURLStringErrorKey: "https://fixture.invalid/PRIVATE-TOKEN",
+        NSURLErrorFailingURLErrorKey: URL(string: "https://fixture.invalid/PRIVATE-TOKEN")!,
       ])
     let value = FailureCategory.classify(failure)
     let encoded = String(decoding: try JSONEncoder().encode(value), as: UTF8.self)

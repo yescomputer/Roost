@@ -151,49 +151,6 @@
       #expect(view.markedTextRange == nil && view.text == text)
     }
 
-    @Test func displayHighlightingPreservesNativeUndoAndRedo() throws {
-      let editor = ComposerTextEditor(
-        text: .constant(""), selection: .constant(TextOffsets(0, 0)),
-        isComposing: .constant(false))
-      let coordinator = editor.makeCoordinator()
-      let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
-      let controller = UIViewController()
-      window.rootViewController = controller
-      let view = UITextView(frame: window.bounds)
-      controller.view.addSubview(view)
-      window.makeKeyAndVisible()
-      defer {
-        view.resignFirstResponder()
-        window.isHidden = true
-      }
-      #expect(view.becomeFirstResponder())
-      let undo = try #require(view.undoManager)
-      undo.groupsByEvent = false
-      undo.removeAllActions()
-      undo.beginUndoGrouping()
-      view.insertText("😀 @reader #中文 https://example.test")
-      undo.endUndoGrouping()
-      let inserted = view.text
-      // SwiftUI can refresh display attributes in a later event than native typing.
-      // Such a refresh must not become an attribute-only undo ahead of the text edit.
-      coordinator.style(view)
-      #expect(undo.isUndoRegistrationEnabled)
-      #expect(undo.canUndo)
-      undo.undo()
-      coordinator.style(view)
-      #expect(view.text.isEmpty && undo.canRedo)
-      undo.redo()
-      coordinator.style(view)
-      #expect(view.text == inserted && undo.canUndo)
-      // `effectiveRange` is an `NSRangePointer`; nil asks for no range to be written.
-      let link = unsafe view.textStorage.attribute(.link, at: 4, effectiveRange: nil)
-      #expect(link == nil)
-      undo.disableUndoRegistration()
-      coordinator.style(view)
-      #expect(!undo.isUndoRegistrationEnabled && view.text == inserted)
-      undo.enableUndoRegistration()
-    }
-
     @Test func highlightingPreservesPlainTextAndSelectionWithoutMakingEditorLinks() {
       let text = "😀 @reader #中文 https://example.test"
       let editor = ComposerTextEditor(

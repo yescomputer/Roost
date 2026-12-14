@@ -17,7 +17,7 @@ from verification import ROOT
 VERSION = r'\d+\.\d+(?:\.\d+)?'
 UUID_RE = re.compile(r'^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$')
 RUNTIME_VERSION_RE = re.compile(r'iOS[- ](\d+)(?:[-.](\d+))?(?:[-.](\d+))?')
-MIN_IOS_RUNTIME = (18, 0, 0)
+MIN_IOS_RUNTIME = (26, 0, 0)
 
 
 def configured_destination(root=ROOT, env=None):
@@ -80,7 +80,7 @@ def resolve_simulator(destination, inventory):
         iphones = [(r, d) for r, d in available if 'iPhone' in d.get('name', '')]
         candidates = iphones or available
         if not candidates:
-            raise ValueError('No available iOS 18+ Simulator found; install or create one in Xcode')
+            raise ValueError('No available iOS 26+ Simulator found; install or create one in Xcode')
         runtime, device = max(candidates, key=lambda item: _device_rank(*item))
         return runtime, device, f'platform=iOS Simulator,id={device["udid"]}'
     if destination.startswith('platform=iOS Simulator,id='):
@@ -95,7 +95,7 @@ def resolve_simulator(destination, inventory):
             raise ValueError('Configured Simulator UDID is missing or unavailable; no replacement will be created')
         runtime, device = matches[0]
         if 'iOS' not in runtime or _runtime_key(runtime) < MIN_IOS_RUNTIME:
-            raise ValueError('Configured Simulator runtime must be iOS 18.0 or later')
+            raise ValueError('Configured Simulator runtime must be iOS 26.0 or later')
         return runtime, device, destination
     name = destination.split('name=', 1)[1]
     matches = [(r, d) for r, d in available if d.get('name') == name]

@@ -636,17 +636,17 @@ nonisolated struct TimelineReadingStatusInputs: Equatable, Sendable {
   let saved: Bool
   let failed: Bool
   @MainActor func placement(
-    modernNavigation: Bool, supportsChrome: Bool, exposureIsActive: Bool, reduceMotion: Bool,
+    supportsChrome: Bool, exposureIsActive: Bool, reduceMotion: Bool,
     surface: TimelineScrollSurfaceState
   ) -> ReadingStatusPlacement {
     // Only a passive stale-cache notice switches between subtitle and top bar when the title
     // hides; short-circuit before reading `surface.chromeHidden` for fresh online timelines.
     let titleHidden =
-      (hasContent && saved && !offline && !failed && modernNavigation && supportsChrome
-        && exposureIsActive && !reduceMotion) && surface.chromeHidden
+      (hasContent && saved && !offline && !failed && supportsChrome && exposureIsActive
+        && !reduceMotion) && surface.chromeHidden
     return .resolve(
       hasContent: hasContent, offline: offline, saved: saved, failed: failed,
-      modernNavigation: modernNavigation, titleHidden: titleHidden)
+      titleHidden: titleHidden)
   }
 }
 
@@ -659,21 +659,14 @@ struct TimelineReadingStatusNavigation: ViewModifier {
   let exposureIsActive: Bool
   let reduceMotion: Bool
   private var showsSavedSubtitle: Bool {
-    let modern: Bool
-    if #available(iOS 26, *) { modern = true } else { modern = false }
-    return inputs.placement(
-      modernNavigation: modern, supportsChrome: supportsChrome,
-      exposureIsActive: exposureIsActive, reduceMotion: reduceMotion, surface: surface)
-      == .savedSubtitle
+    inputs.placement(
+      supportsChrome: supportsChrome, exposureIsActive: exposureIsActive,
+      reduceMotion: reduceMotion, surface: surface) == .savedSubtitle
   }
   func body(content: Content) -> some View {
     if ownsNavigationChrome {
-      if #available(iOS 26, *) {
-        content.navigationSubtitle(
-          showsSavedSubtitle ? Text("Showing cached content") : Text(verbatim: ""))
-      } else {
-        content
-      }
+      content.navigationSubtitle(
+        showsSavedSubtitle ? Text("Showing cached content") : Text(verbatim: ""))
     } else {
       content.preference(
         key: TimelineNavigationSubtitleKey.self,
@@ -690,11 +683,9 @@ struct TimelineReadingStatusBar<Status: View>: View {
   let reduceMotion: Bool
   @ViewBuilder let status: () -> Status
   private var showsBar: Bool {
-    let modern: Bool
-    if #available(iOS 26, *) { modern = true } else { modern = false }
-    return inputs.placement(
-      modernNavigation: modern, supportsChrome: supportsChrome,
-      exposureIsActive: exposureIsActive, reduceMotion: reduceMotion, surface: surface) == .bar
+    inputs.placement(
+      supportsChrome: supportsChrome, exposureIsActive: exposureIsActive,
+      reduceMotion: reduceMotion, surface: surface) == .bar
   }
   var body: some View {
     if showsBar { status() }

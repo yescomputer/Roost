@@ -4,7 +4,7 @@ import Testing
 struct AppInfoPlistTests {
   @Test func appConfigurationPreservesMinimumPlatformAndTransportSecurity() {
     let bundle = Bundle.main
-    #expect(bundle.object(forInfoDictionaryKey: "MinimumOSVersion") as? String == "18.0")
+    #expect(bundle.object(forInfoDictionaryKey: "MinimumOSVersion") as? String == "26.0")
     let ats = bundle.object(forInfoDictionaryKey: "NSAppTransportSecurity") as? [String: Any]
     #expect(ats?["NSAllowsArbitraryLoads"] as? Bool != true)
     #expect(bundle.object(forInfoDictionaryKey: "UIDeviceFamily") as? [Int] == [1, 2])

@@ -133,26 +133,12 @@
           .id(account)
         }
     }
-    /// From iOS 26 the strip is a bar over the timeline: posts scroll under it behind a hard
-    /// edge, so text never shows through its titles, and the reading anchor and bar hiding keep
-    /// working on the same scroll view.
-    @ViewBuilder private var feedWithStrip: some View {
-      #if os(iOS)
-        if #available(iOS 26, *) {
-          feed.safeAreaBar(edge: .top, spacing: 0) { strip }
-            .topBarScrollEdge()
-        } else {
-          VStack(spacing: 0) {
-            strip
-            feed
-          }
-        }
-      #else
-        VStack(spacing: 0) {
-          strip
-          feed
-        }
-      #endif
+    /// The strip is a bar over the timeline: posts scroll under it behind a hard edge, so text
+    /// never shows through its titles, and the reading anchor and bar hiding keep working on the
+    /// same scroll view.
+    private var feedWithStrip: some View {
+      feed.safeAreaBar(edge: .top, spacing: 0) { strip }
+        .topBarScrollEdge()
     }
     private var strip: some View {
       HStack(spacing: 0) {

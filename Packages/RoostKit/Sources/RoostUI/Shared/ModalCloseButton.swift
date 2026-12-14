@@ -1,16 +1,11 @@
 package import SwiftUI
 
-/// A sheet's finish control. From iOS 26 it is the system confirm button, as Accounts uses;
-/// it keeps the name "Done" for VoiceOver.
+/// A sheet's finish control: the system confirm button, keeping "Done" for VoiceOver.
 package struct ModalDoneButton: View {
   let action: () -> Void
   package init(action: @escaping () -> Void) { self.action = action }
   package var body: some View {
-    if #available(iOS 26, macOS 26, *) {
-      Button(role: .confirm, action: action).accessibilityLabel(Text("Done"))
-    } else {
-      Button("Done", action: action)
-    }
+    Button(role: .confirm, action: action).accessibilityLabel(Text("Done"))
   }
 }
 
@@ -45,13 +40,8 @@ private struct PrimaryConfirmationStyle: PrimitiveButtonStyle {
 struct ModalCloseButton: View {
   let action: () -> Void
   var body: some View {
-    Group {
-      if #available(iOS 26, macOS 26, *) {
-        Button(role: .close, action: action)
-      } else {
-        Button("Close", action: action)
-      }
-    }.keyboardShortcut(.cancelAction)
+    Button(role: .close, action: action)
+      .keyboardShortcut(.cancelAction)
   }
 }
 

@@ -9,14 +9,14 @@ public struct ProfileResolution: Sendable {
 }
 
 /// X sends a sign-in inside an embedded browser to Safari unless the user agent carries Safari's
-/// own tokens: observed 2026-09-25, the default WKWebView agent on iOS 18.6 is redirected to an
+/// own tokens: observed 2026-09-25, the default WKWebView agent is redirected to an
 /// `x-safari-https://` URL while Safari's form receives the login page. Login WebViews therefore
 /// present Safari's mobile form for the running system, and the account profile is read from
 /// that same WebView so requests and verification pages keep the agent the session began with.
 public nonisolated enum SafariUserAgent {
   public static func applicationName(systemVersion: String) -> String {
     let parts = systemVersion.split(separator: ".").prefix(2).compactMap { Int($0) }
-    let major = parts.first ?? 18
+    let major = parts.first ?? 26
     let minor = parts.count > 1 ? parts[1] : 0
     return "Version/\(major).\(minor) Mobile/15E148 Safari/604.1"
   }
@@ -28,8 +28,8 @@ public final class BrowserProfileCache {
   private var attempts: [UUID: UUID] = [:]
   private let lifetime: TimeInterval
   private let fallback =
-    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
-    + SafariUserAgent.applicationName(systemVersion: "18.0")
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+    + SafariUserAgent.applicationName(systemVersion: "26.0")
 
   public init(lifetime: TimeInterval = 86_400) { self.lifetime = lifetime }
 

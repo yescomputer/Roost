@@ -101,7 +101,7 @@ struct ProfileHeaderView: View {
           .accessibilityLabel(Text("Location: \(location)"))
           .accessibilityIdentifier("profile-location")
         }
-        ForEach(Array(user.workExperience.enumerated()), id: \.offset) { _, experience in
+        ForEach(user.workExperience.enumerated(), id: \.offset) { _, experience in
           Label {
             VStack(alignment: .leading, spacing: 1) {
               if let title = experience.title {

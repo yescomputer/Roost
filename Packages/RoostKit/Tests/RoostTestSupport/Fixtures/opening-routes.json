@@ -42,6 +42,12 @@
     "resolution": { "kind": "search", "query": "swiftui", "filter": "live" }
   },
   {
+    "url": "https://x.com/search?q=caf%C3%A9&f=live",
+    "openingLink": "roost://search?q=caf%C3%A9&f=live",
+    "actionAcceptedDeeplink": false,
+    "resolution": { "kind": "search", "query": "café", "filter": "live" }
+  },
+  {
     "url": "https://x.com/reader/status/000999999999999999999999999999999999",
     "openingLink": "roost://post/000999999999999999999999999999999999",
     "actionAcceptedDeeplink": false,

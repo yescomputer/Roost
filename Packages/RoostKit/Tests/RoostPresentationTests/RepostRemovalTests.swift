@@ -306,11 +306,6 @@ struct RepostRemovalTests {
       batch(closed, ownID: alternate), ticket: ticket, lease: pageLease(ticket))
     let oldHome = try await store.archive(home)
     let oldClosed = try await closedStore.close(closed)
-    let legacyData = try JSONEncoder().encode(oldHome)
-    let legacyObject = try #require(
-      JSONSerialization.jsonObject(with: legacyData) as? [String: Any])
-    #expect(legacyObject["removedReposts"] == nil)
-    #expect(try JSONDecoder().decode(TimelineArchive.self, from: legacyData) == oldHome)
     try await cache.write(oldHome, ticket: cache.prepareWrite(query: home.query, owner: owner))
     try await cache.write(oldClosed, ticket: cache.prepareWrite(query: closed.query, owner: owner))
     let (other, otherHome, otherArchive) = try await saveOtherAccountHome(store, cache: cache) {

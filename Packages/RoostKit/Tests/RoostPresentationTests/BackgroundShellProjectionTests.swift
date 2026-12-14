@@ -623,43 +623,6 @@ import Testing
     await cache.close()
   }
 
-  @Test func defaultTimelinePageModelRetainsFullProjection() async throws {
-    let model = TimelinePageModel()
-    let query = ownProfileQuery(for: owner)
-    let me = UserIdentity(userID: owner.id.userID)
-    let postID = PostIdentity(postID: "visible-profile-post")
-    let store = TimelineStore()
-    let binding = try await store.bind(slotID: UUID(), query: query, account: owner)
-    let ticket = try await store.begin(.refresh, binding: binding)
-    var delta = EntityDelta()
-    var myself = UserPatch(id: me, fetchedAt: Date())
-    myself.name = .value("Visible Profile")
-    delta.users = [myself]
-    var post = PostPatch(id: postID)
-    post.author = .value(me)
-    post.content = .value(
-      .plain(TextDocument(rawText: "Visible post", textRevision: "r1", indexUnit: .unicodeScalar)))
-    delta.posts = [post]
-    try await commitPage(
-      store, ticket: ticket, entities: delta,
-      instructions: [
-        .add([
-          TimelineEntry(
-            id: EntryIdentity(query: query, entryID: "header"), sortIndex: "2",
-            content: .item(.user(me))),
-          TimelineEntry(
-            id: EntryIdentity(query: query, entryID: "post"), sortIndex: "1",
-            content: .item(.post(.present(postID), repost: nil))),
-        ])
-      ])
-
-    let snapshot = try await store.snapshot(binding)
-    let rows = try await model.projector.project(snapshot, filters: .empty)
-    #expect(await model.ownedProjector?.purpose == .full)
-    #expect(model.snapshotScope == .full)
-    #expect(rows.count == 2)
-  }
-
   private func seedProfileArchive(
     in cache: TimelineFileCache,
     account: AccountRef,
@@ -939,6 +902,7 @@ import Testing
     #expect(defaultModel.snapshotScope == .full)
     defaultModel.start(query: query, account: owner, reader: reader, refresh: false)
     await expectObservation { defaultModel.phase == .ready && defaultModel.rows.count == 6 }
+    #expect(await defaultModel.ownedProjector?.purpose == .full)
     #expect(await liveStore.snapshotProjectionBuildCount == 1)
     #expect(await liveStore.cachedProjectionCount == 1)
     #expect(defaultModel.lastSnapshot?.posts.count == 5)

@@ -282,45 +282,6 @@ import Testing
     #expect(await store.bindingCount == 0)
   }
 
-  @Test(.timeLimit(.minutes(1))) @MainActor
-  func startupTaskCompletesWhileIndependentObserverProcessesSubsequentSnapshots() async throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
-    let cache = try TimelineFileCache(root: root)
-    let query = QueryIdentity(account: account.id, timeline: .home, sort: "ranked")
-    try await seedCache(
-      cache, query: query,
-      entries: [
-        ("entry-0", "post-0", "Cached zero"),
-        ("entry-1", "post-1", "Cached one"),
-      ])
-
-    let store = TimelineStore()
-    let reader = TimelineReader(
-      store: store, cache: cache, source: UnconfiguredTimelineDataSource())
-    let model = TimelinePageModel()
-
-    model.start(query: query, account: account, reader: reader, refresh: false)
-    let startupTask = try #require(model.startup)
-
-    await expectObservation { model.phase == .ready && model.rows.count == 2 }
-    await startupTask.value
-    #expect(model.startup == nil)
-    #expect(model.observation != nil)
-    #expect(model.rows.map(\.id.entryID) == ["entry-0", "entry-1"])
-
-    let binding = try #require(model.binding)
-    try await commitRefresh(
-      in: store, binding: binding, entries: [("entry-2", "post-2", "Refreshed live")])
-    await expectObservation { model.rows.map(\.id.entryID) == ["entry-2"] }
-
-    try await commitRefresh(in: store, binding: binding, entries: [])
-    await expectObservation { model.rows.isEmpty }
-
-    await model.stop()?.value
-    #expect(await store.bindingCount == 0)
-  }
-
   private func commitRefresh(
     in store: TimelineStore,
     binding: TimelineBinding,

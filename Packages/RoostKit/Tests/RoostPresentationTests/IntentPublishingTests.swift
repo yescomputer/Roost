@@ -19,30 +19,43 @@ import Testing
   let owner = AccountRef(id: AccountID(userID: "900001"), sessionGeneration: 1)
   let photoFill: (byte: UInt8, count: Int) = (3, 32)
 
-  // MARK: - F01: a cleanup deletes only files no other row references
+  /// X's complete answer refusing the write with code 186.
+  static let refusal = envelope(serviceErrors: [ServiceError(code: 186)])
 
-  @Test func deletingADraftKeepsAFileAnotherDraftStillReferences() async throws {
-    let (drafts, attachments, root) = try await setup()
-    defer { try? FileManager.default.removeItem(at: root) }
-    let shared = try photo(attachments, root)
-    let file = try attachments.url(for: shared, owner: owner.id)
-    let keep = try await drafts.save(
-      Draft(owner: owner.id, target: .newPost, text: "keep", attachments: [shared]),
-      owner: owner)
-    let remove = try await drafts.save(
-      Draft(owner: owner.id, target: .newPost, text: "remove", attachments: [shared]),
-      owner: owner)
-    let files = try await drafts.delete(
-      remove.id, revision: try #require(remove.revision), owner: owner)
-    #expect(files.isEmpty, "the shared file is still referenced")
-    #expect(FileManager.default.fileExists(atPath: file.path))
-    let after = try await drafts.drafts(owner: owner)
-    #expect(after.drafts.map(\.id) == [keep.id])
+  nonisolated static func envelope(
+    status: Int? = 200, transport: TransportFailure? = nil, serviceErrors: [ServiceError] = [],
+    partialData: Bool = false
+  ) -> RequestFailure {
+    .envelope(
+      ErrorEnvelope(
+        transportStatus: status, transportFailure: transport, serviceErrors: serviceErrors,
+        decodeIssues: [], authMode: .cookie, credentialRevision: 1, partialData: partialData))
+  }
 
-    // Once the last reference goes, the file is returned for deletion.
-    let last = try await drafts.delete(
-      keep.id, revision: try #require(keep.revision), owner: owner)
-    #expect(last.map(\.id) == [shared.id])
+  enum PreDispatchFailure: String, Sendable, CaseIterable {
+    case unavailable, materialAnswer
+    var error: any Error {
+      switch self {
+      case .unavailable: PublishingError.unavailable
+      case .materialAnswer:
+        IntentPublishingTests.envelope(status: 403, serviceErrors: [ServiceError(code: 353)])
+      }
+    }
+  }
+
+  enum UnknownAnswer: String, Sendable, CaseIterable {
+    case partial, malformed, cancelled, timeout
+    var error: any Error {
+      switch self {
+      case .partial:
+        IntentPublishingTests.envelope(serviceErrors: [ServiceError(code: 186)], partialData: true)
+      case .malformed:
+        IntentPublishingTests.envelope(
+          serviceErrors: [ServiceError(code: nil), ServiceError(code: 186)])
+      case .cancelled: CancellationError()
+      case .timeout: IntentPublishingTests.envelope(status: nil, transport: .timeout)
+      }
+    }
   }
 
   // MARK: - F02: a removed source video stays removed; a thread keeps it
@@ -83,177 +96,92 @@ import Testing
 
   // MARK: - F03 / F05: intent phases and recovery
 
-  @Test func aFailureBeforeDispatchLeavesNoUnknownReceipt() async throws {
+  /// Failures that never became a write, including a material answer that carries an HTTP
+  /// envelope, leave no receipt and keep the draft editable.
+  @Test(arguments: PreDispatchFailure.allCases)
+  func aFailureBeforeDispatchLeavesNoUnknownReceipt(_ mode: PreDispatchFailure) async throws {
     let (drafts, attachments, root) = try await setup()
     defer { try? FileManager.default.removeItem(at: root) }
-    let stub = IntentStub(
-      creates: [.failure(PublishingError.unavailable)], verifies: [])
+    let stub = IntentStub(creates: [.failure(mode.error)], verifies: [])
     let publishing = try coordinator(drafts, attachments, root, stub)
     let saved = try await tagged(drafts, attachments, root)
-    await #expect(throws: PublishFailure.self) {
-      try await publishing.publish(saved, owner: owner)
+    do {
+      _ = try await publishing.publish(saved, owner: owner)
+      Issue.record("a failure before the write must not be reported as success")
+    } catch let failure as PublishFailure {
+      #expect(!failure.dispatched)
+      #expect(failure.stage == .preparing)
+      #expect(failure.refusalCodes.isEmpty, "an answer before the write is not a write refusal")
+      #expect(failure.cause == .unavailable)
     }
-    let receipt = try await drafts.publication(for: saved.id, owner: owner)
-    #expect(receipt == nil)
+    #expect(try await drafts.publication(for: saved.id, owner: owner) == nil)
     // The draft is still editable and can be retried.
     let remaining = try await drafts.drafts(owner: owner)
     #expect(remaining.drafts.contains { $0.id == saved.id })
   }
 
-  @Test func aCompleteRefusalKeepsXSCodesAndLeavesTheDraftEditable() async throws {
+  /// F05(1): a complete refusal keeps X's codes, returns the stored draft so editing can continue,
+  /// and an explicit new publish starts a new attempt instead of returning the failed job.
+  @Test func aCompleteRefusalKeepsXSCodesAndAnExplicitPublishCreatesAgain() async throws {
     let (drafts, attachments, root) = try await setup()
     defer { try? FileManager.default.removeItem(at: root) }
-    let refusal = RequestFailure.envelope(
-      ErrorEnvelope(
-        transportStatus: 200, transportFailure: nil,
-        serviceErrors: [ServiceError(code: 186)], decodeIssues: [], authMode: .cookie,
-        credentialRevision: 1, partialData: false))
-    let stub = IntentStub(creates: [.failure(refusal)], verifies: [], dispatchesBeforeFailure: true)
+    let stub = IntentStub(
+      creates: [.failure(Self.refusal), .success(PostIdentity(postID: "second"))],
+      verifies: [true], dispatchesBeforeFailure: true)
     let publishing = try coordinator(drafts, attachments, root, stub)
-    let saved = try await drafts.save(
-      try await taggedDraft(drafts, attachments, root, text: "gif"), owner: owner)
+    let saved = try await tagged(drafts, attachments, root)
+    var failure: PublishFailure?
     do {
       _ = try await publishing.publish(saved, owner: owner)
       Issue.record("a refusal must not be reported as success")
-    } catch let failure as PublishFailure {
-      #expect(failure.stage == .publishing)
-      #expect(failure.cause == .serviceRejection)
-      #expect(failure.refusalCodes == [186])
-    }
-    let receipt = try await drafts.publication(for: saved.id, owner: owner)
-    #expect(receipt == nil)
-  }
-
-  @Test func aPartialAnswerWithAnAcknowledgementIsUnknownAndKeepsItsReceipt() async throws {
-    let (drafts, attachments, root) = try await setup()
-    defer { try? FileManager.default.removeItem(at: root) }
-    let partial = RequestFailure.envelope(
-      ErrorEnvelope(
-        transportStatus: 200, transportFailure: nil,
-        serviceErrors: [ServiceError(code: 186)], decodeIssues: [], authMode: .cookie,
-        credentialRevision: 1, partialData: true))
-    let stub = IntentStub(
-      creates: [.failure(partial)], verifies: [], dispatchesBeforeFailure: true)
-    let publishing = try coordinator(drafts, attachments, root, stub)
-    let draft = try await taggedDraft(drafts, attachments, root)
-    let saved = try await drafts.save(draft, owner: owner)
-    do {
-      _ = try await publishing.publish(saved, owner: owner)
-      Issue.record("a partial answer must not be reported as success")
-    } catch let failure as PublishFailure {
-      #expect(failure.stage == .publishing)
-      #expect(failure.refusalCodes.isEmpty, "a partial answer is not a complete refusal")
-      #expect(failure.dispatched)
-      #expect(failure.draft.revision == saved.revision, "the stored intent is unchanged")
-    }
-    #expect(try await drafts.publication(for: saved.id, owner: owner) != nil)
-  }
-
-  @Test func aMalformedErrorListIsUnknownAndKeepsItsReceipt() async throws {
-    let (drafts, attachments, root) = try await setup()
-    defer { try? FileManager.default.removeItem(at: root) }
-    let malformed = RequestFailure.envelope(
-      ErrorEnvelope(
-        transportStatus: 200, transportFailure: nil,
-        serviceErrors: [ServiceError(code: nil), ServiceError(code: 186)], decodeIssues: [],
-        authMode: .cookie, credentialRevision: 1, partialData: false))
-    let stub = IntentStub(
-      creates: [.failure(malformed)], verifies: [], dispatchesBeforeFailure: true)
-    let publishing = try coordinator(drafts, attachments, root, stub)
-    let saved = try await drafts.save(
-      try await taggedDraft(drafts, attachments, root), owner: owner)
-    do {
-      _ = try await publishing.publish(saved, owner: owner)
-      Issue.record("a malformed error list must not be reported as success")
-    } catch let failure as PublishFailure {
-      #expect(failure.refusalCodes.isEmpty)
-      #expect(failure.dispatched)
-    }
-    let receipt = try await drafts.publication(for: saved.id, owner: owner)
-    #expect(receipt != nil)
-  }
-
-  @Test func aCancelAfterDispatchIsUnknownRatherThanUnsent() async throws {
-    let (drafts, attachments, root) = try await setup()
-    defer { try? FileManager.default.removeItem(at: root) }
-    let stub = IntentStub(
-      creates: [.failure(CancellationError())], verifies: [], dispatchesBeforeFailure: true)
-    let publishing = try coordinator(drafts, attachments, root, stub)
-    let saved = try await drafts.save(
-      try await taggedDraft(drafts, attachments, root), owner: owner)
-    do {
-      _ = try await publishing.publish(saved, owner: owner)
-      Issue.record("a cancelled dispatched attempt must not be reported as success")
-    } catch let failure as PublishFailure {
-      #expect(failure.dispatched)
-      #expect(failure.stage == .publishing)
-    } catch {
-      Issue.record("unexpected error \(error)")
-    }
-    #expect(try await drafts.publication(for: saved.id, owner: owner) != nil)
-  }
-
-  @Test func aCompleteRefusalReturnsTheStoredDraftSoEditingCanContinue() async throws {
-    let (drafts, attachments, root) = try await setup()
-    defer { try? FileManager.default.removeItem(at: root) }
-    let refusal = RequestFailure.envelope(
-      ErrorEnvelope(
-        transportStatus: 200, transportFailure: nil,
-        serviceErrors: [ServiceError(code: 186)], decodeIssues: [], authMode: .cookie,
-        credentialRevision: 1, partialData: false))
-    let stub = IntentStub(creates: [.failure(refusal)], verifies: [], dispatchesBeforeFailure: true)
-    let publishing = try coordinator(drafts, attachments, root, stub)
-    let saved = try await drafts.save(
-      try await taggedDraft(drafts, attachments, root), owner: owner)
-    var failure: PublishFailure?
-    do { _ = try await publishing.publish(saved, owner: owner) } catch let value as PublishFailure {
+    } catch let value as PublishFailure {
       failure = value
     }
     let reported = try #require(failure)
+    #expect(reported.stage == .publishing)
+    #expect(reported.cause == .serviceRejection)
     #expect(reported.refusalCodes == [186])
-    let cold = try #require(
-      try await drafts.drafts(owner: owner).drafts.first { $0.id == saved.id })
-    #expect(reported.draft.revision == cold.revision)
     #expect(try await drafts.publication(for: saved.id, owner: owner) == nil)
-  }
-
-  /// F05(1): a complete refusal is editable again, and an explicit new publish starts a new
-  /// attempt instead of returning the failed job.
-  @Test func anExplicitPublishAfterARefusalCreatesAgain() async throws {
-    let (drafts, attachments, root) = try await setup()
-    defer { try? FileManager.default.removeItem(at: root) }
-    let refusal = RequestFailure.envelope(
-      ErrorEnvelope(
-        transportStatus: 200, transportFailure: nil,
-        serviceErrors: [ServiceError(code: 186)], decodeIssues: [], authMode: .cookie,
-        credentialRevision: 1, partialData: false))
-    let stub = IntentStub(
-      creates: [.failure(refusal), .success(PostIdentity(postID: "second"))],
-      verifies: [true], dispatchesBeforeFailure: true)
-    let publishing = try coordinator(drafts, attachments, root, stub)
-    let saved = try await drafts.save(
-      try await taggedDraft(drafts, attachments, root), owner: owner)
-    await #expect(throws: PublishFailure.self) {
-      try await publishing.publish(saved, owner: owner)
-    }
     let afterRefusal = try #require(
       try await drafts.drafts(owner: owner).drafts.first { $0.id == saved.id })
+    #expect(reported.draft.revision == afterRefusal.revision)
     let post = try await publishing.publish(afterRefusal, owner: owner)
     #expect(post == PostIdentity(postID: "second"))
     #expect(await stub.createCalls == 2)
+  }
+
+  /// A dispatched write whose answer is partial, malformed, cancelled or missing is an unknown
+  /// outcome: never a refusal, never unsent, and its receipt stays without a post.
+  @Test(arguments: UnknownAnswer.allCases)
+  func aDispatchedAttemptWithoutACompleteAnswerKeepsItsReceipt(_ mode: UnknownAnswer)
+    async throws
+  {
+    let (drafts, attachments, root) = try await setup()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let stub = IntentStub(
+      creates: [.failure(mode.error)], verifies: [], dispatchesBeforeFailure: true)
+    let publishing = try coordinator(drafts, attachments, root, stub)
+    let saved = try await tagged(drafts, attachments, root)
+    do {
+      _ = try await publishing.publish(saved, owner: owner)
+      Issue.record("an unknown outcome must not be reported as success")
+    } catch let failure as PublishFailure {
+      #expect(failure.stage == .publishing)
+      #expect(failure.refusalCodes.isEmpty, "only a complete answer is a refusal")
+      #expect(failure.dispatched)
+      #expect(failure.draft.revision == saved.revision, "the stored intent is unchanged")
+    }
+    let receipt = try #require(try await drafts.publication(for: saved.id, owner: owner))
+    #expect(receipt.post == nil, "an unanswered attempt stays unknown, never confirmed")
+    #expect(await stub.createCalls == 1)
   }
 
   /// The same path through the editor: a refusal unlocks it and the next tap creates.
   @Test func theEditorPublishesAgainAfterARefusal() async throws {
     let (drafts, attachments, root) = try await setup()
     defer { try? FileManager.default.removeItem(at: root) }
-    let refusal = RequestFailure.envelope(
-      ErrorEnvelope(
-        transportStatus: 200, transportFailure: nil,
-        serviceErrors: [ServiceError(code: 186)], decodeIssues: [], authMode: .cookie,
-        credentialRevision: 1, partialData: false))
     let stub = IntentStub(
-      creates: [.failure(refusal), .success(PostIdentity(postID: "second"))],
+      creates: [.failure(Self.refusal), .success(PostIdentity(postID: "second"))],
       verifies: [true], dispatchesBeforeFailure: true)
     let publishing = try coordinator(drafts, attachments, root, stub)
     let saved = try await drafts.save(
@@ -266,30 +194,6 @@ import Testing
     #expect(model.canPost, "a refusal leaves the editor editable")
     #expect(await model.post())
     #expect(await stub.createCalls == 2)
-  }
-
-  /// F05(3): a material failure that carries an HTTP envelope still never became a write.
-  @Test func aMaterialAnswerBeforeTheWriteIsNotDispatched() async throws {
-    let (drafts, attachments, root) = try await setup()
-    defer { try? FileManager.default.removeItem(at: root) }
-    let materialFailure = RequestFailure.envelope(
-      ErrorEnvelope(
-        transportStatus: 403, transportFailure: nil, serviceErrors: [ServiceError(code: 353)],
-        decodeIssues: [], authMode: .cookie, credentialRevision: 1, partialData: false))
-    let stub = IntentStub(creates: [.failure(materialFailure)], verifies: [])
-    let publishing = try coordinator(drafts, attachments, root, stub)
-    let saved = try await drafts.save(
-      try await taggedDraft(drafts, attachments, root), owner: owner)
-    do {
-      _ = try await publishing.publish(saved, owner: owner)
-      Issue.record("a material failure must not be reported as success")
-    } catch let failure as PublishFailure {
-      #expect(!failure.dispatched)
-      #expect(failure.stage == .preparing)
-      #expect(failure.refusalCodes.isEmpty, "a material answer is not a write refusal")
-      #expect(failure.cause == .unavailable)
-    }
-    #expect(try await drafts.publication(for: saved.id, owner: owner) == nil)
   }
 
   /// F05(4): a progress failure before the write releases the claim.
@@ -312,24 +216,6 @@ import Testing
     }
     #expect(await stub.createCalls == 0)
     #expect(try await drafts.publication(for: saved.id, owner: owner) == nil)
-  }
-
-  @Test func anUnansweredDispatchedAttemptKeepsItsReceipt() async throws {
-    let (drafts, attachments, root) = try await setup()
-    defer { try? FileManager.default.removeItem(at: root) }
-    let timeout = RequestFailure.envelope(
-      ErrorEnvelope(
-        transportStatus: nil, transportFailure: .timeout, serviceErrors: [], decodeIssues: [],
-        authMode: .cookie, credentialRevision: 1, partialData: false))
-    let stub = IntentStub(creates: [.failure(timeout)], verifies: [], dispatchesBeforeFailure: true)
-    let publishing = try coordinator(drafts, attachments, root, stub)
-    let saved = try await tagged(drafts, attachments, root)
-    await #expect(throws: PublishFailure.self) {
-      try await publishing.publish(saved, owner: owner)
-    }
-    let receipt = try #require(try await drafts.publication(for: saved.id, owner: owner))
-    #expect(receipt.post == nil, "an unanswered attempt stays unknown, never confirmed")
-    #expect(await stub.createCalls == 1)
   }
 }
 

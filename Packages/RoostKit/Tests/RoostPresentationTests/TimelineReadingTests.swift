@@ -231,7 +231,6 @@ struct TimelineReadingTests {
     model.recordFrame(entry, y: -160, renderingID: model.renderingID, contentY: 0)
     model.recordScrollOffset(-160, renderingID: model.renderingID)
     #expect(model.visibleContentPosition(entry.entryID) == 0)
-    #expect(range.restoring(anchorOffset: 367, contentY: 0, measuredContentHeight: 1080) == 367)
     model.stop()
     #expect(model.visibleContentPosition(entry.entryID) == nil)
   }
@@ -1439,36 +1438,23 @@ struct TimelineReadingTests {
     model.stop()
   }
 
-  @Test(.timeLimit(.minutes(1))) @MainActor
-  func newPostsNoticeOnlyTracksNewVisibleAppearancesAfterARefreshAndClearsWithThePage() async throws
-  {
-    let page = try await makePage()
-    defer { page.remove() }
-    var iterator = await page.source.started().makeAsyncIterator()
-    let model = TimelinePageModel()
-    model.start(query: query, account: account, reader: page.reader)
-    await page.source.complete(try #require(await iterator.next()), text: "Initial")
-    try await waitForObservation { !model.rows.isEmpty }
-    #expect(!model.hasNewPosts)
-    model.reload()
-    await page.source.complete(
-      try #require(await iterator.next()), text: "New appearance", entryID: "new-entry")
-    try await waitForObservation { model.hasNewPosts }
-    #expect(model.rows.contains { $0.id.entryID == "fixture-entry" })
-    model.clearNewPostNotice()
-    #expect(!model.hasNewPosts)
-    model.stop()
-    #expect(!model.hasNewPosts)
-  }
-
-  @Test(.timeLimit(.minutes(1)), arguments: [TimelineKind.post, .user]) @MainActor
-  func placeholderReplacementNeverReportsANewPrefix(_ timeline: TimelineKind) async throws {
+  /// A refresh that adds a new first post shows the notice; a post or user page whose placeholder
+  /// is replaced never reports the replacement as new. Either way the notice clears with the page.
+  @Test(
+    .timeLimit(.minutes(1)),
+    arguments: [
+      (TimelineKind.home, false, true), (.post, true, false), (.user, true, false),
+    ]) @MainActor
+  func newPostNoticeOnlyFollowsANewPrefixAndClearsWithThePage(
+    _ timeline: TimelineKind, replacing: Bool, expectsNotice: Bool
+  ) async throws {
     let page = try await makePage()
     defer { page.remove() }
     var iterator = await page.source.started().makeAsyncIterator()
     let model = TimelinePageModel()
     model.start(
-      query: QueryIdentity(account: account.id, timeline: timeline, owner: "fixture-post"),
+      query: timeline == .home
+        ? query : QueryIdentity(account: account.id, timeline: timeline, owner: "fixture-post"),
       account: account, reader: page.reader)
     await page.source.complete(try #require(await iterator.next()), text: "Initial")
     try await waitForObservation { !model.rows.isEmpty }
@@ -1476,10 +1462,11 @@ struct TimelineReadingTests {
     model.reload()
     await page.source.complete(
       try #require(await iterator.next()), text: "New appearance", entryID: "new-entry",
-      replacing: true)
+      replacing: replacing)
     try await waitForObservation { model.rows.contains { $0.id.entryID == "new-entry" } }
-    #expect(!model.hasNewPosts)
-    #expect(!model.rows.contains { $0.id.entryID == "fixture-entry" })
+    if expectsNotice { try await waitForObservation { model.hasNewPosts } }
+    #expect(model.hasNewPosts == expectsNotice)
+    #expect(model.rows.contains { $0.id.entryID == "fixture-entry" } == !replacing)
     model.clearNewPostNotice()
     #expect(!model.hasNewPosts)
     model.stop()

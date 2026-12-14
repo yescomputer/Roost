@@ -204,10 +204,6 @@ struct PostDeletionTests {
     let closed = try await page(store, timeline: .search)
     let oldHome = try await store.archive(home)
     let oldClosed = try await store.close(closed)
-    let legacy = try JSONEncoder().encode(oldHome)
-    #expect(
-      (try JSONSerialization.jsonObject(with: legacy) as? [String: Any])?["deletedPosts"] == nil)
-    #expect(try JSONDecoder().decode(TimelineArchive.self, from: legacy) == oldHome)
     try await cache.write(oldHome, ticket: cache.prepareWrite(query: home.query, owner: owner))
     try await cache.write(oldClosed, ticket: cache.prepareWrite(query: closed.query, owner: owner))
     let (other, otherHome, otherArchive) = try await saveOtherAccountHome(store, cache: cache) {

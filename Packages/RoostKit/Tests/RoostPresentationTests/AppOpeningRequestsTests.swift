@@ -109,18 +109,4 @@ struct AppOpeningRequestsTests {
       return
     }
   }
-  @Test(arguments: [
-    "https://x.com/reader/status/opaque?tracking=ignored",
-    "https://twitter.com/reader/status/123/photo/2",
-    "https://mobile.x.com/i/web/status/123/video/1",
-    "https://x.com/Reader", "https://x.com/i/user/opaque-user", "https://x.com/i/lists/opaque-list",
-    "https://x.com/i/communities/community", "https://x.com/i/bookmarks",
-    "https://x.com/notifications", "https://x.com/search?q=caf%C3%A9&f=live",
-  ])
-  func safariMappingResolvesToTheSameNativeDestination(_ source: String) throws {
-    let input = try #require(URL(string: source))
-    let output = try #require(LinkGrammar.openingURL(for: input))
-    #expect(LinkResolver.resolve(input) == LinkResolver.resolve(output))
-    #expect(output.scheme == "roost")
-  }
 }

@@ -225,27 +225,6 @@ struct TimelinePresentationTests {
     #expect(searched.localRowVersions.count == 2)
   }
 
-  @Test func aFilteredModuleGetsItsOwnVersionWhileItsMountedOriginalStaysUnchanged() async throws {
-    let snapshot = try await snapshot(.community)
-    let query = snapshot.binding.query
-    let a = row("a", post: "a", query: query)
-    let b = row("b", post: "b", query: query, text: "Another body")
-    let module = TimelineEntryRow(
-      id: EntryIdentity(query: query, entryID: "module"), pinned: false,
-      children: a.children + b.children, occurrences: [], preservesContext: true)
-    let first = try await TimelinePresentation.prepare(presentationInput(snapshot, rows: [module]))
-    let next = try await TimelinePresentation.prepare(
-      presentationInput(snapshot, rows: [module], text: "Café", after: first))
-    #expect(first.keyboardTargets.modules == [0: .init(postIndex: 0, routeIndex: 0)])
-    #expect(next.rows.first?.children.map(\.id) == ["a"])
-    #expect(next.keyboardTargets.isEmpty)
-    #expect(next.keyboardPost(for: module.id)?.id == PostIdentity(postID: "a"))
-    #expect(next.keyboardRoute(for: module.id) == .post(PostIdentity(postID: "a")))
-    #expect(next.rowVersions[module.id] != first.rowVersions[module.id])
-    #expect(next.localRowVersions == first.localRowVersions)
-    #expect(next.localSearchRows.first?.children.count == 2)
-  }
-
   @Test func sparseKeyboardTargetsIndexLargeModulesAndSurviveSameIDReplacement() async throws {
     let snapshot = try await snapshot(.home)
     let query = snapshot.binding.query

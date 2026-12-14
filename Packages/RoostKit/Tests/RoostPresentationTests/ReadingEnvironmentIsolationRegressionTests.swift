@@ -13,7 +13,8 @@ struct ReadingEnvironmentIsolationRegressionTests {
   /// - `ReadingHistoryStore.retainAccounts([])` preserves gen 3 history AND keeps retired gen 2
   ///   blocked from deleting gen 3 history.
   /// - `TimelineStore.removeAccountIfNotActive` preserves an active re-logged-in binding, and
-  ///   standalone `TimelineStore()` rejects `== retired` generations (including `UInt64.max`).
+  ///   standalone `TimelineStore()` rejects retired and older generations (including
+  ///   `UInt64.max`).
   /// - `MediaLayoutLockStore` wipes pre-removal 120x90 ratios on removal + immediate re-login.
   @Test @MainActor
   func reloginIsolationGuardsForHistoryMediaAndTimelineStore() async throws {
@@ -107,6 +108,16 @@ struct ReadingEnvironmentIsolationRegressionTests {
     await store1.synchronizeAccount(g1)
     await store1.synchronizeAccount(g2)
     await store1.removeAccount(saID)
+    // Generations below the retired one stay rejected too.
+    await #expect(throws: OwnershipError.superseded) {
+      _ = try await store1.bind(slotID: UUID(), query: saQuery, account: g1)
+    }
+    await #expect(throws: OwnershipError.superseded) {
+      _ = try await store1.beginEntityLookup(query: saQuery, account: g1)
+    }
+    await #expect(throws: OwnershipError.superseded) {
+      try await store1.applyPostDeletion(saPost, account: g1)
+    }
     await #expect(throws: OwnershipError.superseded) {
       _ = try await store1.bind(slotID: UUID(), query: saQuery, account: g2)
     }

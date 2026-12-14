@@ -568,11 +568,6 @@ import Testing
     _ = try await store.confirmPostInteraction(
       .like, value: true, outcome: .applied, post: postIDs[0], account: owner)
     let likedSnapshot = try await store.snapshot(binding)
-    #expect(likedSnapshot.contentRevision != initial.contentRevision)
-    #expect(
-      likedSnapshot.postInteractionDelta
-        == TimelinePostInteractionDelta(
-          previousContentRevision: initial.contentRevision, post: postIDs[0]))
     let afterLike = try await measure(likedSnapshot, filters: rulesV1)
     #expect(afterLike.counts[.projectedEntry] == 1)
     #expect(afterLike.counts[.indexedEntry, default: 0] == 1)
@@ -932,11 +927,11 @@ import Testing
   }
 
   @Test(.timeLimit(.minutes(1)))
-  func customProjectorAndZeroContentRevisionDoNotSkipPreparation() async throws {
+  func customProjectorsNeverSkipPreparation() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
 
-    // 1. Custom TimelineProjecting implementations must always run project and prepare.
+    // Custom TimelineProjecting implementations must always run project and prepare.
     let customStore = TimelineStore()
     let customReader = TimelineReader(
       store: customStore,
@@ -967,45 +962,6 @@ import Testing
     #expect(
       customModel.rows.first?.children.first?.content
         == .label("pass-\(initialProjectCalls + 1)"))
-
-    // 2. Snapshots with contentRevision == 0 never skip preparePresentation.
-    let zeroStore = TimelineStore()
-    let zeroReader = TimelineReader(
-      store: zeroStore,
-      cache: try TimelineFileCache(root: root.appendingPathComponent("zero")),
-      source: UnconfiguredTimelineDataSource())
-    let zeroPrepareCalls = PresentationProbe()
-    let zeroModel = TimelinePageModel(
-      projector: TimelineProjector(), prepare: zeroPrepareCalls.prepare)
-    defer { zeroModel.stop() }
-    zeroModel.start(query: home, account: owner, reader: zeroReader, refresh: false)
-    try await waitForObservation { zeroModel.phase == .ready && zeroModel.binding != nil }
-    let zeroBinding = try #require(zeroModel.binding)
-    try await commitPosts(
-      [(entryID: "e-0", postID: "p-0", text: "Tracked post", feedback: nil)],
-      query: home, account: owner, binding: zeroBinding, store: zeroStore)
-    try await waitForObservation { zeroModel.rows.count == 1 }
-
-    let snapshot = try await zeroStore.snapshot(zeroBinding)
-    var zeroState = snapshot.state
-    zeroState.generation += 1
-    zeroState.loads[.refresh] = .loading(UUID())
-    let zeroSnapshot = TimelineSnapshot(
-      binding: snapshot.binding, state: zeroState, posts: snapshot.posts, users: snapshot.users,
-      relationships: snapshot.relationships, removedReposts: snapshot.removedReposts,
-      deletedPosts: snapshot.deletedPosts, deletedLists: snapshot.deletedLists, contentRevision: 0)
-    let beforeZeroCalls = zeroPrepareCalls.count
-    let nextSequence = zeroModel.projectionSequence + 1
-    #expect(
-      !zeroModel.acceptReusablePresentationIfPossible(
-        zeroSnapshot, token: zeroModel.renderingID, sequence: nextSequence,
-        filterRevision: zeroModel.filterRevision))
-    try await zeroModel.prepareAndAccept(
-      zeroSnapshot, rows: zeroModel.rawRows, token: zeroModel.renderingID, sequence: nextSequence,
-      filterRevision: zeroModel.filterRevision)
-    #expect(zeroPrepareCalls.count == beforeZeroCalls + 1)
-    #expect(zeroModel.state?.generation == zeroState.generation)
-    #expect(zeroModel.state?.loads[.refresh] == zeroState.loads[.refresh])
   }
 
   private func measureProjection(

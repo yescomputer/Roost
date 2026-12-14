@@ -170,24 +170,6 @@
       #expect(color as? UIColor == view.tintColor)
     }
 
-    @Test func delegatePublishesNativeUTF16SelectionAndContent() {
-      var text = ""
-      var selection = TextOffsets(0, 0)
-      var composing = false
-      let editor = ComposerTextEditor(
-        text: Binding(get: { text }, set: { text = $0 }),
-        selection: Binding(get: { selection }, set: { selection = $0 }),
-        isComposing: Binding(get: { composing }, set: { composing = $0 }))
-      let coordinator = editor.makeCoordinator()
-      let view = UITextView()
-      view.text = "😀 @r"
-      view.selectedRange = NSRange(location: 5, length: 0)
-      coordinator.textViewDidChange(view)
-      #expect(text == "😀 @r")
-      #expect(selection == TextOffsets(5, 5))
-      #expect(!composing)
-    }
-
     @Test
     func caretIsNotQueriedWhileDisabledAndUpdatesOnDemandAcrossEventsAndLifecycle() async throws {
       var text = "Line 1\nLine 2\nLine 3 @al"

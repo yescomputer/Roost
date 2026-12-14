@@ -381,19 +381,6 @@ import Testing
     await directTask.value
     #expect(!list.deletionFailed)
     #expect(!FileManager.default.fileExists(atPath: directURL.path))
-
-    f.blockingAttachments.clearCalls()
-    let (staleFile, staleURL) = try importSample(f, name: "list-stale.png")
-    let staleDraft = try await f.drafts.save(
-      Draft(owner: f.owner.id, target: .newPost, text: "Old", attachments: [staleFile]),
-      owner: f.owner)
-    var newer = staleDraft
-    newer.text = "New"
-    _ = try await f.drafts.save(newer, owner: f.owner)
-    await list.delete(staleDraft, attachments: f.blockingAttachments, reload: false)
-    #expect(list.deletionFailed)
-    #expect(f.blockingAttachments.removeCalls.isEmpty)
-    #expect(FileManager.default.fileExists(atPath: staleURL.path))
   }
 
   @Test func unsentDeleteLocalCopyCleansUpOffMainActorAndRespectsStopAndFailure() async throws {

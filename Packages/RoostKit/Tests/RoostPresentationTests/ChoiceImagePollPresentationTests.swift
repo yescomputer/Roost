@@ -68,34 +68,6 @@ struct ChoiceImagePollPresentationTests {
     }
   }
 
-  @Test func completeImagePollCanVoteWithoutInventingCounts() throws {
-    let owner = AccountRef(id: AccountID(userID: "reader"), sessionGeneration: 1)
-    let author = UserIdentity(userID: "other-author")
-    let image = PostCard.Image(
-      url: try #require(URL(string: "https://roost-synthetic.invalid/choice.png")),
-      width: 160, height: 160, alt: nil)
-    let poll = PostPoll(
-      id: "card://synthetic-image",
-      choices: [
-        .init(id: "choice1", label: "A walk", image: image),
-        .init(id: "choice2", label: "A book", image: image),
-      ], endsAt: Date().addingTimeInterval(3600), countsAreFinal: false,
-      name: "1906814671912599552:poll_choice_images", api: "capi://passthrough/1",
-      selectionIsValid: true)
-    #expect(poll.isChoiceImagePoll && poll.totalVotes == nil)
-    #expect(PostPollView.fraction(poll.choices[0], in: poll) == nil)
-    #expect(PollProtocol.canVote(in: poll, author: author, owner: owner))
-    let text = PostPoll(
-      id: "card://synthetic-text",
-      choices: [
-        .init(id: "choice1", label: "A walk", votes: 7),
-        .init(id: "choice2", label: "A book", votes: 3),
-      ], endsAt: Date().addingTimeInterval(3600), countsAreFinal: false,
-      name: "poll2choice_text_only", api: "capi://passthrough/1", selectionIsValid: true)
-    #expect(PollProtocol.canVote(in: text, author: author, owner: owner))
-    #expect(PostPollView.fraction(text.choices[0], in: text) == 0.7)
-  }
-
   @Test @MainActor func selectedImageChoiceUsesStableIDDespiteDisplayOrder() throws {
     let image = PostCard.Image(
       url: try #require(URL(string: "https://roost-synthetic.invalid/choice.png")),

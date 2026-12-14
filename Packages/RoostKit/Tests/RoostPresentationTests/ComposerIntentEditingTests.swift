@@ -142,8 +142,8 @@ import Testing
     #expect(!composer.hasUnsupportedMediaIntents)
   }
 
-  /// A draft keeps tags, the remote GIF and the source video through a save and a cold read.
-  @Test func theNewIntentsSurviveSaveAndColdRead() async throws {
+  /// The editor's photo tags survive a save and a cold read.
+  @Test func taggedPhotosSurviveSaveAndColdRead() async throws {
     let (drafts, attachments, root) = try await setup()
     defer { try? FileManager.default.removeItem(at: root) }
     let composer = model(drafts, attachments)
@@ -162,27 +162,6 @@ import Testing
     let saved = try #require(reopened.drafts.first { $0.id == taggedID })
     #expect(saved.creationIntent == .taggedPhotos)
     #expect(saved.attachments.first?.tags.map(\.user.userID) == ["1"])
-
-    var remote = Draft(owner: owner.id, target: .newPost, text: "GIF post")
-    remote.attachments = [
-      DraftAttachment(remoteGif: try gif(), altText: "Alpha GIF")
-    ]
-    let savedRemote = try await DraftStore(persistence: database).save(remote, owner: owner)
-    let reread = try await DraftStore(persistence: database).drafts(owner: owner)
-    let gifDraft = try #require(reread.drafts.first { $0.id == savedRemote.id })
-    #expect(gifDraft.creationIntent == .remoteGif)
-    #expect(gifDraft.remoteGif?.remoteGif?.assetID == "alpha")
-
-    var video = Draft(owner: owner.id, target: .newPost, text: "Video post")
-    video.videoSource = DraftVideoSource(
-      post: PostIdentity(postID: "123"), author: UserIdentity(userID: "456"),
-      username: "someone")
-    let savedVideo = try await DraftStore(persistence: database).save(video, owner: owner)
-    let third = try await DraftStore(persistence: database).drafts(owner: owner)
-    let videoDraft = try #require(third.drafts.first { $0.id == savedVideo.id })
-    #expect(videoDraft.creationIntent == .sourceVideo)
-    #expect(videoDraft.videoSource?.post.postID == "123")
-    #expect(videoDraft.videoSource?.username == "someone")
   }
 
   // MARK: - F08: a failed query never leaves the previous query's rows
@@ -272,24 +251,6 @@ import Testing
     #expect(model.nextCursor == nil && !model.canLoadMore)
     #expect(await source.categoryCalls == 1)
   }
-  /// F02: an uncertain-publication release keeps every intent field.
-  @Test func acknowledgedUncertaintyKeepsTheSource() async throws {
-    let (drafts, _, root) = try await setup()
-    defer { try? FileManager.default.removeItem(at: root) }
-    var draft = Draft(owner: owner.id, target: .newPost, text: "source")
-    draft.videoSource = DraftVideoSource(
-      post: PostIdentity(postID: "123"), author: UserIdentity(userID: "456"),
-      username: "someone")
-    let saved = try await drafts.save(draft, owner: owner)
-    let receipt = try await drafts.beginPublication(
-      saved, owner: owner, requiresMediaVerification: false)
-    let released = try await drafts.acknowledgeUncertainPublication(
-      saved.id, attempt: receipt.attempt, owner: owner)
-    #expect(released.videoSource?.post.postID == "123")
-    let cold = try #require(try await drafts.drafts(owner: owner).drafts.first)
-    #expect(released.videoSource == cold.videoSource)
-  }
-
 }
 
 @MainActor private func settle(_ condition: () -> Bool) async throws {

@@ -256,6 +256,7 @@ struct LoadedPostSearchTests {
     let initial = try await TimelinePresentation.prepare(
       presentationInput(community, rows: rows))
     #expect(initial.loadedPostCount == 2 && initial.matchingPostCount == 2)
+    #expect(initial.keyboardTargets.modules == [0: .init(postIndex: 0, routeIndex: 0)])
 
     // Matching all children keeps exact rows, occurrences, and row versions.
     let allMatched = try await TimelinePresentation.prepare(
@@ -280,6 +281,10 @@ struct LoadedPostSearchTests {
     #expect(partial.localRowVersions == initial.localRowVersions)
     #expect(partial.localSearchRows[0].children.count == 2)
     #expect(partial.loadedPostCount == 2 && partial.matchingPostCount == 1)
+    // The filtered module now shows one post, so it needs no keyboard target of its own.
+    #expect(partial.keyboardTargets.isEmpty)
+    #expect(partial.keyboardPost(for: moduleID)?.id == PostIdentity(postID: "p-shared"))
+    #expect(partial.keyboardRoute(for: moduleID) == .post(PostIdentity(postID: "p-shared")))
 
     // Clearing restores both children and occurrences.
     let cleared = try await TimelinePresentation.prepare(

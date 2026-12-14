@@ -73,21 +73,21 @@ import Testing
   }
 
   enum PlainFailure: String, Sendable, CaseIterable {
-    case timeout, connection, cancelled
+    case connection, cancelled
     var error: any Error {
       switch self {
-      case .timeout, .connection:
-        let failure: TransportFailure = self == .timeout ? .timeout : .connection
-        return RequestFailure.envelope(
+      case .connection:
+        RequestFailure.envelope(
           ErrorEnvelope(
-            transportStatus: nil, transportFailure: failure, serviceErrors: [],
+            transportStatus: nil, transportFailure: .connection, serviceErrors: [],
             decodeIssues: [], authMode: .cookie, credentialRevision: 1, partialData: false))
-      case .cancelled: return CancellationError()
+      case .cancelled: CancellationError()
       }
     }
   }
 
-  /// F05(3): the plain path's write-stage failures keep the dispatch fact in both states.
+  /// F05(3): the plain path's write-stage failures keep the dispatch fact in both states. A
+  /// timeout is covered by `PublishDispatchStageTests` and the cold restore above.
   @Test(arguments: PlainFailure.allCases)
   func aPlainWriteFailureIsNeverReportedAsUnsent(_ mode: PlainFailure) async throws {
     let error = mode.error

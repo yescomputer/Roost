@@ -33,7 +33,7 @@ struct PollVotingTests {
     #expect(try catalog.profile(browser: browser) != nil)
   }
 
-  @Test func imageProfileUsesExactFiveFieldsAndNeverReplays() throws {
+  @Test func imageProfileSelectsByChoiceIDAndNeverReplays() throws {
     let browser = try BrowserProfile(
       userAgent: "SYNTHETIC-WebKit/1", acceptLanguage: "en", source: .runtime)
     for count in 2...4 {
@@ -50,14 +50,9 @@ struct PollVotingTests {
           let pair = $0.components(separatedBy: "=")
           return (pair[0].removingPercentEncoding!, pair[1].removingPercentEncoding!)
         })
-      #expect(
-        decoded == [
-          "twitter:string:card_uri": value.id,
-          "twitter:long:original_tweet_id": "synthetic-post",
-          "twitter:string:response_card_name": "1906814671912599552:poll_choice_images",
-          "twitter:string:cards_platform": "Web-12",
-          "twitter:string:selected_choice": String(count),
-        ])
+      // Choices are listed in reverse, so the selection follows the choice ID, not its position.
+      // PollVotePipelineTests pins the exact five-field image form end to end.
+      #expect(decoded["twitter:string:selected_choice"] == String(count))
       #expect(throws: PollVoteError.unavailable) {
         try profile.body(
           .init("choice1"), value.selecting("choice2"), .init(postID: "synthetic-post"))

@@ -528,7 +528,7 @@ import Testing
     #expect(differentStoreModel.localCopies.map(\.id) == [otherCopy.id])
   }
 
-  @Test func staleInFlightRefreshCannotOverwriteNewerWriteAndRespectsCancellation() async throws {
+  @Test func staleInFlightRefreshCannotOverwriteNewerWrite() async throws {
     let original = UnsentPost(
       id: "SYNTHETIC-existing", kind: .draft, content: .text("SYNTHETIC old"), authorID: "100001")
     let system = try await UnsentTestSystem.make(rows: [.draft: [original]])
@@ -548,16 +548,5 @@ import Testing
     await writeGate.release()
     await staleLoad.value
     #expect(model.xDrafts.count == 2 && !model.loading && !model.failed)
-
-    let cancelGate = BoundaryLatch()
-    await system.transport.setAfterRead { await cancelGate.enter() }
-    let cold = try self.model(system)
-    let cancelledLoad = Task { await cold.load() }
-    await cancelGate.wait()
-    #expect(cold.loading)
-    cancelledLoad.cancel()
-    await cancelGate.release()
-    await cancelledLoad.value
-    #expect(!cold.loading && !cold.failed && !cold.loaded && cold.xDrafts.isEmpty)
   }
 }

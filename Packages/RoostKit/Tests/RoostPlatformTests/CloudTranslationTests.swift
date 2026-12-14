@@ -173,6 +173,8 @@ struct CloudTranslationTests {
     #expect(await xSpy.calls == 0)
   }
 
+  /// Status and output mappings are tabled in `configurationTestMapsHTTPStatusToAnActionableError`
+  /// and `incompleteModelOutputIsRejected`.
   @Test func configurationTestTranslatesFixedSyntheticSampleAndMapsActionableErrors() async {
     let service = CloudTranslationService(
       name: "Test OpenAI", kind: .openAICompatible, baseURL: "https://api.openai.com/v1",
@@ -189,28 +191,7 @@ struct CloudTranslationTests {
     #expect(noKeyResult == .failure(.missingAPIKey))
     #expect(await noKeyTransport.requests.isEmpty)
 
-    // 2. HTTP status and invalid output mappings.
-    let cases: [(Int, Data, PostTranslationError)] = [
-      (401, Data(), .authentication),
-      (403, Data(), .authentication),
-      (404, Data(), .endpointOrModel),
-      (400, Data(), .endpointOrModel),
-      (302, Data(), .endpointOrModel),
-      (429, Data(), .quotaOrRateLimit),
-      (456, Data(), .quotaOrRateLimit),
-      (200, Data(#"{"choices":[{"message":{"content":"   "}}]}"#.utf8), .invalidOutput),
-      (200, Data("not-json".utf8), .invalidOutput),
-    ]
-    for (status, body, expected) in cases {
-      let transport = RecordingTransport { req in
-        NetworkResponse(url: req.url!, status: status, body: body)
-      }
-      let result = await CloudPostTranslator(transport: transport, keyStore: keys)
-        .testConfiguration(service, apiKey: "sk-test", targetLanguage: "zh-Hans")
-      #expect(result == .failure(expected))
-    }
-
-    // 3. Success uses only the fixed built-in synthetic sample text.
+    // 2. Success uses only the fixed built-in synthetic sample text.
     let okTransport = RecordingTransport { req in
       let json = try #require(
         req.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
@@ -233,8 +214,29 @@ struct CloudTranslationTests {
   }
 
   @Test(arguments: [
+    (401, PostTranslationError.authentication), (403, .authentication), (404, .endpointOrModel),
+    (400, .endpointOrModel), (302, .endpointOrModel), (429, .quotaOrRateLimit),
+    (456, .quotaOrRateLimit),
+  ])
+  func configurationTestMapsHTTPStatusToAnActionableError(
+    status: Int, expected: PostTranslationError
+  ) async {
+    let service = CloudTranslationService(
+      name: "Test OpenAI", kind: .openAICompatible, baseURL: "https://api.openai.com/v1",
+      model: "gpt-4o-mini")
+    let transport = RecordingTransport { req in
+      NetworkResponse(url: req.url!, status: status, body: Data())
+    }
+    let result = await CloudPostTranslator(transport: transport, keyStore: MockKeyStore())
+      .testConfiguration(service, apiKey: "sk-test", targetLanguage: "zh-Hans")
+    #expect(result == .failure(expected))
+  }
+
+  @Test(arguments: [
+    (TranslationProviderKind.openAICompatible, #"{"choices":[{"message":{"content":"   "}}]}"#),
+    (.openAICompatible, "not-json"),
     (
-      TranslationProviderKind.openAICompatible,
+      .openAICompatible,
       #"{"choices":[{"finish_reason":"length","message":{"content":"Partial"}}]}"#
     ),
     (.anthropic, #"{"stop_reason":"max_tokens","content":[{"type":"text","text":"Partial"}]}"#),

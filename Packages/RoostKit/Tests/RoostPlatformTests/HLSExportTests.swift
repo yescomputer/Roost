@@ -105,6 +105,8 @@ private actor HLSExportPhotos: PhotoLibrarySaving {
     let output = try await HLSFilePreparer().prepare(
       try #require(URL(string: "https://hls.example.invalid/" + path)),
       directory: work, downloader: files, validate: {})
+    #expect(
+      try FileManager.default.contentsOfDirectory(atPath: work.path) == [output.lastPathComponent])
     let asset = AVURLAsset(url: output)
     #expect(try await asset.load(.isPlayable))
     #expect(try await asset.loadTracks(withMediaType: .video).count == 1)
@@ -184,22 +186,6 @@ private actor HLSExportPhotos: PhotoLibrarySaving {
     #expect(try await asset.loadTracks(withMediaType: .audio).count == 1)
     let requestedPaths = await files.requests.map(\.path)
     #expect(!requestedPaths.contains { $0.contains("/audio/") })
-  }
-
-  @Test(arguments: ["ts/index.m3u8", "master.m3u8"])
-  func exportLeavesOnlyTheFinishedMP4InTheWorkDirectory(_ path: String) async throws {
-    let fixtures = try #require(
-      Bundle.module.url(forResource: "HLS", withExtension: nil, subdirectory: "Fixtures"))
-    let files = HLSFixtureFiles(root: fixtures)
-    let work = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: work) }
-    let output = try await HLSFilePreparer().prepare(
-      try #require(URL(string: "https://hls.example.invalid/" + path)),
-      directory: work, downloader: files, validate: {})
-    #expect(
-      try FileManager.default.contentsOfDirectory(atPath: work.path) == [output.lastPathComponent])
-    #expect(try await AVURLAsset(url: output).load(.isPlayable))
   }
 
   @Test func preparedHLSLeaseRetainsOnlyCheckedVideoAndPostExportValidationFailureCleansStaging()

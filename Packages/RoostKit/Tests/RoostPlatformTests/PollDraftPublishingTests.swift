@@ -270,13 +270,13 @@ private struct PlainOnlyPublisher: PostCreating {
     #expect(try await f.drafts.publication(for: draft.id, owner: f.owner) == nil)
   }
 
-  @Test(arguments: [false, true])
-  func missingPollCapabilityNeverUsesOrdinaryPublisher(missingCreator: Bool) async throws {
+  /// A poll capability without its card creator stops before anything is sent. A missing poll
+  /// capability is covered by `unregisteredPollCapabilityCannotCreateAnUnusedCardOrOrdinaryPost`.
+  @Test func missingPollCreatorNeverUsesOrdinaryPublisher() async throws {
     let f = try await setup()
     defer { try? FileManager.default.removeItem(at: f.root) }
     let flow = PollDraftFlow()
-    let coordinator = try f.coordinator(
-      flow, hasCreator: !missingCreator, plainOnly: !missingCreator)
+    let coordinator = try f.coordinator(flow, hasCreator: false)
     await #expect(throws: PublishFailure(stage: .preparing, draft: f.saved)) {
       try await coordinator.publish(f.saved, owner: f.owner)
     }

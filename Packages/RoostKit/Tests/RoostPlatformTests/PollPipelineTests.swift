@@ -23,6 +23,14 @@ import UniformTypeIdentifiers
 private let pollMaterial = StaticWebClientMaterial(
   scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.synthetic.js")!)
 
+/// One card-creation response that must fail without a second attempt.
+struct RefusedCardResponse: Sendable, CustomTestStringConvertible {
+  var status: Int
+  var body = #"{"status":"OK","card_uri":"card://synthetic-card"}"#
+  var headers: [String: String] = [:]
+  var testDescription: String { "\(status) \(body.prefix(24))" }
+}
+
 @MainActor struct PollCardCreationPipelineTests {
   @Test(arguments: [2, 3, 4], [6, 90, 1440, 10080])
   func variableDurationsUseAnIndependentTemplateAndKeepEveryMinute(count: Int, minutes: Int)
@@ -165,84 +173,31 @@ private let pollMaterial = StaticWebClientMaterial(
     #expect(await transport.sent.isEmpty)
   }
 
-  @Test
-  func threeChoicesUseTheirOwnTemplateAndKeepEveryLabel() async throws {
+  @Test(arguments: [["Tea & a film 🍵"], ["Quiet", "Rain & rhythm 🎧"]])
+  func extraChoicesUseTheirOwnTemplateWithoutDroppingALabel(extra: [String]) async throws {
     let f = try await Fixture.make()
     try await f.signIn("100001")
     let owner = try #require(f.service.current?.accounts.first?.reference)
     let browser = try #require(f.service.browserProfile(for: owner))
-    let three = PollCardInput(labels: input.labels + ["Tea & a film 🍵"], durationMinutes: 5)
+    let choices = PollCardInput(labels: input.labels + extra, durationMinutes: 5)
+    let count = choices.labels.count
     let catalog = ReviewedPollCardCatalog()
-    let twoProfile = try #require(catalog.profile(input: input, browser: browser))
-    let threeProfile = try #require(catalog.profile(input: three, browser: browser))
-    #expect(twoProfile.endpoint.key.profileVersion == 1)
-    #expect(threeProfile.endpoint.key.profileVersion == 2)
-    #expect(throws: PublishingError.unavailable) { try twoProfile.body(three) }
-    #expect(throws: PublishingError.unavailable) { try threeProfile.body(input) }
-    let transport = ScriptedTransport([try response()])
-    let card = try await LivePollCardCreator(
-      context: LiveRequestContext(
-        service: f.service, pipeline: pipeline(transport), webClient: pollMaterial)
-    ).createCard(three, owner: owner)
-    #expect(card.input == three && card.owner == owner)
-    let sent = await transport.sent
-    #expect(sent.count == 1)
-    let fields = try FormEncoder.decode(
-      String(decoding: #require(sent.first?.httpBody), as: UTF8.self))
-    #expect(fields.map(\.name) == ["card_data"])
-    let payload = try JSONDecoder().decode(
-      JSONValue.self, from: Data(#require(fields.first).value.utf8))
-    #expect(
-      payload
-        == .object([
-          "twitter:card": .string("poll3choice_text_only"),
-          "twitter:api:api:endpoint": .string("1"),
-          "twitter:long:duration_minutes": .integer(5),
-          "twitter:string:choice1_label": .string(three.labels[0]),
-          "twitter:string:choice2_label": .string(three.labels[1]),
-          "twitter:string:choice3_label": .string(three.labels[2]),
-        ]))
-  }
-
-  @Test func unsupportedFiveChoiceInputNeverFallsBackToEnabledTemplates() async throws {
-    let f = try await Fixture.make()
-    try await f.signIn("100001")
-    let owner = try #require(f.service.current?.accounts.first?.reference)
-    let transport = ScriptedTransport([])
-    let five = PollCardInput(
-      labels: input.labels + ["Third option", "Fourth option", "Fifth option"], durationMinutes: 5)
-    await #expect(throws: PublishingError.unavailable) {
-      try await LivePollCardCreator(
-        context: LiveRequestContext(
-          service: f.service, pipeline: pipeline(transport), webClient: pollMaterial)
-      ).createCard(five, owner: owner)
-    }
-    #expect(await transport.sent.isEmpty)
-  }
-
-  @Test
-  func fourChoicesUseTheirOwnTemplateWithoutDroppingTheLastLabel() async throws {
-    let f = try await Fixture.make()
-    try await f.signIn("100001")
-    let owner = try #require(f.service.current?.accounts.first?.reference)
-    let browser = try #require(f.service.browserProfile(for: owner))
-    let four = PollCardInput(
-      labels: input.labels + ["Quiet", "Rain & rhythm 🎧"], durationMinutes: 5)
-    let catalog = ReviewedPollCardCatalog()
-    let profile = try #require(catalog.profile(input: four, browser: browser))
-    #expect(profile.endpoint.key.profileVersion == 3)
-    for count in [2, 3] {
-      let shorter = PollCardInput(labels: Array(four.labels.prefix(count)), durationMinutes: 5)
+    let profile = try #require(catalog.profile(input: choices, browser: browser))
+    #expect(profile.endpoint.key.profileVersion == count - 1)
+    for shorterCount in 2..<count {
+      let shorter = PollCardInput(
+        labels: Array(choices.labels.prefix(shorterCount)), durationMinutes: 5)
       let old = try #require(catalog.profile(input: shorter, browser: browser))
-      #expect(throws: PublishingError.unavailable) { try old.body(four) }
+      #expect(old.endpoint.key.profileVersion == shorterCount - 1)
+      #expect(throws: PublishingError.unavailable) { try old.body(choices) }
       #expect(throws: PublishingError.unavailable) { try profile.body(shorter) }
     }
     let transport = ScriptedTransport([try response()])
     let result = try await LivePollCardCreator(
       context: LiveRequestContext(
         service: f.service, pipeline: pipeline(transport), webClient: pollMaterial)
-    ).createCard(four, owner: owner)
-    #expect(result.input == four && result.owner == owner)
+    ).createCard(choices, owner: owner)
+    #expect(result.input == choices && result.owner == owner)
     let sent = await transport.sent
     #expect(sent.count == 1)
     let fields = try FormEncoder.decode(
@@ -250,17 +205,15 @@ private let pollMaterial = StaticWebClientMaterial(
     #expect(fields.map(\.name) == ["card_data"])
     let payload = try JSONDecoder().decode(
       JSONValue.self, from: Data(#require(fields.first).value.utf8))
-    #expect(
-      payload
-        == .object([
-          "twitter:card": .string("poll4choice_text_only"),
-          "twitter:api:api:endpoint": .string("1"),
-          "twitter:long:duration_minutes": .integer(5),
-          "twitter:string:choice1_label": .string(four.labels[0]),
-          "twitter:string:choice2_label": .string(four.labels[1]),
-          "twitter:string:choice3_label": .string(four.labels[2]),
-          "twitter:string:choice4_label": .string(four.labels[3]),
-        ]))
+    var expected: [String: JSONValue] = [
+      "twitter:card": .string("poll\(count)choice_text_only"),
+      "twitter:api:api:endpoint": .string("1"),
+      "twitter:long:duration_minutes": .integer(5),
+    ]
+    for (index, label) in choices.labels.enumerated() {
+      expected["twitter:string:choice\(index + 1)_label"] = .string(label)
+    }
+    #expect(payload == .object(expected))
   }
 
   @Test func unsupportedInputsStopBeforeSendingAnything() async throws {
@@ -291,15 +244,26 @@ private let pollMaterial = StaticWebClientMaterial(
     #expect(await transport.sent.isEmpty)
   }
 
-  @Test(arguments: [201, 302, 403, 429, 500])
-  func refusedOrUnexpectedResponsesAreNeverRetried(status: Int) async throws {
+  @Test(arguments: [
+    RefusedCardResponse(status: 201),
+    RefusedCardResponse(status: 302, headers: ["location": "https://x.com/unrelated"]),
+    RefusedCardResponse(status: 403),
+    RefusedCardResponse(status: 429),
+    RefusedCardResponse(status: 500),
+    RefusedCardResponse(
+      status: 403, body: "<html>Challenge</html>",
+      headers: ["cf-mitigated": "challenge", "content-type": "text/html"]),
+    RefusedCardResponse(status: 200, body: #"{"status":"OK","card_uri":""}"#),
+  ])
+  func refusedChallengedOrMalformedResponsesAreNeverRetried(_ refused: RefusedCardResponse)
+    async throws
+  {
     let f = try await Fixture.make()
     try await f.signIn("100001")
     let owner = try #require(f.service.current?.accounts.first?.reference)
     let transport = ScriptedTransport([
-      try response(
-        status: status,
-        headers: status == 302 ? ["location": "https://x.com/unrelated"] : [:]), try response(),
+      try response(status: refused.status, body: refused.body, headers: refused.headers),
+      try response(),
     ])
     await #expect(throws: (any Error).self) {
       try await LivePollCardCreator(
@@ -337,39 +301,6 @@ private let pollMaterial = StaticWebClientMaterial(
     task.cancel()
     await #expect(throws: CancellationError.self) { try await task.value }
     #expect(await transport.sent.isEmpty)
-  }
-
-  @Test func aChallengeReturnsWithoutWaitingOrReplaying() async throws {
-    let f = try await Fixture.make()
-    try await f.signIn("100001")
-    let owner = try #require(f.service.current?.accounts.first?.reference)
-    let transport = ScriptedTransport([
-      try response(
-        status: 403, body: "<html>Challenge</html>",
-        headers: ["cf-mitigated": "challenge", "content-type": "text/html"]), try response(),
-    ])
-    await #expect(throws: (any Error).self) {
-      try await LivePollCardCreator(
-        context: LiveRequestContext(
-          service: f.service, pipeline: pipeline(transport), webClient: pollMaterial)
-      )
-      .createCard(input, owner: owner)
-    }
-    #expect(await transport.sent.count == 1)
-  }
-
-  @Test func malformedOKNeverReturnsACard() async throws {
-    let f = try await Fixture.make()
-    try await f.signIn("100001")
-    let owner = try #require(f.service.current?.accounts.first?.reference)
-    let transport = ScriptedTransport([try response(body: #"{"status":"OK","card_uri":""}"#)])
-    await #expect(throws: (any Error).self) {
-      try await LivePollCardCreator(
-        context: LiveRequestContext(
-          service: f.service, pipeline: pipeline(transport), webClient: pollMaterial)
-      ).createCard(input, owner: owner)
-    }
-    #expect(await transport.sent.count == 1)
   }
 }
 
@@ -578,19 +509,6 @@ private let pollMaterial = StaticWebClientMaterial(
     #expect(body.at(["features"]) == record.features.map(JSONValue.object))
     #expect(body.at(["queryId"]) == record.operationID.map(JSONValue.string))
     #expect(request.value(forHTTPHeaderField: "x-client-transaction-id") != nil)
-    #expect(await transport.sent.count == 1)
-  }
-
-  @Test(arguments: [Optional<String>.none, "card://different-card"])
-  func aPostIDWithoutTheRequestedCardRemainsUnconfirmed(uri: String?) async throws {
-    let f = try await Fixture.make()
-    try await f.signIn("100001")
-    let owner = try #require(f.service.current?.accounts.first?.reference)
-    let transport = ScriptedTransport([try response(cardURI: uri), try response()])
-    await #expect(throws: (any Error).self) {
-      try await publisher(f, transport).createPoll(
-        text: "Question?", card: card(owner: owner), owner: owner)
-    }
     #expect(await transport.sent.count == 1)
   }
 

@@ -77,25 +77,12 @@ struct TransactionGeneratorTests {
       now: { Self.epoch + 12_345_678 }, random: { 0x2a })
   }
 
-  @Test func materialParsesTheKeyFramesAndIndices() async throws {
-    let material = try await generator().material(for: owner, profile: profile())
-    #expect(material.key == Self.key)
-    #expect(material.animationKey == Self.goldenAnimation)
-  }
-
   @Test func materialFromAnotherAccountIsRejected() async throws {
     let wrongAccount =
       Self.home() + #"<script>window.__INITIAL_STATE__={"session":{"user_id":"999999"}};</script>"#
     await #expect(throws: WebClientMaterialError.accountMismatch) {
       try await generator(home: wrongAccount).material(for: owner, profile: profile())
     }
-  }
-
-  @Test func aHeaderReproducesTheGoldenVector() async throws {
-    let material = try await generator().material(for: owner, profile: profile())
-    let value = try generator().transactionID(
-      method: "GET", path: "/i/api/graphql/abc/HomeTimeline", material: material)
-    #expect(value == Self.goldenHeader)
   }
 
   @Test func theMissingOnDemandScriptFailsWithoutSendingAHeader() async throws {
@@ -127,8 +114,12 @@ struct TransactionGeneratorTests {
     }
   }
 
-  /// The cache domain derives the same golden header from the URL's path.
+  /// The material parses the golden key frames and indices, and the cache domain derives the
+  /// same golden header from the URL's path.
   @Test func theCacheDomainReproducesTheHeader() async throws {
+    let material = try await generator().material(for: owner, profile: profile())
+    #expect(material.key == Self.key)
+    #expect(material.animationKey == Self.goldenAnimation)
     let cache = BrowserMaterialCache(generator: generator())
     let url = URL(string: "https://x.com/i/api/graphql/abc/HomeTimeline")!
     let header = try await cache.header(method: "get", url: url, owner: owner, profile: profile())

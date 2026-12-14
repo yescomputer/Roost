@@ -521,8 +521,12 @@ struct WebClientMaterialTests {
       #expect(gate.cancellationSignals == 0)
     }
 
-    @Test(.timeLimit(.minutes(1)))
-    func cancellingSoleWaiterCancelsFlightBeforeReleaseAndAllowsRecovery() async throws {
+    /// Cancelling the only holder of a flight, a read or a standalone prewarm, cancels the flight
+    /// before its release, and a later read recovers with one new load.
+    @Test(.timeLimit(.minutes(1)), arguments: ["read", "prewarm"])
+    func cancellingSoleHolderCancelsFlightBeforeReleaseAndAllowsRecovery(holder: String)
+      async throws
+    {
       let gate = SharedReadCancellationGate()
       defer { gate.release() }
       let pages = HeldPages(page: syntheticHomePage(), gates: [1: gate])
@@ -530,14 +534,20 @@ struct WebClientMaterialTests {
       let browser = try profile()
       var entered = pages.entered.makeAsyncIterator()
       var cancelled = gate.cancelledStream.makeAsyncIterator()
-      let sole = Task { try await cache.material(for: owner, profile: browser) }
-      #expect(await entered.next() == 1)
-      sole.cancel()
-      await #expect(throws: CancellationError.self) { try await sole.value }
+      if holder == "read" {
+        let sole = Task { try await cache.material(for: owner, profile: browser) }
+        #expect(await entered.next() == 1)
+        sole.cancel()
+        await #expect(throws: CancellationError.self) { try await sole.value }
+      } else {
+        let prewarm = try #require(await cache.prewarm(for: owner, profile: browser))
+        #expect(await entered.next() == 1)
+        prewarm.cancel()
+        await prewarm.value
+      }
       #expect(await cancelled.next() != nil)
       #expect(await cache.debugFlightStatistics == .init(flights: 0, waiters: 0))
-      let recovered = try await cache.material(for: owner, profile: browser)
-      #expect(recovered.bearer == syntheticBearer)
+      #expect(try await cache.material(for: owner, profile: browser).bearer == syntheticBearer)
       #expect(await pages.pageLoads == 2)
       gate.release()
       #expect(try await cache.material(for: owner, profile: browser).bearer == syntheticBearer)
@@ -565,25 +575,6 @@ struct WebClientMaterialTests {
       #expect(await pages.pageLoads == 2)
       gate.release()
       #expect(await cache.debugFlightStatistics == .init(flights: 0, waiters: 0))
-    }
-
-    @Test(.timeLimit(.minutes(1)))
-    func cancellingStandalonePrewarmCancelsFlightBeforeReleaseAndAllowsRecovery() async throws {
-      let gate = SharedReadCancellationGate()
-      defer { gate.release() }
-      let pages = HeldPages(page: syntheticHomePage(), gates: [1: gate])
-      let cache = WebClientMaterialCache(pages: pages)
-      let browser = try profile()
-      var entered = pages.entered.makeAsyncIterator()
-      var cancelled = gate.cancelledStream.makeAsyncIterator()
-      let prewarm = try #require(await cache.prewarm(for: owner, profile: browser))
-      #expect(await entered.next() == 1)
-      prewarm.cancel()
-      await prewarm.value
-      #expect(await cancelled.next() != nil)
-      #expect(await cache.debugFlightStatistics == .init(flights: 0, waiters: 0))
-      #expect(try await cache.material(for: owner, profile: browser).bearer == syntheticBearer)
-      #expect(await pages.pageLoads == 2)
     }
   }
 #endif

@@ -129,7 +129,7 @@ import Testing
     work.cancel()
     await latch.release()
     await work.value
-    #expect(!m.loading && !m.failed && !m.busy)
+    #expect(!m.loading && !m.failed && !m.busy && !m.loaded)
     #expect(m.xDrafts.isEmpty && m.scheduled.isEmpty)
     await s.transport.setAfterRead {}
     await m.load()

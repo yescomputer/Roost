@@ -35,17 +35,15 @@ import Testing
     await s.accounts.finishRequest(request)
     #expect(await s.transport.counts().writes == 0)
   }
-  @Test(arguments: UnsentKind.allCases, ["revision", "session", "account"])
-  func bothLiveListsRejectOldLeaseOrReadAgainUnderTheNewRevision(
-    _ kind: UnsentKind, _ change: String
-  ) async throws {
+  /// The lease is checked by the shared request sender; the draft and scheduled lists differ
+  /// only in their endpoint, so one list stands for both.
+  @Test(arguments: ["revision", "session", "account"])
+  func liveListRejectsOldLeaseOrReadsAgainUnderTheNewRevision(_ change: String) async throws {
+    let kind = UnsentKind.draft
     let old = UnsentPost(
-      id: "SYNTHETIC-old", kind: kind, content: .text("SYNTHETIC stale"),
-      executeAtSeconds: kind == .scheduled ? UnsentTestSystem.seconds : nil,
-      state: kind == .scheduled ? .scheduled : nil, authorID: kind == .draft ? "100001" : nil)
+      id: "SYNTHETIC-old", kind: kind, content: .text("SYNTHETIC stale"), authorID: "100001")
     let fresh = UnsentPost(
-      id: "SYNTHETIC-new", kind: kind, content: .text("SYNTHETIC fresh"),
-      executeAtSeconds: old.executeAtSeconds, state: old.state, authorID: old.authorID)
+      id: "SYNTHETIC-new", kind: kind, content: .text("SYNTHETIC fresh"), authorID: "100001")
     let s = try await UnsentTestSystem.make(rows: [kind: [old]])
     defer { s.close() }
     let changed = Mutex(false)

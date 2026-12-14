@@ -29,49 +29,65 @@ struct MixedMediaContractTests {
     let wrapper = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: url))
     return try #require(wrapper.at(["payload"]))
   }
-  @Test func officialCreateAndIndependentDetailHaveSameOrderedIdentitiesKindsAndPhotoDescription()
-    throws
-  {
-    let creation = try fixture("official-create")
-    let data = try #require(creation.at(["data"]))
-    let post = try LivePostPublisher.confirmPhotoVideoAcknowledgement(data)
-    let detail = try ThreadPostDetail.decode(
-      try #require(fixture("official-detail").at(["data"])),
-      timelinePath: ["threaded_conversation_with_injections_v2"], post: post)
-    let result = try #require(data.at(["create_tweet", "tweet_results", "result"]))
-    let tweet = result.at(["tweet"]) ?? result
-    let media = try #require(tweet.at(["legacy", "extended_entities", "media"])?.arrayValue)
-    let expected = try mediaEvidence(media)
-    #expect(detail.mediaEvidence == expected && detail.mediaIDs == expected.map(\.id))
-    #expect(expected.map(\.kind) == [.video, .photo])
-    #expect(expected[0].altText == nil && expected[1].altText == "[redacted]")
-    #expect(
-      detail.author.userID == tweet.at(["core", "user_results", "result", "rest_id"])?.stringValue)
-    #expect(detail.parent == nil && detail.conversation == post)
-    for name in ["missing-id", "rejected"] {
-      let response = try fixture(name)
-      #expect(throws: PublishingError.rejected) {
-        try LivePostPublisher.confirmPhotoVideoAcknowledgement(response.at(["data"]) ?? response)
-      }
-    }
+  /// One observed untargeted photo/video creation and its fresh detail.
+  struct UntargetedCreation: Sendable, CustomTestStringConvertible {
+    let create: String
+    let kinds: [PostMediaEvidence.Kind]
+    /// Whether the creation described its photos; videos never carry a description.
+    let describesPhotos: Bool
+    var detail: String { create.replacingOccurrences(of: "-create", with: "-detail") }
+    var testDescription: String { create }
   }
-  @Test func nativeCreateDataRootAndFreshDetailKeepPhotoFirstAndItsDescription() throws {
-    let data = try #require(fixture("native-create").at(["data"]))
+
+  @Test(arguments: [
+    UntargetedCreation(create: "official-create", kinds: [.video, .photo], describesPhotos: true),
+    UntargetedCreation(create: "native-create", kinds: [.photo, .video], describesPhotos: true),
+    UntargetedCreation(
+      create: "official-three-create", kinds: [.photo, .video, .photo], describesPhotos: false),
+    UntargetedCreation(
+      create: "official-four-create", kinds: [.video, .photo, .photo, .photo],
+      describesPhotos: false),
+    UntargetedCreation(
+      create: "native-three-create", kinds: [.photo, .photo, .video], describesPhotos: true),
+    UntargetedCreation(
+      create: "native-four-create", kinds: [.photo, .photo, .photo, .video],
+      describesPhotos: true),
+  ])
+  func untargetedCreationMatchesFreshDetailWithoutReorderingOrLosingDescriptions(
+    _ creation: UntargetedCreation
+  ) throws {
+    let payload = try fixture(creation.create)
+    let data = payload.at(["data"]) ?? payload
     let post = try LivePostPublisher.confirmPhotoVideoAcknowledgement(data)
+    let detailPayload = try fixture(creation.detail)
     let detail = try ThreadPostDetail.decode(
-      try #require(fixture("native-detail").at(["data"])),
+      detailPayload.at(["data"]) ?? detailPayload,
       timelinePath: ["threaded_conversation_with_injections_v2"], post: post)
     let result = try #require(data.at(["create_tweet", "tweet_results", "result"]))
     let tweet = result.at(["tweet"]) ?? result
-    let media = try #require(tweet.at(["legacy", "extended_entities", "media"])?.arrayValue)
-    let expected = try mediaEvidence(media)
-    #expect(expected.map(\.kind) == [.photo, .video])
-    #expect(expected[0].altText == "[redacted]" && expected[1].altText == nil)
-    #expect(detail.mediaEvidence == expected && detail.mediaIDs == expected.map(\.id))
+    let values = try #require(tweet.at(["legacy", "extended_entities", "media"])?.arrayValue)
+    let media = try mediaEvidence(values)
+    #expect(media.map(\.kind) == creation.kinds)
+    #expect(Set(media.map(\.id)).count == media.count)
+    #expect(
+      media.map(\.altText)
+        == media.map { creation.describesPhotos && $0.kind == .photo ? "[redacted]" : nil })
+    #expect(MixedMediaIntent.supported(media))
+    #expect(!MixedMediaIntent.supported([media[0], media[0]] + Array(media.dropFirst(2))))
+    #expect(detail.mediaEvidence == media && detail.mediaIDs == media.map(\.id))
     #expect(
       detail.author.userID == tweet.at(["core", "user_results", "result", "rest_id"])?.stringValue)
     #expect(detail.parent == nil && detail.replyAuthor == nil && detail.conversation == post)
   }
+
+  @Test(arguments: ["missing-id", "rejected"])
+  func createWithoutAnAcknowledgedPostIsRejected(name: String) throws {
+    let response = try fixture(name)
+    #expect(throws: PublishingError.rejected) {
+      try LivePostPublisher.confirmPhotoVideoAcknowledgement(response.at(["data"]) ?? response)
+    }
+  }
+
   @Test func distinctProfileKeepsOnlyObservedDynamicVariablesAndOrderedMedia() throws {
     let browser = try BrowserProfile(
       userAgent: "SYNTHETIC-WebKit/1", acceptLanguage: "en", source: .runtime)
@@ -103,56 +119,6 @@ struct MixedMediaContractTests {
         ])
       }
     }
-  }
-  @Test(arguments: ["official-three-create", "official-four-create"])
-  func extendedOfficialCreateMatchesFreshDetailWithoutReordering(createName: String) throws {
-    let three = createName == "official-three-create"
-    let detailName = three ? "official-three-detail" : "official-four-detail"
-    let data = try #require(fixture(createName).at(["data"]))
-    let post = try LivePostPublisher.confirmPhotoVideoAcknowledgement(data)
-    let detailPayload = try fixture(detailName)
-    let detail = try ThreadPostDetail.decode(
-      detailPayload.at(["data"]) ?? detailPayload,
-      timelinePath: ["threaded_conversation_with_injections_v2"], post: post)
-    let result = try #require(data.at(["create_tweet", "tweet_results", "result"]))
-    let tweet = result.at(["tweet"]) ?? result
-    let wireMedia = try #require(tweet.at(["legacy", "extended_entities", "media"])?.arrayValue)
-    let media = try mediaEvidence(wireMedia)
-    #expect(media.count == (three ? 3 : 4))
-    #expect(Set(media.map(\.id)).count == media.count)
-    #expect(
-      media.map(\.kind)
-        == (three ? [.photo, .video, .photo] : [.video, .photo, .photo, .photo]))
-    #expect(media.allSatisfy { $0.altText == nil })
-    #expect(detail.mediaEvidence == media && detail.mediaIDs == media.map(\.id))
-    #expect(
-      detail.author.userID == tweet.at(["core", "user_results", "result", "rest_id"])?.stringValue)
-    #expect(detail.parent == nil && detail.replyAuthor == nil && detail.conversation == post)
-    #expect(MixedMediaIntent.supported(media))
-    #expect(!MixedMediaIntent.supported([media[0], media[0]] + Array(media.dropFirst(2))))
-  }
-
-  @Test(arguments: ["native-three-create", "native-four-create"])
-  func expandedNativeCreationKeepsEveryPhotoDescriptionInFreshDetail(createName: String) throws {
-    let three = createName == "native-three-create"
-    let detailName = three ? "native-three-detail" : "native-four-detail"
-    let data = try fixture(createName)
-    let post = try LivePostPublisher.confirmPhotoVideoAcknowledgement(data)
-    let detail = try ThreadPostDetail.decode(
-      try fixture(detailName),
-      timelinePath: ["threaded_conversation_with_injections_v2"], post: post)
-    let result = try #require(data.at(["create_tweet", "tweet_results", "result"]))
-    let tweet = result.at(["tweet"]) ?? result
-    let values = try #require(tweet.at(["legacy", "extended_entities", "media"])?.arrayValue)
-    let media = try mediaEvidence(values)
-    #expect(media.count == (three ? 3 : 4) && Set(media.map(\.id)).count == media.count)
-    #expect(media.filter { $0.kind == .photo }.allSatisfy { $0.altText == "[redacted]" })
-    #expect(media.filter { $0.kind == .video }.allSatisfy { $0.altText == nil })
-    #expect(MixedMediaIntent.supported(media))
-    #expect(detail.mediaEvidence == media && detail.mediaIDs == media.map(\.id))
-    #expect(
-      detail.author.userID == tweet.at(["core", "user_results", "result", "rest_id"])?.stringValue)
-    #expect(detail.parent == nil && detail.replyAuthor == nil && detail.conversation == post)
   }
 
   @Test func extendedProfileIsSeparateFromPairAndCommunityAndRejectsOtherCounts() throws {

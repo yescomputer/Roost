@@ -183,26 +183,16 @@ private actor AltFlow: MediaUploadCommands, PhotoMetadataWriting, PostCreating {
       ])
   }
 
-  @Test func anOversizedDescriptionStopsBeforeUploadingAnyPhoto() async throws {
+  /// Over the description budget, whether by length or by UTF-16 units of non-BMP text.
+  @Test(arguments: [String(repeating: "a", count: 1001), String(repeating: "🐦", count: 500) + "a"])
+  func anOverBudgetDescriptionStopsBeforeUploadingAnyPhoto(description: String) async throws {
     let (owner, _, coordinator, flow, draft, root) = try await setup(
-      .success, descriptions: [nil, String(repeating: "a", count: 1001)])
+      .success, descriptions: [nil, description])
     defer { try? FileManager.default.removeItem(at: root) }
-    do {
-      _ = try await coordinator.publish(draft, owner: owner)
-      Issue.record("Must fail")
-    } catch let failure as PublishFailure { #expect(failure.stage == .preparing) }
-    #expect(await flow.events.isEmpty)
-  }
-
-  @Test func aNonBMPDescriptionUsesTheUTF16BudgetBeforeAnyPhotoIsUploaded() async throws {
-    let text = String(repeating: "🐦", count: 500) + "a"
-    #expect(text.count == 501 && PhotoAltText.remaining(text) == -1)
-    let (owner, _, coordinator, flow, draft, root) = try await setup(
-      .success, descriptions: [nil, text])
-    defer { try? FileManager.default.removeItem(at: root) }
-    await #expect(throws: PublishFailure.self) {
+    let failure = await #expect(throws: PublishFailure.self) {
       try await coordinator.publish(draft, owner: owner)
     }
+    #expect(failure?.stage == .preparing)
     #expect(await flow.events.isEmpty)
   }
 }

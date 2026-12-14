@@ -608,28 +608,6 @@ import UniformTypeIdentifiers
     _ = try await service.beginRequest(owner: owner)
   }
 
-  @Test func rotationsOfOneSessionPersistInOrderWithoutSupersedingItsRequests() async throws {
-    let f = try await Fixture.make()
-    let login = try await f.signIn("100001")
-    let owner = try #require(f.service.current?.accounts.first?.reference)
-    let source = try #require(URL(string: "https://x.com/home"))
-    let first = try await f.service.beginRequest(owner: owner)
-    let second = try await f.service.beginRequest(owner: owner)
-    try await f.service.commitCookies(
-      [CookieRecord(name: "ct0", value: "SYNTHETIC-CSRF-B", domain: ".x.com")], from: source,
-      request: first)
-    try await f.service.commitCookies(
-      [CookieRecord(name: "ct0", value: "SYNTHETIC-CSRF-C", domain: ".x.com")], from: source,
-      request: second)
-    try await f.service.validateRequest(first)
-    try await f.service.validateRequest(second)
-    let (_, payload) = try await f.payload("100001", context: login.contextID)
-    #expect(payload.cookieJar.revision == 3)
-    #expect(payload.cookieJar.cookies.first { $0.name == "ct0" }?.value == "SYNTHETIC-CSRF-C")
-    await f.service.finishRequest(first)
-    await f.service.finishRequest(second)
-  }
-
   /// Routine cookies (and Set-Cookie for another origin) never write the Keychain or metadata;
   /// they are still sent on the session's next request.
   @Test func routineCookiesAreAbsorbedWithoutPersistingOrSupersedingRequests() async throws {
@@ -783,13 +761,20 @@ extension AccountRequestTests {
     await f.service.finishRequest(id: request.lease.requestID, account: request.lease.credential)
   }
 
-  /// A Cookie rotation keeps every request of the session; lifecycle changes still end them.
-  @Test(arguments: ["rotate", "replace", "remove", "quarantine", "finish"])
-  func cookieRotationKeepsRequestsButLifecycleChangesEndThem(change: String) async throws {
+  /// A Cookie rotation keeps every request of the session, page or background, until it ends;
+  /// lifecycle changes still end them.
+  @Test(arguments: [
+    ("rotate", RequestScope.page), ("rotate", .background), ("replace", .background),
+    ("remove", .background), ("quarantine", .background), ("finish", .page),
+    ("finish", .background),
+  ])
+  func cookieRotationKeepsRequestsButLifecycleChangesEndThem(change: String, scope: RequestScope)
+    async throws
+  {
     let f = try await Fixture.make()
     try await f.signIn("100001")
     let owner = try #require(f.service.current?.accounts.first?.reference)
-    let fence = try await f.service.beginRequest(owner: owner, scope: .background)
+    let fence = try await f.service.beginRequest(owner: owner, scope: scope)
     try await rotate(f, owner: owner, value: "SYNTHETIC-CSRF-B")
     try await f.service.validateRequest(fence)
     switch change {
@@ -803,7 +788,9 @@ extension AccountRequestTests {
       try await f.service.validateRequest(fence)
       await f.service.finishRequest(fence)
     } else {
-      await #expect(throws: OwnershipError.self) { try await f.service.validateRequest(fence) }
+      await #expect(throws: OwnershipError.superseded) {
+        try await f.service.validateRequest(fence)
+      }
     }
   }
 
@@ -925,19 +912,6 @@ extension AccountRequestTests {
     #expect(persisted.cookieJar.cookies.first { $0.name == "ct0" }?.value == "SYNTHETIC-STALE-C")
     for request in requests {
       await f.service.finishRequest(id: request.lease.requestID, account: request.lease.credential)
-    }
-  }
-
-  @Test func aDeliveryStaysValidAcrossARotationUntilItsRequestEnds() async throws {
-    let f = try await Fixture.make()
-    try await f.signIn("100001")
-    let owner = try #require(f.service.current?.accounts.first?.reference)
-    let request = try await f.service.beginRequest(owner: owner)
-    try await rotate(f, owner: owner, value: "SYNTHETIC-CSRF-B")
-    try await f.service.validateRequest(request)
-    await f.service.finishRequest(request)
-    await #expect(throws: OwnershipError.superseded) {
-      try await f.service.validateRequest(request)
     }
   }
 }

@@ -47,79 +47,70 @@ struct GitHubReleaseCheckerTests {
     #expect(info.title == "Roost 1.2.0")
   }
 
-  @Test func returnsUpToDateWhenRemoteVersionMatchesOrIsOlder() async {
-    for tag in ["v1.0.0", "1.0", "v0.9.5"] {
-      let payload = Data(
-        #"{"tag_name":"\#(tag)","html_url":"https://github.com/yescomputer/Roost/releases/tag/\#(tag)","draft":false,"prerelease":false}"#
-          .utf8)
-      let transport = makeReleaseTransport { request in
-        NetworkResponse(url: request.url!, status: 200, body: payload)
-      }
-      let checker = GitHubReleaseChecker(transport: transport)
-      let outcome = await checker.checkForUpdate(currentVersion: "1.0")
-      #expect(outcome == .upToDate(currentVersion: "1.0"))
+  /// One answer to the latest-release request and the outcome it must map to.
+  struct ReleaseAnswer: Sendable, CustomTestStringConvertible {
+    let testDescription: String
+    var status = 200
+    var body = ""
+    var headers: [String: String] = [:]
+    /// The URL the answer came from when a redirect replaced the request's own.
+    var answeredFrom: URL?
+    var offline = false
+    let expected: AppUpdateCheckOutcome
+
+    static func release(_ tag: String, htmlURL: String? = nil, extra: String = "") -> String {
+      let url = htmlURL ?? "https://github.com/yescomputer/Roost/releases/tag/\(tag)"
+      return #"{"tag_name":"\#(tag)","html_url":"\#(url)"\#(extra)}"#
     }
   }
 
-  @Test func rejectsUntrustedReleaseURLRedirectAndDrafts() async {
-    let untrustedHost = Data(
-      #"{"tag_name":"v2.0.0","html_url":"https://evil.example/yescomputer/Roost/releases/tag/v2.0.0"}"#
-        .utf8)
-    let wrongRepo = Data(
-      #"{"tag_name":"v2.0.0","html_url":"https://github.com/other/repo/releases/tag/v2.0.0"}"#
-        .utf8)
-    for body in [untrustedHost, wrongRepo] {
-      let transport = makeReleaseTransport { request in
-        NetworkResponse(url: request.url!, status: 200, body: body)
-      }
-      let checker = GitHubReleaseChecker(transport: transport)
-      #expect(await checker.checkForUpdate(currentVersion: "1.0") == .failed(.unexpectedResponse))
-    }
-
-    let redirected = makeReleaseTransport { _ in
-      let body = Data(
-        #"{"tag_name":"v2.0.0","html_url":"https://github.com/yescomputer/Roost/releases/tag/v2.0.0"}"#
-          .utf8)
+  @Test(arguments: [
+    ReleaseAnswer(
+      testDescription: "same version with v prefix",
+      body: ReleaseAnswer.release("v1.0.0", extra: #","draft":false,"prerelease":false"#),
+      expected: .upToDate(currentVersion: "1.0")),
+    ReleaseAnswer(
+      testDescription: "same version",
+      body: ReleaseAnswer.release("1.0", extra: #","draft":false,"prerelease":false"#),
+      expected: .upToDate(currentVersion: "1.0")),
+    ReleaseAnswer(
+      testDescription: "older version",
+      body: ReleaseAnswer.release("v0.9.5", extra: #","draft":false,"prerelease":false"#),
+      expected: .upToDate(currentVersion: "1.0")),
+    ReleaseAnswer(
+      testDescription: "untrusted host",
+      body: ReleaseAnswer.release(
+        "v2.0.0", htmlURL: "https://evil.example/yescomputer/Roost/releases/tag/v2.0.0"),
+      expected: .failed(.unexpectedResponse)),
+    ReleaseAnswer(
+      testDescription: "other repository",
+      body: ReleaseAnswer.release(
+        "v2.0.0", htmlURL: "https://github.com/other/repo/releases/tag/v2.0.0"),
+      expected: .failed(.unexpectedResponse)),
+    ReleaseAnswer(
+      testDescription: "redirected",
+      body: ReleaseAnswer.release("v2.0.0"),
+      answeredFrom: URL(string: "https://api.github.com/repos/other/Roost/releases/latest")!,
+      expected: .failed(.unexpectedResponse)),
+    ReleaseAnswer(
+      testDescription: "draft",
+      body: ReleaseAnswer.release("v2.0.0", extra: #","draft":true"#),
+      expected: .failed(.noRelease)),
+    ReleaseAnswer(testDescription: "404", status: 404, expected: .failed(.noRelease)),
+    ReleaseAnswer(
+      testDescription: "rate limited", status: 403, headers: ["x-ratelimit-remaining": "0"],
+      expected: .failed(.rateLimited)),
+    ReleaseAnswer(testDescription: "offline", offline: true, expected: .failed(.network)),
+  ])
+  func answerMapsToItsOutcome(_ answer: ReleaseAnswer) async {
+    let transport = makeReleaseTransport { request in
+      if answer.offline { throw URLError(.notConnectedToInternet) }
       return NetworkResponse(
-        url: URL(string: "https://api.github.com/repos/other/Roost/releases/latest")!, status: 200,
-        body: body)
+        url: answer.answeredFrom ?? request.url!, status: answer.status, headers: answer.headers,
+        body: Data(answer.body.utf8))
     }
     #expect(
-      await GitHubReleaseChecker(transport: redirected).checkForUpdate(currentVersion: "1.0")
-        == .failed(.unexpectedResponse))
-
-    let draftPayload = Data(
-      #"{"tag_name":"v2.0.0","html_url":"https://github.com/yescomputer/Roost/releases/tag/v2.0.0","draft":true}"#
-        .utf8)
-    let draftTransport = makeReleaseTransport { request in
-      NetworkResponse(url: request.url!, status: 200, body: draftPayload)
-    }
-    #expect(
-      await GitHubReleaseChecker(transport: draftTransport).checkForUpdate(currentVersion: "1.0")
-        == .failed(.noRelease))
-  }
-
-  @Test func mapsHTTPErrorsAndNetworkFailures() async {
-    let notFound = makeReleaseTransport { request in
-      NetworkResponse(url: request.url!, status: 404)
-    }
-    #expect(
-      await GitHubReleaseChecker(transport: notFound).checkForUpdate(currentVersion: "1.0")
-        == .failed(.noRelease))
-
-    let rateLimited = makeReleaseTransport { request in
-      NetworkResponse(
-        url: request.url!, status: 403, headers: ["x-ratelimit-remaining": "0"])
-    }
-    #expect(
-      await GitHubReleaseChecker(transport: rateLimited).checkForUpdate(currentVersion: "1.0")
-        == .failed(.rateLimited))
-
-    let offline = makeReleaseTransport { _ in
-      throw URLError(.notConnectedToInternet)
-    }
-    #expect(
-      await GitHubReleaseChecker(transport: offline).checkForUpdate(currentVersion: "1.0")
-        == .failed(.network))
+      await GitHubReleaseChecker(transport: transport).checkForUpdate(currentVersion: "1.0")
+        == answer.expected)
   }
 }

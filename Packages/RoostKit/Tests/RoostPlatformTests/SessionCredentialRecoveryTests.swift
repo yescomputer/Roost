@@ -92,8 +92,10 @@ private actor FakePages: WebClientPageLoading {
   }
 
   /// An account with an expired `ct0` and valid `auth_token` launches ready, refreshes `ct0` via
-  /// `https://x.com/home` (`Set-Cookie`) before dispatch, persists it, and completes the read.
-  @Test func expiredCT0RecoversViaHomePageAndPersistsBeforeDispatch() async throws {
+  /// `https://x.com/home` (`Set-Cookie`) before dispatch, persists it, and completes the read or
+  /// the non-idempotent write in one send.
+  @Test(arguments: [RequestAction.read, .write])
+  func expiredCT0RecoversViaHomePageAndPersistsBeforeDispatch(action: RequestAction) async throws {
     let f = try await Fixture.make()
     let login = try await f.signIn("100001")
     try await expireCT0(f, id: "100001", login: login)
@@ -105,6 +107,7 @@ private actor FakePages: WebClientPageLoading {
     #expect(restarted.current?.accounts.first?.status == .ready)
     #expect(await !restarted.hasUsableCSRF(for: owner, origin: homeURL))
 
+    let dataRequests = Mutex(0)
     let transport = RoutingTransport { [homeURL, okBody] request in
       if request.url?.path == "/home" {
         #expect(request.value(forHTTPHeaderField: "x-csrf-token") == nil)
@@ -120,20 +123,28 @@ private actor FakePages: WebClientPageLoading {
       if request.url == syntheticScriptURL {
         return NetworkResponse(url: syntheticScriptURL, status: 200, body: syntheticScriptData())
       }
+      dataRequests.withLock { $0 += 1 }
       #expect(request.value(forHTTPHeaderField: "x-csrf-token") == "SYNTHETIC-CSRF-FRESH")
       return NetworkResponse(url: try #require(request.url), status: 200, body: okBody)
     }
     let sender = makeSender(
       service: restarted, pipeline: try openPipeline(transport), transport: transport)
 
+    let url = action == .write ? writeURL : readURL
     let value: Int = try await sender.send(
-      try endpoint(url: readURL), bearer: .webClient, owner: owner, browser: try profile(),
-      challengePolicy: .recoverAndReplay,
+      try endpoint(url: url, action: action), bearer: .webClient, owner: owner,
+      browser: try profile(),
+      challengePolicy: action == .write ? .stopWithoutReplay : .recoverAndReplay,
       record: { _, _ in },
-      build: { [readURL] in URLRequest(url: readURL) },
+      build: {
+        var request = URLRequest(url: url)
+        if action == .write { request.httpMethod = "POST" }
+        return request
+      },
       decode: { _ in 42 })
 
     #expect(value == 42)
+    #expect(dataRequests.withLock { $0 } == 1)
     #expect(restarted.current?.accounts.first?.status == .ready)
     #expect(await restarted.hasUsableCSRF(for: owner, origin: homeURL))
     let events = buffer.snapshot().events
@@ -315,106 +326,71 @@ private actor FakePages: WebClientPageLoading {
       events.contains { $0.event == .sessionRecoveryFailed && $0.stage == .invalidCredentials })
   }
 
+  enum TransientHomeFailure: Sendable { case offline, serverError, rateLimited, challenge }
+
   /// Offline, 5xx, 429 and Cloudflare challenges during recovery never quarantine a healthy account.
-  @Test func transientFailuresAndChallengesNeverMarkSessionExpired() async throws {
-    enum Mode: Sendable { case offline, serverError, rateLimited, challenge }
-    for mode in [Mode.offline, .serverError, .rateLimited, .challenge] {
-      let f = try await Fixture.make()
-      try await f.signIn("100001")
-      let service = try await f.restart()
-      let owner = try #require(service.current?.accounts.first?.reference)
+  @Test(arguments: [
+    TransientHomeFailure.offline, .serverError, .rateLimited, .challenge,
+  ])
+  func transientFailuresAndChallengesNeverMarkSessionExpired(_ mode: TransientHomeFailure)
+    async throws
+  {
+    let f = try await Fixture.make()
+    try await f.signIn("100001")
+    let service = try await f.restart()
+    let owner = try #require(service.current?.accounts.first?.reference)
 
-      let transport = RoutingTransport { [homeURL] request in
-        if request.url?.path == "/home" {
-          switch mode {
-          case .offline:
-            throw URLError(.notConnectedToInternet)
-          case .serverError:
-            return NetworkResponse(url: homeURL, status: 503, body: Data())
-          case .rateLimited:
-            return NetworkResponse(url: homeURL, status: 429, body: Data())
-          case .challenge:
-            return NetworkResponse(
-              url: homeURL, status: 403, headers: ["cf-mitigated": "challenge"], body: Data())
-          }
+    let transport = RoutingTransport { [homeURL] request in
+      if request.url?.path == "/home" {
+        switch mode {
+        case .offline:
+          throw URLError(.notConnectedToInternet)
+        case .serverError:
+          return NetworkResponse(url: homeURL, status: 503, body: Data())
+        case .rateLimited:
+          return NetworkResponse(url: homeURL, status: 429, body: Data())
+        case .challenge:
+          return NetworkResponse(
+            url: homeURL, status: 403, headers: ["cf-mitigated": "challenge"], body: Data())
         }
-        return NetworkResponse(
-          url: try #require(request.url), status: 403,
-          body: Data(#"{"errors":[{"code":353,"message":"csrf"}]}"#.utf8))
       }
-      let pages = LiveWebClientPages(
-        service: service, pipeline: try openPipeline(transport), transport: transport)
-      let webClient = WebClientMaterialCache(pages: pages)
-      let recovery = SessionCredentialRecovery(service: service, webClient: webClient)
-      let sender = LiveRequestSender(
-        service: service, pipeline: try openPipeline(transport), webClient: StaticMaterial(),
-        transactions: nil, credentialRecovery: recovery, responses: nil, report: nil)
-
-      await #expect(throws: (any Error).self) {
-        let _: Int = try await sender.send(
-          try endpoint(url: readURL), bearer: .webClient, owner: owner, browser: try profile(),
-          challengePolicy: .stopWithoutReplay,
-          record: { _, _ in },
-          build: { [readURL] in URLRequest(url: readURL) },
-          decode: { _ in 1 })
-      }
-      #expect(service.current?.accounts.first?.status == .ready)
-      #expect(service.restoreFailures.isEmpty)
+      return NetworkResponse(
+        url: try #require(request.url), status: 403,
+        body: Data(#"{"errors":[{"code":353,"message":"csrf"}]}"#.utf8))
     }
+    let pages = LiveWebClientPages(
+      service: service, pipeline: try openPipeline(transport), transport: transport)
+    let webClient = WebClientMaterialCache(pages: pages)
+    let recovery = SessionCredentialRecovery(service: service, webClient: webClient)
+    let sender = LiveRequestSender(
+      service: service, pipeline: try openPipeline(transport), webClient: StaticMaterial(),
+      transactions: nil, credentialRecovery: recovery, responses: nil, report: nil)
+
+    await #expect(throws: (any Error).self) {
+      let _: Int = try await sender.send(
+        try endpoint(url: readURL), bearer: .webClient, owner: owner, browser: try profile(),
+        challengePolicy: .stopWithoutReplay,
+        record: { _, _ in },
+        build: { [readURL] in URLRequest(url: readURL) },
+        decode: { _ in 1 })
+    }
+    #expect(service.current?.accounts.first?.status == .ready)
+    #expect(service.restoreFailures.isEmpty)
   }
 
-  /// Non-idempotent writes refresh an expired `ct0` before dispatch so the write succeeds in one
-  /// send, and NEVER replay a write that already reached transport and got 403/353.
-  @Test func nonIdempotentWriteRefreshesPreDispatchAndNeverReplaysAfterDispatch() async throws {
-    // Part A: expired ct0 refreshes before dispatch, then write sends once and succeeds.
-    let f1 = try await Fixture.make()
-    let login1 = try await f1.signIn("100001")
-    try await expireCT0(f1, id: "100001", login: login1)
-    let service1 = try await f1.restart()
-    let owner1 = try #require(service1.current?.accounts.first?.reference)
-    let writeCount1 = Mutex(0)
-    let transport1 = RoutingTransport { [homeURL, okBody] request in
+  /// A non-idempotent write that already reached transport and got 403/353 recovers `ct0` for
+  /// later requests but is NEVER replayed. The pre-dispatch refresh of a write is covered by
+  /// `expiredCT0RecoversViaHomePageAndPersistsBeforeDispatch(action:)`.
+  @Test func nonIdempotentWriteNeverReplaysAfterDispatch() async throws {
+    let f = try await Fixture.make()
+    try await f.signIn("100001")
+    let service = try await f.restart()
+    let owner = try #require(service.current?.accounts.first?.reference)
+    let writeCount = Mutex(0)
+    let homeCount = Mutex(0)
+    let transport = RoutingTransport { [homeURL] request in
       if request.url?.path == "/home" {
-        return NetworkResponse(
-          url: homeURL, status: 200,
-          headers: [
-            "Content-Type": "text/html",
-            "Set-Cookie": "ct0=SYNTHETIC-CSRF-PRE; Domain=.x.com; Path=/; Secure",
-          ],
-          body: syntheticHomeHTML())
-      }
-      if request.url == syntheticScriptURL {
-        return NetworkResponse(url: syntheticScriptURL, status: 200, body: syntheticScriptData())
-      }
-      writeCount1.withLock { $0 += 1 }
-      #expect(request.value(forHTTPHeaderField: "x-csrf-token") == "SYNTHETIC-CSRF-PRE")
-      return NetworkResponse(url: try #require(request.url), status: 200, body: okBody)
-    }
-    let sender1 = makeSender(
-      service: service1, pipeline: try openPipeline(transport1), transport: transport1)
-    let created: Int = try await sender1.send(
-      try endpoint(url: writeURL, action: .write), bearer: .webClient, owner: owner1,
-      browser: try profile(), challengePolicy: .stopWithoutReplay,
-      record: { _, _ in },
-      build: { [writeURL] in
-        var request = URLRequest(url: writeURL)
-        request.httpMethod = "POST"
-        return request
-      },
-      decode: { _ in 7 })
-    #expect(created == 7)
-    #expect(writeCount1.withLock { $0 } == 1)
-
-    // Part B: post-dispatch 403/353 recovers ct0 for subsequent requests without replaying the write.
-    let f2 = try await Fixture.make()
-    try await f2.signIn("100001")
-    let service2 = try await f2.restart()
-    let owner2 = try #require(service2.current?.accounts.first?.reference)
-    let writeCount2 = Mutex(0)
-    let homeCount2 = Mutex(0)
-    let transport2 = RoutingTransport { [homeURL] request in
-      if request.url?.path == "/home" {
-        homeCount2.withLock { $0 += 1 }
+        homeCount.withLock { $0 += 1 }
         return NetworkResponse(
           url: homeURL, status: 200,
           headers: [
@@ -426,16 +402,16 @@ private actor FakePages: WebClientPageLoading {
       if request.url == syntheticScriptURL {
         return NetworkResponse(url: syntheticScriptURL, status: 200, body: syntheticScriptData())
       }
-      writeCount2.withLock { $0 += 1 }
+      writeCount.withLock { $0 += 1 }
       return NetworkResponse(
         url: try #require(request.url), status: 403,
         body: Data(#"{"errors":[{"code":353,"message":"csrf"}]}"#.utf8))
     }
-    let sender2 = makeSender(
-      service: service2, pipeline: try openPipeline(transport2), transport: transport2)
+    let sender = makeSender(
+      service: service, pipeline: try openPipeline(transport), transport: transport)
     await #expect(throws: (any Error).self) {
-      let _: Int = try await sender2.send(
-        try endpoint(url: writeURL, action: .write), bearer: .webClient, owner: owner2,
+      let _: Int = try await sender.send(
+        try endpoint(url: writeURL, action: .write), bearer: .webClient, owner: owner,
         browser: try profile(), challengePolicy: .stopWithoutReplay,
         record: { _, _ in },
         build: { [writeURL] in
@@ -445,9 +421,9 @@ private actor FakePages: WebClientPageLoading {
         },
         decode: { _ in 7 })
     }
-    #expect(writeCount2.withLock { $0 } == 1)
-    #expect(homeCount2.withLock { $0 } == 1)
-    #expect(service2.current?.accounts.first?.status == .ready)
+    #expect(writeCount.withLock { $0 } == 1)
+    #expect(homeCount.withLock { $0 } == 1)
+    #expect(service.current?.accounts.first?.status == .ready)
   }
 
   /// Background startup prewarm marks the account expired on confirmed `.sessionExpired`, while

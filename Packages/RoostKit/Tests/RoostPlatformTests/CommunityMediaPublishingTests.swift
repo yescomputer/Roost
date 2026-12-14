@@ -308,32 +308,24 @@ private actor CommunityMediaTestFlow: PostCreating, MediaUploadCommands, PhotoMe
     #expect(await flow.uploads == 0)
   }
 
-  @Test func editedIntentImmediatelyBeforeClaimCannotSend() async throws {
+  @Test(arguments: [false, true])
+  func editOrSessionChangeImmediatelyBeforeClaimCannotSend(changeOwner: Bool) async throws {
     let f = try await setup()
     defer { try? FileManager.default.removeItem(at: f.root) }
     let flow = try CommunityMediaTestFlow(root: f.root)
     await flow.configure(beforeClaim: {
-      var changed = f.draft
-      changed.text = "Changed in another editor"
-      _ = try await f.drafts.save(changed, owner: f.owner)
+      if changeOwner {
+        await f.drafts.synchronize(AccountRef(id: f.owner.id, sessionGeneration: 2))
+      } else {
+        var changed = f.draft
+        changed.text = "Changed in another editor"
+        _ = try await f.drafts.save(changed, owner: f.owner)
+      }
     })
     let result = try await finished(f.coordinator(flow), draft: f.draft, owner: f.owner)
     #expect(result.phase == .failed(.preparing))
     #expect(await flow.creates == 0)
-    #expect(try await f.drafts.publication(for: f.draft.id, owner: f.owner) == nil)
-  }
-
-  @Test func supersededOwnerImmediatelyBeforeClaimCannotSend() async throws {
-    let f = try await setup()
-    defer { try? FileManager.default.removeItem(at: f.root) }
-    let flow = try CommunityMediaTestFlow(root: f.root)
-    await flow.configure(beforeClaim: {
-      await f.drafts.synchronize(AccountRef(id: f.owner.id, sessionGeneration: 2))
-    })
-    let result = try await finished(f.coordinator(flow), draft: f.draft, owner: f.owner)
-    #expect(result.phase == .failed(.preparing))
-    #expect(await flow.creates == 0)
-    let current = AccountRef(id: f.owner.id, sessionGeneration: 2)
-    #expect(try await f.drafts.publication(for: f.draft.id, owner: current) == nil)
+    let owner = changeOwner ? AccountRef(id: f.owner.id, sessionGeneration: 2) : f.owner
+    #expect(try await f.drafts.publication(for: f.draft.id, owner: owner) == nil)
   }
 }

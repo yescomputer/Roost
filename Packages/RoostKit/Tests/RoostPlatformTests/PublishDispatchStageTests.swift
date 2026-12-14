@@ -288,74 +288,6 @@ import Testing
 
   // MARK: - Plain post
 
-  /// Guards the plain path's material stage: a failure before the write must leave no claim.
-  @Test func plainPostMaterialFailureLeavesNoClaim() async throws {
-    let f = try await Fixture.make(.acknowledge)
-    defer { f.clean() }
-    let saved = try await f.drafts.save(
-      Draft(owner: f.owner.id, target: .newPost, text: "Synthetic plain"), owner: f.owner)
-    let result = await failure {
-      try await f.coordinator(URLError(.notConnectedToInternet)).publish(saved, owner: f.owner)
-    }
-    let reported = try #require(result)
-    #expect(reported.stage == .preparing)
-    #expect(!reported.dispatched)
-    #expect(reported.cause == .offline)
-    #expect(await f.transport.posts == 0)
-    #expect(try await f.drafts.publication(for: saved.id, owner: f.owner) == nil)
-  }
-
-  /// Guards the plain path's write stage: a timeout is an unknown outcome with its claim kept.
-  @Test func plainPostTransportTimeoutKeepsClaimAndReportsDispatched() async throws {
-    let f = try await Fixture.make(.transportFailure(.timeout))
-    defer { f.clean() }
-    let saved = try await f.drafts.save(
-      Draft(owner: f.owner.id, target: .newPost, text: "Synthetic plain"), owner: f.owner)
-    let result = await failure { try await f.coordinator().publish(saved, owner: f.owner) }
-    let reported = try #require(result)
-    #expect(reported.stage == .publishing)
-    #expect(reported.dispatched)
-    #expect(await f.transport.posts == 1)
-    #expect(try await f.drafts.publication(for: saved.id, owner: f.owner) != nil)
-  }
-
-  /// Guards the plain path's refusal: X's codes are kept and the claim is released.
-  @Test func plainPostCompleteRefusalKeepsCodesAndReleasesClaim() async throws {
-    let f = try await Fixture.make(.refusal(code: 186))
-    defer { f.clean() }
-    let saved = try await f.drafts.save(
-      Draft(owner: f.owner.id, target: .newPost, text: "Synthetic plain"), owner: f.owner)
-    let result = await failure { try await f.coordinator().publish(saved, owner: f.owner) }
-    let reported = try #require(result)
-    #expect(reported.refusalCodes == [186])
-    #expect(reported.dispatched)
-    #expect(reported.cause == .serviceRejection)
-    #expect(await f.transport.posts == 1)
-    #expect(try await f.drafts.publication(for: saved.id, owner: f.owner) == nil)
-  }
-
-  /// Guards the acknowledgement's ownership: X accepted the post, but the claim disappears
-  /// before its ACK can be stored, so the run stays unconfirmed — never success, never a clean
-  /// pre-write failure.
-  @Test func plainPostLostAcknowledgementIsUnconfirmed() async throws {
-    let f = try await Fixture.make(.acknowledge)
-    defer { f.clean() }
-    let saved = try await f.drafts.save(
-      Draft(owner: f.owner.id, target: .newPost, text: "Synthetic plain"), owner: f.owner)
-    let fixture = f
-    await f.transport.setAfterPost {
-      guard let receipt = try? await fixture.drafts.publication(for: saved.id, owner: fixture.owner)
-      else { return }
-      _ = try? await fixture.drafts.abandonPublication(
-        saved.id, attempt: receipt.attempt, owner: fixture.owner)
-    }
-    let result = await failure { try await f.coordinator().publish(saved, owner: f.owner) }
-    let reported = try #require(result, "an ACK that cannot be stored is not a success")
-    #expect(reported.dispatched)
-    #expect(reported.stage == .verifying)
-    #expect(await f.transport.posts == 1)
-  }
-
   /// A progress observer that throws after the claim exists must not send, and must leave the
   /// draft editable.
   @Test func plainPostProgressFailureBeforeCreateLeavesNoClaim() async throws {
@@ -378,46 +310,7 @@ import Testing
     #expect(try await f.drafts.publication(for: saved.id, owner: f.owner) == nil)
   }
 
-  /// A failure to build the transaction header happens before the write: no claim, no POST.
-  @Test func plainPostTransactionFailureLeavesNoClaim() async throws {
-    let f = try await Fixture.make(.acknowledge)
-    defer { f.clean() }
-    f.transactionGenerator.next(.unavailable)
-    let saved = try await f.drafts.save(
-      Draft(owner: f.owner.id, target: .newPost, text: "Synthetic plain"), owner: f.owner)
-    let result = await failure { try await f.coordinator().publish(saved, owner: f.owner) }
-    let reported = try #require(result)
-    #expect(reported.stage == .preparing)
-    #expect(!reported.dispatched)
-    #expect(await f.transport.posts == 0)
-    #expect(try await f.drafts.publication(for: saved.id, owner: f.owner) == nil)
-  }
-
-  // MARK: - Targeted mixed
-
-  /// Guards the mixed quote path's write stage: it must report its own dispatch signal.
-  @Test func mixedQuoteTransportTimeoutReportsDispatched() async throws {
-    let detail = Data(
-      #"{"data":{"threaded_conversation_with_injections_v2":{"instructions":[{"entries":[{"content":{"itemContent":{"tweet_results":{"result":{"__typename":"Tweet","rest_id":"2100000000000000001","core":{"user_results":{"result":{"rest_id":"200002"}}},"legacy":{"id_str":"2100000000000000001","user_id_str":"200002","is_quote_status":false,"conversation_id_str":"2100000000000000001","full_text":"Parent","entities":{"media":[],"urls":[]},"extended_entities":{"media":[]}}}}}}}]}]}}}"#
-        .utf8)
-    let f = try await Fixture.make(.transportFailure(.timeout), detail: detail)
-    defer { f.clean() }
-    var draft = Draft(
-      owner: f.owner.id, target: .quote(PostIdentity(postID: "2100000000000000001")),
-      text: "Synthetic mixed quote")
-    draft.attachments = [
-      upload("photo-1", "image/png"), upload("video-1", "video/mp4"),
-    ]
-    let saved = try await f.drafts.save(draft, owner: f.owner)
-
-    let result = await failure { try await f.coordinator().publish(saved, owner: f.owner) }
-    let reported = try #require(result)
-
-    #expect(reported.dispatched, "the mixed create reported its transport hand-off")
-    #expect(reported.stage == .publishing)
-    #expect(await f.transport.posts == 1)
-    #expect(try await f.drafts.publication(for: saved.id, owner: f.owner) != nil)
-  }
+  // MARK: - Mixed attachments
 
   private func upload(_ id: String, _ type: String) -> DraftAttachment {
     DraftAttachment(
@@ -460,10 +353,16 @@ import Testing
   }
 
   /// Material failures keep their own cause and never leave a claim, whatever the shape.
-  @Test(arguments: ["unavailable", "timeout", "envelope"])
-  func plainPostMaterialFailureVariantsLeaveNoClaim(_ kind: String) async throws {
+  @Test(arguments: [
+    ("offline", FailureCategory.offline), ("unavailable", .unavailable), ("timeout", .timeout),
+    ("envelope", .unavailable),
+  ])
+  func plainPostMaterialFailureVariantsLeaveNoClaim(_ kind: String, cause: FailureCategory)
+    async throws
+  {
     let error: any Error & Sendable =
       switch kind {
+      case "offline": URLError(.notConnectedToInternet)
       case "unavailable": PublishingError.unavailable
       case "timeout": URLError(.timedOut)
       default:
@@ -483,13 +382,14 @@ import Testing
     let reported = try #require(result)
     #expect(reported.stage == .preparing)
     #expect(!reported.dispatched)
+    #expect(reported.cause == cause)
     #expect(material.calls > 0)
     #expect(await f.transport.posts == 0)
     #expect(try await f.drafts.publication(for: saved.id, owner: f.owner) == nil)
   }
 
   /// A transaction header that cannot be built, or is empty, stops before the claim.
-  @Test(arguments: [Transactions.Mode.offline, .invalid])
+  @Test(arguments: [Transactions.Mode.unavailable, .offline, .invalid])
   private func plainPostHeaderFailureLeavesNoClaim(_ mode: Transactions.Mode) async throws {
     let f = try await Fixture.make(.acknowledge)
     defer { f.clean() }
@@ -532,28 +432,6 @@ import Testing
     #expect(try await f.drafts.publication(for: saved.id, owner: f.owner) == nil)
   }
 
-  /// Cancelling after X answered must still store the acknowledgement and report unknown.
-  @Test func plainPostCancelAfterRealACKKeepsTheAcknowledgement() async throws {
-    let f = try await Fixture.make(.acknowledge)
-    defer { f.clean() }
-    let saved = try await f.drafts.save(
-      Draft(owner: f.owner.id, target: .newPost, text: "Synthetic plain"), owner: f.owner)
-    let material = Material()
-    let outcome = await Task { () -> PublishFailure? in
-      await failure {
-        try await f.coordinator(material: material, cancelAfterACK: .plain).publish(
-          saved, owner: f.owner)
-      }
-    }.value
-    let reported = try #require(outcome, "a cancelled run must not return the post")
-    #expect(reported.stage == .verifying)
-    #expect(reported.cause == .cancelled)
-    #expect(reported.dispatched)
-    #expect(await f.transport.posts == 1)
-    let receipt = try #require(try await f.drafts.publication(for: saved.id, owner: f.owner))
-    #expect(receipt.post?.postID == "synthetic-post", "the ACK is stored although cancelled")
-  }
-
   // MARK: - Mixed thread item
 
   private func mixedThread(_ f: Fixture) async throws -> (ThreadDraft, ThreadRunGrant, Draft) {
@@ -590,81 +468,6 @@ import Testing
     #expect(try await f.threads.prepareNext(grant, owner: f.owner)?.id == item.id)
   }
 
-  /// Guards the mixed thread's refusal: X's code is kept and the item is released.
-  @Test func mixedThreadCompleteRefusalKeepsCodesAndReleasesClaim() async throws {
-    let f = try await Fixture.make(.refusal(code: 186))
-    defer { f.clean() }
-    let (_, grant, item) = try await mixedThread(f)
-    let result = await failure {
-      try await f.coordinator().publish(item, owner: f.owner, threadRun: grant)
-    }
-    let reported = try #require(result)
-    #expect(reported.refusalCodes == [186])
-    #expect(reported.dispatched)
-    #expect(reported.cause == .serviceRejection)
-    #expect(await f.transport.posts == 1)
-    #expect(try await f.drafts.publication(for: item.id, owner: f.owner) == nil)
-  }
-
-  /// Guards the mixed thread's unknown outcome: a timeout keeps the claim.
-  @Test func mixedThreadTransportTimeoutKeepsClaim() async throws {
-    let f = try await Fixture.make(.transportFailure(.timeout))
-    defer { f.clean() }
-    let (_, grant, item) = try await mixedThread(f)
-    let result = await failure {
-      try await f.coordinator().publish(item, owner: f.owner, threadRun: grant)
-    }
-    let reported = try #require(result)
-    #expect(reported.stage == .publishing)
-    #expect(reported.dispatched)
-    #expect(await f.transport.posts == 1)
-    #expect(try await f.drafts.publication(for: item.id, owner: f.owner) != nil)
-  }
-
-  /// Guards the mixed thread's acknowledgement ownership: an ACK that cannot be stored reports
-  /// unconfirmed with the claim kept, never success.
-  @Test func mixedThreadLostAcknowledgementIsUnconfirmed() async throws {
-    let f = try await Fixture.make(.acknowledge)
-    defer { f.clean() }
-    let (_, grant, item) = try await mixedThread(f)
-    let fixture = f
-    await f.transport.setAfterPost {
-      guard
-        let receipt = try? await fixture.drafts.publication(for: item.id, owner: fixture.owner)
-      else { return }
-      _ = try? await fixture.threads.abandonPublication(
-        item.id, attempt: receipt.attempt, grant: grant, owner: fixture.owner)
-    }
-    let result = await failure {
-      try await f.coordinator().publish(item, owner: f.owner, threadRun: grant)
-    }
-    let reported = try #require(result, "an ACK that cannot be stored is not a success")
-    #expect(reported.stage == .verifying)
-    #expect(reported.dispatched)
-    #expect(await f.transport.posts == 1)
-  }
-
-  /// Guards the mixed thread's ACK after cancellation: it is stored before the failure surfaces.
-  @Test func mixedThreadCancelAfterRealACKKeepsTheAcknowledgement() async throws {
-    let f = try await Fixture.make(.acknowledge)
-    defer { f.clean() }
-    let (_, grant, item) = try await mixedThread(f)
-    let material = Material()
-    let outcome = await Task { () -> PublishFailure? in
-      await failure {
-        try await f.coordinator(material: material, cancelAfterACK: .threadMixed).publish(
-          item, owner: f.owner, threadRun: grant)
-      }
-    }.value
-    let reported = try #require(outcome, "a cancelled run must not return the post")
-    #expect(reported.stage == .verifying)
-    #expect(reported.cause == .cancelled)
-    #expect(reported.dispatched)
-    #expect(await f.transport.posts == 1)
-    let receipt = try #require(try await f.drafts.publication(for: item.id, owner: f.owner))
-    #expect(receipt.post?.postID == "synthetic-post")
-  }
-
   /// Guards a session replacement while the create is in flight: the write is already dispatched
   /// under the old owner, so the failure reports dispatched.
   @Test func mixedThreadSessionReplacementDuringCreateReportsDispatched() async throws {
@@ -680,6 +483,127 @@ import Testing
     #expect(reported.dispatched)
     #expect([.publishing, .verifying].contains(reported.stage))
     #expect(await f.transport.posts == 1)
+  }
+
+  // MARK: - Shared create routes
+
+  /// The create routes that share one write-stage classification.
+  enum Route: String, Sendable { case plain, mixedQuote, mixedThread }
+
+  /// The quoted parent the mixed quote route reads before its create.
+  private static let quotedParentDetail = Data(
+    #"{"data":{"threaded_conversation_with_injections_v2":{"instructions":[{"entries":[{"content":{"itemContent":{"tweet_results":{"result":{"__typename":"Tweet","rest_id":"2100000000000000001","core":{"user_results":{"result":{"rest_id":"200002"}}},"legacy":{"id_str":"2100000000000000001","user_id_str":"200002","is_quote_status":false,"conversation_id_str":"2100000000000000001","full_text":"Parent","entities":{"media":[],"urls":[]},"extended_entities":{"media":[]}}}}}}}]}]}}}"#
+      .utf8)
+
+  private func makeFixture(_ route: Route, _ behaviour: Transport.Behaviour) async throws -> Fixture
+  {
+    try await Fixture.make(behaviour, detail: route == .mixedQuote ? Self.quotedParentDetail : nil)
+  }
+
+  /// The saved item a route publishes, and the thread run it belongs to, if any.
+  private func makeItem(_ route: Route, _ f: Fixture) async throws -> (Draft, ThreadRunGrant?) {
+    switch route {
+    case .plain:
+      let saved = try await f.drafts.save(
+        Draft(owner: f.owner.id, target: .newPost, text: "Synthetic plain"), owner: f.owner)
+      return (saved, nil)
+    case .mixedQuote:
+      var draft = Draft(
+        owner: f.owner.id, target: .quote(PostIdentity(postID: "2100000000000000001")),
+        text: "Synthetic mixed quote")
+      draft.attachments = [upload("photo-1", "image/png"), upload("video-1", "video/mp4")]
+      return (try await f.drafts.save(draft, owner: f.owner), nil)
+    case .mixedThread:
+      let (_, grant, item) = try await mixedThread(f)
+      return (item, grant)
+    }
+  }
+
+  /// Guards each route's write stage: a timeout is an unknown outcome with its claim kept, and
+  /// the route reports its own dispatch signal.
+  @Test(arguments: [Route.plain, .mixedQuote, .mixedThread])
+  func transportTimeoutKeepsClaimAndReportsDispatched(_ route: Route) async throws {
+    let f = try await makeFixture(route, .transportFailure(.timeout))
+    defer { f.clean() }
+    let (item, grant) = try await makeItem(route, f)
+    let result = await failure {
+      try await f.coordinator().publish(item, owner: f.owner, threadRun: grant)
+    }
+    let reported = try #require(result)
+    #expect(reported.stage == .publishing)
+    #expect(reported.dispatched, "the create reported its transport hand-off")
+    #expect(await f.transport.posts == 1)
+    #expect(try await f.drafts.publication(for: item.id, owner: f.owner) != nil)
+  }
+
+  /// Guards each route's refusal: X's codes are kept and the claim is released.
+  @Test(arguments: [Route.plain, .mixedThread])
+  func completeRefusalKeepsCodesAndReleasesClaim(_ route: Route) async throws {
+    let f = try await makeFixture(route, .refusal(code: 186))
+    defer { f.clean() }
+    let (item, grant) = try await makeItem(route, f)
+    let result = await failure {
+      try await f.coordinator().publish(item, owner: f.owner, threadRun: grant)
+    }
+    let reported = try #require(result)
+    #expect(reported.refusalCodes == [186])
+    #expect(reported.dispatched)
+    #expect(reported.cause == .serviceRejection)
+    #expect(await f.transport.posts == 1)
+    #expect(try await f.drafts.publication(for: item.id, owner: f.owner) == nil)
+  }
+
+  /// Guards the acknowledgement's ownership: X accepted the post, but the claim disappears
+  /// before its ACK can be stored, so the run stays unconfirmed — never success, never a clean
+  /// pre-write failure.
+  @Test(arguments: [Route.plain, .mixedThread])
+  func lostAcknowledgementIsUnconfirmed(_ route: Route) async throws {
+    let f = try await makeFixture(route, .acknowledge)
+    defer { f.clean() }
+    let (item, grant) = try await makeItem(route, f)
+    let fixture = f
+    await f.transport.setAfterPost {
+      guard
+        let receipt = try? await fixture.drafts.publication(for: item.id, owner: fixture.owner)
+      else { return }
+      if let grant {
+        _ = try? await fixture.threads.abandonPublication(
+          item.id, attempt: receipt.attempt, grant: grant, owner: fixture.owner)
+      } else {
+        _ = try? await fixture.drafts.abandonPublication(
+          item.id, attempt: receipt.attempt, owner: fixture.owner)
+      }
+    }
+    let result = await failure {
+      try await f.coordinator().publish(item, owner: f.owner, threadRun: grant)
+    }
+    let reported = try #require(result, "an ACK that cannot be stored is not a success")
+    #expect(reported.stage == .verifying)
+    #expect(reported.dispatched)
+    #expect(await f.transport.posts == 1)
+  }
+
+  /// Cancelling after X answered must still store the acknowledgement and report unknown.
+  @Test(arguments: [Route.plain, .mixedThread])
+  func cancelAfterRealACKKeepsTheAcknowledgement(_ route: Route) async throws {
+    let f = try await makeFixture(route, .acknowledge)
+    defer { f.clean() }
+    let (item, grant) = try await makeItem(route, f)
+    let material = Material()
+    let queue: PublishQueue = route == .plain ? .plain : .threadMixed
+    let outcome = await Task { () -> PublishFailure? in
+      await failure {
+        try await f.coordinator(material: material, cancelAfterACK: queue).publish(
+          item, owner: f.owner, threadRun: grant)
+      }
+    }.value
+    let reported = try #require(outcome, "a cancelled run must not return the post")
+    #expect(reported.stage == .verifying)
+    #expect(reported.cause == .cancelled)
+    #expect(reported.dispatched)
+    #expect(await f.transport.posts == 1)
+    let receipt = try #require(try await f.drafts.publication(for: item.id, owner: f.owner))
+    #expect(receipt.post?.postID == "synthetic-post", "the ACK is stored although cancelled")
   }
 
   /// Guards M-09: a Cloudflare/access challenge on non-idempotent `CreateTweet` MUST NOT replay

@@ -228,7 +228,7 @@ struct TimelineReadingTests {
       query: query, account: account,
       reader: TimelineReader(
         store: TimelineStore(), cache: cache, source: UnconfiguredTimelineDataSource()))
-    try await waitFor(model) { model.phase == .ready && !model.rows.isEmpty }
+    try await waitForObservation { model.phase == .ready && !model.rows.isEmpty }
     #expect(model.state?.viewport == anchor)
     let entry = try #require(model.rows.first?.id)
     model.recordFrame(entry, y: 0, renderingID: model.renderingID, contentY: 0)
@@ -264,7 +264,7 @@ struct TimelineReadingTests {
       query: bookmarks, account: account,
       reader: TimelineReader(
         store: TimelineStore(), cache: cache, source: UnconfiguredTimelineDataSource()))
-    try await waitFor(model) { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
+    try await waitForObservation { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
     let hidden = try FilterRuleSet.compile([
       FilterRule(
         id: "hide", order: 0, expression: FilterExpression(kind: .keyword, source: "Cached body"))
@@ -307,7 +307,7 @@ struct TimelineReadingTests {
     let reader = TimelineReader(store: TimelineStore(), cache: cache, source: source)
     let model = TimelinePageModel()
     model.start(query: bookmarks, account: account, reader: reader)
-    try await waitFor(model) { model.phase == .ready && !model.rows.isEmpty }
+    try await waitForObservation { model.phase == .ready && !model.rows.isEmpty }
     let original = model.rows
     let entry = try #require(original.first?.id)
     model.visibleEntries([entry], renderingID: model.renderingID)
@@ -410,11 +410,8 @@ struct TimelineReadingTests {
         store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source))
     defer { model.stop() }
     await source.complete(try #require(await reads.next()), text: "Initial")
-    try await waitFor(model) { model.state?.loads[.refresh] == .idle && !model.rows.isEmpty }
-    while !model.loadingDirections.isEmpty {
-      try Task.checkCancellation()
-      await Task.yield()
-    }
+    try await waitForObservation { model.state?.loads[.refresh] == .idle && !model.rows.isEmpty }
+    try await waitForObservation { model.loadingDirections.isEmpty }
 
     var pagination = TimelinePaginationTrigger()
     model.reload()
@@ -425,14 +422,11 @@ struct TimelineReadingTests {
     if began, model.loadOlderIfAvailable() { pagination.didRequest() }
     #expect(model.loadingDirections == [.refresh])
     await source.complete(refresh, text: "Replacement", replacing: true)
-    try await waitFor(model) {
+    try await waitForObservation {
       model.state?.loads[.refresh] == .idle
         && model.state?.lastRefresh?.startedAt == refresh.startedAt
     }
-    while !model.loadingDirections.isEmpty {
-      try Task.checkCancellation()
-      await Task.yield()
-    }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     // The gesture ends at the same bottom; no false-to-true transition is needed.
     let ended = pagination.phaseChanged(from: .interacting, to: .idle, nearBottom: true)
     #expect(ended)
@@ -443,11 +437,8 @@ struct TimelineReadingTests {
     for _ in 0..<3 { model.loadOlderIfAvailable() }
     #expect(await source.requestCount() == 3)
     await source.fail(append, URLError(.badServerResponse))
-    try await waitFor(model) { model.state?.loads[.append] == .failed(.transport) }
-    while !model.loadingDirections.isEmpty {
-      try Task.checkCancellation()
-      await Task.yield()
-    }
+    try await waitForObservation { model.state?.loads[.append] == .failed(.transport) }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     for _ in 0..<3 { model.loadOlderIfAvailable() }
     #expect(model.loadingDirections.isEmpty)
     #expect(await source.requestCount() == 3)
@@ -456,11 +447,8 @@ struct TimelineReadingTests {
     let manual = try #require(await reads.next())
     #expect(manual.direction == .append && manual.cursor == append.cursor)
     await source.complete(manual, text: "Older", entryID: "older-entry")
-    try await waitFor(model) { model.state?.loads[.append] == .idle }
-    while !model.loadingDirections.isEmpty {
-      try Task.checkCancellation()
-      await Task.yield()
-    }
+    try await waitForObservation { model.state?.loads[.append] == .idle }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     // Appending rows can leave the bottom visible. The next gesture still pages.
     let next = pagination.phaseChanged(from: .idle, to: .interacting, nearBottom: true)
     #expect(next)
@@ -468,11 +456,8 @@ struct TimelineReadingTests {
     try #require(model.loadingDirections == [.append])
     let unchanged = try #require(await reads.next())
     await source.complete(unchanged, text: "Older", entryID: "older-entry")
-    try await waitFor(model) { model.state?.loads[.append] == .exhausted }
-    while !model.loadingDirections.isEmpty {
-      try Task.checkCancellation()
-      await Task.yield()
-    }
+    try await waitForObservation { model.state?.loads[.append] == .exhausted }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     model.loadOlderIfAvailable()
     #expect(model.loadingDirections.isEmpty)
     #expect(await source.requestCount() == 5)
@@ -525,7 +510,7 @@ struct TimelineReadingTests {
     model.start(
       query: bookmarks, account: account,
       reader: TimelineReader(store: TimelineStore(), cache: cache, source: source))
-    try await waitFor(model) { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
+    try await waitForObservation { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
     await gate.pause()
     let old = try #require(model.searchLoadedPosts("cached"))
     let oldResult = try #require(await results.next())
@@ -567,7 +552,7 @@ struct TimelineReadingTests {
       query: query, account: account,
       reader: TimelineReader(
         store: TimelineStore(), cache: cache, source: UnconfiguredTimelineDataSource()))
-    try await waitFor(model) { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
+    try await waitForObservation { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
     await gate.pause()
     let pending = try #require(
       model.reproject(
@@ -615,10 +600,10 @@ struct TimelineReadingTests {
       reader: TimelineReader(
         store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source))
     await source.complete(try #require(await reads.next()), text: "Initial")
-    try await waitFor(model) { !model.rows.isEmpty }
+    try await waitForObservation { !model.rows.isEmpty }
     model.reload()
     await source.complete(try #require(await reads.next()), text: "Second", entryID: "second")
-    try await waitFor(model) { model.hasNewPosts }
+    try await waitForObservation { model.hasNewPosts }
     await gate.pause()
     let pending = try #require(model.applyReadingProjection(.init(deduplicate: true)))
     let old = try #require(await results.next())
@@ -634,7 +619,7 @@ struct TimelineReadingTests {
     // A genuinely later read may establish a new prefix again.
     model.reload()
     await source.complete(try #require(await reads.next()), text: "Third", entryID: "third")
-    try await waitFor(model) { model.rows.first?.id.entryID == "third" }
+    try await waitForObservation { model.rows.first?.id.entryID == "third" }
     #expect(model.hasNewPosts)
     model.stop()
   }
@@ -656,7 +641,7 @@ struct TimelineReadingTests {
     let reader = TimelineReader(
       store: TimelineStore(), cache: cache, source: UnconfiguredTimelineDataSource())
     model.start(query: query, account: account, reader: reader)
-    try await waitFor(model) { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
+    try await waitForObservation { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
     await gate.pause()
     let pending = try #require(
       model.reproject(
@@ -666,7 +651,7 @@ struct TimelineReadingTests {
     model.stop()
     await gate.pass()
     model.start(query: query, account: account, reader: reader)
-    try await waitFor(model) { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
+    try await waitForObservation { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
     let current = model.rows
     await gate.resume(old.id)
     await pending.value
@@ -696,7 +681,7 @@ struct TimelineReadingTests {
       query: query, account: account,
       reader: TimelineReader(
         store: TimelineStore(), cache: cache, source: UnconfiguredTimelineDataSource()))
-    try await waitFor(model) { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
+    try await waitForObservation { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
     let hidden = try FilterRuleSet.compile([
       FilterRule(
         id: "hide", order: 0, expression: FilterExpression(kind: .keyword, source: "Cached body"))
@@ -750,10 +735,10 @@ struct TimelineReadingTests {
       reader: TimelineReader(
         store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source))
     await source.complete(try #require(await reads.next()), text: "First")
-    try await waitFor(model) { !model.rows.isEmpty }
+    try await waitForObservation { !model.rows.isEmpty }
     model.reload()
     await source.complete(try #require(await reads.next()), text: "Second", entryID: "second")
-    try await waitFor(model) { model.rows.count == 2 }
+    try await waitForObservation { model.rows.count == 2 }
     model.moveFocus(by: 1)
     #expect(model.focus.entry == model.rows[0].id)
     let changes = AsyncStream<Void>.makeStream()
@@ -792,7 +777,7 @@ struct TimelineReadingTests {
     await gate.pass()
     model.reload()
     await source.complete(try #require(await reads.next()), text: "Updated focused body")
-    try await waitFor(model) {
+    try await waitForObservation {
       model.focusedPost?.text.map { String($0.characters) } == "Updated focused body"
     }
     #expect(model.focus.entry == selected)
@@ -822,7 +807,7 @@ struct TimelineReadingTests {
     model.start(query: query, account: account, reader: reader)
     let first = try #require(await reads.next())
     await source.complete(first, text: "Scrolling fixture")
-    try await waitFor(model) { model.cacheState == .fresh && !model.rows.isEmpty }
+    try await waitForObservation { model.cacheState == .fresh && !model.rows.isEmpty }
     let entry = try #require(model.rows.first?.id)
     let rendering = model.renderingID
     let before = writes.withLock { $0 }
@@ -873,7 +858,7 @@ struct TimelineReadingTests {
     model.start(query: query, account: account, reader: reader)
     let first = try #require(await reads.next())
     await source.complete(first, text: "Initial")
-    try await waitFor(model) { model.cacheState == .fresh && !model.rows.isEmpty }
+    try await waitForObservation { model.cacheState == .fresh && !model.rows.isEmpty }
     let entry = try #require(model.rows.first?.id)
     let rendering = model.renderingID
     model.visibleEntries([entry], renderingID: rendering)
@@ -886,7 +871,7 @@ struct TimelineReadingTests {
         == ViewportAnchor(
           entryID: entry.entryID, offset: 205))
     await source.complete(append, text: "Updated")
-    try await waitFor(model) { model.loadingDirections.isEmpty }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     model.recordScrollOffset(800, renderingID: rendering, normalizedOffset: 844)
     model.recordContentPosition(entry, y: 444, renderingID: rendering)
     // Nonfinite or stale geometry cannot displace the current measurement.
@@ -918,7 +903,7 @@ struct TimelineReadingTests {
     model.start(query: query, account: account, reader: reader)
     let first = try #require(await reads.next())
     await source.complete(first, text: "Initial")
-    try await waitFor(model) { model.cacheState == .fresh && !model.rows.isEmpty }
+    try await waitForObservation { model.cacheState == .fresh && !model.rows.isEmpty }
     let entry = try #require(model.rows.first?.id)
     let generation = model.renderingID
     model.visibleEntries([entry], renderingID: generation)
@@ -935,7 +920,7 @@ struct TimelineReadingTests {
     let next = try #require(await reads.next())
     #expect(try await store.viewport(first.binding) == expected)
     await source.complete(next, text: "Another post", entryID: "next-entry")
-    try await waitFor(model) { model.loadingDirections.isEmpty }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     #expect(model.currentViewport == expected)
     #expect(model.isVisible(entry.entryID))
     #expect(model.releaseViewport(renderingID: UUID()) == nil)
@@ -960,7 +945,7 @@ struct TimelineReadingTests {
     model.start(query: query, account: account, reader: reader)
     let first = try #require(await reads.next())
     await source.complete(first, text: "Initial")
-    try await waitFor(model) { model.cacheState == .fresh && !model.rows.isEmpty }
+    try await waitForObservation { model.cacheState == .fresh && !model.rows.isEmpty }
     let entry = try #require(model.rows.first?.id)
     let generation = model.renderingID
     let expected = ViewportAnchor(entryID: entry.entryID, offset: 180)
@@ -999,27 +984,6 @@ struct TimelineReadingTests {
     let ticket = try await cache.prepareWrite(query: binding.query, owner: binding.account)
     try await cache.write(store.archive(binding), ticket: ticket)
   }
-  @MainActor private func waitFor(_ model: TimelinePageModel, predicate: @MainActor () -> Bool)
-    async throws
-  {
-    while !predicate() {
-      try Task.checkCancellation()
-      let pair = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-      withObservationTracking {
-        _ = model.rows
-        _ = model.loadingDirections
-        _ = model.state
-        _ = model.phase
-        _ = model.cacheState
-        _ = model.acceptedFilterRevision
-        _ = model.hasNewPosts
-      } onChange: {
-        pair.continuation.yield(())
-        pair.continuation.finish()
-      }
-      for await _ in pair.stream { break }
-    }
-  }
 
   @Test(.timeLimit(.minutes(1))) @MainActor
   func cancelledVerificationWaitsForAnExplicitRetryAcrossRepeatedReturns() async throws {
@@ -1033,22 +997,16 @@ struct TimelineReadingTests {
     model.start(query: query, account: account, reader: reader)
     let initial = try #require(await iterator.next())
     await source.complete(initial, text: "Cached page before verification")
-    try await waitFor(model) { !model.rows.isEmpty }
-    while !model.loadingDirections.isEmpty {
-      try Task.checkCancellation()
-      await Task.yield()
-    }
+    try await waitForObservation { !model.rows.isEmpty }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     let rendering = model.renderingID
     for _ in 0..<2 {
       model.load(.refresh)
       let retry = try #require(await iterator.next())
       model.sceneActivity(false, renderingID: rendering)
       await source.fail(retry, ChallengeFailure(outcome: .cancelled))
-      try await waitFor(model) { model.state?.loads[.refresh] == .failed(.verification) }
-      while !model.loadingDirections.isEmpty {
-        try Task.checkCancellation()
-        await Task.yield()
-      }
+      try await waitForObservation { model.state?.loads[.refresh] == .failed(.verification) }
+      try await waitForObservation { model.loadingDirections.isEmpty }
       for generation: UInt64 in 1...4 {
         model.sceneActivity(true, renderingID: rendering)
         model.refreshIfOlder(than: TimelineRefreshGate(minimumAge: 0))
@@ -1063,16 +1021,13 @@ struct TimelineReadingTests {
     model.load(.refresh)
     let completed = try #require(await iterator.next())
     await source.complete(completed, text: "Verified page")
-    try await waitFor(model) { model.state?.loads[.refresh] == .idle }
-    while !model.loadingDirections.isEmpty {
-      try Task.checkCancellation()
-      await Task.yield()
-    }
+    try await waitForObservation { model.state?.loads[.refresh] == .idle }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     model.sceneActivity(false, renderingID: rendering)
     model.sceneActivity(true, renderingID: rendering)
     let ordinary = try #require(await iterator.next())
     await source.complete(ordinary, text: "Ordinary stale return")
-    try await waitFor(model) { model.state?.loads[.refresh] == .idle }
+    try await waitForObservation { model.state?.loads[.refresh] == .idle }
     model.stop()
   }
 
@@ -1127,14 +1082,14 @@ struct TimelineReadingTests {
       query: query, account: account,
       reader: TimelineReader(store: TimelineStore(), cache: cache, source: source))
     if !blockDirectory {
-      try await waitFor(model) { model.phase == .ready && !model.rows.isEmpty }
+      try await waitForObservation { model.phase == .ready && !model.rows.isEmpty }
       model.load(.refresh)
     }
     let first = try #require(await starts.next())
     let text =
       blockDirectory ? "Readable online" : String(repeating: "Readable online ", count: 2000)
     await source.complete(first, text: text, replacing: true)
-    try await waitFor(model) {
+    try await waitForObservation {
       guard case .post(let row) = model.rows.first?.children.first?.content else { return false }
       return model.loadingDirections.isEmpty && model.cacheWriteFailed
         && row.text.map { String($0.characters) } == text
@@ -1160,7 +1115,7 @@ struct TimelineReadingTests {
     model.load(.refresh)
     let next = try #require(await starts.next())
     await source.complete(next, text: "New smaller offline body", replacing: true)
-    try await waitFor(model) {
+    try await waitForObservation {
       guard case .post(let row) = model.rows.first?.children.first?.content else { return false }
       return model.loadingDirections.isEmpty && model.cacheSaveResult == .saved
         && row.text.map { String($0.characters) } == "New smaller offline body"
@@ -1369,7 +1324,7 @@ struct TimelineReadingTests {
     model.start(query: detail, account: account, reader: reader, automaticRefresh: false)
     let first = try #require(await iterator.next())
     #expect(first.binding.query == detail && first.direction == .refresh && first.cursor == nil)
-    try await waitFor(model) { !model.rows.isEmpty }
+    try await waitForObservation { !model.rows.isEmpty }
     #expect(model.cacheState == .entityOnly)
     #expect(model.rows.first?.id.entryID == "local-detail")
     let rendering = model.renderingID
@@ -1383,7 +1338,7 @@ struct TimelineReadingTests {
     model.automaticRefresh(false, renderingID: model.renderingID)
     #expect(model.loadingDirections == [.refresh])
     await source.complete(first, text: "First actual reply page", entryID: "reply-first")
-    try await waitFor(model) {
+    try await waitForObservation {
       model.cacheState == .fresh && model.rows.first?.id.entryID == "reply-first"
     }
     let committedRow = try #require(model.rows.first)
@@ -1402,7 +1357,7 @@ struct TimelineReadingTests {
     #expect(model.entryIdentity(for: focalIdentity) == nil)
     let reopened = TimelinePageModel()
     reopened.start(query: detail, account: account, reader: reader, automaticRefresh: false)
-    try await waitFor(reopened) { reopened.phase == .ready && !reopened.rows.isEmpty }
+    try await waitForObservation { reopened.phase == .ready && !reopened.rows.isEmpty }
     #expect(reopened.cacheState == .fresh && reopened.loadingDirections.isEmpty)
     #expect(reopened.rows.first?.id.entryID == "reply-first")
     reopened.stop()
@@ -1428,11 +1383,9 @@ struct TimelineReadingTests {
     let current = try #require(await iterator.next())
     #expect(current.binding.query == likes && old.binding.query == recent)
     await source.complete(current, text: "Likes current", entryID: "likes-first")
-    try await waitFor(
-      model,
-      predicate: {
-        model.state?.fetchedAt != nil && !model.rows.isEmpty && model.loadingDirections.isEmpty
-      })
+    try await waitForObservation({
+      model.state?.fetchedAt != nil && !model.rows.isEmpty && model.loadingDirections.isEmpty
+    })
     await source.complete(old, text: "Recent stale", entryID: "recent-stale")
     await Task.yield()
     #expect(model.rows.map(\.id.entryID) == ["likes-first"])
@@ -1440,7 +1393,7 @@ struct TimelineReadingTests {
     let append = try #require(await iterator.next())
     #expect(append.binding.query == likes && append.cursor?.token == "older")
     await source.complete(append, text: "Likes next", entryID: "likes-next")
-    try await waitFor(model, predicate: { model.rows.count == 2 })
+    try await waitForObservation({ model.rows.count == 2 })
     #expect(model.rows.map(\.id.entryID) == ["likes-first", "likes-next"])
     model.stop()
   }
@@ -1465,7 +1418,7 @@ struct TimelineReadingTests {
     #expect(old.binding.identity != current.binding.identity)
     for await _ in oldSnapshots {}
     await source.complete(current, text: "Current body")
-    try await waitFor(model, predicate: { model.state?.fetchedAt != nil && !model.rows.isEmpty })
+    try await waitForObservation({ model.state?.fetchedAt != nil && !model.rows.isEmpty })
     await source.complete(old, text: "Stale body")
     await Task.yield()
     guard case .post(let post) = model.rows.first?.children.first?.content else {
@@ -1490,14 +1443,14 @@ struct TimelineReadingTests {
         store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source))
     defer { model.stop() }
     await source.complete(try #require(await reads.next()), text: "Initial")
-    try await waitFor(model) { !model.rows.isEmpty }
+    try await waitForObservation { !model.rows.isEmpty }
     let original = try #require(model.rows.first?.id)
     model.visibleEntries([original], renderingID: model.renderingID)
     for number in 1...3 {
       model.reload()
       await source.complete(
         try #require(await reads.next()), text: "New \(number)", entryID: "new-\(number)")
-      try await waitFor(model) { model.rows.first?.id.entryID == "new-\(number)" }
+      try await waitForObservation { model.rows.first?.id.entryID == "new-\(number)" }
     }
     let before = model.rows
     #expect(model.newPostCount == 3)
@@ -1523,14 +1476,14 @@ struct TimelineReadingTests {
       reader: TimelineReader(
         store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source))
     await source.complete(try #require(await reads.next()), text: "Initial")
-    try await waitFor(model) { !model.rows.isEmpty }
+    try await waitForObservation { !model.rows.isEmpty }
     let original = try #require(model.rows.first?.id)
     model.visibleEntries([original], renderingID: model.renderingID)
     for number in 1...3 {
       model.reload()
       await source.complete(
         try #require(await reads.next()), text: "New \(number)", entryID: "new-\(number)")
-      try await waitFor(model) { model.rows.first?.id.entryID == "new-\(number)" }
+      try await waitForObservation { model.rows.first?.id.entryID == "new-\(number)" }
       #expect(model.newPostCount == number)
     }
     let ids = Dictionary(uniqueKeysWithValues: model.rows.map { ($0.id.entryID, $0.id) })
@@ -1566,10 +1519,10 @@ struct TimelineReadingTests {
       reader: TimelineReader(
         store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source))
     await source.complete(try #require(await reads.next()), text: "Initial")
-    try await waitFor(model) { !model.rows.isEmpty }
+    try await waitForObservation { !model.rows.isEmpty }
     model.reload()
     await source.complete(try #require(await reads.next()), text: "New", entryID: "new")
-    try await waitFor(model) { model.hasNewPosts }
+    try await waitForObservation { model.hasNewPosts }
     await gate.pause()
     let pending = try #require(model.applyReadingProjection(.init(hideRecommendedFollows: false)))
     let prepared = try #require(await results.next())
@@ -1594,12 +1547,12 @@ struct TimelineReadingTests {
     let model = TimelinePageModel()
     model.start(query: query, account: account, reader: reader)
     await source.complete(try #require(await iterator.next()), text: "Initial")
-    try await waitFor(model) { !model.rows.isEmpty }
+    try await waitForObservation { !model.rows.isEmpty }
     #expect(!model.hasNewPosts)
     model.reload()
     await source.complete(
       try #require(await iterator.next()), text: "New appearance", entryID: "new-entry")
-    try await waitFor(model) { model.hasNewPosts }
+    try await waitForObservation { model.hasNewPosts }
     #expect(model.rows.contains { $0.id.entryID == "fixture-entry" })
     model.clearNewPostNotice()
     #expect(!model.hasNewPosts)
@@ -1620,13 +1573,13 @@ struct TimelineReadingTests {
       query: QueryIdentity(account: account.id, timeline: timeline, owner: "fixture-post"),
       account: account, reader: reader)
     await source.complete(try #require(await iterator.next()), text: "Initial")
-    try await waitFor(model) { !model.rows.isEmpty }
+    try await waitForObservation { !model.rows.isEmpty }
     #expect(!model.hasNewPosts)
     model.reload()
     await source.complete(
       try #require(await iterator.next()), text: "New appearance", entryID: "new-entry",
       replacing: true)
-    try await waitFor(model) { model.rows.contains { $0.id.entryID == "new-entry" } }
+    try await waitForObservation { model.rows.contains { $0.id.entryID == "new-entry" } }
     #expect(!model.hasNewPosts)
     #expect(!model.rows.contains { $0.id.entryID == "fixture-entry" })
     model.clearNewPostNotice()
@@ -1646,7 +1599,7 @@ struct TimelineReadingTests {
     let model = TimelinePageModel()
     model.start(query: query, account: account, reader: reader)
     model.useLoadedContentOnly(true)
-    try await waitFor(model) { model.phase == .ready }
+    try await waitForObservation { model.phase == .ready }
     model.sceneActivity(false, renderingID: model.renderingID)
     model.sceneActivity(true, renderingID: model.renderingID)
     model.load(.refresh, reason: .automatic)
@@ -1654,7 +1607,7 @@ struct TimelineReadingTests {
     #expect(await source.requestCount() == 0)
     model.load(.refresh)
     await source.complete(try #require(await events.next()), text: "Explicit local-range refresh")
-    try await waitFor(model) { model.state?.loads[.refresh] == .idle }
+    try await waitForObservation { model.state?.loads[.refresh] == .idle }
     #expect(await source.requestCount() == 1)
     model.useLoadedContentOnly(false)
     #expect(await source.requestCount() == 1)
@@ -1674,14 +1627,14 @@ struct TimelineReadingTests {
     let model = TimelinePageModel()
     model.start(query: query, account: account, reader: reader)
     await source.fail(try #require(await events.next()), URLError(.secureConnectionFailed))
-    try await waitFor(model) { model.state?.loads[.refresh] == .failed(.transport) }
-    while !model.loadingDirections.isEmpty { await Task.yield() }
+    try await waitForObservation { model.state?.loads[.refresh] == .failed(.transport) }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     model.sceneActivity(false, renderingID: model.renderingID)
     model.sceneActivity(true, renderingID: model.renderingID)
     if model.loadingDirections.isEmpty { model.load(.refresh, reason: .automatic) }
     #expect(model.loadingDirections == [.refresh])
     await source.complete(try #require(await events.next()), text: "Automatic read recovered")
-    try await waitFor(model) { model.state?.loads[.refresh] == .idle }
+    try await waitForObservation { model.state?.loads[.refresh] == .idle }
     #expect(await source.requestCount() == 2)
     model.stop()
   }
@@ -1699,19 +1652,19 @@ struct TimelineReadingTests {
     model.start(query: query, account: account, reader: reader)
     defer { model.stop() }
     await source.complete(try #require(await events.next()), text: "Initial")
-    try await waitFor(model) { model.state?.loads[.refresh] == .idle && !model.rows.isEmpty }
-    while !model.loadingDirections.isEmpty { await Task.yield() }
+    try await waitForObservation { model.state?.loads[.refresh] == .idle && !model.rows.isEmpty }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     model.load(.refresh)
     await source.fail(try #require(await events.next()), RequestFailure.unavailable)
-    try await waitFor(model) { model.state?.loads[.refresh] == .failed(.unavailable) }
-    while !model.loadingDirections.isEmpty { await Task.yield() }
+    try await waitForObservation { model.state?.loads[.refresh] == .failed(.unavailable) }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     model.load(.refresh, reason: .automatic)
     #expect(model.loadingDirections.isEmpty)
     #expect(model.loadOlderIfAvailable())
     let older = try #require(await events.next())
     #expect(older.direction == .append)
     await source.complete(older, text: "Older", entryID: "older-entry")
-    try await waitFor(model) { model.state?.loads[.append] != .loading(older.requestID) }
+    try await waitForObservation { model.state?.loads[.append] != .loading(older.requestID) }
     #expect(await source.requestCount() == 3)
   }
 
@@ -1727,13 +1680,10 @@ struct TimelineReadingTests {
     model.start(query: query, account: account, reader: reader)
     let first = try #require(await events.next())
     await source.fail(first, RequestFailure.scheduling(.localThrottle(retryAfter: .seconds(30))))
-    try await waitFor(model) {
+    try await waitForObservation {
       model.state?.loads[.refresh] == .failed(.localThrottle) && model.cooldown.waiting
     }
-    while !model.loadingDirections.isEmpty {
-      try Task.checkCancellation()
-      await Task.yield()
-    }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     model.load(.refresh)
     model.sceneActivity(false, renderingID: model.renderingID)
     model.sceneActivity(true, renderingID: model.renderingID)
@@ -1743,7 +1693,7 @@ struct TimelineReadingTests {
     model.load(.refresh)
     let retry = try #require(await events.next())
     await source.complete(retry, text: "Explicit retry after the local wait")
-    try await waitFor(model) { model.state?.loads[.refresh] == .idle }
+    try await waitForObservation { model.state?.loads[.refresh] == .idle }
     #expect(await source.requestCount() == 2)
     model.stop()
   }
@@ -1758,18 +1708,15 @@ struct TimelineReadingTests {
       store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
     let model = TimelinePageModel()
     model.start(query: query, account: account, reader: reader, refresh: false)
-    try await waitFor(model) { model.phase == .ready }
+    try await waitForObservation { model.phase == .ready }
     let barrier = ContinuousClock.now
     model.reload(notBefore: barrier)
     let first = try #require(await events.next())
     #expect(first.readNotBefore == barrier)
     model.reload(notBefore: barrier)
     await source.complete(first, text: "One shared fresh read")
-    try await waitFor(model) { !model.rows.isEmpty && model.state?.loads[.refresh] == .idle }
-    while !model.loadingDirections.isEmpty {
-      try Task.checkCancellation()
-      await Task.yield()
-    }
+    try await waitForObservation { !model.rows.isEmpty && model.state?.loads[.refresh] == .idle }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     model.reload(notBefore: barrier)
     #expect(model.loadingDirections.isEmpty)
     #expect(await source.requestCount() == 1)
@@ -1778,7 +1725,7 @@ struct TimelineReadingTests {
     let second = try #require(await events.next())
     #expect(second.readNotBefore == afterWrite && second.requestID != first.requestID)
     await source.complete(second, text: "After a later write")
-    try await waitFor(model) { model.state?.loads[.refresh] == .idle }
+    try await waitForObservation { model.state?.loads[.refresh] == .idle }
     #expect(await source.requestCount() == 2)
     model.stop()
   }
@@ -1803,7 +1750,7 @@ struct TimelineReadingTests {
     #expect(late.readNotBefore != nil && early.readNotBefore == nil)
     await source.complete(early, text: "Before the change")
     await source.complete(late, text: "After the change")
-    try await waitFor(model) { model.state?.loads[.refresh] == .idle && !model.rows.isEmpty }
+    try await waitForObservation { model.state?.loads[.refresh] == .idle && !model.rows.isEmpty }
     guard case .post(let post) = model.rows.first?.children.first?.content else {
       Issue.record("Missing row")
       return
@@ -1826,13 +1773,10 @@ struct TimelineReadingTests {
     model.start(query: query, account: account, reader: reader)
     let initial = try #require(await iterator.next())
     await source.complete(initial, text: "Return source")
-    try await waitFor(model) { !model.rows.isEmpty && model.state?.loads[.refresh] == .idle }
+    try await waitForObservation { !model.rows.isEmpty && model.state?.loads[.refresh] == .idle }
     // jobs is ObservationIgnored: its completion follows the observable idle snapshot and
     // cannot wake waitFor. Wait cooperatively for that finite job under the test time limit.
-    while !model.loadingDirections.isEmpty {
-      try Task.checkCancellation()
-      await Task.yield()
-    }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     let rendering = model.renderingID
     let rows = model.rows.map(\.id)
     model.sceneActivity(false, renderingID: rendering)
@@ -1846,11 +1790,8 @@ struct TimelineReadingTests {
     let resumed = try #require(await iterator.next())
     #expect(resumed.direction == .refresh)
     await source.complete(resumed, text: "Updated on return")
-    try await waitFor(model) { model.state?.loads[.refresh] == .idle }
-    while !model.loadingDirections.isEmpty {
-      try Task.checkCancellation()
-      await Task.yield()
-    }
+    try await waitForObservation { model.state?.loads[.refresh] == .idle }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     #expect(model.renderingID == rendering)
     model.stop()
   }
@@ -1875,11 +1816,8 @@ struct TimelineReadingTests {
     let initial = try #require(await iterator.next())
     #expect(initial.direction == .refresh)
     await source.complete(initial, text: "Visible after starting")
-    try await waitFor(model) { !model.rows.isEmpty && model.state?.loads[.refresh] == .idle }
-    while !model.loadingDirections.isEmpty {
-      try Task.checkCancellation()
-      await Task.yield()
-    }
+    try await waitForObservation { !model.rows.isEmpty && model.state?.loads[.refresh] == .idle }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     model.stop()
   }
 
@@ -1901,17 +1839,14 @@ struct TimelineReadingTests {
     #expect(model.phase == .opening)
     model.reload()
     model.sceneActivity(false, renderingID: rendering)
-    try await waitFor(model) { model.phase == .ready && !model.rows.isEmpty }
+    try await waitForObservation { model.phase == .ready && !model.rows.isEmpty }
     #expect(model.cacheState == .fresh && model.loadingDirections.isEmpty)
     model.sceneActivity(true, renderingID: rendering)
     let deferred = try #require(await iterator.next())
     #expect(deferred.direction == .refresh)
     await source.complete(deferred, text: "Required fresh reload on return")
-    try await waitFor(model) { model.state?.loads[.refresh] == .idle }
-    while !model.loadingDirections.isEmpty {
-      try Task.checkCancellation()
-      await Task.yield()
-    }
+    try await waitForObservation { model.state?.loads[.refresh] == .idle }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     guard case .post(let post) = model.rows.first?.children.first?.content else {
       Issue.record("Missing reloaded row")
       return
@@ -1944,11 +1879,8 @@ struct TimelineReadingTests {
     let requested = try #require(await iterator.next())
     #expect(model.cacheState == .fresh && requested.direction == .refresh)
     await source.complete(requested, text: "Pending reload completed after early return")
-    try await waitFor(model) { model.state?.loads[.refresh] == .idle && !model.rows.isEmpty }
-    while !model.loadingDirections.isEmpty {
-      try Task.checkCancellation()
-      await Task.yield()
-    }
+    try await waitForObservation { model.state?.loads[.refresh] == .idle && !model.rows.isEmpty }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     // Consuming the pending intent avoids another request on a later ordinary return.
     model.sceneActivity(false, renderingID: rendering)
     model.sceneActivity(true, renderingID: rendering)
@@ -1978,7 +1910,7 @@ struct TimelineReadingTests {
       store: TimelineStore(), cache: cache, source: UnconfiguredTimelineDataSource())
     let model = TimelinePageModel(projector: projector)
     model.start(query: query, account: account, reader: reader)
-    try await waitFor(model) { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
+    try await waitForObservation { model.acceptedFilterRevision == 0 && !model.rows.isEmpty }
     model.moveFocus(by: 1)
     #expect(model.focusedPost(matchingFilterRevision: 0)?.id != nil)
     let hidden = try FilterRuleSet.compile([
@@ -2038,7 +1970,7 @@ struct TimelineReadingTests {
     #expect(ticket.direction == .refresh)
     #expect(model.cacheState == .fresh)
     await source.complete(ticket, text: "Read again")
-    try await waitFor(model) { model.state?.loads[.refresh] == .idle }
+    try await waitForObservation { model.state?.loads[.refresh] == .idle }
     model.stop()
   }
 
@@ -2060,7 +1992,7 @@ struct TimelineReadingTests {
       query: query, account: account,
       reader: TimelineReader(store: TimelineStore(), cache: cache, source: source),
       path: NetworkPathState(generation: 1, isSatisfied: false), automaticRefresh: false)
-    try await waitFor(model) { model.phase == .ready && !model.rows.isEmpty }
+    try await waitForObservation { model.phase == .ready && !model.rows.isEmpty }
     #expect(model.loadingDirections.isEmpty && model.cacheState == .stale)
     model.sceneActivity(false, renderingID: model.renderingID)
     model.sceneActivity(true, renderingID: model.renderingID)
@@ -2075,14 +2007,14 @@ struct TimelineReadingTests {
       NetworkPathState(generation: 2, isSatisfied: true), renderingID: model.renderingID)
     let retry = try #require(await iterator.next())
     await source.complete(retry, text: "Explicit recovery")
-    try await waitFor(model) { model.state?.loads[.refresh] == .idle }
-    while !model.loadingDirections.isEmpty { await Task.yield() }
+    try await waitForObservation { model.state?.loads[.refresh] == .idle }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     model.sceneActivity(false, renderingID: model.renderingID)
     model.reload()
     model.sceneActivity(true, renderingID: model.renderingID)
     let confirmation = try #require(await iterator.next())
     await source.complete(confirmation, text: "Necessary confirmation")
-    try await waitFor(model) { model.state?.loads[.refresh] == .idle }
+    try await waitForObservation { model.state?.loads[.refresh] == .idle }
     model.stop()
   }
 
@@ -2127,7 +2059,7 @@ struct TimelineReadingTests {
     // Switching back to a tab reopens the page; a fresh snapshot stays on screen offline.
     let fresh = TimelinePageModel()
     fresh.start(query: query, account: account, reader: reader)
-    try await waitFor(fresh) { fresh.phase == .ready && !fresh.rows.isEmpty }
+    try await waitForObservation { fresh.phase == .ready && !fresh.rows.isEmpty }
     #expect(fresh.cacheState == .fresh)
     #expect(fresh.loadingDirections.isEmpty)
     fresh.stop()
@@ -2147,9 +2079,9 @@ struct TimelineReadingTests {
     stale.load(.append)
     #expect(stale.loadingDirections == [.refresh])
     await source.complete(ticket, text: "Refreshed")
-    try await waitFor(stale) { stale.state?.loads[.refresh] == .idle }
+    try await waitForObservation { stale.state?.loads[.refresh] == .idle }
     // A committed refresh replaces the saved page, so it is no longer labelled as saved content.
-    try await waitFor(stale) { stale.cacheState == .fresh }
+    try await waitForObservation { stale.cacheState == .fresh }
     stale.stop()
   }
 
@@ -2168,7 +2100,7 @@ struct TimelineReadingTests {
     let rendering = model.renderingID
     let first = try #require(await iterator.next())
     await source.fail(first, URLError(.notConnectedToInternet))
-    try await waitFor(model) { model.state?.loads[.refresh] == .failed(.offline) }
+    try await waitForObservation { model.state?.loads[.refresh] == .failed(.offline) }
     while model.awaitingPathDirections != [.refresh] { await Task.yield() }
     #expect(model.loadingDirections.isEmpty)
     // Neither a path that is still unusable nor the same report again starts anything.
@@ -2195,12 +2127,9 @@ struct TimelineReadingTests {
     #expect(model.loadingDirections == [.refresh])
     let third = try #require(await iterator.next())
     await source.complete(third, text: "Back online")
-    try await waitFor(model) { model.state?.loads[.refresh] == .idle && !model.rows.isEmpty }
+    try await waitForObservation { model.state?.loads[.refresh] == .idle && !model.rows.isEmpty }
     // The refresh job ends after its snapshot is saved, a little after the rows appear.
-    while !model.loadingDirections.isEmpty {
-      try Task.checkCancellation()
-      await Task.yield()
-    }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     #expect(model.awaitingPathDirections.isEmpty)
 
     // Older posts that failed without a path retry alone, and only once, while the refreshed
@@ -2215,11 +2144,8 @@ struct TimelineReadingTests {
     #expect(!model.rows.isEmpty)
     // Any other failure waits for the person, whatever the path does.
     await source.fail(retried, URLError(.badServerResponse))
-    try await waitFor(model) { model.state?.loads[.append] == .failed(.transport) }
-    while !model.loadingDirections.isEmpty {
-      try Task.checkCancellation()
-      await Task.yield()
-    }
+    try await waitForObservation { model.state?.loads[.append] == .failed(.transport) }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     model.networkPath(NetworkPathState(generation: 6, isSatisfied: true), renderingID: rendering)
     #expect(model.loadingDirections.isEmpty && model.awaitingPathDirections.isEmpty)
 
@@ -2236,10 +2162,7 @@ struct TimelineReadingTests {
     let resumed = try #require(await iterator.next())
     #expect(resumed.direction == .append)
     await source.complete(resumed, text: "Older")
-    while !model.loadingDirections.isEmpty {
-      try Task.checkCancellation()
-      await Task.yield()
-    }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     #expect(model.awaitingPathDirections.isEmpty)
     model.stop()
     #expect(model.awaitingPathDirections.isEmpty)
@@ -2258,7 +2181,7 @@ struct TimelineReadingTests {
     var now = Date()
     let model = TimelinePageModel(now: { now })
     model.start(query: query, account: account, reader: reader)
-    try await waitFor(model) { model.phase == .ready && model.state?.fetchedAt != nil }
+    try await waitForObservation { model.phase == .ready && model.state?.fetchedAt != nil }
     let rendering = model.renderingID
     model.sceneActivity(false, renderingID: rendering)
     now += 60
@@ -2272,20 +2195,20 @@ struct TimelineReadingTests {
     #expect(model.loadingDirections == [.refresh])
     let ticket = try #require(await iterator.next())
     await source.complete(ticket, text: "Foreground")
-    try await waitFor(model) { model.state?.loads[.refresh] == .idle }
+    try await waitForObservation { model.state?.loads[.refresh] == .idle }
     model.stop()
 
     // A page opened while the scene is inactive waits for activation, even without a snapshot.
     let waiting = TimelinePageModel(now: { now })
     let other = QueryIdentity(account: account.id, timeline: .bookmarks)
     waiting.start(query: other, account: account, reader: reader, sceneActive: false)
-    try await waitFor(waiting) { waiting.phase == .ready }
+    try await waitForObservation { waiting.phase == .ready }
     #expect(waiting.cacheState == .missing && waiting.loadingDirections.isEmpty)
     waiting.sceneActivity(true, renderingID: waiting.renderingID)
     let pending = try #require(await iterator.next())
     #expect(pending.binding.query == other)
     await source.complete(pending, text: "Pending")
-    try await waitFor(waiting) { waiting.state?.loads[.refresh] == .idle }
+    try await waitForObservation { waiting.state?.loads[.refresh] == .idle }
     waiting.stop()
     #expect(!TimelineRefreshGate().isStale(fetchedAt: now, now: now.addingTimeInterval(299)))
     #expect(TimelineRefreshGate().isStale(fetchedAt: now, now: now.addingTimeInterval(-1)))
@@ -2310,7 +2233,7 @@ struct TimelineReadingTests {
     model.refreshIfOlder(than: TimelineRefreshGate())
     #expect(model.loadingDirections.isEmpty)
     model.start(query: query, account: account, reader: reader, refresh: false)
-    try await waitFor(model) { model.phase == .ready && model.state?.fetchedAt != nil }
+    try await waitForObservation { model.phase == .ready && model.state?.fetchedAt != nil }
     let rendering = model.renderingID
     now += 60
     model.refreshIfOlder(than: TimelineRefreshGate())
@@ -2328,11 +2251,8 @@ struct TimelineReadingTests {
     let ticket = try #require(await iterator.next())
     #expect(ticket.direction == .refresh)
     await source.complete(ticket, text: "Read while shown")
-    try await waitFor(model) { model.state?.loads[.refresh] == .idle }
-    while !model.loadingDirections.isEmpty {
-      try Task.checkCancellation()
-      await Task.yield()
-    }
+    try await waitForObservation { model.state?.loads[.refresh] == .idle }
+    try await waitForObservation { model.loadingDirections.isEmpty }
     // Just read: shown again soon after, it stays as it is.
     now = Date()
     model.refreshIfOlder(than: TimelineRefreshGate())
@@ -2384,7 +2304,7 @@ struct TimelineReadingTests {
     let model = TimelinePageModel()
     #expect(model.moveFocus(by: 1) == nil)
     model.start(query: query, account: account, reader: reader)
-    try await waitFor(model) { !model.rows.isEmpty }
+    try await waitForObservation { !model.rows.isEmpty }
     #expect(model.moveFocus(by: 1)?.entryID == "fixture-entry")
     #expect(model.focusedRoute == .post(PostIdentity(postID: "fixture-post")))
     model.stop()
@@ -2438,7 +2358,8 @@ struct TimelineReadingTests {
     #expect(hub.current(owner: account, tab: .lists, depth: 1) == nil)
   }
 
-  @Test @MainActor func keyboardClaimsSelectCurrentDepthAndRetireOnlyTheirOwnPage() async throws {
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func keyboardClaimsSelectCurrentDepthAndRetireOnlyTheirOwnPage() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let cache = try TimelineFileCache(root: root)
@@ -2449,7 +2370,7 @@ struct TimelineReadingTests {
     let model = TimelinePageModel()
     model.start(query: query, account: account, reader: reader)
     defer { model.stop() }
-    try await waitFor(model) { !model.rows.isEmpty }
+    try await waitForObservation { !model.rows.isEmpty }
     let hub = ReadingKeyboardCoordinator(owner: account)
     let shallow = ReadingZoomScope(owner: account)
     let deep = ReadingZoomScope(owner: account)

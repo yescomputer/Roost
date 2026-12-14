@@ -130,46 +130,6 @@ import Testing
       #expect(threads.map(\.id) == [f.model.group.id])
     }
 
-    @Test func stagedDraftDeletionCanUndoWithoutTouchingRecordsOrAttachmentFiles() async throws {
-      let f = try await setup()
-      defer { try? FileManager.default.removeItem(at: f.root) }
-      let attachments = AttachmentStore(root: f.root)
-      try FileManager.default.createDirectory(at: f.root, withIntermediateDirectories: true)
-      let source = f.root.appendingPathComponent("selection.txt")
-      try Data("Local attachment".utf8).write(to: source)
-      let attachment = try attachments.importFile(
-        from: source, owner: f.owner.id, contentType: "text/plain")
-      let file = try attachments.url(for: attachment, owner: f.owner.id)
-      let draft = try await f.drafts.save(
-        Draft(
-          owner: f.owner.id, target: .newPost, text: "A saved draft", attachments: [attachment]),
-        owner: f.owner)
-      await f.model.reload()
-      let group = f.model.group
-      let list = DraftListModel(owner: f.owner, store: f.drafts, threadStore: f.threads)
-      await list.load()
-      list.stageDeletion(draft)
-      #expect(list.activities.isEmpty && list.canUndoDeletion)
-      #expect((try await f.drafts.drafts(owner: f.owner)).drafts == [draft])
-      #expect(
-        FileManager.default.fileExists(
-          atPath: file.path))
-      list.undoDeletion()
-      #expect(list.activities.count == 1 && !list.canUndoDeletion)
-      list.stageDeletion(group)
-      #expect(list.currentThreads.isEmpty)
-      list.undoDeletion()
-      #expect(list.currentThreads == [group])
-      list.stageDeletion(draft)
-      list.stageDeletion(group)
-      #expect(await list.commitDeletions(attachments: attachments))
-      let batch = try await f.drafts.drafts(owner: f.owner)
-      #expect(batch.drafts.isEmpty && batch.threads.isEmpty && !list.canUndoDeletion)
-      #expect(
-        !FileManager.default.fileExists(
-          atPath: file.path))
-    }
-
     @Test func oneWaitPersistsTheWholeThreadAndCreatesNothingUntilAccepted() async throws {
       let f = try await setup()
       defer { try? FileManager.default.removeItem(at: f.root) }

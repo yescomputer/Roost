@@ -265,16 +265,6 @@ import Testing
     #expect(model.displayCanSchedule(now: opened) == model.canSchedule(now: opened))
     #expect(model.displayCanSchedule(now: opened))
     model.setScheduling(false)
-
-    // Exact UTF-8 boundary (4096 bytes) stays on the synchronous fast path.
-    let boundaryText = String(
-      repeating: "a", count: PublicationPlanInputs.asynchronousUTF8Threshold)
-    #expect(boundaryText.utf8.count == PublicationPlanInputs.asynchronousUTF8Threshold)
-    model.text = boundaryText
-    #expect(model.asynchronousPublicationPlanTaskID == nil)
-    #expect(model.displayRemaining == model.remaining)
-    #expect(model.displayCanPost == model.canPost)
-    #expect(!model.displayCanPost)
     #expect(backgroundCalls.withLock { $0 } == 0)
   }
 
@@ -293,31 +283,18 @@ import Testing
       return inputs.evaluate()
     }
 
-    // Valid 140 common Han (420 UTF-8 bytes), 128 Han + long URL, and 280 Cyrillic stay sync.
+    // Valid 140 common Han stays sync; the thresholds are in ComposerTextCountingTests.
     let han140 = String(repeating: "中", count: 140)
-    #expect(han140.utf8.count == 420)
-    let hanWithLongURL =
-      String(repeating: "中", count: 128) + " https://example.com/"
-      + String(repeating: "a", count: 180)
-    let cyrillic280 = String(repeating: "Д", count: 280)
-    for syncText in [han140, hanWithLongURL, cyrillic280] {
-      model.text = syncText
-      #expect(model.asynchronousPublicationPlanTaskID == nil)
-      #expect(model.displayRemaining == model.remaining)
-      #expect(model.displayCanPost == model.canPost)
-      #expect(model.displayCanPost)
-    }
+    model.text = han140
+    #expect(model.asynchronousPublicationPlanTaskID == nil)
+    #expect(model.displayRemaining == model.remaining)
+    #expect(model.displayCanPost == model.canPost)
+    #expect(model.displayCanPost)
     #expect(backgroundCalls.withLock { $0 } == 0)
 
-    // Sub-4096 non-ASCII texts with punctuation/URLs/Kana/Hangul route off the main thread.
+    // Sub-4096 non-ASCII text with punctuation and a URL routes off the main thread.
     let cjkWithLink = String(repeating: "中", count: 475) + "。 https://example.com/cjk"
-    let hanWithPunct = String(repeating: "漢", count: 1300) + "。"
     let kana = String(repeating: "あ", count: 1000)
-    let hangul = String(repeating: "한", count: 1000)
-    for asyncText in [cjkWithLink, hanWithPunct, kana, hangul] {
-      #expect(asyncText.utf8.count <= PublicationPlanInputs.asynchronousUTF8Threshold)
-      #expect(ComposerTextCounting.requiresAsynchronousMeasurement(asyncText))
-    }
 
     let started = TestEvents<Bool>()
     let firstGate = TestSuspension()
@@ -372,7 +349,7 @@ import Testing
     #expect(model.displayCanPost)
   }
 
-  @Test func videoSourceCrossingNonASCIIOrASCIIThresholdsMatchesComposedDispatch() async throws {
+  @Test func videoSourceCrossingTheNonASCIIThresholdMatchesComposedDispatch() async throws {
     let fixture = try await makeFixture()
     defer { fixture.cleanup() }
     let model = fixture.model()
@@ -396,17 +373,9 @@ import Testing
     #expect(backgroundCalls.withLock { $0 } == 0)
     model.removeVideoSource()
 
-    // Non-ASCII text just below 512 bytes stays sync alone, then dispatches async once
-    // videoSource.compose crosses the non-ASCII byte threshold.
+    // Non-ASCII text that is sync alone dispatches async once attaching the video source makes
+    // the submitted text cross the non-ASCII threshold.
     let nearNonASCII = String(repeating: "中", count: 165)
-    #expect(nearNonASCII.utf8.count <= ComposerTextCounting.nonASCIISynchronousByteLimit)
-    #expect(
-      videoSource.compose(nearNonASCII).utf8.count
-        > ComposerTextCounting.nonASCIISynchronousByteLimit)
-    #expect(
-      videoSource.compose(nearNonASCII).utf8.count
-        <= PublicationPlanInputs.asynchronousUTF8Threshold)
-
     model.text = nearNonASCII
     #expect(model.asynchronousPublicationPlanTaskID == nil)
     #expect(model.displayRemaining == model.remaining)
@@ -422,28 +391,6 @@ import Testing
     #expect(!model.displayCanPost)
 
     model.removeVideoSource()
-    #expect(model.asynchronousPublicationPlanTaskID == nil)
-    #expect(model.displayRemaining == model.remaining)
-
-    // ASCII text crossing 4096 bytes only after videoSource.compose also dispatches async,
-    // while text already containing the source URL stays synchronous.
-    let nearASCII = String(repeating: "a", count: 4080)
-    #expect(nearASCII.utf8.count <= PublicationPlanInputs.asynchronousUTF8Threshold)
-    #expect(
-      videoSource.compose(nearASCII).utf8.count > PublicationPlanInputs.asynchronousUTF8Threshold)
-    model.text = nearASCII
-    #expect(model.asynchronousPublicationPlanTaskID == nil)
-    #expect(model.attachVideoSource(videoSource))
-    let asciiVideoID = try #require(model.asynchronousPublicationPlanTaskID)
-    #expect(model.displayRemaining == nil)
-    await model.preparePublicationPlan(for: asciiVideoID.inputs)
-    #expect(!(try await started.next()))
-    #expect(model.displayRemaining == model.remaining)
-
-    let alreadyContainingURL =
-      String(repeating: "a", count: 4050) + " " + videoSource.url.absoluteString
-    #expect(alreadyContainingURL.utf8.count <= PublicationPlanInputs.asynchronousUTF8Threshold)
-    model.text = alreadyContainingURL
     #expect(model.asynchronousPublicationPlanTaskID == nil)
     #expect(model.displayRemaining == model.remaining)
   }
@@ -514,5 +461,90 @@ private struct StubPostCreator: PostCreating {
     onDispatched: @escaping @Sendable () -> Void
   ) async throws -> PostIdentity {
     throw PublishingError.unavailable
+  }
+}
+
+/// Every editor decides between synchronous and off-main length measurement with this one rule:
+/// more than 4096 UTF-8 bytes, or more than 512 bytes of which over 320 are non-ASCII excess,
+/// either in the edited text or in the text submitted with its video source.
+struct ComposerTextCountingTests {
+  struct MeasurementCase: Sendable, CustomTestStringConvertible {
+    let label: String
+    let text: String
+    var withVideoSource = false
+    var composedBytes: Int?
+    let asynchronous: Bool
+    var testDescription: String { label }
+  }
+  static let measurementCases: [MeasurementCase] = [
+    .init(label: "empty", text: "", asynchronous: false),
+    .init(label: "4096 ASCII bytes", text: ascii(4_096), asynchronous: false),
+    .init(label: "4097 ASCII bytes", text: ascii(4_097), asynchronous: true),
+    .init(label: "4096 bytes ending in Han", text: ascii(4_093) + "中", asynchronous: false),
+    .init(label: "4099 bytes ending in Han", text: ascii(4_096) + "中", asynchronous: true),
+    .init(label: "140 Han, 420 bytes", text: han(140), asynchronous: false),
+    .init(label: "170 Han, 510 bytes", text: han(170), asynchronous: false),
+    .init(label: "171 Han, 513 bytes with 342 excess", text: han(171), asynchronous: true),
+    .init(
+      label: "128 Han and a long link, 256 excess",
+      text: han(128) + " https://example.com/" + ascii(180), asynchronous: false),
+    .init(label: "280 Cyrillic, 280 excess", text: cyrillic(280), asynchronous: false),
+    .init(label: "320 Cyrillic, 320 excess", text: cyrillic(320), asynchronous: false),
+    .init(label: "321 Cyrillic, 321 excess", text: cyrillic(321), asynchronous: true),
+    .init(
+      label: "Han, punctuation and a link under 4 KiB",
+      text: han(475) + "。 https://example.com/cjk", asynchronous: true),
+    .init(label: "1300 Han and punctuation", text: han(1_300) + "。", asynchronous: true),
+    .init(label: "1000 Kana", text: String(repeating: "あ", count: 1_000), asynchronous: true),
+    .init(label: "1000 Hangul", text: String(repeating: "한", count: 1_000), asynchronous: true),
+    .init(
+      label: "140 Han with a video source", text: han(140), withVideoSource: true,
+      composedBytes: 458, asynchronous: false),
+    .init(
+      label: "165 Han with a video source crossing the non-ASCII limit", text: han(165),
+      withVideoSource: true, composedBytes: 533, asynchronous: true),
+    .init(label: "165 Han without a video source", text: han(165), asynchronous: false),
+    .init(
+      label: "4058 ASCII with a video source, 4096 composed", text: ascii(4_058),
+      withVideoSource: true, composedBytes: 4_096, asynchronous: false),
+    .init(
+      label: "4059 ASCII with a video source, 4097 composed", text: ascii(4_059),
+      withVideoSource: true, composedBytes: 4_097, asynchronous: true),
+    .init(
+      label: "4088 ASCII already containing the source link",
+      text: ascii(4_050) + " " + sourceLink, withVideoSource: true, composedBytes: 4_088,
+      asynchronous: false),
+    .init(
+      label: "4097 ASCII with a video source", text: ascii(4_097), withVideoSource: true,
+      asynchronous: true),
+  ]
+  private static let sourceLink = "https://x.com/roost/status/42/video/1"
+  private static func ascii(_ count: Int) -> String { String(repeating: "a", count: count) }
+  private static func han(_ count: Int) -> String { String(repeating: "中", count: count) }
+  private static func cyrillic(_ count: Int) -> String { String(repeating: "Д", count: count) }
+
+  @Test(arguments: measurementCases)
+  func measurementLeavesTheMainThreadOnlyPastItsLimits(_ row: MeasurementCase) throws {
+    guard row.withVideoSource else {
+      #expect(ComposerTextCounting.requiresAsynchronousMeasurement(row.text) == row.asynchronous)
+      #expect(
+        ComposerTextCounting.requiresAsynchronousMeasurement(row.text, videoSource: nil)
+          == row.asynchronous)
+      return
+    }
+    let source = try #require(
+      DraftVideoSource(
+        post: PostIdentity(postID: "42"), author: UserIdentity(userID: "7"), username: "roost"))
+    #expect(source.url.absoluteString == Self.sourceLink)
+    let composed = source.compose(row.text)
+    if let bytes = row.composedBytes { #expect(composed.utf8.count == bytes) }
+    let measured = ComposerTextCounting.requiresAsynchronousMeasurement(
+      row.text, videoSource: source)
+    #expect(measured == row.asynchronous)
+    // The fast path never disagrees with measuring both the edited and the submitted text.
+    #expect(
+      measured
+        == (ComposerTextCounting.requiresAsynchronousMeasurement(row.text)
+          || ComposerTextCounting.requiresAsynchronousMeasurement(composed)))
   }
 }

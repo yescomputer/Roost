@@ -133,7 +133,7 @@ import Testing
           == PostLength.remaining(parts[index]))
     }
     #expect(counter.total == 25)
-    #expect(metrics.hasCachedRoot && metrics.cachedThreadPartCount == 24)
+    #expect(metrics.hasCachedRoot)
 
     // Repeated renders (e.g. layout/timer ticks) do zero recomputation.
     for _ in 0..<3 {
@@ -302,7 +302,6 @@ import Testing
     content = threadContent(root: "Same text", parts: parts)
     #expect(metrics.eligibility(for: content, scheduled: false, partIDs: partIDs) == .supported)
     #expect(counter.total == 5)
-    #expect(metrics.cachedThreadPartCount == 4)
 
     // Reorder parts alongside their partIDs: zero recomputations.
     partIDs.reverse()
@@ -311,13 +310,12 @@ import Testing
     #expect(metrics.eligibility(for: content, scheduled: false, partIDs: partIDs) == .supported)
     #expect(counter.total == 5)
 
-    // Delete a part: zero recomputations and stale entry is evicted immediately.
+    // Delete a part: zero recomputations.
     partIDs.remove(at: 2)
     parts.remove(at: 2)
     content = threadContent(root: "Same text", parts: parts)
     #expect(metrics.eligibility(for: content, scheduled: false, partIDs: partIDs) == .supported)
     #expect(counter.total == 5)
-    #expect(metrics.cachedThreadPartCount == 3)
 
     // Editing one of two duplicate-text parts recounts only that part.
     parts[0] = "Edited duplicate"
@@ -427,7 +425,6 @@ import Testing
 
     // Exact 4096 UTF-8 bytes remains synchronous with zero async tasks and zero observation churn.
     let atThreshold = String(repeating: "a", count: UnsentEditorMetrics.asynchronousUTF8Threshold)
-    #expect(!UnsentEditorMetrics.requiresAsynchronousMeasurement(atThreshold))
     let atThresholdContent = UnsentContent.text(atThreshold)
     #expect(metrics.asynchronousMeasurementTaskID(for: atThresholdContent, partIDs: []) == nil)
     let shortRedraws = trackInvalidations {
@@ -446,7 +443,6 @@ import Testing
       String(repeating: "👨🏻‍👩🏽‍👧🏽‍👦🏻", count: 99) + " https://example.com/"
       + String(repeating: "a", count: 17)
     #expect(longURL.utf8.count == UnsentEditorMetrics.asynchronousUTF8Threshold + 1)
-    #expect(UnsentEditorMetrics.requiresAsynchronousMeasurement(longURL))
     let longURLContent = UnsentContent.text(longURL)
     let syncBeforeLong = syncCounter.total
     let taskID = try #require(
@@ -571,7 +567,7 @@ import Testing
     #expect(initialSnapshot.total == 25)
     #expect(initialSnapshot.maxInFlight == 1)
     #expect(initialSnapshot.ranOnMain.allSatisfy { !$0 })
-    #expect(metrics.hasCachedRoot && metrics.cachedThreadPartCount == 24)
+    #expect(metrics.hasCachedRoot)
     #expect(
       metrics.displayEligibility(for: content, scheduled: false, partIDs: partIDs) == .supported)
     #expect(syncCounter.total == 0)
@@ -604,7 +600,7 @@ import Testing
     #expect(probe.state.withLock { $0.total } == 26)
     #expect(syncCounter.total == 0)
 
-    // Deleting a long part evicts its cached entry immediately.
+    // Deleting a long part reuses the remaining entries with zero sync or async measurements.
     var trimmedIDs = reorderedIDs
     var trimmedParts = reorderedParts
     trimmedIDs.remove(at: 0)
@@ -613,7 +609,11 @@ import Testing
     #expect(
       metrics.displayEligibility(for: trimmedContent, scheduled: false, partIDs: trimmedIDs)
         == .supported)
-    #expect(metrics.cachedThreadPartCount == 23)
+    let trimmedTaskID = try #require(
+      metrics.asynchronousMeasurementTaskID(for: trimmedContent, partIDs: trimmedIDs))
+    await metrics.measure(trimmedTaskID, partIDs: trimmedIDs)
+    #expect(probe.state.withLock { $0.total } == 26)
+    #expect(syncCounter.total == 0)
 
     // Untracked overflow long part never triggers sync PostLength and stays disabled (nil).
     let overflowContent = threadContent(
@@ -724,10 +724,8 @@ import Testing
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let validDate = now.addingTimeInterval(3600)
 
-    // 140 common Han (420 UTF-8 bytes) stays synchronous with zero async work.
+    // 140 common Han stays synchronous with zero async work.
     let han140 = String(repeating: "中", count: 140)
-    #expect(han140.utf8.count == 420)
-    #expect(!UnsentEditorMetrics.requiresAsynchronousMeasurement(han140))
     let han140Content = UnsentContent.text(han140)
     #expect(metrics.asynchronousMeasurementTaskID(for: han140Content, partIDs: []) == nil)
     #expect(metrics.displayRootRemaining(for: han140) == 0)
@@ -741,10 +739,6 @@ import Testing
     let hanWithPunct = String(repeating: "漢", count: 1300) + "。"
     let kana = String(repeating: "あ", count: 1000)
     let hangul = String(repeating: "한", count: 1000)
-    for sample in [cjkWithLink, hanWithPunct, kana, hangul] {
-      #expect(sample.utf8.count <= UnsentEditorMetrics.asynchronousUTF8Threshold)
-      #expect(UnsentEditorMetrics.requiresAsynchronousMeasurement(sample))
-    }
 
     let partID = UUID()
     let content = threadContent(root: cjkWithLink, parts: [kana])

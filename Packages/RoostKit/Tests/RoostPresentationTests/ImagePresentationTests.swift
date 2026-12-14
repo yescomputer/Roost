@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import RoostIdentity
 import RoostMedia
+import RoostTestSupport
 import RoostUI
 import Testing
 
@@ -44,14 +45,14 @@ struct ImagePresentationTests {
     for await index in starts where index == 2 { break }
     #expect(model.phase == .loading && model.owns(request, loader: loader))
     await loader.complete(2, with: try image("current"))
-    try await waitForPhase(.loaded, model: model)
+    try await waitForObservation { model.phase == .loaded }
     #expect(model.image?.candidate.url.lastPathComponent == "current")
     model.start(request, using: loader)
     for await index in starts where index == 3 { break }
     await loader.fail(3, with: URLError(.cancelled))
     for await index in starts where index == 4 { break }
     await loader.fail(4, with: CancellationError())
-    try await waitForPhase(.failed, model: model)
+    try await waitForObservation { model.phase == .failed }
     #expect(!model.failedWithoutPath)
     model.cancel()
   }
@@ -77,40 +78,6 @@ struct ImagePresentationTests {
       environment: MediaEnvironment(isExpensive: false, isConstrained: false, isLowPower: false),
       maximumDimension: 2)
   }
-  @MainActor private func waitForPhase(_ phase: ImagePresentationPhase, model: ImagePresentation)
-    async throws
-  {
-    while model.phase != phase {
-      try Task.checkCancellation()
-      let pair = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-      withObservationTracking {
-        _ = model.phase
-      } onChange: {
-        pair.continuation.yield(())
-        pair.continuation.finish()
-      }
-      for await _ in pair.stream { break }
-    }
-  }
-
-  @Test(.timeLimit(.minutes(1))) @MainActor
-  func test_PLATFORM_05_reusedPresentationRejectsPreviousImage() async throws {
-    let loader = ControlledImageLoader()
-    let starts = await loader.started()
-    let model = ImagePresentation()
-    model.start(try request("old"), using: loader)
-    for await index in starts where index == 1 { break }
-    #expect(!model.owns(try request("new"), loader: loader))
-    model.start(try request("new"), using: loader)
-    for await index in starts where index == 2 { break }
-    let current = try image("new")
-    await loader.complete(2, with: current)
-    try await waitForPhase(.loaded, model: model)
-    await loader.complete(1, with: try image("old"))
-    await Task.yield()
-    #expect(model.image?.candidate.url == current.candidate.url)
-    #expect(model.phase == .loaded)
-  }
 
   /// A new quality or size of the picture already shown keeps its pixels until the new ones
   /// arrive, and leaving the screen stops the request without dropping a loaded image.
@@ -124,7 +91,7 @@ struct ImagePresentationTests {
     for await index in starts where index == 1 { break }
     let shown = try image("same")
     await loader.complete(1, with: shown)
-    try await waitForPhase(.loaded, model: model)
+    try await waitForObservation { model.phase == .loaded }
     let larger = ImageRequest(
       resource: small.resource,
       environment: MediaEnvironment(isExpensive: false, isConstrained: false, isLowPower: false),
@@ -168,13 +135,13 @@ struct ImagePresentationTests {
     for await index in starts where index == 1 { break }
     #expect(model.image?.candidate.url == preview.candidate.url)
     await loader.fail(1)
-    try await waitForPhase(.failed, model: model)
+    try await waitForObservation { model.phase == .failed }
     #expect(model.image?.candidate.url == preview.candidate.url)
     model.start(try request("final"), using: loader)
     for await index in starts where index == 2 { break }
     let final = try image("final")
     await loader.complete(2, with: final)
-    try await waitForPhase(.loaded, model: model)
+    try await waitForObservation { model.phase == .loaded }
     #expect(model.image?.candidate.url == final.candidate.url)
     model.cancel()
     #expect(model.image == nil)
@@ -196,7 +163,7 @@ struct ImagePresentationTests {
       for await started in starts where started == index { break }
       #expect(!model.failedWithoutPath)
       await loader.fail(index, with: error)
-      try await waitForPhase(.failed, model: model)
+      try await waitForObservation { model.phase == .failed }
       #expect(model.failedWithoutPath == withoutPath)
     }
     model.cancel()

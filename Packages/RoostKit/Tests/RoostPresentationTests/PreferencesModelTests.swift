@@ -10,7 +10,8 @@ import Testing
 @testable import RoostUI
 
 struct PreferencesModelTests {
-  @Test @MainActor func timelineTypeChoicesRestoreWithoutCrossingListsAccountsOrSessions()
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func timelineTypeChoicesRestoreWithoutCrossingListsAccountsOrSessions()
     async throws
   {
     let database = try await PersistenceActor.open(inMemory: true)
@@ -20,7 +21,7 @@ struct PreferencesModelTests {
     let preferences = PreferencesModel(store: store)
     await preferences.loadDevice()
     preferences.select(a)
-    try await ready(preferences)
+    try await waitForObservation { preferences.accountState != .loading }
     let list = QueryIdentity(account: a.id, timeline: .list, owner: "list-a")
     let other = QueryIdentity(account: a.id, timeline: .list, owner: "list-b")
     preferences.setHiddenPostTypes([.reposts], for: list, owner: a)
@@ -28,16 +29,16 @@ struct PreferencesModelTests {
     await preferences.flush()
     let restored = PreferencesModel(store: store)
     restored.select(a)
-    try await ready(restored)
+    try await waitForObservation { restored.accountState != .loading }
     #expect(restored.hiddenPostTypes(for: list, owner: a) == [.reposts])
     #expect(restored.hiddenPostTypes(for: other, owner: a) == [.media])
     restored.select(b)
-    try await ready(restored)
+    try await waitForObservation { restored.accountState != .loading }
     restored.setHiddenPostTypes([.quotes], for: list, owner: a)
     await restored.flush()
     #expect(restored.hiddenPostTypes(for: list, owner: b).isEmpty)
     restored.select(a)
-    try await ready(restored)
+    try await waitForObservation { restored.accountState != .loading }
     #expect(restored.hiddenPostTypes(for: list, owner: a) == [.reposts])
     restored.setHiddenPostTypes([], for: list, owner: a)
     await restored.flush()
@@ -78,19 +79,6 @@ struct PreferencesModelTests {
     try await database.finishLoginCleanup(contextID: context)
     return owner
   }
-  @MainActor private func ready(_ model: PreferencesModel) async throws {
-    while model.accountState == .loading {
-      try Task.checkCancellation()
-      let pair = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-      withObservationTracking {
-        _ = model.accountState
-      } onChange: {
-        pair.continuation.yield(())
-        pair.continuation.finish()
-      }
-      for await _ in pair.stream { break }
-    }
-  }
   @Test @MainActor func transferPreviewsThenAppliesAndUndoesOneTransaction() async throws {
     let store = PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true))
     let preferences = PreferencesModel(store: store)
@@ -112,7 +100,8 @@ struct PreferencesModelTests {
       transfer.failed && preferences.textSize == .extraLarge && preferences.appearance == .dark)
   }
 
-  @Test @MainActor func replySortDefaultsRestoreForOnlyTheirOwningAccount() async throws {
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func replySortDefaultsRestoreForOnlyTheirOwningAccount() async throws {
     let database = try await PersistenceActor.open(inMemory: true)
     let a = try await install("reply-order-a", database: database)
     let b = try await install("reply-order-b", database: database)
@@ -120,23 +109,23 @@ struct PreferencesModelTests {
     let model = PreferencesModel(store: store)
     await model.loadDevice()
     model.select(a)
-    try await ready(model)
+    try await waitForObservation { model.accountState != .loading }
     #expect(model.replySort(for: a) == .relevance)
     model.set(.replySort, value: "recent", owner: a)
     await model.flush()
     let restored = PreferencesModel(store: store)
     await restored.loadDevice()
     restored.select(a)
-    try await ready(restored)
+    try await waitForObservation { restored.accountState != .loading }
     #expect(restored.replySort(for: a) == .recent)
     restored.select(b)
-    try await ready(restored)
+    try await waitForObservation { restored.accountState != .loading }
     #expect(restored.replySort(for: b) == .relevance)
     restored.set(.replySort, value: "likes", owner: a)
     await restored.flush()
     #expect(restored.replySort(for: b) == .relevance)
     restored.select(a)
-    try await ready(restored)
+    try await waitForObservation { restored.accountState != .loading }
     #expect(restored.replySort(for: a) == .recent)
   }
   @Test @MainActor func postingAndBrowsingResetsLeaveEachOthersValuesIntact() async throws {
@@ -173,7 +162,8 @@ struct PreferencesModelTests {
     #expect(preferences.postSendDelay == .off && preferences.haptics)
   }
 
-  @Test @MainActor func homeReadingPreferencesRestoreWithoutCrossingAccountScopes() async throws {
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func homeReadingPreferencesRestoreWithoutCrossingAccountScopes() async throws {
     let database = try await PersistenceActor.open(inMemory: true)
     let a = try await install("home-policy-a", database: database)
     let b = try await install("home-policy-b", database: database)
@@ -181,7 +171,7 @@ struct PreferencesModelTests {
     let model = PreferencesModel(store: store)
     await model.loadDevice()
     model.select(a)
-    try await ready(model)
+    try await waitForObservation { model.accountState != .loading }
     #expect(model.automaticRefresh && model.hideRecommendedFollows && !model.deduplicateHome)
     #expect(model.homeChrome == .titleAndTabs && model.homeReselection == .topThenRefresh)
     model.set(.automaticRefresh, value: "off")
@@ -193,7 +183,7 @@ struct PreferencesModelTests {
     let reopened = PreferencesModel(store: store)
     await reopened.loadDevice()
     reopened.select(a)
-    try await ready(reopened)
+    try await waitForObservation { reopened.accountState != .loading }
     #expect(!reopened.automaticRefresh && reopened.homeReselection == .topThenReturn)
     #expect(reopened.homeChrome == .never)
     #expect(
@@ -201,7 +191,7 @@ struct PreferencesModelTests {
         == ReadingProjectionOptions(hideRecommendedFollows: false, deduplicate: true))
     #expect(!reopened.readingProjection(for: a, home: false).deduplicate)
     reopened.select(b)
-    try await ready(reopened)
+    try await waitForObservation { reopened.accountState != .loading }
     #expect(reopened.readingProjection(for: b, home: true) == ReadingProjectionOptions())
     #expect(reopened.homeChrome == .never && !reopened.automaticRefresh)
   }
@@ -233,7 +223,7 @@ struct PreferencesModelTests {
     let model = PreferencesModel(store: store)
     await model.loadDevice()
     model.select(a)
-    try await ready(model)
+    try await waitForObservation { model.accountState != .loading }
     for key in [PreferenceKey.inAppBrowser, .showShare, .showViews, .hideHomeComposer] {
       #expect(!model.enabled(key))
       model.set(key, value: "on")
@@ -248,20 +238,20 @@ struct PreferencesModelTests {
     let reopened = PreferencesModel(store: store)
     await reopened.loadDevice()
     reopened.select(a)
-    try await ready(reopened)
+    try await waitForObservation { reopened.accountState != .loading }
     #expect(reopened.hidesForYou(for: a))
     #expect(reopened.showShare && reopened.showViews && reopened.inAppBrowser)
     #expect(reopened.previewTranslation && !reopened.automaticTranslation)
     #expect(reopened.homeSort(for: a) == .latest)
     reopened.select(b)
     #expect(reopened.homeQuery(for: b) == nil)
-    try await ready(reopened)
+    try await waitForObservation { reopened.accountState != .loading }
     #expect(!reopened.hidesForYou(for: b))
     #expect(reopened.showShare)
     reopened.set(.hideForYou, value: "on", owner: a)
     #expect(!reopened.hidesForYou(for: b))
     reopened.select(a)
-    try await ready(reopened)
+    try await waitForObservation { reopened.accountState != .loading }
     reopened.set(.hideForYou, value: "off", owner: a)
     await reopened.flush()
     #expect(reopened.homeQuery(for: a)?.excludedTopicIDs == ["kept-topic"])
@@ -275,7 +265,7 @@ struct PreferencesModelTests {
     let store = PreferenceStore(persistence: database)
     let preferences = PreferencesModel(store: store)
     preferences.select(a)
-    try await ready(preferences)
+    try await waitForObservation { preferences.accountState != .loading }
     let attention = NotificationAttention(owner: a)
     var state = TimelineState(query: QueryIdentity(account: a.id, timeline: .notifications))
     state.fetchedAt = Date(timeIntervalSince1970: 200)
@@ -296,14 +286,14 @@ struct PreferencesModelTests {
     #expect(!attention.hasNew(owner: a, preferences: preferences))
     let reopened = PreferencesModel(store: store)
     reopened.select(a)
-    try await ready(reopened)
+    try await waitForObservation { reopened.accountState != .loading }
     #expect(!attention.hasNew(owner: a, preferences: reopened))
     state.fetchedAt = Date(timeIntervalSince1970: 300)
     state.unreadEntries["new"] = true
     attention.update(state, owner: a)
     #expect(attention.hasNew(owner: a, preferences: reopened))
     reopened.select(b)
-    try await ready(reopened)
+    try await waitForObservation { reopened.accountState != .loading }
     reopened.viewedNotifications(["new"], owner: a)
     #expect(reopened.notificationViews.ids.isEmpty)
     #expect(!attention.hasNew(owner: b, preferences: reopened))
@@ -340,7 +330,7 @@ struct PreferencesModelTests {
     await model.loadDevice()
     model.select(a)
     model.select(b)
-    try await ready(model)
+    try await waitForObservation { model.accountState != .loading }
     #expect(model.account == b)
     #expect(model.homeSort(for: b) == .ranked)
     #expect(!model.canWrite(.homeSort, owner: a))
@@ -459,7 +449,7 @@ extension PreferencesModelTests {
     let b = AccountRef(id: AccountID(userID: "B"), sessionGeneration: 1)
     model.select(a)
     #expect(model.topicExclusions(for: a) == nil)
-    try await ready(model)
+    try await waitForObservation { model.accountState != .loading }
     #expect(model.topicExclusions(for: a)?.ids == [])
     model.setTopicExclusions(["SYNTHETIC-B", "SYNTHETIC-A"], owner: a)
     #expect(model.topicExclusions(for: a)?.ids == [])
@@ -472,12 +462,12 @@ extension PreferencesModelTests {
     await model.flush()
     model.select(b)
     #expect(model.topicExclusions(for: a) == nil && model.topicExclusions(for: b) == nil)
-    try await ready(model)
+    try await waitForObservation { model.accountState != .loading }
     model.setTopicExclusions(["SYNTHETIC-C"], owner: a)
     await model.flush()
     #expect(model.topicExclusions(for: b)?.ids == [])
     model.select(a)
-    try await ready(model)
+    try await waitForObservation { model.accountState != .loading }
     #expect(model.topicExclusions(for: a)?.ids == ["SYNTHETIC-A", "SYNTHETIC-B"])
     model.setTopicExclusions([], owner: a)
     await model.flush()
@@ -490,7 +480,7 @@ extension PreferencesModelTests {
     let model = PreferencesModel(store: store)
     let owner = AccountRef(id: AccountID(userID: "A"), sessionGeneration: 1)
     model.select(owner)
-    try await ready(model)
+    try await waitForObservation { model.accountState != .loading }
     await store.configure(writeFails: true)
     model.setTopicExclusions(["SYNTHETIC-A"], owner: owner)
     await model.flush()
@@ -498,7 +488,7 @@ extension PreferencesModelTests {
     #expect(model.homeQuery(for: owner) == nil)
     await store.configure()
     model.retryAccount()
-    try await ready(model)
+    try await waitForObservation { model.accountState != .loading }
     #expect(model.topicExclusions(for: owner)?.ids == ["SYNTHETIC-A"])
   }
 
@@ -511,7 +501,7 @@ extension PreferencesModelTests {
     let model = PreferencesModel(store: store)
     let owner = AccountRef(id: AccountID(userID: "A"), sessionGeneration: 1)
     model.select(owner)
-    try await ready(model)
+    try await waitForObservation { model.accountState != .loading }
     #expect(model.topicExclusions(for: owner) == nil)
     #expect(model.homeQuery(for: owner) == nil)
     model.set(.homeSort, value: "latest", owner: owner)
@@ -531,12 +521,12 @@ extension PreferencesModelTests {
     let model = PreferencesModel(store: store)
     let owner = AccountRef(id: AccountID(userID: "A"), sessionGeneration: 1)
     model.select(owner)
-    try await ready(model)
+    try await waitForObservation { model.accountState != .loading }
     #expect(model.accountState == .failed && model.topicExclusions(for: owner) == nil)
     #expect(!model.canWrite(.topicExclusions, owner: owner))
     await store.configure()
     model.retryAccount()
-    try await ready(model)
+    try await waitForObservation { model.accountState != .loading }
     #expect(model.topicExclusions(for: owner)?.ids == [])
   }
 
@@ -717,8 +707,8 @@ extension PreferencesModelTests {
     #expect(await store.readCalls.filter { $0.owner == owner }.count == 1)
     #expect(await store.events == ["sync:bg-initial:1", "read:bg-initial:1"])
 
-    try await ready(root)
-    try await ready(child)
+    try await waitForObservation { root.accountState != .loading }
+    try await waitForObservation { child.accountState != .loading }
     #expect(root.accountState == .ready && root.homeSort(for: owner) == .latest)
     #expect(child.accountState == .ready && child.homeSort(for: owner) == .latest)
 
@@ -753,12 +743,12 @@ extension PreferencesModelTests {
       _ = try await store.readStarted.next { $0 == a }
 
       root.select(b)
-      try await ready(root)
+      try await waitForObservation { root.accountState != .loading }
       #expect(root.account == b && root.replySort(for: b) == .likes)
       #expect(child.accountState == .loading)
 
       gate.release()
-      try await ready(child)
+      try await waitForObservation { child.accountState != .loading }
       #expect(child.accountState == .ready && child.homeSort(for: a) == .latest)
       #expect(await store.synchronizeCalls.filter { $0 == a }.count == 1)
       #expect(await store.readCalls.filter { $0.owner == a }.count == 1)
@@ -779,7 +769,7 @@ extension PreferencesModelTests {
       child.select(nil)
       #expect(child.accountState == .idle)
       gate.release()
-      try await ready(root)
+      try await waitForObservation { root.accountState != .loading }
       #expect(root.accountState == .ready && root.homeSort(for: a) == .latest)
       #expect(child.accountState == .idle)
     }
@@ -801,7 +791,7 @@ extension PreferencesModelTests {
       #expect(weakChild == nil)
 
       gate.release()
-      try await ready(root)
+      try await waitForObservation { root.accountState != .loading }
       #expect(root.accountState == .ready && root.homeSort(for: a) == .latest)
     }
 
@@ -842,8 +832,8 @@ extension PreferencesModelTests {
         root.select(aGen1)
         return root.scoped(for: aGen2)
       }
-      try await ready(root)
-      try await ready(childGen2)
+      try await waitForObservation { root.accountState != .loading }
+      try await waitForObservation { childGen2.accountState != .loading }
       let syncs = await store.synchronizeCalls
       let readOwners = await store.readCalls.compactMap(\.owner)
       #expect(syncs.count == 2 && Set(syncs) == [aGen1, aGen2])
@@ -861,8 +851,8 @@ extension PreferencesModelTests {
         root.select(aGen1)
         return root.scoped(for: b)
       }
-      try await ready(root)
-      try await ready(childB)
+      try await waitForObservation { root.accountState != .loading }
+      try await waitForObservation { childB.accountState != .loading }
       let syncs = await store.synchronizeCalls
       let readOwners = await store.readCalls.compactMap(\.owner)
       #expect(syncs.count == 2 && Set(syncs) == [aGen1, b])
@@ -885,18 +875,18 @@ extension PreferencesModelTests {
       // Persisted store changes while root's initial read is still paused in-flight.
       await store.setValue("ranked", for: .homeSort, scope: .account(aGen1.id))
       let lateChild = root.scoped(for: aGen1)
-      try await ready(lateChild)
+      try await waitForObservation { lateChild.accountState != .loading }
       #expect(lateChild.homeSort(for: aGen1) == .ranked)
 
       gate.release()
-      try await ready(root)
+      try await waitForObservation { root.accountState != .loading }
       #expect(root.homeSort(for: aGen1) == .latest)
       #expect(await store.readCalls.filter { $0.owner == aGen1 }.count == 2)
 
       // After completion, another scoped child also reads fresh (no cached result).
       await store.setValue("latest", for: .homeSort, scope: .account(aGen1.id))
       let postCompletionChild = root.scoped(for: aGen1)
-      try await ready(postCompletionChild)
+      try await waitForObservation { postCompletionChild.accountState != .loading }
       #expect(postCompletionChild.homeSort(for: aGen1) == .latest)
       #expect(await store.readCalls.filter { $0.owner == aGen1 }.count == 3)
     }
@@ -906,14 +896,14 @@ extension PreferencesModelTests {
       let store = ProbePreferenceStore(values: [.account(aGen1.id): [.homeSort: "latest"]])
       let root = PreferencesModel(store: store)
       root.select(aGen1)
-      try await ready(root)
+      try await waitForObservation { root.accountState != .loading }
       root.select(nil)
       let child = root.withInitialAccountLoadSharing {
         root.select(aGen1)
         return root.scoped(for: aGen1)
       }
-      try await ready(root)
-      try await ready(child)
+      try await waitForObservation { root.accountState != .loading }
+      try await waitForObservation { child.accountState != .loading }
       #expect(await store.readCalls.filter { $0.owner == aGen1 }.count == 3)
     }
 
@@ -926,20 +916,20 @@ extension PreferencesModelTests {
         root.select(aGen1)
         return root.scoped(for: aGen1)
       }
-      try await ready(root)
-      try await ready(child)
+      try await waitForObservation { root.accountState != .loading }
+      try await waitForObservation { child.accountState != .loading }
       #expect(root.accountState == .failed && child.accountState == .failed)
       #expect(await store.readCalls.filter { $0.owner == aGen1 }.count == 1)
 
       await store.setFailAccountReads(false)
       root.retryAccount()
-      try await ready(root)
+      try await waitForObservation { root.accountState != .loading }
       #expect(root.accountState == .ready && root.homeSort(for: aGen1) == .latest)
       #expect(child.accountState == .failed)
       #expect(await store.readCalls.filter { $0.owner == aGen1 }.count == 2)
 
       child.retryAccount()
-      try await ready(child)
+      try await waitForObservation { child.accountState != .loading }
       #expect(child.accountState == .ready && child.homeSort(for: aGen1) == .latest)
       #expect(await store.readCalls.filter { $0.owner == aGen1 }.count == 3)
     }
@@ -972,9 +962,9 @@ extension PreferencesModelTests {
     #expect(await store.synchronizeCalls == [owner])
     #expect(await store.readCalls.filter { $0.owner == owner }.count == 1)
 
-    try await ready(root)
-    try await ready(window1)
-    try await ready(window2)
+    try await waitForObservation { root.accountState != .loading }
+    try await waitForObservation { window1.accountState != .loading }
+    try await waitForObservation { window2.accountState != .loading }
 
     for model in [root, window1, window2] {
       #expect(model.notificationViews.ids == allIDs)
@@ -1021,7 +1011,7 @@ extension PreferencesModelTests {
     ])
     let model = PreferencesModel(store: store)
     model.select(a)
-    try await ready(model)
+    try await waitForObservation { model.accountState != .loading }
     #expect(model.notificationViews.ids == ["n-1"])
     #expect(model.notificationMentionViews.ids == ["m-1", "m-2"])
 
@@ -1033,7 +1023,7 @@ extension PreferencesModelTests {
     _ = try await store.writeStarted.next { $0 == .notificationViews }
 
     model.retryAccount()
-    try await ready(model)
+    try await waitForObservation { model.accountState != .loading }
     #expect(model.notificationViews.ids == ["n-1", "n-2"])
     #expect(model.notificationMentionViews.ids == ["m-1", "m-2"])
 
@@ -1042,12 +1032,12 @@ extension PreferencesModelTests {
     #expect(model.notificationViews.ids == ["n-1", "n-2", "n-3"])
 
     model.select(b)
-    try await ready(model)
+    try await waitForObservation { model.accountState != .loading }
     #expect(model.notificationViews.ids == ["b-1"])
     #expect(model.notificationMentionViews.ids.isEmpty)
 
     model.select(a)
-    try await ready(model)
+    try await waitForObservation { model.accountState != .loading }
     #expect(model.notificationViews.ids == ["n-1", "n-2", "n-3"])
     #expect(model.notificationMentionViews.ids == ["m-1", "m-2"])
 

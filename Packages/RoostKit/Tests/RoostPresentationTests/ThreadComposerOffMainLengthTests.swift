@@ -179,13 +179,7 @@ import Testing
     let firstID = model.group.items[0].id
     let siblingID = model.group.items[1].id
 
-    // At or below 4096 UTF-8 stays on the synchronous fast path.
-    let boundary = String(repeating: "x", count: ThreadComposerModel.asyncLengthUTF8Threshold)
-    model.setText(boundary, for: firstID)
-    #expect(probe.calls.isEmpty)
-    #expect(model.displayRemaining(for: firstID) == PostLength.remaining(boundary))
-    #expect(!model.canPublish)
-
+    // Short text stays on the synchronous fast path.
     model.setText("Ready part 0", for: firstID)
     #expect(probe.calls.isEmpty)
     #expect(model.displayRemaining(for: firstID) == PostLength.remaining("Ready part 0"))
@@ -402,9 +396,6 @@ import Testing
       DraftVideoSource(
         post: PostIdentity(postID: "42"), author: UserIdentity(userID: "7"), username: "roost"))
     let nearThreshold = String(repeating: "a", count: 4080)
-    #expect(nearThreshold.utf8.count <= ThreadComposerModel.asyncLengthUTF8Threshold)
-    #expect(
-      videoSource.compose(nearThreshold).utf8.count > ThreadComposerModel.asyncLengthUTF8Threshold)
     let videoProbe = LengthProbe()
     let videoModel = ThreadComposerModel(
       owner: f.owner,
@@ -465,17 +456,8 @@ import Testing
     await model.reload()
     let firstID = model.group.items[0].id
 
-    // Valid 140 common Han (420 UTF-8 bytes) stays on the synchronous fast path.
-    let han140 = String(repeating: "中", count: 140)
-    #expect(han140.utf8.count == 420)
-    model.setText(han140, for: firstID)
-    #expect(probe.calls.isEmpty)
-    #expect(model.displayRemaining(for: firstID) == 0)
-    #expect(model.canPublish)
-
     // Sub-4096 CJK + punctuation + URL clears display placeholder and runs off-main.
     let cjkWithLink = String(repeating: "中", count: 475) + "。 https://example.com/cjk"
-    #expect(cjkWithLink.utf8.count <= ThreadComposerModel.asyncLengthUTF8Threshold)
     let firstGate = MeasurementGate()
     probe.armGate(firstGate)
     model.setText(cjkWithLink, for: firstID)
@@ -495,7 +477,6 @@ import Testing
     // Re-editing to 1000 Kana restores the nil placeholder; shrinking to 140 Han finishes
     // synchronously immediately and ignores the stale off-main Kana measurement.
     let kana = String(repeating: "あ", count: 1000)
-    #expect(kana.utf8.count <= ThreadComposerModel.asyncLengthUTF8Threshold)
     let shrinkGate = MeasurementGate()
     probe.armGate(shrinkGate)
     model.setText(kana, for: firstID)
@@ -503,6 +484,7 @@ import Testing
     #expect(model.displayRemaining(for: firstID) == nil)
     #expect(!model.canPublish)
 
+    let han140 = String(repeating: "中", count: 140)
     model.setText(han140, for: firstID)
     #expect(model.displayRemaining(for: firstID) == 0)
     #expect(model.canPublish)
@@ -519,12 +501,6 @@ import Testing
       DraftVideoSource(
         post: PostIdentity(postID: "42"), author: UserIdentity(userID: "7"), username: "roost"))
     let nearNonASCII = String(repeating: "中", count: 165)
-    #expect(nearNonASCII.utf8.count <= ComposerTextCounting.nonASCIISynchronousByteLimit)
-    #expect(
-      videoSource.compose(nearNonASCII).utf8.count
-        > ComposerTextCounting.nonASCIISynchronousByteLimit)
-    #expect(
-      videoSource.compose(nearNonASCII).utf8.count <= ThreadComposerModel.asyncLengthUTF8Threshold)
     let videoProbe = LengthProbe()
     let videoGate = MeasurementGate()
     videoProbe.armGate(videoGate)

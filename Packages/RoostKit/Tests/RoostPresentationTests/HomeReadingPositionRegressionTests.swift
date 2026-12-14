@@ -3,8 +3,10 @@ import RoostApplication
 import RoostDomain
 import RoostIdentity
 import RoostPersistence
+import RoostTestSupport
 import RoostText
 import Testing
+
 @testable import RoostUI
 
 @Suite struct HomeReadingPositionRegressionTests {
@@ -68,7 +70,7 @@ import Testing
 
     // Scroll For You to fy-entry-8 at offset 37.
     model.start(query: forYouQuery, account: account, reader: reader, refresh: false)
-    try await waitFor(model) { model.rows.count == 20 }
+    try await waitForObservation { model.rows.count == 20 }
     let fyTarget = model.rows[8].id
     model.visibleEntries([fyTarget, model.rows[9].id], renderingID: model.renderingID)
     model.recordContentPosition(fyTarget, y: 400, renderingID: model.renderingID)
@@ -76,7 +78,7 @@ import Testing
 
     // Switch to Following and scroll to fl-entry-5 at offset 21.
     model.start(query: followingQuery, account: account, reader: reader, refresh: false)
-    try await waitFor(model) { model.rows.first?.id.entryID == "fl-entry-0" }
+    try await waitForObservation { model.rows.first?.id.entryID == "fl-entry-0" }
     let flTarget = model.rows[5].id
     model.visibleEntries([flTarget, model.rows[6].id], renderingID: model.renderingID)
     model.recordContentPosition(flTarget, y: 250, renderingID: model.renderingID)
@@ -85,7 +87,7 @@ import Testing
     // Rapid round-trip: switch back to For You, simulate transient row-0 visibility while
     // pending correction is still in flight, then switch away immediately to Following and back.
     model.start(query: forYouQuery, account: account, reader: reader, refresh: false)
-    try await waitFor(model) { model.rows.first?.id.entryID == "fy-entry-0" }
+    try await waitForObservation { model.rows.first?.id.entryID == "fy-entry-0" }
     #expect(model.state?.viewport == ViewportAnchor(entryID: "fy-entry-8", offset: 37))
     model.setPendingViewportCorrection(
       ViewportAnchor(entryID: "fy-entry-8", offset: 37), renderingID: model.renderingID)
@@ -115,13 +117,13 @@ import Testing
 
     // Immediate bounce to Following and back to For You without awaiting stop().
     model.start(query: followingQuery, account: account, reader: reader, refresh: false)
-    try await waitFor(model) { model.rows.first?.id.entryID == "fl-entry-0" }
+    try await waitForObservation { model.rows.first?.id.entryID == "fl-entry-0" }
     #expect(model.state?.viewport == ViewportAnchor(entryID: "fl-entry-5", offset: 21))
     #expect(model.rows[5..<8].map(\.id.entryID) == ["fl-entry-5", "fl-entry-6", "fl-entry-7"])
     model.setPendingViewportCorrection(
       ViewportAnchor(entryID: "fl-entry-5", offset: 21), renderingID: model.renderingID)
     model.start(query: forYouQuery, account: account, reader: reader, refresh: false)
-    try await waitFor(model) { model.rows.first?.id.entryID == "fy-entry-0" }
+    try await waitForObservation { model.rows.first?.id.entryID == "fy-entry-0" }
     #expect(model.state?.viewport == ViewportAnchor(entryID: "fy-entry-8", offset: 37))
     #expect(model.rows[8..<11].map(\.id.entryID) == ["fy-entry-8", "fy-entry-9", "fy-entry-10"])
     await model.stop()?.value
@@ -131,20 +133,10 @@ import Testing
       store: TimelineStore(), cache: cache, source: UnconfiguredTimelineDataSource())
     let restarted = TimelinePageModel()
     restarted.start(query: forYouQuery, account: account, reader: restartedReader, refresh: false)
-    try await waitFor(restarted) { restarted.rows.count == 20 }
+    try await waitForObservation { restarted.rows.count == 20 }
     #expect(restarted.state?.viewport == ViewportAnchor(entryID: "fy-entry-8", offset: 37))
     #expect(
       restarted.rows[8..<11].map(\.id.entryID) == ["fy-entry-8", "fy-entry-9", "fy-entry-10"])
     await restarted.stop()?.value
-  }
-
-  @MainActor private func waitFor(
-    _ model: TimelinePageModel, condition: @escaping @MainActor () -> Bool
-  ) async throws {
-    for _ in 0..<200 {
-      if condition() { return }
-      try await Task.sleep(for: .milliseconds(10))
-    }
-    Issue.record("Timed out waiting for timeline page condition")
   }
 }

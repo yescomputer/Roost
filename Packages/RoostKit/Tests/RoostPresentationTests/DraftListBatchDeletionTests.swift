@@ -123,10 +123,18 @@ import Testing
     list.stageDeletion(group)
     list.stageDeletion(surviving)
     #expect(list.activities.isEmpty && list.currentThreads.isEmpty && list.canUndoDeletion)
+    let files = [uniquePostURL, sharedSurvivingURL, pollUniqueURL, batchSharedURL, threadUniqueURL]
+    // Staging only hides rows: every record and attachment file stays until the commit.
+    let staged = try await f.drafts.drafts(owner: f.owner)
+    #expect(Set(staged.drafts.map(\.id)) == Set([post1, post2, surviving].map(\.id)))
+    #expect(staged.threads.map(\.id) == [group.id])
+    #expect(files.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
 
     // Undo restores the last staged item without touching persistence or files.
     list.undoDeletion()
     #expect(list.activities.map(\.id) == [surviving.id] && list.canUndoDeletion)
+    #expect(try await f.drafts.drafts(owner: f.owner) == staged)
+    #expect(files.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
 
     #expect(await list.commitDeletions(attachments: f.attachments))
     #expect(!list.deletionFailed && !list.canUndoDeletion && !list.committingDeletions)

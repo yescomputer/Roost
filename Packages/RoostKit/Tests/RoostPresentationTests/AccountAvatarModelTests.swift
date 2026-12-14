@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import RoostIdentity
 import RoostMedia
+import RoostTestSupport
 import Testing
 
 @testable import RoostUI
@@ -38,7 +39,7 @@ struct AccountAvatarModelTests {
     #expect(retry.access == .account(first))
     model.retryIfMissing()
     await loader.complete(1, with: try loaded(try source()))
-    await waitForPicture(model, present: true)
+    try await waitForObservation { model.picture != nil }
     #expect(model.picture != nil)
     #expect(await loader.loads() == 2)
     model.retryIfMissing()
@@ -56,7 +57,7 @@ struct AccountAvatarModelTests {
     await loader.fail(0, with: CancellationError())
     _ = await starts.next()
     await loader.complete(1, with: try loaded(try source()))
-    await waitForPicture(model, present: true)
+    try await waitForObservation { model.picture != nil }
     #expect(model.picture != nil)
     #expect(await loader.loads() == 2)
     model.clear()
@@ -93,13 +94,6 @@ struct AccountAvatarModelTests {
     let data = try #require(image.dataProvider?.data as Data?)
     return data[y * image.bytesPerRow + x * image.bitsPerPixel / 8 + 3]
   }
-  private func waitForPicture(_ model: AccountAvatarModel, present: Bool) async {
-    var tries = 0
-    while (model.picture != nil) != present, tries < 1_000 {
-      tries += 1
-      await Task.yield()
-    }
-  }
 
   @Test func pictureFillsACircleAndIsTransparentOutsideIt() throws {
     let circle = try #require(AccountAvatarModel.circle(try source(), pixels: 40))
@@ -113,7 +107,8 @@ struct AccountAvatarModelTests {
     }
   }
 
-  @Test func pictureBelongsToItsAccountAndAddress() async throws {
+  @Test(.timeLimit(.minutes(1)))
+  func pictureBelongsToItsAccountAndAddress() async throws {
     let loader = AvatarLoader()
     var starts = await loader.started().makeAsyncIterator()
     let model = AccountAvatarModel()
@@ -126,7 +121,7 @@ struct AccountAvatarModelTests {
     model.show(
       try url("first"), owner: first, loader: loader, environment: environment, scale: 2)
     await loader.complete(0, with: try loaded(try source()))
-    await waitForPicture(model, present: true)
+    try await waitForObservation { model.picture != nil }
     let picture = try #require(model.picture)
     #expect(picture.width == request.maximumDimension)
 
@@ -145,7 +140,7 @@ struct AccountAvatarModelTests {
     for _ in 0..<50 { await Task.yield() }
     #expect(model.picture == nil)
     await loader.complete(2, with: try loaded(try source(width: 4, height: 8)))
-    await waitForPicture(model, present: true)
+    try await waitForObservation { model.picture != nil }
     #expect(model.picture != nil)
 
     // Without an address the account has no picture.
@@ -153,7 +148,8 @@ struct AccountAvatarModelTests {
     #expect(model.picture == nil)
   }
 
-  @Test func pictureMissingForWantOfANetworkPathLoadsOnceAPathReturns() async throws {
+  @Test(.timeLimit(.minutes(1)))
+  func pictureMissingForWantOfANetworkPathLoadsOnceAPathReturns() async throws {
     let loader = AvatarLoader()
     var starts = await loader.started().makeAsyncIterator()
     let model = AccountAvatarModel()
@@ -168,7 +164,7 @@ struct AccountAvatarModelTests {
     model.networkPath(NetworkPathState(generation: 2, isSatisfied: true))
     _ = await starts.next()
     await loader.complete(1, with: try loaded(try source()))
-    await waitForPicture(model, present: true)
+    try await waitForObservation { model.picture != nil }
     #expect(model.picture?.width == Int(AccountAvatarModel.diameter * 3))
     // A loaded picture does not load again on a later path.
     model.networkPath(NetworkPathState(generation: 3, isSatisfied: true))

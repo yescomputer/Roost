@@ -1,5 +1,8 @@
 import Foundation
+import RoostApplication
 import RoostIdentity
+import RoostPersistence
+import RoostTestSupport
 import RoostText
 import Testing
 
@@ -370,36 +373,54 @@ struct LoadedPostSearchTests {
     }
   }
 
-  @Test @MainActor func sequentialSearchClearAndCloseKeepExactModelSemantics() async throws {
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func sequentialSearchClearAndCloseKeepExactModelSemantics() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
     let query = QueryIdentity(account: owner.id, timeline: .community, owner: "comm")
-    let binding = TimelineBinding(slotID: UUID(), identity: UUID(), query: query, account: owner)
-    var state = TimelineState(query: query)
-    var posts: [PostIdentity: PostProjection] = [:]
-    for index in 0..<30 {
-      let id = PostIdentity(postID: "post-\(index)")
-      var record = PostRecord(id: id)
-      record.content = .plain(
-        TextDocument(
-          rawText: "The quick brown fox café 日誌 详细阅读。 \(index)", textRevision: "rev-\(index)",
-          indexUnit: .unicodeScalar))
-      posts[id] = PostProjection(post: record, viewer: ViewerState(account: owner.id))
-      state.entries.append(
-        TimelineEntry(
-          id: EntryIdentity(query: query, entryID: "entry-\(index)"),
-          sortIndex: String(999 - index),
-          content: .item(.post(.present(id), repost: nil))))
+    let cache = try TimelineFileCache(root: root)
+    do {
+      let seeding = TimelineStore()
+      let binding = try await seeding.bind(slotID: UUID(), query: query, account: owner)
+      let ticket = try await seeding.begin(.refresh, binding: binding)
+      var posts: [PostPatch] = []
+      var entries: [TimelineEntry] = []
+      for index in 0..<30 {
+        let id = PostIdentity(postID: "post-\(index)")
+        var patch = PostPatch(id: id)
+        patch.content = .value(
+          .plain(
+            TextDocument(
+              rawText: "The quick brown fox café 日誌 详细阅读。 \(index)",
+              textRevision: "rev-\(index)", indexUnit: .unicodeScalar)))
+        posts.append(patch)
+        entries.append(
+          TimelineEntry(
+            id: EntryIdentity(query: query, entryID: "entry-\(index)"),
+            sortIndex: String(999 - index),
+            content: .item(.post(.present(id), repost: nil))))
+      }
+      var delta = EntityDelta()
+      delta.posts = posts
+      try await seeding.commit(
+        NormalizedBatch(
+          entities: delta,
+          patch: TimelinePatch(
+            query: query, direction: .refresh, instructions: [.clear, .add(entries)]),
+          issues: []),
+        ticket: ticket,
+        lease: RequestLease(
+          credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
+          queryGeneration: ticket.generation))
+      let write = try await cache.prepareWrite(query: query, owner: owner)
+      try await cache.write(seeding.archive(binding), ticket: write)
+      await seeding.unbind(binding)
     }
-    let snapshot = TimelineSnapshot(binding: binding, state: state, posts: posts, users: [:])
-    let projector = TimelineProjector()
-    let model = TimelinePageModel(projector: projector)
-    model.binding = binding
-    model.input = query
-    model.owner = owner
-    let (sequence, rules, revision) = try #require(model.beginProjection(snapshot))
-    let rawRows = try await projector.project(snapshot, filters: rules)
-    try await model.prepareAndAccept(
-      snapshot, rows: rawRows, token: model.renderingID, sequence: sequence,
-      filterRevision: revision)
+    let reader = TimelineReader(
+      store: TimelineStore(), cache: cache, source: UnconfiguredTimelineDataSource())
+    let model = TimelinePageModel()
+    model.start(query: query, account: owner, reader: reader, refresh: false)
+    try await waitForObservation { model.phase == .ready && model.rows.count == 30 }
     let originalRows = model.rows
     #expect(originalRows.count == 30)
     #expect(model.localSearchRows == originalRows)
@@ -432,7 +453,7 @@ struct LoadedPostSearchTests {
     #expect(model.rows.map(\.id.entryID) == ["entry-19"])
     #expect(model.matchingLocalPostCount == 1 && model.loadedLocalPostCount == 30)
 
-    model.stop()
+    await model.stop()?.value
     #expect(model.localSearchText.isEmpty)
     #expect(model.rows.isEmpty && model.localSearchRows.isEmpty)
     #expect(model.loadedLocalPostCount == 0 && model.matchingLocalPostCount == 0)

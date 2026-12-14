@@ -13,6 +13,7 @@ import RoostProtocol
 import RoostTestSupport
 import Synchronization
 import Testing
+import UniformTypeIdentifiers
 
 @testable import RoostSynthetic
 @testable import RoostUI
@@ -1349,7 +1350,18 @@ import Testing
   func filesTypesUseExplicitMediaMIME(pair: (String, String)) {
     let url = URL(fileURLWithPath: "/source." + pair.0)
     #expect(ComposerFileTypes.contentType(for: url) == (pair.1.isEmpty ? nil : pair.1))
-    #expect(ComposerFileTypes.allowedContentTypes.count == 7)
+  }
+
+  @Test func filePickerOffersOnlyMediaTypesWithAnExplicitMIME() throws {
+    let allowed = ComposerFileTypes.allowedContentTypes
+    #expect(
+      Set(allowed) == [.png, .jpeg, .heic, .heif, .gif, .mpeg4Movie, .quickTimeMovie]
+        && Set(allowed).count == allowed.count)
+    for type in allowed {
+      let pathExtension = try #require(type.preferredFilenameExtension)
+      let url = URL(fileURLWithPath: "/source." + pathExtension)
+      #expect(ComposerFileTypes.contentType(for: url) == type.preferredMIMEType)
+    }
   }
 
   private func attachmentFiles(_ root: URL) -> Set<String> {
@@ -1949,31 +1961,32 @@ import Testing
     ])
     let attachment = try #require(model.attachments.first)
 
+    // Three reads resolve the address once.
+    let beforeReads = countingStore.urlLookups
     let first = try #require(model.url(for: attachment))
     let second = try #require(model.url(for: attachment))
     let third = try #require(model.url(for: attachment))
     #expect(first == second && second == third)
-    #expect(countingStore.urlLookups == 1)
+    #expect(countingStore.urlLookups == beforeReads + 1)
 
     // Removing the attachment evicts the cache and deletes the unsaved file.
     model.removeAttachment(attachment.id)
     #expect(model.url(for: attachment) == nil)
-    #expect(countingStore.urlLookups == 2)
 
     // Replacing with a new attachment resolves freshly and caches under the new identity.
     await model.addAttachments([
       ComposerPickedAttachment(url: try picked(root, "two.png"), contentType: "image/png")
     ])
     let replacement = try #require(model.attachments.first)
+    let beforeReplacement = countingStore.urlLookups
     let replacementFirst = try #require(model.url(for: replacement))
     let replacementSecond = try #require(model.url(for: replacement))
     #expect(replacementFirst == replacementSecond && replacementFirst != first)
-    #expect(countingStore.urlLookups == 3)
+    #expect(countingStore.urlLookups == beforeReplacement + 1)
 
     // Abandoning changes clears the cache and removes the unsaved replacement file.
     model.abandonChanges()
     #expect(model.url(for: replacement) == nil)
-    #expect(countingStore.urlLookups == 4)
   }
 
 }

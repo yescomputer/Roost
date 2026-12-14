@@ -13,39 +13,61 @@ import Testing
 #endif
 
 struct AppearanceRefinementTests {
-  @Test func onlyTheSavedContentNoteUsesTheNavigationSubtitle() {
-    #expect(
-      ReadingStatusPlacement.resolve(
-        hasContent: true, offline: false, saved: true, failed: false, titleHidden: false)
-        == .savedSubtitle)
-    #expect(
-      ReadingStatusPlacement.resolve(
-        hasContent: true, offline: false, saved: false, failed: false, titleHidden: false)
-        == .none)
+  /// One row per decision of `ReadingStatusPlacement.resolve`: offline or a retryable failure
+  /// always keeps the strip, and only the saved-content note may use the visible title.
+  struct StatusPlacementCase: Sendable, CustomTestStringConvertible {
+    let hasContent: Bool, offline: Bool, saved: Bool, failed: Bool, titleHidden: Bool
+    let expected: ReadingStatusPlacement
+    var testDescription: String {
+      "content:\(hasContent) offline:\(offline) saved:\(saved) failed:\(failed) "
+        + "hidden:\(titleHidden) -> \(expected)"
+    }
   }
-  @Test(arguments: [false, true])
-  func offlineAlwaysKeepsTheStatusStrip(saved: Bool) {
+  static let statusPlacementCases: [StatusPlacementCase] = [
+    // Nothing on screen, or nothing to report, shows no status.
+    .init(
+      hasContent: false, offline: true, saved: true, failed: true, titleHidden: false,
+      expected: .none),
+    .init(
+      hasContent: false, offline: true, saved: false, failed: true, titleHidden: true,
+      expected: .none),
+    .init(
+      hasContent: true, offline: false, saved: false, failed: false, titleHidden: false,
+      expected: .none),
+    // The passive saved note moves into the subtitle only while the title is visible.
+    .init(
+      hasContent: true, offline: false, saved: true, failed: false, titleHidden: false,
+      expected: .savedSubtitle),
+    .init(
+      hasContent: true, offline: false, saved: true, failed: false, titleHidden: true,
+      expected: .bar),
+    // Offline keeps the strip whether or not saved content is shown or the title is hidden.
+    .init(
+      hasContent: true, offline: true, saved: false, failed: false, titleHidden: false,
+      expected: .bar),
+    .init(
+      hasContent: true, offline: true, saved: true, failed: false, titleHidden: false,
+      expected: .bar),
+    .init(
+      hasContent: true, offline: true, saved: true, failed: false, titleHidden: true,
+      expected: .bar),
+    // A retryable failure keeps the strip on its own, without being offline.
+    .init(
+      hasContent: true, offline: false, saved: false, failed: true, titleHidden: false,
+      expected: .bar),
+    .init(
+      hasContent: true, offline: false, saved: true, failed: true, titleHidden: false,
+      expected: .bar),
+    .init(
+      hasContent: true, offline: true, saved: true, failed: true, titleHidden: true,
+      expected: .bar),
+  ]
+  @Test(arguments: statusPlacementCases)
+  func statusPlacementKeepsOfflineAndFailuresInTheStrip(_ row: StatusPlacementCase) {
     #expect(
       ReadingStatusPlacement.resolve(
-        hasContent: true, offline: true, saved: saved, failed: false, titleHidden: false) == .bar)
-  }
-  @Test(arguments: [false, true])
-  func actionableFailuresNeverMoveIntoTheNavigationTitle(hidden: Bool) {
-    #expect(
-      ReadingStatusPlacement.resolve(
-        hasContent: true, offline: true, saved: true, failed: true, titleHidden: hidden) == .bar)
-  }
-  @Test(arguments: [false, true])
-  func hiddenTitlesKeepTheStatusStrip(saved: Bool) {
-    #expect(
-      ReadingStatusPlacement.resolve(
-        hasContent: true, offline: false, saved: true, failed: false, titleHidden: true) == .bar)
-    #expect(
-      ReadingStatusPlacement.resolve(
-        hasContent: true, offline: true, saved: saved, failed: false, titleHidden: true) == .bar)
-    #expect(
-      ReadingStatusPlacement.resolve(
-        hasContent: false, offline: true, saved: saved, failed: true, titleHidden: true) == .none)
+        hasContent: row.hasContent, offline: row.offline, saved: row.saved, failed: row.failed,
+        titleHidden: row.titleHidden) == row.expected)
   }
   @Test func settingsExampleHasNoResourceThatCouldStartAnImageMediaOrTranslationRead() {
     let post = PostAppearancePreviewData.post

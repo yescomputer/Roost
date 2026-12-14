@@ -3,6 +3,7 @@ import Observation
 import RoostDomain
 import RoostIdentity
 import RoostPersistence
+import RoostTestSupport
 import RoostUI
 import Testing
 
@@ -79,21 +80,6 @@ private actor HistoryFixture: SearchHistoryStoring {
   private func entry(_ term: String) -> RecentSearch {
     RecentSearch(id: UUID(), term: term, filter: .people, lastUsedAt: Date())
   }
-  private func settle(_ model: SearchHistoryModel, until done: @MainActor () -> Bool) async throws {
-    while !done() {
-      try Task.checkCancellation()
-      let pair = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-      withObservationTracking {
-        _ = model.entries
-        _ = model.loading
-        _ = model.failed
-      } onChange: {
-        pair.continuation.yield(())
-        pair.continuation.finish()
-      }
-      for await _ in pair.stream { break }
-    }
-  }
 
   @Test(.timeLimit(.minutes(1)))
   func oneRecentSearchCanBeRemovedAlone() async throws {
@@ -104,10 +90,10 @@ private actor HistoryFixture: SearchHistoryStoring {
     let model = SearchHistoryModel(store: store, owner: a)
     model.reload()
     #expect(await events.next() == "read:a")
-    try await settle(model) { model.entries.count == 2 }
+    try await waitForObservation { model.entries.count == 2 }
     model.remove(old)
     #expect(await events.next() == "remove")
-    try await settle(model) { model.entries.count == 1 }
+    try await waitForObservation { model.entries.count == 1 }
     #expect(model.entries.map(\.term) == ["kept"])
   }
 
@@ -122,11 +108,11 @@ private actor HistoryFixture: SearchHistoryStoring {
     #expect(await events.next() == "read:a")
     model.record("new", filter: .latest)
     #expect(await events.next() == "record:new")
-    try await settle(model) { model.entries.first?.term == "new" }
+    try await waitForObservation { model.entries.first?.term == "new" }
     await store.releaseRead(a)
     model.reload()
     #expect(await events.next() == "read:a")
-    try await settle(model) { !model.loading }
+    try await waitForObservation { !model.loading }
     #expect(model.entries.map(\.term) == ["new", "old"])
   }
 
@@ -140,7 +126,7 @@ private actor HistoryFixture: SearchHistoryStoring {
     let model = SearchHistoryModel(store: store, owner: a)
     model.reload()
     #expect(await events.next() == "read:a")
-    try await settle(model) { !model.loading }
+    try await waitForObservation { !model.loading }
     await store.holdRead(a)
     model.reload()
     #expect(await events.next() == "read:a")
@@ -150,11 +136,11 @@ private actor HistoryFixture: SearchHistoryStoring {
     await store.releaseRead(a)
     model.reload()
     #expect(await events.next() == "read:a")
-    try await settle(model) { !model.loading }
+    try await waitForObservation { !model.loading }
     #expect(model.entries.map(\.term) == ["kept"])
     model.record("next", filter: .top)
     #expect(await events.next() == "record:next")
-    try await settle(model) { model.entries.first?.term == "next" }
+    try await waitForObservation { model.entries.first?.term == "next" }
     #expect(model.entries.map(\.term) == ["next", "kept"])
   }
 
@@ -172,7 +158,7 @@ private actor HistoryFixture: SearchHistoryStoring {
     let modelB = SearchHistoryModel(store: store, owner: b)
     modelB.reload()
     #expect(await events.next() == "read:b")
-    try await settle(modelB) { !modelB.loading }
+    try await waitForObservation { !modelB.loading }
     #expect(modelB.entries.map(\.term) == ["private-b"])
     await store.releaseRead(a)
     modelB.invalidate()
@@ -188,7 +174,7 @@ private actor HistoryFixture: SearchHistoryStoring {
     let model = SearchHistoryModel(store: store, owner: a)
     model.reload()
     #expect(await events.next() == "read:a")
-    try await settle(model) { !model.loading }
+    try await waitForObservation { !model.loading }
     await store.holdNextWrite()
     model.record("one", filter: .top)
     #expect(await events.next() == "record:one")
@@ -201,7 +187,7 @@ private actor HistoryFixture: SearchHistoryStoring {
     #expect(await events.next() == "read:b")
     #expect(await events.next() == "record:two")
     #expect(await events.next() == "clear")
-    try await settle(modelB) { !modelB.loading }
+    try await waitForObservation { !modelB.loading }
     #expect(await store.operations == ["one", "two", "clear"])
     #expect(modelB.entries.isEmpty)
     #expect(try await store.read(owner: a).isEmpty)
@@ -214,11 +200,11 @@ private actor HistoryFixture: SearchHistoryStoring {
     await store.failReads(true)
     let model = SearchHistoryModel(store: store, owner: a)
     model.reload()
-    try await settle(model) { model.failed }
+    try await waitForObservation { model.failed }
     #expect(model.entries.isEmpty)
     await store.failReads(false)
     model.reload()
-    try await settle(model) { !model.loading }
+    try await waitForObservation { !model.loading }
     #expect(!model.failed)
     #expect(model.matches(" swift ").map(\.term) == ["Swift Café"])
     #expect(model.matches("中文").map(\.term) == ["中文"])

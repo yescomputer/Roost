@@ -4,6 +4,7 @@ import RoostApplication
 import RoostIdentity
 import RoostMedia
 import RoostPersistence
+import RoostTestSupport
 import RoostText
 import SwiftUI
 import Synchronization
@@ -697,25 +698,6 @@ import Testing
     }
   }
 
-  private func waitFor(_ model: TimelinePageModel, predicate: @MainActor () -> Bool) async throws {
-    while !predicate() {
-      try Task.checkCancellation()
-      let pair = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-      withObservationTracking {
-        _ = model.rows
-        _ = model.localSearchRows
-        _ = model.state
-        _ = model.phase
-        _ = model.acceptedFilterRevision
-        _ = model.feedbackIndex
-      } onChange: {
-        pair.continuation.yield(())
-        pair.continuation.finish()
-      }
-      for await _ in pair.stream { break }
-    }
-  }
-
   private func commitPosts(
     _ items: [(entryID: String, postID: String, text: String, feedback: TimelineFeedback?)],
     query: QueryIdentity, account: AccountRef, binding: TimelineBinding, store: TimelineStore,
@@ -782,7 +764,9 @@ import Testing
     defer { model.stop() }
     let query = QueryIdentity(account: owner.id, timeline: .home, sort: "ranked")
     model.start(query: query, account: owner, reader: reader, refresh: false)
-    try await waitFor(model) { model.phase == .ready && model.binding != nil && model.state != nil }
+    try await waitForObservation {
+      model.phase == .ready && model.binding != nil && model.state != nil
+    }
     let binding = try #require(model.binding)
 
     try await commitPosts(
@@ -791,7 +775,7 @@ import Testing
         (entryID: "e-1", postID: "p-1", text: "Second post", feedback: nil),
       ],
       query: query, account: owner, binding: binding, store: store)
-    try await waitFor(model) { model.rows.count == 2 && model.state?.loads[.refresh] == .idle }
+    try await waitForObservation { model.rows.count == 2 && model.state?.loads[.refresh] == .idle }
 
     let entry0 = EntryIdentity(query: query, entryID: "e-0")
     let baselineCalls = prepareCalls.withLock { $0 }
@@ -813,7 +797,7 @@ import Testing
 
     for cycle in 1...3 {
       let ticket = try await store.begin(.refresh, binding: binding)
-      try await waitFor(model) { model.state?.loads[.refresh] == .loading(ticket.requestID) }
+      try await waitForObservation { model.state?.loads[.refresh] == .loading(ticket.requestID) }
       let expectedGeneration = initialGeneration + UInt64(cycle)
       #expect(model.state?.generation == expectedGeneration)
       #expect(model.state?.viewport == anchor && model.state?.effect == ViewportEffect.none)
@@ -828,15 +812,17 @@ import Testing
         feedbackMutatedOnCancel.withLock { $0 = true }
       }
       await store.fail(ticket, reason: .cancelled)
-      try await waitFor(model) { model.state?.loads[.refresh] == .idle }
+      try await waitForObservation { model.state?.loads[.refresh] == .idle }
       #expect(model.state?.generation == expectedGeneration)
       #expect(!feedbackMutatedOnCancel.withLock { $0 })
     }
 
     let failedTicket = try await store.begin(.refresh, binding: binding)
-    try await waitFor(model) { model.state?.loads[.refresh] == .loading(failedTicket.requestID) }
+    try await waitForObservation {
+      model.state?.loads[.refresh] == .loading(failedTicket.requestID)
+    }
     await store.fail(failedTicket, reason: .transport)
-    try await waitFor(model) { model.state?.loads[.refresh] == .failed(.transport) }
+    try await waitForObservation { model.state?.loads[.refresh] == .failed(.transport) }
     #expect(model.state?.generation == initialGeneration + 4)
     #expect(model.feedbackContext(entry: entry0, child: nil)?.0.generation == initialGeneration + 4)
 
@@ -847,7 +833,7 @@ import Testing
     // A like updates just the affected row. It must not run another full preparation.
     _ = try await store.confirmPostInteraction(
       .like, value: true, outcome: .applied, post: PostIdentity(postID: "p-0"), account: owner)
-    try await waitFor(model) {
+    try await waitForObservation {
       guard case .post(let first) = model.rows.first?.children.first?.content else { return false }
       return first.viewer[.liked] == true && first.counts[.likes] == 2
     }
@@ -861,7 +847,7 @@ import Testing
     try await commitPosts(
       [(entryID: "e-new", postID: "p-new", text: "Fresh post", feedback: Self.tree("fresh"))],
       query: query, account: owner, binding: binding, store: store, clearing: true)
-    try await waitFor(model) { model.rows.map(\.id.entryID) == ["e-new"] }
+    try await waitForObservation { model.rows.map(\.id.entryID) == ["e-new"] }
     #expect(prepareCalls.withLock { $0 } == beforeCommitCalls + 1)
     #expect(
       model.feedbackContext(entry: EntryIdentity(query: query, entryID: "e-new"), child: nil)?.1
@@ -872,7 +858,7 @@ import Testing
     let otherQuery = QueryIdentity(account: otherAccount.id, timeline: .home, sort: "ranked")
     let beforeSwitchCalls = prepareCalls.withLock { $0 }
     model.start(query: otherQuery, account: otherAccount, reader: reader, refresh: false)
-    try await waitFor(model) { model.phase == .ready && model.state?.query == otherQuery }
+    try await waitForObservation { model.phase == .ready && model.state?.query == otherQuery }
     #expect(prepareCalls.withLock { $0 } > beforeSwitchCalls)
     #expect(model.rows.isEmpty)
     #expect(
@@ -901,7 +887,7 @@ import Testing
     defer { searchModel.stop() }
     let bookmarks = QueryIdentity(account: owner.id, timeline: .bookmarks)
     searchModel.start(query: bookmarks, account: owner, reader: searchReader, refresh: false)
-    try await waitFor(searchModel) { searchModel.phase == .ready && searchModel.binding != nil }
+    try await waitForObservation { searchModel.phase == .ready && searchModel.binding != nil }
     let searchBinding = try #require(searchModel.binding)
     try await commitPosts(
       [
@@ -909,7 +895,7 @@ import Testing
         (entryID: "e-1", postID: "p-1", text: "Beta banana", feedback: nil),
       ],
       query: bookmarks, account: owner, binding: searchBinding, store: searchStore)
-    try await waitFor(searchModel) {
+    try await waitForObservation {
       searchModel.rows.count == 2 && searchModel.state?.loads[.refresh] == .idle
     }
 
@@ -922,7 +908,7 @@ import Testing
     await searchGate.resume(searchPrepID)
     await searchTask.value
     await searchGate.resume(searchLoadingPrepID)
-    try await waitFor(searchModel) {
+    try await waitForObservation {
       searchModel.state?.loads[.refresh] == .loading(searchRefreshTicket.requestID)
         && searchModel.rows.count == 1
     }
@@ -931,7 +917,7 @@ import Testing
 
     let callsAfterSearchInterleave = await searchGate.callCount()
     await searchStore.fail(searchRefreshTicket, reason: .cancelled)
-    try await waitFor(searchModel) { searchModel.state?.loads[.refresh] == .idle }
+    try await waitForObservation { searchModel.state?.loads[.refresh] == .idle }
     #expect(await searchGate.callCount() == callsAfterSearchInterleave)
     #expect(searchModel.rows.map(\.id.entryID) == ["e-0"])
 
@@ -949,7 +935,7 @@ import Testing
     defer { filterModel.stop() }
     let home = QueryIdentity(account: owner.id, timeline: .home)
     filterModel.start(query: home, account: owner, reader: filterReader, refresh: false)
-    try await waitFor(filterModel) { filterModel.phase == .ready && filterModel.binding != nil }
+    try await waitForObservation { filterModel.phase == .ready && filterModel.binding != nil }
     let filterBinding = try #require(filterModel.binding)
     try await commitPosts(
       [
@@ -957,7 +943,7 @@ import Testing
         (entryID: "e-1", postID: "p-1", text: "Hidden secret", feedback: nil),
       ],
       query: home, account: owner, binding: filterBinding, store: filterStore)
-    try await waitFor(filterModel) {
+    try await waitForObservation {
       filterModel.rows.count == 2 && filterModel.acceptedFilterRevision == 0
         && filterModel.state?.loads[.refresh] == .idle
     }
@@ -979,7 +965,7 @@ import Testing
     await filterGate.resume(filterLoadingPrepID)
     await filterGate.resume(filterPrepID)
     await filterTask.value
-    try await waitFor(filterModel) {
+    try await waitForObservation {
       filterModel.acceptedFilterRevision == 1
         && filterModel.state?.loads[.refresh] == .loading(filterRefreshTicket.requestID)
     }
@@ -987,7 +973,7 @@ import Testing
 
     let callsAfterFilterInterleave = await filterGate.callCount()
     await filterStore.fail(filterRefreshTicket, reason: .cancelled)
-    try await waitFor(filterModel) { filterModel.state?.loads[.refresh] == .idle }
+    try await waitForObservation { filterModel.state?.loads[.refresh] == .idle }
     #expect(await filterGate.callCount() == callsAfterFilterInterleave)
     #expect(filterModel.rows.map(\.id.entryID) == ["e-0"])
 
@@ -1030,7 +1016,7 @@ import Testing
     defer { customModel.stop() }
     let home = QueryIdentity(account: owner.id, timeline: .home)
     customModel.start(query: home, account: owner, reader: customReader, refresh: false)
-    try await waitFor(customModel) {
+    try await waitForObservation {
       customModel.phase == .ready && customModel.binding != nil && !customModel.rows.isEmpty
     }
     let customBinding = try #require(customModel.binding)
@@ -1040,7 +1026,7 @@ import Testing
       customModel.rows.first?.children.first?.content == .label("pass-\(initialProjectCalls)"))
 
     let customTicket = try await customStore.begin(.refresh, binding: customBinding)
-    try await waitFor(customModel) {
+    try await waitForObservation {
       customModel.state?.loads[.refresh] == .loading(customTicket.requestID)
     }
     #expect(await customProjector.callCount() == initialProjectCalls + 1)
@@ -1064,12 +1050,12 @@ import Testing
       })
     defer { zeroModel.stop() }
     zeroModel.start(query: home, account: owner, reader: zeroReader, refresh: false)
-    try await waitFor(zeroModel) { zeroModel.phase == .ready && zeroModel.binding != nil }
+    try await waitForObservation { zeroModel.phase == .ready && zeroModel.binding != nil }
     let zeroBinding = try #require(zeroModel.binding)
     try await commitPosts(
       [(entryID: "e-0", postID: "p-0", text: "Tracked post", feedback: nil)],
       query: home, account: owner, binding: zeroBinding, store: zeroStore)
-    try await waitFor(zeroModel) { zeroModel.rows.count == 1 }
+    try await waitForObservation { zeroModel.rows.count == 1 }
 
     let snapshot = try await zeroStore.snapshot(zeroBinding)
     var zeroState = snapshot.state

@@ -3,6 +3,7 @@ import Observation
 import RoostAppleBridges
 import RoostMedia
 import RoostPlatform
+import RoostTestSupport
 import Testing
 
 @testable import RoostSynthetic
@@ -14,16 +15,12 @@ private struct ScriptedPaths: NetworkPathObserving {
 }
 
 struct NetworkStatusTests {
-  @MainActor private func waitFor(_ status: NetworkStatus, generation: UInt64) async {
-    while status.path.generation < generation { await Task.yield() }
-  }
-
   @MainActor private func countNotifications(
-    observing read: () -> Void, during change: () async -> Void
-  ) async -> Int {
+    observing read: () -> Void, during change: () async throws -> Void
+  ) async rethrows -> Int {
     let changes = AsyncStream<Void>.makeStream()
     withObservationTracking(read) { changes.continuation.yield(()) }
-    await change()
+    try await change()
     changes.continuation.finish()
     var count = 0
     for await _ in changes.stream { count += 1 }
@@ -31,7 +28,7 @@ struct NetworkStatusTests {
   }
 
   @Test(.timeLimit(.minutes(1))) @MainActor
-  func everyPathReportAdvancesTheGenerationPagesCompareAgainst() async {
+  func everyPathReportAdvancesTheGenerationPagesCompareAgainst() async throws {
     let (stream, continuation) = AsyncStream<NetworkPathReading>.makeStream()
     let status = NetworkStatus(paths: ScriptedPaths(stream: stream))
     // Nothing is known yet, so nothing waits on the path and media is not held back.
@@ -40,34 +37,34 @@ struct NetworkStatusTests {
     #expect(status.environment.isLowPower == ProcessInfo.processInfo.isLowPowerModeEnabled)
     continuation.yield(
       NetworkPathReading(isSatisfied: false, isExpensive: true, isConstrained: true))
-    await waitFor(status, generation: 1)
+    try await waitForObservation { status.path.generation >= 1 }
     #expect(status.environment.isExpensive && status.environment.isConstrained)
     continuation.yield(
       NetworkPathReading(isSatisfied: false, isExpensive: false, isConstrained: false))
-    await waitFor(status, generation: 2)
+    try await waitForObservation { status.path.generation >= 2 }
     #expect(status.path == NetworkPathState(generation: 2, isSatisfied: false) && status.hasPath)
     #expect(!status.environment.isExpensive && !status.environment.isConstrained)
     // A report with the same properties still counts: it may be another interface or route.
     continuation.yield(
       NetworkPathReading(isSatisfied: false, isExpensive: false, isConstrained: false))
-    await waitFor(status, generation: 3)
+    try await waitForObservation { status.path.generation >= 3 }
     continuation.yield(
       NetworkPathReading(isSatisfied: true, isExpensive: true, isConstrained: false))
-    await waitFor(status, generation: 4)
+    try await waitForObservation { status.path.generation >= 4 }
     #expect(status.path == NetworkPathState(generation: 4, isSatisfied: true))
     #expect(status.environment.isExpensive && !status.environment.isConstrained)
     continuation.finish()
   }
 
   @Test(.timeLimit(.minutes(1))) @MainActor
-  func unchangedPathReportsDoNotInvalidateEnvironmentOrSatisfactionReaders() async {
+  func unchangedPathReportsDoNotInvalidateEnvironmentOrSatisfactionReaders() async throws {
     let (stream, continuation) = AsyncStream<NetworkPathReading>.makeStream()
     let status = NetworkStatus(paths: ScriptedPaths(stream: stream))
     let steady = NetworkPathReading(isSatisfied: true, isExpensive: false, isConstrained: false)
     continuation.yield(steady)
-    await waitFor(status, generation: 1)
+    try await waitForObservation { status.path.generation >= 1 }
 
-    let narrowNotifications = await countNotifications(
+    let narrowNotifications = try await countNotifications(
       observing: {
         _ = status.environment
         _ = status.hasPath
@@ -75,26 +72,26 @@ struct NetworkStatusTests {
       },
       during: {
         continuation.yield(steady)
-        await waitFor(status, generation: 2)
+        try await waitForObservation { status.path.generation >= 2 }
         status.refreshPower()
       })
     #expect(narrowNotifications == 0)
     #expect(status.path == NetworkPathState(generation: 2, isSatisfied: true))
 
-    let pathNotifications = await countNotifications(
+    let pathNotifications = try await countNotifications(
       observing: { _ = status.path },
       during: {
         continuation.yield(steady)
-        await waitFor(status, generation: 3)
+        try await waitForObservation { status.path.generation >= 3 }
       })
     #expect(pathNotifications == 1)
 
-    let satisfactionNotifications = await countNotifications(
+    let satisfactionNotifications = try await countNotifications(
       observing: { _ = status.isSatisfied },
       during: {
         continuation.yield(
           NetworkPathReading(isSatisfied: false, isExpensive: false, isConstrained: false))
-        await waitFor(status, generation: 4)
+        try await waitForObservation { status.path.generation >= 4 }
       })
     #expect(satisfactionNotifications == 1)
     #expect(!status.isSatisfied && !status.environment.isConnected)

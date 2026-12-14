@@ -389,7 +389,9 @@ import Testing
     defer { try? FileManager.default.removeItem(at: root) }
     let cache = try TimelineFileCache(root: root)
     let query = QueryIdentity(account: account.id, timeline: .home, sort: "ranked")
-    try await seedCache(cache, query: query, entries: [("entry-1", "post-1", "Cached post")])
+    try await seedCache(
+      cache, query: query,
+      entries: [("entry-1", "post-1", "Cached post"), ("entry-2", "post-2", "A feed-hidden post")])
 
     let store = TimelineStore()
     let model = TimelinePageModel()
@@ -418,17 +420,15 @@ import Testing
     startWithFreshReader(filters: activeFilters)
     do {
       let startupTask = model.startup
-      await expectObservation { model.phase == .ready && model.rows.count == 1 }
+      await expectObservation {
+        model.phase == .ready && model.rows.map(\.id.entryID) == ["entry-1"]
+      }
       await startupTask?.value
     }
 
     weak let firstProjector = model.ownedProjector
     #expect(firstProjector != nil)
     #expect(activeReader != nil)
-    _ = model.mediaSections(model.rows, settings: nil)
-    _ = model.notificationSourceIDs(for: ["entry-1"], in: model.rows)
-    #expect(model.hasMediaSectionsMemo)
-    #expect(model.hasNotificationSourcesMemo)
 
     do {
       let observer = try #require(model.observation)
@@ -437,30 +437,21 @@ import Testing
       await observer.value
     }
 
-    #expect(model.phase == .idle)
-    #expect(model.reader == nil)
-    #expect(model.ownedProjector == nil)
-    #expect(model.pendingCloses.isEmpty)
-    #expect(model.filters.isEmpty)
-    #expect(model.feedKeywords.isEmpty)
-    #expect(model.replyKeywords.isEmpty)
-    #expect(model.hardLabor.isEmpty)
-    #expect(model.filterRevision == 0)
-    #expect(!model.hasMediaSectionsMemo)
-    #expect(!model.hasNotificationSourcesMemo)
+    #expect(model.phase == .idle && model.rows.isEmpty && model.state == nil)
     #expect(activeReader == nil)
     #expect(firstProjector == nil)
     #expect(await store.bindingCount == 0)
 
-    // Reopening the same default model allocates a fresh owned projector and restores cleanly.
+    // Reopening the same default model allocates a fresh owned projector and restores cleanly,
+    // without the keyword filters of the earlier opening.
     startWithFreshReader(filters: .none)
     do {
       let startupTask = model.startup
-      await expectObservation { model.phase == .ready && model.rows.count == 1 }
+      await expectObservation { model.phase == .ready && model.rows.count == 2 }
       await startupTask?.value
     }
     weak let secondProjector = model.ownedProjector
-    #expect(model.rows.map(\.id.entryID) == ["entry-1"])
+    #expect(model.rows.map(\.id.entryID) == ["entry-1", "entry-2"])
     #expect(secondProjector != nil)
     #expect(activeReader != nil)
     #expect(await store.bindingCount == 1)
@@ -477,8 +468,26 @@ import Testing
     #expect(await store.bindingCount == 0)
   }
 
+  /// Projects every entry as a notification row, so both row-derived lookups have content.
+  private struct NotificationRowProjector: TimelineProjecting {
+    func project(_ snapshot: TimelineSnapshot, filters: FilterRuleSet) async throws
+      -> [TimelineEntryRow]
+    {
+      snapshot.state.entries.map { entry in
+        TimelineEntryRow(
+          id: entry.id, pinned: false,
+          children: [
+            TimelineChildRow(
+              id: entry.id.entryID,
+              content: .notification(AttributedString(entry.id.entryID), target: nil))
+          ],
+          occurrences: [], notificationSources: ["wire-" + entry.id.entryID])
+      }
+    }
+  }
+
   @Test(.timeLimit(.minutes(1))) @MainActor
-  func rowRevisionChangeClearsMediaAndNotificationMemosBeforeStop() async throws {
+  func mediaSectionsAndNotificationSourcesFollowRowChangesAndReopening() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let cache = try TimelineFileCache(root: root)
@@ -488,34 +497,43 @@ import Testing
     let store = TimelineStore()
     let reader = TimelineReader(
       store: store, cache: cache, source: UnconfiguredTimelineDataSource())
-    let model = TimelinePageModel()
+    let model = TimelinePageModel(projector: NotificationRowProjector())
+    func lookups(_ entryID: String) -> (sections: [String], sources: [String]) {
+      (
+        model.mediaSections(model.rows, settings: nil).map(\.id.entryID),
+        model.notificationSourceIDs(for: [entryID], in: model.rows)
+      )
+    }
 
     model.start(query: query, account: account, reader: reader, refresh: false)
     await expectObservation { model.phase == .ready && model.rows.count == 1 }
+    #expect(lookups("entry-1") == (["entry-1"], ["wire-entry-1"]))
+    #expect(lookups("entry-1") == (["entry-1"], ["wire-entry-1"]))
 
-    _ = model.mediaSections(model.rows, settings: nil)
-    _ = model.notificationSourceIDs(for: ["entry-1"], in: model.rows)
-    #expect(model.hasMediaSectionsMemo)
-    #expect(model.hasNotificationSourcesMemo)
-
+    // The same number of different rows is not answered from the earlier rows.
     let binding = try #require(model.binding)
-    try await commitRefresh(in: store, binding: binding, entries: [])
-    await expectObservation { model.rows.isEmpty }
-    #expect(!model.hasMediaSectionsMemo)
-    #expect(!model.hasNotificationSourcesMemo)
-
     try await commitRefresh(
       in: store, binding: binding, entries: [("entry-2", "post-2", "Refreshed post")])
     await expectObservation { model.rows.map(\.id.entryID) == ["entry-2"] }
-    _ = model.mediaSections(model.rows, settings: nil)
-    _ = model.notificationSourceIDs(for: ["entry-2"], in: model.rows)
-    #expect(model.hasMediaSectionsMemo)
-    #expect(model.hasNotificationSourcesMemo)
+    #expect(lookups("entry-2") == (["entry-2"], ["wire-entry-2"]))
+    #expect(model.notificationSourceIDs(for: ["entry-1"], in: model.rows).isEmpty)
 
+    // After stop the page shows nothing, and reopening on other rows answers for those only.
     await model.stop()?.value
-    #expect(!model.hasMediaSectionsMemo)
-    #expect(!model.hasNotificationSourcesMemo)
+    #expect(model.rows.isEmpty && lookups("entry-2") == ([], []))
     #expect(await store.bindingCount == 0)
+
+    let otherCache = try TimelineFileCache(root: root.appendingPathComponent("reopened"))
+    try await seedCache(otherCache, query: query, entries: [("entry-3", "post-3", "Reopened")])
+    let otherStore = TimelineStore()
+    let otherReader = TimelineReader(
+      store: otherStore, cache: otherCache, source: UnconfiguredTimelineDataSource())
+    model.start(query: query, account: account, reader: otherReader, refresh: false)
+    await expectObservation { model.phase == .ready && model.rows.map(\.id.entryID) == ["entry-3"] }
+    #expect(lookups("entry-3") == (["entry-3"], ["wire-entry-3"]))
+    #expect(model.notificationSourceIDs(for: ["entry-2"], in: model.rows).isEmpty)
+    await model.stop()?.value
+    #expect(await otherStore.bindingCount == 0)
   }
 
   @Test(.timeLimit(.minutes(1))) @MainActor

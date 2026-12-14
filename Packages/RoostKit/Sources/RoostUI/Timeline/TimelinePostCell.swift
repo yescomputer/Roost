@@ -162,14 +162,24 @@ private struct PostExposureTracking: ViewModifier {
   @Environment(\.timelineExposureEnabled) private var exposureEnabled
   func body(content: Content) -> some View {
     content
-      .onScrollVisibilityChange(threshold: 0.5) { visible in
-        isVisible = visible
-        if let occurrence {
-          model.postVisibility(
-            visible && exposureEnabled, slot: slot, occurrence: occurrence, renderingID: renderingID
-          )
-        }
-      }
+      .modifier(
+        TimelineCellVisibilityModifier(
+          threshold: .half,
+          onVisibilityChange: { visible in
+            isVisible = visible
+            if let occurrence {
+              model.postVisibility(
+                visible && exposureEnabled, slot: slot, occurrence: occurrence,
+                renderingID: renderingID)
+            }
+          },
+          onImmediateOffscreen: {
+            isVisible = false
+            if let occurrence {
+              model.endPost(slot: slot, occurrence: occurrence, renderingID: renderingID)
+            }
+          })
+      )
       .onChange(of: occurrence) { old, new in
         if let old { model.endPost(slot: slot, occurrence: old, renderingID: renderingID) }
         if let new { updateExposure(new) }

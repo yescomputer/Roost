@@ -52,7 +52,7 @@ final class RoostPerfTests: RoostUITestCase {
     app.launch()
     signIn("100001", app: app)
     closeAccounts(app)
-    let timeline = app.scrollViews["timeline-page"].firstMatch
+    let timeline = timelinePage(app)
     XCTAssertTrue(timeline.waitForExistence(timeout: 10))
     let options = XCTMeasureOptions()
     options.invocationOptions = [.manuallyStop]

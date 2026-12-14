@@ -541,6 +541,7 @@ private actor NotificationGridSource: TimelineDataSource {
       return model.owns(query: query, account: owner) && model.loadingDirections.contains(.refresh)
     }
     let scrollBefore = try #require(findScrollView(in: host.view))
+    let collectionBefore = try #require(scrollBefore as? UICollectionView)
     let initialOffset = scrollBefore.contentOffset.y + scrollBefore.adjustedContentInset.top
     #expect(abs(initialOffset) <= 1)
 
@@ -567,7 +568,11 @@ private actor NotificationGridSource: TimelineDataSource {
       afterRetryOffset > 100,
       "Expected ancestors above focal to be scrolled above viewport; offset=\(afterRetryOffset)")
     #expect(model.state?.viewport?.entryID == "tweet-focal")
-    // Verify focal post sits near the top of the visible scroll viewport (not pushed down by ancestors).
+    // Verify focal post sits near the top of the visible scroll viewport using both UIKit layout
+    // attributes and model content coordinates (not pushed down by ancestors).
+    let focalAttr = try #require(
+      collectionBefore.layoutAttributesForItem(at: IndexPath(item: 2, section: 0)))
+    #expect(abs(afterRetryOffset - focalAttr.frame.minY) <= 1.0)
     let focalContentY = try #require(model.visibleContentPosition("tweet-focal"))
     #expect(abs(afterRetryOffset - focalContentY) <= 5)
   }

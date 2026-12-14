@@ -76,7 +76,6 @@ extension TimelinePageView {
       action: { y in
         guard !searchResults else { return }
         model.recordContentPosition(row.id, y: y, renderingID: renderingID)
-        if row.id == model.focalEntry { updateDetailTrailingSpace() }
         if let target = correction, target.entryID == row.id.entryID {
           correctionContentY = y
           applyCorrectionIfMeasured()
@@ -153,18 +152,7 @@ extension TimelinePageView {
             || hasRemoteContinuation || pageState?.laterWindow != nil
             || query.timeline == .postInteractions
           {
-            let contentSpace = contentCoordinateSpace
             TimelineStage { timelineFooter(rows: rows) }
-              .onGeometryChange(
-                for: CGFloat.self, of: { $0.frame(in: .named(contentSpace)).maxY }
-              ) { end in
-                guard !searchResults, query.timeline == .post else { return }
-                measurements.detailThreadEnd = end
-                updateDetailTrailingSpace()
-              }
-          }
-          if !searchResults, query.timeline == .post, detailTrailingSpace > 0 {
-            Color.clear.frame(height: detailTrailingSpace).accessibilityHidden(true)
           }
         }
 
@@ -608,6 +596,7 @@ extension TimelinePageView {
   /// Only the page's opening restores the saved position; after that the view moves only
   /// through the effects of new content.
   func restoreIfNeeded() {
+    guard !usesUIKitContainer else { return }
     guard !restored, model.cacheState == .fresh || model.cacheState == .stale, !rows.isEmpty
     else { return }
     restored = true
@@ -632,32 +621,21 @@ extension TimelinePageView {
     scroll(to: anchor, onScreen: model.isVisible(anchor.entryID))
   }
   func applyEffect() {
+    guard !usesUIKitContainer else { return }
     guard !model.isViewportRetained else { return }
     guard let state = pageState, state.revision != handledEffect else { return }
     handledEffect = state.revision
     guard !model.isSearchingLoadedPosts else { return }
     switch state.effect {
     case .preserve(let anchor):
-      let targetAnchor: ViewportAnchor
-      if query.timeline == .post, anchor.entryID == model.focalEntry?.entryID,
-        anchor.offset == 0, let savedOffset = preheatedFocalOffset, savedOffset > 0
-      {
-        targetAnchor = ViewportAnchor(entryID: anchor.entryID, offset: Double(savedOffset))
-      } else {
-        targetAnchor = anchor
-      }
-      preheatedFocalOffset = nil
-      preheatedFocalContentY = nil
       // Loading layout can report transient frames before a saved target settles. Keep the
       // requested anchor through those changes instead of replacing it with an intermediate one.
       if correction != nil {
         applyCorrectionIfMeasured()
       } else {
-        scroll(to: targetAnchor, onScreen: model.isVisible(targetAnchor.entryID))
+        scroll(to: anchor, onScreen: model.isVisible(anchor.entryID))
       }
     case .fallback(let anchor):
-      preheatedFocalOffset = nil
-      preheatedFocalContentY = nil
       if let anchor {
         scroll(to: anchor, onScreen: model.isVisible(anchor.entryID))
       } else {

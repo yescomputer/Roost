@@ -12,12 +12,23 @@ struct ArticleReadingView<MediaView: View>: View {
   @Environment(\.readingDisplay.typography) private var typography
   @Environment(\.readingServices.preferences) private var preferences
   @Environment(\.articleNavigation) private var navigation
+  @Environment(\.postContext.hostedCellVisibility) private var hostedCellVisibility
   @State private var renderCacheBox = LazyStateBox<ArticleBlockRenderCache>()
 
   var body: some View {
     VStack(alignment: .leading, spacing: expanded ? 16 : 4) {
       Label("Article", systemImage: "doc.richtext").font(.caption).foregroundStyle(.secondary)
         .id(anchor(.beginning(article: article.id)))
+        .onGeometryChange(
+          for: CGFloat.self,
+          of: { proxy in
+            guard let contentSpace = navigation?.contentCoordinateSpace else { return -1 }
+            return proxy.frame(in: .named(contentSpace)).minY
+          },
+          action: { y in
+            guard expanded, y >= 0, y.isFinite else { return }
+            navigation?.reportBeginningOffset?(scrollScope, article.id, y)
+          })
       if let title = article.title {
         Text(title).font(expanded ? .title2.bold() : .headline)
 
@@ -90,51 +101,12 @@ struct ArticleReadingView<MediaView: View>: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("article-reading")
-    .toolbar {
-      if expanded, article.body != nil, let preferences, preferences.canWrite(.textSize) {
-        ToolbarItem(placement: .primaryAction) {
-          Menu {
-            Picker(
-              preferenceTitle(.textSize),
-              selection: Binding(
-                get: { preferences.textSize },
-                set: { preferences.set(.textSize, value: $0.rawValue) })
-            ) {
-              ForEach(ReadingTextSize.allCases, id: \.self) { size in
-                Text(preferenceValue(.textSize, size.rawValue))
-                  .tag(size)
-                  .accessibilityIdentifier("article-text-size-" + size.rawValue)
-              }
-            }
-          } label: {
-            Label(preferenceTitle(.textSize), systemImage: "textformat.size")
-          }
-          .accessibilityIdentifier("article-text-size")
-        }
-      }
-      if expanded, article.body != nil, let navigation {
-        ToolbarItem(placement: .primaryAction) {
-          let headings = renderCacheBox.value.outline(for: article).headings
-          if headings.isEmpty {
-            Button("Article beginning", systemImage: "arrow.up.to.line") {
-              navigation.scroll(anchor(.beginning(article: article.id)))
-            }.accessibilityIdentifier("article-beginning")
-          } else {
-            Menu {
-              Button("Article beginning") {
-                navigation.scroll(anchor(.beginning(article: article.id)))
-              }.accessibilityIdentifier("article-beginning")
-              ForEach(headings) { heading in
-                Button(heading.title) { navigation.scroll(anchor(heading.id)) }
-                  .accessibilityIdentifier("article-heading-" + heading.blockID)
-              }
-            } label: {
-              Label("Article contents", systemImage: "list.bullet.indent")
-            }.accessibilityIdentifier("article-contents")
-          }
-        }
-      }
-    }
+    .modifier(
+      ArticleReadingPageToolbar(
+        article: hostedCellVisibility == nil && expanded ? article : nil,
+        scrollScope: scrollScope,
+        navigation: navigation)
+    )
   }
 
   private func anchor(_ target: ArticleScrollTarget) -> ArticleScrollAnchor {
@@ -155,6 +127,68 @@ struct ArticleReadingView<MediaView: View>: View {
       return nil
     }
     return url
+  }
+}
+
+/// Provides the article text-size picker and outline navigation items on the enclosing page's
+/// navigation bar (since `.toolbar` inside a `UIHostingConfiguration` cell does not propagate to
+/// the navigation stack).
+struct ArticleReadingPageToolbar: ViewModifier {
+  let article: ArticlePreview?
+  let scrollScope: ArticleScrollScope?
+  let navigation: ArticleNavigation?
+  @Environment(\.readingServices.preferences) private var preferences
+  @State private var renderCacheBox = LazyStateBox<ArticleBlockRenderCache>()
+
+  func body(content: Content) -> some View {
+    content.toolbar {
+      if let article, article.body != nil, let preferences, preferences.canWrite(.textSize) {
+        ToolbarItem(placement: .primaryAction) {
+          Menu {
+            Picker(
+              preferenceTitle(.textSize),
+              selection: Binding(
+                get: { preferences.textSize },
+                set: { preferences.set(.textSize, value: $0.rawValue) })
+            ) {
+              ForEach(ReadingTextSize.allCases, id: \.self) { size in
+                Text(preferenceValue(.textSize, size.rawValue))
+                  .tag(size)
+                  .accessibilityIdentifier("article-text-size-" + size.rawValue)
+              }
+            }
+          } label: {
+            Label(preferenceTitle(.textSize), systemImage: "textformat.size")
+          }
+          .accessibilityIdentifier("article-text-size")
+        }
+      }
+      if let article, article.body != nil, let scrollScope, let navigation {
+        ToolbarItem(placement: .primaryAction) {
+          let headings = renderCacheBox.value.outline(for: article).headings
+          let makeAnchor: (ArticleScrollTarget) -> ArticleScrollAnchor = {
+            ArticleScrollAnchor(scope: scrollScope, target: $0)
+          }
+          if headings.isEmpty {
+            Button("Article beginning", systemImage: "arrow.up.to.line") {
+              navigation.scroll(makeAnchor(.beginning(article: article.id)))
+            }.accessibilityIdentifier("article-beginning")
+          } else {
+            Menu {
+              Button("Article beginning") {
+                navigation.scroll(makeAnchor(.beginning(article: article.id)))
+              }.accessibilityIdentifier("article-beginning")
+              ForEach(headings) { heading in
+                Button(heading.title) { navigation.scroll(makeAnchor(heading.id)) }
+                  .accessibilityIdentifier("article-heading-" + heading.blockID)
+              }
+            } label: {
+              Label("Article contents", systemImage: "list.bullet.indent")
+            }.accessibilityIdentifier("article-contents")
+          }
+        }
+      }
+    }
   }
 }
 
@@ -248,7 +282,7 @@ private struct ArticleBlockText: View, Equatable {
   let typography: ReadingTypography
 
   var body: some View {
-    let text = Text(rendered.attributed)
+    let text = Text(rendered.attributed).fixedSize(horizontal: false, vertical: true)
     switch kind {
     case .heading:
       text.font(headingLevel == 1 ? .title2.bold() : .title3.bold())

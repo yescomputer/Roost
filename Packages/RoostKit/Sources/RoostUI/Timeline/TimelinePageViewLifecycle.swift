@@ -90,33 +90,42 @@ extension TimelinePageView {
         }
       }
       .safeAreaInset(edge: .top, spacing: 0) {
-        LocalRequestCooldownNotice(cooldown: model.cooldown).readingColumn()
-        TimelineReadingStatusBar(
-          surface: measurements.surface, inputs: readingStatusInputs,
-          supportsChrome: ReadingChromeState.supports(query),
-          exposureIsActive: exposureIsActive, reduceMotion: reduceMotion
-        ) {
-          TimelineStage { readingStatus }
-        }
-        if query.timeline == .bookmarks, showsLoadedSearch, model.loadedLocalPostCount > 0 {
-          TimelineStage { localSearchControls }
-        }
-        if model.historyWriteFailed || model.cacheWriteFailed {
-          VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
-            if model.historyWriteFailed { Text("Reading history could not be saved.") }
-            if model.cacheWriteFailed {
-              if model.cacheSaveResult == .oversized {
-                Text(
-                  "This timeline is too large to update its offline copy. You can keep reading online; the previous copy is retained."
-                )
-              } else {
-                Text("The offline copy could not be updated.")
+        VStack(spacing: 0) {
+          LocalRequestCooldownNotice(cooldown: model.cooldown).readingColumn()
+          TimelineReadingStatusBar(
+            surface: measurements.surface, inputs: readingStatusInputs,
+            supportsChrome: ReadingChromeState.supports(query),
+            exposureIsActive: exposureIsActive, reduceMotion: reduceMotion
+          ) {
+            TimelineStage { readingStatus }
+          }
+          if query.timeline == .bookmarks, showsLoadedSearch, model.loadedLocalPostCount > 0 {
+            TimelineStage { localSearchControls }
+          }
+          if model.historyWriteFailed || model.cacheWriteFailed {
+            VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
+              if model.historyWriteFailed { Text("Reading history could not be saved.") }
+              if model.cacheWriteFailed {
+                if model.cacheSaveResult == .oversized {
+                  Text(
+                    "This timeline is too large to update its offline copy. You can keep reading online; the previous copy is retained."
+                  )
+                } else {
+                  Text("The offline copy could not be updated.")
+                }
               }
-            }
-          }.font(.footnote).foregroundStyle(.secondary)
-            .padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading).background(.bar)
-            .accessibilityIdentifier("timeline-save-warning")
+            }.font(.footnote).foregroundStyle(.secondary)
+              .padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 12)
+              .frame(maxWidth: .infinity, alignment: .leading).background(.bar)
+              .accessibilityIdentifier("timeline-save-warning")
+          }
+        }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
+          guard usesUIKitContainer else { return }
+          let next = height.isFinite && height > 0.5 ? height : 0
+          if abs(topStatusBarHeight - next) > 0.5 {
+            topStatusBarHeight = next
+          }
         }
       }
       .refreshable {
@@ -297,9 +306,13 @@ extension TimelinePageView {
       model.owns(query: query, account: account),
       let anchor = model.releaseViewport(renderingID: generation)
     else { return }
+    handledEffect = pageState?.revision ?? handledEffect
+    if usesUIKitContainer {
+      enqueueUIKitScrollRequest(.anchor(anchor))
+      return
+    }
     // A visible row may keep the same content coordinates and emit no geometry change.
     // Reuse its measurement; only ask for the identity when the lazy row is off screen.
-    handledEffect = pageState?.revision ?? handledEffect
     scroll(to: anchor, onScreen: model.isVisible(anchor.entryID))
   }
 
@@ -393,10 +406,6 @@ extension TimelinePageView {
     model.recordScrollOffset(
       new.offset, renderingID: renderingID, normalizedOffset: new.normalizedOffset)
     measurements.normalizedScrollOffset = new.normalizedOffset
-    if query.timeline == .post, preheatedDisplay.post != nil {
-      preheatedFocalOffset = max(0, new.normalizedOffset - (preheatedFocalContentY ?? 0))
-    }
-    updateDetailTrailingSpace()
     measurements.correctionMoves.reported()
     updateSectionControlsPin()
     articleTracker.configure(owner: account)
@@ -490,10 +499,10 @@ extension TimelinePageView {
         articleTracker.reset()
         articleTracker.configure(owner: account)
         pendingArticleIDScroll = nil
+        uiKitScrollRequest = nil
+        topStatusBarHeight = 0
         correctionContentY = nil
         retainedPreheatedPost = nil
-        preheatedFocalContentY = nil
-        preheatedFocalOffset = nil
         localOriginalVisible = []
         localResultPosition = ScrollPosition(idType: TimelineRowRenderingIdentity.self)
         scrollPhase = .idle
@@ -529,8 +538,6 @@ extension TimelinePageView {
       || PostDetailPreheatDisplay.isAuthoritativeDetailFailure(refreshFailure)
     {
       retainedPreheatedPost = nil
-      preheatedFocalContentY = nil
-      preheatedFocalOffset = nil
       if let focalID = query.owner {
         postDetailPreheat?.invalidate(post: PostIdentity(postID: focalID), owner: account)
       }
@@ -545,8 +552,6 @@ extension TimelinePageView {
       || (pageState?.lastRefresh != nil && refreshFailure == nil && !isRefreshing)
     {
       retainedPreheatedPost = nil
-      preheatedFocalContentY = nil
-      preheatedFocalOffset = nil
       return
     }
     if retainedPreheatedPost == nil { capturePreheatedFocalPost() }

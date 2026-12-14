@@ -225,10 +225,27 @@ class RoostUITestCase: XCTestCase {
     revealTab(title, app: app).tap()
   }
 
+  /// Timeline pages use a `UICollectionView` on migrated reading surfaces (post detail) and a
+  /// SwiftUI `ScrollView` on not-yet-migrated pages; both expose `"timeline-page"`.
+  @MainActor
+  func timelinePage(_ app: XCUIApplication) -> XCUIElement {
+    let collection = app.collectionViews["timeline-page"].firstMatch
+    if collection.exists { return collection }
+    let scroll = app.scrollViews["timeline-page"].firstMatch
+    if scroll.exists { return scroll }
+    return app.descendants(matching: .any).matching(
+      NSPredicate(
+        format: "identifier == %@ AND (elementType == %d OR elementType == %d)",
+        "timeline-page",
+        XCUIElement.ElementType.collectionView.rawValue,
+        XCUIElement.ElementType.scrollView.rawValue)
+    ).firstMatch
+  }
+
   /// Feed bars hide during reading. Reverse a short distance to bring them back.
   @MainActor
   func revealBars(_ app: XCUIApplication) {
-    let feed = app.scrollViews["timeline-page"].firstMatch
+    let feed = timelinePage(app)
     guard feed.exists else { return }
     feed.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).press(
       forDuration: 0.1,
@@ -470,7 +487,7 @@ class RoostUITestCase: XCTestCase {
   @MainActor
   func revealPostActions(_ app: XCUIApplication) {
     let more = app.buttons["post-more-actions"].firstMatch
-    let page = app.scrollViews["timeline-page"].firstMatch
+    let page = timelinePage(app)
     for _ in 0..<12 where !more.isHittable { page.swipeUp() }
     XCTAssertTrue(more.waitForExistence(timeout: 10))
     XCTAssertTrue(more.isHittable)

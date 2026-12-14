@@ -361,20 +361,20 @@ extension Optional where Wrapped == DirectionLoadState {
   /// Where the section controls sit in the content, once they have been laid out.
   var sectionControlsTop: CGFloat?
   var correctionMoves = ScrollCorrectionMoves()
-  /// Where a detail page's thread ends in the content, without the room kept below it.
-  var detailThreadEnd: CGFloat?
   // Scroll and restore bookkeeping that nothing draws. Kept here instead of in view state, a
   // change of phase or of the visible rows does not redraw the page.
   var atTop = true
   var scrollPhase = ScrollPhase.idle
-  var preheatedFocalContentY: CGFloat?
-  var preheatedFocalOffset: CGFloat?
   var visibleNotifications: [String] = []
   var localOriginalVisible: [EntryIdentity] = []
   var correction: ViewportAnchor?
   var correctionContentY: CGFloat?
   var restored = false
   var handledEffect: UInt64 = 0
+  var nextUIKitScrollSequence: UInt64 = 0
+  #if canImport(UIKit)
+    weak var uiKitController: TimelineCollectionViewController?
+  #endif
   /// Weak handle to the forwarder owned by the page's `articleNavigation` environment value so
   /// closures capturing the page do not retain `TimelineScrollMeasurements` in a cycle.
   weak var articleNavigationForwarder: ArticleNavigation.Forwarder?
@@ -388,14 +388,6 @@ extension TimelinePageView {
   var scrollPhase: ScrollPhase {
     get { measurements.scrollPhase }
     nonmutating set { measurements.scrollPhase = newValue }
-  }
-  var preheatedFocalContentY: CGFloat? {
-    get { measurements.preheatedFocalContentY }
-    nonmutating set { measurements.preheatedFocalContentY = newValue }
-  }
-  var preheatedFocalOffset: CGFloat? {
-    get { measurements.preheatedFocalOffset }
-    nonmutating set { measurements.preheatedFocalOffset = newValue }
   }
   var visibleNotifications: [String] {
     get { measurements.visibleNotifications }

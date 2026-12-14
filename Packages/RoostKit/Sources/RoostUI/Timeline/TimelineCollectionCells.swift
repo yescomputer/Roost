@@ -1,0 +1,299 @@
+#if canImport(UIKit)
+  import Foundation
+  import RoostDomain
+  import RoostIdentity
+  import RoostMedia
+  import SwiftUI
+  import UIKit
+
+  /// Concrete cell subclass carrying per-cell identity and controller-driven visibility so
+  /// `didEndDisplaying` and `prepareForReuse` terminate exposure and playback deterministically
+  /// without relying on index paths that may have shifted after a diffable snapshot update.
+  @MainActor
+  final class TimelineHostedCollectionCell: UICollectionViewCell {
+    var hostedItemID: TimelineListItemID?
+    var hostedVisibility: TimelineHostedCellVisibility?
+    var configuredEnvironmentGeneration: UInt64 = 0
+
+    override func prepareForReuse() {
+      super.prepareForReuse()
+      hostedVisibility?.endDisplay()
+      hostedVisibility = nil
+      hostedItemID = nil
+      configuredEnvironmentGeneration = 0
+    }
+
+    override func preferredLayoutAttributesFitting(
+      _ layoutAttributes: UICollectionViewLayoutAttributes
+    ) -> UICollectionViewLayoutAttributes {
+      let targetWidth = layoutAttributes.size.width
+      guard targetWidth > 0 else {
+        return super.preferredLayoutAttributesFitting(layoutAttributes)
+      }
+      let attrs = layoutAttributes.copy() as? UICollectionViewLayoutAttributes ?? layoutAttributes
+      let fitted = contentView.systemLayoutSizeFitting(
+        CGSize(width: targetWidth, height: UIView.layoutFittingCompressedSize.height),
+        withHorizontalFittingPriority: .required,
+        verticalFittingPriority: .fittingSizeLevel)
+      if fitted.height.isFinite, fitted.height > 0 {
+        attrs.size = CGSize(width: targetWidth, height: ceil(fitted.height))
+      }
+      return attrs
+    }
+  }
+
+  /// Concrete payload for every item rendered inside the single `UICollectionView`.
+  /// Avoids `AnyView` wrapping of timeline rows.
+  @MainActor
+  enum TimelineListItemContent {
+    struct RowPayload {
+      let row: TimelineEntryRow
+      let version: UUID
+      let focused: Bool
+      let revealedPosts: Set<String>
+      let loads: [LoadDirection: DirectionLoadState]
+      let readStartedAt: ContinuousClock.Instant?
+      let canReadEarlier: Bool
+      let windowLoading: Bool
+    }
+
+    struct PreheatedFocalPayload {
+      let post: PostRowModel
+      let density: ReadingDensity
+    }
+
+    struct InlineRetryPayload {
+      let failure: TimelineFailure
+      let disabled: Bool
+    }
+
+    struct EmptyStatePayload {
+      let query: QueryIdentity
+      let pagePhase: TimelinePagePhase
+      let postDeleted: Bool
+      let refreshing: Bool
+      let searching: Bool
+      let refreshFailure: TimelineFailure?
+      let listDeleted: Bool
+      let entriesRemain: Bool
+      let followingCount: Int?
+      let hasFilteredReplies: Bool
+      let retryDisabled: Bool
+      let createList: (() -> Void)?
+      let listCreationDisabled: Bool
+      let fillsAvailableHeight: Bool
+      let minHeight: CGFloat
+    }
+
+    struct AppendContinuationPayload {
+      let state: DirectionLoadState?
+      let title: LocalizedStringKey
+      let disabled: Bool
+    }
+
+    case row(RowPayload)
+    case preheatedFocal(PreheatedFocalPayload)
+    case deletedPostDetail(minHeight: CGFloat)
+    case publishedReplyNotice(PostIdentity)
+    case inlineLoading
+    case inlineRetry(InlineRetryPayload)
+    case detailEmptyReplies(DetailRepliesEmptyState)
+    case emptyState(EmptyStatePayload)
+    case appendContinuation(AppendContinuationPayload)
+    case laterWindow(disabled: Bool)
+  }
+
+  /// Shared callbacks and immutable dependencies needed to configure hosted cells without retaining
+  /// the SwiftUI `TimelinePageView` struct.
+  @MainActor
+  struct TimelineHostedCellDependencies {
+    let query: QueryIdentity
+    let account: AccountRef
+    let model: TimelinePageModel
+    let renderingID: UUID
+    let images: any ImageLoading
+    let mediaEnvironment: MediaEnvironment
+    let zoomScope: ReadingZoomScope
+    let zoomNamespace: Namespace.ID
+    let cellContentSpace: Namespace.ID
+    let onReveal: @MainActor (String) -> Void
+    let onOpenMedia:
+      @MainActor (PostRowModel, Media, ReadingZoomSource?, MediaPlaybackPlacement?, Bool) -> Void
+    let onOpenPreheatedMedia: @MainActor (PostRowModel, Media, Bool) -> Void
+    let onOpenPublishedReply: @MainActor (PostIdentity) -> Void
+    let onRetryRefresh: @MainActor () -> Void
+    let onLoadOlder: @MainActor () -> Void
+    let onLoadLaterWindow: @MainActor () -> Void
+    let onRecordStackDepth: @MainActor (String) -> Void
+  }
+
+  /// Concrete SwiftUI root view hosted inside `UIHostingConfiguration`.
+  /// Carries `.id(itemID)` so in-place cell reconfigurations never bleed SwiftUI `@State` across
+  /// different items, and attaches `.coordinateSpace(.named(cellContentSpace))` so Article blocks
+  /// report exact cell-local coordinates that the controller offsets by `cell.frame.minY`.
+  struct TimelineHostedItemRootView: View {
+    let itemID: TimelineListItemID
+    let content: TimelineListItemContent
+    let dependencies: TimelineHostedCellDependencies
+    let environment: TimelineHostedEnvironment
+
+    var body: some View {
+      let _ = dependencies.onRecordStackDepth("TimelinePageView.HostedCell")
+      itemBody
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .coordinateSpace(.named(dependencies.cellContentSpace))
+        .id(itemID)
+        .modifier(TimelineHostedEnvironmentModifier(values: environment))
+    }
+
+    @ViewBuilder
+    private var itemBody: some View {
+      switch content {
+      case .row(let payload):
+        TimelineRowView(
+          row: payload.row,
+          version: payload.version,
+          focused: payload.focused,
+          query: dependencies.query,
+          account: dependencies.account,
+          model: dependencies.model,
+          renderingID: dependencies.renderingID,
+          images: dependencies.images,
+          environment: dependencies.mediaEnvironment,
+          scope: dependencies.zoomScope,
+          zoomNamespace: dependencies.zoomNamespace,
+          revealedPosts: payload.revealedPosts,
+          loads: payload.loads,
+          readStartedAt: payload.readStartedAt,
+          canReadEarlier: payload.canReadEarlier,
+          windowLoading: payload.windowLoading,
+          showsWindowGaps: true,
+          sectionControls: nil,
+          localSearchControls: nil,
+          mediaGrid: false,
+          reveal: dependencies.onReveal,
+          openMedia: dependencies.onOpenMedia
+        )
+        .equatable()
+
+      case .preheatedFocal(let payload):
+        let layout = ReadingLayout(payload.density)
+        VStack(alignment: .leading, spacing: 0) {
+          TimelinePostView(
+            post: payload.post,
+            images: dependencies.images,
+            environment: dependencies.mediaEnvironment,
+            expanded: true,
+            openMedia: { media, revealed in
+              dependencies.onOpenPreheatedMedia(payload.post, media, revealed)
+            },
+            zoomScope: dependencies.zoomScope,
+            zoomNamespace: dependencies.zoomNamespace,
+            rowStateItem: .focal(dependencies.query, dependencies.account)
+          )
+          .padding(.horizontal, ReadingStyle.pageInset)
+          .padding(.top, layout.rowTop)
+          .padding(.bottom, layout.rowBottom)
+          .frame(maxWidth: ReadingStyle.readingWidth, alignment: .leading)
+          .frame(maxWidth: .infinity)
+          Divider().frame(maxWidth: ReadingStyle.readingWidth).frame(maxWidth: .infinity)
+        }
+
+      case .deletedPostDetail(let minHeight):
+        DeletedPostDetail()
+          .frame(minHeight: max(200, minHeight))
+
+      case .publishedReplyNotice(let reply):
+        Button {
+          dependencies.onOpenPublishedReply(reply)
+        } label: {
+          HStack {
+            Text("Your reply was published")
+            Spacer(minLength: 0)
+            Text("View post")
+          }.minimumTapTarget()
+        }
+        .readingColumn()
+        .accessibilityIdentifier("published-reply-link")
+
+      case .inlineLoading:
+        DelayedLoadingIndicator()
+
+      case .inlineRetry(let payload):
+        VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+          Label(TimelineFailureLabel.key(payload.failure), systemImage: "exclamationmark.circle")
+            .font(.footnote).foregroundStyle(.secondary)
+            .accessibilityIdentifier("timeline-failure")
+          Button {
+            dependencies.onRetryRefresh()
+          } label: {
+            Text("Retry").minimumTapTarget()
+          }
+          .buttonStyle(.bordered)
+          .disabled(payload.disabled)
+          .accessibilityIdentifier("timeline-retry")
+        }
+        .padding(.vertical, 16)
+        .readingColumn()
+
+      case .detailEmptyReplies(let empty):
+        InlineEmptyState(
+          title: empty == .noReplies ? "No replies yet" : "No replies to show",
+          systemImage: empty == .filtered
+            ? "line.3.horizontal.decrease.circle" : "bubble.left.and.bubble.right",
+          titleIdentifier: "detail-empty-replies"
+        ) {
+          Group {
+            switch empty {
+            case .noReplies: EmptyView()
+            case .filtered: Text("Your filters hide the loaded replies.")
+            case .notReturned: Text("Some replies may be hidden or unavailable to you.")
+            case .partial:
+              Text("No visible replies in the loaded portion. More results may be available.")
+            }
+          }.accessibilityIdentifier("detail-replies-range")
+        }
+        .readingColumn()
+
+      case .emptyState(let payload):
+        TimelineEmptyStateView(
+          query: payload.query,
+          pagePhase: payload.pagePhase,
+          postDeleted: payload.postDeleted,
+          refreshing: payload.refreshing,
+          searching: payload.searching,
+          refreshFailure: payload.refreshFailure,
+          listDeleted: payload.listDeleted,
+          entriesRemain: payload.entriesRemain,
+          followingCount: payload.followingCount,
+          hasFilteredReplies: payload.hasFilteredReplies,
+          retry: dependencies.onRetryRefresh,
+          retryDisabled: payload.retryDisabled,
+          createList: payload.createList,
+          listCreationDisabled: payload.listCreationDisabled,
+          fillsAvailableHeight: false
+        )
+        .frame(minHeight: payload.fillsAvailableHeight ? max(200, payload.minHeight) : 0)
+
+      case .appendContinuation(let payload):
+        TimelineDirectionControl(
+          state: payload.state,
+          title: payload.title,
+          load: dependencies.onLoadOlder
+        )
+        .disabled(payload.disabled)
+        .padding(.vertical)
+        .readingColumn()
+
+      case .laterWindow(let disabled):
+        Button("Load later results", action: dependencies.onLoadLaterWindow)
+          .buttonStyle(.bordered)
+          .frame(maxWidth: .infinity)
+          .padding(.vertical)
+          .readingColumn()
+          .disabled(disabled)
+          .accessibilityIdentifier("timeline-later-window")
+      }
+    }
+  }
+#endif

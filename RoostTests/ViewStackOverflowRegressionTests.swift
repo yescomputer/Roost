@@ -139,23 +139,30 @@ import UIKit
             && maxStackBySurface["TimelinePostView.postContent"] != nil
         }
 
-        // Open the account drawer beside the tabs, then push Settings through
-        // ReadingShell.destination as well.
+        // Open the account drawer beside the tabs, push Settings, and push a post detail page
+        // through ReadingShell.destination so both LazyVStack and UIKit hosted-cell paths are measured.
         navigation.presentDrawer()
         try await nextNativeFrame()
         host.view.layoutIfNeeded()
         navigation.open(.route(.settings))
         try await nextNativeFrame()
         host.view.layoutIfNeeded()
+        navigation.open(.route(.post(PostIdentity(postID: "800001"))))
+        try await waitForNativeFrame {
+          host.view.layoutIfNeeded()
+          return maxStackBySurface["TimelinePageView.HostedCell"] != nil
+        }
       }
       try await presentShell()
 
       let lazyVStackBytes = try #require(maxStackBySurface["TimelinePageView.LazyVStack"])
+      let hostedCellBytes = try #require(maxStackBySurface["TimelinePageView.HostedCell"])
       let postContentBytes = try #require(maxStackBySurface["TimelinePostView.postContent"])
       // Embedded iOS allocates a 1,008 KiB (1,032,192-byte) main-thread stack, unlike the 8 MiB
       // Simulator host stack. Keep peak view evaluation under a quarter of that device budget.
       let budget = 256 * 1024
       #expect(lazyVStackBytes < budget)
+      #expect(hostedCellBytes < budget)
       #expect(postContentBytes < budget)
 
       // Discarding a window must release its navigation stack and the shell's action closures.

@@ -106,8 +106,9 @@ public struct TimelinePageView: View {
   @Environment(\.readingDisplay.typography) var typography
   @Environment(\.readingDisplay.lineHeight) var readingLineHeight
   @State var retainedPreheatedPost: (post: PostRowModel, revision: UInt64)?
-  /// Room kept below a detail page's thread; see `updateDetailTrailingSpace()`.
-  @State var detailTrailingSpace: CGFloat = 0
+  /// Measured height of the SwiftUI top status bar inset forwarded to the UIKit controller.
+  @State var topStatusBarHeight: CGFloat = 0
+  @State var uiKitScrollRequest: TimelineListScrollRequest?
   @State var managementPageRevision = PostManagementPageRevision()
   /// Posts collapsed by a warning rule that the person chose to show on this page.
   @State var refreshFeedback: UInt64 = 0
@@ -361,10 +362,18 @@ public struct TimelinePageView: View {
     }
   }
   private func articleReading(_ proxy: ScrollViewProxy) -> some View {
-    TimelineStage {
+    let nav = articleNavigation(proxy)
+    let toolbarTarget = usesUIKitContainer ? focalArticleToolbarTarget : nil
+    return TimelineStage {
       pageBody
     }
-    .environment(\.articleNavigation, articleNavigation(proxy))
+    .environment(\.articleNavigation, nav)
+    .modifier(
+      ArticleReadingPageToolbar(
+        article: toolbarTarget?.article,
+        scrollScope: toolbarTarget?.scope,
+        navigation: toolbarTarget != nil ? nav : nil)
+    )
     .onChange(of: typography.detailSize) { observeArticleLayoutIfNeeded() }
     .onChange(of: readingLineHeight) { observeArticleLayoutIfNeeded() }
     .onChange(of: dynamicType) { observeArticleLayoutIfNeeded() }
@@ -378,6 +387,9 @@ public struct TimelinePageView: View {
   /// `ArticleNavigation` on every pass, so the articles below are not redrawn for new closures
   /// and the page's `@State` never retains closures that capture `self`.
   private func articleNavigation(_ proxy: ScrollViewProxy) -> ArticleNavigation {
+    #if canImport(UIKit)
+      if usesUIKitContainer { return articleNavigationForUIKit() }
+    #endif
     let forwarder = measurements.articleNavigationForwarder ?? ArticleNavigation.Forwarder()
     measurements.articleNavigationForwarder = forwarder
     forwarder.scroll = { target in
@@ -386,20 +398,8 @@ public struct TimelinePageView: View {
       withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(target, anchor: .top) }
     }
     forwarder.reportBlockFrame = { scope, articleID, blockID, frame in
-      articleTracker.configure(owner: account)
-      articlePositions?.recordLiveFrame(frame, blockID: blockID, for: account, query: query)
-      if onScreen {
-        articleTracker.recordBlock(
-          scope: scope, articleID: articleID, blockID: blockID, frame: frame,
-          normalizedScrollOffset: measurements.normalizedScrollOffset,
-          visibleHeight: measurements.containerHeight,
-          layout: currentArticleLayoutSignature,
-          scrollContentHeight: measurements.scrollContentHeight)
-        applyArticleRestoreIfNeeded()
-      } else {
-        articleTracker.recordCoveredBlockFrame(
-          scope: scope, articleID: articleID, blockID: blockID, frame: frame)
-      }
+      handleArticleBlockFrameInContent(
+        scope: scope, articleID: articleID, blockID: blockID, frame: frame)
     }
     return ArticleNavigation(forwarder: forwarder, contentCoordinateSpace: contentCoordinateSpace)
   }
@@ -522,12 +522,21 @@ public struct TimelinePageView: View {
       .onChange(of: keyboardSelection?.owner) { updateKeyboardClaim() }
       .onChange(of: model.focus.entry) {
         if keyboardPageActive, let entry = model.focus.entry {
-          clearCorrection()
-          withAnimation(reduceMotion ? nil : .default) {
-            if model.isSearchingLoadedPosts {
-              localResultPosition.scrollTo(id: model.renderingIdentity(for: entry), anchor: .center)
-            } else {
-              position.scrollTo(id: model.renderingIdentity(for: entry), anchor: .center)
+          if usesUIKitContainer {
+            enqueueUIKitScrollRequest(
+              .item(
+                .row(model.renderingIdentity(for: entry)),
+                alignment: .center,
+                animated: !reduceMotion))
+          } else {
+            clearCorrection()
+            withAnimation(reduceMotion ? nil : .default) {
+              if model.isSearchingLoadedPosts {
+                localResultPosition.scrollTo(
+                  id: model.renderingIdentity(for: entry), anchor: .center)
+              } else {
+                position.scrollTo(id: model.renderingIdentity(for: entry), anchor: .center)
+              }
             }
           }
         }
@@ -538,11 +547,25 @@ public struct TimelinePageView: View {
     let renderingID = model.renderingID
     return pageLifecycle(
       TimelineStage {
-        scrollLifecycle(
-          searchPresentation(
-            navigationLifecycle(
-              timelineContent(renderingID: renderingID), renderingID: renderingID),
-            renderingID: renderingID), renderingID: renderingID)
+        #if canImport(UIKit)
+          if usesUIKitContainer {
+            searchPresentation(
+              uiKitNavigationLifecycle(uiKitTimelineContent(renderingID: renderingID)),
+              renderingID: renderingID)
+          } else {
+            scrollLifecycle(
+              searchPresentation(
+                navigationLifecycle(
+                  timelineContent(renderingID: renderingID), renderingID: renderingID),
+                renderingID: renderingID), renderingID: renderingID)
+          }
+        #else
+          scrollLifecycle(
+            searchPresentation(
+              navigationLifecycle(
+                timelineContent(renderingID: renderingID), renderingID: renderingID),
+              renderingID: renderingID), renderingID: renderingID)
+        #endif
       }, renderingID: renderingID)
   }
 

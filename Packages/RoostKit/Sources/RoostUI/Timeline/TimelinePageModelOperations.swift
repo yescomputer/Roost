@@ -332,6 +332,7 @@ extension TimelinePageModel {
   public var currentViewport: ViewportAnchor? {
     if isViewportRetained { return coveredViewport }
     if let pendingViewportCorrection { return pendingViewportCorrection }
+    if let provided = viewportProvider?.currentViewportAnchor(for: renderingID) { return provided }
     if let settled = settledViewport, let normalizedScrollOffset {
       return ViewportAnchor(
         entryID: settled.anchor.entryID,

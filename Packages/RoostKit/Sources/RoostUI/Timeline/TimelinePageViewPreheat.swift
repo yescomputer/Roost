@@ -59,7 +59,6 @@ extension TimelinePageView {
   @ViewBuilder func emptyOrPreheatedContent(searchResults: Bool) -> some View {
     if !searchResults, let preheated = preheatedDisplay.post {
       let layout = ReadingLayout(density)
-      let contentSpace = contentCoordinateSpace
       VStack(alignment: .leading, spacing: 0) {
         TimelinePostView(
           post: preheated, images: images, environment: environment, expanded: true,
@@ -91,13 +90,6 @@ extension TimelinePageView {
         Divider().frame(maxWidth: ReadingStyle.readingWidth).frame(maxWidth: .infinity)
       }
       .id(TimelineRowRenderingIdentity.focal(query, account))
-      .onGeometryChange(
-        for: CGFloat.self,
-        of: { $0.frame(in: .named(contentSpace)).minY },
-        action: { y in
-          preheatedFocalContentY = y
-          preheatedFocalOffset = max(0, measurements.normalizedScrollOffset - y)
-        })
       switch preheatedDisplay {
       case .loading:
         DelayedLoadingIndicator()
@@ -129,24 +121,5 @@ extension TimelinePageView {
             && query.timeline != .postInteractions)
       )
     }
-  }
-
-  /// Ancestors that arrive above a detail page's focal post push it down, and the reading
-  /// position moves the page back so the post stays where the reader saw it. A thread with few
-  /// replies below the post is too short to scroll that far, so the page keeps enough room
-  /// after the thread for the post to reach the top of the screen, as X does. The room is
-  /// measured against the thread's end, not the content's height, so it never feeds on itself.
-  func updateDetailTrailingSpace() {
-    guard query.timeline == .post else { return }
-    var needed: CGFloat = 0
-    if let focal = model.focalEntry, let focalY = model.contentPositions[focal], focalY > 1,
-      let end = measurements.detailThreadEnd,
-      let visible = measurements.scrollRange?.visibleHeight
-    {
-      let anchorOffset = correction.map { $0.entryID == focal.entryID ? max(0, $0.offset) : 0 } ?? 0
-      needed = max(0, CGFloat(visible + anchorOffset) - (end - CGFloat(focalY))).rounded(.up)
-    }
-    guard abs(needed - detailTrailingSpace) > 1 else { return }
-    detailTrailingSpace = needed
   }
 }

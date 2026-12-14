@@ -307,7 +307,7 @@ struct TimelinePostView: View {
         if previewOnly {
           authorLabel(author)
         } else {
-          NavigationLink(value: AppRoute.user(.id(author.id))) {
+          authorRouteLink(author) {
             authorLabel(author)
           }.buttonStyle(.plain).pointerHighlight().accessibilityIdentifier("post-author")
         }
@@ -339,7 +339,7 @@ struct TimelinePostView: View {
         if previewOnly {
           authorLabel(author)
         } else {
-          NavigationLink(value: AppRoute.user(.id(author.id))) {
+          authorRouteLink(author) {
             authorLabel(author)
           }.buttonStyle(.plain).pointerHighlight().accessibilityIdentifier("post-author")
         }
@@ -600,8 +600,17 @@ struct TimelinePostView: View {
     if previewOnly {
       avatar
     } else {
-      NavigationLink(value: AppRoute.user(.id(author.id))) { avatar }
+      authorRouteLink(author) { avatar }
         .buttonStyle(.plain).pointerHighlight().accessibilityLabel(Text(author.name))
+    }
+  }
+  @ViewBuilder func authorRouteLink<Label: View>(
+    _ author: UserRowModel, @ViewBuilder label: () -> Label
+  ) -> some View {
+    if let openRoute {
+      Button(action: { openRoute.open(.user(.id(author.id))) }, label: label)
+    } else {
+      NavigationLink(value: AppRoute.user(.id(author.id)), label: label)
     }
   }
   func authorLabel(_ author: UserRowModel) -> some View {
@@ -681,10 +690,11 @@ struct TimelinePostView: View {
 /// do not invalidate every visible `TimelinePostView`.
 private struct DeletedPostBackButton: View {
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.postContext.dismissPage) private var dismissPage
 
   var body: some View {
     Button {
-      dismiss()
+      if let dismissPage { dismissPage() } else { dismiss() }
     } label: {
       Text("Back").minimumTapTarget()
     }

@@ -100,7 +100,19 @@ struct InlineMediaTile<Preview: View>: View {
           playControl(elapsedSeconds: nil)
         }
       }
-      .onScrollVisibilityChange(threshold: 0.5) { visible = $0 }
+      .modifier(
+        TimelineCellVisibilityModifier(
+          threshold: .half,
+          onVisibilityChange: { visible = $0 },
+          onImmediateOffscreen: {
+            visible = false
+            requested = false
+            paused = false
+            if let playback = playbackBox.existing {
+              pool?.remove(playback.id)
+              playback.stop()
+            }
+          }))
       if playback.phase == .failed {
         Text("Video unavailable").font(.caption)
           .fixedSize(horizontal: false, vertical: true)

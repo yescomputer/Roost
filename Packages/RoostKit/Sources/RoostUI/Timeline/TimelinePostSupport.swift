@@ -66,7 +66,15 @@ struct PostTranslationLifecycle: ViewModifier {
     let modelID = ObjectIdentifier(translation)
     let lifecycleKey = LifecycleKey(modelID: modelID, input: current)
     content
-      .onScrollVisibilityChange(threshold: 0.1) { visible = $0 }
+      .modifier(
+        TimelineCellVisibilityModifier(
+          threshold: .tenth,
+          onVisibilityChange: { visible = $0 },
+          onImmediateOffscreen: {
+            visible = false
+            if !pageOwned { translation.suspend() }
+          })
+      )
       .onChange(of: ModelTarget(model: translation, pageOwned: pageOwned)) { old, new in
         if old.model !== new.model, !old.pageOwned { old.model.suspend() }
       }

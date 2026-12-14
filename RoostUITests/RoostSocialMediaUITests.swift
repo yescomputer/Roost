@@ -223,12 +223,12 @@ final class RoostSocialMediaUITests: RoostUITestCase {
       app.descendants(matching: .any)["timeline-notification"].firstMatch.waitForExistence(
         timeout: 5))
     XCTAssertTrue(waitFor(mentions, label: "Mentions •", timeout: 5))
-    for _ in 0..<12 { app.scrollViews["timeline-page"].firstMatch.swipeUp() }
+    for _ in 0..<12 { timelinePage(app).swipeUp() }
     XCTAssertTrue(waitFor(mentions, label: "Mentions", timeout: 5))
     XCTAssertEqual(all.label, "All •")
     all.tap()
     XCTAssertEqual(all.label, "All •")
-    for _ in 0..<12 { app.scrollViews["timeline-page"].firstMatch.swipeUp() }
+    for _ in 0..<12 { timelinePage(app).swipeUp() }
     XCTAssertTrue(waitFor(all, label: "All", timeout: 5))
     XCTAssertEqual(mentions.label, "Mentions")
   }
@@ -313,7 +313,7 @@ final class RoostSocialMediaUITests: RoostUITestCase {
         NSPredicate(format: "label CONTAINS %@", description)
       ).firstMatch
       XCTAssertTrue(tile.waitForExistence(timeout: 10))
-      let page = app.scrollViews["timeline-page"].firstMatch
+      let page = timelinePage(app)
       let navigation = app.navigationBars["Post"]
       let tabBar = app.tabBars.firstMatch
       XCTAssertTrue(tabBar.waitForExistence(timeout: 5))

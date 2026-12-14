@@ -273,6 +273,7 @@ final class ArticleReadingPositionTracker {
   private var savedReturnAnchor: ArticleParagraphAnchor?
   private var preChangeFrame: CGRect?
   private var preChangeContentHeight: CGFloat?
+  private var blocksAwaitingWidthCatchup: Set<ArticleBlockKey> = []
   private var awaitingReflow = false
   private var requestedIDRecovery = false
   private(set) var moves = ScrollCorrectionMoves()
@@ -301,6 +302,7 @@ final class ArticleReadingPositionTracker {
     layoutSignature = nil
     preChangeFrame = nil
     preChangeContentHeight = nil
+    blocksAwaitingWidthCatchup.removeAll()
     awaitingReflow = false
     requestedIDRecovery = false
     moves.reset()
@@ -337,13 +339,16 @@ final class ArticleReadingPositionTracker {
     }
     let key = ArticleBlockKey(scope: scope, articleID: articleID, blockID: blockID)
     let existing = blocks[key]
-    // If SwiftUI delivers a resized block frame before onScrollGeometryChange updates container
-    // width, latch the previous paragraph anchor before overwriting block frames.
-    if pendingRestore == nil, let existing, existing.width > 0, frame.width > 0,
-      abs(existing.width - frame.width) > 0.5, let anchor = activeAnchor
+    let wasAwaitingWidthCatchup = blocksAwaitingWidthCatchup.remove(key) != nil
+    // If SwiftUI delivers a resized block frame before container width updates, latch the previous
+    // paragraph anchor before overwriting block frames. Ignore sibling blocks catching up to a
+    // width change that has already been latched or restored.
+    if pendingRestore == nil, !wasAwaitingWidthCatchup, let existing, existing.width > 0,
+      frame.width > 0, abs(existing.width - frame.width) > 0.5, let anchor = activeAnchor
     {
       latchPendingRestore(
         anchor, awaitingReflow: true, scrollContentHeight: scrollContentHeight)
+      blocksAwaitingWidthCatchup.remove(key)
     }
     if pendingRestore == nil, normalizedScrollOffset > 2, visibleHeight <= 0, existing != frame {
       resolveActiveAnchorIfNeeded()
@@ -404,6 +409,9 @@ final class ArticleReadingPositionTracker {
     pendingRestore = anchor
     preChangeFrame = baselineFrame
     preChangeContentHeight = scrollContentHeight
+    if needsReflow {
+      blocksAwaitingWidthCatchup = Set(blocks.keys)
+    }
     if needsReflow, let baselineFrame, let current = blocks[anchor.key],
       abs(current.minY - baselineFrame.minY) > 0.5
         || abs(current.height - baselineFrame.height) > 0.5
@@ -459,6 +467,7 @@ final class ArticleReadingPositionTracker {
     pendingRestore = nil
     preChangeFrame = nil
     preChangeContentHeight = nil
+    blocksAwaitingWidthCatchup.removeAll()
     awaitingReflow = false
     requestedIDRecovery = false
     moves.reset()
@@ -483,9 +492,12 @@ final class ArticleReadingPositionTracker {
         }
         return abs(currentFrame.minY - previous.minY) > 0.5
           || abs(currentFrame.height - previous.height) > 0.5
+          || abs(currentFrame.width - previous.width) > 0.5
       }()
       let heightChanged: Bool = {
-        guard let measuredContentHeight, let preChangeContentHeight else { return false }
+        guard blocks[pending.key] == nil || preChangeFrame == nil,
+          let measuredContentHeight, let preChangeContentHeight
+        else { return false }
         return abs(measuredContentHeight - preChangeContentHeight) > 0.5
       }()
       if frameChanged || heightChanged {
@@ -500,7 +512,8 @@ final class ArticleReadingPositionTracker {
       return .scrollToID(pending.scrollAnchor)
     }
     guard let range, let measuredContentHeight,
-      abs(range.contentHeight - Double(measuredContentHeight)) <= 1
+      abs(range.contentHeight - Double(measuredContentHeight)) <= 1,
+      measuredContentHeight + 1 >= frame.maxY
     else { return .wait }
     let rawTarget = pending.targetScrollOffset(for: frame)
     guard let clamped = range.clamped(rawTarget) else { return .wait }
@@ -561,7 +574,7 @@ extension TimelinePageView {
       detailSize: typography.detailSize,
       lineHeight: readingLineHeight,
       dynamicType: dynamicType,
-      containerWidth: measurements.containerWidth,
+      containerWidth: min(measurements.containerWidth, ReadingStyle.readingWidth),
       containerHeight: measurements.containerHeight)
   }
 
@@ -578,6 +591,11 @@ extension TimelinePageView {
     guard onScreen, !model.isViewportRetained,
       scrollPhase != .interacting, scrollPhase != .decelerating
     else { return }
+    #if canImport(UIKit)
+      if usesUIKitContainer {
+        guard measurements.uiKitController?.canApplyArticleRestore == true else { return }
+      }
+    #endif
     switch articleTracker.nextRestoreAction(
       normalizedScrollOffset: measurements.normalizedScrollOffset,
       range: measurements.scrollRange,
@@ -586,13 +604,25 @@ extension TimelinePageView {
     case .none, .wait:
       break
     case .scrollToY(let offset):
+      #if canImport(UIKit)
+        if usesUIKitContainer {
+          measurements.uiKitController?.applyArticleRestoreNormalizedOffset(CGFloat(offset))
+          return
+        }
+      #endif
       clearCorrection()
       position.scrollTo(y: offset)
     case .scrollToID(let anchor):
+      #if canImport(UIKit)
+        if usesUIKitContainer {
+          measurements.uiKitController?.scrollToArticleAnchor(anchor, animated: false)
+          return
+        }
+      #endif
       clearCorrection()
       pendingArticleIDScroll = anchor
     case .reached, .stop:
-      if articleTracker.moves.keepsPoint {
+      if !usesUIKitContainer, articleTracker.moves.keepsPoint {
         articleTracker.markReleased()
         position = ScrollPosition(idType: TimelineRowRenderingIdentity.self)
       }

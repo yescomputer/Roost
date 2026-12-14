@@ -31,6 +31,12 @@ public nonisolated struct TimelineRefreshGate: Sendable, Equatable {
   }
 }
 
+/// Supplies the current live viewport anchor directly from a UIKit collection controller without
+/// retaining the controller from `TimelinePageModel`.
+@MainActor protocol TimelineViewportProviding: AnyObject {
+  func currentViewportAnchor(for renderingID: UUID) -> ViewportAnchor?
+}
+
 /// Main-actor presentation controller for one timeline page. Separates background projection from
 /// view installation so stale projections cannot overwrite a newer query, distinguishes cache
 /// replay from prepend/append insertions so refreshes never blindly jump to the top, retains
@@ -295,6 +301,7 @@ public final class TimelinePageModel {
   @ObservationIgnored var rowVersions: [EntryIdentity: UUID] = [:]
   @ObservationIgnored var localRowVersions: [EntryIdentity: UUID] = [:]
   @ObservationIgnored var firstVisible: EntryIdentity?
+  @ObservationIgnored weak var viewportProvider: (any TimelineViewportProviding)?
   @ObservationIgnored var viewportObservation: UInt64 = 0
   @ObservationIgnored public internal(set) var scrollOffset: Double = 0
   @ObservationIgnored var normalizedScrollOffset: Double?

@@ -226,7 +226,7 @@ final class RoostTimelinePostUITests: RoostUITestCase {
     signIn("100001", app: app)
     closeAccounts(app)
     XCTAssertTrue(app.staticTexts[welcome].firstMatch.waitForExistence(timeout: 10))
-    let page = app.scrollViews["timeline-page"].firstMatch
+    let page = timelinePage(app)
     XCTAssertTrue(page.exists)
     for _ in 0..<6 { page.swipeUp() }
     // Revealing the hidden tab bar itself scrolls. Capture the departure position only after
@@ -300,7 +300,7 @@ final class RoostTimelinePostUITests: RoostUITestCase {
     (app.buttons["完成"].exists ? app.buttons["完成"] : app.buttons["Done"]).tap()
     XCUIDevice.shared.orientation = .landscapeLeft
     XCTAssertTrue(waitForCondition(timeout: 5) { app.frame.width > app.frame.height })
-    let page = app.scrollViews["timeline-page"].firstMatch
+    let page = timelinePage(app)
     for _ in 0..<10 where !more.isHittable {
       let top = app.navigationBars.firstMatch.frame.maxY + 8
       let bottom = app.tabBars.firstMatch.frame.minY - 8
@@ -361,7 +361,7 @@ final class RoostTimelinePostUITests: RoostUITestCase {
     XCTAssertEqual(detail.frame.minY, beforeFailureY, accuracy: 24)
     keep(app, "Retry inserts ancestors above focal without jumping")
 
-    let page = app.scrollViews["timeline-page"].firstMatch
+    let page = timelinePage(app)
     let ancestor = app.staticTexts["Ancestor one in the synthetic conversation thread."].firstMatch
     for _ in 0..<4 where !ancestor.isHittable { page.swipeDown() }
     XCTAssertTrue(ancestor.exists)
@@ -380,7 +380,7 @@ final class RoostTimelinePostUITests: RoostUITestCase {
     ]
     app.launch()
     XCTAssertTrue(app.staticTexts[welcome].firstMatch.waitForExistence(timeout: 10))
-    let page = app.scrollViews["timeline-page"].firstMatch
+    let page = timelinePage(app)
     XCTAssertTrue(page.exists)
 
     // Positions are measured from the feed strip's lower edge, the top of what can be read:
@@ -632,7 +632,7 @@ final class RoostTimelinePostUITests: RoostUITestCase {
     defer { XCUIDevice.shared.orientation = .portrait }
     launchSyntheticPost("800062", app: app)
 
-    let page = app.scrollViews["timeline-page"].firstMatch
+    let page = timelinePage(app)
     XCTAssertTrue(page.waitForExistence(timeout: 10))
     let embedded = app.buttons["article-embedded-post-800001"].firstMatch
     for _ in 0..<8 where !embedded.isHittable { page.swipeUp() }

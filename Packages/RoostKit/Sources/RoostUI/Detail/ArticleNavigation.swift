@@ -22,11 +22,15 @@ nonisolated struct ArticleNavigation: Equatable {
     var reportBlockFrame: @MainActor (ArticleScrollScope, String, String, CGRect) -> Void = {
       _, _, _, _ in
     }
+    var reportBeginningOffset: @MainActor (ArticleScrollScope, String, CGFloat) -> Void = {
+      _, _, _ in
+    }
   }
 
   let scroll: @MainActor (ArticleScrollAnchor) -> Void
   var contentCoordinateSpace: Namespace.ID? = nil
   var reportBlockFrame: (@MainActor (ArticleScrollScope, String, String, CGRect) -> Void)? = nil
+  var reportBeginningOffset: (@MainActor (ArticleScrollScope, String, CGFloat) -> Void)? = nil
   /// Holds the closures' newest versions across body passes; its identity stands for theirs, as
   /// in `RouteOpener`. Without one, two values never compare equal.
   var owner: AnyObject? = nil
@@ -35,6 +39,7 @@ nonisolated struct ArticleNavigation: Equatable {
     guard let owner = lhs.owner, owner === rhs.owner else { return false }
     return lhs.contentCoordinateSpace == rhs.contentCoordinateSpace
       && (lhs.reportBlockFrame == nil) == (rhs.reportBlockFrame == nil)
+      && (lhs.reportBeginningOffset == nil) == (rhs.reportBeginningOffset == nil)
   }
 }
 nonisolated extension ArticleNavigation {
@@ -44,6 +49,9 @@ nonisolated extension ArticleNavigation {
       contentCoordinateSpace: contentCoordinateSpace,
       reportBlockFrame: { [weak forwarder] in
         forwarder?.reportBlockFrame($0, $1, $2, $3)
+      },
+      reportBeginningOffset: { [weak forwarder] in
+        forwarder?.reportBeginningOffset($0, $1, $2)
       },
       owner: forwarder)
   }

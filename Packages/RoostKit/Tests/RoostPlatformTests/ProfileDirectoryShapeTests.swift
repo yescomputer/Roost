@@ -64,40 +64,4 @@ import Testing
     }
     #expect(await transport.requests.count == 1)
   }
-  @Test(arguments: [
-    "nonempty", "empty", "duplicate", "unavailable", "missing", "null", "wrong-type",
-  ])
-  func contextParserCoversTheSameSevenShapesWithoutFabricatingAUserOrCount(_ shape: String) throws {
-    let owner = AccountRef(id: AccountID(userID: "SYNTHETIC-owner"), sessionGeneration: 1)
-    let target = UserIdentity(userID: "SYNTHETIC-target")
-    let full: JSONValue = .object([
-      "id_str": .string("SYNTHETIC-person"), "name": .string("SYNTHETIC Person"),
-      "screen_name": .string("synthetic"),
-    ])
-    let partial: JSONValue = .object(["id_str": .string("SYNTHETIC-person")])
-    var body: [String: JSONValue] = [:]
-    if shape == "null" {
-      body["users"] = .null
-    } else if shape == "wrong-type" {
-      body["users"] = .string("SYNTHETIC")
-    } else if shape != "missing" {
-      body["users"] = .array(
-        shape == "empty"
-          ? []
-          : shape == "duplicate" ? [partial, full] : shape == "unavailable" ? [partial] : [full])
-    }
-    if ["missing", "null", "wrong-type"].contains(shape) {
-      #expect(throws: (any Error).self) {
-        try FollowingContextPage.decode(.object(body), owner: owner, target: target)
-      }
-    } else {
-      let page = try FollowingContextPage.decode(.object(body), owner: owner, target: target)
-      #expect(page.users.count == (shape == "empty" ? 0 : 1))
-      #expect(page.totalCount == nil)
-      if shape == "duplicate" {
-        #expect(
-          FollowingContextSummary(page: page, owner: owner, target: target).names == ["@synthetic"])
-      }
-    }
-  }
 }

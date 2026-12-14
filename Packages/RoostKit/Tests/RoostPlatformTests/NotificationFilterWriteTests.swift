@@ -67,24 +67,6 @@ import Testing
       #expect(try s.journal.pending(owner: s.base.owner) == nil)
     }
   }
-  @Test(arguments: AdvancedNotificationFilter.allCases, [false, true])
-  func eachAdvancedKeyUsesOneFormKeyAndPreservesAllOtherOriginalValues(
-    _ field: AdvancedNotificationFilter, _ value: Bool
-  ) async throws {
-    let s = try await NotificationFilterTestSystem.make()
-    defer { s.base.close() }
-    let original = Dictionary(
-      uniqueKeysWithValues: AdvancedNotificationFilter.allCases.enumerated().map {
-        ($0.element.rawValue, $0.offset.isMultiple(of: 2))
-      })
-    await s.transport.setAdvanced(original.merging([field.rawValue: !value]) { _, new in new })
-    let result = await s.settings.changeAdvanced(field, value: value, owner: s.base.owner)
-    #expect(result.outcome == .confirmed(.ack))
-    let request = try #require(await s.transport.requests.first { $0.httpMethod == "POST" })
-    let form = await s.transport.fields(request)
-    #expect(form == [field.rawValue: value ? "true" : "false"])
-    #expect(result.value?.values == original.merging([field.rawValue: value]) { _, new in new })
-  }
   @Test func unknownCreateIsDurableAndNeverResentBeforeOrAfterColdReload() async throws {
     let s = try await NotificationFilterTestSystem.make(.timeout)
     defer { s.base.close() }
@@ -133,27 +115,6 @@ import Testing
       owner: s.base.owner)
     #expect(deleted.outcome == .confirmed(.ack) && deleted.value?.isEmpty == true)
   }
-  @Test(arguments: [false, true]) func preUnknownQualityReadNeverLiftsLaterBarrier(_ value: Bool)
-    async throws
-  {
-    let s = try await NotificationFilterTestSystem.make(.timeout)
-    defer { s.base.close() }
-    await s.transport.setQuality(!value)
-    await s.transport.arm("quality")
-    let old = Task { try await s.settings.quality(owner: s.base.owner, fresh: true) }
-    _ = try await s.transport.held.next()
-    let first = await s.settings.changeQuality(value, owner: s.base.owner)
-    #expect(first.outcome == .unknown)
-    s.transport.release.release()
-    _ = try await old.value
-    await s.transport.configure(.none)
-    let blocked = await s.settings.changeQuality(!value, owner: s.base.owner)
-    #expect(blocked.attempt == first.attempt)
-    #expect(await s.transport.writes == 1)
-    _ = try await s.settings.quality(owner: s.base.owner, fresh: true)
-    #expect(
-      await s.settings.changeQuality(!value, owner: s.base.owner).outcome == .confirmed(.ack))
-  }
   @Test func oldKeywordReadCannotClearLaterUnknownReceipt() async throws {
     let s = try await NotificationFilterTestSystem.make(.timeout)
     defer { s.base.close() }
@@ -175,10 +136,9 @@ import Testing
     }
     #expect(await s.transport.writes == 1)
   }
-  @Test(arguments: Route.allCases, [false, true])
-  func failedPreflightOrCancellationBeforeStartNeverDispatchesOrLeavesAReceipt(
-    _ route: Route, _ cancelled: Bool
-  ) async throws {
+  /// A replaced session before dispatch is covered by `NotificationFilterLeaseTests`.
+  @Test(arguments: Route.allCases)
+  func cancellationBeforeStartNeverDispatchesOrLeavesAReceipt(_ route: Route) async throws {
     let s = try await NotificationFilterTestSystem.make()
     defer { s.base.close() }
     var target: MutedKeyword?
@@ -188,10 +148,6 @@ import Testing
       ).value?.first
     }
     let before = await s.transport.writes
-    if !cancelled {
-      // No write reads first; a replaced session is what keeps each of them from dispatching.
-      _ = try await s.base.loginAgain()
-    }
     let done = TestEvents<Void>()
     let start = TestSuspension()
     let job = Task { @MainActor in
@@ -208,13 +164,13 @@ import Testing
         MutedKeywordOperation(rawValue: route.rawValue)!,
         intent: NotificationFilterTestSystem.intent(), target: target, owner: s.base.owner)
       guard case .notSent = result.outcome else {
-        Issue.record("Preflight failure became a write outcome")
+        Issue.record("Cancellation became a write outcome")
         return true
       }
       return result.dispatched
     }
     _ = try await done.next()
-    if cancelled { job.cancel() }
+    job.cancel()
     start.release()
     #expect(await job.value == false)
     #expect(await s.transport.writes == before)

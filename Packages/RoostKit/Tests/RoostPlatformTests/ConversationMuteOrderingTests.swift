@@ -107,6 +107,11 @@ import Testing
     await job.value
     #expect(model.muteValue(later) == original)
     #expect(model.muteSource(later) == .read)
+    // The same read restored without the field keeps the read's value over the late ACK.
+    var unstated = later
+    unstated.conversationMuted = nil
+    await model.restoreMute(unstated)
+    #expect(model.mutes[unstated.conversation!]?.value == original)
     #expect(await s.transport.writes == 1)
   }
 

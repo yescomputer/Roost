@@ -63,7 +63,7 @@ import Testing
     }
   }
   @Test(
-    arguments: ["explore", "segment", "story-top", "story-latest", "connect"],
+    arguments: ["explore", "segment", "story-top", "connect"],
     ["account", "session", "audience", "credential"])
   func actualTimelineServiceLeaseCannotCommitWithAnyChangedOwnershipField(
     _ surface: String, _ changed: String

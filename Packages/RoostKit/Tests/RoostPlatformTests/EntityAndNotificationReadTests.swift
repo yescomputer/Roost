@@ -189,34 +189,6 @@ private let readMaterial = StaticWebClientMaterial(
     return try JSONEncoder().encode(response)
   }
 
-  @Test func profilePaginationSendsTheBoundOpaqueCursor() async throws {
-    let f = try await Fixture.make()
-    try await f.signIn("100001")
-    let owner = try #require(f.service.current?.accounts.first?.reference)
-    let transport = ScriptedTransport(try responses() + responses())
-    let (reader, store) = try reader(f.service, transport: transport)
-    await reader.synchronizeAccount(owner)
-    let binding = try await reader.open(
-      slotID: UUID(), query: QueryIdentity(account: owner.id, timeline: .user, owner: "200001"),
-      account: owner)
-    #expect(try await reader.load(.refresh, binding: binding))
-    #expect(try await reader.load(.append, binding: binding))
-    // The profile and its posts are read together; a further page reads only the posts.
-    let sent = await transport.sent
-    #expect(sent.count == 3)
-    let lastURL = try #require(sent.last?.url)
-    let variables = try #require(
-      URLComponents(url: lastURL, resolvingAgainstBaseURL: false)?
-        .queryItems?.first { $0.name == "variables" }?.value)
-    #expect(
-      try JSONDecoder().decode(JSONValue.self, from: Data(variables.utf8)).at(["cursor"])
-        == .string("SYNTHETIC-OPAQUE-CURSOR"))
-    #expect(
-      try await store.snapshot(binding).state.entries.filter {
-        $0.id.entryID == UserProfileNormalizer.headerEntryID
-      }.count == 1)
-  }
-
   @Test(arguments: [false, true])
   func profileRefreshStartsAtTheFirstPageAndReplacesOldPagination(byName: Bool) async throws {
     let f = try await Fixture.make()
@@ -256,6 +228,12 @@ private let readMaterial = StaticWebClientMaterial(
     #expect(refreshed.cursors[.bottom]?.token == "SYNTHETIC-BOTTOM-fresh")
     #expect(refreshed.loads[.append] != .exhausted)
     #expect(try await reader.load(.append, binding: binding))
+    // The further page reads only the posts and keeps the single profile header.
+    #expect(await transport.sent.count == 5)
+    #expect(
+      try await store.snapshot(binding).state.entries.filter {
+        $0.id.entryID == UserProfileNormalizer.headerEntryID
+      }.count == 1)
     let requests = await transport.sent.filter { $0.url?.path == base[1].url.path }
     try #require(requests.count == 3)
     var cursors: [String?] = []

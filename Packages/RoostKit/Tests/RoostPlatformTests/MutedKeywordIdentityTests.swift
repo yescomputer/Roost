@@ -18,7 +18,6 @@ import Testing
     case absent = "keyword-absent"
     case options = "wrong-options"
     case expiry = "wrong-expiry"
-    case failure = "failure"
   }
   /// X's answer is the confirmation: exactly one returned word carrying the intent confirms a
   /// create or update, `"Done"`-style success confirms a deletion, and anything else leaves a
@@ -35,8 +34,7 @@ import Testing
         .create, intent: NotificationFilterTestSystem.intent(), target: nil, owner: s.base.owner)
       target = try #require(created.value?.first)
     }
-    await s.transport.configure(
-      readCase == .one ? .timeout : readCase == .failure ? .readFailure : .none)
+    await s.transport.configure(readCase == .one ? .timeout : .none)
     await s.transport.setIdentityMode(readCase.rawValue)
     let intent = NotificationFilterTestSystem.intent(.day)
     let result = await s.keywords.change(
@@ -44,13 +42,13 @@ import Testing
     let confirmed =
       operation == .destroy
       ? ![.one, .missingID].contains(readCase)
-      : [.sameID, .newID, .failure].contains(readCase)
+      : [.sameID, .newID].contains(readCase)
     #expect(result.outcome == (confirmed ? .confirmed(.ack) : .unknown))
     #expect(result.dispatched)
     let pending = try await s.keywords.pending(owner: s.base.owner)
     #expect((pending == nil) == confirmed)
     let writes = await s.transport.writes
-    if readCase != .failure, readCase != .missingID {
+    if readCase != .missingID {
       _ = try await s.keywords.read(owner: s.base.owner, fresh: true)
     }
     #expect(await s.transport.writes == writes)

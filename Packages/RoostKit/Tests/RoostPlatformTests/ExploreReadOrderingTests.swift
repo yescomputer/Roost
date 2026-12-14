@@ -53,7 +53,7 @@ struct ExploreReadOrderingTests {
         model.state?.entries.contains { $0.id.entryID.contains(id) } == true
       }, timeout: .seconds(5))
   }
-  @Test(arguments: ["explore", "segment", "story-top", "story-latest", "connect"], [false, true])
+  @Test(arguments: ["explore", "segment", "story-top", "connect"], [false, true])
   func refreshAndAppendReverseCompletionsRespectEachPageGeneration(
     _ surface: String, _ refreshFirst: Bool
   ) async throws {

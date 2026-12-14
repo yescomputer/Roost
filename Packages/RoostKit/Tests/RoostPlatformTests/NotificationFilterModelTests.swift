@@ -151,7 +151,7 @@ import Testing
           && !model.failed)
     }
   }
-  @Test(arguments: ["keywords", "settings"], [false, true])
+  @Test(arguments: ["keywords", "settings", "communities"], [false, true])
   func currentCancelledLoadEndsLoadingAndAllowsAnExplicitNewRead(_ route: String, _ fresh: Bool)
     async throws
   {
@@ -170,7 +170,7 @@ import Testing
         await model.load()
         #expect(model.loaded && model.words.isEmpty)
       }
-    } else {
+    } else if route == "settings" {
       let model = NotificationFiltersModel(source: s.settings, owner: s.base.owner)
       let task = Task { await model.load() }
       _ = try await s.transport.held.next()
@@ -181,6 +181,19 @@ import Testing
       if fresh {
         await model.load()
         #expect(model.quality == true && model.advanced != nil)
+      }
+    } else {
+      await s.transport.setJoined(true)
+      let model = CommunityNotificationsModel(source: s.settings, owner: s.base.owner)
+      let task = Task { await model.load() }
+      _ = try await s.transport.held.next()
+      task.cancel()
+      s.transport.release.release()
+      await task.value
+      #expect(!model.loading && !model.failed && model.communities.isEmpty)
+      if fresh {
+        await model.load()
+        #expect(model.communities.count == 1 && !model.loading)
       }
     }
   }
@@ -284,22 +297,6 @@ import Testing
       #expect(model.communities.isEmpty && model.setting == nil && !model.failed && !model.loading)
     }
   }
-  @Test func aCancelledCommunityRefreshClearsLoadingAndCanBeRetried() async throws {
-    let s = try await NotificationFilterTestSystem.make()
-    defer { s.base.close() }
-    await s.transport.setJoined(true)
-    await s.transport.arm("quality")
-    let model = CommunityNotificationsModel(source: s.settings, owner: s.base.owner)
-    let task = Task { await model.load() }
-    _ = try await s.transport.held.next()
-    task.cancel()
-    s.transport.release.release()
-    await task.value
-    #expect(!model.loading && !model.failed && model.communities.isEmpty)
-    await model.load()
-    #expect(model.communities.count == 1 && !model.loading)
-  }
-
   @Test func test_MODEL_11_unknownValuesNeverBecomeAWriteBaseline() async throws {
     let s = try await NotificationFilterTestSystem.make()
     defer { s.base.close() }

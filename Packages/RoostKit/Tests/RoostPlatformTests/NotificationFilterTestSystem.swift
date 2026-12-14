@@ -13,15 +13,11 @@ import Testing
 actor NotificationFilterTestTransport: HTTPTransport {
   let owner: AccountRef
   var joined = false
-  var joinReason: String? = "ViewerIsMember"
+  let joinReason: String? = "ViewerIsMember"
   var pinnedSetting: String? = "Enabled"
   var spaceSetting: String? = "Enabled"
   var readStatus = 200
   func setJoined(_ value: Bool) { joined = value }
-  func setMembershipReason(_ value: String?) {
-    joined = true
-    joinReason = value
-  }
   func setPinned(_ value: String?) { pinnedSetting = value }
   func setSpace(_ value: String?) { spaceSetting = value }
   func setReadStatus(_ value: Int) { readStatus = value }

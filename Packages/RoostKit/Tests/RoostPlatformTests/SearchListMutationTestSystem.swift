@@ -27,8 +27,6 @@ actor SearchListMutationTransport: HTTPTransport {
   let release = TestSuspension()
   var processing: [ProcessingState] = [.succeeded]
   var processingIndex = 0
-  var removeMuting = false
-  var removeBanner = false
   var deleted = false
   var retainDeleted = false
   var listName: String?
@@ -56,10 +54,6 @@ actor SearchListMutationTransport: HTTPTransport {
   func mismatchMedia(on operation: String) { mismatchedMediaOperation = operation }
   func reply(_ operation: String, status: Int, payload: JSONValue) {
     fixtureReplies[operation] = (status, payload)
-  }
-  func missing(muting: Bool = false, banner: Bool = false) {
-    removeMuting = muting
-    removeBanner = banner
   }
   func arm(_ path: String) { holdPath = path }
   /// Answers these operations with a changed Cookie, as X's hosts do now and then.
@@ -93,10 +87,10 @@ actor SearchListMutationTransport: HTTPTransport {
     var list = SearchListReadTransport.list(owner: owner).objectValue!
     if let listName { list["name"] = .string(listName) }
     list["user_results"] = .object(["result": .object(["rest_id": .string(listOwner)])])
-    list["muting"] = removeMuting ? nil : .bool(muted)
+    list["muting"] = .bool(muted)
     list["custom_banner_media"] = nil
     list["custom_banner_media_results"] = nil
-    if let mediaID, !removeBanner {
+    if let mediaID {
       let value: JSONValue = .object([
         "media_id": .string(mediaID),
         "media_info": .object([
@@ -105,8 +99,6 @@ actor SearchListMutationTransport: HTTPTransport {
       ])
       list["custom_banner_media"] = value
       list["custom_banner_media_results"] = .object(["result": value])
-    } else if removeBanner {
-      list["default_banner_media"] = nil
     }
     let payload: JSONValue
     var status = 200

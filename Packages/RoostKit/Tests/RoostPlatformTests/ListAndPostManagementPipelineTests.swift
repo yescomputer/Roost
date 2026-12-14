@@ -590,13 +590,6 @@ import UniformTypeIdentifiers
           credentialRevision: 1, partialData: false)),
       wasDispatched: true)
     #expect((dispatchedRefusal as? PostManagementError)?.failure == .refused(496))
-    let dispatchedUnknownResponse = LiveReplyPermissions.preAck(
-      RequestFailure.envelope(
-        ErrorEnvelope(
-          transportStatus: nil, transportFailure: .timeout, serviceErrors: [],
-          decodeIssues: [], authMode: .cookie, credentialRevision: 1, partialData: false)),
-      wasDispatched: true)
-    #expect((dispatchedUnknownResponse as? PostManagementError)?.failure == .unknown)
     let partialRefusal = LiveReplyPermissions.preAck(
       RequestFailure.envelope(
         ErrorEnvelope(
@@ -606,17 +599,19 @@ import UniformTypeIdentifiers
       wasDispatched: true)
     #expect((partialRefusal as? PostManagementError)?.failure == .unknown)
   }
-  @Test func sentButUnacknowledgedTransportFailuresAreUnknown() async throws {
+  /// A timeout, a lost connection or an unresolved host after the write began is unknown.
+  @Test(arguments: [URLError.Code.timedOut, .networkConnectionLost, .cannotFindHost])
+  func sentButUnacknowledgedTransportFailuresAreUnknown(_ code: URLError.Code) async throws {
     let f = try await Fixture.make()
     try await f.signIn("100001")
-    let replyTransport = WriteFailureTransport([], failure: URLError(.timedOut))
+    let replyTransport = WriteFailureTransport([], failure: URLError(code))
     let reply = try setup(f.service, replyTransport).0
     let replyFailure = await #expect(throws: PostManagementError.self) {
       _ = try await reply.change(.following, target: target(f))
     }
     #expect(replyFailure?.failure == .unknown)
     #expect(await replyTransport.writeCount == 1)
-    let disclosureTransport = WriteFailureTransport([], failure: URLError(.timedOut))
+    let disclosureTransport = WriteFailureTransport([], failure: URLError(code))
     let manager = try disclosureManager(f.service, disclosureTransport)
     let managerFailure = await #expect(throws: PostManagementError.self) {
       _ = try await manager.changeDisclosure(
@@ -624,30 +619,6 @@ import UniformTypeIdentifiers
     }
     #expect(managerFailure?.failure == .unknown)
     #expect(await disclosureTransport.writeCount == 1)
-    // A connection lost after the write began is also unknown.
-    let lostTransport = WriteFailureTransport([], failure: URLError(.networkConnectionLost))
-    let lost = try setup(f.service, lostTransport).0
-    let lostFailure = await #expect(throws: PostManagementError.self) {
-      _ = try await lost.change(.following, target: target(f))
-    }
-    #expect(lostFailure?.failure == .unknown)
-  }
-  @Test func transportResolutionFailureAfterHandoffIsUnknown() async throws {
-    let f = try await Fixture.make()
-    try await f.signIn("100001")
-    let replyTransport = WriteFailureTransport([], failure: URLError(.cannotFindHost))
-    let reply = try setup(f.service, replyTransport).0
-    let replyFailure = await #expect(throws: PostManagementError.self) {
-      _ = try await reply.change(.following, target: target(f))
-    }
-    #expect(replyFailure?.failure == .unknown)
-    let disclosureTransport = WriteFailureTransport([], failure: URLError(.cannotFindHost))
-    let manager = try disclosureManager(f.service, disclosureTransport)
-    let managerFailure = await #expect(throws: PostManagementError.self) {
-      _ = try await manager.changeDisclosure(
-        ContentDisclosure(paidPromotion: true, aiGeneratedMedia: false), target: target(f))
-    }
-    #expect(managerFailure?.failure == .unknown)
   }
   @Test func disclosureChangeIsConfirmedByItsAcknowledgementAndARefusalIsRefused() async throws {
     let f = try await Fixture.make()

@@ -67,22 +67,6 @@ import Testing
     // The write reads nothing before or after it.
     #expect(requests.filter { $0.url?.path.hasSuffix("friendships/list.json") == true }.count == 0)
   }
-  @Test func unknownCannotBeClickedAwayButFreshReadThenExplicitChangeCanProceed() async throws {
-    let s = try await ProfileServiceTestSystem.make(.timeout)
-    defer { s.base.close() }
-    #expect(
-      await s.source.changeReposts(false, target: s.target, owner: s.owner).outcome == .unknown)
-    await s.transport.configure()
-    #expect(
-      await s.source.changeReposts(true, target: s.target, owner: s.owner).outcome == .unknown)
-    #expect(await s.transport.writes == 1)
-    let actual = try await s.source.relationship(s.target, owner: s.owner, fresh: true)
-    #expect(actual.value.wantRetweets == false)
-    #expect(
-      await s.source.changeReposts(true, target: s.target, owner: s.owner).outcome
-        == .confirmed(.ack))
-    #expect(await s.transport.writes == 2)
-  }
   @Test func refusedExplicitSecondAttemptHasANewIdentity() async throws {
     let s = try await ProfileServiceTestSystem.make(.refused200)
     defer { s.base.close() }

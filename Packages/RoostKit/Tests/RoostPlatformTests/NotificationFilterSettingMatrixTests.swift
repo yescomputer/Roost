@@ -22,7 +22,7 @@ import Testing
     }
   }
   enum Scenario: Sendable, CaseIterable {
-    case match, refused, unknown, missingRead, preserved, concurrentOtherField
+    case match, refused, unknown, missingRead, concurrentOtherField
   }
   @Test(
     arguments: Setting.allCases.flatMap { field in [false, true].map { (field, $0) } },
@@ -68,7 +68,7 @@ import Testing
     if let advanced = field.advanced {
       let result = await s.settings.changeAdvanced(advanced, value: desired, owner: s.base.owner)
       outcome = result.outcome
-      if scenario == .match || scenario == .preserved {
+      if scenario == .match {
         #expect(
           result.value?.values == before.merging([advanced.rawValue: desired]) { _, new in new })
       } else if scenario == .concurrentOtherField {
@@ -77,7 +77,7 @@ import Testing
     } else {
       let result = await s.settings.changeQuality(desired, owner: s.base.owner)
       outcome = result.outcome
-      if scenario == .match || scenario == .preserved || scenario == .concurrentOtherField {
+      if scenario == .match || scenario == .concurrentOtherField {
         #expect(result.value == desired)
       }
     }

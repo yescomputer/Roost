@@ -8,27 +8,29 @@ import RoostUI
 import Testing
 
 @MainActor @Suite(.serialized) struct ProfileContextSummaryTests {
+  /// The real read reaches the summary: a total past the preview shows, and a zero total hides it.
+  @Test(arguments: [JSONValue.integer(8), .integer(0)])
+  func realContextReadDrivesNamesAndExplicitTotal(_ count: JSONValue) async throws {
+    let s = try await ProfileServiceTestSystem.make()
+    defer { s.base.close() }
+    await s.transport.overrides(context: Self.context(count))
+    let page = try await s.details.followingContext(s.target, owner: s.owner)
+    let summary = FollowingContextSummary(page: page, owner: s.owner, target: s.target)
+    #expect(summary.names == ["@synthetic_1", "@synthetic_2", "@synthetic_3"])
+    #expect(summary.total == count.integerValue.flatMap(Int.init(exactly:)))
+    #expect(summary.showsTotal == (count == .integer(8)))
+    #expect(summary.visible == (count != .integer(0)))
+    #expect(await s.transport.writes == 0)
+  }
   @Test(arguments: [
     JSONValue.integer(0), .integer(1), .integer(3), .integer(8), .null, .string("SYNTHETIC-count"),
     .integer(-1),
   ])
-  func realContextReadDrivesNamesAndExplicitTotalWithoutInventingCounts(_ count: JSONValue)
-    async throws
-  {
-    let s = try await ProfileServiceTestSystem.make()
-    defer { s.base.close() }
-    let people = (1...3).map {
-      JSONValue.object([
-        "id_str": .string("SYNTHETIC-person-\($0)"), "screen_name": .string("synthetic_\($0)"),
-        "name": .string("SYNTHETIC person"),
-      ])
-    }
-    await s.transport.overrides(
-      context: .object([
-        "users": .array(people), "total_count": count, "next_cursor_str": .string("0"),
-      ]))
-    let page = try await s.details.followingContext(s.target, owner: s.owner)
-    let summary = FollowingContextSummary(page: page, owner: s.owner, target: s.target)
+  func summaryShowsNamesAndOnlyAnExplicitTotalWithoutInventingCounts(_ count: JSONValue) throws {
+    let owner = AccountRef(id: AccountID(userID: "SYNTHETIC-owner"), sessionGeneration: 1)
+    let target = UserIdentity(userID: "SYNTHETIC-target")
+    let page = try FollowingContextPage.decode(Self.context(count), owner: owner, target: target)
+    let summary = FollowingContextSummary(page: page, owner: owner, target: target)
     #expect(summary.names == ["@synthetic_1", "@synthetic_2", "@synthetic_3"])
     #expect(
       summary.total == count.integerValue.flatMap(Int.init(exactly:)).flatMap { $0 >= 0 ? $0 : nil }
@@ -37,9 +39,17 @@ import Testing
     #expect(summary.visible == (count != .integer(0)))
     #expect(
       !FollowingContextSummary(
-        page: page, owner: s.owner, target: UserIdentity(userID: s.owner.id.userID)
+        page: page, owner: owner, target: UserIdentity(userID: owner.id.userID)
       ).visible)
-    #expect(await s.transport.writes == 0)
+  }
+  private static func context(_ count: JSONValue) -> JSONValue {
+    let people = (1...3).map {
+      JSONValue.object([
+        "id_str": .string("SYNTHETIC-person-\($0)"), "screen_name": .string("synthetic_\($0)"),
+        "name": .string("SYNTHETIC person"),
+      ])
+    }
+    return .object(["users": .array(people), "total_count": count, "next_cursor_str": .string("0")])
   }
   /// A header rebuilt by section switches, lazy rows or the first page load reuses the shared
   /// page; only a failure is read again, and another account session starts empty.

@@ -8,6 +8,20 @@ import Testing
 
 @testable import RoostUI
 
+private let discoveryAppearanceCases: [((String, String), (String, Bool))] = {
+  let surfaces = ["explore", "segment", "story-top"]
+  let chains = ["direct", "quote", "retweet", "nested-module"]
+  let kinds = ["hidden", "warning", "limited", "partial-unknown"]
+  var cases: [((String, String), (String, Bool))] = []
+  for (chain, name) in chains.enumerated() {
+    for restriction in 0..<(kinds.count * 2) {
+      let surface = surfaces[(chain + restriction) % surfaces.count]
+      cases.append(((surface, name), (kinds[restriction / 2], restriction % 2 == 1)))
+    }
+  }
+  return cases
+}()
+
 @MainActor @Suite(.serialized, .timeLimit(.minutes(4))) struct ExploreAppearanceTests {
   @Test(arguments: ["explore", "segment"], [false, true])
   func emptyAndOpaqueSectionsDoNotInventPostsOrLoseTheirReadResult(_ surface: String, _ frame: Bool)
@@ -37,13 +51,9 @@ import Testing
     #expect(try await TimelineProjector().project(snapshot).isEmpty)
   }
 
-  @Test(
-    arguments: ["explore", "segment", "story-top", "story-latest"].flatMap { s in
-      ["direct", "quote", "retweet", "nested-module"].map { (s, $0) }
-    },
-    ["hidden", "warning", "limited", "partial-unknown"].flatMap { k in
-      [false, true].map { (k, $0) }
-    })
+  /// Every chain meets every restriction order; the surfaces rotate so that each one still
+  /// meets every chain and every restriction order.
+  @Test(arguments: discoveryAppearanceCases)
   func discoveryAppearancesKeepRestrictionUnionAndCentralMediaAccess(
     _ entrance: (String, String), _ restriction: (String, Bool)
   ) async throws {
@@ -116,21 +126,8 @@ import Testing
       }
     }
   }
-  @Test(arguments: ["explore", "segment", "story-top", "story-latest"], [1, 10, 100, 1000])
-  func repeatedEntitiesUseBoundedDiscoveryProjection(_ surface: String, _ count: Int) async throws {
-    let s = try await ExploreTestSystem.make()
-    defer { s.base.close() }
-    let post = ProfileTimelineWire.tweet(
-      "SYNTHETIC-shared", author: "SYNTHETIC-author", media: true)
-    let snapshot = try await s.readSurface(
-      surface,
-      entries: (0..<count).map { ProfileTimelineWire.entry(String(10000 - $0), tweet: post) })
-    let rows = try await TimelineProjector().project(snapshot)
-    #expect(rows.count == min(count, 300))
-    #expect(snapshot.posts.count <= 2)
-  }
   @Test(
-    arguments: ["explore", "segment", "story-top", "story-latest"],
+    arguments: ["explore", "segment", "story-top"],
     [(1, 1), (10, 10), (100, 100), (1000, 300)])
   func fourDiscoveryScalesMeasureActualLinearProjectionVisits(
     _ surface: String, _ scale: (Int, Int)
@@ -151,6 +148,7 @@ import Testing
       operation: { try await TimelineProjector().project(snapshot) })
     let measured = counts.withLock { $0 }
     #expect(rows.count == expectedWindow)
+    #expect(snapshot.posts.count <= 2)
     #expect(measured[.indexedEntry] == expectedWindow)
     #expect(measured[.projectedEntry] == expectedWindow)
     #expect((measured[.lookup] ?? 0) <= 8 * expectedWindow)

@@ -146,6 +146,30 @@ struct ProfileDetailsNormalizationTests {
       owner: owner, target: target)
     #expect(next.nextCursor == "SYNTHETIC-cursor/+==" && next.totalCount == nil)
   }
+  /// A listed person, an empty list, an unavailable person with only an ID, and one person
+  /// listed partially and then in full never fabricate a user or a total.
+  @Test(arguments: ["nonempty", "empty", "unavailable", "duplicate"])
+  func followingContextShapesNeverFabricateAUserOrCount(_ shape: String) throws {
+    let full: JSONValue = .object([
+      "id_str": .string("SYNTHETIC-person"), "name": .string("SYNTHETIC Person"),
+      "screen_name": .string("synthetic"),
+    ])
+    let partial: JSONValue = .object(["id_str": .string("SYNTHETIC-person")])
+    let users: [JSONValue] =
+      switch shape {
+      case "empty": []
+      case "unavailable": [partial]
+      case "duplicate": [partial, full]
+      default: [full]
+      }
+    let page = try FollowingContextPage.decode(
+      .object(["users": .array(users)]), owner: owner, target: target)
+    #expect(page.users.count == (shape == "empty" ? 0 : 1))
+    #expect(page.totalCount == nil)
+    if shape == "duplicate" {
+      #expect(page.users.first?.username == .value("synthetic"))
+    }
+  }
   @Test(arguments: [
     JSONValue.object([:]), .object(["users": .null]), .object(["users": .string("SYNTHETIC")]),
     .object(["users": .array([.null])]),

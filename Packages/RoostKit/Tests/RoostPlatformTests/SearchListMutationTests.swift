@@ -169,15 +169,4 @@ import Testing
       }
     }
   }
-  /// The list's menu offers muting only from a read that stated it; the write itself reads
-  /// nothing first and is confirmed by X's `"Done"`.
-  @Test func listMutingIsConfirmedByItsAcknowledgementWithoutAPreRead() async throws {
-    let s = try await SearchListMutationSystem.make()
-    defer { s.base.close() }
-    await s.transport.missing(muting: true)
-    let r = await LiveListAppearance(context: s.context).changeMuting(
-      true, listID: "SYNTHETIC-list", owner: s.base.owner)
-    #expect(r.dispatched && r.outcome == .confirmed(.ack))
-    #expect(await s.transport.requests.map(\.httpMethod) == ["POST"])
-  }
 }

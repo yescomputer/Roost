@@ -2,6 +2,7 @@ import Foundation
 import RoostDomain
 import RoostIdentity
 import RoostLive
+import RoostPersistence
 import RoostPlatform
 import RoostProtocol
 import RoostTestSupport
@@ -65,6 +66,7 @@ import Testing
         Issue.record("Invalid old session was installed")
         return
       }
+      #expect(try s.journal.pending(owner: s.base.owner) == nil)
     }
   }
 }

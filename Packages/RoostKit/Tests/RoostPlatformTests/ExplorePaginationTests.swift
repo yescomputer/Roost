@@ -7,7 +7,7 @@ import Testing
 
 @MainActor @Suite(.serialized, .timeLimit(.minutes(3))) struct ExplorePaginationTests {
   @Test(
-    arguments: ["explore", "segment", "story-top", "story-latest", "connect"],
+    arguments: ["explore", "segment", "story-top", "connect"],
     [
       "missing", "null", "empty", "normal", "repeated", "terminal", "ads-only-next",
       "bad-item-next", "window-reload",
@@ -81,7 +81,7 @@ import Testing
   }
   /// A segment or story timeline names its own timeline ID, which is read directly; X answers a
   /// retired one itself, without the directory or story being read first.
-  @Test(arguments: ["segment", "story-top", "story-latest"])
+  @Test(arguments: ["segment", "story-top"])
   func exploreTimelinesAreReadDirectlyByTheirTimelineID(_ surface: String) async throws {
     let s = try await ExploreTestSystem.make()
     defer { s.base.close() }

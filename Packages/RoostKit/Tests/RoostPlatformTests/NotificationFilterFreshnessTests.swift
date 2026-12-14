@@ -78,27 +78,45 @@ import Testing
     }
     #expect(await s.transport.requests.count == 2)
   }
-  @Test(arguments: [false, true])
-  func advancedUnknownCannotBeUnlockedByAnOlderMatchingRead(_ value: Bool) async throws {
+  /// A settings read that began before an unknown write cannot lift that write's barrier, even
+  /// when it answers the attempted value; only a later fresh read can.
+  @Test(arguments: [Reader.quality, .advanced], [false, true])
+  func preUnknownSettingReadCannotUnlockALaterWrite(_ route: Reader, _ value: Bool) async throws {
     let s = try await NotificationFilterTestSystem.make(.timeout)
     defer { s.base.close() }
-    let before = Dictionary(
-      uniqueKeysWithValues: AdvancedNotificationFilter.allCases.map { ($0.rawValue, !value) })
-    await s.transport.setAdvanced(before)
-    await s.transport.arm("advanced")
-    let old = Task { try await s.settings.advanced(owner: s.base.owner, fresh: true) }
+    func read() async throws {
+      if route == .quality {
+        _ = try await s.settings.quality(owner: s.base.owner, fresh: true)
+      } else {
+        _ = try await s.settings.advanced(owner: s.base.owner, fresh: true)
+      }
+    }
+    func change(_ value: Bool) async -> (attempt: UUID, outcome: PostActionOutcome) {
+      if route == .quality {
+        let result = await s.settings.changeQuality(value, owner: s.base.owner)
+        return (result.attempt, result.outcome)
+      }
+      let result = await s.settings.changeAdvanced(.newUsers, value: value, owner: s.base.owner)
+      return (result.attempt, result.outcome)
+    }
+    if route == .quality {
+      await s.transport.setQuality(!value)
+    } else {
+      await s.transport.setAdvanced(
+        Dictionary(
+          uniqueKeysWithValues: AdvancedNotificationFilter.allCases.map { ($0.rawValue, !value) }))
+    }
+    await s.transport.arm(path(route))
+    let old = Task { try await read() }
     _ = try await s.transport.held.next()
-    let first = await s.settings.changeAdvanced(.newUsers, value: value, owner: s.base.owner)
+    let first = await change(value)
     #expect(first.outcome == .unknown)
     s.transport.release.release()
     _ = try await old.value
     await s.transport.configure(.none)
-    let blocked = await s.settings.changeAdvanced(.newUsers, value: !value, owner: s.base.owner)
-    #expect(blocked.attempt == first.attempt)
+    #expect(await change(!value).attempt == first.attempt)
     #expect(await s.transport.writes == 1)
-    _ = try await s.settings.advanced(owner: s.base.owner, fresh: true)
-    #expect(
-      await s.settings.changeAdvanced(.newUsers, value: !value, owner: s.base.owner).outcome
-        == .confirmed(.ack))
+    try await read()
+    #expect(await change(!value).outcome == .confirmed(.ack))
   }
 }

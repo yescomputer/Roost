@@ -4,6 +4,14 @@ import RoostIdentity
 import RoostMedia
 import SwiftUI
 
+/// Controls whether `TimelineRowView` renders a complete row or the header / tail bookend of a
+/// focal detail post whose expanded Article has been split into paragraph list items.
+nonisolated enum TimelineRowSection: Hashable, Sendable {
+  case full
+  case articleHeader(focalChildIndex: Int)
+  case articleTail(focalChildIndex: Int)
+}
+
 /// Its version is prepared off the main actor from the actual row value. Ordinary rows do
 /// not read page-wide focus, scrolling, correction or disclosure state in their body.
 struct TimelineRowView: View, Equatable {
@@ -29,6 +37,7 @@ struct TimelineRowView: View, Equatable {
   let sectionControls: AnyView?
   let localSearchControls: AnyView?
   var mediaGrid = false
+  var section: TimelineRowSection = .full
   let reveal: (String) -> Void
   let openMedia: (PostRowModel, Media, ReadingZoomSource?, MediaPlaybackPlacement?, Bool) -> Void
   @Environment(\.openRoute) private var openRoute
@@ -54,6 +63,7 @@ struct TimelineRowView: View, Equatable {
       && lhs.windowLoading == rhs.windowLoading
       && lhs.showsWindowGaps == rhs.showsWindowGaps
       && lhs.mediaGrid == rhs.mediaGrid
+      && lhs.section == rhs.section
   }
   private var ownsPage: Bool {
     model.renderingID == renderingID && model.owns(query: query, account: account)
@@ -73,11 +83,69 @@ struct TimelineRowView: View, Equatable {
       }
     }
   }
+  private var topPadding: CGFloat {
+    if mediaGrid { return 0 }
+    switch section {
+    case .full, .articleHeader: return layout.rowTop
+    case .articleTail(let focalIndex):
+      if row.children.indices.contains(focalIndex),
+        case .post(let post) = row.children[focalIndex].content,
+        let article = post.article,
+        ArticleFooterView.hasContent(for: article)
+      {
+        return 8
+      }
+      return 0
+    }
+  }
+
+  private var bottomPadding: CGFloat {
+    if mediaGrid { return 0 }
+    switch section {
+    case .full, .articleTail: return layout.rowBottom
+    case .articleHeader: return 8
+    }
+  }
+
+  private var showsTopMetadata: Bool {
+    if case .articleTail = section { return false }
+    return true
+  }
+
+  private var showsBottomFooter: Bool {
+    if case .articleHeader = section { return false }
+    return true
+  }
+
+  private var displayedChildren: [TimelineRenderingChild] {
+    let all = Array(row.renderingChildren)
+    switch section {
+    case .full:
+      return all
+    case .articleHeader(let focalIndex):
+      guard focalIndex >= 0, focalIndex < all.count else { return all }
+      return Array(all[0...focalIndex])
+    case .articleTail(let focalIndex):
+      guard focalIndex >= 0, focalIndex < all.count else { return all }
+      return Array(all[focalIndex..<all.count])
+    }
+  }
+
+  private func postSection(for childIndex: Int) -> TimelinePostSection {
+    switch section {
+    case .full: return .full
+    case .articleHeader(let focalIndex):
+      return childIndex == focalIndex ? .articleHeader : .full
+    case .articleTail(let focalIndex):
+      return childIndex == focalIndex ? .articleTail : .full
+    }
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: layout.moduleSpacing) {
-        if let title = row.moduleTitle { Text(title).font(.headline) }
-        if row.pinned, !mediaGrid,
+        if showsTopMetadata, let title = row.moduleTitle { Text(title).font(.headline) }
+        if showsTopMetadata, row.pinned, !mediaGrid,
           row.children.contains(where: {
             if case .post = $0.content { true } else { false }
           })
@@ -94,7 +162,7 @@ struct TimelineRowView: View, Equatable {
           children
         }
         // Discover people is the page "Show more" opens; it does not link to itself.
-        if row.connectsPeople == true, query.timeline != .connectPeople {
+        if showsBottomFooter, row.connectsPeople == true, query.timeline != .connectPeople {
           NavigationLink(value: AppRoute.connectPeople) {
             Text("Show more").minimumTapTarget(alignment: .leading)
           }
@@ -102,10 +170,10 @@ struct TimelineRowView: View, Equatable {
         }
       }
       .padding(.horizontal, mediaGrid ? 0 : ReadingStyle.pageInset)
-      .padding(.top, mediaGrid ? 0 : layout.rowTop)
-      .padding(.bottom, mediaGrid ? 0 : layout.rowBottom)
+      .padding(.top, topPadding)
+      .padding(.bottom, bottomPadding)
       .frame(maxWidth: ReadingStyle.readingWidth, alignment: .leading).frame(maxWidth: .infinity)
-      if !mediaGrid {
+      if !mediaGrid, showsBottomFooter {
         Divider().frame(maxWidth: ReadingStyle.readingWidth).frame(maxWidth: .infinity)
       }
     }
@@ -115,23 +183,26 @@ struct TimelineRowView: View, Equatable {
     let connections =
       mediaGrid ? [:] : TimelineConversationLayout.connections(for: row, timeline: query.timeline)
     // One VStack per child keeps ForEach on SwiftUI's fast path; its spacing matches the parent.
-    return ForEach(row.renderingChildren) { rendered in
+    return ForEach(displayedChildren) { rendered in
       let index = rendered.index
       let child = rendered.child
       let connection = connections[child.id] ?? .none
+      let childPostSection = postSection(for: index)
       let previousIsGap =
         index > 0
         && {
           if case .gap = row.children[index - 1].content { true } else { false }
         }()
       VStack(alignment: .leading, spacing: layout.moduleSpacing) {
-        if showsWindowGaps, row.windowGaps.contains(child.id) {
-          TimelineWindowGapView(
-            canReadEarlier: canReadEarlier, isLoading: windowLoading,
-            load: { if ownsPage { model.loadWindow() } })
-        } else if connection.hasGapAbove, !previousIsGap, let target = connection.threadTarget {
-          TimelineConversationGapCueView(target: target) { postID in
-            if ownsPage { openRoute?.open(.post(postID)) }
+        if childPostSection != .articleTail {
+          if showsWindowGaps, row.windowGaps.contains(child.id) {
+            TimelineWindowGapView(
+              canReadEarlier: canReadEarlier, isLoading: windowLoading,
+              load: { if ownsPage { model.loadWindow() } })
+          } else if connection.hasGapAbove, !previousIsGap, let target = connection.threadTarget {
+            TimelineConversationGapCueView(target: target) { postID in
+              if ownsPage { openRoute?.open(.post(postID)) }
+            }
           }
         }
         childView(
@@ -142,7 +213,7 @@ struct TimelineRowView: View, Equatable {
           rowStateItem: rendered.id == .focal
             ? .focal(query, account) : .entry(row.id, child: child.id),
           renderingID: renderingID, unread: row.unread,
-          scope: scope, connection: connection)
+          scope: scope, connection: connection, postSection: childPostSection)
       }
     }
   }
@@ -151,7 +222,7 @@ struct TimelineRowView: View, Equatable {
     entry: EntryIdentity,
     child: String, rowStateItem: TimelineRowStateKey.Item,
     renderingID: UUID, unread: Bool?, scope: ReadingZoomScope,
-    connection: TimelineConversationConnection
+    connection: TimelineConversationConnection, postSection: TimelinePostSection
   ) -> some View {
     switch content {
     case .post(let post):
@@ -159,7 +230,7 @@ struct TimelineRowView: View, Equatable {
         postChildView(
           post, occurrence: occurrence, entry: entry, child: child, rowStateItem: rowStateItem,
           renderingID: renderingID,
-          scope: scope, connection: connection)
+          scope: scope, connection: connection, postSection: postSection)
       }
     default:
       RowStage {
@@ -171,7 +242,8 @@ struct TimelineRowView: View, Equatable {
   @ViewBuilder private func postChildView(
     _ post: PostRowModel, occurrence: OccurrenceIdentity?, entry: EntryIdentity, child: String,
     rowStateItem: TimelineRowStateKey.Item,
-    renderingID: UUID, scope: ReadingZoomScope, connection: TimelineConversationConnection
+    renderingID: UUID, scope: ReadingZoomScope, connection: TimelineConversationConnection,
+    postSection: TimelinePostSection
   ) -> some View {
     if let notice = post.filtered, let id = post.id, !revealedPosts.contains(id.postID) {
       HStack(spacing: 10) {
@@ -197,12 +269,12 @@ struct TimelineRowView: View, Equatable {
             revealed)
         }, zoomScope: scope, zoomNamespace: zoomNamespace, entry: entry, child: child,
         rowStateItem: rowStateItem,
-        mediaGrid: mediaGrid, conversationConnection: connection)
+        mediaGrid: mediaGrid, conversationConnection: connection, section: postSection)
     }
     if query.timeline == .bookmarks {
       BookmarkRemovalNotice(post: post, rowStateItem: rowStateItem).id(post.id)
     }
-    if query.timeline == .post, post.id?.postID == query.owner {
+    if postSection != .articleHeader, query.timeline == .post, post.id?.postID == query.owner {
       FocalReplyOrderControl()
     }
   }

@@ -55,11 +55,23 @@
       let readStartedAt: ContinuousClock.Instant?
       let canReadEarlier: Bool
       let windowLoading: Bool
+      var section: TimelineRowSection = .full
     }
 
     struct PreheatedFocalPayload {
       let post: PostRowModel
       let density: ReadingDensity
+      var section: TimelinePostSection = .full
+    }
+
+    struct ArticleBlockPayload {
+      let post: PostRowModel
+      let block: ArticleBlock
+      let rendered: RenderedArticleBlockText
+      let focused: Bool
+      let entry: EntryIdentity?
+      let child: String?
+      let rowStateItem: TimelineRowStateKey.Item
     }
 
     struct InlineRetryPayload {
@@ -93,6 +105,7 @@
 
     case row(RowPayload)
     case preheatedFocal(PreheatedFocalPayload)
+    case articleBlock(ArticleBlockPayload)
     case deletedPostDetail(minHeight: CGFloat)
     case publishedReplyNotice(PostIdentity)
     case inlineLoading
@@ -115,7 +128,6 @@
     let mediaEnvironment: MediaEnvironment
     let zoomScope: ReadingZoomScope
     let zoomNamespace: Namespace.ID
-    let cellContentSpace: Namespace.ID
     let onReveal: @MainActor (String) -> Void
     let onOpenMedia:
       @MainActor (PostRowModel, Media, ReadingZoomSource?, MediaPlaybackPlacement?, Bool) -> Void
@@ -129,8 +141,7 @@
 
   /// Concrete SwiftUI root view hosted inside `UIHostingConfiguration`.
   /// Carries `.id(itemID)` so in-place cell reconfigurations never bleed SwiftUI `@State` across
-  /// different items, and attaches `.coordinateSpace(.named(cellContentSpace))` so Article blocks
-  /// report exact cell-local coordinates that the controller offsets by `cell.frame.minY`.
+  /// different items.
   struct TimelineHostedItemRootView: View {
     let itemID: TimelineListItemID
     let content: TimelineListItemContent
@@ -141,7 +152,6 @@
       let _ = dependencies.onRecordStackDepth("TimelinePageView.HostedCell")
       itemBody
         .frame(maxWidth: .infinity, alignment: .leading)
-        .coordinateSpace(.named(dependencies.cellContentSpace))
         .id(itemID)
         .modifier(TimelineHostedEnvironmentModifier(values: environment))
     }
@@ -171,6 +181,7 @@
           sectionControls: nil,
           localSearchControls: nil,
           mediaGrid: false,
+          section: payload.section,
           reveal: dependencies.onReveal,
           openMedia: dependencies.onOpenMedia
         )
@@ -178,12 +189,21 @@
 
       case .preheatedFocal(let payload):
         let layout = ReadingLayout(payload.density)
+        let topPadding: CGFloat = {
+          switch payload.section {
+          case .full, .articleHeader: return layout.rowTop
+          case .articleTail:
+            return payload.post.article.map(ArticleFooterView.hasContent(for:)) == true ? 8 : 0
+          }
+        }()
+        let bottomPadding: CGFloat = payload.section == .articleHeader ? 8 : layout.rowBottom
         VStack(alignment: .leading, spacing: 0) {
           TimelinePostView(
             post: payload.post,
             images: dependencies.images,
             environment: dependencies.mediaEnvironment,
             expanded: true,
+            section: payload.section,
             openMedia: { media, revealed in
               dependencies.onOpenPreheatedMedia(payload.post, media, revealed)
             },
@@ -192,12 +212,38 @@
             rowStateItem: .focal(dependencies.query, dependencies.account)
           )
           .padding(.horizontal, ReadingStyle.pageInset)
-          .padding(.top, layout.rowTop)
-          .padding(.bottom, layout.rowBottom)
+          .padding(.top, topPadding)
+          .padding(.bottom, bottomPadding)
           .frame(maxWidth: ReadingStyle.readingWidth, alignment: .leading)
           .frame(maxWidth: .infinity)
-          Divider().frame(maxWidth: ReadingStyle.readingWidth).frame(maxWidth: .infinity)
+          if payload.section != .articleHeader {
+            Divider().frame(maxWidth: ReadingStyle.readingWidth).frame(maxWidth: .infinity)
+          }
         }
+
+      case .articleBlock(let payload):
+        TimelineArticleBlockCellView(
+          post: payload.post,
+          block: payload.block,
+          rendered: payload.rendered,
+          focused: payload.focused,
+          images: dependencies.images,
+          environment: dependencies.mediaEnvironment,
+          entry: payload.entry,
+          child: payload.child,
+          rowStateItem: payload.rowStateItem,
+          openMedia: { media, revealed in
+            if let entry = payload.entry, let child = payload.child {
+              dependencies.onOpenMedia(
+                payload.post, media, nil,
+                payload.post.id.map {
+                  MediaPlaybackPlacement(entry: entry, child: child, post: $0)
+                },
+                revealed)
+            } else {
+              dependencies.onOpenPreheatedMedia(payload.post, media, revealed)
+            }
+          })
 
       case .deletedPostDetail(let minHeight):
         DeletedPostDetail()

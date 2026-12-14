@@ -6,11 +6,21 @@ import RoostMedia
 import RoostText
 public import SwiftUI
 
+/// Selects which portion of a post `TimelinePostView` renders.
+/// Ordinary posts and non-expanded Article previews use `.full`; an expanded detail Article splits
+/// into `.articleHeader`, individual paragraph items, and `.articleTail` sharing the same post state.
+nonisolated enum TimelinePostSection: Hashable, Sendable {
+  case full
+  case articleHeader
+  case articleTail
+}
+
 struct TimelinePostView: View {
   let post: PostRowModel
   let images: any ImageLoading
   let environment: MediaEnvironment
   var expanded = false
+  var section: TimelinePostSection = .full
   var previewOnly = false
   /// A preview drawn at full strength, such as the long-press preview: it still takes no
   /// input, but its controls are not dimmed as disabled.
@@ -143,36 +153,41 @@ struct TimelinePostView: View {
     let isDeleting = deletion?.isPending(post) == true
     lifecycle(
       PostStage {
-        VStack(alignment: .leading, spacing: ReadingLayout(density).componentSpacing) {
-          if let name = post.repostedBy {
-            Button {
-              if let user = post.repostedByUser { openRoute?.open(.user(.id(user))) }
-            } label: {
-              // Full width and taller than the caption, so a near miss does not open the post;
-              // 32 pt keeps the timeline's density.
-              Label("\(name) reposted", systemImage: "arrow.2.squarepath")
-                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-                .contentShape(Rectangle())
-            }.buttonStyle(.plain).font(typography.metadata.weight(.medium))
-              .foregroundStyle(.secondary)
-              .padding(
-                .leading,
-                dynamicType.isAccessibilitySize
-                  ? 0 : ReadingStyle.avatar + ReadingLayout(density).columnSpacing
-              )
-              .disabled(post.repostedByUser == nil).accessibilityIdentifier("post-reposted-by")
-          }
-          HStack(alignment: .top, spacing: ReadingLayout(density).columnSpacing) {
-            // A focused post spans the column: its avatar moves into the header row.
-            if post.available, let author = post.author, !dynamicType.isAccessibilitySize,
-              !expanded
-            {
-              avatarColumn(author)
+        if section == .articleTail {
+          PostStage { postTailContent(translationSnapshot) }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+          VStack(alignment: .leading, spacing: ReadingLayout(density).componentSpacing) {
+            if let name = post.repostedBy {
+              Button {
+                if let user = post.repostedByUser { openRoute?.open(.user(.id(user))) }
+              } label: {
+                // Full width and taller than the caption, so a near miss does not open the post;
+                // 32 pt keeps the timeline's density.
+                Label("\(name) reposted", systemImage: "arrow.2.squarepath")
+                  .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                  .contentShape(Rectangle())
+              }.buttonStyle(.plain).font(typography.metadata.weight(.medium))
+                .foregroundStyle(.secondary)
+                .padding(
+                  .leading,
+                  dynamicType.isAccessibilitySize
+                    ? 0 : ReadingStyle.avatar + ReadingLayout(density).columnSpacing
+                )
+                .disabled(post.repostedByUser == nil).accessibilityIdentifier("post-reposted-by")
             }
-            PostStage { postContent(translationSnapshot, isDeleting: isDeleting) }
+            HStack(alignment: .top, spacing: ReadingLayout(density).columnSpacing) {
+              // A focused post spans the column: its avatar moves into the header row.
+              if post.available, let author = post.author, !dynamicType.isAccessibilitySize,
+                !expanded
+              {
+                avatarColumn(author)
+              }
+              PostStage { postContent(translationSnapshot, isDeleting: isDeleting) }
+            }
           }
+          .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
       },
       translationSnapshot: translationSnapshot, isDeleting: isDeleting)
   }
@@ -223,49 +238,26 @@ struct TimelinePostView: View {
               compact: post.quote != nil && !expanded)
           }
         }
-        if let article = post.article {
-          PostStage {
-            ArticleReadingView(
-              article: article, expanded: expanded,
-              scrollScope: ArticleScrollScope(
-                owner: post.owner, post: post.id, entry: entry, child: child)
-            ) { media in
-              if post.mediaAccess(
-                settings: sensitiveSettings?.settings(for: post.owner),
-                revealed: revealedMediaWarning
-              ).isAllowed {
-                articleMedia(media)
+        if section == .articleHeader {
+          if let article = post.article, let body = article.body {
+            PostStage {
+              ArticleHeaderView(article: article, cover: body.cover) { media in
+                if post.mediaAccess(
+                  settings: sensitiveSettings?.settings(for: post.owner),
+                  revealed: revealedMediaWarning
+                ).isAllowed {
+                  articleMedia(media)
+                }
               }
             }
           }
-        }
-        if expanded, let note = post.communityNote {
-          CommunityNoteReadingView(reading: note)
-        }
-        if !post.media.isEmpty {
-          PostStage { postMediaSection }
-        }
-        if let quote = post.quote {
-          PostStage { postQuoteSection(quote) }
-        }
-        // This strip has its own exact hit region, separated from the reading surface.
-        if post.readOnlyHistory {
-          if let date = post.createdAt {
-            ReadingDate(date: date, exact: true, includesTime: true)
-              .font(.footnote).foregroundStyle(.secondary)
-              .accessibilityIdentifier("post-version-time")
-          }
-        } else if expanded {
-          PostStage { detailFooter }
         } else {
-          // The bar's 44 pt targets take up the row's spacing above and below them instead of
-          // adding to it; they still stop at the text's last line and at the row's edge.
-          let layout = ReadingLayout(density)
-          PostActionBar(
-            post: post, mode: previewOnly ? .preview : .interactive, dimsPreview: !vividPreview
-          )
-          .padding(.top, -layout.componentSpacing)
-          .padding(.bottom, -min(layout.rowBottom, 6))
+          if let article = post.article {
+            PostStage {
+              ArticleReadingView(article: article, expanded: expanded)
+            }
+          }
+          postTrailingSections
         }
       } else {
         Label(
@@ -297,6 +289,58 @@ struct TimelinePostView: View {
       if needsWidth {
         measuredWidth = abs(estimatedWidth - next) <= 0.5 ? nil : next
       }
+    }
+  }
+
+  /// Renders everything following the expanded Article's paragraph blocks: article footer,
+  /// community note, post media, quote card, and detail timestamp/action/count footer.
+  func postTailContent(_ translationSnapshot: PostTranslationSnapshot) -> some View {
+    VStack(alignment: .leading, spacing: ReadingLayout(density).componentSpacing) {
+      if let article = post.article {
+        ArticleFooterView(article: article)
+      }
+      postTrailingSections
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .onGeometryChange(for: CGFloat.self) {
+      $0.size.width
+    } action: { measured in
+      let next = max(1, measured)
+      guard abs(width - next) > 0.5 else { return }
+      if !post.media.isEmpty || post.quote != nil {
+        measuredWidth = abs(estimatedWidth - next) <= 0.5 ? nil : next
+      }
+    }
+  }
+
+  @ViewBuilder private var postTrailingSections: some View {
+    if expanded, let note = post.communityNote {
+      CommunityNoteReadingView(reading: note)
+    }
+    if !post.media.isEmpty {
+      PostStage { postMediaSection }
+    }
+    if let quote = post.quote {
+      PostStage { postQuoteSection(quote) }
+    }
+    // This strip has its own exact hit region, separated from the reading surface.
+    if post.readOnlyHistory {
+      if let date = post.createdAt {
+        ReadingDate(date: date, exact: true, includesTime: true)
+          .font(.footnote).foregroundStyle(.secondary)
+          .accessibilityIdentifier("post-version-time")
+      }
+    } else if expanded {
+      PostStage { detailFooter }
+    } else {
+      // The bar's 44 pt targets take up the row's spacing above and below them instead of
+      // adding to it; they still stop at the text's last line and at the row's edge.
+      let layout = ReadingLayout(density)
+      PostActionBar(
+        post: post, mode: previewOnly ? .preview : .interactive, dimsPreview: !vividPreview
+      )
+      .padding(.top, -layout.componentSpacing)
+      .padding(.bottom, -min(layout.rowBottom, 6))
     }
   }
 
@@ -505,7 +549,7 @@ struct TimelinePostView: View {
       .disabled((previewOnly && !vividPreview) || isDeleting)
       .allowsHitTesting(!previewOnly && !isDeleting)
       .overlay {
-        if isDeleting {
+        if isDeleting, section != .articleTail {
           ProgressView("Deleting…").padding().background(
             .regularMaterial, in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius)
           )
@@ -574,7 +618,7 @@ struct TimelinePostView: View {
       .modifier(
         PostTranslationLifecycle(
           translation: translation, input: translationSnapshot.input, previewOnly: previewOnly,
-          pageOwned: sharedTranslation != nil))
+          pageOwned: sharedTranslation != nil, enabled: section != .articleTail))
   }
   @ViewBuilder func avatarColumn(_ author: UserRowModel) -> some View {
     if conversationConnection.isConnected {

@@ -4,91 +4,27 @@ import RoostIdentity
 import RoostText
 import SwiftUI
 
-struct ArticleReadingView<MediaView: View>: View {
+/// Renders an Article preview in a timeline row (`expanded == false`) or a summary-only /
+/// unavailable Article in post detail (`expanded == true`, where `article.body == nil`).
+/// Expanded Articles with a body are split into header, per-paragraph, and tail list items.
+struct ArticleReadingView: View {
   let article: ArticlePreview
   let expanded: Bool
-  let scrollScope: ArticleScrollScope
-  @ViewBuilder let mediaView: (Media) -> MediaView
-  @Environment(\.readingDisplay.typography) private var typography
-  @Environment(\.readingServices.preferences) private var preferences
-  @Environment(\.articleNavigation) private var navigation
-  @Environment(\.postContext.hostedCellVisibility) private var hostedCellVisibility
-  @State private var renderCacheBox = LazyStateBox<ArticleBlockRenderCache>()
 
   var body: some View {
     VStack(alignment: .leading, spacing: expanded ? 16 : 4) {
       Label("Article", systemImage: "doc.richtext").font(.caption).foregroundStyle(.secondary)
-        .id(anchor(.beginning(article: article.id)))
-        .onGeometryChange(
-          for: CGFloat.self,
-          of: { proxy in
-            guard let contentSpace = navigation?.contentCoordinateSpace else { return -1 }
-            return proxy.frame(in: .named(contentSpace)).minY
-          },
-          action: { y in
-            guard expanded, y >= 0, y.isFinite else { return }
-            navigation?.reportBeginningOffset?(scrollScope, article.id, y)
-          })
       if let title = article.title {
         Text(title).font(expanded ? .title2.bold() : .headline)
-
       }
-      if expanded, let body = article.body {
-        let contentSpace = navigation?.contentCoordinateSpace
-        let renderCache = renderCacheBox.value
-        let _ = renderCache.prepare(for: article)
-        if let cover = body.cover { mediaView(cover) }
-        ForEach(body.blocks) { block in
-          VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
-            if block.kind != .media || (block.media.isEmpty && block.embeddedPost == nil) {
-              ArticleBlockText(
-                kind: block.kind,
-                ordinal: block.ordinal,
-                headingLevel: block.headingLevel,
-                rendered: renderCache.renderedText(for: block, articleID: article.id),
-                typography: typography
-              )
-              .equatable()
-            }
-            ForEach(block.media) { mediaView($0) }
-            if let embeddedPost = block.embeddedPost {
-              ArticleEmbeddedPostLink(post: embeddedPost)
-            }
-            ReadingSourcesView(sources: block.sources)
-            if block.kind == .unsupported
-              || (block.kind == .media && block.media.isEmpty && block.embeddedPost == nil)
-            {
-              Text("Some article content is unavailable.").font(.caption).foregroundStyle(
-                .secondary)
-            }
-          }
-          .accessibilityElement(children: .contain)
-          .accessibilityIdentifier("article-block-" + block.id)
-          .id(anchor(.block(article: article.id, block: block.id)))
-          .onGeometryChange(
-            for: CGRect.self,
-            of: { proxy in
-              guard let contentSpace else { return .zero }
-              return proxy.frame(in: .named(contentSpace))
-            },
-            action: { frame in
-              guard expanded, frame.height > 0 else { return }
-              navigation?.reportBlockFrame?(scrollScope, article.id, block.id, frame)
-            })
-        }
-        if article.readingStatus == .incomplete {
-          Text("Some article content is unavailable.").foregroundStyle(.secondary)
-        }
-      } else if let summary = article.preview {
+      if let summary = article.preview {
         Text(summary).font(.subheadline).lineLimit(expanded ? nil : 3)
       }
       if expanded {
-        if article.body == nil {
-          Text(bodyStatus)
-            .font(.callout).foregroundStyle(.secondary)
-        }
+        Text(bodyStatus)
+          .font(.callout).foregroundStyle(.secondary)
         if let date = article.fetchedAt { ReadingTimestamp(date: date) }
-        if let url = articleURL {
+        if let url = Self.articleURL(for: article.id) {
           Link(destination: url) {
             Text("Read article on X").minimumTapTarget(alignment: .leading)
           }
@@ -101,16 +37,6 @@ struct ArticleReadingView<MediaView: View>: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("article-reading")
-    .modifier(
-      ArticleReadingPageToolbar(
-        article: hostedCellVisibility == nil && expanded ? article : nil,
-        scrollScope: scrollScope,
-        navigation: navigation)
-    )
-  }
-
-  private func anchor(_ target: ArticleScrollTarget) -> ArticleScrollAnchor {
-    ArticleScrollAnchor(scope: scrollScope, target: target)
   }
 
   private var bodyStatus: LocalizedStringKey {
@@ -118,15 +44,105 @@ struct ArticleReadingView<MediaView: View>: View {
       ? "The article body could not be read." : "Article summary only."
   }
 
-  private var articleURL: URL? {
+  static func articleURL(for articleID: String) -> URL? {
     var parts = URLComponents()
     parts.scheme = "https"
     parts.host = "x.com"
-    parts.path = "/i/article/" + article.id
-    guard let url = parts.url, url.pathComponents == ["/", "i", "article", article.id] else {
+    parts.path = "/i/article/" + articleID
+    guard let url = parts.url, url.pathComponents == ["/", "i", "article", articleID] else {
       return nil
     }
     return url
+  }
+}
+
+/// Header portion of a split expanded Article (label, title, optional cover media), rendered at
+/// the bottom of the focal post's header cell before individual paragraph block items.
+struct ArticleHeaderView<MediaView: View>: View {
+  let article: ArticlePreview
+  let cover: Media?
+  @ViewBuilder let mediaView: (Media) -> MediaView
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      Label("Article", systemImage: "doc.richtext").font(.caption).foregroundStyle(.secondary)
+      if let title = article.title {
+        Text(title).font(.title2.bold())
+      }
+      if let cover { mediaView(cover) }
+    }
+    .textSelection(.enabled)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("article-reading")
+  }
+}
+
+/// One block (paragraph, heading, list item, quote, code, or media/embedded post) of a split
+/// expanded Article, hosted as its own cell in the reading list.
+struct ArticleBlockRowView<MediaView: View>: View {
+  let block: ArticleBlock
+  let rendered: RenderedArticleBlockText
+  @ViewBuilder let mediaView: (Media) -> MediaView
+  @Environment(\.readingDisplay.typography) private var typography
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+      if block.kind != .media || (block.media.isEmpty && block.embeddedPost == nil) {
+        ArticleBlockText(
+          kind: block.kind,
+          ordinal: block.ordinal,
+          headingLevel: block.headingLevel,
+          rendered: rendered,
+          typography: typography
+        )
+        .equatable()
+      }
+      ForEach(block.media) { mediaView($0) }
+      if let embeddedPost = block.embeddedPost {
+        ArticleEmbeddedPostLink(post: embeddedPost)
+      }
+      ReadingSourcesView(sources: block.sources)
+      if block.kind == .unsupported
+        || (block.kind == .media && block.media.isEmpty && block.embeddedPost == nil)
+      {
+        Text("Some article content is unavailable.").font(.caption).foregroundStyle(.secondary)
+      }
+    }
+    .textSelection(.enabled)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("article-block-" + block.id)
+  }
+}
+
+/// Trailing Article metadata (incomplete notice, last-read timestamp, X link) rendered at the top
+/// of the focal post's tail cell after the final paragraph block.
+struct ArticleFooterView: View {
+  let article: ArticlePreview
+
+  static func hasContent(for article: ArticlePreview) -> Bool {
+    article.readingStatus == .incomplete || article.fetchedAt != nil
+      || ArticleReadingView.articleURL(for: article.id) != nil
+  }
+
+  var body: some View {
+    if Self.hasContent(for: article) {
+      VStack(alignment: .leading, spacing: 16) {
+        if article.readingStatus == .incomplete {
+          Text("Some article content is unavailable.").foregroundStyle(.secondary)
+        }
+        if let date = article.fetchedAt { ReadingTimestamp(date: date) }
+        if let url = ArticleReadingView.articleURL(for: article.id) {
+          Link(destination: url) {
+            Text("Read article on X").minimumTapTarget(alignment: .leading)
+          }
+          .accessibilityIdentifier("article-official-link")
+        }
+      }
+      .textSelection(.enabled)
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
   }
 }
 

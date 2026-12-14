@@ -39,8 +39,16 @@
     var shortThreadTrailingInset: CGFloat = 0
     var topStatusInsetHeight: CGFloat = 0
     var hasRestoredInitialAnchor = false
+    var hasRestoredSavedArticleAnchor = false
+    var hasUserInteracted = false
     var lastHandledEffectRevision: UInt64 = 0
-    var pendingInitialRestore: (targetID: TimelineListItemID, intraRowOffset: CGFloat)?
+    var pendingInitialRestore: (anchor: TimelineVisualAnchor, useFraction: Bool)?
+    var lastStableVisualAnchor: TimelineVisualAnchor?
+    var pendingReappearVisualAnchor: TimelineVisualAnchor?
+    var environmentGenerationAtDisappear: UInt64 = 0
+    var layoutKeyAtDisappear: TimelineLayoutCacheKey?
+    var pendingAnimatedJumpTarget: TimelineListItemID?
+    var pendingFractionalSelfSizeAnchor: TimelineVisualAnchor?
     var lastLayoutWidth: CGFloat = 0
     var lastLayoutHeight: CGFloat = 0
     var lastReportedContentHeight: CGFloat = 0
@@ -50,12 +58,6 @@
     var lastReportedAtTop = true
     var refreshTask: Task<Void, Never>?
     var traitRegistration: (any UITraitChangeRegistration)?
-
-    /// Cell-local Article block frames cached so shifting `focalCell.frame.minY` (e.g. when
-    /// ancestors arrive above the focal post) immediately re-reports updated content-space frames.
-    var articleBlockFramesInCell: [ArticleBlockKey: CGRect] = [:]
-    var articleBeginningInCell: (scope: ArticleScrollScope, articleID: String, y: CGFloat)?
-    var lastReportedFocalOriginY: CGFloat?
 
     init() {
       let layout = TimelineCollectionLayout()
@@ -142,14 +144,13 @@
       if let pending = pendingInitialRestore {
         pendingInitialRestore = nil
         performSynchronousFarRestore(
-          targetID: pending.targetID, intraRowOffset: pending.intraRowOffset)
+          anchor: pending.anchor, useFraction: pending.useFraction)
         updateShortThreadTrailingInsetIfNeeded(
-          explicitFocalIntraRowOffset: isFocalItem(pending.targetID) ? pending.intraRowOffset : nil)
+          explicitFocalIntraRowOffset: focalEquivalentOffset(for: pending.anchor))
         reportViewportMetrics()
         updateVisibleCellsAndEntries()
       }
 
-      syncFocalArticleOriginIfNeeded()
       let currentContentHeight = collectionView.contentSize.height
       if abs(currentContentHeight - lastReportedContentHeight) > 0.5 {
         lastReportedContentHeight = currentContentHeight
@@ -160,13 +161,20 @@
     override func viewWillAppear(_ animated: Bool) {
       super.viewWillAppear(animated)
       reconfigureStaleVisibleCellsIfNeeded()
+      restoreReappearAnchorIfNeeded()
     }
 
     override func viewDidAppear(_ animated: Bool) {
       super.viewDidAppear(animated)
       reconfigureStaleVisibleCellsIfNeeded()
+      restoreReappearAnchorIfNeeded()
       reportViewportMetrics()
       updateVisibleCellsAndEntries()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+      super.viewWillDisappear(animated)
+      captureDisappearState()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -221,12 +229,16 @@
           return 120
         case .appendContinuation, .laterWindow:
           return 64
+        case .articleBlock:
+          return 110
+        case .articleTail:
+          return 220
         case .row:
           return nil
         }
       }
-      layout.onDidSelfSizeItem = { [weak self] itemID, _, _ in
-        self?.handleItemDidSelfSize(itemID)
+      layout.onDidSelfSizeItem = { [weak self] itemID, oldFrame, newFrame in
+        self?.handleItemDidSelfSize(itemID, oldFrame: oldFrame, newFrame: newFrame)
       }
     }
 
@@ -234,36 +246,7 @@
       cellRegistration = UICollectionView.CellRegistration<
         TimelineHostedCollectionCell, TimelineListItemID
       > { [weak self] cell, _, itemID in
-        guard let self, let input = self.currentInput,
-          let content = self.appliedContents[itemID]
-        else { return }
-
-        let visibility: TimelineHostedCellVisibility
-        if cell.hostedItemID == itemID, let existing = cell.hostedVisibility {
-          visibility = existing
-        } else {
-          cell.hostedVisibility?.endDisplay()
-          let created = TimelineHostedCellVisibility()
-          cell.hostedVisibility = created
-          cell.hostedItemID = itemID
-          visibility = created
-        }
-
-        let containerWidth = self.collectionView.bounds.width
-        let cellEnvironment = input.environment.withCellContext(
-          containerWidth: containerWidth, visibility: visibility)
-
-        cell.contentConfiguration = UIHostingConfiguration {
-          TimelineHostedItemRootView(
-            itemID: itemID,
-            content: content,
-            dependencies: input.dependencies,
-            environment: cellEnvironment
-          )
-        }
-        .margins(.all, 0)
-        cell.configuredEnvironmentGeneration = self.environmentGeneration
-        cell.backgroundColor = .clear
+        self?.configureHostedCell(cell, itemID: itemID)
       }
 
       dataSource = UICollectionViewDiffableDataSource<Int, TimelineListItemID>(
@@ -273,6 +256,37 @@
         return collectionView.dequeueConfiguredReusableCell(
           using: self.cellRegistration, for: indexPath, item: itemID)
       }
+    }
+
+    func configureHostedCell(_ cell: TimelineHostedCollectionCell, itemID: TimelineListItemID) {
+      guard let input = currentInput, let content = appliedContents[itemID] else { return }
+
+      let visibility: TimelineHostedCellVisibility
+      if cell.hostedItemID == itemID, let existing = cell.hostedVisibility {
+        visibility = existing
+      } else {
+        cell.hostedVisibility?.endDisplay()
+        let created = TimelineHostedCellVisibility()
+        cell.hostedVisibility = created
+        cell.hostedItemID = itemID
+        visibility = created
+      }
+
+      let containerWidth = collectionView.bounds.width
+      let cellEnvironment = input.environment.withCellContext(
+        containerWidth: containerWidth, visibility: visibility)
+
+      cell.contentConfiguration = UIHostingConfiguration {
+        TimelineHostedItemRootView(
+          itemID: itemID,
+          content: content,
+          dependencies: input.dependencies,
+          environment: cellEnvironment
+        )
+      }
+      .margins(.all, 0)
+      cell.configuredEnvironmentGeneration = environmentGeneration
+      cell.backgroundColor = .clear
     }
 
     private func registerTraitObservers() {
@@ -327,8 +341,23 @@
       }
 
       // Capture visual anchor BEFORE applying snapshot or invalidating layout.
-      let preApplyAnchor =
-        pageIdentityChanged ? nil : captureCurrentVisualAnchor()
+      // If UIKit resized `collectionView.bounds` before SwiftUI delivered `applyInput`, prefer
+      // `lastStableVisualAnchor` captured at the previous bounds so intermediate UIKit offset
+      // clamping or self-sizing cannot drift the anchor to an adjacent paragraph.
+      let boundsChangedSinceLastLayout =
+        lastLayoutWidth > 0
+        && (abs(collectionView.bounds.width - lastLayoutWidth) > 0.5
+          || abs(collectionView.bounds.height - lastLayoutHeight) > 0.5)
+      let preApplyAnchor: TimelineVisualAnchor? = {
+        guard !pageIdentityChanged else { return nil }
+        if boundsChangedSinceLastLayout,
+          let stable = lastStableVisualAnchor,
+          appliedItems.contains(stable.itemID)
+        {
+          return stable
+        }
+        return captureCurrentVisualAnchor() ?? lastStableVisualAnchor
+      }()
 
       // Sync per-row content versions so modified rows invalidate only their own cached heights.
       _ = layout.syncContentVersions(input.rowVersions)
@@ -388,11 +417,15 @@
         }
         dataSource.apply(snapshot, animatingDifferences: false)
       }
+      if layoutKeyInvalidated || envLayoutChanged {
+        layout.invalidateLayout()
+      }
 
       guard collectionView.bounds.width > 0, collectionView.bounds.height > 0 else {
         switch positioningAction {
-        case .farRestore(let targetID, let intra), .preserveAnchor(let targetID, let intra):
-          pendingInitialRestore = (targetID, intra)
+        case .farRestore(let anchor, let useFraction),
+          .preserveAnchor(let anchor, let useFraction):
+          pendingInitialRestore = (anchor, useFraction)
         default:
           break
         }
@@ -406,11 +439,15 @@
       } else {
         executePositioningAction(positioningAction, input: input)
       }
+      if boundsChangedSinceLastLayout {
+        lastLayoutWidth = collectionView.bounds.width
+        lastLayoutHeight = collectionView.bounds.height
+      }
       updateShortThreadTrailingInsetIfNeeded(
         explicitFocalIntraRowOffset: explicitFocalOffset(from: positioningAction))
       reportViewportMetrics()
       updateVisibleCellsAndEntries()
-      syncFocalArticleOriginIfNeeded()
+      recordStableVisualAnchorIfReady()
       let currentContentHeight = collectionView.contentSize.height
       if abs(currentContentHeight - lastReportedContentHeight) > 0.5 {
         lastReportedContentHeight = currentContentHeight
@@ -426,14 +463,14 @@
       case scrollToItem(
         TimelineListItemID, alignment: TimelineListScrollRequest.Alignment, animated: Bool)
       case scrollToNormalizedOffset(CGFloat, animated: Bool)
-      case preserveAnchor(targetID: TimelineListItemID, intraRowOffset: CGFloat)
-      case farRestore(targetID: TimelineListItemID, intraRowOffset: CGFloat)
+      case preserveAnchor(anchor: TimelineVisualAnchor, useFraction: Bool)
+      case farRestore(anchor: TimelineVisualAnchor, useFraction: Bool)
     }
 
     private func explicitFocalOffset(from action: PositioningAction) -> CGFloat? {
       switch action {
-      case .preserveAnchor(let id, let intra), .farRestore(let id, let intra):
-        return isFocalItem(id) ? intra : nil
+      case .preserveAnchor(let anchor, _), .farRestore(let anchor, _):
+        return focalEquivalentOffset(for: anchor)
       default:
         return nil
       }
@@ -460,16 +497,28 @@
         case .normalizedOffset(let y, let animated):
           return .scrollToNormalizedOffset(y, animated: animated)
         case .anchor(let anchor):
-          if let target = resolveItemID(for: anchor, input: input) {
-            return .farRestore(targetID: target.id, intraRowOffset: target.offset)
+          if let target = resolveVisualAnchor(for: anchor, input: input) {
+            return .farRestore(anchor: target, useFraction: false)
           }
           return .none
         }
       }
 
-      // 2. Defer to active mid-article paragraph restore so row preservation never fights it.
-      if input.hasPendingArticleRestore() {
-        return .none
+      // 2. Saved mid-article paragraph anchor (e.g. detail page recreated after embedded post return).
+      if input.isDetailPage, !hasRestoredSavedArticleAnchor, !hasUserInteracted,
+        !restoreStateMachine.isUserInteracting,
+        let savedParagraph = input.articlePositions?.anchor(for: input.account, query: input.query)
+      {
+        let focalRow = TimelineRowRenderingIdentity.focal(input.query, input.account)
+        let visual = savedParagraph.visualAnchor(for: focalRow)
+        if newItems.contains(visual.itemID) {
+          hasRestoredSavedArticleAnchor = true
+          hasRestoredInitialAnchor = true
+          if let rev = input.pageState?.revision {
+            lastHandledEffectRevision = rev
+          }
+          return .farRestore(anchor: visual, useFraction: true)
+        }
       }
 
       // 3. First display of loaded rows: restore saved viewport anchor before first on-screen frame.
@@ -483,20 +532,24 @@
         if let saved = input.pageState?.viewport,
           let projected = input.model.projectedAnchor(saved)
         {
-          if let target = resolveItemID(for: projected, input: input) {
-            var intra = target.offset
-            if let pre = preApplyAnchor, pre.itemID == target.id, abs(intra) <= 0.5,
-              pre.intraRowOffset > 0.5
+          if let target = resolveVisualAnchor(for: projected, input: input) {
+            if let pre = preApplyAnchor,
+              pre.itemID.renderingIdentity == target.itemID.renderingIdentity,
+              newItems.contains(pre.itemID),
+              !pre.itemID.isRowHeader
+                || (abs(target.intraRowOffset) <= 0.5 && pre.intraRowOffset > 0.5)
             {
-              intra = pre.intraRowOffset
+              return .preserveAnchor(anchor: pre, useFraction: false)
             }
-            if projected.entryID == input.rows.first?.id.entryID, intra <= 0 {
+            if projected.entryID == input.rows.first?.id.entryID, target.itemID.isRowHeader,
+              target.intraRowOffset <= 0
+            {
               return .scrollToTop(animated: false)
             }
-            if let pre = preApplyAnchor, pre.itemID == target.id {
-              return .preserveAnchor(targetID: target.id, intraRowOffset: intra)
+            if let pre = preApplyAnchor, pre.itemID == target.itemID {
+              return .preserveAnchor(anchor: target, useFraction: false)
             }
-            return .farRestore(targetID: target.id, intraRowOffset: intra)
+            return .farRestore(anchor: target, useFraction: false)
           }
         }
       }
@@ -509,20 +562,24 @@
         lastHandledEffectRevision = state.revision
         switch state.effect {
         case .preserve(let domainAnchor):
-          if let target = resolveItemID(for: domainAnchor, input: input) {
-            var intra = target.offset
-            // Preheated focal post scrolled before authoritative thread rows arrived:
-            // preserve the live intra-row pixel offset captured directly from the focal cell.
-            if let pre = preApplyAnchor, pre.itemID == target.id, abs(intra) <= 0.5,
-              pre.intraRowOffset > 0.5
+          if let target = resolveVisualAnchor(for: domainAnchor, input: input) {
+            // Preheated focal post (including split Article paragraphs) scrolled before authoritative
+            // thread rows arrived: keep the live visual anchor directly.
+            if let pre = preApplyAnchor,
+              pre.itemID.renderingIdentity == target.itemID.renderingIdentity,
+              newItems.contains(pre.itemID),
+              !pre.itemID.isRowHeader
+                || (abs(target.intraRowOffset) <= 0.5 && pre.intraRowOffset > 0.5)
             {
-              intra = pre.intraRowOffset
+              return .preserveAnchor(anchor: pre, useFraction: false)
             }
-            return .preserveAnchor(targetID: target.id, intraRowOffset: intra)
+            return .preserveAnchor(anchor: target, useFraction: false)
           }
         case .fallback(let maybeAnchor):
-          if let fallback = maybeAnchor, let target = resolveItemID(for: fallback, input: input) {
-            return .farRestore(targetID: target.id, intraRowOffset: target.offset)
+          if let fallback = maybeAnchor,
+            let target = resolveVisualAnchor(for: fallback, input: input)
+          {
+            return .farRestore(anchor: target, useFraction: false)
           }
           return .scrollToTop(animated: false)
         case .none:
@@ -530,11 +587,12 @@
         }
       }
 
-      // 5. Layout invalidation (rotation, typography, density, Dynamic Type) preserves reading row.
+      // 5. Layout invalidation (rotation, typography, line height, density, Dynamic Type) preserves
+      // reading row/paragraph at its relative fractional position.
       if layoutKeyInvalidated, !restoreStateMachine.isUserInteracting,
         let anchor = preApplyAnchor, newItems.contains(anchor.itemID)
       {
-        return .preserveAnchor(targetID: anchor.itemID, intraRowOffset: anchor.intraRowOffset)
+        return .preserveAnchor(anchor: anchor, useFraction: true)
       }
 
       // 6. Structural insertion/removal above current anchor preserves anchor even without domain effect.
@@ -544,7 +602,7 @@
         let newIndex = newItems.firstIndex(of: anchor.itemID),
         oldIndex != newIndex
       {
-        return .preserveAnchor(targetID: anchor.itemID, intraRowOffset: anchor.intraRowOffset)
+        return .preserveAnchor(anchor: anchor, useFraction: false)
       }
 
       if pageIdentityChanged {
@@ -562,6 +620,8 @@
 
       case .scrollToTop(let animated):
         restoreStateMachine.cancelActive()
+        pendingAnimatedJumpTarget = nil
+        pendingFractionalSelfSizeAnchor = nil
         collectionView.layoutIfNeeded()
         let topOffset = CGPoint(x: 0, y: -collectionView.adjustedContentInset.top)
         if abs(collectionView.contentOffset.y - topOffset.y) > 0.5 {
@@ -571,6 +631,8 @@
 
       case .scrollToItem(let itemID, let alignment, let animated):
         restoreStateMachine.cancelActive()
+        pendingAnimatedJumpTarget = nil
+        pendingFractionalSelfSizeAnchor = nil
         collectionView.layoutIfNeeded()
         guard let indexPath = dataSource.indexPath(for: itemID) else { return }
         let position: UICollectionView.ScrollPosition =
@@ -580,46 +642,59 @@
 
       case .scrollToNormalizedOffset(let normalizedY, let animated):
         restoreStateMachine.cancelActive()
+        pendingAnimatedJumpTarget = nil
+        pendingFractionalSelfSizeAnchor = nil
         collectionView.layoutIfNeeded()
         let targetY = clampedContentOffsetY(forVisibleTop: normalizedY)
         collectionView.setContentOffset(CGPoint(x: 0, y: targetY), animated: animated)
         if !animated { collectionView.layoutIfNeeded() }
 
-      case .preserveAnchor(let targetID, let intraRowOffset):
-        performSynchronousAnchorPreservation(targetID: targetID, intraRowOffset: intraRowOffset)
+      case .preserveAnchor(let anchor, let useFraction):
+        performSynchronousAnchorPreservation(anchor: anchor, useFraction: useFraction)
 
-      case .farRestore(let targetID, let intraRowOffset):
-        performSynchronousFarRestore(targetID: targetID, intraRowOffset: intraRowOffset)
+      case .farRestore(let anchor, let useFraction):
+        performSynchronousFarRestore(anchor: anchor, useFraction: useFraction)
       }
     }
 
     /// Synchronous same-turn anchor preservation (apply -> layout -> trailing inset -> offset -> converge).
     func performSynchronousAnchorPreservation(
-      targetID: TimelineListItemID, intraRowOffset: CGFloat
+      anchor: TimelineVisualAnchor, useFraction: Bool = false
     ) {
       guard
         let token = restoreStateMachine.beginRestore(
-          targetID: targetID, intraRowOffset: intraRowOffset)
+          targetID: anchor.itemID,
+          intraRowOffset: anchor.intraRowOffset,
+          intraRowFraction: anchor.intraRowFraction,
+          useFraction: useFraction)
       else {
         collectionView.layoutIfNeeded()
         return
       }
+      pendingFractionalSelfSizeAnchor = nil
       layout.suppressesAboveTopCompensation = true
       defer { layout.suppressesAboveTopCompensation = false }
 
       collectionView.layoutIfNeeded()
-      for _ in 0..<4 {
+      for _ in 0..<6 {
         guard restoreStateMachine.canApply(token: token) else { return }
         updateShortThreadTrailingInsetIfNeeded(
-          explicitFocalIntraRowOffset: isFocalItem(targetID) ? intraRowOffset : nil)
-        guard let frame = layout.frame(for: targetID) else {
+          explicitFocalIntraRowOffset: focalEquivalentOffset(for: anchor))
+        guard let frame = layout.frame(for: anchor.itemID) else {
           restoreStateMachine.markCompleted(token: token)
           return
         }
-        let targetY = clampedContentOffsetY(forVisibleTop: frame.minY + intraRowOffset)
+        let resolvedIntra = anchor.resolvedOffset(
+          forItemHeight: frame.height, useFraction: useFraction)
+        let targetY = clampedContentOffsetY(forVisibleTop: frame.minY + resolvedIntra)
         let error = abs(collectionView.contentOffset.y - targetY)
-        switch restoreStateMachine.evaluatePass(token: token, error: error) {
+        switch restoreStateMachine.evaluatePass(token: token, error: error, targetY: targetY) {
         case .reached, .stop:
+          if useFraction, anchor.intraRowFraction > 0.001,
+            !layout.heightCache.isMeasured(anchor.itemID)
+          {
+            pendingFractionalSelfSizeAnchor = anchor
+          }
           return
         case .apply:
           collectionView.setContentOffset(CGPoint(x: 0, y: targetY), animated: false)
@@ -627,24 +702,33 @@
         }
       }
       restoreStateMachine.markCompleted(token: token)
+      if useFraction, anchor.intraRowFraction > 0.001, !layout.heightCache.isMeasured(anchor.itemID)
+      {
+        pendingFractionalSelfSizeAnchor = anchor
+      }
     }
 
     /// Synchronous far-anchor restore (scrollToItem -> layout -> bounded offset convergence)
-    /// used on initial display or gallery/fallback restore so no top-frame flash occurs.
+    /// used on initial display, outline jumps, or embedded-post/gallery return so no top-frame flash occurs.
     func performSynchronousFarRestore(
-      targetID: TimelineListItemID, intraRowOffset: CGFloat
+      anchor: TimelineVisualAnchor, useFraction: Bool = false, overrideUser: Bool = false
     ) {
-      guard let indexPath = dataSource.indexPath(for: targetID) else {
+      guard let indexPath = dataSource.indexPath(for: anchor.itemID) else {
         collectionView.layoutIfNeeded()
         return
       }
       guard
         let token = restoreStateMachine.beginRestore(
-          targetID: targetID, intraRowOffset: intraRowOffset)
+          targetID: anchor.itemID,
+          intraRowOffset: anchor.intraRowOffset,
+          intraRowFraction: anchor.intraRowFraction,
+          useFraction: useFraction,
+          overrideUser: overrideUser)
       else {
         collectionView.layoutIfNeeded()
         return
       }
+      pendingFractionalSelfSizeAnchor = nil
       layout.suppressesAboveTopCompensation = true
       defer { layout.suppressesAboveTopCompensation = false }
 
@@ -655,23 +739,32 @@
       for _ in 0..<TimelineRestoreStateMachine.defaultMaxPasses {
         guard restoreStateMachine.canApply(token: token) else { return }
         updateShortThreadTrailingInsetIfNeeded(
-          explicitFocalIntraRowOffset: isFocalItem(targetID) ? intraRowOffset : nil)
-        guard let frame = layout.frame(for: targetID) else {
+          explicitFocalIntraRowOffset: focalEquivalentOffset(for: anchor))
+        guard let frame = layout.frame(for: anchor.itemID) else {
           restoreStateMachine.markCompleted(token: token)
           return
         }
-        let targetY = clampedContentOffsetY(forVisibleTop: frame.minY + intraRowOffset)
+        let resolvedIntra = anchor.resolvedOffset(
+          forItemHeight: frame.height, useFraction: useFraction)
+        let targetY = clampedContentOffsetY(forVisibleTop: frame.minY + resolvedIntra)
         let error = abs(collectionView.contentOffset.y - targetY)
-        switch restoreStateMachine.evaluatePass(token: token, error: error) {
+        switch restoreStateMachine.evaluatePass(token: token, error: error, targetY: targetY) {
         case .reached:
           // One verification layout pass in case newly materialized cells shifted height.
           collectionView.layoutIfNeeded()
-          if let verified = layout.frame(for: targetID) {
-            let verifiedY = clampedContentOffsetY(forVisibleTop: verified.minY + intraRowOffset)
+          if let verified = layout.frame(for: anchor.itemID) {
+            let verifiedIntra = anchor.resolvedOffset(
+              forItemHeight: verified.height, useFraction: useFraction)
+            let verifiedY = clampedContentOffsetY(forVisibleTop: verified.minY + verifiedIntra)
             if abs(collectionView.contentOffset.y - verifiedY) > 0.5 {
               collectionView.setContentOffset(CGPoint(x: 0, y: verifiedY), animated: false)
               collectionView.layoutIfNeeded()
             }
+          }
+          if useFraction, anchor.intraRowFraction > 0.001,
+            !layout.heightCache.isMeasured(anchor.itemID)
+          {
+            pendingFractionalSelfSizeAnchor = anchor
           }
           return
         case .stop:
@@ -682,104 +775,6 @@
         }
       }
       restoreStateMachine.markCompleted(token: token)
-    }
-
-    // MARK: - Helpers
-
-    func resetStateForNewPage() {
-      endDisplayForAllVisibleCells()
-      layout.resetCache()
-      restoreStateMachine.resetForNewPage()
-      paginationTrigger = TimelinePaginationTrigger()
-      scrollPhase = .idle
-      if shortThreadTrailingInset > 0 {
-        collectionView.contentInset.bottom = max(
-          0, collectionView.contentInset.bottom - shortThreadTrailingInset)
-        shortThreadTrailingInset = 0
-      }
-      hasRestoredInitialAnchor = false
-      lastHandledEffectRevision = 0
-      pendingInitialRestore = nil
-      appliedItems = []
-      appliedSignatures = [:]
-      appliedContents = [:]
-      lastReportedVisibleEntries = []
-      articleBlockFramesInCell = [:]
-      articleBeginningInCell = nil
-      lastReportedFocalOriginY = nil
-      lastReportedContentHeight = 0
-      lastAdjustedTopInset = nil
-      lastReportedNormalizedOffset = 0
-    }
-
-    func resolveItemID(
-      for anchor: ViewportAnchor, input: TimelineCollectionInput
-    ) -> (id: TimelineListItemID, offset: CGFloat)? {
-      let projected = input.model.projectedAnchor(anchor) ?? anchor
-      let entry = EntryIdentity(query: input.query, entryID: projected.entryID)
-      let renderID = input.model.renderingIdentity(for: entry)
-      let itemID = TimelineListItemID.row(renderID)
-      guard appliedItems.contains(itemID) || input.items.contains(itemID) else { return nil }
-      let offset = projected.offset.isFinite ? CGFloat(projected.offset) : 0
-      return (itemID, offset)
-    }
-
-    func isFocalItem(_ itemID: TimelineListItemID) -> Bool {
-      guard let input = currentInput, input.isDetailPage else { return false }
-      return itemID == .row(.focal(input.query, input.account))
-    }
-
-    func focalItemID() -> TimelineListItemID? {
-      guard let input = currentInput, input.isDetailPage else { return nil }
-      let candidate = TimelineListItemID.row(.focal(input.query, input.account))
-      return appliedItems.contains(candidate) ? candidate : nil
-    }
-
-    func makeLayoutCacheKey(for input: TimelineCollectionInput) -> TimelineLayoutCacheKey {
-      let dynamicType = DynamicTypeSize(traitCollection.preferredContentSizeCategory) ?? .large
-      return TimelineLayoutCacheKey(
-        width: max(1, collectionView.bounds.width),
-        bodySize: input.environment.readingDisplay.typography.bodySize,
-        detailSize: input.environment.readingDisplay.typography.detailSize,
-        lineHeight: input.environment.readingDisplay.lineHeight,
-        density: input.environment.readingDisplay.density,
-        mediaSize: input.environment.readingDisplay.mediaSize,
-        dynamicType: dynamicType)
-    }
-
-    func visibleViewportHeight() -> CGFloat {
-      let baseBottom = max(0, collectionView.adjustedContentInset.bottom - shortThreadTrailingInset)
-      return max(
-        0, collectionView.bounds.height - collectionView.adjustedContentInset.top - baseBottom)
-    }
-
-    func clampedContentOffsetY(forVisibleTop visibleTop: CGFloat) -> CGFloat {
-      TimelineAnchorCalculator.targetContentOffsetY(
-        itemMinY: visibleTop,
-        intraRowOffset: 0,
-        adjustedTopInset: collectionView.adjustedContentInset.top,
-        adjustedBottomInset: collectionView.adjustedContentInset.bottom,
-        contentHeight: collectionView.contentSize.height,
-        boundsHeight: collectionView.bounds.height)
-    }
-
-    func captureCurrentVisualAnchor() -> TimelineVisualAnchor? {
-      guard !appliedItems.isEmpty, layout.engine.count == appliedItems.count else { return nil }
-      let visibleTop = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
-      return TimelineAnchorCalculator.captureAnchor(
-        items: appliedItems,
-        frames: layout.engine.frames,
-        visibleTop: visibleTop,
-        preferRowsOnly: true)
-    }
-
-    func currentViewportAnchor(for renderingID: UUID) -> ViewportAnchor? {
-      guard let input = currentInput, input.renderingID == renderingID else { return nil }
-      guard let visual = captureCurrentVisualAnchor(),
-        let renderID = visual.itemID.renderingIdentity,
-        let entry = input.model.entryIdentity(for: renderID)
-      else { return nil }
-      return ViewportAnchor(entryID: entry.entryID, offset: Double(visual.intraRowOffset))
     }
   }
 #endif

@@ -142,9 +142,6 @@ public struct TimelinePageView: View {
   @State var localResultPosition = ScrollPosition(idType: TimelineRowRenderingIdentity.self)
   @State private var measurementsStorage = TimelineScrollMeasurements()
   var measurements: TimelineScrollMeasurements { measurementsStorage }
-  @State private var articleTrackerStorage = ArticleReadingPositionTracker()
-  var articleTracker: ArticleReadingPositionTracker { articleTrackerStorage }
-  @State var pendingArticleIDScroll: ArticleScrollAnchor?
   @Namespace var coordinateSpace
   @Namespace var contentCoordinateSpace
   @Namespace var zoomNamespace
@@ -355,14 +352,14 @@ public struct TimelinePageView: View {
   }
   var listHeader: ListSummary? { query.timeline == .list ? pageFacts.listHeader : nil }
   public var body: some View {
-    // The reader stores its content inline; the outer stage keeps that a single closure, so
-    // the article modifiers below do not grow the scroll reader's stack footprint.
-    ScrollViewReader { proxy in
-      TimelineStage { articleReading(proxy) }
-    }
+    TimelineStage { articleReading }
   }
-  private func articleReading(_ proxy: ScrollViewProxy) -> some View {
-    let nav = articleNavigation(proxy)
+  private var articleReading: some View {
+    #if canImport(UIKit)
+      let nav: ArticleNavigation? = usesUIKitContainer ? articleNavigationForUIKit() : nil
+    #else
+      let nav: ArticleNavigation? = nil
+    #endif
     let toolbarTarget = usesUIKitContainer ? focalArticleToolbarTarget : nil
     return TimelineStage {
       pageBody
@@ -374,34 +371,6 @@ public struct TimelinePageView: View {
         scrollScope: toolbarTarget?.scope,
         navigation: toolbarTarget != nil ? nav : nil)
     )
-    .onChange(of: typography.detailSize) { observeArticleLayoutIfNeeded() }
-    .onChange(of: readingLineHeight) { observeArticleLayoutIfNeeded() }
-    .onChange(of: dynamicType) { observeArticleLayoutIfNeeded() }
-    .onChange(of: pendingArticleIDScroll) {
-      guard let target = pendingArticleIDScroll else { return }
-      pendingArticleIDScroll = nil
-      proxy.scrollTo(target, anchor: .top)
-    }
-  }
-  /// Updates the environment-owned forwarder with this pass's closures and hands out an equal
-  /// `ArticleNavigation` on every pass, so the articles below are not redrawn for new closures
-  /// and the page's `@State` never retains closures that capture `self`.
-  private func articleNavigation(_ proxy: ScrollViewProxy) -> ArticleNavigation {
-    #if canImport(UIKit)
-      if usesUIKitContainer { return articleNavigationForUIKit() }
-    #endif
-    let forwarder = measurements.articleNavigationForwarder ?? ArticleNavigation.Forwarder()
-    measurements.articleNavigationForwarder = forwarder
-    forwarder.scroll = { target in
-      clearCorrection()
-      articleTracker.cancelRestore()
-      withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(target, anchor: .top) }
-    }
-    forwarder.reportBlockFrame = { scope, articleID, blockID, frame in
-      handleArticleBlockFrameInContent(
-        scope: scope, articleID: articleID, blockID: blockID, frame: frame)
-    }
-    return ArticleNavigation(forwarder: forwarder, contentCoordinateSpace: contentCoordinateSpace)
   }
   var pageBody: some View {
     localSearchControls(

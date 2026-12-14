@@ -5,10 +5,13 @@ import RoostIdentity
 import SwiftUI
 
 /// Stable diffable item identity for every cell participating in the single reading list layout.
-/// Both the preheated focal post and the authoritative focal post share `.row(.focal(...))`,
+/// Both the preheated focal post and the authoritative focal post share `.row(.focal(...))` and
+/// identical `.articleBlock` / `.articleTail` identities when splitting an expanded Article,
 /// preserving cell identity, height cache entries, and visual anchor across the switch.
 nonisolated enum TimelineListItemID: Hashable, Sendable {
   case row(TimelineRowRenderingIdentity)
+  case articleBlock(row: TimelineRowRenderingIdentity, articleID: String, blockID: String)
+  case articleTail(row: TimelineRowRenderingIdentity, articleID: String)
   case deletedPostDetail
   case publishedReplyNotice(PostIdentity)
   case inlineLoading
@@ -19,13 +22,22 @@ nonisolated enum TimelineListItemID: Hashable, Sendable {
   case laterWindow
 
   var renderingIdentity: TimelineRowRenderingIdentity? {
-    if case .row(let identity) = self { return identity }
-    return nil
+    switch self {
+    case .row(let identity), .articleBlock(let identity, _, _), .articleTail(let identity, _):
+      identity
+    default:
+      nil
+    }
+  }
+
+  var isRowHeader: Bool {
+    if case .row = self { return true }
+    return false
   }
 
   var isDecorativeOnly: Bool {
     switch self {
-    case .row: false
+    case .row, .articleBlock, .articleTail: false
     default: true
     }
   }
@@ -273,6 +285,24 @@ nonisolated struct TimelineVisualAnchor: Equatable, Sendable {
   let itemID: TimelineListItemID
   /// `visibleTop - itemFrame.minY`, where `visibleTop = contentOffsetY + adjustedTopInset`.
   let intraRowOffset: CGFloat
+  /// Clamped `0...1` fraction scrolled through `itemFrame.height` when captured.
+  let intraRowFraction: CGFloat
+
+  init(itemID: TimelineListItemID, intraRowOffset: CGFloat, intraRowFraction: CGFloat = 0) {
+    self.itemID = itemID
+    self.intraRowOffset = intraRowOffset.isFinite ? max(0, intraRowOffset) : 0
+    self.intraRowFraction = intraRowFraction.isFinite ? min(1, max(0, intraRowFraction)) : 0
+  }
+
+  /// Resolves the intra-item pixel offset for `itemHeight`, scaling proportionally when
+  /// typography, line height, Dynamic Type, or container width changed (`useFraction == true`).
+  func resolvedOffset(forItemHeight itemHeight: CGFloat, useFraction: Bool) -> CGFloat {
+    let height = itemHeight.isFinite ? max(0, itemHeight) : 0
+    if useFraction {
+      return intraRowFraction * height
+    }
+    return height > 0 ? min(intraRowOffset, height) : intraRowOffset
+  }
 }
 
 /// Pure calculations for anchor capture, offset compensation, short-thread trailing space, and
@@ -293,7 +323,9 @@ nonisolated enum TimelineAnchorCalculator {
       let frame = frames[idx]
       if frame.maxY > effectiveVisibleTop + 0.5 {
         let intra = max(0, effectiveVisibleTop - frame.minY)
-        return TimelineVisualAnchor(itemID: item, intraRowOffset: intra)
+        let fraction = frame.height > 0 ? min(1, max(0, intra / frame.height)) : 0
+        return TimelineVisualAnchor(
+          itemID: item, intraRowOffset: intra, intraRowFraction: fraction)
       }
     }
     // Fallback to the last eligible item if scrolled past the end.
@@ -302,7 +334,9 @@ nonisolated enum TimelineAnchorCalculator {
       if preferRowsOnly, item.isDecorativeOnly { continue }
       let frame = frames[idx]
       let intra = max(0, effectiveVisibleTop - frame.minY)
-      return TimelineVisualAnchor(itemID: item, intraRowOffset: intra)
+      let fraction = frame.height > 0 ? min(1, max(0, intra / frame.height)) : 0
+      return TimelineVisualAnchor(
+        itemID: item, intraRowOffset: intra, intraRowFraction: fraction)
     }
     return nil
   }
@@ -423,8 +457,11 @@ nonisolated struct TimelineRestoreStateMachine: Equatable, Sendable {
     let token: UInt64
     let targetID: TimelineListItemID
     let intraRowOffset: CGFloat
+    let intraRowFraction: CGFloat
+    let useFraction: Bool
     var remainingPasses: Int
     var previousError: CGFloat?
+    var visitedTargetYs: [CGFloat] = []
   }
 
   nonisolated enum State: Equatable, Sendable {
@@ -466,6 +503,8 @@ nonisolated struct TimelineRestoreStateMachine: Equatable, Sendable {
   mutating func beginRestore(
     targetID: TimelineListItemID,
     intraRowOffset: CGFloat,
+    intraRowFraction: CGFloat = 0,
+    useFraction: Bool = false,
     maxPasses: Int = defaultMaxPasses,
     overrideUser: Bool = false
   ) -> UInt64? {
@@ -477,6 +516,8 @@ nonisolated struct TimelineRestoreStateMachine: Equatable, Sendable {
         token: token,
         targetID: targetID,
         intraRowOffset: intraRowOffset,
+        intraRowFraction: intraRowFraction.isFinite ? min(1, max(0, intraRowFraction)) : 0,
+        useFraction: useFraction,
         remainingPasses: max(1, maxPasses),
         previousError: nil))
     return token
@@ -502,10 +543,17 @@ nonisolated struct TimelineRestoreStateMachine: Equatable, Sendable {
   }
 
   /// Evaluates a layout convergence pass for `token` given the current absolute offset error.
+  ///
+  /// When `targetY` is provided and moves to a previously unvisited coordinate (for example,
+  /// after newly materialized cells self-size on the first pass), the pass is allowed to apply
+  /// even if the error against the new frame is temporarily larger than the prior estimated error.
+  /// Revisiting a prior `targetY` or failing to shrink error against a stationary target stops
+  /// immediately to prevent oscillation.
   mutating func evaluatePass(
     token: UInt64,
     error: CGFloat,
-    tolerance: CGFloat = defaultTolerance
+    tolerance: CGFloat = defaultTolerance,
+    targetY: CGFloat? = nil
   ) -> ConvergenceStep {
     guard !isUserInteracting else {
       if case .restoring(let active) = state, active.token == token {
@@ -522,8 +570,18 @@ nonisolated struct TimelineRestoreStateMachine: Equatable, Sendable {
       state = .completed(token)
       return .reached
     }
-    if let prev = active.previousError, error >= prev - 0.25 {
-      // Error stopped shrinking; stop instead of oscillating.
+    let movedToNewTarget: Bool
+    if let targetY, targetY.isFinite {
+      let alreadyVisited = active.visitedTargetYs.contains { abs($0 - targetY) <= 0.5 }
+      movedToNewTarget = !alreadyVisited && !active.visitedTargetYs.isEmpty
+      if !alreadyVisited {
+        active.visitedTargetYs.append(targetY)
+      }
+    } else {
+      movedToNewTarget = false
+    }
+    if !movedToNewTarget, let prev = active.previousError, error >= prev - 0.25 {
+      // Error stopped shrinking on a stationary or oscillating target; stop instead of looping.
       state = .completed(token)
       return .stop
     }

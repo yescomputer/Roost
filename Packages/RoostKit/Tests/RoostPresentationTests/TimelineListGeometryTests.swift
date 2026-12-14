@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import RoostDomain
 import RoostIdentity
+import RoostText
 import SwiftUI
 import Testing
 
@@ -136,7 +137,9 @@ import Testing
     // Plan Section 3 example: old row minY = 100, reader scrolled 60 pt into it -> visibleTop = 160.
     let anchor = TimelineAnchorCalculator.captureAnchor(
       items: items, frames: frames, visibleTop: 160)
-    #expect(anchor == TimelineVisualAnchor(itemID: focalItemID(), intraRowOffset: 60))
+    #expect(anchor?.itemID == focalItemID())
+    #expect(anchor?.intraRowOffset == 60)
+    #expect(abs((anchor?.intraRowFraction ?? -1) - (60.0 / 220.0)) < 0.001)
 
     // Ancestors of height 280 inserted above -> new focal minY = 380 -> target visibleTop = 440.
     let offset = TimelineAnchorCalculator.targetContentOffsetY(
@@ -293,6 +296,18 @@ import Testing
     #expect(sm.evaluatePass(token: token3, error: 15) == .apply)
     #expect(sm.evaluatePass(token: token3, error: 15) == .stop)
     #expect(sm.state == .completed(token3))
+
+    // Self-sizing target jump (new unvisited targetY) is allowed to converge, while oscillating
+    // back to a previously visited targetY stops immediately.
+    let token4 = sm.beginRestore(targetID: targetB, intraRowOffset: 10)!
+    #expect(sm.evaluatePass(token: token4, error: 190, targetY: 1260) == .apply)
+    #expect(sm.evaluatePass(token: token4, error: 435, targetY: 1695) == .apply)
+    #expect(sm.evaluatePass(token: token4, error: 0.1, targetY: 1695) == .reached)
+
+    let token5 = sm.beginRestore(targetID: targetB, intraRowOffset: 10)!
+    #expect(sm.evaluatePass(token: token5, error: 100, targetY: 1200) == .apply)
+    #expect(sm.evaluatePass(token: token5, error: 120, targetY: 1320) == .apply)
+    #expect(sm.evaluatePass(token: token5, error: 120, targetY: 1200) == .stop)
   }
 
   // MARK: - Hosted Cell Visibility Synchronous Offscreen Teardown
@@ -322,5 +337,178 @@ import Testing
     visibility.unregisterOffscreenCleanup(id: id)
     visibility.endDisplay()
     #expect(cleanupCount == 1)
+  }
+
+  // MARK: - Split Article Items & Model Anchor Mapping
+
+  private func makeArticlePost(
+    postID: String = "focal-art-1",
+    articleID: String = "article-1",
+    blockIDs: [String] = ["0", "1", "2"],
+    withBody: Bool = true,
+    available: Bool = true,
+    filtered: FilterNotice? = nil
+  ) -> PostRowModel {
+    let blocks = blockIDs.enumerated().map { idx, id in
+      ArticleBlock(
+        id: id, kind: idx == 0 ? .heading : .paragraph,
+        text: TextDocument(rawText: "Block \(id)", textRevision: "r-\(id)", indexUnit: .utf16),
+        media: [], sources: [], headingLevel: idx == 0 ? 2 : nil)
+    }
+    let article = ArticlePreview(
+      id: articleID, title: "Split Article", preview: "Summary",
+      body: withBody ? ArticleBody(blocks: blocks, cover: nil) : nil,
+      readingStatus: withBody ? .full : .summary)
+    return PostRowModel(
+      id: PostIdentity(postID: postID), owner: owner, revision: 1, author: nil,
+      text: AttributedString("Lead-in"), createdAt: nil, counts: [:], media: [], quote: nil,
+      repostedBy: nil, article: article, available: available, filtered: filtered)
+  }
+
+  @Test func articleSplitPlanProducesIdenticalIDsForPreheatedAndFormalDetailAndSkipsOtherTimelines()
+  {
+    let postID = "focal-art-1"
+    let detailQuery = QueryIdentity(account: owner.id, timeline: .post, owner: postID)
+    let homeQuery = QueryIdentity(account: owner.id, timeline: .home)
+    let focalPost = makeArticlePost(postID: postID, blockIDs: ["h0", "p1", "p1", "p2"])
+
+    // Preheated split deduplicates block IDs and emits header -> blocks -> tail.
+    let preheatedPlan = TimelineArticleSplitPlan.resolvePreheated(
+      post: focalPost, query: detailQuery, account: owner)
+    let focalRowID = TimelineRowRenderingIdentity.focal(detailQuery, owner)
+    #expect(
+      preheatedPlan?.itemIDs == [
+        .row(focalRowID),
+        .articleBlock(row: focalRowID, articleID: "article-1", blockID: "h0"),
+        .articleBlock(row: focalRowID, articleID: "article-1", blockID: "p1"),
+        .articleBlock(row: focalRowID, articleID: "article-1", blockID: "p2"),
+        .articleTail(row: focalRowID, articleID: "article-1"),
+      ])
+
+    // Authoritative formal focal row produces the exact same sequence of item IDs.
+    let formalRow = TimelineEntryRow(
+      id: EntryIdentity(query: detailQuery, entryID: "entry-focal"),
+      pinned: false,
+      children: [TimelineChildRow(id: "c0", content: .post(focalPost))],
+      occurrences: [],
+      focalChildID: "c0")
+    let formalPlan = TimelineArticleSplitPlan.resolve(
+      row: formalRow, query: detailQuery, revealedPosts: [])
+    #expect(formalPlan?.itemIDs == preheatedPlan?.itemIDs)
+    #expect(formalPlan?.focalChildIndex == 0)
+
+    // Outline targets map directly to header and paragraph item IDs.
+    #expect(
+      TimelineArticleSplitPlan.itemID(
+        for: .beginning(article: "article-1"), rowIdentity: focalRowID) == .row(focalRowID))
+    #expect(
+      TimelineArticleSplitPlan.itemID(
+        for: .block(article: "article-1", block: "p2"), rowIdentity: focalRowID)
+        == .articleBlock(row: focalRowID, articleID: "article-1", blockID: "p2"))
+
+    // Non-detail timelines, summary-only, unavailable, and unrevealed filtered posts never split.
+    let homeRow = TimelineEntryRow(
+      id: EntryIdentity(query: homeQuery, entryID: "entry-home"),
+      pinned: false,
+      children: [TimelineChildRow(id: "c0", content: .post(focalPost))],
+      occurrences: [],
+      focalChildID: "c0")
+    #expect(
+      TimelineArticleSplitPlan.resolve(row: homeRow, query: homeQuery, revealedPosts: []) == nil)
+    #expect(
+      TimelineArticleSplitPlan.resolvePreheated(post: focalPost, query: homeQuery, account: owner)
+        == nil)
+
+    let summaryPost = makeArticlePost(postID: postID, withBody: false)
+    #expect(
+      TimelineArticleSplitPlan.resolvePreheated(
+        post: summaryPost, query: detailQuery, account: owner) == nil)
+
+    let unavailablePost = makeArticlePost(postID: postID, available: false)
+    #expect(
+      TimelineArticleSplitPlan.resolvePreheated(
+        post: unavailablePost, query: detailQuery, account: owner) == nil)
+
+    let filteredPost = makeArticlePost(
+      postID: postID, filtered: FilterNotice(rule: "r1", source: "local", summary: "Muted keyword"))
+    let filteredRow = TimelineEntryRow(
+      id: EntryIdentity(query: detailQuery, entryID: "entry-filtered"),
+      pinned: false,
+      children: [TimelineChildRow(id: "c0", content: .post(filteredPost))],
+      occurrences: [],
+      focalChildID: "c0")
+    #expect(
+      TimelineArticleSplitPlan.resolve(row: filteredRow, query: detailQuery, revealedPosts: [])
+        == nil)
+    #expect(
+      TimelineArticleSplitPlan.resolve(
+        row: filteredRow, query: detailQuery, revealedPosts: [postID])?.itemIDs.count == 5)
+  }
+
+  @Test func viewportAnchorMapperRoundTripsSplitParagraphsAndScalesFractionalOffsets() throws {
+    let query = QueryIdentity(account: owner.id, timeline: .post, owner: "focal-1")
+    let focalRow = TimelineRowRenderingIdentity.focal(query, owner)
+    let ancestorID = itemID("anc-1")
+    let headerID = TimelineListItemID.row(focalRow)
+    let b0 = TimelineListItemID.articleBlock(row: focalRow, articleID: "art-1", blockID: "0")
+    let b1 = TimelineListItemID.articleBlock(row: focalRow, articleID: "art-1", blockID: "1")
+    let tailID = TimelineListItemID.articleTail(row: focalRow, articleID: "art-1")
+    let replyID = itemID("reply-1")
+
+    let items = [ancestorID, headerID, b0, b1, tailID, replyID]
+    let frames = [
+      CGRect(x: 0, y: 0, width: 390, height: 120),
+      CGRect(x: 0, y: 120, width: 390, height: 180),
+      CGRect(x: 0, y: 300, width: 390, height: 100),
+      CGRect(x: 0, y: 400, width: 390, height: 200),
+      CGRect(x: 0, y: 600, width: 390, height: 150),
+      CGRect(x: 0, y: 750, width: 390, height: 110),
+    ]
+
+    // Reading 50 pt into block 1 (minY 400, height 200 -> visibleTop = 450, fraction = 0.25).
+    let captured = try #require(
+      TimelineAnchorCalculator.captureAnchor(items: items, frames: frames, visibleTop: 450))
+    #expect(captured.itemID == b1)
+    #expect(captured.intraRowOffset == 50)
+    #expect(abs(captured.intraRowFraction - 0.25) < 0.001)
+
+    // Equivalent model ViewportAnchor expresses offset relative to focal header (450 - 120 = 330).
+    let modelAnchor = try #require(
+      TimelineViewportAnchorMapper.modelAnchor(
+        from: captured, items: items, frames: frames,
+        entryIDForRow: { $0 == focalRow ? "entry-focal" : nil }))
+    #expect(modelAnchor == ViewportAnchor(entryID: "entry-focal", offset: 330))
+
+    // Round-tripping modelAnchor maps back to block 1 with intraRowOffset 50 and fraction 0.25.
+    let roundTripped = try #require(
+      TimelineViewportAnchorMapper.visualTarget(
+        for: modelAnchor, rowIdentity: focalRow, items: items, frames: frames))
+    #expect(roundTripped.itemID == b1)
+    #expect(abs(roundTripped.intraRowOffset - 50) < 0.01)
+    #expect(abs(roundTripped.intraRowFraction - 0.25) < 0.001)
+
+    // Scaling across a typography change (height 200 -> 320) keeps 25% (= 80 pt).
+    #expect(abs(roundTripped.resolvedOffset(forItemHeight: 320, useFraction: true) - 80) < 0.01)
+    #expect(abs(roundTripped.resolvedOffset(forItemHeight: 320, useFraction: false) - 50) < 0.01)
+
+    // Paragraph anchor extraction yields block 1 inside paragraphs, nil on header/tail/replies.
+    let paragraphAnchor = try #require(
+      TimelineViewportAnchorMapper.articleParagraphAnchor(from: captured, owner: owner))
+    #expect(paragraphAnchor.blockID == "1")
+    #expect(paragraphAnchor.articleID == "art-1")
+    #expect(abs(paragraphAnchor.fractionInBlock - 0.25) < 0.001)
+
+    let headerAnchor = TimelineAnchorCalculator.captureAnchor(
+      items: items, frames: frames, visibleTop: 140)
+    let tailAnchor = TimelineAnchorCalculator.captureAnchor(
+      items: items, frames: frames, visibleTop: 620)
+    let replyAnchor = TimelineAnchorCalculator.captureAnchor(
+      items: items, frames: frames, visibleTop: 780)
+    #expect(
+      TimelineViewportAnchorMapper.articleParagraphAnchor(from: headerAnchor, owner: owner) == nil)
+    #expect(
+      TimelineViewportAnchorMapper.articleParagraphAnchor(from: tailAnchor, owner: owner) == nil)
+    #expect(
+      TimelineViewportAnchorMapper.articleParagraphAnchor(from: replyAnchor, owner: owner) == nil)
   }
 }

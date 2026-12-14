@@ -18,9 +18,15 @@
       loads: [LoadDirection: DirectionLoadState],
       canReadEarlier: Bool,
       windowLoading: Bool,
-      isPreheated: Bool
+      isPreheated: Bool,
+      section: TimelineRowSection
     )
-    case preheatedFocal(postID: PostIdentity?, revision: UInt64, density: ReadingDensity)
+    case preheatedFocal(
+      postID: PostIdentity?, revision: UInt64, density: ReadingDensity, section: TimelinePostSection
+    )
+    case articleBlock(
+      postID: PostIdentity?, revision: UInt64, block: ArticleBlock, focused: Bool, isPreheated: Bool
+    )
     case deletedPostDetail
     case publishedReplyNotice(PostIdentity)
     case inlineLoading
@@ -65,7 +71,7 @@
     let refreshAction: RefreshAction?
     let topStatusInsetHeight: CGFloat
     let scrollRequest: TimelineListScrollRequest?
-    let hasPendingArticleRestore: @MainActor () -> Bool
+    let articlePositions: ArticleReadingPositionStore?
     let onViewportMetricsChanged:
       @MainActor (
         _ normalizedOffset: CGFloat,
@@ -76,11 +82,8 @@
         _ contentHeight: CGFloat
       ) -> Void
     let onViewportSizeChanged: @MainActor (_ width: CGFloat, _ height: CGFloat) -> Void
-    let onUserScrollBegan: @MainActor () -> Void
     let onScrollSettled: @MainActor () -> Void
     let onVisibleEntriesChanged: @MainActor ([EntryIdentity]) -> Void
-    let onArticleBlockFrameInContent:
-      @MainActor (ArticleScrollScope, String, String, CGRect) -> Void
     let onAtTopChanged: @MainActor (Bool) -> Void
   }
 
@@ -113,7 +116,7 @@
     let replyOrderToken: String
     let topStatusInsetHeight: CGFloat
     let scrollRequest: TimelineListScrollRequest?
-    let hasPendingArticleRestore: @MainActor () -> Bool
+    let articlePositions: ArticleReadingPositionStore?
     let onBindController: @MainActor (TimelineCollectionViewController?) -> Void
     let onViewportMetricsChanged:
       @MainActor (
@@ -125,11 +128,8 @@
         _ contentHeight: CGFloat
       ) -> Void
     let onViewportSizeChanged: @MainActor (_ width: CGFloat, _ height: CGFloat) -> Void
-    let onUserScrollBegan: @MainActor () -> Void
     let onScrollSettled: @MainActor () -> Void
     let onVisibleEntriesChanged: @MainActor ([EntryIdentity]) -> Void
-    let onArticleBlockFrameInContent:
-      @MainActor (ArticleScrollScope, String, String, CGRect) -> Void
     let onAtTopChanged: @MainActor (Bool) -> Void
 
     func makeUIViewController(context: Context) -> TimelineCollectionViewController {
@@ -185,13 +185,11 @@
         refreshAction: context.environment.refresh,
         topStatusInsetHeight: topStatusInsetHeight,
         scrollRequest: scrollRequest,
-        hasPendingArticleRestore: hasPendingArticleRestore,
+        articlePositions: articlePositions,
         onViewportMetricsChanged: onViewportMetricsChanged,
         onViewportSizeChanged: onViewportSizeChanged,
-        onUserScrollBegan: onUserScrollBegan,
         onScrollSettled: onScrollSettled,
         onVisibleEntriesChanged: onVisibleEntriesChanged,
-        onArticleBlockFrameInContent: onArticleBlockFrameInContent,
         onAtTopChanged: onAtTopChanged)
     }
   }

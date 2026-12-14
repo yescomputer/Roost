@@ -51,6 +51,7 @@ struct PostTranslationLifecycle: ViewModifier {
   let input: PostTranslationInput
   let previewOnly: Bool
   let pageOwned: Bool
+  var enabled = true
   @State private var visible = false
   @Environment(\.timelineExposureEnabled) private var exposureEnabled
   @Environment(\.scenePhase) private var scenePhase
@@ -63,29 +64,33 @@ struct PostTranslationLifecycle: ViewModifier {
       pendingLanguageCheck: input.pendingLanguageCheck)
   }
   func body(content: Content) -> some View {
-    let modelID = ObjectIdentifier(translation)
-    let lifecycleKey = LifecycleKey(modelID: modelID, input: current)
-    content
-      .modifier(
-        TimelineCellVisibilityModifier(
-          threshold: .tenth,
-          onVisibilityChange: { visible = $0 },
-          onImmediateOffscreen: {
-            visible = false
-            if !pageOwned { translation.suspend() }
-          })
-      )
-      .onChange(of: ModelTarget(model: translation, pageOwned: pageOwned)) { old, new in
-        if old.model !== new.model, !old.pageOwned { old.model.suspend() }
-      }
-      .onChange(of: lifecycleKey, initial: true) { translation.update(current) }
-      .task(id: lifecycleKey) {
-        await translation.runAutomaticLifecycle(for: current)
-      }
-      .task(id: AttemptKey(modelID: modelID, attempt: translation.attempt)) {
-        if !previewOnly, !pageOwned { await translation.run(using: translator) }
-      }
-      .onDisappear { if !pageOwned { translation.suspend() } }
+    if enabled {
+      let modelID = ObjectIdentifier(translation)
+      let lifecycleKey = LifecycleKey(modelID: modelID, input: current)
+      content
+        .modifier(
+          TimelineCellVisibilityModifier(
+            threshold: .tenth,
+            onVisibilityChange: { visible = $0 },
+            onImmediateOffscreen: {
+              visible = false
+              if !pageOwned { translation.suspend() }
+            })
+        )
+        .onChange(of: ModelTarget(model: translation, pageOwned: pageOwned)) { old, new in
+          if old.model !== new.model, !old.pageOwned { old.model.suspend() }
+        }
+        .onChange(of: lifecycleKey, initial: true) { translation.update(current) }
+        .task(id: lifecycleKey) {
+          await translation.runAutomaticLifecycle(for: current)
+        }
+        .task(id: AttemptKey(modelID: modelID, attempt: translation.attempt)) {
+          if !previewOnly, !pageOwned { await translation.run(using: translator) }
+        }
+        .onDisappear { if !pageOwned { translation.suspend() } }
+    } else {
+      content
+    }
   }
 }
 

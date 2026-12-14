@@ -53,25 +53,6 @@ extension TimelinePageView {
     uiKitScrollRequest = TimelineListScrollRequest(
       sequence: measurements.nextUIKitScrollSequence, kind: kind)
   }
-
-  func handleArticleBlockFrameInContent(
-    scope: ArticleScrollScope, articleID: String, blockID: String, frame: CGRect
-  ) {
-    articleTracker.configure(owner: account)
-    articlePositions?.recordLiveFrame(frame, blockID: blockID, for: account, query: query)
-    if onScreen {
-      articleTracker.recordBlock(
-        scope: scope, articleID: articleID, blockID: blockID, frame: frame,
-        normalizedScrollOffset: measurements.normalizedScrollOffset,
-        visibleHeight: measurements.containerHeight,
-        layout: currentArticleLayoutSignature,
-        scrollContentHeight: measurements.scrollContentHeight)
-      applyArticleRestoreIfNeeded()
-    } else {
-      articleTracker.recordCoveredBlockFrame(
-        scope: scope, articleID: articleID, blockID: blockID, frame: frame)
-    }
-  }
 }
 
 #if canImport(UIKit)
@@ -90,7 +71,6 @@ extension TimelinePageView {
         mediaEnvironment: environment,
         zoomScope: zoomScope,
         zoomNamespace: zoomNamespace,
-        cellContentSpace: contentCoordinateSpace,
         onReveal: { revealed.insert($0) },
         onOpenMedia: { post, media, source, placement, isRevealed in
           let settings = sensitiveSettings?.settings(for: account)
@@ -169,7 +149,7 @@ extension TimelinePageView {
         replyOrderToken: replyOrderToken,
         topStatusInsetHeight: topStatusBarHeight,
         scrollRequest: uiKitScrollRequest,
-        hasPendingArticleRestore: { articleTracker.pendingRestore != nil },
+        articlePositions: articlePositions,
         onBindController: { controller in
           measurements.uiKitController = controller
         },
@@ -188,22 +168,12 @@ extension TimelinePageView {
           model.recordScrollOffset(
             Double(rawOffset), renderingID: renderingID,
             normalizedOffset: Double(normalizedOffset))
-          articleTracker.configure(owner: account)
-          observeArticleLayoutIfNeeded()
-          articleTracker.observeScroll(
-            normalizedScrollOffset: normalizedOffset, visibleHeight: containerHeight)
-          applyArticleRestoreIfNeeded()
         },
         onViewportSizeChanged: { width, height in
           guard model.owns(query: query, account: account), model.renderingID == renderingID
           else { return }
           measurements.containerWidth = width
           measurements.containerHeight = height
-          articleTracker.configure(owner: account)
-          observeArticleLayoutIfNeeded()
-        },
-        onUserScrollBegan: {
-          articleTracker.cancelRestore()
         },
         onScrollSettled: {
           guard model.owns(query: query, account: account), model.renderingID == renderingID
@@ -215,10 +185,6 @@ extension TimelinePageView {
             model.renderingID == renderingID
           else { return }
           model.visibleEntries(entries, renderingID: renderingID)
-        },
-        onArticleBlockFrameInContent: { scope, articleID, blockID, contentFrame in
-          handleArticleBlockFrameInContent(
-            scope: scope, articleID: articleID, blockID: blockID, frame: contentFrame)
         },
         onAtTopChanged: { nextAtTop in
           if atTop != nextAtTop { atTop = nextAtTop }
@@ -233,23 +199,9 @@ extension TimelinePageView {
       let controller = measurements.uiKitController
       let reduceMotion = self.reduceMotion
       forwarder.scroll = { [weak controller] target in
-        articleTracker.cancelRestore()
         controller?.scrollToArticleAnchor(target, animated: !reduceMotion)
       }
-      forwarder.reportBlockFrame = { [weak controller] scope, articleID, blockID, frameInCell in
-        if let controller {
-          controller.receiveArticleBlockFrameInCell(
-            scope: scope, articleID: articleID, blockID: blockID, frameInCell: frameInCell)
-        } else {
-          handleArticleBlockFrameInContent(
-            scope: scope, articleID: articleID, blockID: blockID, frame: frameInCell)
-        }
-      }
-      forwarder.reportBeginningOffset = { [weak controller] scope, articleID, yInCell in
-        controller?.receiveArticleBeginningOffsetInCell(
-          scope: scope, articleID: articleID, yInCell: yInCell)
-      }
-      return ArticleNavigation(forwarder: forwarder, contentCoordinateSpace: contentCoordinateSpace)
+      return ArticleNavigation(forwarder: forwarder)
     }
 
     func uiKitNavigationLifecycle<Content: View>(_ content: Content) -> some View {
@@ -260,7 +212,6 @@ extension TimelinePageView {
             scenePhase == .active, model.owns(query: query, account: account)
           else { return }
           resetReadingChrome()
-          articleTracker.cancelRestore()
           enqueueUIKitScrollRequest(.top(animated: !reduceMotion))
         }
     }
@@ -288,12 +239,50 @@ extension TimelinePageView {
 
       if rows.isEmpty {
         if let preheated = preheatedDisplay.post {
-          let focalID = TimelineListItemID.row(.focal(query, account))
-          result.items.append(focalID)
-          result.contents[focalID] = .preheatedFocal(
-            .init(post: preheated, density: density))
-          result.signatures[focalID] = .preheatedFocal(
-            postID: preheated.id, revision: preheated.revision, density: density)
+          if let split = TimelineArticleSplitPlan.resolvePreheated(
+            post: preheated, query: query, account: account),
+            let article = preheated.article,
+            let body = article.body
+          {
+            let renderCache = measurements.articleRenderCache
+            renderCache.prepare(for: article)
+            let rowStateItem = TimelineRowStateKey.Item.focal(query, account)
+            for segment in split.segments {
+              let id = segment.itemID
+              result.items.append(id)
+              switch segment {
+              case .header:
+                result.contents[id] = .preheatedFocal(
+                  .init(post: preheated, density: density, section: .articleHeader))
+                result.signatures[id] = .preheatedFocal(
+                  postID: preheated.id, revision: preheated.revision, density: density,
+                  section: .articleHeader)
+              case .block(_, let blockIndex, _):
+                let block = body.blocks[blockIndex]
+                let rendered = renderCache.renderedText(for: block, articleID: article.id)
+                result.contents[id] = .articleBlock(
+                  .init(
+                    post: preheated, block: block, rendered: rendered, focused: false,
+                    entry: nil, child: nil, rowStateItem: rowStateItem))
+                result.signatures[id] = .articleBlock(
+                  postID: preheated.id, revision: preheated.revision, block: block, focused: false,
+                  isPreheated: true)
+              case .tail:
+                result.contents[id] = .preheatedFocal(
+                  .init(post: preheated, density: density, section: .articleTail))
+                result.signatures[id] = .preheatedFocal(
+                  postID: preheated.id, revision: preheated.revision, density: density,
+                  section: .articleTail)
+              }
+            }
+          } else {
+            let focalID = TimelineListItemID.row(.focal(query, account))
+            result.items.append(focalID)
+            result.contents[focalID] = .preheatedFocal(
+              .init(post: preheated, density: density, section: .full))
+            result.signatures[focalID] = .preheatedFocal(
+              postID: preheated.id, revision: preheated.revision, density: density, section: .full)
+          }
           switch preheatedDisplay {
           case .loading:
             result.items.append(.inlineLoading)
@@ -352,7 +341,7 @@ extension TimelinePageView {
         for row in rows {
           let renderID = row.renderingIdentity
           let itemID = TimelineListItemID.row(renderID)
-          guard seenIDs.insert(itemID).inserted else { continue }
+          guard !seenIDs.contains(itemID) else { continue }
           let version = model.rowVersion(row.id) ?? UUID()
           let focused = model.focus.entry == row.id
           let hasWindowGap = !row.windowGaps.isEmpty
@@ -375,16 +364,73 @@ extension TimelinePageView {
           let canReadEarlier = hasWindowGap && pageState?.earlierWindow != nil
           let windowLoading = hasWindowGap && model.hasActiveLoad
 
-          result.items.append(itemID)
-          result.contents[itemID] = .row(
-            .init(
-              row: row, version: version, focused: focused, revealedPosts: revealedPosts,
-              loads: loads, readStartedAt: pageState?.lastRefresh?.startedAt,
-              canReadEarlier: canReadEarlier, windowLoading: windowLoading))
-          result.signatures[itemID] = .row(
-            version: version, focused: focused, revealedPosts: revealedPosts, loads: loads,
-            canReadEarlier: canReadEarlier, windowLoading: windowLoading, isPreheated: false)
-          result.rowVersions[itemID] = version
+          if let split = TimelineArticleSplitPlan.resolve(
+            row: row, query: query, revealedPosts: revealedPosts),
+            let focalChildIndex = split.focalChildIndex,
+            case .post(let focalPost) = row.children[focalChildIndex].content,
+            let article = focalPost.article,
+            let body = article.body
+          {
+            let renderCache = measurements.articleRenderCache
+            renderCache.prepare(for: article)
+            let focalChild = row.children[focalChildIndex]
+            let rowStateItem = TimelineRowStateKey.Item.focal(query, account)
+            for segment in split.segments {
+              let segID = segment.itemID
+              guard seenIDs.insert(segID).inserted else { continue }
+              result.items.append(segID)
+              switch segment {
+              case .header:
+                let section = TimelineRowSection.articleHeader(focalChildIndex: focalChildIndex)
+                result.contents[segID] = .row(
+                  .init(
+                    row: row, version: version, focused: focused, revealedPosts: revealedPosts,
+                    loads: loads, readStartedAt: pageState?.lastRefresh?.startedAt,
+                    canReadEarlier: canReadEarlier, windowLoading: windowLoading, section: section))
+                result.signatures[segID] = .row(
+                  version: version, focused: focused, revealedPosts: revealedPosts, loads: loads,
+                  canReadEarlier: canReadEarlier, windowLoading: windowLoading, isPreheated: false,
+                  section: section)
+                result.rowVersions[segID] = version
+              case .block(_, let blockIndex, _):
+                let block = body.blocks[blockIndex]
+                let rendered = renderCache.renderedText(for: block, articleID: article.id)
+                result.contents[segID] = .articleBlock(
+                  .init(
+                    post: focalPost, block: block, rendered: rendered, focused: focused,
+                    entry: row.id, child: focalChild.id, rowStateItem: rowStateItem))
+                result.signatures[segID] = .articleBlock(
+                  postID: focalPost.id, revision: focalPost.revision, block: block,
+                  focused: focused, isPreheated: false)
+                result.rowVersions[segID] = version
+              case .tail:
+                let section = TimelineRowSection.articleTail(focalChildIndex: focalChildIndex)
+                result.contents[segID] = .row(
+                  .init(
+                    row: row, version: version, focused: focused, revealedPosts: revealedPosts,
+                    loads: loads, readStartedAt: pageState?.lastRefresh?.startedAt,
+                    canReadEarlier: canReadEarlier, windowLoading: windowLoading, section: section))
+                result.signatures[segID] = .row(
+                  version: version, focused: focused, revealedPosts: revealedPosts, loads: loads,
+                  canReadEarlier: canReadEarlier, windowLoading: windowLoading, isPreheated: false,
+                  section: section)
+                result.rowVersions[segID] = version
+              }
+            }
+          } else {
+            guard seenIDs.insert(itemID).inserted else { continue }
+            result.items.append(itemID)
+            result.contents[itemID] = .row(
+              .init(
+                row: row, version: version, focused: focused, revealedPosts: revealedPosts,
+                loads: loads, readStartedAt: pageState?.lastRefresh?.startedAt,
+                canReadEarlier: canReadEarlier, windowLoading: windowLoading, section: .full))
+            result.signatures[itemID] = .row(
+              version: version, focused: focused, revealedPosts: revealedPosts, loads: loads,
+              canReadEarlier: canReadEarlier, windowLoading: windowLoading, isPreheated: false,
+              section: .full)
+            result.rowVersions[itemID] = version
+          }
 
           if query.timeline == .post, let reply = publishedReply,
             row.children.contains(where: {

@@ -101,6 +101,7 @@ struct TimelinePostCell: View {
   var rowStateItem: TimelineRowStateKey.Item? = nil
   var mediaGrid = false
   var conversationConnection: TimelineConversationConnection = .none
+  var section: TimelinePostSection = .full
   @Environment(\.postActions.timelineFeedback) private var feedback
   var body: some View {
     Group {
@@ -122,7 +123,9 @@ struct TimelinePostCell: View {
         content()
       }
     }.modifier(
-      PostExposureTracking(occurrence: occurrence, model: model, renderingID: renderingID))
+      PostExposureTracking(
+        occurrence: section == .articleTail ? nil : occurrence, model: model,
+        renderingID: renderingID))
   }
   private func source(for media: Media) -> ReadingZoomSource? {
     post.id.map { postID in
@@ -141,6 +144,7 @@ struct TimelinePostCell: View {
     } else {
       TimelinePostView(
         post: post, images: images, environment: environment, expanded: expanded,
+        section: section,
         recommendationFeedback: feedback,
         openMedia: { media, revealed in
           openMedia(media, source(for: media), revealed)

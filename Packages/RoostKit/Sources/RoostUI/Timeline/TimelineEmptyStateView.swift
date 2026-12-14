@@ -378,6 +378,8 @@ extension Optional where Wrapped == DirectionLoadState {
   /// Weak handle to the forwarder owned by the page's `articleNavigation` environment value so
   /// closures capturing the page do not retain `TimelineScrollMeasurements` in a cycle.
   weak var articleNavigationForwarder: ArticleNavigation.Forwarder?
+  /// Caches rendered `AttributedString` and CJK detection per Article block across snapshot rebuilds.
+  let articleRenderCache = ArticleBlockRenderCache()
 }
 
 extension TimelinePageView {

@@ -25,7 +25,6 @@ extension TimelinePageView {
         resetReadingChrome()
         guard homeRoot else {
           clearCorrection()
-          articleTracker.cancelRestore()
           withAnimation(reduceMotion ? nil : .default) {
             if model.isSearchingLoadedPosts {
               localResultPosition.scrollTo(edge: .top)
@@ -42,7 +41,6 @@ extension TimelinePageView {
         case .none: break
         case .top(let refresh):
           clearCorrection()
-          articleTracker.cancelRestore()
           model.clearNewPostNotice()
           withAnimation(reduceMotion ? nil : .default) { position.scrollTo(edge: .top) }
           if refresh { model.load(.refresh, showLatest: true) }
@@ -64,7 +62,6 @@ extension TimelinePageView {
         ) {
           guard model.consumeNewPosts(renderingID: renderingID) else { return }
           clearCorrection()
-          articleTracker.cancelRestore()
           withAnimation(reduceMotion ? nil : .default) { position.scrollTo(edge: .top) }
         }
       }
@@ -181,7 +178,6 @@ extension TimelinePageView {
         // any pending position correction; programmatic animation keeps its anchor.
         if phase == .interacting || phase == .decelerating {
           clearCorrection()
-          articleTracker.cancelRestore()
         }
         if onScreen, exposureEnabled, scenePhase == .active,
           measurements.pagination.phaseChanged(
@@ -249,13 +245,6 @@ extension TimelinePageView {
         }
         synchronizeActivity()
         applyCorrectionIfMeasured()
-        if articleTracker.prepareForAppear(
-          store: articlePositions, owner: account, query: query,
-          currentLayout: currentArticleLayoutSignature,
-          scrollContentHeight: measurements.scrollContentHeight)
-        {
-          applyArticleRestoreIfNeeded()
-        }
       }
       .environment(\.inlinePlaybackEnabled, onScreen && exposureIsActive)
       .onChange(of: pageVisible) {
@@ -273,8 +262,11 @@ extension TimelinePageView {
         appearances = max(0, appearances - 1)
         // A gallery owns a handoff from this same page. A navigation departure does not.
         if mediaItem == nil {
-          articleTracker.prepareForDisappear(
-            store: articlePositions, owner: account, query: query)
+          #if canImport(UIKit)
+            if usesUIKitContainer {
+              measurements.uiKitController?.persistCurrentArticleAnchor()
+            }
+          #endif
           invalidatePlaybackResume()
         }
         resetReadingChrome()
@@ -408,11 +400,6 @@ extension TimelinePageView {
     measurements.normalizedScrollOffset = new.normalizedOffset
     measurements.correctionMoves.reported()
     updateSectionControlsPin()
-    articleTracker.configure(owner: account)
-    observeArticleLayoutIfNeeded()
-    articleTracker.observeScroll(
-      normalizedScrollOffset: new.normalizedOffset, visibleHeight: new.containerHeight)
-    applyArticleRestoreIfNeeded()
     recordTimelineScrollEvent(
       [
         "event": "geometry", "offset": String(describing: new.offset),
@@ -496,9 +483,6 @@ extension TimelinePageView {
         measurements.containerWidth = 0
         measurements.containerHeight = 0
         measurements.normalizedScrollOffset = 0
-        articleTracker.reset()
-        articleTracker.configure(owner: account)
-        pendingArticleIDScroll = nil
         uiKitScrollRequest = nil
         topStatusBarHeight = 0
         correctionContentY = nil

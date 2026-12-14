@@ -11,13 +11,6 @@ import Testing
 
 @testable import RoostUI
 
-private protocol InnerSizeReporting {
-  static var innerSize: Int { get }
-}
-extension ScrollViewReader: InnerSizeReporting {
-  static var innerSize: Int { MemoryLayout<Content>.size }
-}
-
 @MainActor struct ViewStackFootprintTests {
   @Test func rowAndRestrictionModelsKeepReferenceSizedInlineFootprintAndValueSemantics() {
     #expect(MemoryLayout<EffectivePostRestrictions>.size <= 16)
@@ -75,9 +68,7 @@ extension ScrollViewReader: InnerSizeReporting {
   }
 
   @Test func timelineAndPostViewsKeepBoundedInlineBodyFootprints() throws {
-    let scrollReaderInnerSize = try #require(
-      (TimelinePageView.Body.self as? any InnerSizeReporting.Type)?.innerSize)
-    #expect(scrollReaderInnerSize <= 256)
+    #expect(MemoryLayout<TimelinePageView.Body>.size <= 256)
     #expect(MemoryLayout<TimelinePostView>.size <= 2048)
     #expect(MemoryLayout<TimelinePostView.Body>.size <= 8192)
     #if canImport(UIKit)

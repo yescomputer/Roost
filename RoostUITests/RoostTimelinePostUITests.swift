@@ -640,7 +640,15 @@ final class RoostTimelinePostUITests: RoostUITestCase {
     let paragraph = app.staticTexts.matching(
       NSPredicate(format: "label BEGINSWITH %@", "Section paragraph 12.")
     ).firstMatch
-    XCTAssertTrue(paragraph.exists)
+    XCTAssertTrue(paragraph.waitForExistence(timeout: 5))
+    // Bring paragraph 12 into the upper half of the viewport so cell recycling keeps it as the
+    // anchored paragraph across text-size increases and landscape rotation.
+    if paragraph.frame.minY > page.frame.midY {
+      let start = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.65))
+      let end = page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+      start.press(forDuration: 0.05, thenDragTo: end)
+      XCTAssertTrue(paragraph.waitForExistence(timeout: 5))
+    }
 
     let textSizeMenu = app.buttons["article-text-size"].firstMatch
     XCTAssertTrue(textSizeMenu.waitForExistence(timeout: 5))
@@ -652,11 +660,12 @@ final class RoostTimelinePostUITests: RoostUITestCase {
 
     XCUIDevice.shared.orientation = .landscapeLeft
     XCTAssertTrue(waitForCondition(timeout: 5) { app.frame.width > app.frame.height })
-    XCTAssertTrue(paragraph.exists)
+    XCTAssertTrue(paragraph.waitForExistence(timeout: 5))
     XCUIDevice.shared.orientation = .portrait
     XCTAssertTrue(waitForCondition(timeout: 5) { app.frame.height > app.frame.width })
-    XCTAssertTrue(paragraph.exists)
+    XCTAssertTrue(paragraph.waitForExistence(timeout: 5))
 
+    if !embedded.isHittable { page.swipeUp() }
     if embedded.isHittable {
       embedded.tap()
       XCTAssertTrue(

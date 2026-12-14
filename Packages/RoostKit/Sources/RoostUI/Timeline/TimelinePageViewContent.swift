@@ -165,7 +165,6 @@ extension TimelinePageView {
         else { return }
         measurements.scrollContentHeight = height
         applyCorrectionIfMeasured()
-        applyArticleRestoreIfNeeded()
       }
     }
     .modifier(TimelineContainerWidthModifier())
@@ -676,7 +675,7 @@ extension TimelinePageView {
     }
   }
   func applyCorrectionIfMeasured() {
-    guard onScreen, !model.isViewportRetained, articleTracker.pendingRestore == nil,
+    guard onScreen, !model.isViewportRetained,
       let target = correction, let y = correctionContentY,
       let range = measurements.scrollRange,
       let height = measurements.scrollContentHeight,

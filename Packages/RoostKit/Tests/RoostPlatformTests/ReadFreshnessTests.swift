@@ -260,8 +260,12 @@ private actor ReadSnapshotBoundary: HTTPTransport {
     await boundary.arm(profile.endpoint.baseURL.lastPathComponent)
     let first = Task { try await source.fetch(a) }
     _ = try await boundary.entered.next()
+    let flights = await context.sender.pipeline.debugReadFlights()
     let second = Task { try await source.fetch(b) }
-    try await Task.sleep(for: .milliseconds(150))
+    try await withTestDeadline(.seconds(15)) {
+      for await state in flights { if state.waiters == 2 { return } }
+      throw TestWaitFailure.timedOut
+    }
     boundary.release.release()
     let rowA = try await install(first.value, a, store, source)
     let rowB = try await install(second.value, b, store, source)

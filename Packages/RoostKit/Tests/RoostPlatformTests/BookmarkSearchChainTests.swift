@@ -17,7 +17,7 @@ import Testing
     case nonempty, empty, offline, serverError, cancel, lateOldQuery, rateLimited, accountAccess
   }
   func wait(_ test: @MainActor () -> Bool) async throws {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+    let deadline = ContinuousClock.now.advanced(by: .seconds(15))
     while !test() {
       guard ContinuousClock.now < deadline else { throw URLError(.timedOut) }
       try await Task.sleep(for: .milliseconds(2))

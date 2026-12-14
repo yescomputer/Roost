@@ -37,10 +37,7 @@ import Testing
             instructions: direction == .refresh ? [.add([entry])] : [.replace("target", entry)]),
           issues: []),
         ticket: ticket,
-        lease: RequestLease(
-          credential: CredentialRef(
-            account: s.base.owner,
-            audience: .xWeb, mode: .cookie, revision: 1), queryGeneration: ticket.generation))
+        lease: ticket.cookieLease(s.base.owner))
     }
     try await replace(.module([target, sibling]))
     let generation = try await s.store.snapshot(initial.binding).state.generation

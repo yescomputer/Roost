@@ -45,10 +45,7 @@ import Testing
     for key in s.profile.normalization.timelinePath.reversed() { page = .object([key: page]) }
     await s.transport.replace([page])
     let ticket = try await s.store.begin(.refresh, binding: s.binding)
-    let delivery = try await s.source.fetch(ticket)
-    try await s.source.validate(delivery.lease)
-    try await s.store.commit(delivery.batch, ticket: ticket, lease: delivery.lease)
-    await s.source.release(delivery.lease)
+    try await s.store.commitFetched(ticket, from: s.source)
     let rows = try await TimelineProjector().project(s.store.snapshot(s.binding))
     let posts = rows.flatMap(\.children).compactMap {
       if case .post(let post) = $0.content { post } else { nil }

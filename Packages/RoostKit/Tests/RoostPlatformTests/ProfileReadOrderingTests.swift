@@ -188,26 +188,18 @@ import Testing
       try await release.wait()
       if failing { throw URLError(.networkConnectionLost) }
     }
+    func stopDuringRead<Value>(_ model: ProfileReadModel<Value>) async throws {
+      let job = Task { await model.load() }
+      _ = try await entered.next()
+      model.stop()
+      release.release()
+      await job.value
+      #expect(model.value == nil && !model.loading && !model.failed)
+    }
     if route == "about" {
-      let model = ProfileReadModel<AccountAbout>(fetch: {
-        try await s.details.about(s.target, username: "synthetic", owner: s.owner)
-      })
-      let job = Task { await model.load() }
-      _ = try await entered.next()
-      model.stop()
-      release.release()
-      await job.value
-      #expect(model.value == nil && !model.loading && !model.failed)
+      try await stopDuringRead(s.aboutModel())
     } else {
-      let model = ProfileReadModel<FollowingContextPage>(fetch: {
-        try await s.details.followingContext(s.target, owner: s.owner)
-      })
-      let job = Task { await model.load() }
-      _ = try await entered.next()
-      model.stop()
-      release.release()
-      await job.value
-      #expect(model.value == nil && !model.loading && !model.failed)
+      try await stopDuringRead(s.contextModel())
     }
   }
   @Test(arguments: ["about", "context"])
@@ -220,26 +212,18 @@ import Testing
       entered.send(())
       try await release.wait()
     }
+    func cancelDuringRead<Value>(_ model: ProfileReadModel<Value>) async throws {
+      let job = Task { await model.load() }
+      _ = try await entered.next()
+      job.cancel()
+      release.release()
+      await job.value
+      #expect(!model.loading && !model.failed && model.value == nil)
+    }
     if route == "about" {
-      let model = ProfileReadModel<AccountAbout>(fetch: {
-        try await s.details.about(s.target, username: "synthetic", owner: s.owner)
-      })
-      let job = Task { await model.load() }
-      _ = try await entered.next()
-      job.cancel()
-      release.release()
-      await job.value
-      #expect(!model.loading && !model.failed && model.value == nil)
+      try await cancelDuringRead(s.aboutModel())
     } else {
-      let model = ProfileReadModel<FollowingContextPage>(fetch: {
-        try await s.details.followingContext(s.target, owner: s.owner)
-      })
-      let job = Task { await model.load() }
-      _ = try await entered.next()
-      job.cancel()
-      release.release()
-      await job.value
-      #expect(!model.loading && !model.failed && model.value == nil)
+      try await cancelDuringRead(s.contextModel())
     }
   }
   @Test func activateAwayAndBackDoesNotRecycleAReadTicket() async throws {
@@ -288,9 +272,7 @@ import Testing
       }
     }
     if route == "about" {
-      let model = ProfileReadModel<AccountAbout>(fetch: {
-        try await s.details.about(s.target, username: "synthetic", owner: s.owner)
-      })
+      let model = s.aboutModel()
       let first = Task { await model.load() }
       _ = try await entered.next()
       await s.transport.overrides(
@@ -311,9 +293,7 @@ import Testing
       await first.value
       #expect(model.value?.source == "SYNTHETIC newer" && !model.loading && !model.failed)
     } else {
-      let model = ProfileReadModel<FollowingContextPage>(fetch: {
-        try await s.details.followingContext(s.target, owner: s.owner)
-      })
+      let model = s.contextModel()
       let first = Task { await model.load() }
       _ = try await entered.next()
       await s.transport.overrides(
@@ -440,9 +420,7 @@ extension ProfileReadOrderingTests {
     _ = try await s.bind()
     let relations = ProfileRelationsModel(source: s.source, store: s.store, owner: s.owner)
     let target = FollowTarget(owner: s.owner, user: s.target)
-    let context = ProfileReadModel<FollowingContextPage>(fetch: {
-      try await s.details.followingContext(s.target, owner: s.owner)
-    })
+    let context = s.contextModel()
     await relations.refresh(target, active: false)
     await context.load(active: false)
     #expect(await s.transport.requests.isEmpty)
@@ -455,5 +433,20 @@ extension ProfileReadOrderingTests {
     await context.load(active: false)
     #expect(await s.transport.requests.count == reads)
     #expect(context.value?.totalCount == 7 && !context.loading)
+  }
+}
+
+extension ProfileServiceTestSystem {
+  /// A profile's About read through the live details service.
+  fileprivate func aboutModel() -> ProfileReadModel<AccountAbout> {
+    ProfileReadModel(fetch: {
+      try await details.about(target, username: "synthetic", owner: owner)
+    })
+  }
+  /// The profile's followers-you-know read through the live details service.
+  fileprivate func contextModel() -> ProfileReadModel<FollowingContextPage> {
+    ProfileReadModel(fetch: {
+      try await details.followingContext(target, owner: owner)
+    })
   }
 }

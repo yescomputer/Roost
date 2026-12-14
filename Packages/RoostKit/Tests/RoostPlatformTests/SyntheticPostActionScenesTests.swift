@@ -22,9 +22,7 @@ import Testing
       let query = QueryIdentity(account: s.owner.id, timeline: kind)
       let binding = try await store.bind(slotID: UUID(), query: query, account: s.owner)
       let ticket = try await store.begin(.refresh, binding: binding)
-      let delivery = try await source.fetch(ticket)
-      try await store.commit(delivery.batch, ticket: ticket, lease: delivery.lease)
-      await source.release(delivery.lease)
+      try await store.commitFetched(ticket, from: source, validating: false)
       let snapshot = try await store.snapshot(binding)
       let raw = try await TimelineProjector().project(snapshot)
       let presentation = try await TimelinePresentation.prepare(
@@ -53,8 +51,8 @@ import Testing
       let ticket = try await store.begin(direction, binding: binding)
       let delivery = try await source.fetch(ticket)
       #expect(delivery.batch.issues.isEmpty)
-      try await store.commit(delivery.batch, ticket: ticket, lease: delivery.lease)
-      await source.release(delivery.lease)
+      try await store.commit(
+        delivery, ticket: ticket, from: source, validating: false)
       let snapshot = try await store.snapshot(binding)
       if direction == .refresh {
         #expect(snapshot.state.cursors[.bottom]?.token == "SYNTHETIC-replies-next")
@@ -89,9 +87,7 @@ import Testing
         slotID: UUID(),
         query: QueryIdentity(account: s.owner.id, timeline: .post, owner: id), account: s.owner)
       let ticket = try await store.begin(.refresh, binding: binding)
-      let delivery = try await source.fetch(ticket)
-      try await store.commit(delivery.batch, ticket: ticket, lease: delivery.lease)
-      await source.release(delivery.lease)
+      try await store.commitFetched(ticket, from: source, validating: false)
       let snapshot = try await store.snapshot(binding)
       let videos = snapshot.posts.values.flatMap { $0.post.media ?? [] }.filter {
         $0.kind == .video

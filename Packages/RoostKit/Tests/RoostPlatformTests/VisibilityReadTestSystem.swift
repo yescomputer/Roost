@@ -29,13 +29,7 @@ import Testing
   static func make(known: Bool = false, repost: Bool = false) async throws -> Self {
     let base = try await UnsentTestSystem.make()
     let transport = VisibilityReadTransport()
-    let material = PostActionTestMaterial(.none)
-    let context = LiveRequestContext(
-      service: base.accounts,
-      pipeline: RequestPipeline(
-        transport: transport, scheduler: try RequestScheduler(maximumRequests: 100)),
-      webClient: material,
-      transactions: BrowserMaterialCache(generator: PostActionTestTransactions(fault: .none)))
+    let context = try postActionContext(base.accounts, transport: transport, maximumRequests: 100)
     let store = TimelineStore(observations: context.observations)
     let reader = TimelineReader(
       store: store, cache: try TimelineFileCache(root: base.root),

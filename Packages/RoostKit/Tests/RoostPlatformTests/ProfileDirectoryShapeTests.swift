@@ -42,13 +42,7 @@ import Testing
           ? .object(["user": .string("SYNTHETIC")])
           : ProfileTimelineWire.page(entries, terminal: true)
     let transport = ProfileTimelineTransport([body])
-    let material = PostActionTestMaterial(.none)
-    material.ready.withLock { $0 = true }
-    let context = LiveRequestContext(
-      service: s.base.accounts,
-      pipeline: RequestPipeline(transport: transport, scheduler: try RequestScheduler()),
-      webClient: material,
-      transactions: BrowserMaterialCache(generator: PostActionTestTransactions(fault: .none)))
+    let context = try postActionContext(s.base.accounts, transport: transport)
     let source = LiveTimelineDataSource(context: context, catalog: ReviewedTimelineCatalog())
     let store = TimelineStore(observations: context.observations)
     let query = QueryIdentity(
@@ -60,10 +54,7 @@ import Testing
       #expect(try await store.snapshot(binding).users.isEmpty)
       return
     }
-    let delivery = try await source.fetch(ticket)
-    try await source.validate(delivery.lease)
-    try await store.commit(delivery.batch, ticket: ticket, lease: delivery.lease)
-    await source.release(delivery.lease)
+    try await store.commitFetched(ticket, from: source)
     let snapshot = try await store.snapshot(binding)
     #expect(snapshot.users.count == (shape == "empty" ? 0 : 1))
     #expect(snapshot.state.loads[.append] == .exhausted)

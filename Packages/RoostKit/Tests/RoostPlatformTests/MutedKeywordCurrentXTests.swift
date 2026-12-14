@@ -13,13 +13,7 @@ import Testing
   {
     let s = try await NotificationFilterTestSystem.make()
     defer { s.base.close() }
-    _ = await s.keywords.change(
-      .create, intent: NotificationFilterTestSystem.intent(), target: nil, owner: s.base.owner)
-    let old = try #require(try await s.keywords.read(owner: s.base.owner).value.first)
-    await s.transport.configure(.timeout)
-    await s.transport.setIdentityMode("wrong-options")
-    let attempted = await s.keywords.change(
-      .update, intent: NotificationFilterTestSystem.intent(.day), target: old, owner: s.base.owner)
+    let (old, attempted) = try await s.unknownUpdate(identityMode: "wrong-options")
     #expect(attempted.outcome == .unknown && attempted.dispatched)
     let unreadID = try #require(await s.transport.words.first?.at(["id"])?.stringValue)
     let beforeRecheck = await s.transport.requests.count
@@ -52,15 +46,8 @@ import Testing
     for acknowledged in [false, true] {
       let s = try await NotificationFilterTestSystem.make()
       defer { s.base.close() }
-      _ = await s.keywords.change(
-        .create, intent: NotificationFilterTestSystem.intent(), target: nil, owner: s.base.owner)
-      let old = try #require(try await s.keywords.read(owner: s.base.owner).value.first)
-      await s.transport.configure(.timeout)
-      let outcome = await s.keywords.change(
-        .update, intent: NotificationFilterTestSystem.intent(.day), target: old, owner: s.base.owner
-      )
+      let (old, outcome) = try await s.unknownUpdate(acknowledged: acknowledged)
       #expect(outcome.outcome == .unknown && outcome.dispatched)
-      if acknowledged { try await s.loseAcknowledgedAnswer() }
       await s.transport.configure(.none)
       let raw = try #require(await s.transport.words.first?.objectValue)
       var current = raw
@@ -70,13 +57,8 @@ import Testing
       default: current["valid_until"] = .null
       }
       await s.transport.setWords([.object(current)])
-      let journal = MutedKeywordJournal(
-        root: try ApplicationSupportRoot.temporaryForTesting(s.base.root))
-      try journal.synchronize([s.base.owner])
-      let source =
-        cold
-        ? LiveMutedKeywords(context: s.context, journal: journal)
-        : s.keywords
+      let relaunched = try s.coldKeywords()
+      let source = cold ? relaunched : s.keywords
       if cold {
         await #expect(throws: (any Error).self) {
           try await source.resolve(candidateID: old.id, owner: s.base.owner)
@@ -140,10 +122,7 @@ import Testing
     default: list = [oldRaw]
     }
     await s.transport.setWords(list)
-    let journal = MutedKeywordJournal(
-      root: try ApplicationSupportRoot.temporaryForTesting(s.base.root))
-    try journal.synchronize([s.base.owner])
-    let source = LiveMutedKeywords(context: s.context, journal: journal)
+    let source = try s.coldKeywords()
     let model = MutedKeywordsModel(source: source, owner: s.base.owner)
     await model.load()
     #expect(model.receipt != nil && !model.writable && model.currentXCandidate == nil)
@@ -158,13 +137,7 @@ import Testing
   @Test func replacedSessionCannotRetireTheUnknownUpdateReceipt() async throws {
     let s = try await NotificationFilterTestSystem.make()
     defer { s.base.close() }
-    _ = await s.keywords.change(
-      .create, intent: NotificationFilterTestSystem.intent(), target: nil, owner: s.base.owner)
-    let old = try #require(try await s.keywords.read(owner: s.base.owner).value.first)
-    await s.transport.configure(.timeout)
-    await s.transport.setIdentityMode("wrong-options")
-    _ = await s.keywords.change(
-      .update, intent: NotificationFilterTestSystem.intent(.day), target: old, owner: s.base.owner)
+    _ = try await s.unknownUpdate(identityMode: "wrong-options")
     await s.transport.configure(.none)
     let current = try #require(try await s.keywords.read(owner: s.base.owner).value.first)
     let pending = try await s.keywords.pending(owner: s.base.owner)
@@ -181,14 +154,8 @@ import Testing
   {
     let s = try await NotificationFilterTestSystem.make()
     defer { s.base.close() }
-    _ = await s.keywords.change(
-      .create, intent: NotificationFilterTestSystem.intent(), target: nil, owner: s.base.owner)
-    let old = try #require(try await s.keywords.read(owner: s.base.owner).value.first)
-    await s.transport.configure(.timeout)
-    let result = await s.keywords.change(
-      .update, intent: NotificationFilterTestSystem.intent(.day), target: old, owner: s.base.owner)
+    let (old, result) = try await s.unknownUpdate(acknowledged: phase == "acknowledged")
     #expect(result.outcome == .unknown)
-    if phase == "acknowledged" { try await s.loseAcknowledgedAnswer() }
     // Synthetic filesystem boundary: the process exited before its catch could persist unknown.
     let files = try FileManager.default.contentsOfDirectory(
       at: s.base.root.appendingPathComponent("MutedKeywords"), includingPropertiesForKeys: nil)
@@ -202,10 +169,7 @@ import Testing
     current["mute_options"] = .array([])
     await s.transport.setWords([.object(current)])
     await s.transport.configure(.none)
-    let journal = MutedKeywordJournal(
-      root: try ApplicationSupportRoot.temporaryForTesting(s.base.root))
-    try journal.synchronize([s.base.owner])
-    let source = LiveMutedKeywords(context: s.context, journal: journal)
+    let source = try s.coldKeywords()
     let model = MutedKeywordsModel(source: source, owner: s.base.owner)
     await model.load()
     let candidate = try #require(model.currentXCandidate)

@@ -60,9 +60,7 @@ import Testing
   {
     let s = try await NotificationFilterTestSystem.make()
     defer { s.base.close() }
-    let secondJournal = MutedKeywordJournal(
-      root: try ApplicationSupportRoot.temporaryForTesting(s.base.root))
-    try secondJournal.synchronize([s.base.owner])
+    let secondJournal = try s.reopenedJournal()
     let second = LiveMutedKeywords(context: s.context, journal: secondJournal)
     await s.transport.arm("POST")
     let first = Task {
@@ -86,9 +84,7 @@ import Testing
     let seed = await s.keywords.change(
       .create, intent: NotificationFilterTestSystem.intent(), target: nil, owner: s.base.owner)
     let word = try #require(seed.value?.first)
-    let secondJournal = MutedKeywordJournal(
-      root: try ApplicationSupportRoot.temporaryForTesting(s.base.root))
-    try secondJournal.synchronize([s.base.owner])
+    let secondJournal = try s.reopenedJournal()
     let second = LiveMutedKeywords(context: s.context, journal: secondJournal)
     await s.transport.arm("POST")
     let deletion = Task {

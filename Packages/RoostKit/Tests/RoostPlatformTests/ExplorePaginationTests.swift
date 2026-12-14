@@ -67,10 +67,7 @@ import Testing
       to: .object(["data": .object(["timeline": .object(["timeline": timeline])])]))
     let ticket = try await s.store.begin(.append, binding: first.binding)
     #expect(ticket.cursor?.token == opaque)
-    let delivery = try await source.fetch(ticket)
-    try await source.validate(delivery.lease)
-    try await s.store.commit(delivery.batch, ticket: ticket, lease: delivery.lease)
-    await source.release(delivery.lease)
+    try await s.store.commitFetched(ticket, from: source)
     let last = try await s.store.snapshot(first.binding)
     #expect(last.state.entries.count <= 300)
     if next == opaque { #expect(last.state.loads[.append] == .exhausted) }

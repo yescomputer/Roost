@@ -22,15 +22,6 @@ import UniformTypeIdentifiers
 
 @MainActor struct ListManagementPipelineTests {
   private let fields = ListDetails(name: "Reading", description: "Useful voices", isPrivate: true)
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) async throws -> WebClientMaterial
-    {
-      WebClientMaterial(
-        bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.0a.js")!)
-    }
-    func discard(_ account: AccountID) async {}
-  }
   private func setup(_ f: Fixture, transport: any HTTPTransport, root: URL)
     async throws -> (LiveListManagement, ListCreationJournal, ListDeletionJournal, AccountRef)
   {
@@ -45,9 +36,8 @@ import UniformTypeIdentifiers
     return (
       LiveListManagement(
         context: LiveRequestContext(
-          service: f.service, pipeline: pipeline, webClient: Material(),
-          transactions: BrowserMaterialCache(
-            generator: SyntheticTransactions(fetches: MaterialFetches()))),
+          service: f.service, pipeline: pipeline, webClient: StaticWebClientMaterial(),
+          transactions: syntheticTransactionCache()),
         journal: creation,
         deletionJournal: deletion
       ), creation, deletion, owner
@@ -240,7 +230,7 @@ import UniformTypeIdentifiers
       service: f.service,
       pipeline: RequestPipeline(
         transport: transport, scheduler: try RequestScheduler()),
-      webClient: Material(), transactions: nil, responses: nil, report: nil)
+      webClient: StaticWebClientMaterial(), transactions: nil, responses: nil, report: nil)
     await #expect(throws: ListManagementError.corruptJournal) {
       let _: JSONValue = try await sender.send(
         endpoint, bearer: .webClient, owner: owner, browser: browser,
@@ -286,9 +276,7 @@ import UniformTypeIdentifiers
           query: binding.query,
           direction: .refresh, instructions: [.add([stale])], cursors: [:]), issues: []),
       ticket: previous,
-      lease: RequestLease(
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        queryGeneration: previous.generation))
+      lease: previous.cookieLease(owner))
     _ = try await reader.load(.refresh, binding: binding)
     let snapshot = try await store.snapshot(binding)
     #expect(snapshot.posts.isEmpty)
@@ -299,15 +287,6 @@ import UniformTypeIdentifiers
 }
 
 @MainActor struct PostManagementPipelineTests {
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) async throws -> WebClientMaterial
-    {
-      WebClientMaterial(
-        bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.0a.js")!)
-    }
-    func discard(_ account: AccountID) async {}
-  }
   private func response(_ contract: String, _ data: [String: Any], status: Int = 200) throws
     -> NetworkResponse
   {
@@ -413,10 +392,10 @@ import UniformTypeIdentifiers
     _ service: AccountService, _ transport: any HTTPTransport
   ) throws -> LivePostDisclosureManager {
     let pipeline = RequestPipeline(transport: transport, scheduler: try RequestScheduler())
-    let transactions = BrowserMaterialCache(
-      generator: SyntheticTransactions(fetches: MaterialFetches()))
+    let transactions = syntheticTransactionCache()
     let context = LiveRequestContext(
-      service: service, pipeline: pipeline, webClient: Material(), transactions: transactions)
+      service: service, pipeline: pipeline, webClient: StaticWebClientMaterial(),
+      transactions: transactions)
     return LivePostDisclosureManager(
       context: context, verifier: LiveThreadPostVerifier(context: context, scope: .page))
   }
@@ -437,27 +416,30 @@ import UniformTypeIdentifiers
       RequestPipeline(
         transport: transport,
         scheduler: try RequestScheduler())
-    let transactions = BrowserMaterialCache(
-      generator: SyntheticTransactions(fetches: MaterialFetches()))
+    let transactions = syntheticTransactionCache()
     let verifier = LiveThreadPostVerifier(
       context: LiveRequestContext(
-        service: service, pipeline: pipeline, webClient: Material(), transactions: transactions),
+        service: service, pipeline: pipeline, webClient: StaticWebClientMaterial(),
+        transactions: transactions),
       scope: .page
     )
     return (
       LiveReplyPermissions(
         context: LiveRequestContext(
-          service: service, pipeline: pipeline, webClient: Material(), transactions: transactions),
+          service: service, pipeline: pipeline, webClient: StaticWebClientMaterial(),
+          transactions: transactions),
         verifier: verifier
       ),
       LiveProfilePostPinning(
         context: LiveRequestContext(
-          service: service, pipeline: pipeline, webClient: Material(), transactions: transactions),
+          service: service, pipeline: pipeline, webClient: StaticWebClientMaterial(),
+          transactions: transactions),
         verifier: verifier
       ),
       LiveHiddenReplies(
         context: LiveRequestContext(
-          service: service, pipeline: pipeline, webClient: Material(), transactions: transactions),
+          service: service, pipeline: pipeline, webClient: StaticWebClientMaterial(),
+          transactions: transactions),
         verifier: verifier
       )
     )
@@ -954,15 +936,6 @@ import UniformTypeIdentifiers
 }
 
 @MainActor struct OwnProfilePipelineTests {
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) async throws -> WebClientMaterial
-    {
-      WebClientMaterial(
-        bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.0a.js")!)
-    }
-    func discard(_ account: AccountID) async {}
-  }
   private struct Stamp: TransactionStamping {
     func header(method: String, url: URL, owner: AccountRef, profile: BrowserProfile) async throws
       -> String
@@ -1011,7 +984,7 @@ import UniformTypeIdentifiers
         service: f.service,
         pipeline: RequestPipeline(
           transport: transport, scheduler: try RequestScheduler()),
-        webClient: Material(), transactions: Stamp()),
+        webClient: StaticWebClientMaterial(), transactions: Stamp()),
       journal: journal,
       store: store,
       cache: resolvedCache,
@@ -1164,7 +1137,7 @@ import UniformTypeIdentifiers
         service: f.service,
         pipeline: RequestPipeline(
           transport: uploadTransport, scheduler: try RequestScheduler()),
-        challenges: ChallengeCoordinator(), webClient: Material()
+        challenges: ChallengeCoordinator(), webClient: StaticWebClientMaterial()
       ),
       catalog: ReviewedProfileImageUploadCatalog(slot: slot)
     )

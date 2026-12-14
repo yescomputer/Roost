@@ -13,35 +13,6 @@ import Testing
 
 @MainActor @Suite(.serialized, .timeLimit(.minutes(3))) struct PostActionStagesTests {
   enum Route: String, CaseIterable, Sendable { case feedback, mute, settings }
-  private func execute(_ route: Route, _ system: PostActionsTestSystem) async throws -> (
-    PostActionOutcome, Bool
-  ) {
-    switch route {
-    case .feedback:
-      let position = try await system.seedFeedback()
-      system.material.ready.withLock { $0 = true }
-      let source = LiveTimelineFeedback(context: system.context, store: system.store)
-      let state = try #require(
-        await source.perform(position, key: "root", undo: false, retryUnknown: false))
-      let result = try #require(state.result)
-      return (result.outcome, result.dispatched)
-    case .mute:
-      await system.transport.configureMuteField(true)
-      system.material.ready.withLock { $0 = true }
-      let result = await LivePostActions(context: system.context).change(
-        true,
-        post: PostIdentity(postID: "SYNTHETIC-post"),
-        conversation: PostIdentity(postID: "SYNTHETIC-conversation"), owner: system.base.owner)
-      return (result.outcome, result.dispatched)
-    case .settings:
-      let result = await LiveSensitiveMediaSettings(
-        context: system.context,
-        journal: SensitiveSettingsJournal(
-          root: try ApplicationSupportRoot.temporaryForTesting(system.base.root))
-      ).change(true, owner: system.base.owner)
-      return (result.outcome, result.dispatched)
-    }
-  }
   @Test(
     arguments: Route.allCases,
     PostActionFault.allCases.filter { ![.notEligible, .readFailure, .wrongRead].contains($0) })
@@ -50,7 +21,11 @@ import Testing
   {
     let system = try await PostActionsTestSystem.make(fault)
     defer { system.base.close() }
-    let (outcome, dispatched) = try await execute(route, system)
+    let (outcome, dispatched) = try #require(
+      await system.write(route.rawValue) {
+        if route == .mute { await system.transport.configureMuteField(true) }
+        system.material.ready.withLock { $0 = true }
+      })
     let writes = await system.transport.writes
     if [.materialOffline, .materialEnvelope, .headerOffline, .headerInvalid].contains(fault) {
       #expect(writes == 0 && !dispatched)

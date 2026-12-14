@@ -6,47 +6,148 @@ import RoostNetworking
 import RoostPersistence
 import Testing
 
-private actor RecordingLookupSource: TimelineDataSource {
-  var queries: [QueryIdentity] = []
-  var validated = 0
-  var released = 0
+/// One fetch a scripted lookup source answers: its 1-based number, its ticket, and when the
+/// fetch began, before any pause.
+private struct LookupCall: Sendable {
+  let index: Int
+  let ticket: TimelineLoadTicket
+  let started: Date
+  var account: AccountRef { ticket.binding.account }
+  /// The user the lookup asks for, or `fallback` when its query names none.
+  func user(or fallback: String) -> UserIdentity {
+    UserIdentity(userID: ticket.binding.query.owner ?? fallback)
+  }
+}
+
+extension EntityDelta {
+  /// A visible profile for `user` with the given name and username (left out when nil), and the
+  /// account's relationship with `fields`, as one lookup answer carries them.
+  fileprivate static func lookup(
+    _ user: UserIdentity, account: AccountRef, at fetchedAt: Date, name: String? = nil,
+    username: String? = nil, relationshipAt: Date? = nil,
+    fields: [RelationshipField: FieldInput<Bool>]
+  ) -> EntityDelta {
+    var patch = UserPatch(id: user, fetchedAt: fetchedAt)
+    if let name { patch.name = .value(name) }
+    if let username { patch.username = .value(username) }
+    patch.visibility = .value(.visible)
+    var entities = EntityDelta()
+    entities.users = [patch]
+    entities.relationships = [
+      RelationshipPatch(
+        account: account.id, user: user, fetchedAt: relationshipAt ?? fetchedAt, fields: fields)
+    ]
+    return entities
+  }
+}
+
+/// A slotless lookup source whose answers a test scripts per call. Each pause point it was made
+/// with signals `entered(_:)` when reached and waits there for `resume(_:)`; a resumed
+/// validation then honours cancellation. It records every query, freshness floor, validation
+/// and release.
+private actor ScriptedLookupSource: TimelineDataSource {
+  enum Pause: Hashable, Sendable {
+    case fetch(Int)
+    case validation(Int)
+  }
+  private let answer: @Sendable (LookupCall) -> (EntityDelta, receivedAt: Date)
+  private let signals: [Pause: AsyncStream<Void>.Continuation]
+  private nonisolated let streams: [Pause: AsyncStream<Void>]
+  private var waiting: [Pause: CheckedContinuation<Void, Never>] = [:]
+  private var resumed: Set<Pause> = []
+  private var calls = 0
+  private var leaseRevision: UInt64 = 1
+  private var failOnValidateCall: Int?
+  private(set) var queries: [QueryIdentity] = []
+  private(set) var floors: [ContinuousClock.Instant?] = []
+  private(set) var validated = 0
+  private(set) var released = 0
+
+  init(
+    pausing pauses: Set<Pause> = [],
+    answer: @escaping @Sendable (LookupCall) -> (EntityDelta, receivedAt: Date)
+  ) {
+    self.answer = answer
+    var signals: [Pause: AsyncStream<Void>.Continuation] = [:]
+    var streams: [Pause: AsyncStream<Void>] = [:]
+    for pause in pauses {
+      let (stream, continuation) = AsyncStream<Void>.makeStream()
+      streams[pause] = stream
+      signals[pause] = continuation
+    }
+    self.signals = signals
+    self.streams = streams
+  }
+
+  /// A source that answers each user lookup with a followed, unmuted profile.
+  static func recording() -> ScriptedLookupSource {
+    ScriptedLookupSource { call in
+      var entities = EntityDelta()
+      let query = call.ticket.binding.query
+      if query.timeline == .userLookupID, let id = query.owner {
+        entities = .lookup(
+          UserIdentity(userID: id), account: call.account, at: .now, name: "Test User",
+          username: "carol_\(id)", fields: [.following: .value(true), .muted: .value(false)])
+      }
+      return (entities, .now)
+    }
+  }
+
+  /// Waits until a fetch or validation reaches `pause`.
+  nonisolated func entered(_ pause: Pause) async {
+    var iterator = streams[pause]?.makeAsyncIterator()
+    _ = await iterator?.next()
+  }
+
+  /// Lets the call waiting at `pause` go on, and any that reaches it later.
+  func resume(_ pause: Pause) {
+    resumed.insert(pause)
+    waiting.removeValue(forKey: pause)?.resume()
+  }
+
+  /// Counts validations afresh: the `failOnValidateCall`th one is superseded, and later fetches
+  /// deliver leases at `leaseRevision`.
+  func configure(failOnValidateCall: Int?, leaseRevision: UInt64) {
+    self.failOnValidateCall = failOnValidateCall
+    self.leaseRevision = leaseRevision
+    validated = 0
+  }
+
+  private func pause(_ point: Pause) async {
+    guard let signal = signals[point] else { return }
+    signal.yield(())
+    if !resumed.contains(point) {
+      await withCheckedContinuation { waiting[point] = $0 }
+    }
+  }
 
   func fetch(_ ticket: TimelineLoadTicket) async throws -> TimelineReadDelivery {
+    calls += 1
+    let call = LookupCall(index: calls, ticket: ticket, started: Date())
     queries.append(ticket.binding.query)
-    let account = ticket.binding.account
-    let lease = RequestLease(
-      credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
-      queryGeneration: ticket.generation,
-      requestID: ticket.requestID)
-    var entities = EntityDelta()
-    if ticket.binding.query.timeline == .userLookupID, let id = ticket.binding.query.owner {
-      let user = UserIdentity(userID: id)
-      var userPatch = UserPatch(id: user, fetchedAt: .now)
-      userPatch.name = .value("Test User")
-      userPatch.username = .value("carol_\(id)")
-      userPatch.visibility = .value(.visible)
-      entities.users = [userPatch]
-      entities.relationships = [
-        RelationshipPatch(
-          account: account.id, user: user, fetchedAt: .now,
-          fields: [.following: .value(true), .muted: .value(false)])
-      ]
-    }
-    let batch = NormalizedBatch(
-      entities: entities,
-      patch: TimelinePatch(
-        query: ticket.binding.query, direction: ticket.direction, instructions: []),
-      issues: [])
-    return TimelineReadDelivery(batch: batch, lease: lease, receivedAt: .now)
+    floors.append(ticket.readNotBefore)
+    let lease = ticket.cookieLease(call.account, revision: leaseRevision, sameRequest: true)
+    await pause(.fetch(call.index))
+    let (entities, receivedAt) = answer(call)
+    return TimelineReadDelivery(
+      batch: NormalizedBatch(
+        entities: entities,
+        patch: TimelinePatch(
+          query: ticket.binding.query, direction: ticket.direction, instructions: []),
+        issues: []),
+      lease: lease, receivedAt: receivedAt)
   }
 
   func validate(_ lease: RequestLease) async throws {
     validated += 1
+    if validated == failOnValidateCall { throw RequestFailure.superseded }
+    if signals[.validation(validated)] != nil {
+      await pause(.validation(validated))
+      try Task.checkCancellation()
+    }
   }
 
-  func release(_ lease: RequestLease) async {
-    released += 1
-  }
+  func release(_ lease: RequestLease) async { released += 1 }
 }
 
 @Suite("EntityLookup zero-slot routing")
@@ -59,7 +160,7 @@ struct EntityLookupZeroSlotTests {
     defer { try? FileManager.default.removeItem(at: root) }
     let store = TimelineStore()
     let cache = try TimelineFileCache(root: root)
-    let source = RecordingLookupSource()
+    let source = ScriptedLookupSource.recording()
     let reader = TimelineReader(store: store, cache: cache, source: source)
     let owner = AccountRef(id: AccountID(userID: "acct-1"), sessionGeneration: 1)
     await reader.synchronizeAccount(owner)
@@ -98,57 +199,19 @@ struct EntityLookupZeroSlotTests {
 
   @Test("F3: Delayed slotless lookup preserves newer user fields by request-start order")
   func delayedRelationshipLookupDoesNotOverwriteNewerUserFields() async throws {
-    actor GatedLookupSource: TimelineDataSource {
-      let entered = AsyncStream<Void>.makeStream()
-      private var resumeContinuation: CheckedContinuation<Void, Never>?
-      private var shouldResume = false
-      var released = 0
-
-      func releaseGate() {
-        shouldResume = true
-        resumeContinuation?.resume()
-        resumeContinuation = nil
-      }
-
-      func fetch(_ ticket: TimelineLoadTicket) async throws -> TimelineReadDelivery {
-        entered.continuation.yield(())
-        if !shouldResume {
-          await withCheckedContinuation { resumeContinuation = $0 }
-        }
-        let account = ticket.binding.account
-        let lease = RequestLease(
-          credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
-          queryGeneration: ticket.generation, requestID: ticket.requestID)
-        let user = UserIdentity(userID: ticket.binding.query.owner ?? account.id.userID)
-        var userPatch = UserPatch(id: user, fetchedAt: .now)
-        userPatch.name = .value("Stale Name")
-        userPatch.username = .value("alice")
-        userPatch.visibility = .value(.visible)
-        var entities = EntityDelta()
-        entities.users = [userPatch]
-        entities.relationships = [
-          RelationshipPatch(
-            account: account.id, user: user, fetchedAt: .now, fields: [.following: .value(true)])
-        ]
-        return TimelineReadDelivery(
-          batch: NormalizedBatch(
-            entities: entities,
-            patch: TimelinePatch(
-              query: ticket.binding.query, direction: ticket.direction, instructions: []),
-            issues: []),
-          lease: lease, receivedAt: .now)
-      }
-
-      func validate(_ lease: RequestLease) async throws {}
-      func release(_ lease: RequestLease) async { released += 1 }
-    }
-
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(
       "entity-order-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: root) }
     let store = TimelineStore()
     let cache = try TimelineFileCache(root: root)
-    let source = GatedLookupSource()
+    let source = ScriptedLookupSource(pausing: [.fetch(1)]) { call in
+      let user = call.user(or: call.account.id.userID)
+      return (
+        .lookup(
+          user, account: call.account, at: .now, name: "Stale Name", username: "alice",
+          fields: [.following: .value(true)]), .now
+      )
+    }
     let reader = TimelineReader(store: store, cache: cache, source: source)
     let owner = AccountRef(id: AccountID(userID: "acct-1"), sessionGeneration: 1)
     let targetUser = UserIdentity(userID: "acct-1")
@@ -156,8 +219,7 @@ struct EntityLookupZeroSlotTests {
 
     // Start older relationship lookup and pause inside fetch.
     let lookupTask = Task { try await reader.relationship(user: targetUser, owner: owner) }
-    var iter = source.entered.stream.makeAsyncIterator()
-    _ = await iter.next()
+    await source.entered(.fetch(1))
 
     // A newer confirmed profile update lands while the older lookup is still in flight.
     var newerPatch = UserPatch(id: targetUser, fetchedAt: .now)
@@ -168,7 +230,7 @@ struct EntityLookupZeroSlotTests {
     #expect(applied.name == "Fresh Confirmed Name")
 
     // Resume the older lookup; request-start order must preserve "Fresh Confirmed Name".
-    await source.releaseGate()
+    await source.resume(.fetch(1))
     _ = try await lookupTask.value
 
     let binding = try await reader.open(
@@ -184,71 +246,31 @@ struct EntityLookupZeroSlotTests {
   @Test(
     "F3: Account removal during in-flight slotless lookup prevents memory and disk resurrection")
   func accountRemovalDuringLookupPreventsResurrection() async throws {
-    actor PausingLookupSource: TimelineDataSource {
-      let entered = AsyncStream<Void>.makeStream()
-      private var resumeContinuation: CheckedContinuation<Void, Never>?
-      private var shouldResume = false
-      var released = 0
-
-      func releaseGate() {
-        shouldResume = true
-        resumeContinuation?.resume()
-        resumeContinuation = nil
-      }
-
-      func fetch(_ ticket: TimelineLoadTicket) async throws -> TimelineReadDelivery {
-        entered.continuation.yield(())
-        if !shouldResume {
-          await withCheckedContinuation { resumeContinuation = $0 }
-        }
-        let account = ticket.binding.account
-        let lease = RequestLease(
-          credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
-          queryGeneration: ticket.generation, requestID: ticket.requestID)
-        let user = UserIdentity(userID: ticket.binding.query.owner ?? "u9")
-        var userPatch = UserPatch(id: user, fetchedAt: .now)
-        userPatch.name = .value("Ghost User")
-        userPatch.username = .value("ghost")
-        userPatch.visibility = .value(.visible)
-        var entities = EntityDelta()
-        entities.users = [userPatch]
-        entities.relationships = [
-          RelationshipPatch(
-            account: account.id, user: user, fetchedAt: .now, fields: [.following: .value(true)])
-        ]
-        return TimelineReadDelivery(
-          batch: NormalizedBatch(
-            entities: entities,
-            patch: TimelinePatch(
-              query: ticket.binding.query, direction: ticket.direction, instructions: []),
-            issues: []),
-          lease: lease, receivedAt: .now)
-      }
-
-      func validate(_ lease: RequestLease) async throws {}
-      func release(_ lease: RequestLease) async { released += 1 }
-    }
-
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(
       "entity-remove-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: root) }
     let store = TimelineStore()
     let cache = try TimelineFileCache(root: root)
-    let source = PausingLookupSource()
+    let source = ScriptedLookupSource(pausing: [.fetch(1)]) { call in
+      (
+        .lookup(
+          call.user(or: "u9"), account: call.account, at: .now, name: "Ghost User",
+          username: "ghost", fields: [.following: .value(true)]), .now
+      )
+    }
     let reader = TimelineReader(store: store, cache: cache, source: source)
     let owner = AccountRef(id: AccountID(userID: "acct-gone"), sessionGeneration: 1)
     let targetUser = UserIdentity(userID: "u9")
     await reader.synchronizeAccount(owner)
 
     let lookupTask = Task { try await reader.relationship(user: targetUser, owner: owner) }
-    var iter = source.entered.stream.makeAsyncIterator()
-    _ = await iter.next()
+    await source.entered(.fetch(1))
 
     // Account is removed from both memory store and file cache while lookup is in flight.
     await store.removeAccount(owner.id)
     try await cache.clear(account: owner.id)
 
-    await source.releaseGate()
+    await source.resume(.fetch(1))
     await #expect(throws: OwnershipError.superseded) {
       _ = try await lookupTask.value
     }
@@ -261,101 +283,49 @@ struct EntityLookupZeroSlotTests {
     "R3: Out-of-order relationship responses and confirmed writes preserve newer fields across cold reopen"
   )
   func delayedRelationshipResponseNeverOverwritesNewerOrConfirmedOnDisk() async throws {
-    actor OrderedRelationshipSource: TimelineDataSource {
-      let firstEntered = AsyncStream<Void>.makeStream()
-      let thirdEntered = AsyncStream<Void>.makeStream()
-      private var callCount = 0
-      private var firstContinuation: CheckedContinuation<Void, Never>?
-      private var thirdContinuation: CheckedContinuation<Void, Never>?
-      private var firstReleased = false
-      private var thirdReleased = false
-      var released = 0
-
-      func releaseFirst() {
-        firstReleased = true
-        firstContinuation?.resume()
-        firstContinuation = nil
-      }
-
-      func releaseThird() {
-        thirdReleased = true
-        thirdContinuation?.resume()
-        thirdContinuation = nil
-      }
-
-      func fetch(_ ticket: TimelineLoadTicket) async throws -> TimelineReadDelivery {
-        callCount += 1
-        let index = callCount
-        let account = ticket.binding.account
-        let lease = RequestLease(
-          credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
-          queryGeneration: ticket.generation, requestID: ticket.requestID)
-        let user = UserIdentity(userID: ticket.binding.query.owner ?? "u-r3")
-        let baseNow = Date()
-        var userPatch = UserPatch(
-          id: user, fetchedAt: index == 1 ? baseNow.addingTimeInterval(60) : baseNow)
-        userPatch.username = .value("carol")
-        userPatch.visibility = .value(.visible)
-        let relPatch: RelationshipPatch
-        if index == 1 {
-          // Request 1 starts FIRST (lower ticket.order) but pauses and finishes with a LATER
-          // fetchedAt and stale following: true + stale name.
-          firstEntered.continuation.yield(())
-          if !firstReleased {
-            await withCheckedContinuation { firstContinuation = $0 }
-          }
-          userPatch.name = .value("Older Lookup Name")
-          relPatch = RelationshipPatch(
-            account: account.id, user: user, fetchedAt: baseNow.addingTimeInterval(60),
-            fields: [.following: .value(true)])
-        } else if index == 2 {
-          // Request 2 starts SECOND (higher ticket.order) and completes first with following: false.
-          userPatch.name = .value("Newer Lookup Name")
-          relPatch = RelationshipPatch(
-            account: account.id, user: user, fetchedAt: baseNow,
-            fields: [.following: .value(false)])
-        } else {
-          // Request 3 starts BEFORE a confirmed cache.saveRelationship(muted: false), pauses,
-          // and returns muted: true with a LATER fetchedAt.
-          thirdEntered.continuation.yield(())
-          if !thirdReleased {
-            await withCheckedContinuation { thirdContinuation = $0 }
-          }
-          userPatch.name = .value("Newer Lookup Name")
-          relPatch = RelationshipPatch(
-            account: account.id, user: user, fetchedAt: baseNow.addingTimeInterval(120),
-            fields: [.muted: .value(true)])
-        }
-        var entities = EntityDelta()
-        entities.users = [userPatch]
-        entities.relationships = [relPatch]
-        return TimelineReadDelivery(
-          batch: NormalizedBatch(
-            entities: entities,
-            patch: TimelinePatch(
-              query: ticket.binding.query, direction: ticket.direction, instructions: []),
-            issues: []),
-          lease: lease, receivedAt: baseNow)
-      }
-
-      func validate(_ lease: RequestLease) async throws {}
-      func release(_ lease: RequestLease) async { released += 1 }
-    }
-
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(
       "entity-r3-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: root) }
     let store = TimelineStore()
     let cache = try TimelineFileCache(root: root)
-    let source = OrderedRelationshipSource()
+    let source = ScriptedLookupSource(pausing: [.fetch(1), .fetch(3)]) { call in
+      let baseNow = call.started
+      let user = call.user(or: "u-r3")
+      switch call.index {
+      case 1:
+        // Request 1 starts FIRST (lower ticket.order) but pauses and finishes with a LATER
+        // fetchedAt and stale following: true + stale name.
+        return (
+          .lookup(
+            user, account: call.account, at: baseNow.addingTimeInterval(60),
+            name: "Older Lookup Name", username: "carol", fields: [.following: .value(true)]),
+          baseNow
+        )
+      case 2:
+        // Request 2 starts SECOND (higher ticket.order) and completes first with following: false.
+        return (
+          .lookup(
+            user, account: call.account, at: baseNow, name: "Newer Lookup Name",
+            username: "carol", fields: [.following: .value(false)]), baseNow
+        )
+      default:
+        // Request 3 starts BEFORE a confirmed cache.saveRelationship(muted: false), pauses,
+        // and returns muted: true with a LATER fetchedAt.
+        return (
+          .lookup(
+            user, account: call.account, at: baseNow, name: "Newer Lookup Name",
+            username: "carol", relationshipAt: baseNow.addingTimeInterval(120),
+            fields: [.muted: .value(true)]), baseNow
+        )
+      }
+    }
     let reader = TimelineReader(store: store, cache: cache, source: source)
     let owner = AccountRef(id: AccountID(userID: "acct-r3"), sessionGeneration: 1)
     let targetUser = UserIdentity(userID: "u-r3")
     await reader.synchronizeAccount(owner)
 
     let firstTask = Task { try await reader.relationship(user: targetUser, owner: owner) }
-    var firstIter = source.firstEntered.stream.makeAsyncIterator()
-    _ = await firstIter.next()
+    await source.entered(.fetch(1))
 
     // Request 2 completes while Request 1 is paused in flight.
     let secondResult = try await reader.relationship(user: targetUser, owner: owner)
@@ -364,7 +334,7 @@ struct EntityLookupZeroSlotTests {
 
     // Resume Request 1: its raw response carries following: true, but neither memory nor disk
     // may regress from Request 2's following: false or Newer Lookup Name.
-    await source.releaseFirst()
+    await source.resume(.fetch(1))
     let firstResult = try await firstTask.value
     #expect(firstResult.relationship.fields[.following] == true)
     #expect(
@@ -373,15 +343,14 @@ struct EntityLookupZeroSlotTests {
     // Start Request 3 (muted: true with later fetchedAt), pause it, then persist a confirmed
     // muted: false relationship directly into the cache overlay.
     let thirdTask = Task { try await reader.relationship(user: targetUser, owner: owner) }
-    var thirdIter = source.thirdEntered.stream.makeAsyncIterator()
-    _ = await thirdIter.next()
+    await source.entered(.fetch(3))
 
     var confirmedMuted = UserRelationship(account: owner.id, user: targetUser)
     confirmedMuted.fields[.muted] = false
     confirmedMuted.fetchedAt = Date()
     try await cache.saveRelationship(confirmedMuted, owner: owner)
 
-    await source.releaseThird()
+    await source.resume(.fetch(3))
     _ = try await thirdTask.value
     #expect(await source.released == 3)
     #expect(await cache.activeEntityWriteCount == 0)
@@ -406,75 +375,28 @@ struct EntityLookupZeroSlotTests {
   @Test(
     "R7: Cancellation right before cache save propagates CancellationError and leaks zero tickets")
   func cancellationBeforeCacheSaveThrowsAndCleansTickets() async throws {
-    actor SecondValidateCancellingSource: TimelineDataSource {
-      let secondValidateEntered = AsyncStream<Void>.makeStream()
-      private var validateCount = 0
-      private var resumeContinuation: CheckedContinuation<Void, Never>?
-      private var shouldResume = false
-      var released = 0
-
-      func releaseSecondValidate() {
-        shouldResume = true
-        resumeContinuation?.resume()
-        resumeContinuation = nil
-      }
-
-      func fetch(_ ticket: TimelineLoadTicket) async throws -> TimelineReadDelivery {
-        let account = ticket.binding.account
-        let lease = RequestLease(
-          credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
-          queryGeneration: ticket.generation, requestID: ticket.requestID)
-        let user = UserIdentity(userID: ticket.binding.query.owner ?? "u-r7")
-        var userPatch = UserPatch(id: user, fetchedAt: .now)
-        userPatch.name = .value("Cancel Target")
-        userPatch.username = .value("cancel_target")
-        userPatch.visibility = .value(.visible)
-        var entities = EntityDelta()
-        entities.users = [userPatch]
-        entities.relationships = [
-          RelationshipPatch(
-            account: account.id, user: user, fetchedAt: .now, fields: [.following: .value(true)])
-        ]
-        return TimelineReadDelivery(
-          batch: NormalizedBatch(
-            entities: entities,
-            patch: TimelinePatch(
-              query: ticket.binding.query, direction: ticket.direction, instructions: []),
-            issues: []),
-          lease: lease, receivedAt: .now)
-      }
-
-      func validate(_ lease: RequestLease) async throws {
-        validateCount += 1
-        if validateCount == 2 {
-          secondValidateEntered.continuation.yield(())
-          if !shouldResume {
-            await withCheckedContinuation { resumeContinuation = $0 }
-          }
-          try Task.checkCancellation()
-        }
-      }
-
-      func release(_ lease: RequestLease) async { released += 1 }
-    }
-
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(
       "entity-r7-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: root) }
     let store = TimelineStore()
     let cache = try TimelineFileCache(root: root)
-    let source = SecondValidateCancellingSource()
+    let source = ScriptedLookupSource(pausing: [.validation(2)]) { call in
+      (
+        .lookup(
+          call.user(or: "u-r7"), account: call.account, at: .now, name: "Cancel Target",
+          username: "cancel_target", fields: [.following: .value(true)]), .now
+      )
+    }
     let reader = TimelineReader(store: store, cache: cache, source: source)
     let owner = AccountRef(id: AccountID(userID: "acct-r7"), sessionGeneration: 1)
     let targetUser = UserIdentity(userID: "u-r7")
     await reader.synchronizeAccount(owner)
 
     let task = Task { try await reader.relationship(user: targetUser, owner: owner) }
-    var iter = source.secondValidateEntered.stream.makeAsyncIterator()
-    _ = await iter.next()
+    await source.entered(.validation(2))
 
     task.cancel()
-    await source.releaseSecondValidate()
+    await source.resume(.validation(2))
     await #expect(throws: CancellationError.self) {
       _ = try await task.value
     }
@@ -499,41 +421,20 @@ struct EntityLookupZeroSlotTests {
   @Test(
     "R12: TimelineReader.relationship forwards explicit notBefore freshness floor to data source")
   func relationshipForwardsNotBeforeFloor() async throws {
-    actor FloorRecordingSource: TimelineDataSource {
-      var recordedFloors: [ContinuousClock.Instant?] = []
-      var released = 0
-
-      func fetch(_ ticket: TimelineLoadTicket) async throws -> TimelineReadDelivery {
-        recordedFloors.append(ticket.readNotBefore)
-        let account = ticket.binding.account
-        let lease = RequestLease(
-          credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
-          queryGeneration: ticket.generation, requestID: ticket.requestID)
-        let user = UserIdentity(userID: ticket.binding.query.owner ?? "u-r12")
-        var entities = EntityDelta()
-        entities.relationships = [
-          RelationshipPatch(
-            account: account.id, user: user, fetchedAt: .now, fields: [.muted: .value(true)])
-        ]
-        return TimelineReadDelivery(
-          batch: NormalizedBatch(
-            entities: entities,
-            patch: TimelinePatch(
-              query: ticket.binding.query, direction: ticket.direction, instructions: []),
-            issues: []),
-          lease: lease, receivedAt: .now)
-      }
-
-      func validate(_ lease: RequestLease) async throws {}
-      func release(_ lease: RequestLease) async { released += 1 }
-    }
-
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(
       "entity-r12-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: root) }
     let store = TimelineStore()
     let cache = try TimelineFileCache(root: root)
-    let source = FloorRecordingSource()
+    let source = ScriptedLookupSource { call in
+      var entities = EntityDelta()
+      entities.relationships = [
+        RelationshipPatch(
+          account: call.account.id, user: call.user(or: "u-r12"), fetchedAt: .now,
+          fields: [.muted: .value(true)])
+      ]
+      return (entities, .now)
+    }
     let reader = TimelineReader(store: store, cache: cache, source: source)
     let owner = AccountRef(id: AccountID(userID: "acct-r12"), sessionGeneration: 1)
     let targetUser = UserIdentity(userID: "u-r12")
@@ -543,7 +444,7 @@ struct EntityLookupZeroSlotTests {
     _ = try await reader.relationship(user: targetUser, owner: owner)
     _ = try await reader.relationship(user: targetUser, owner: owner, notBefore: floor)
 
-    let floors = await source.recordedFloors
+    let floors = await source.floors
     try #require(floors.count == 2)
     #expect(floors[0] == nil)
     #expect(floors[1] == floor)
@@ -554,60 +455,18 @@ struct EntityLookupZeroSlotTests {
     "R13: Credential rotation rejects stale entity lookup at both memory commit and disk write boundaries"
   )
   func credentialRotationRejectsStaleCommitAndDiskWrite() async throws {
-    actor RotatingRevisionSource: TimelineDataSource {
-      var failOnValidateCall: Int?
-      var leaseRevision: UInt64 = 1
-      var validateCalls = 0
-      var released = 0
-
-      func configure(failOnValidateCall: Int?, leaseRevision: UInt64) {
-        self.failOnValidateCall = failOnValidateCall
-        self.leaseRevision = leaseRevision
-        self.validateCalls = 0
-      }
-
-      func fetch(_ ticket: TimelineLoadTicket) async throws -> TimelineReadDelivery {
-        let account = ticket.binding.account
-        let lease = RequestLease(
-          credential: CredentialRef(
-            account: account, audience: .xWeb, mode: .cookie, revision: leaseRevision),
-          queryGeneration: ticket.generation, requestID: ticket.requestID)
-        let user = UserIdentity(userID: ticket.binding.query.owner ?? "u-r13")
-        var userPatch = UserPatch(id: user, fetchedAt: .now)
-        userPatch.name = .value("Stale Cred User")
-        userPatch.username = .value("stale_cred")
-        userPatch.visibility = .value(.visible)
-        var entities = EntityDelta()
-        entities.users = [userPatch]
-        entities.relationships = [
-          RelationshipPatch(
-            account: account.id, user: user, fetchedAt: .now, fields: [.following: .value(true)])
-        ]
-        return TimelineReadDelivery(
-          batch: NormalizedBatch(
-            entities: entities,
-            patch: TimelinePatch(
-              query: ticket.binding.query, direction: ticket.direction, instructions: []),
-            issues: []),
-          lease: lease, receivedAt: .now)
-      }
-
-      func validate(_ lease: RequestLease) async throws {
-        validateCalls += 1
-        if validateCalls == failOnValidateCall {
-          throw RequestFailure.superseded
-        }
-      }
-
-      func release(_ lease: RequestLease) async { released += 1 }
-    }
-
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(
       "entity-r13-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: root) }
     let store = TimelineStore()
     let cache = try TimelineFileCache(root: root)
-    let source = RotatingRevisionSource()
+    let source = ScriptedLookupSource { call in
+      (
+        .lookup(
+          call.user(or: "u-r13"), account: call.account, at: .now, name: "Stale Cred User",
+          username: "stale_cred", fields: [.following: .value(true)]), .now
+      )
+    }
     let reader = TimelineReader(store: store, cache: cache, source: source)
     let owner = AccountRef(id: AccountID(userID: "acct-r13"), sessionGeneration: 1)
     let targetUser = UserIdentity(userID: "u-r13")
@@ -643,69 +502,26 @@ struct EntityLookupZeroSlotTests {
     "R3 P1: Partial relationship response carrying wantsReposts never blocks a paused newer following update on disk"
   )
   func partialRelationshipResponseDoesNotStampInheritedFieldOrder() async throws {
-    actor ThreeRequestSource: TimelineDataSource {
-      let secondEntered = AsyncStream<Void>.makeStream()
-      private var call = 0
-      private var secondContinuation: CheckedContinuation<Void, Never>?
-      private var secondReleased = false
-      var released = 0
-
-      func releaseSecond() {
-        secondReleased = true
-        secondContinuation?.resume()
-        secondContinuation = nil
-      }
-
-      func fetch(_ ticket: TimelineLoadTicket) async throws -> TimelineReadDelivery {
-        call += 1
-        let idx = call
-        let account = ticket.binding.account
-        let lease = RequestLease(
-          credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
-          queryGeneration: ticket.generation, requestID: ticket.requestID)
-        let user = UserIdentity(userID: ticket.binding.query.owner ?? "u-r3-p1")
-        let now = Date()
-        var userPatch = UserPatch(id: user, fetchedAt: now)
-        userPatch.name = .value("Partial User")
-        userPatch.username = .value("partial_user")
-        userPatch.visibility = .value(.visible)
-        let fields: [RelationshipField: FieldInput<Bool>]
-        if idx == 1 {
-          fields = [.following: .value(false)]
-        } else if idx == 2 {
-          secondEntered.continuation.yield(())
-          if !secondReleased {
-            await withCheckedContinuation { secondContinuation = $0 }
-          }
-          fields = [.following: .value(true)]
-        } else {
-          // Request 3 starts AFTER Request 2 and completes first, supplying ONLY wantsReposts.
-          fields = [.wantsReposts: .value(true)]
-        }
-        var entities = EntityDelta()
-        entities.users = [userPatch]
-        entities.relationships = [
-          RelationshipPatch(account: account.id, user: user, fetchedAt: now, fields: fields)
-        ]
-        return TimelineReadDelivery(
-          batch: NormalizedBatch(
-            entities: entities,
-            patch: TimelinePatch(
-              query: ticket.binding.query, direction: ticket.direction, instructions: []),
-            issues: []),
-          lease: lease, receivedAt: now)
-      }
-
-      func validate(_ lease: RequestLease) async throws {}
-      func release(_ lease: RequestLease) async { released += 1 }
-    }
-
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(
       "entity-r3-p1-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: root) }
     let store = TimelineStore()
     let cache = try TimelineFileCache(root: root)
-    let source = ThreeRequestSource()
+    let source = ScriptedLookupSource(pausing: [.fetch(2)]) { call in
+      let now = call.started
+      let fields: [RelationshipField: FieldInput<Bool>] =
+        switch call.index {
+        case 1: [.following: .value(false)]
+        case 2: [.following: .value(true)]
+        // Request 3 starts AFTER Request 2 and completes first, supplying ONLY wantsReposts.
+        default: [.wantsReposts: .value(true)]
+        }
+      return (
+        .lookup(
+          call.user(or: "u-r3-p1"), account: call.account, at: now, name: "Partial User",
+          username: "partial_user", fields: fields), now
+      )
+    }
     let reader = TimelineReader(store: store, cache: cache, source: source)
     let owner = AccountRef(id: AccountID(userID: "acct-r3-p1"), sessionGeneration: 1)
     let target = UserIdentity(userID: "u-r3-p1")
@@ -717,15 +533,14 @@ struct EntityLookupZeroSlotTests {
 
     // 2. Req 2 (following=true) starts and pauses.
     let r2Task = Task { try await reader.relationship(user: target, owner: owner) }
-    var iter = source.secondEntered.stream.makeAsyncIterator()
-    _ = await iter.next()
+    await source.entered(.fetch(2))
 
     // 3. Req 3 (wantsReposts=true ONLY) completes first.
     let r3 = try await reader.relationship(user: target, owner: owner)
     #expect(r3.cacheSaved && r3.relationship.fields[.wantsReposts] == true)
 
     // 4. Resume Req 2: memory AND cold-reopened disk MUST agree on following=true & wantsReposts=true!
-    await source.releaseSecond()
+    await source.resume(.fetch(2))
     let r2 = try await r2Task.value
     #expect(r2.cacheSaved)
     #expect(await store.bindingCount == 0)
@@ -757,7 +572,7 @@ struct EntityLookupZeroSlotTests {
     let owner = AccountRef(id: AccountID(userID: "acct-r7-stage"), sessionGeneration: 1)
     let store = TimelineStore()
     let cache = try TimelineFileCache(root: root)
-    let source = RecordingLookupSource()
+    let source = ScriptedLookupSource.recording()
     let reader = TimelineReader(store: store, cache: cache, source: source)
     await reader.synchronizeAccount(owner)
 
@@ -826,9 +641,7 @@ struct EntityLookupZeroSlotTests {
     let storeTicket = try await removeStore.beginEntityLookup(query: removeQuery, account: owner)
     let cacheTicket = try await nitCache.prepareEntityWrite(query: removeQuery, owner: owner)
     authority.removeAccount(owner.id)
-    let removedLease = RequestLease(
-      credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 2),
-      queryGeneration: storeTicket.generation, requestID: storeTicket.requestID)
+    let removedLease = storeTicket.cookieLease(owner, revision: 2, sameRequest: true)
     var removedDelta = EntityDelta()
     removedDelta.relationships = [
       RelationshipPatch(
@@ -874,9 +687,7 @@ struct EntityLookupZeroSlotTests {
 
       func fetch(_ ticket: TimelineLoadTicket) async throws -> TimelineReadDelivery {
         let account = ticket.binding.account
-        let lease = RequestLease(
-          credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
-          queryGeneration: ticket.generation, requestID: ticket.requestID)
+        let lease = ticket.cookieLease(account, sameRequest: true)
         let user = UserIdentity(userID: ticket.binding.query.owner ?? targetUser.userID)
         let now = Date()
         var userPatch = UserPatch(id: user, fetchedAt: now)
@@ -1063,60 +874,6 @@ struct EntityLookupZeroSlotTests {
     "R3 P2: Delayed response newly supplying missing username updates cold-reopened profile archive without regressing newer name"
   )
   func delayedResponseSupplyingMissingUsernamePersistsToColdReopenedArchive() async throws {
-    actor ComplementaryProfileSource: TimelineDataSource {
-      let secondEntered = AsyncStream<Void>.makeStream()
-      private var call = 0
-      private var secondContinuation: CheckedContinuation<Void, Never>?
-      private var secondReleased = false
-
-      func releaseSecond() {
-        secondReleased = true
-        secondContinuation?.resume()
-        secondContinuation = nil
-      }
-
-      func fetch(_ ticket: TimelineLoadTicket) async throws -> TimelineReadDelivery {
-        call += 1
-        let idx = call
-        let account = ticket.binding.account
-        let lease = RequestLease(
-          credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
-          queryGeneration: ticket.generation, requestID: ticket.requestID)
-        let user = UserIdentity(userID: ticket.binding.query.owner ?? "u-r3-profile")
-        let now = Date()
-        var userPatch = UserPatch(id: user, fetchedAt: now)
-        userPatch.visibility = .value(.visible)
-        if idx == 1 {
-          userPatch.name = .value("Initial Name")
-        } else if idx == 2 {
-          secondEntered.continuation.yield(())
-          if !secondReleased {
-            await withCheckedContinuation { secondContinuation = $0 }
-          }
-          userPatch.name = .value("Older Name")
-          userPatch.username = .value("late_carol")
-        } else {
-          userPatch.name = .value("Newest Name")
-        }
-        var entities = EntityDelta()
-        entities.users = [userPatch]
-        entities.relationships = [
-          RelationshipPatch(
-            account: account.id, user: user, fetchedAt: now, fields: [.following: .value(true)])
-        ]
-        return TimelineReadDelivery(
-          batch: NormalizedBatch(
-            entities: entities,
-            patch: TimelinePatch(
-              query: ticket.binding.query, direction: ticket.direction, instructions: []),
-            issues: []),
-          lease: lease, receivedAt: now)
-      }
-
-      func validate(_ lease: RequestLease) async throws {}
-      func release(_ lease: RequestLease) async {}
-    }
-
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(
       "entity-r3-profile-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: root) }
@@ -1124,17 +881,30 @@ struct EntityLookupZeroSlotTests {
     let target = UserIdentity(userID: "u-r3-profile")
     let store = TimelineStore()
     let cache = try TimelineFileCache(root: root)
-    let source = ComplementaryProfileSource()
+    let source = ScriptedLookupSource(pausing: [.fetch(2)]) { call in
+      let now = call.started
+      let name =
+        switch call.index {
+        case 1: "Initial Name"
+        case 2: "Older Name"
+        default: "Newest Name"
+        }
+      return (
+        .lookup(
+          call.user(or: "u-r3-profile"), account: call.account, at: now, name: name,
+          username: call.index == 2 ? "late_carol" : nil, fields: [.following: .value(true)]),
+        now
+      )
+    }
     let reader = TimelineReader(store: store, cache: cache, source: source)
     await reader.synchronizeAccount(owner)
 
     _ = try await reader.relationship(user: target, owner: owner)
     let req2Task = Task { try await reader.relationship(user: target, owner: owner) }
-    var iter = source.secondEntered.stream.makeAsyncIterator()
-    _ = await iter.next()
+    await source.entered(.fetch(2))
 
     _ = try await reader.relationship(user: target, owner: owner)
-    await source.releaseSecond()
+    await source.resume(.fetch(2))
     _ = try await req2Task.value
 
     await cache.close()

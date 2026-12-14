@@ -30,14 +30,7 @@ import Testing
     let transport = SearchShapeTransport(
       SearchReadShapeTests.wire(.bookmarks, result == .empty ? .empty : .valid, owner: s.base.owner)
     )
-    let material = PostActionTestMaterial(.none)
-    material.ready.withLock { $0 = true }
-    let context = LiveRequestContext(
-      service: s.base.accounts,
-      pipeline: RequestPipeline(
-        transport: transport, scheduler: try RequestScheduler(maximumRequests: 100)),
-      webClient: material,
-      transactions: BrowserMaterialCache(generator: PostActionTestTransactions(fault: .none)))
+    let context = try postActionContext(s.base.accounts, transport: transport, maximumRequests: 100)
     let source = LiveTimelineDataSource(context: context, catalog: ReviewedTimelineCatalog())
     let reader = TimelineReader(
       store: TimelineStore(observations: context.observations),

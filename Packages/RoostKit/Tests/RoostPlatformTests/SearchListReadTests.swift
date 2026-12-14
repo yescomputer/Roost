@@ -122,15 +122,8 @@ actor SearchListReadTransport: HTTPTransport {
   func system() async throws -> (UnsentTestSystem, SearchListReadTransport, LiveRequestContext) {
     let base = try await UnsentTestSystem.make()
     let transport = SearchListReadTransport(owner: base.owner)
-    let material = PostActionTestMaterial(.none)
-    material.ready.withLock { $0 = true }
-    let context = LiveRequestContext(
-      service: base.accounts,
-      pipeline: RequestPipeline(
-        transport: transport,
-        scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20)),
-      webClient: material,
-      transactions: BrowserMaterialCache(generator: PostActionTestTransactions(fault: .none)))
+    let context = try postActionContext(
+      base.accounts, transport: transport, maximumRequests: 100, maximumPerOrigin: 20)
     return (base, transport, context)
   }
   @Test func safetyReadUsesCurrentViewerAndRealExecutionGate() async throws {

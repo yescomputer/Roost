@@ -37,9 +37,7 @@ import Testing
       slotID: UUID(), query: .init(account: s.owner.id, timeline: .user, owner: "900001"),
       account: s.owner)
     let ticket = try await store.begin(.refresh, binding: binding)
-    let delivery = try await source.fetch(ticket)
-    try await store.commit(delivery.batch, ticket: ticket, lease: delivery.lease)
-    await source.release(delivery.lease)
+    try await store.commitFetched(ticket, from: source, validating: false)
     let snapshot = try await store.snapshot(binding)
     let generated = snapshot.posts.values.filter { $0.post.id.postID.hasPrefix("810") }
     #expect(generated.count == 50)
@@ -131,10 +129,7 @@ import Testing
       await #expect(throws: (any Error).self) { try await source.fetch(ticket) }
       return
     }
-    let delivery = try await source.fetch(ticket)
-    try await source.validate(delivery.lease)
-    try await store.commit(delivery.batch, ticket: ticket, lease: delivery.lease)
-    await source.release(delivery.lease)
+    try await store.commitFetched(ticket, from: source)
     let rows = try await TimelineProjector().project(store.snapshot(binding)).filter { !$0.pinned }
     #expect(rows.isEmpty == (mode == "empty"))
     if section == "reposts", mode == "success" {

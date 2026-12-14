@@ -51,10 +51,7 @@ private actor SyntheticTimelineSource: TimelineDataSource {
         entities: delta,
         patch: TimelinePatch(query: query, direction: .refresh, instructions: [.add(entries)]),
         issues: []),
-      lease: RequestLease(
-        credential: CredentialRef(
-          account: ticket.binding.account, audience: .xWeb, mode: .cookie, revision: 1),
-        queryGeneration: ticket.generation),
+      lease: ticket.cookieLease(ticket.binding.account),
       receivedAt: Date())
   }
 

@@ -52,10 +52,7 @@ import Testing
     #expect(try await s.keywords.pending(owner: s.base.owner) == nil)
     var owner = s.base.owner
     if replaceSession { owner = try await s.base.loginAgain() }
-    let journal = MutedKeywordJournal(
-      root: try ApplicationSupportRoot.temporaryForTesting(s.base.root))
-    try journal.synchronize([owner])
-    let source = LiveMutedKeywords(context: s.context, journal: journal)
+    let source = try s.coldKeywords(for: owner)
     await s.transport.setWords([originalRaw])
     let requests = await s.transport.requests.count
     let writes = await s.transport.writes
@@ -92,10 +89,7 @@ import Testing
     let after = await s.transport.words
     await s.transport.setWords(after + [originalRaw])
     await s.transport.configure(.none)
-    let journal = MutedKeywordJournal(
-      root: try ApplicationSupportRoot.temporaryForTesting(s.base.root))
-    try journal.synchronize([s.base.owner])
-    let source = LiveMutedKeywords(context: s.context, journal: journal)
+    let source = try s.coldKeywords()
     let model = MutedKeywordsModel(source: source, owner: s.base.owner)
     await model.load()
     #expect(model.identityConflict && model.receipt != nil)
@@ -142,10 +136,7 @@ import Testing
     await s.transport.configure(.none)
     var owner = s.base.owner
     if lifecycle == .replacedSession { owner = try await s.base.loginAgain() }
-    let journal = MutedKeywordJournal(
-      root: try ApplicationSupportRoot.temporaryForTesting(s.base.root))
-    try journal.synchronize([owner])
-    let source = LiveMutedKeywords(context: s.context, journal: journal)
+    let source = try s.coldKeywords(for: owner)
     let model = MutedKeywordsModel(source: source, owner: owner)
     await model.load()
     let receipt = try #require(model.receipt)

@@ -30,10 +30,7 @@ private actor InteractionReadSource: TimelineDataSource {
         patch: TimelinePatch(
           query: ticket.binding.query, direction: .refresh, instructions: [.add([entry])]),
         issues: []),
-      lease: RequestLease(
-        credential: CredentialRef(
-          account: ticket.binding.account,
-          audience: .xWeb, mode: .cookie, revision: 1), queryGeneration: ticket.generation),
+      lease: ticket.cookieLease(ticket.binding.account),
       receivedAt: Date())
   }
   func validate(_ lease: RequestLease) {}

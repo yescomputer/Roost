@@ -78,10 +78,7 @@ import Testing
       for key in profile.normalization.timelinePath.reversed() { root = .object([key: root]) }
       await transport.replace(.object(["data": root]))
       let ticket = try await store.begin(direction, binding: binding)
-      let delivered = try await source.fetch(ticket)
-      try await source.validate(delivered.lease)
-      try await store.commit(delivered.batch, ticket: ticket, lease: delivered.lease)
-      await source.release(delivered.lease)
+      try await store.commitFetched(ticket, from: source)
     }
     try await load(.refresh, cursor: "SYNTHETIC-cursor-A")
     let same = [.sameCursor, .duplicatePage].contains(boundary)

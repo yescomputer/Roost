@@ -277,6 +277,55 @@ extension NotificationFilterTestTransport: DebugTransportDispatchReporting {}
     receipt.acknowledged = words.first { $0.keyword == receipt.intent.keyword }
     try journal.update(receipt, owner: base.owner)
   }
+  /// The keyword journal as a relaunch finds it: reopened from disk for `owner`, the system's
+  /// owner unless given.
+  func reopenedJournal(for owner: AccountRef? = nil) throws -> MutedKeywordJournal {
+    let journal = MutedKeywordJournal(
+      root: try ApplicationSupportRoot.temporaryForTesting(base.root))
+    try journal.synchronize([owner ?? base.owner])
+    return journal
+  }
+  /// A keyword source over the journal reopened from disk, as a relaunched app builds it.
+  func coldKeywords(for owner: AccountRef? = nil) throws -> LiveMutedKeywords {
+    LiveMutedKeywords(context: context, journal: try reopenedJournal(for: owner))
+  }
+  /// Creates the word with `created` expiry and reads it back, then sends an update to `updated`
+  /// that times out after dispatch, so its outcome stays unknown. `identityMode` sets how the
+  /// transport answers before the update; `acknowledged` records X's lost answer in the receipt.
+  func unknownUpdate(
+    created: MutedKeywordDuration = .forever, updated: MutedKeywordDuration = .day,
+    identityMode: String? = nil, acknowledged: Bool = false
+  ) async throws -> (old: MutedKeyword, result: PostActionResult<[MutedKeyword]>) {
+    _ = await keywords.change(
+      .create, intent: Self.intent(created), target: nil, owner: base.owner)
+    let old = try #require(try await keywords.read(owner: base.owner).value.first)
+    await transport.configure(.timeout)
+    if let identityMode { await transport.setIdentityMode(identityMode) }
+    let result = await keywords.change(
+      .update, intent: Self.intent(updated), target: old, owner: base.owner)
+    if acknowledged { try await loseAcknowledgedAnswer() }
+    return (old, result)
+  }
+  /// Sends one filter write: a keyword create, update or destroy of `target` with a one-day
+  /// intent, quality filtering off, or the new-users filter on. Writes go through `keywords` and
+  /// `settings` when given, else through the system's own services.
+  func write(
+    _ route: String, target: MutedKeyword?, keywords: LiveMutedKeywords? = nil,
+    settings: LiveNotificationSettings? = nil
+  ) async -> (outcome: PostActionOutcome, dispatched: Bool) {
+    if let operation = MutedKeywordOperation(rawValue: route) {
+      let result = await (keywords ?? self.keywords).change(
+        operation, intent: Self.intent(.day), target: target, owner: base.owner)
+      return (result.outcome, result.dispatched)
+    } else if route == "quality" {
+      let result = await (settings ?? self.settings).changeQuality(false, owner: base.owner)
+      return (result.outcome, result.dispatched)
+    } else {
+      let result = await (settings ?? self.settings).changeAdvanced(
+        .newUsers, value: true, owner: base.owner)
+      return (result.outcome, result.dispatched)
+    }
+  }
   static func intent(_ duration: MutedKeywordDuration = .forever) -> MutedKeywordIntent {
     .init(
       keyword: "SYNTHETIC-tamarisk", surfaces: MutedKeywordSurface.allCases,

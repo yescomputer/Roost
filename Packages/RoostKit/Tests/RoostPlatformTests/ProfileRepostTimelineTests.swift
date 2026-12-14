@@ -81,9 +81,7 @@ import Testing
     let ticket = try await store.begin(.refresh, binding: binding)
     try await store.commit(
       batch, ticket: ticket,
-      lease: RequestLease(
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        queryGeneration: ticket.generation))
+      lease: ticket.cookieLease(owner))
     let snapshot = try await store.snapshot(binding)
     let rows = try await TimelineProjector().project(snapshot)
     let posts = rows.flatMap(\.children).compactMap { child -> PostRowModel? in
@@ -130,14 +128,7 @@ import Testing
       terminal: !["same-cursor", "two-cycle"].contains(boundary))
     let third = ProfileTimelineWire.page([ProfileTimelineWire.cursor("SYNTHETIC-A/+==")])
     let transport = ProfileTimelineTransport([first, second, third])
-    let material = PostActionTestMaterial(.none)
-    material.ready.withLock { $0 = true }
-    let context = LiveRequestContext(
-      service: s.base.accounts,
-      pipeline: RequestPipeline(
-        transport: transport, scheduler: try RequestScheduler(maximumRequests: 100)),
-      webClient: material,
-      transactions: BrowserMaterialCache(generator: PostActionTestTransactions(fault: .none)))
+    let context = try postActionContext(s.base.accounts, transport: transport, maximumRequests: 100)
     let source = LiveTimelineDataSource(context: context, catalog: ReviewedTimelineCatalog())
     let store = TimelineStore(observations: context.observations)
     let query = QueryIdentity(
@@ -146,10 +137,7 @@ import Testing
     for direction in [LoadDirection.refresh, .append, .append] {
       do {
         let ticket = try await store.begin(direction, binding: binding)
-        let delivery = try await source.fetch(ticket)
-        try await source.validate(delivery.lease)
-        try await store.commit(delivery.batch, ticket: ticket, lease: delivery.lease)
-        await source.release(delivery.lease)
+        try await store.commitFetched(ticket, from: source)
       } catch { break }
     }
     let snapshot = try await store.snapshot(binding)

@@ -48,9 +48,7 @@ struct AccountPanelProfileTests {
         patch: TimelinePatch(query: query, direction: .refresh, instructions: [.pin(entry)]),
         issues: []),
       ticket: ticket,
-      lease: RequestLease(
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        queryGeneration: ticket.generation), now: Date())
+      lease: ticket.cookieLease(owner), now: Date())
     try await store.setViewport(ViewportAnchor(entryID: "profile", offset: 12), binding: binding)
     try await cache.write(
       store.archive(binding), ticket: cache.prepareWrite(query: query, owner: owner))
@@ -97,10 +95,7 @@ struct AccountPanelProfileTests {
         patch: TimelinePatch(query: query, direction: .refresh, instructions: [.pin(entry)]),
         issues: []),
       ticket: ticket,
-      lease: RequestLease(
-        credential: CredentialRef(
-          account: owner, audience: .xWeb,
-          mode: .cookie, revision: 1), queryGeneration: ticket.generation), now: Date())
+      lease: ticket.cookieLease(owner), now: Date())
     let cache = try TimelineFileCache(root: root)
     try await cache.write(
       store.archive(binding), ticket: cache.prepareWrite(query: query, owner: owner))

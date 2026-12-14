@@ -361,7 +361,7 @@ import Testing
   {
     let s = try await ExploreTestSystem.make()
     defer { s.base.close() }
-    let material = HeldExploreMaterial()
+    let material = HeldWebClientMaterial()
     defer { material.release.release() }
     let context = LiveRequestContext(
       service: s.base.accounts, pipeline: s.pipeline, webClient: material,
@@ -408,7 +408,7 @@ import Testing
   @Test func queuedExplorePlaceWriteSkipsWhenPredecessorTriggersCooldown() async throws {
     let s = try await ExploreTestSystem.make()
     defer { s.base.close() }
-    let material = HeldExploreMaterial()
+    let material = HeldWebClientMaterial()
     defer { material.release.release() }
     let context = LiveRequestContext(
       service: s.base.accounts, pipeline: s.pipeline, webClient: material,
@@ -472,29 +472,5 @@ import Testing
       model.isInvalidated && !model.busy && !model.placeBusy && model.pendingSettings.isEmpty
         && model.value == nil && model.result == nil && model.placesRecovery == .unavailable)
     #expect(await s.transport.writes == 1)
-  }
-}
-
-private final class HeldExploreMaterial: WebClientMaterialProviding, Sendable {
-  private let base = PostActionTestMaterial(.none)
-  private let armed = Mutex(false)
-  let held = TestEvents<Void>()
-  let release = TestSuspension()
-  init() { base.ready.withLock { $0 = true } }
-  func arm() { armed.withLock { $0 = true } }
-  func material(for owner: AccountRef, profile: BrowserProfile) async throws -> WebClientMaterial {
-    let shouldHold = armed.withLock { flag in
-      guard flag else { return false }
-      flag = false
-      return true
-    }
-    if shouldHold {
-      held.send(())
-      try await release.wait()
-    }
-    return try await base.material(for: owner, profile: profile)
-  }
-  func discard(_ account: AccountID) async {
-    await base.discard(account)
   }
 }

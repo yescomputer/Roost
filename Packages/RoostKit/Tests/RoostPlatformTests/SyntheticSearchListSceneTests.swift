@@ -26,9 +26,7 @@ import Testing
       slotID: UUID(), query: .init(account: s.owner.id, timeline: .bookmarks), account: s.owner)
     for direction in [LoadDirection.refresh, .append] {
       let ticket = try await store.begin(direction, binding: binding)
-      let delivery = try await source.fetch(ticket)
-      try await store.commit(delivery.batch, ticket: ticket, lease: delivery.lease)
-      await source.release(delivery.lease)
+      try await store.commitFetched(ticket, from: source, validating: false)
       let snapshot = try await store.snapshot(binding)
       if direction == .refresh {
         #expect(snapshot.posts.isEmpty)
@@ -128,10 +126,7 @@ import Testing
           account: s.base.owner.id, timeline: .notifications, child: tab.queryChild),
         account: s.base.owner)
       let ticket = try await store.begin(.refresh, binding: binding)
-      let delivery = try await source.fetch(ticket)
-      try await source.validate(delivery.lease)
-      try await store.commit(delivery.batch, ticket: ticket, lease: delivery.lease)
-      await source.release(delivery.lease)
+      try await store.commitFetched(ticket, from: source)
       let snapshot = try await store.snapshot(binding)
       #expect(snapshot.state.unreadEntries.filter(\.value).count == 16)
       let rows = try await TimelineProjector().project(snapshot)

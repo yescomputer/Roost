@@ -29,9 +29,7 @@ struct CacheMaintenanceTests {
         patch: TimelinePatch(
           query: query, direction: .refresh, instructions: [.add([entry])], cursors: [:]),
         issues: []), ticket: ticket,
-      lease: RequestLease(
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        queryGeneration: ticket.generation), now: date)
+      lease: ticket.cookieLease(owner), now: date)
     return try await store.archive(binding)
   }
 

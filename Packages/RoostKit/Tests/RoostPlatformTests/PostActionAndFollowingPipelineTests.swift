@@ -21,26 +21,6 @@ import UniformTypeIdentifiers
 @testable import RoostSynthetic
 
 @MainActor struct PostMutationTests {
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) async throws
-      -> WebClientMaterial
-    {
-      WebClientMaterial(
-        bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.0a.js")!)
-    }
-    func discard(_ account: AccountID) async {}
-  }
-
-  private func pipeline(_ transport: ScriptedTransport) throws -> RequestPipeline {
-    let clock = MonotonicRequestClock()
-    return RequestPipeline(
-      transport: transport,
-      scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-      clock: clock, gate: OpenGate(),
-      random: { 0.5 })
-  }
-
   private static func fixture(_ name: String) throws -> (contractID: String, body: Data) {
     let url = try #require(
       Bundle.module.url(
@@ -65,10 +45,10 @@ import UniformTypeIdentifiers
   ) throws -> LivePostMutations {
     LivePostMutations(
       context: LiveRequestContext(
-        service: service, pipeline: try pipeline(transport), challenges: ChallengeCoordinator(),
-        webClient: Material(),
-        transactions: BrowserMaterialCache(
-          generator: SyntheticTransactions(fetches: MaterialFetches())), report: report),
+        service: service, pipeline: try scriptedPipeline(transport),
+        challenges: ChallengeCoordinator(),
+        webClient: StaticWebClientMaterial(),
+        transactions: syntheticTransactionCache(), report: report),
       catalog: ReviewedMutationCatalog()
     )
   }
@@ -188,25 +168,27 @@ import UniformTypeIdentifiers
     try await f.signIn("100001")
     let owner = try #require(f.service.current?.accounts.first?.reference)
     let untouched = ScriptedTransport([])
-    let transactions = BrowserMaterialCache(
-      generator: SyntheticTransactions(fetches: MaterialFetches()))
+    let transactions = syntheticTransactionCache()
     for unusable in [
       LivePostMutations(
         context: LiveRequestContext(
-          service: f.service, pipeline: try pipeline(untouched), challenges: ChallengeCoordinator(),
+          service: f.service, pipeline: try scriptedPipeline(untouched),
+          challenges: ChallengeCoordinator(),
           webClient: nil, transactions: transactions),
         catalog: ReviewedMutationCatalog()
       ),
       LivePostMutations(
         context: LiveRequestContext(
-          service: f.service, pipeline: try pipeline(untouched), challenges: ChallengeCoordinator(),
-          webClient: Material(), transactions: nil),
+          service: f.service, pipeline: try scriptedPipeline(untouched),
+          challenges: ChallengeCoordinator(),
+          webClient: StaticWebClientMaterial(), transactions: nil),
         catalog: ReviewedMutationCatalog()
       ),
       LivePostMutations(
         context: LiveRequestContext(
-          service: f.service, pipeline: try pipeline(untouched), challenges: ChallengeCoordinator(),
-          webClient: Material(), transactions: transactions),
+          service: f.service, pipeline: try scriptedPipeline(untouched),
+          challenges: ChallengeCoordinator(),
+          webClient: StaticWebClientMaterial(), transactions: transactions),
         catalog: nil
       ),
     ] {
@@ -224,26 +206,6 @@ import UniformTypeIdentifiers
 /// New posts, replies, quotes and deletions through the account's request context: the reviewed
 /// requests, the recorded answers, and what is never sent.
 @MainActor struct FollowingTests {
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) async throws
-      -> WebClientMaterial
-    {
-      WebClientMaterial(
-        bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.0a.js")!)
-    }
-    func discard(_ account: AccountID) async {}
-  }
-
-  private func pipeline(_ transport: ScriptedTransport) throws -> RequestPipeline {
-    let clock = MonotonicRequestClock()
-    return RequestPipeline(
-      transport: transport,
-      scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-      clock: clock, gate: OpenGate(),
-      random: { 0.5 })
-  }
-
   /// The fixture's answer and the user it names (each fixture has its own redacted ID).
   private static func fixture(_ name: String) throws -> (body: Data, user: String?) {
     let url = try #require(
@@ -260,10 +222,10 @@ import UniformTypeIdentifiers
   {
     LiveFollowing(
       context: LiveRequestContext(
-        service: service, pipeline: try pipeline(transport), challenges: ChallengeCoordinator(),
-        webClient: Material(),
-        transactions: BrowserMaterialCache(
-          generator: SyntheticTransactions(fetches: MaterialFetches()))),
+        service: service, pipeline: try scriptedPipeline(transport),
+        challenges: ChallengeCoordinator(),
+        webClient: StaticWebClientMaterial(),
+        transactions: syntheticTransactionCache()),
       catalog: ReviewedFollowCatalog()
     )
   }
@@ -323,10 +285,10 @@ import UniformTypeIdentifiers
     let untouched = ScriptedTransport([])
     let unusable = LiveFollowing(
       context: LiveRequestContext(
-        service: f.service, pipeline: try pipeline(untouched), challenges: ChallengeCoordinator(),
-        webClient: Material(),
-        transactions: BrowserMaterialCache(
-          generator: SyntheticTransactions(fetches: MaterialFetches()))),
+        service: f.service, pipeline: try scriptedPipeline(untouched),
+        challenges: ChallengeCoordinator(),
+        webClient: StaticWebClientMaterial(),
+        transactions: syntheticTransactionCache()),
       catalog: nil
     )
     await #expect(throws: PublishingError.unavailable) {
@@ -344,26 +306,6 @@ import UniformTypeIdentifiers
 /// Pinning communities through the account's request context: the reviewed requests, the
 /// recorded answers, and what is never sent.
 @MainActor struct PinningTests {
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) async throws
-      -> WebClientMaterial
-    {
-      WebClientMaterial(
-        bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.0a.js")!)
-    }
-    func discard(_ account: AccountID) async {}
-  }
-
-  private func pipeline(_ transport: ScriptedTransport) throws -> RequestPipeline {
-    let clock = MonotonicRequestClock()
-    return RequestPipeline(
-      transport: transport,
-      scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-      clock: clock, gate: OpenGate(),
-      random: { 0.5 })
-  }
-
   private static func fixture(_ name: String) throws -> Data {
     let url = try #require(
       Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures/Pinning"))
@@ -377,10 +319,10 @@ import UniformTypeIdentifiers
   {
     LivePinning(
       context: LiveRequestContext(
-        service: service, pipeline: try pipeline(transport), challenges: ChallengeCoordinator(),
-        webClient: Material(),
-        transactions: BrowserMaterialCache(
-          generator: SyntheticTransactions(fetches: MaterialFetches()))),
+        service: service, pipeline: try scriptedPipeline(transport),
+        challenges: ChallengeCoordinator(),
+        webClient: StaticWebClientMaterial(),
+        transactions: syntheticTransactionCache()),
       catalog: ReviewedPinningCatalog()
     )
   }
@@ -561,10 +503,9 @@ import UniformTypeIdentifiers
     let untouched = ScriptedTransport([])
     let unusable = LivePinning(
       context: LiveRequestContext(
-        service: f.service, pipeline: try self.pipeline(untouched),
-        challenges: ChallengeCoordinator(), webClient: Material(),
-        transactions: BrowserMaterialCache(
-          generator: SyntheticTransactions(fetches: MaterialFetches()))),
+        service: f.service, pipeline: try scriptedPipeline(untouched),
+        challenges: ChallengeCoordinator(), webClient: StaticWebClientMaterial(),
+        transactions: syntheticTransactionCache()),
       catalog: nil
     )
     await #expect(throws: PublishingError.unavailable) {
@@ -577,35 +518,15 @@ import UniformTypeIdentifiers
 /// Following lists (RWEB-013 / RWEB-014) through the account's request context: the recorded
 /// answers, what confirms a change and what happens without its prerequisites.
 @MainActor struct ListFollowingTests {
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) async throws
-      -> WebClientMaterial
-    {
-      WebClientMaterial(
-        bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.0a.js")!)
-    }
-    func discard(_ account: AccountID) async {}
-  }
-
-  private func pipeline(_ transport: ScriptedTransport) throws -> RequestPipeline {
-    let clock = MonotonicRequestClock()
-    return RequestPipeline(
-      transport: transport,
-      scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-      clock: clock, gate: OpenGate(),
-      random: { 0.5 })
-  }
-
   private func following(_ service: AccountService, _ transport: ScriptedTransport) throws
     -> LiveListFollowing
   {
     LiveListFollowing(
       context: LiveRequestContext(
-        service: service, pipeline: try pipeline(transport), challenges: ChallengeCoordinator(),
-        webClient: Material(),
-        transactions: BrowserMaterialCache(
-          generator: SyntheticTransactions(fetches: MaterialFetches()))),
+        service: service, pipeline: try scriptedPipeline(transport),
+        challenges: ChallengeCoordinator(),
+        webClient: StaticWebClientMaterial(),
+        transactions: syntheticTransactionCache()),
       catalog: ReviewedListFollowCatalog()
     )
   }
@@ -679,10 +600,10 @@ import UniformTypeIdentifiers
     let untouched = ScriptedTransport([])
     let unusable = LiveListFollowing(
       context: LiveRequestContext(
-        service: f.service, pipeline: try pipeline(untouched), challenges: ChallengeCoordinator(),
-        webClient: Material(),
-        transactions: BrowserMaterialCache(
-          generator: SyntheticTransactions(fetches: MaterialFetches()))),
+        service: f.service, pipeline: try scriptedPipeline(untouched),
+        challenges: ChallengeCoordinator(),
+        webClient: StaticWebClientMaterial(),
+        transactions: syntheticTransactionCache()),
       catalog: nil
     )
     await #expect(throws: PublishingError.unavailable) {
@@ -696,35 +617,15 @@ import UniformTypeIdentifiers
 /// context: the recorded answers, what confirms a change and what happens without its
 /// prerequisites.
 @MainActor struct CommunityMembershipTests {
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) async throws
-      -> WebClientMaterial
-    {
-      WebClientMaterial(
-        bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.0a.js")!)
-    }
-    func discard(_ account: AccountID) async {}
-  }
-
-  private func pipeline(_ transport: ScriptedTransport) throws -> RequestPipeline {
-    let clock = MonotonicRequestClock()
-    return RequestPipeline(
-      transport: transport,
-      scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-      clock: clock, gate: OpenGate(),
-      random: { 0.5 })
-  }
-
   private func membership(_ service: AccountService, _ transport: ScriptedTransport) throws
     -> LiveCommunityMembership
   {
     LiveCommunityMembership(
       context: LiveRequestContext(
-        service: service, pipeline: try pipeline(transport), challenges: ChallengeCoordinator(),
-        webClient: Material(),
-        transactions: BrowserMaterialCache(
-          generator: SyntheticTransactions(fetches: MaterialFetches()))),
+        service: service, pipeline: try scriptedPipeline(transport),
+        challenges: ChallengeCoordinator(),
+        webClient: StaticWebClientMaterial(),
+        transactions: syntheticTransactionCache()),
       catalog: ReviewedCommunityMembershipCatalog()
     )
   }
@@ -797,10 +698,10 @@ import UniformTypeIdentifiers
     let untouched = ScriptedTransport([])
     let unusable = LiveCommunityMembership(
       context: LiveRequestContext(
-        service: f.service, pipeline: try pipeline(untouched), challenges: ChallengeCoordinator(),
-        webClient: Material(),
-        transactions: BrowserMaterialCache(
-          generator: SyntheticTransactions(fetches: MaterialFetches()))),
+        service: f.service, pipeline: try scriptedPipeline(untouched),
+        challenges: ChallengeCoordinator(),
+        webClient: StaticWebClientMaterial(),
+        transactions: syntheticTransactionCache()),
       catalog: nil
     )
     await #expect(throws: PublishingError.unavailable) {
@@ -813,15 +714,6 @@ import UniformTypeIdentifiers
 /// Photo uploads (X-MEDIA-01) through the account's request context: each step's request as the
 /// review describes it, the recorded answers and what confirms a step.
 @MainActor struct UserActionPipelineTests {
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) async throws -> WebClientMaterial
-    {
-      WebClientMaterial(
-        bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.0a.js")!)
-    }
-    func discard(_ account: AccountID) async {}
-  }
   private func setup(
     _ f: Fixture, transport: ScriptedTransport, root: URL, production: Bool = false
   ) throws
@@ -837,21 +729,22 @@ import UniformTypeIdentifiers
         transport: transport, scheduler: scheduler,
         clock: clock, gate: OpenGate(), random: { 0.5 })
     let challenges = ChallengeCoordinator()
-    let transactions = BrowserMaterialCache(
-      generator: SyntheticTransactions(fetches: MaterialFetches()))
+    let transactions = syntheticTransactionCache()
     let store = TimelineStore()
     let reader = TimelineReader(
       store: store, cache: try TimelineFileCache(root: root),
       source: LiveTimelineDataSource(
         context: LiveRequestContext(
-          service: f.service, pipeline: pipeline, challenges: challenges, webClient: Material(),
+          service: f.service, pipeline: pipeline, challenges: challenges,
+          webClient: StaticWebClientMaterial(),
           transactions: transactions),
         catalog: ReviewedTimelineCatalog()
       ))
     return (
       LiveUserActions(
         context: LiveRequestContext(
-          service: f.service, pipeline: pipeline, webClient: Material(), transactions: transactions),
+          service: f.service, pipeline: pipeline, webClient: StaticWebClientMaterial(),
+          transactions: transactions),
         reader: reader
       ), store
     )
@@ -1020,16 +913,6 @@ import UniformTypeIdentifiers
 }
 
 @MainActor struct CommunityJoinRequestPipelineTests {
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) async throws -> WebClientMaterial
-    {
-      WebClientMaterial(
-        bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.0a.js")!)
-    }
-    func discard(_ account: AccountID) async {}
-  }
-
   private actor EffectTransport: HTTPTransport {
     let response: NetworkResponse
     let effect: @Sendable () async throws -> Void
@@ -1074,9 +957,8 @@ import UniformTypeIdentifiers
     return LiveCommunityMembership(
       context: LiveRequestContext(
         service: service, pipeline: pipeline, challenges: ChallengeCoordinator(),
-        webClient: Material(),
-        transactions: BrowserMaterialCache(
-          generator: SyntheticTransactions(fetches: MaterialFetches()))),
+        webClient: StaticWebClientMaterial(),
+        transactions: syntheticTransactionCache()),
       catalog: ReviewedCommunityMembershipCatalog()
     )
   }

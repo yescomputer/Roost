@@ -55,23 +55,7 @@ import Testing
     } else {
       _ = try await s.base.loginAgain()
     }
-    let outcome: PostActionOutcome
-    let dispatched: Bool
-    if let operation = MutedKeywordOperation(rawValue: route) {
-      let result = await s.keywords.change(
-        operation, intent: NotificationFilterTestSystem.intent(.day), target: target,
-        owner: s.base.owner)
-      outcome = result.outcome
-      dispatched = result.dispatched
-    } else if route == "quality" {
-      let result = await s.settings.changeQuality(false, owner: s.base.owner)
-      outcome = result.outcome
-      dispatched = result.dispatched
-    } else {
-      let result = await s.settings.changeAdvanced(.newUsers, value: true, owner: s.base.owner)
-      outcome = result.outcome
-      dispatched = result.dispatched
-    }
+    let (outcome, dispatched) = await s.write(route, target: target)
     #expect(dispatched == afterDispatch)
     #expect(await s.transport.writes == before + (afterDispatch ? 1 : 0))
     if afterDispatch {

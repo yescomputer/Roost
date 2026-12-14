@@ -20,6 +20,11 @@ import UniformTypeIdentifiers
 @testable import RoostPlatform
 @testable import RoostSynthetic
 
+/// The web client material these tests are served with.
+private let readMaterial = StaticWebClientMaterial(
+  bearer: "SYNTHETIC",
+  scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.01234567.js")!)
+
 @MainActor struct UserProfileSourceTests {
   private actor Material: WebClientMaterialProviding {
     var calls = 0
@@ -54,8 +59,7 @@ import UniformTypeIdentifiers
       context: LiveRequestContext(
         service: service, pipeline: pipeline, challenges: ChallengeCoordinator(),
         webClient: material,
-        transactions: BrowserMaterialCache(
-          generator: SyntheticTransactions(fetches: MaterialFetches()))),
+        transactions: syntheticTransactionCache()),
       catalog: ReviewedTimelineCatalog()
     )
     return (
@@ -373,16 +377,6 @@ import UniformTypeIdentifiers
 }
 
 @MainActor struct BookmarkReadTests {
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) async throws -> WebClientMaterial
-    {
-      WebClientMaterial(
-        bearer: "SYNTHETIC", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.01234567.js")!)
-    }
-    func discard(_ account: AccountID) async {}
-  }
-
   @Test func bookmarksPageOnlyWithTheBottomCursorAndAFullRefreshReplacesThem() async throws {
     let f = try await Fixture.make()
     try await f.signIn("100001")
@@ -412,9 +406,8 @@ import UniformTypeIdentifiers
     let source = LiveTimelineDataSource(
       context: LiveRequestContext(
         service: f.service, pipeline: pipeline, challenges: ChallengeCoordinator(),
-        webClient: Material(),
-        transactions: BrowserMaterialCache(
-          generator: SyntheticTransactions(fetches: MaterialFetches()))),
+        webClient: readMaterial,
+        transactions: syntheticTransactionCache()),
       catalog: ReviewedTimelineCatalog()
     )
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -523,16 +516,6 @@ import UniformTypeIdentifiers
 /// reads the subject and its posts under one request lease, the subject becomes the page's
 /// header, and further pages read posts only.
 @MainActor struct ListPageReadTests {
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) async throws -> WebClientMaterial
-    {
-      WebClientMaterial(
-        bearer: "SYNTHETIC", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.01234567.js")!)
-    }
-    func discard(_ account: AccountID) async {}
-  }
-
   /// Every request description except the list header, as before it was enabled.
   private struct WithoutHeader: TimelineRequestCatalog {
     let base = ReviewedTimelineCatalog()
@@ -565,9 +548,8 @@ import UniformTypeIdentifiers
     let source = LiveTimelineDataSource(
       context: LiveRequestContext(
         service: f.service, pipeline: pipeline, challenges: ChallengeCoordinator(),
-        webClient: Material(),
-        transactions: BrowserMaterialCache(
-          generator: SyntheticTransactions(fetches: MaterialFetches()))),
+        webClient: readMaterial,
+        transactions: syntheticTransactionCache()),
       catalog: catalog
     )
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -784,17 +766,6 @@ struct NotificationReadTests {
 /// X's translation (X-REST-32) through the account's request context: the reviewed record's
 /// request, the recorded answers and what happens without its prerequisites.
 @MainActor struct PostTranslatorTests {
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) async throws
-      -> WebClientMaterial
-    {
-      WebClientMaterial(
-        bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.0a.js")!)
-    }
-    func discard(_ account: AccountID) async {}
-  }
-
   /// A recorded answer as X sent it: the fixture's lines, one JSON object per line.
   static func stream(_ name: String) throws -> Data {
     let url = try #require(
@@ -808,15 +779,6 @@ struct NotificationReadTests {
       String(decoding: try JSONSerialization.data(withJSONObject: $0), as: UTF8.self)
     }
     return Data(encoded.joined(separator: "\n").utf8)
-  }
-
-  private func pipeline(_ transport: ScriptedTransport) throws -> RequestPipeline {
-    let clock = MonotonicRequestClock()
-    return RequestPipeline(
-      transport: transport,
-      scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-      clock: clock, gate: OpenGate(),
-      random: { 0.5 })
   }
 
   /// Every recorded answer reads as a translation, including one that X ended with an error
@@ -846,10 +808,10 @@ struct NotificationReadTests {
     let reports = Mutex<[TranslationRequestReport]>([])
     let translator = LivePostTranslator(
       context: LiveRequestContext(
-        service: f.service, pipeline: try pipeline(transport), challenges: ChallengeCoordinator(),
-        webClient: Material(),
-        transactions: BrowserMaterialCache(
-          generator: SyntheticTransactions(fetches: MaterialFetches())),
+        service: f.service, pipeline: try scriptedPipeline(transport),
+        challenges: ChallengeCoordinator(),
+        webClient: StaticWebClientMaterial(),
+        transactions: syntheticTransactionCache(),
         report: { report in
           guard let report = report as? TranslationRequestReport else { return }
           reports.withLock { $0.append(report) }
@@ -885,24 +847,25 @@ struct NotificationReadTests {
     for unusable in [
       LivePostTranslator(
         context: LiveRequestContext(
-          service: f.service, pipeline: try pipeline(untouched), challenges: ChallengeCoordinator(),
+          service: f.service, pipeline: try scriptedPipeline(untouched),
+          challenges: ChallengeCoordinator(),
           webClient: nil,
-          transactions: BrowserMaterialCache(
-            generator: SyntheticTransactions(fetches: MaterialFetches()))),
+          transactions: syntheticTransactionCache()),
         catalog: ReviewedTranslationCatalog()
       ),
       LivePostTranslator(
         context: LiveRequestContext(
-          service: f.service, pipeline: try pipeline(untouched), challenges: ChallengeCoordinator(),
-          webClient: Material(), transactions: nil),
+          service: f.service, pipeline: try scriptedPipeline(untouched),
+          challenges: ChallengeCoordinator(),
+          webClient: StaticWebClientMaterial(), transactions: nil),
         catalog: ReviewedTranslationCatalog()
       ),
       LivePostTranslator(
         context: LiveRequestContext(
-          service: f.service, pipeline: try pipeline(untouched), challenges: ChallengeCoordinator(),
-          webClient: Material(),
-          transactions: BrowserMaterialCache(
-            generator: SyntheticTransactions(fetches: MaterialFetches()))),
+          service: f.service, pipeline: try scriptedPipeline(untouched),
+          challenges: ChallengeCoordinator(),
+          webClient: StaticWebClientMaterial(),
+          transactions: syntheticTransactionCache()),
         catalog: nil
       ),
     ] {

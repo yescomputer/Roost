@@ -21,16 +21,6 @@ import UniformTypeIdentifiers
 @testable import RoostSynthetic
 
 @MainActor struct SnoozeTopicSourceTests {
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) async throws -> WebClientMaterial
-    {
-      WebClientMaterial(
-        bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.0a.js")!)
-    }
-    func discard(_ account: AccountID) async {}
-  }
-
   private func response() throws -> NetworkResponse {
     let record = try #require(EndpointRegistry.bundled.reviewed(.rweb018Web1))
     return NetworkResponse(
@@ -53,7 +43,7 @@ import UniformTypeIdentifiers
     let transport = ScriptedTransport([try response()])
     let source = LiveSnoozeTopicSource(
       context: LiveRequestContext(
-        service: f.service, pipeline: try pipeline(transport), webClient: Material()),
+        service: f.service, pipeline: try pipeline(transport), webClient: StaticWebClientMaterial()),
       catalog: ReviewedSnoozeCatalog()
     )
     let topics = try await source.read(owner: owner)
@@ -98,13 +88,13 @@ import UniformTypeIdentifiers
     let transport = ScriptedTransport([])
     let unavailable = LiveSnoozeTopicSource(
       context: LiveRequestContext(
-        service: f.service, pipeline: try pipeline(transport), webClient: Material()),
+        service: f.service, pipeline: try pipeline(transport), webClient: StaticWebClientMaterial()),
       catalog: nil
     )
     await #expect(throws: (any Error).self) { try await unavailable.read(owner: owner) }
     let drifted = LiveSnoozeTopicSource(
       context: LiveRequestContext(
-        service: f.service, pipeline: try pipeline(transport), webClient: Material()),
+        service: f.service, pipeline: try pipeline(transport), webClient: StaticWebClientMaterial()),
       catalog: DriftedCatalog()
     )
     await #expect(throws: RequestFailure.self) { try await drifted.read(owner: owner) }
@@ -132,7 +122,7 @@ import UniformTypeIdentifiers
     let transport = HeldTransport(gate: gate, response: try response())
     let source = LiveSnoozeTopicSource(
       context: LiveRequestContext(
-        service: f.service, pipeline: try pipeline(transport), webClient: Material()),
+        service: f.service, pipeline: try pipeline(transport), webClient: StaticWebClientMaterial()),
       catalog: ReviewedSnoozeCatalog()
     )
     let work = Task { try await source.read(owner: owner) }
@@ -151,7 +141,7 @@ import UniformTypeIdentifiers
     let reports = Mutex<[SnoozeReadReport]>([])
     let source = LiveSnoozeTopicSource(
       context: LiveRequestContext(
-        service: f.service, pipeline: try pipeline(transport), webClient: Material(),
+        service: f.service, pipeline: try pipeline(transport), webClient: StaticWebClientMaterial(),
         report: { report in
           guard let report = report as? SnoozeReadReport else { return }
           reports.withLock { $0.append(report) }
@@ -171,15 +161,6 @@ import UniformTypeIdentifiers
 }
 
 @MainActor struct SnoozedHomeReadTests {
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) async throws -> WebClientMaterial
-    {
-      WebClientMaterial(
-        bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.0a.js")!)
-    }
-    func discard(_ account: AccountID) async {}
-  }
   private func response() throws -> NetworkResponse {
     let record = try #require(EndpointRegistry.bundled.reviewed(.xgql351Web2))
     return NetworkResponse(
@@ -197,21 +178,13 @@ import UniformTypeIdentifiers
     return LiveTimelineDataSource(
       context: LiveRequestContext(
         service: service, pipeline: pipeline, challenges: ChallengeCoordinator(),
-        webClient: Material()),
+        webClient: StaticWebClientMaterial()),
       catalog: ReviewedTimelineCatalog()
     )
   }
   private func query(_ owner: AccountRef) -> QueryIdentity {
     QueryIdentity(
       account: owner.id, timeline: .home, sort: "ranked", excludedTopicIDs: ["SYNTHETIC-A"])
-  }
-  private func commit(
-    _ delivery: TimelineReadDelivery, source: LiveTimelineDataSource,
-    store: TimelineStore, ticket: TimelineLoadTicket
-  ) async throws {
-    try await source.validate(delivery.lease)
-    try await store.commit(delivery.batch, ticket: ticket, lease: delivery.lease)
-    await source.release(delivery.lease)
   }
 
   @Test
@@ -227,8 +200,7 @@ import UniformTypeIdentifiers
     let binding = try await store.bind(slotID: UUID(), query: query(owner), account: owner)
     for direction in [LoadDirection.refresh, .append, .refresh] {
       let ticket = try await store.begin(direction, binding: binding)
-      let delivery = try await source.fetch(ticket)
-      try await commit(delivery, source: source, store: store, ticket: ticket)
+      try await store.commitFetched(ticket, from: source)
     }
     // Three pages, three requests: no snooze-topic read precedes any of them.
     let sent = await transport.sent
@@ -301,18 +273,15 @@ import UniformTypeIdentifiers
     _ service: AccountService, transport: ScriptedTransport, catalog: any TimelineRequestCatalog,
     challenges: ChallengeCoordinator = ChallengeCoordinator(),
     transactions: (any TransactionStamping)? = nil,
+    webClient: (any WebClientMaterialProviding)? = nil, report: ProbeReporter? = nil,
     _ body: (TimelineReader, TimelineStore) async throws -> Void
   ) async throws {
-    let clock = MonotonicRequestClock()
-    let pipeline = RequestPipeline(
-      transport: transport,
-      scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-      clock: clock, gate: OpenGate(),
-      random: { 0.5 })
+    let pipeline = try scriptedPipeline(transport)
     let store = TimelineStore()
     let source = LiveTimelineDataSource(
       context: LiveRequestContext(
-        service: service, pipeline: pipeline, challenges: challenges, transactions: transactions),
+        service: service, pipeline: pipeline, challenges: challenges, webClient: webClient,
+        transactions: transactions, report: report),
       catalog: catalog
     )
     try await withTempCache(prefix: "roost-live") { cache in
@@ -508,16 +477,6 @@ import UniformTypeIdentifiers
   /// and the runtime web client token; no transaction ID. The home page it reads the token from
   /// never reaches this transport.
   @Test func reviewedHomeRequestIsBuiltFromItsRecord() async throws {
-    struct Material: WebClientMaterialProviding {
-      func material(for owner: AccountRef, profile: BrowserProfile) async throws
-        -> WebClientMaterial
-      {
-        WebClientMaterial(
-          bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-          scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.0a.js")!)
-      }
-      func discard(_ account: AccountID) async {}
-    }
     let f = try await Fixture.make()
     try await f.signIn("100001")
     let owner = try #require(f.service.current?.accounts.first?.reference)
@@ -531,26 +490,15 @@ import UniformTypeIdentifiers
       NetworkResponse(url: url, status: 200, body: home),
       NetworkResponse(url: url, status: 200, body: home),
     ])
-    let clock = MonotonicRequestClock()
-    let pipeline = RequestPipeline(
-      transport: transport,
-      scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-      clock: clock, gate: OpenGate(),
-      random: { 0.5 })
     let reports = Mutex<[TimelineReadReport]>([])
-    let source = LiveTimelineDataSource(
-      context: LiveRequestContext(
-        service: f.service, pipeline: pipeline, challenges: ChallengeCoordinator(),
-        webClient: Material(),
-        report: { report in
-          guard let report = report as? TimelineReadReport else { return }
-          reports.withLock { $0.append(report) }
-        }),
-      catalog: ReviewedTimelineCatalog()
-    )
-    let store = TimelineStore()
-    try await withTempCache(prefix: "roost-reviewed") { cache in
-      let reader = TimelineReader(store: store, cache: cache, source: source)
+    let report: ProbeReporter = { report in
+      guard let report = report as? TimelineReadReport else { return }
+      reports.withLock { $0.append(report) }
+    }
+    try await withReader(
+      f.service, transport: transport, catalog: ReviewedTimelineCatalog(),
+      webClient: StaticWebClientMaterial(), report: report
+    ) { reader, _ in
       await reader.synchronizeAccount(owner)
       let binding = try await reader.open(
         slotID: UUID(), query: QueryIdentity(account: owner.id, timeline: .home, sort: "ranked"),
@@ -603,16 +551,6 @@ import UniformTypeIdentifiers
   /// A post page asks for its conversation thread with the focal post ID added to the reviewed
   /// TweetDetail variables; the thread's replies commit under the post's query.
   @Test func reviewedPostThreadRequestCarriesTheFocalPost() async throws {
-    struct Material: WebClientMaterialProviding {
-      func material(for owner: AccountRef, profile: BrowserProfile) async throws
-        -> WebClientMaterial
-      {
-        WebClientMaterial(
-          bearer: "SYNTHETIC-WEB", sessionUserID: nil,
-          scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.0a.js")!)
-      }
-      func discard(_ account: AccountID) async {}
-    }
     let f = try await Fixture.make()
     try await f.signIn("100001")
     let owner = try #require(f.service.current?.accounts.first?.reference)
@@ -623,20 +561,10 @@ import UniformTypeIdentifiers
       #"{"data":{"threaded_conversation_with_injections_v2":{"instructions":[{"type":"TimelineAddEntries","entries":[{"entryId":"tweet-900001","sortIndex":"2","content":{"entryType":"TimelineTimelineItem","__typename":"TimelineTimelineItem","itemContent":{"itemType":"TimelineTweet","__typename":"TimelineTweet","tweet_results":{"result":{"__typename":"Tweet","rest_id":"900001","core":{"user_results":{"result":{"__typename":"User","rest_id":"1","core":{"name":"Synthetic","screen_name":"synthetic"}}}},"legacy":{"full_text":"Focal","created_at":"Wed Oct 10 20:19:24 +0000 2018"}}}}}}]}]}}}"#
         .utf8)
     let transport = ScriptedTransport([NetworkResponse(url: url, status: 200, body: thread)])
-    let clock = MonotonicRequestClock()
-    let source = LiveTimelineDataSource(
-      context: LiveRequestContext(
-        service: f.service,
-        pipeline: RequestPipeline(
-          transport: transport,
-          scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-          clock: clock, gate: OpenGate(),
-          random: { 0.5 }), challenges: ChallengeCoordinator(), webClient: Material()),
-      catalog: ReviewedTimelineCatalog()
-    )
-    let store = TimelineStore()
-    try await withTempCache(prefix: "roost-thread") { cache in
-      let reader = TimelineReader(store: store, cache: cache, source: source)
+    try await withReader(
+      f.service, transport: transport, catalog: ReviewedTimelineCatalog(),
+      webClient: StaticWebClientMaterial(namesSessionUser: false)
+    ) { reader, store in
       await reader.synchronizeAccount(owner)
       let binding = try await reader.open(
         slotID: UUID(), query: QueryIdentity(account: owner.id, timeline: .post, owner: "900001"),
@@ -660,16 +588,6 @@ import UniformTypeIdentifiers
   /// community in both sorts (only the two observed ranking modes), the Following home timeline
   /// as a POST object body with the operation ID as queryId, and the pinned set.
   @Test func reviewedTimelinesAddOnlyTheirDeclaredValues() async throws {
-    struct Material: WebClientMaterialProviding {
-      func material(for owner: AccountRef, profile: BrowserProfile) async throws
-        -> WebClientMaterial
-      {
-        WebClientMaterial(
-          bearer: "SYNTHETIC-WEB", sessionUserID: nil,
-          scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.0a.js")!)
-      }
-      func discard(_ account: AccountID) async {}
-    }
     let f = try await Fixture.make()
     try await f.signIn("100001")
     let owner = try #require(f.service.current?.accounts.first?.reference)
@@ -677,17 +595,6 @@ import UniformTypeIdentifiers
     let url = try #require(URL(string: "https://x.com/"))
     let transport = ScriptedTransport(
       Array(repeating: NetworkResponse(url: url, status: 200, body: empty), count: 6))
-    let clock = MonotonicRequestClock()
-    let source = LiveTimelineDataSource(
-      context: LiveRequestContext(
-        service: f.service,
-        pipeline: RequestPipeline(
-          transport: transport,
-          scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-          clock: clock, gate: OpenGate(),
-          random: { 0.5 }), challenges: ChallengeCoordinator(), webClient: Material()),
-      catalog: ReviewedTimelineCatalog()
-    )
     let queries = [
       QueryIdentity(account: owner.id, timeline: .lists),
       QueryIdentity(account: owner.id, timeline: .list, owner: "700001"),
@@ -696,8 +603,10 @@ import UniformTypeIdentifiers
       QueryIdentity(account: owner.id, timeline: .home, sort: "latest"),
       QueryIdentity(account: owner.id, timeline: .pinned),
     ]
-    try await withTempCache(prefix: "roost-catalog") { cache in
-      let reader = TimelineReader(store: TimelineStore(), cache: cache, source: source)
+    try await withReader(
+      f.service, transport: transport, catalog: ReviewedTimelineCatalog(),
+      webClient: StaticWebClientMaterial(namesSessionUser: false)
+    ) { reader, _ in
       await reader.synchronizeAccount(owner)
       for query in queries {
         let binding = try await reader.open(slotID: UUID(), query: query, account: owner)
@@ -1227,15 +1136,6 @@ import UniformTypeIdentifiers
 }
 
 @MainActor struct WebClientPageTests {
-  private func pipeline(_ transport: ScriptedTransport) throws -> RequestPipeline {
-    let clock = MonotonicRequestClock()
-    return RequestPipeline(
-      transport: transport,
-      scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-      clock: clock, gate: OpenGate(),
-      random: { 0.5 })
-  }
-
   @Test func redirectedAccountDocumentPresentsConfirmationAndRetriesOnceAfterCompletion()
     async throws
   {
@@ -1253,7 +1153,7 @@ import UniformTypeIdentifiers
     ])
     let reports = Mutex<[WebClientDocumentReport]>([])
     let pages = LiveWebClientPages(
-      service: f.service, pipeline: try pipeline(transport), transport: transport,
+      service: f.service, pipeline: try scriptedPipeline(transport), transport: transport,
       report: { report in
         guard let report = report as? WebClientDocumentReport else { return }
         reports.withLock { $0.append(report) }
@@ -1298,7 +1198,7 @@ import UniformTypeIdentifiers
         body: Data("<html>page</html>".utf8))
     ])
     let pages = LiveWebClientPages(
-      service: f.service, pipeline: try pipeline(transport), transport: transport)
+      service: f.service, pipeline: try scriptedPipeline(transport), transport: transport)
     let profile = try #require(f.service.browserProfile(for: owner))
     #expect(try await pages.homePage(owner: owner, profile: profile) == "<html>page</html>")
     let sent = try #require(await transport.sent.first)
@@ -1318,7 +1218,7 @@ import UniformTypeIdentifiers
       NetworkResponse(url: entry, status: 200, body: Data("entry".utf8)),
     ])
     let loader = LiveWebClientPages(
-      service: f.service, pipeline: try pipeline(scripts), transport: scripts)
+      service: f.service, pipeline: try scriptedPipeline(scripts), transport: scripts)
     #expect(try await loader.script(script, profile: profile) == "script")
     #expect(try await loader.script(entry, profile: profile) == "entry")
     let fetched = try #require(await scripts.sent.first)

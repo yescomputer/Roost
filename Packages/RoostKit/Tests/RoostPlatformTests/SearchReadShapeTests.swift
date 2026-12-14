@@ -53,14 +53,7 @@ actor SearchShapeTransport: HTTPTransport {
     defer { s.base.close() }
     let wire = Self.wire(route, shape, owner: s.base.owner)
     let transport = SearchShapeTransport(wire)
-    let material = PostActionTestMaterial(.none)
-    material.ready.withLock { $0 = true }
-    let context = LiveRequestContext(
-      service: s.base.accounts,
-      pipeline: RequestPipeline(
-        transport: transport, scheduler: try RequestScheduler(maximumRequests: 100)),
-      webClient: material,
-      transactions: BrowserMaterialCache(generator: PostActionTestTransactions(fault: .none)))
+    let context = try postActionContext(s.base.accounts, transport: transport, maximumRequests: 100)
     let scalar = [Route.safety, .muting, .banner].contains(route)
     let accepted =
       [.valid, .partial, .duplicate, .empty].contains(shape)
@@ -90,10 +83,7 @@ actor SearchShapeTransport: HTTPTransport {
         let binding = try await store.bind(slotID: UUID(), query: query, account: s.base.owner)
         let ticket = try await store.begin(.refresh, binding: binding)
         let source = LiveTimelineDataSource(context: context, catalog: ReviewedTimelineCatalog())
-        let delivery = try await source.fetch(ticket)
-        try await source.validate(delivery.lease)
-        try await store.commit(delivery.batch, ticket: ticket, lease: delivery.lease)
-        await source.release(delivery.lease)
+        try await store.commitFetched(ticket, from: source)
         _ = try await TimelineProjector().project(store.snapshot(binding))
       }
     }

@@ -50,13 +50,9 @@ private actor ReadSnapshotBoundary: HTTPTransport {
   private func context(_ s: PostActionsTestSystem, _ boundary: ReadSnapshotBoundary) throws
     -> LiveRequestContext
   {
-    LiveRequestContext(
-      service: s.base.accounts,
-      pipeline: RequestPipeline(
-        transport: boundary,
-        scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20)),
-      webClient: s.material,
-      transactions: BrowserMaterialCache(generator: PostActionTestTransactions(fault: .none)))
+    try postActionContext(
+      s.base.accounts, transport: boundary, maximumRequests: 100, maximumPerOrigin: 20,
+      webClient: s.material)
   }
   private func ticket(_ store: TimelineStore, _ owner: AccountRef) async throws
     -> TimelineLoadTicket
@@ -70,9 +66,7 @@ private actor ReadSnapshotBoundary: HTTPTransport {
     _ delivery: TimelineReadDelivery, _ ticket: TimelineLoadTicket, _ store: TimelineStore,
     _ source: LiveTimelineDataSource
   ) async throws -> PostRowModel {
-    try await source.validate(delivery.lease)
-    try await store.commit(delivery.batch, ticket: ticket, lease: delivery.lease)
-    await source.release(delivery.lease)
+    try await store.commit(delivery, ticket: ticket, from: source)
     let rows = try await TimelineProjector().project(store.snapshot(ticket.binding))
     return try #require(
       rows.flatMap(\.children).compactMap {

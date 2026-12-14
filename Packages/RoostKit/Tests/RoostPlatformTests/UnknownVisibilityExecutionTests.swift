@@ -88,9 +88,6 @@ extension AppearanceTestSystem {
     for key in profile.normalization.timelinePath.reversed() { page = .object([key: page]) }
     await transport.replace([page])
     let ticket = try await store.begin(.refresh, binding: binding)
-    let delivery = try await source.fetch(ticket)
-    try await source.validate(delivery.lease)
-    try await store.commit(delivery.batch, ticket: ticket, lease: delivery.lease)
-    await source.release(delivery.lease)
+    try await store.commitFetched(ticket, from: source)
   }
 }

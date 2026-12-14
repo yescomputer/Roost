@@ -199,14 +199,8 @@ actor AppearanceImageLoader: ImageLoading {
     let browser = try #require(base.base.accounts.browserProfile(for: base.owner))
     let profile = try #require(catalog.profile(for: query, browser: browser))
     let transport = AppearanceTransport()
-    let material = PostActionTestMaterial(.none)
-    material.ready.withLock { $0 = true }
-    let context = LiveRequestContext(
-      service: base.base.accounts,
-      pipeline: RequestPipeline(
-        transport: transport, scheduler: try RequestScheduler(maximumRequests: 100)),
-      webClient: material,
-      transactions: BrowserMaterialCache(generator: PostActionTestTransactions(fault: .none)))
+    let context = try postActionContext(
+      base.base.accounts, transport: transport, maximumRequests: 100)
     let store = TimelineStore(observations: context.observations)
     return Self(
       base: base, query: query, profile: profile,
@@ -386,10 +380,7 @@ actor AppearanceImageLoader: ImageLoading {
     }
     await transport.replace(pages)
     let ticket = try await store.begin(.refresh, binding: binding)
-    let delivery = try await source.fetch(ticket)
-    try await source.validate(delivery.lease)
-    try await store.commit(delivery.batch, ticket: ticket, lease: delivery.lease)
-    await source.release(delivery.lease)
+    try await store.commitFetched(ticket, from: source)
     return try await TimelineProjector().project(store.snapshot(binding))
   }
 }

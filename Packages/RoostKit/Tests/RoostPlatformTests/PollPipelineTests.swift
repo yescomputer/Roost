@@ -19,6 +19,10 @@ import UniformTypeIdentifiers
 @testable import RoostPlatform
 @testable import RoostSynthetic
 
+/// The web client material these tests are served with.
+private let pollMaterial = StaticWebClientMaterial(
+  scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.synthetic.js")!)
+
 @MainActor struct PollCardCreationPipelineTests {
   @Test(arguments: [2, 3, 4], [6, 90, 1440, 10080])
   func variableDurationsUseAnIndependentTemplateAndKeepEveryMinute(count: Int, minutes: Int)
@@ -44,7 +48,7 @@ import UniformTypeIdentifiers
     let transport = ScriptedTransport([try response()])
     let result = try await LivePollCardCreator(
       context: LiveRequestContext(
-        service: f.service, pipeline: pipeline(transport), webClient: Material())
+        service: f.service, pipeline: pipeline(transport), webClient: pollMaterial)
     ).createCard(input, owner: owner)
     #expect(result.input == input && result.owner == owner)
     let sent = await transport.sent
@@ -64,15 +68,6 @@ import UniformTypeIdentifiers
     }
   }
 
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) -> WebClientMaterial {
-      WebClientMaterial(
-        bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.synthetic.js")!
-      )
-    }
-    func discard(_ account: AccountID) async {}
-  }
   private func pipeline(_ transport: ScriptedTransport) throws -> RequestPipeline {
     return RequestPipeline(
       transport: transport, scheduler: try RequestScheduler())
@@ -96,7 +91,7 @@ import UniformTypeIdentifiers
     let transport = ScriptedTransport([try response()])
     let result = try await LivePollCardCreator(
       context: LiveRequestContext(
-        service: f.service, pipeline: pipeline(transport), webClient: Material())
+        service: f.service, pipeline: pipeline(transport), webClient: pollMaterial)
     ).createCard(input, owner: owner)
     #expect(result.cardURI == "card://synthetic-card")
     #expect(result.owner == owner && result.input == input)
@@ -133,7 +128,7 @@ import UniformTypeIdentifiers
     let transport = ScriptedTransport([])
     let creator = try LivePollCardCreator(
       context: LiveRequestContext(
-        service: f.service, pipeline: pipeline(transport), webClient: Material())
+        service: f.service, pipeline: pipeline(transport), webClient: pollMaterial)
     )
     try await creator.validateChoiceImageCard(
       labels: ["Outside", "Inside"], durationMinutes: 1440, owner: owner)
@@ -187,7 +182,7 @@ import UniformTypeIdentifiers
     let transport = ScriptedTransport([try response()])
     let card = try await LivePollCardCreator(
       context: LiveRequestContext(
-        service: f.service, pipeline: pipeline(transport), webClient: Material())
+        service: f.service, pipeline: pipeline(transport), webClient: pollMaterial)
     ).createCard(three, owner: owner)
     #expect(card.input == three && card.owner == owner)
     let sent = await transport.sent
@@ -219,7 +214,7 @@ import UniformTypeIdentifiers
     await #expect(throws: PublishingError.unavailable) {
       try await LivePollCardCreator(
         context: LiveRequestContext(
-          service: f.service, pipeline: pipeline(transport), webClient: Material())
+          service: f.service, pipeline: pipeline(transport), webClient: pollMaterial)
       ).createCard(five, owner: owner)
     }
     #expect(await transport.sent.isEmpty)
@@ -245,7 +240,7 @@ import UniformTypeIdentifiers
     let transport = ScriptedTransport([try response()])
     let result = try await LivePollCardCreator(
       context: LiveRequestContext(
-        service: f.service, pipeline: pipeline(transport), webClient: Material())
+        service: f.service, pipeline: pipeline(transport), webClient: pollMaterial)
     ).createCard(four, owner: owner)
     #expect(result.input == four && result.owner == owner)
     let sent = await transport.sent
@@ -275,7 +270,7 @@ import UniformTypeIdentifiers
     let transport = ScriptedTransport([])
     let creator = try LivePollCardCreator(
       context: LiveRequestContext(
-        service: f.service, pipeline: pipeline(transport), webClient: Material())
+        service: f.service, pipeline: pipeline(transport), webClient: pollMaterial)
     )
     for input in [
       PollCardInput(labels: [], durationMinutes: 5),
@@ -309,7 +304,7 @@ import UniformTypeIdentifiers
     await #expect(throws: (any Error).self) {
       try await LivePollCardCreator(
         context: LiveRequestContext(
-          service: f.service, pipeline: pipeline(transport), webClient: Material())
+          service: f.service, pipeline: pipeline(transport), webClient: pollMaterial)
       ).createCard(input, owner: owner)
     }
     #expect(await transport.sent.count == 1)
@@ -323,7 +318,7 @@ import UniformTypeIdentifiers
     await #expect(throws: (any Error).self) {
       try await LivePollCardCreator(
         context: LiveRequestContext(
-          service: f.service, pipeline: pipeline(transport), webClient: Material())
+          service: f.service, pipeline: pipeline(transport), webClient: pollMaterial)
       ).createCard(input, owner: owner)
     }
     #expect(await transport.sent.count == 1)
@@ -336,7 +331,7 @@ import UniformTypeIdentifiers
     let transport = ScriptedTransport([])
     let creator = try LivePollCardCreator(
       context: LiveRequestContext(
-        service: f.service, pipeline: pipeline(transport), webClient: Material())
+        service: f.service, pipeline: pipeline(transport), webClient: pollMaterial)
     )
     let task = Task { try await creator.createCard(input, owner: owner) }
     task.cancel()
@@ -356,7 +351,7 @@ import UniformTypeIdentifiers
     await #expect(throws: (any Error).self) {
       try await LivePollCardCreator(
         context: LiveRequestContext(
-          service: f.service, pipeline: pipeline(transport), webClient: Material())
+          service: f.service, pipeline: pipeline(transport), webClient: pollMaterial)
       )
       .createCard(input, owner: owner)
     }
@@ -371,7 +366,7 @@ import UniformTypeIdentifiers
     await #expect(throws: (any Error).self) {
       try await LivePollCardCreator(
         context: LiveRequestContext(
-          service: f.service, pipeline: pipeline(transport), webClient: Material())
+          service: f.service, pipeline: pipeline(transport), webClient: pollMaterial)
       ).createCard(input, owner: owner)
     }
     #expect(await transport.sent.count == 1)
@@ -379,15 +374,6 @@ import UniformTypeIdentifiers
 }
 
 @MainActor struct PollPostPublishingTests {
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) -> WebClientMaterial {
-      WebClientMaterial(
-        bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.synthetic.js")!
-      )
-    }
-    func discard(_ account: AccountID) async {}
-  }
   private func card(owner: AccountRef) throws -> CreatedPollCard {
     CreatedPollCard(
       creation: try PollCardCreation.decode(
@@ -406,9 +392,8 @@ import UniformTypeIdentifiers
     return LivePostPublisher(
       context: LiveRequestContext(
         service: f.service, pipeline: pipeline, challenges: ChallengeCoordinator(),
-        webClient: Material(),
-        transactions: BrowserMaterialCache(
-          generator: SyntheticTransactions(fetches: MaterialFetches()))),
+        webClient: pollMaterial,
+        transactions: syntheticTransactionCache()),
       catalog: catalog
     )
   }
@@ -625,15 +610,6 @@ import UniformTypeIdentifiers
 }
 
 @MainActor struct PollVotePipelineTests {
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) -> WebClientMaterial {
-      WebClientMaterial(
-        bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.synthetic.js")!
-      )
-    }
-    func discard(_ account: AccountID) async {}
-  }
   private func poll(
     _ count: Int = 2, api: String = "capi://passthrough/1", images: Bool = false
   ) -> PostPoll {
@@ -694,7 +670,7 @@ import UniformTypeIdentifiers
         service: service,
         pipeline: RequestPipeline(
           transport: transport,
-          scheduler: try RequestScheduler()), webClient: Material())
+          scheduler: try RequestScheduler()), webClient: pollMaterial)
     )
   }
   @Test(arguments: [2, 3, 4], [false, true])

@@ -245,9 +245,7 @@ final class ExploreTestTransactions: TransactionIDGenerating, Sendable {
         entities: EntityDelta(),
         patch: TimelinePatch(query: query, direction: .refresh, instructions: [.add(entries)]),
         issues: []), ticket: ticket,
-      lease: RequestLease(
-        credential: CredentialRef(account: base.owner, audience: .xWeb, mode: .cookie, revision: 1),
-        queryGeneration: ticket.generation))
+      lease: ticket.cookieLease(base.owner))
     return FeedbackPosition(binding: binding, generation: ticket.generation, entryID: "target")
   }
 }

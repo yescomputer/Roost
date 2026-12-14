@@ -35,33 +35,16 @@ import Testing
         }
       }
     }
-    let outcome: PostActionOutcome
-    let dispatched: Bool
+    // Feedback and mute writes start after the session is replaced; the mute reads nothing
+    // first, so the replaced session is what keeps it from dispatching.
+    let (outcome, dispatched) =
+      try await s.write(route) {
+        if !afterDispatch { _ = try await s.base.loginAgain() }
+      } ?? (.notSent(.superseded), false)
     if route == "settings" {
-      let journal = SensitiveSettingsJournal(
-        root: try ApplicationSupportRoot.temporaryForTesting(s.base.root))
-      let result = await LiveSensitiveMediaSettings(context: s.context, journal: journal).change(
-        true, owner: s.base.owner)
-      outcome = result.outcome
-      dispatched = result.dispatched
       let cold = SensitiveSettingsJournal(
         root: try ApplicationSupportRoot.temporaryForTesting(s.base.root))
       #expect((try await cold.pending(owner: s.base.owner.id) != nil) == afterDispatch)
-    } else if route == "mute" {
-      // The mute reads nothing first; a replaced session is what keeps it from dispatching.
-      if !afterDispatch { _ = try await s.base.loginAgain() }
-      let result = await LivePostActions(context: s.context).change(
-        true, post: .init(postID: "SYNTHETIC-post"),
-        conversation: .init(postID: "SYNTHETIC-conversation"), owner: s.base.owner)
-      outcome = result.outcome
-      dispatched = result.dispatched
-    } else {
-      let position = try await s.seedFeedback()
-      if !afterDispatch { _ = try await s.base.loginAgain() }
-      let source = LiveTimelineFeedback(context: s.context, store: s.store)
-      let state = await source.perform(position, key: "root", undo: false, retryUnknown: false)
-      outcome = state?.result?.outcome ?? .notSent(.superseded)
-      dispatched = state?.result?.dispatched ?? false
     }
     #expect(dispatched == afterDispatch)
     #expect(await s.transport.writes == (afterDispatch ? 1 : 0))
@@ -424,10 +407,7 @@ extension PostActionOwnershipTests {
         patch: TimelinePatch(
           query: old.binding.query,
           direction: .refresh, instructions: [.add(entries)]), issues: []), ticket: ticket,
-      lease: RequestLease(
-        credential: CredentialRef(
-          account: s.base.owner, audience: .xWeb, mode: .cookie, revision: 1),
-        queryGeneration: ticket.generation))
+      lease: ticket.cookieLease(s.base.owner))
     let fresh = FeedbackPosition(
       binding: old.binding, generation: ticket.generation, entryID: old.entryID)
     #expect(await source.state(fresh)?.stack.isEmpty == true)
@@ -459,10 +439,7 @@ extension PostActionOwnershipTests {
           query: position.binding.query,
           direction: .prepend, instructions: [.remove([position.entryID]), .add([newer])]),
         issues: []), ticket: ticket,
-      lease: RequestLease(
-        credential: CredentialRef(
-          account: s.base.owner, audience: .xWeb, mode: .cookie, revision: 1),
-        queryGeneration: ticket.generation))
+      lease: ticket.cookieLease(s.base.owner))
     await model.perform(position, undo: true)
     let snapshot = try await s.store.snapshot(position.binding)
     #expect(

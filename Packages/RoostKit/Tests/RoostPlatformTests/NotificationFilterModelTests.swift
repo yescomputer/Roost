@@ -11,30 +11,6 @@ import RoostUI
 import Synchronization
 import Testing
 
-private final class HeldWriteMaterial: WebClientMaterialProviding, Sendable {
-  private let base = PostActionTestMaterial(.none)
-  private let armed = Mutex(false)
-  let held = TestEvents<Void>()
-  let release = TestSuspension()
-  init() { base.ready.withLock { $0 = true } }
-  func arm() { armed.withLock { $0 = true } }
-  func material(for owner: AccountRef, profile: BrowserProfile) async throws -> WebClientMaterial {
-    let shouldHold = armed.withLock { flag in
-      guard flag else { return false }
-      flag = false
-      return true
-    }
-    if shouldHold {
-      held.send(())
-      try await release.wait()
-    }
-    return try await base.material(for: owner, profile: profile)
-  }
-  func discard(_ account: AccountID) async {
-    await base.discard(account)
-  }
-}
-
 @MainActor @Suite(.serialized, .timeLimit(.minutes(3))) struct NotificationFilterModelTests {
   @Test(arguments: ["keywords", "settings"])
   func automaticSettingsReadsSurviveReconstructionAndFailureKeepsValuesButBlocksWrites(
@@ -545,14 +521,10 @@ private final class HeldWriteMaterial: WebClientMaterialProviding, Sendable {
   {
     let s = try await NotificationFilterTestSystem.make()
     defer { s.base.close() }
-    let material = HeldWriteMaterial()
-    let context = LiveRequestContext(
-      service: s.base.accounts,
-      pipeline: RequestPipeline(
-        transport: s.transport,
-        scheduler: try RequestScheduler(maximumRequests: 200, maximumPerOrigin: 30)),
-      webClient: material,
-      transactions: BrowserMaterialCache(generator: PostActionTestTransactions(fault: .none)))
+    let material = HeldWebClientMaterial()
+    let context = try postActionContext(
+      s.base.accounts, transport: s.transport, maximumRequests: 200, maximumPerOrigin: 30,
+      webClient: material)
     let settings = LiveNotificationSettings(context: context)
     let model = NotificationFiltersModel(source: settings, owner: s.base.owner)
     await model.loadIfNeeded()

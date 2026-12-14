@@ -268,15 +268,8 @@ extension SearchListMutationTransport: DebugTransportDispatchReporting {}
   static func make(_ fault: PostActionFault = .none) async throws -> Self {
     let base = try await UnsentTestSystem.make()
     let transport = SearchListMutationTransport(owner: base.owner)
-    let material = PostActionTestMaterial(fault)
-    material.ready.withLock { $0 = true }
-    let context = LiveRequestContext(
-      service: base.accounts,
-      pipeline: RequestPipeline(
-        transport: transport,
-        scheduler: try RequestScheduler(maximumRequests: 200, maximumPerOrigin: 30)),
-      webClient: material,
-      transactions: BrowserMaterialCache(generator: PostActionTestTransactions(fault: fault)))
+    let context = try postActionContext(
+      base.accounts, transport: transport, fault: fault, maximumRequests: 200, maximumPerOrigin: 30)
     let journal = ListBannerJournal(
       root: try ApplicationSupportRoot.temporaryForTesting(base.root))
     try journal.synchronize([base.owner])

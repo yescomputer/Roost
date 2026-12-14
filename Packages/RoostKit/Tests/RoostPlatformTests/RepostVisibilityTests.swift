@@ -95,22 +95,12 @@ import Testing
       pages.insert(list, at: 0)
     }
     let transport = ProfileTimelineTransport(pages)
-    let material = PostActionTestMaterial(.none)
-    material.ready.withLock { $0 = true }
-    let context = LiveRequestContext(
-      service: s.base.accounts,
-      pipeline: RequestPipeline(
-        transport: transport, scheduler: try RequestScheduler(maximumRequests: 100)),
-      webClient: material,
-      transactions: BrowserMaterialCache(generator: PostActionTestTransactions(fault: .none)))
+    let context = try postActionContext(s.base.accounts, transport: transport, maximumRequests: 100)
     let source = LiveTimelineDataSource(context: context, catalog: catalog)
     let store = TimelineStore(observations: context.observations)
     let binding = try await store.bind(slotID: UUID(), query: query, account: s.owner)
     let ticket = try await store.begin(.refresh, binding: binding)
-    let delivery = try await source.fetch(ticket)
-    try await source.validate(delivery.lease)
-    try await store.commit(delivery.batch, ticket: ticket, lease: delivery.lease)
-    await source.release(delivery.lease)
+    try await store.commitFetched(ticket, from: source)
     let snapshot = try await store.snapshot(binding)
     #expect(snapshot.posts[PostIdentity(postID: "SYNTHETIC-event")]?.viewer.visibility != .visible)
     #expect(

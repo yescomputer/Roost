@@ -3,6 +3,7 @@ import RoostContracts
 import RoostDomain
 import RoostIdentity
 import RoostNetworking
+import RoostPersistence
 import RoostPlatform
 import RoostProtocol
 import RoostTestSupport
@@ -338,14 +339,44 @@ actor PostActionsTestTransport: HTTPTransport {
       issues: [])
     try await store.commit(
       batch, ticket: ticket,
-      lease: RequestLease(
-        credential: CredentialRef(account: base.owner, audience: .xWeb, mode: .cookie, revision: 1),
-        queryGeneration: ticket.generation))
+      lease: ticket.cookieLease(base.owner))
     let snapshot = try await store.snapshot(binding)
     #expect(snapshot.state.entries.count == 4)
     #expect(
       snapshot.state.entries.first(where: { $0.id.entryID == "target" })?.feedback != nil,
       "\(snapshot.state.entries)")
     return FeedbackPosition(binding: binding, generation: ticket.generation, entryID: "target")
+  }
+}
+
+extension PostActionsTestSystem {
+  /// Sends one write by route: "feedback" sends the seeded feedback's root key, "mute" mutes
+  /// the synthetic conversation, and "settings" turns sensitive media on. `beforeWrite` runs
+  /// just before a feedback or mute write starts, after the feedback is seeded. Nil when the
+  /// feedback write left no result.
+  func write(_ route: String, beforeWrite: () async throws -> Void = {}) async throws
+    -> (outcome: PostActionOutcome, dispatched: Bool)?
+  {
+    switch route {
+    case "feedback":
+      let position = try await seedFeedback()
+      try await beforeWrite()
+      let source = LiveTimelineFeedback(context: context, store: store)
+      let state = await source.perform(position, key: "root", undo: false, retryUnknown: false)
+      return state?.result.map { ($0.outcome, $0.dispatched) }
+    case "mute":
+      try await beforeWrite()
+      let result = await LivePostActions(context: context).change(
+        true, post: PostIdentity(postID: "SYNTHETIC-post"),
+        conversation: PostIdentity(postID: "SYNTHETIC-conversation"), owner: base.owner)
+      return (result.outcome, result.dispatched)
+    default:
+      let result = await LiveSensitiveMediaSettings(
+        context: context,
+        journal: SensitiveSettingsJournal(
+          root: try ApplicationSupportRoot.temporaryForTesting(base.root))
+      ).change(true, owner: base.owner)
+      return (result.outcome, result.dispatched)
+    }
   }
 }

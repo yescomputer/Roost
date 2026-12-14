@@ -32,38 +32,16 @@ import Testing
       target = try #require(created.value?.first)
     }
     // Material and signing are actual boundary providers on a separate context, not fake outcomes.
-    let material = PostActionTestMaterial(fault)
-    material.ready.withLock { $0 = true }
-    let context = LiveRequestContext(
-      service: s.base.accounts,
-      pipeline: RequestPipeline(
-        transport: s.transport,
-        scheduler: try RequestScheduler(maximumRequests: 200, maximumPerOrigin: 30)),
-      webClient: material,
-      transactions: BrowserMaterialCache(generator: PostActionTestTransactions(fault: fault)))
+    let context = try postActionContext(
+      s.base.accounts, transport: s.transport, fault: fault, maximumRequests: 200,
+      maximumPerOrigin: 30)
     let keywords = LiveMutedKeywords(context: context, journal: s.journal)
     let settings = LiveNotificationSettings(context: context)
     let beforeWrites = await s.transport.writes
     let beforeCount = await s.transport.requests.count
     await s.transport.configure(fault)
-    let result: PostActionOutcome
-    let dispatched: Bool
-    switch route {
-    case .create, .update, .destroy:
-      let op = try #require(MutedKeywordOperation(rawValue: route.rawValue))
-      let changed = await keywords.change(
-        op, intent: NotificationFilterTestSystem.intent(.day), target: target, owner: s.base.owner)
-      result = changed.outcome
-      dispatched = changed.dispatched
-    case .quality:
-      let changed = await settings.changeQuality(false, owner: s.base.owner)
-      result = changed.outcome
-      dispatched = changed.dispatched
-    case .advanced:
-      let changed = await settings.changeAdvanced(.newUsers, value: true, owner: s.base.owner)
-      result = changed.outcome
-      dispatched = changed.dispatched
-    }
+    let (result, dispatched) = await s.write(
+      route.rawValue, target: target, keywords: keywords, settings: settings)
     let writes = await s.transport.writes - beforeWrites
     let pre = [.materialOffline, .materialEnvelope, .headerOffline, .headerInvalid].contains(fault)
     #expect(dispatched == !pre)
@@ -117,9 +95,7 @@ import Testing
     #expect(
       receipt.phase == .unknown && receipt.dispatched && receipt.dispatchFence != nil
         && receipt.recoveryFence != nil)
-    let disk = MutedKeywordJournal(
-      root: try ApplicationSupportRoot.temporaryForTesting(s.base.root))
-    try disk.synchronize([s.base.owner])
+    let disk = try s.reopenedJournal()
     let cold = LiveMutedKeywords(context: s.context, journal: disk)
     let blocked = await cold.change(.create, intent: intent, target: nil, owner: s.base.owner)
     #expect(blocked.attempt == first.attempt)

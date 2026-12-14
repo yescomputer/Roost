@@ -322,15 +322,11 @@ import Testing
   {
     let s = try await SearchListMutationSystem.make()
     defer { s.base.close() }
-    let material = HeldSafetyMaterial()
+    let material = HeldWebClientMaterial()
     defer { material.release.release() }
-    let context = LiveRequestContext(
-      service: s.base.accounts,
-      pipeline: RequestPipeline(
-        transport: s.transport,
-        scheduler: try RequestScheduler(maximumRequests: 200, maximumPerOrigin: 30)),
-      webClient: material,
-      transactions: BrowserMaterialCache(generator: PostActionTestTransactions(fault: .none)))
+    let context = try postActionContext(
+      s.base.accounts, transport: s.transport, maximumRequests: 200, maximumPerOrigin: 30,
+      webClient: material)
     let model = SearchSafetyModel(source: LiveSearchSafety(context: context), owner: s.base.owner)
     await model.loadIfNeeded()
     let requestsAfterLoad = await s.transport.requests.count
@@ -390,30 +386,6 @@ import Testing
   }
 }
 
-private final class HeldSafetyMaterial: WebClientMaterialProviding, Sendable {
-  private let base = PostActionTestMaterial(.none)
-  private let armed = Mutex(false)
-  let held = TestEvents<Void>()
-  let release = TestSuspension()
-  init() { base.ready.withLock { $0 = true } }
-  func arm() { armed.withLock { $0 = true } }
-  func material(for owner: AccountRef, profile: BrowserProfile) async throws -> WebClientMaterial {
-    let shouldHold = armed.withLock { flag in
-      guard flag else { return false }
-      flag = false
-      return true
-    }
-    if shouldHold {
-      held.send(())
-      try await release.wait()
-    }
-    return try await base.material(for: owner, profile: profile)
-  }
-  func discard(_ account: AccountID) async {
-    await base.discard(account)
-  }
-}
-
 private struct RepeatedAppearanceRead: ListMuting {
   let value: ListAppearanceRead
   func read(_ listID: String, owner: AccountRef, fresh: Bool) async throws -> ListAppearanceRead {
@@ -445,13 +417,6 @@ private actor SearchLanguagesBoundary: HTTPTransport {
 }
 extension SearchListMutationSystem {
   func contextForTest(_ transport: any HTTPTransport) throws -> LiveRequestContext {
-    let material = PostActionTestMaterial(.none)
-    material.ready.withLock { $0 = true }
-    return LiveRequestContext(
-      service: base.accounts,
-      pipeline: RequestPipeline(
-        transport: transport, scheduler: try RequestScheduler(maximumRequests: 100)),
-      webClient: material,
-      transactions: BrowserMaterialCache(generator: PostActionTestTransactions(fault: .none)))
+    return try postActionContext(base.accounts, transport: transport, maximumRequests: 100)
   }
 }

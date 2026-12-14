@@ -82,9 +82,7 @@ actor PermissionPhotos: PhotoLibrarySaving {
         patch: TimelinePatch(
           query: binding.query,
           direction: .refresh, instructions: [.add([entry])]), issues: []), ticket: ticket,
-      lease: RequestLease(
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        queryGeneration: ticket.generation))
+      lease: ticket.cookieLease(owner))
   }
   @Test(arguments: ["save", "file", "batch", "retry"], [Bool?.some(true), .some(false), nil])
   func everyExportIgnoresTheRemoteDownloadFlag(_ route: String, _ allowed: Bool?) async throws {

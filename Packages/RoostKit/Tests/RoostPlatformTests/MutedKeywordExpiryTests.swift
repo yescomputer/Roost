@@ -102,17 +102,10 @@ import Testing
   {
     let s = try await NotificationFilterTestSystem.make()
     defer { s.base.close() }
-    _ = await s.keywords.change(
-      .create, intent: NotificationFilterTestSystem.intent(.day), target: nil, owner: s.base.owner)
-    let old = try #require(try await s.keywords.read(owner: s.base.owner).value.first)
-    await s.transport.configure(.timeout)
-    let changed = await s.keywords.change(
-      .update, intent: NotificationFilterTestSystem.intent(.week), target: old, owner: s.base.owner)
+    let (old, changed) = try await s.unknownUpdate(
+      created: .day, updated: .week, acknowledged: acknowledged)
     #expect(changed.outcome == .unknown)
-    if acknowledged { try await s.loseAcknowledgedAnswer() }
-    let journal = MutedKeywordJournal(
-      root: try ApplicationSupportRoot.temporaryForTesting(s.base.root))
-    try journal.synchronize([s.base.owner])
+    let journal = try s.reopenedJournal()
     #expect(try journal.pending(owner: s.base.owner)?.previous == old)
     let cold = LiveMutedKeywords(context: s.context, journal: journal)
     await s.transport.configure(.none)
@@ -151,20 +144,10 @@ import Testing
   @Test func coldReadFailureKeepsTheReceiptVisibleAndDoesNotUnlockOrSend() async throws {
     let s = try await NotificationFilterTestSystem.make()
     defer { s.base.close() }
-    _ = await s.keywords.change(
-      .create, intent: NotificationFilterTestSystem.intent(.day), target: nil, owner: s.base.owner)
-    let old = try #require(try await s.keywords.read(owner: s.base.owner).value.first)
-    await s.transport.configure(.timeout)
-    _ = await s.keywords.change(
-      .update, intent: NotificationFilterTestSystem.intent(.week), target: old, owner: s.base.owner)
-    try await s.loseAcknowledgedAnswer()
+    let (old, _) = try await s.unknownUpdate(created: .day, updated: .week, acknowledged: true)
     await s.transport.configure(.none)
     await s.transport.setReadStatus(503)
-    let journal = MutedKeywordJournal(
-      root: try ApplicationSupportRoot.temporaryForTesting(s.base.root))
-    try journal.synchronize([s.base.owner])
-    let model = MutedKeywordsModel(
-      source: LiveMutedKeywords(context: s.context, journal: journal), owner: s.base.owner)
+    let model = MutedKeywordsModel(source: try s.coldKeywords(), owner: s.base.owner)
     await model.load()
     #expect(model.failed && !model.loaded && !model.recoveryReadReady)
     #expect(model.receipt?.previous == old && !model.writable && !model.identityConflict)

@@ -91,26 +91,6 @@ import UniformTypeIdentifiers
 
 /// The Debug-only synthetic source that UI tests use instead of X.
 @MainActor struct PostPublishingTests {
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) async throws
-      -> WebClientMaterial
-    {
-      WebClientMaterial(
-        bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.0a.js")!)
-    }
-    func discard(_ account: AccountID) async {}
-  }
-
-  private func pipeline(_ transport: ScriptedTransport) throws -> RequestPipeline {
-    let clock = MonotonicRequestClock()
-    return RequestPipeline(
-      transport: transport,
-      scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-      clock: clock, gate: OpenGate(),
-      random: { 0.5 })
-  }
-
   private static func fixture(_ name: String, in folder: String = "Publishing") throws -> Data {
     let url = try #require(
       Bundle.module.url(
@@ -125,10 +105,10 @@ import UniformTypeIdentifiers
   {
     LivePostPublisher(
       context: LiveRequestContext(
-        service: service, pipeline: try pipeline(transport), challenges: ChallengeCoordinator(),
-        webClient: Material(),
-        transactions: BrowserMaterialCache(
-          generator: SyntheticTransactions(fetches: MaterialFetches()))),
+        service: service, pipeline: try scriptedPipeline(transport),
+        challenges: ChallengeCoordinator(),
+        webClient: StaticWebClientMaterial(),
+        transactions: syntheticTransactionCache()),
       catalog: ReviewedPublishingCatalog(),
       quoteAddress: { post, _ in URL(string: "https://x.com/someone/status/" + post.postID) }
     )
@@ -256,10 +236,10 @@ import UniformTypeIdentifiers
     let untouched = ScriptedTransport([])
     let unusable = LivePostPublisher(
       context: LiveRequestContext(
-        service: f.service, pipeline: try pipeline(untouched), challenges: ChallengeCoordinator(),
-        webClient: Material(),
-        transactions: BrowserMaterialCache(
-          generator: SyntheticTransactions(fetches: MaterialFetches()))),
+        service: f.service, pipeline: try scriptedPipeline(untouched),
+        challenges: ChallengeCoordinator(),
+        webClient: StaticWebClientMaterial(),
+        transactions: syntheticTransactionCache()),
       catalog: nil
     )
     await #expect(throws: PublishingError.unavailable) {
@@ -318,7 +298,7 @@ import UniformTypeIdentifiers
     let commands = LiveMediaUploadCommands(
       context: LiveRequestContext(
         service: f.service, pipeline: pipeline, challenges: ChallengeCoordinator(),
-        webClient: Material()),
+        webClient: StaticWebClientMaterial()),
       catalog: ReviewedVideoUploadCatalog()
     )
     _ = try await commands.initialize(
@@ -695,10 +675,10 @@ import UniformTypeIdentifiers
   ) throws -> LivePhotoMetadata {
     LivePhotoMetadata(
       context: LiveRequestContext(
-        service: service, pipeline: try pipeline(transport), challenges: ChallengeCoordinator(),
-        webClient: Material(),
-        transactions: BrowserMaterialCache(
-          generator: SyntheticTransactions(fetches: MaterialFetches()))),
+        service: service, pipeline: try scriptedPipeline(transport),
+        challenges: ChallengeCoordinator(),
+        webClient: StaticWebClientMaterial(),
+        transactions: syntheticTransactionCache()),
       catalog: catalog
     )
   }
@@ -768,34 +748,15 @@ import UniformTypeIdentifiers
     #expect(await transport.sent.isEmpty)
   }
 
-  private struct Material: WebClientMaterialProviding {
-    func material(for owner: AccountRef, profile: BrowserProfile) async throws
-      -> WebClientMaterial
-    {
-      WebClientMaterial(
-        bearer: "SYNTHETIC-WEB", sessionUserID: owner.id.userID,
-        scriptURL: URL(string: "https://abs.twimg.com/responsive-web/client-web/main.0a.js")!)
-    }
-    func discard(_ account: AccountID) async {}
-  }
-
-  private func pipeline(_ transport: ScriptedTransport) throws -> RequestPipeline {
-    let clock = MonotonicRequestClock()
-    return RequestPipeline(
-      transport: transport,
-      scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-      clock: clock, gate: OpenGate(),
-      random: { 0.5 })
-  }
-
   private func commands(
     _ service: AccountService, _ transport: ScriptedTransport,
     catalog: (any MediaUploadRequestCatalog)? = ReviewedMediaUploadCatalog()
   ) throws -> LiveMediaUploadCommands {
     LiveMediaUploadCommands(
       context: LiveRequestContext(
-        service: service, pipeline: try pipeline(transport), challenges: ChallengeCoordinator(),
-        webClient: Material()),
+        service: service, pipeline: try scriptedPipeline(transport),
+        challenges: ChallengeCoordinator(),
+        webClient: StaticWebClientMaterial()),
       catalog: catalog
     )
   }

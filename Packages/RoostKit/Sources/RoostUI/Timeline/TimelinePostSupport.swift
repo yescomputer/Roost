@@ -31,6 +31,22 @@ enum PostTranslationState: Equatable {
 /// Visibility, exposure and scene state change on every scroll and tab switch. Reading them
 /// here instead of in the post keeps those changes from rebuilding the whole post.
 struct PostTranslationLifecycle: ViewModifier {
+  private struct ModelTarget: Equatable {
+    let model: PostTranslationModel
+    let pageOwned: Bool
+    static func == (lhs: Self, rhs: Self) -> Bool {
+      lhs.model === rhs.model && lhs.pageOwned == rhs.pageOwned
+    }
+  }
+  private struct LifecycleKey: Equatable {
+    let modelID: ObjectIdentifier
+    let input: PostTranslationInput
+  }
+  private struct AttemptKey: Equatable {
+    let modelID: ObjectIdentifier
+    let attempt: PostTranslationAttempt?
+  }
+
   let translation: PostTranslationModel
   let input: PostTranslationInput
   let previewOnly: Bool
@@ -47,13 +63,18 @@ struct PostTranslationLifecycle: ViewModifier {
       pendingLanguageCheck: input.pendingLanguageCheck)
   }
   func body(content: Content) -> some View {
+    let modelID = ObjectIdentifier(translation)
+    let lifecycleKey = LifecycleKey(modelID: modelID, input: current)
     content
       .onScrollVisibilityChange(threshold: 0.1) { visible = $0 }
-      .onChange(of: current, initial: true) { translation.update(current) }
-      .task(id: current) {
+      .onChange(of: ModelTarget(model: translation, pageOwned: pageOwned)) { old, new in
+        if old.model !== new.model, !old.pageOwned { old.model.suspend() }
+      }
+      .onChange(of: lifecycleKey, initial: true) { translation.update(current) }
+      .task(id: lifecycleKey) {
         await translation.runAutomaticLifecycle(for: current)
       }
-      .task(id: translation.attempt) {
+      .task(id: AttemptKey(modelID: modelID, attempt: translation.attempt)) {
         if !previewOnly, !pageOwned { await translation.run(using: translator) }
       }
       .onDisappear { if !pageOwned { translation.suspend() } }
@@ -300,5 +321,134 @@ nonisolated enum TextLineBound {
       return 8
     }
     return 2
+  }
+}
+
+/// Horizontal multi-image carousel whose selected media item lives in `TimelineRowStateStore`
+/// (with local fallback for previews), isolating carousel scroll updates from the rest of the row
+/// and restoring a saved selection once the horizontal scroll view has laid out its items.
+struct PostMediaCarousel<Cell: View>: View {
+  let media: [Media]
+  let rowState: TimelineRowStateStore?
+  let stateKey: TimelineRowStateKey?
+  let aspectRatio: (Media) -> CGFloat
+  let itemWidth: (CGFloat) -> CGFloat
+  @ViewBuilder let cell: (Media, CGFloat) -> Cell
+
+  @State private var localSelectedMedia: MediaIdentity?
+  @State private var scrollPosition = ScrollPosition(idType: MediaIdentity.self)
+  /// Saved selection waiting to be applied after the scroll view finishes its initial layout so
+  /// the first `x = 0` layout pass cannot clobber a restored position back to item 0.
+  @State private var pendingRestoreTarget: MediaIdentity?
+  @State private var layoutReady = false
+
+  init(
+    media: [Media],
+    rowState: TimelineRowStateStore?,
+    stateKey: TimelineRowStateKey?,
+    aspectRatio: @escaping (Media) -> CGFloat,
+    itemWidth: @escaping (CGFloat) -> CGFloat,
+    @ViewBuilder cell: @escaping (Media, CGFloat) -> Cell
+  ) {
+    self.media = media
+    self.rowState = rowState
+    self.stateKey = stateKey
+    self.aspectRatio = aspectRatio
+    self.itemWidth = itemWidth
+    self.cell = cell
+    let initial = stateKey.flatMap { rowState?.existingSelectedMedia(for: $0) }
+    let restorable = initial.flatMap { id in
+      media.contains { $0.id == id } && id != media.first?.id ? id : nil
+    }
+    _pendingRestoreTarget = State(initialValue: restorable)
+  }
+
+  private var selectedMedia: MediaIdentity? {
+    if let rowState, let stateKey {
+      return rowState.selectedMedia(for: stateKey)
+    }
+    return localSelectedMedia
+  }
+
+  private func setSelectedMedia(_ value: MediaIdentity?) {
+    if let rowState, let stateKey {
+      rowState.setSelectedMedia(value, for: stateKey)
+    } else {
+      localSelectedMedia = value
+    }
+  }
+
+  private func scrollToTarget(_ target: MediaIdentity?, proxy: ScrollViewProxy) {
+    let resolved =
+      target.flatMap { id in media.contains { $0.id == id } ? id : nil } ?? media.first?.id
+    guard let resolved else { return }
+    if scrollPosition.viewID(type: MediaIdentity.self) != resolved {
+      scrollPosition.scrollTo(id: resolved, anchor: .leading)
+      proxy.scrollTo(resolved, anchor: .leading)
+    }
+  }
+
+  var body: some View {
+    let current = selectedMedia
+    ScrollViewReader { proxy in
+      ScrollView(.horizontal) {
+        HStack(alignment: .top, spacing: ReadingStyle.columnSpacing) {
+          ForEach(media) { item in
+            let ratio = aspectRatio(item)
+            cell(item, ratio)
+              .frame(width: itemWidth(ratio))
+              .id(item.id)
+          }
+        }.scrollTargetLayout()
+      }.scrollIndicators(.hidden)
+        .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
+        .scrollPosition($scrollPosition, anchor: .leading)
+        .accessibilityIdentifier("post-media-carousel")
+        .onScrollPhaseChange { _, phase in
+          if phase == .interacting || phase == .decelerating {
+            pendingRestoreTarget = nil
+          }
+        }
+        .onGeometryChange(for: Bool.self, of: { $0.size.width > 0 }) { _, ready in
+          guard ready else { return }
+          layoutReady = true
+          if let target = pendingRestoreTarget ?? current, target != media.first?.id {
+            scrollToTarget(target, proxy: proxy)
+          }
+        }
+        .onChange(of: scrollPosition.viewID(type: MediaIdentity.self)) { _, next in
+          if let pending = pendingRestoreTarget {
+            if next == pending { pendingRestoreTarget = nil }
+            return
+          }
+          if next != selectedMedia { setSelectedMedia(next) }
+        }
+        .onChange(of: current) { _, next in
+          guard layoutReady else {
+            pendingRestoreTarget = next
+            return
+          }
+          pendingRestoreTarget = next
+          scrollToTarget(next, proxy: proxy)
+          if scrollPosition.viewID(type: MediaIdentity.self) == (next ?? media.first?.id) {
+            pendingRestoreTarget = nil
+          }
+        }
+        .onChange(of: stateKey) { _, _ in
+          let next = selectedMedia
+          pendingRestoreTarget = next
+          if layoutReady { scrollToTarget(next, proxy: proxy) }
+        }
+    }
+    // The position sits at the leading corner of the current item, which snaps there; the
+    // trailing corners belong to an image's Retry and the ALT button.
+    .overlay(alignment: .topLeading) {
+      let index = media.firstIndex { $0.id == current } ?? 0
+      Text("\(index + 1) of \(media.count)")
+        .font(.caption.weight(.semibold)).monospacedDigit()
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .mediaBadge(in: Capsule()).padding(8)
+        .allowsHitTesting(false).accessibilityIdentifier("post-media-position")
+    }
   }
 }

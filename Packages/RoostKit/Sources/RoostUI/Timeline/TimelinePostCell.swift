@@ -98,6 +98,7 @@ struct TimelinePostCell: View {
   let zoomNamespace: Namespace.ID
   let entry: EntryIdentity
   let child: String
+  var rowStateItem: TimelineRowStateKey.Item? = nil
   var mediaGrid = false
   var conversationConnection: TimelineConversationConnection = .none
   @Environment(\.postActions.timelineFeedback) private var feedback
@@ -144,6 +145,7 @@ struct TimelinePostCell: View {
         openMedia: { media, revealed in
           openMedia(media, source(for: media), revealed)
         }, zoomScope: zoomScope, zoomNamespace: zoomNamespace, entry: entry, child: child,
+        rowStateItem: rowStateItem ?? .entry(entry, child: child),
         conversationConnection: conversationConnection
       )
     }

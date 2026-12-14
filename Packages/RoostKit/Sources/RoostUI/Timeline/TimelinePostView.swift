@@ -10,7 +10,6 @@ struct TimelinePostView: View {
   let post: PostRowModel
   let images: any ImageLoading
   let environment: MediaEnvironment
-  @State var selectedMedia: MediaIdentity?
   var expanded = false
   var previewOnly = false
   /// A preview drawn at full strength, such as the long-press preview: it still takes no
@@ -22,6 +21,7 @@ struct TimelinePostView: View {
   var zoomNamespace: Namespace.ID? = nil
   var entry: EntryIdentity? = nil
   var child: String? = nil
+  var rowStateItem: TimelineRowStateKey.Item? = nil
   var conversationConnection: TimelineConversationConnection = .none
   @Environment(\.readingDisplay) var display
   @Environment(\.readingServices) var services
@@ -29,6 +29,7 @@ struct TimelinePostView: View {
   // Narrow keypaths: the page rewrites other fields of `postContext` on its own body passes.
   @Environment(\.postContext.focalPostTranslation) var focalTranslation
   @Environment(\.postContext.timelineContainerWidth) var containerWidth
+  @Environment(\.postContext.rowState) var rowState
   @Environment(\.openRoute) var openRoute
   @Environment(\.mediaPlaybackResumeScope) var playbackResumeScope
   @Environment(\.displayScale) var scale
@@ -72,10 +73,32 @@ struct TimelinePostView: View {
   var postDetailPreheat: PostDetailPreheatCoordinator? { services.postDetailPreheat }
   @State private var menuStateBox = LazyStateBox<TimelinePostMenuState>()
   var menuState: TimelinePostMenuState { menuStateBox.value }
-  @State var showingFullText = false
+  @State private var localShowingFullText = false
   @State var textHeight: CGFloat = 0
   @State var fullTextHeight: CGFloat = 0
   @State var measuredWidth: CGFloat? = nil
+  var activeRowState: TimelineRowStateStore? { previewOnly ? nil : rowState }
+  var resolvedRowStateItem: TimelineRowStateKey.Item? {
+    if let rowStateItem { return rowStateItem }
+    if let entry, let child { return .entry(entry, child: child) }
+    return nil
+  }
+  var postStateKey: TimelineRowStateKey? {
+    resolvedRowStateItem.map { TimelineRowStateKey(item: $0, placement: .post(post.id)) }
+  }
+  var showingFullText: Bool {
+    if let activeRowState, let postStateKey {
+      return activeRowState.isTextExpanded(for: postStateKey)
+    }
+    return localShowingFullText
+  }
+  func setShowingFullText(_ expanded: Bool) {
+    if let activeRowState, let postStateKey {
+      activeRowState.setTextExpanded(expanded, for: postStateKey)
+    } else {
+      localShowingFullText = expanded
+    }
+  }
   var estimatedWidth: CGFloat {
     Self.estimatedContentWidth(
       containerWidth: containerWidth,
@@ -92,9 +115,29 @@ struct TimelinePostView: View {
     else { return nil }
     return focalTranslation.model
   }
-  var translation: PostTranslationModel { sharedTranslation ?? localTranslationBox.value }
-  /// The revealed state is local to this browsing view; it is not persisted or shared.
-  @State var revealedMediaWarning = false
+  var translation: PostTranslationModel {
+    if let sharedTranslation { return sharedTranslation }
+    if let activeRowState, let postStateKey {
+      return activeRowState.translation(for: postStateKey)
+    }
+    return localTranslationBox.value
+  }
+  /// The revealed state is local to this browsing page and occurrence; it is not persisted or
+  /// shared across pages.
+  @State private var localRevealedMediaWarning = false
+  var revealedMediaWarning: Bool {
+    if let activeRowState, let postStateKey {
+      return activeRowState.isMediaWarningRevealed(for: postStateKey)
+    }
+    return localRevealedMediaWarning
+  }
+  func revealMediaWarning() {
+    if let activeRowState, let postStateKey {
+      activeRowState.setMediaWarningRevealed(true, for: postStateKey)
+    } else {
+      localRevealedMediaWarning = true
+    }
+  }
   var body: some View {
     let translationSnapshot = resolveTranslationSnapshot()
     let isDeleting = deletion?.isPending(post) == true
@@ -409,14 +452,15 @@ struct TimelinePostView: View {
     }
   }
   func toggleFullText() {
-    withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { showingFullText.toggle() }
+    let next = !showingFullText
+    withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { setShowingFullText(next) }
   }
 
   @ViewBuilder var postMediaSection: some View {
     let access = post.mediaAccess(
       settings: sensitiveSettings?.settings(for: post.owner), revealed: revealedMediaWarning)
     if access.isMasked, let warning = access.warning {
-      PostMediaWarningMask(warning: warning) { revealedMediaWarning = true }
+      PostMediaWarningMask(warning: warning) { revealMediaWarning() }
     } else if access.isAllowed {
       mediaGrid
     }
@@ -426,6 +470,7 @@ struct TimelinePostView: View {
     let card = TimelineQuoteCard(
       quote: quote, owner: post.owner, images: images, environment: environment,
       availableWidth: width, previewOnly: previewOnly, history: post.readOnlyHistory,
+      rowStateItem: resolvedRowStateItem,
       openQuote: { openQuote($0) })
     if let id = quote.id {
       card.modifier(
@@ -455,7 +500,7 @@ struct TimelinePostView: View {
   func interactionLifecycle<Content: View>(_ content: Content, isDeleting: Bool) -> some View {
     content
       .onAppear {
-        if shouldAutoRevealMediaWarning { revealedMediaWarning = true }
+        if shouldAutoRevealMediaWarning { revealMediaWarning() }
       }
       .disabled((previewOnly && !vividPreview) || isDeleting)
       .allowsHitTesting(!previewOnly && !isDeleting)
@@ -475,8 +520,8 @@ struct TimelinePostView: View {
         including: previewOnly ? .none : expanded ? .subviews : .all
       )
       .environment(\.postActions, post.readOnlyHistory ? actions.readOnlyHistory : actions)
-      .onChange(of: preferences?.collapseLongPosts) { showingFullText = false }
-      .onChange(of: preferences?.postLineLimit) { showingFullText = false }
+      .onChange(of: preferences?.collapseLongPosts) { setShowingFullText(false) }
+      .onChange(of: preferences?.postLineLimit) { setShowingFullText(false) }
   }
 
   func presentationLifecycle<Content: View>(

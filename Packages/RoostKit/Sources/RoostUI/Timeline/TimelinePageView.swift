@@ -226,6 +226,10 @@ public struct TimelinePageView: View {
           hidesTabs: sizeClass != .regular && chromeMode == .titleAndTabs,
           active: exposureIsActive)
       )
+      .modifier(
+        TimelineRowStatePolicySync(
+          rowState: model.rowState, localSearchRowState: model.localSearchRowState)
+      )
       .onChange(of: readingProjection) { model.applyReadingProjection(readingProjection) }
       .onChange(of: automaticRefresh) {
         model.automaticRefresh(automaticRefresh, renderingID: renderingID)

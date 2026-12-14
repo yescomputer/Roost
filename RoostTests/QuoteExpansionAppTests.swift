@@ -50,6 +50,53 @@ private actor QuoteFeedSource: TimelineDataSource {
   var openedRoutes: [AppRoute] = []
 }
 
+@MainActor @Observable private final class RecycledRowHarnessState {
+  var generation = 0
+}
+
+private struct RecycledRowHarnessView: View {
+  let post: PostRowModel
+  let entry1: EntryIdentity
+  let entry2: EntryIdentity
+  let rowState: TimelineRowStateStore
+  let preferences: PreferencesModel
+  let state: RecycledRowHarnessState
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 24) {
+        TimelinePostView(
+          post: post, images: QuoteTestImages(),
+          environment: MediaEnvironment(
+            isExpensive: false, isConstrained: false, isLowPower: false),
+          openMedia: { _, _ in },
+          entry: entry1, child: "c1"
+        )
+        TimelinePostView(
+          post: post, images: QuoteTestImages(),
+          environment: MediaEnvironment(
+            isExpensive: false, isConstrained: false, isLowPower: false),
+          openMedia: { _, _ in },
+          entry: entry2, child: "c1"
+        )
+        // A preview sharing the same environment must never read or write the page store.
+        TimelinePostView(
+          post: post, images: QuoteTestImages(),
+          environment: MediaEnvironment(
+            isExpensive: false, isConstrained: false, isLowPower: false),
+          previewOnly: true, openMedia: { _, _ in },
+          entry: entry1, child: "c1"
+        )
+      }
+      .id(state.generation)
+      .frame(width: 340, alignment: .leading)
+      .padding(16)
+    }
+    .transformEnvironment(\.readingServices) { $0.preferences = preferences }
+    .transformEnvironment(\.postContext) { $0.rowState = rowState }
+  }
+}
+
 private struct SingleQuoteHarnessView: View {
   let post: PostRowModel
   let preferences: PreferencesModel
@@ -437,5 +484,165 @@ private struct SingleQuoteHarnessView: View {
     }
     let afterCollapseOffset = scroll.contentOffset.y + scroll.adjustedContentInset.top
     #expect(abs(afterCollapseOffset - beforeOffset) <= 1.5)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func expandedBodyQuoteSensitiveMediaAndCarouselSurviveRowRecreationAndIsolateOccurrences()
+    async throws
+  {
+    let preferences = PreferencesModel(
+      store: PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true)))
+    await preferences.loadDevice()
+    preferences.set(.collapseLongPosts, value: "on")
+    preferences.set(.postLineLimit, value: "4")
+    await preferences.flush()
+
+    let longBody = (1...12).map { "Outer post body line \($0) with enough words." }.joined(
+      separator: "\n")
+    let longQuote = (1...10).map { "Quoted detail line \($0) explaining the context thoroughly." }
+      .joined(separator: "\n")
+    let media1 = Media(
+      id: .remote("carousel-m1"), kind: .image,
+      previewURL: URL(string: "https://pbs.twimg.com/media/m1.jpg"), alt: "Photo 1",
+      width: 600, height: 400, durationMilliseconds: nil, variants: [])
+    let media2 = Media(
+      id: .remote("carousel-m2"), kind: .image,
+      previewURL: URL(string: "https://pbs.twimg.com/media/m2.jpg"), alt: "Photo 2",
+      width: 600, height: 400, durationMilliseconds: nil, variants: [])
+    let quote = QuoteRowModel(
+      id: PostIdentity(postID: "q-recycled"), author: "Quoted Author",
+      text: AttributedString(longQuote), available: true, username: "quoted_author")
+    let post = PostRowModel(
+      id: PostIdentity(postID: "p-recycled"), owner: owner, revision: 1,
+      author: UserRowModel(
+        id: UserIdentity(userID: "author-1"), name: "Main Author", username: "main_author",
+        avatar: nil, bio: nil, followers: nil, following: nil, available: true),
+      text: AttributedString(longBody), createdAt: nil, counts: [:],
+      media: [media1, media2], quote: quote, repostedBy: nil, article: nil, available: true,
+      mediaWarning: PostMediaWarning(title: "Content warning", text: "Sensitive media"))
+
+    let query = QueryIdentity(account: owner.id, timeline: .home, sort: "ranked")
+    let entry1 = EntryIdentity(query: query, entryID: "occ-1")
+    let entry2 = EntryIdentity(query: query, entryID: "occ-2")
+    let occ1PostKey = TimelineRowStateKey.entry(entry1, child: "c1", placement: .post(post.id))
+    let rowState = TimelineRowStateStore()
+    let harnessState = RecycledRowHarnessState()
+
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let oldKey = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    let host = UIHostingController(
+      rootView: RecycledRowHarnessView(
+        post: post, entry1: entry1, entry2: entry2, rowState: rowState,
+        preferences: preferences, state: harnessState))
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+      oldKey?.makeKey()
+    }
+
+    func sortedControls(id: String) -> [BoundedPostControl] {
+      controls(in: host.view, id: id).sorted {
+        $0.convert($0.bounds, to: host.view).minY < $1.convert($1.bounds, to: host.view).minY
+      }
+    }
+    func horizontalCarousels(in view: UIView) -> [UIScrollView] {
+      var result: [UIScrollView] = []
+      if let scroll = view as? UIScrollView, scroll.contentSize.width > scroll.bounds.width + 10 {
+        result.append(scroll)
+      }
+      for subview in view.subviews { result.append(contentsOf: horizontalCarousels(in: subview)) }
+      return result
+    }
+    func waitStage(
+      _ label: @autoclosure () -> String, _ condition: @escaping @MainActor () -> Bool
+    ) async throws {
+      do {
+        try await waitForNativeFrame(condition)
+      } catch {
+        Issue.record(
+          "Timed out at \(label()): post-expand=\(sortedControls(id: "post-expand").map { $0.currentTitle ?? "nil" }), quote-expand=\(sortedControls(id: "quote-expand").map { $0.currentTitle ?? "nil" }), carousels=\(horizontalCarousels(in: host.view).map(\.contentOffset.x))"
+        )
+        throw error
+      }
+    }
+
+    let showMoreTitle = String(localized: "Show more")
+    let showLessTitle = String(localized: "Show less")
+
+    // Both interactive occurrences render post-expand and quote-expand (previewOnly also renders
+    // post-expand because collapseLongPosts is enabled, but does not render quote-expand).
+    // All three start masked, so zero horizontal media carousels are mounted.
+    try await waitStage("initial collapsed & masked") {
+      host.view.layoutIfNeeded()
+      return sortedControls(id: "post-expand").count == 3
+        && sortedControls(id: "quote-expand").count == 2
+        && horizontalCarousels(in: host.view).isEmpty
+    }
+
+    // 1. Expand occurrence 1's body and quote, reveal its sensitive media, and select image 2.
+    sortedControls(id: "post-expand")[0].sendActions(for: .touchUpInside)
+    sortedControls(id: "quote-expand")[0].sendActions(for: .touchUpInside)
+    rowState.setMediaWarningRevealed(true, for: occ1PostKey)
+    rowState.setSelectedMedia(media2.id, for: occ1PostKey)
+
+    try await waitStage("occurrence 1 expanded, revealed & scrolled to image 2") {
+      host.view.layoutIfNeeded()
+      let posts = sortedControls(id: "post-expand")
+      let quotes = sortedControls(id: "quote-expand")
+      let carousels = horizontalCarousels(in: host.view)
+      return posts.count == 3 && posts[0].currentTitle == showLessTitle
+        && posts[1].currentTitle == showMoreTitle && posts[2].currentTitle == showMoreTitle
+        && quotes.count == 2 && quotes[0].currentTitle == showLessTitle
+        && quotes[1].currentTitle == showMoreTitle
+        && carousels.count == 1 && carousels[0].contentOffset.x > 50
+    }
+
+    // 2. Recreate completely new TimelinePostView / TimelineQuoteCard instances (simulating cell
+    //    recycling after scrolling far off-screen) and verify occurrence 1 keeps all state while
+    //    occurrence 2 and previewOnly stay unaffected.
+    let oldPostExpandControl = sortedControls(id: "post-expand")[0]
+    let oldQuoteExpandControl = sortedControls(id: "quote-expand")[0]
+    let oldCarousel = try #require(horizontalCarousels(in: host.view).first)
+    harnessState.generation += 1
+    try await waitStage("recreated rows preserve occurrence 1 state") {
+      host.view.layoutIfNeeded()
+      let posts = sortedControls(id: "post-expand")
+      let quotes = sortedControls(id: "quote-expand")
+      let carousels = horizontalCarousels(in: host.view)
+      return posts.count == 3 && posts[0] !== oldPostExpandControl
+        && posts[0].currentTitle == showLessTitle
+        && posts[1].currentTitle == showMoreTitle && posts[2].currentTitle == showMoreTitle
+        && quotes.count == 2 && quotes[0] !== oldQuoteExpandControl
+        && quotes[0].currentTitle == showLessTitle
+        && quotes[1].currentTitle == showMoreTitle
+        && carousels.count == 1 && carousels[0] !== oldCarousel
+        && carousels[0].contentOffset.x > 50
+    }
+
+    // 3. Changing postLineLimit collapses body text on occurrence 1 while keeping quote and media.
+    preferences.set(.postLineLimit, value: "6")
+    await preferences.flush()
+    try await waitStage("postLineLimit collapses body only") {
+      host.view.layoutIfNeeded()
+      let posts = sortedControls(id: "post-expand")
+      let quotes = sortedControls(id: "quote-expand")
+      let carousels = horizontalCarousels(in: host.view)
+      return posts.count == 3 && posts[0].currentTitle == showMoreTitle
+        && quotes.count == 2 && quotes[0].currentTitle == showLessTitle
+        && carousels.count == 1
+    }
+
+    // 4. Clearing the page store resets quote expansion and sensitive media reveal.
+    rowState.clear()
+    try await waitStage("clear resets quote and sensitive media") {
+      host.view.layoutIfNeeded()
+      let quotes = sortedControls(id: "quote-expand")
+      return quotes.count == 2 && quotes[0].currentTitle == showMoreTitle
+        && horizontalCarousels(in: host.view).isEmpty
+    }
   }
 }

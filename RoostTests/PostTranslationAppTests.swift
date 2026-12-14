@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import RoostDomain
 import RoostIdentity
 import RoostMedia
@@ -255,6 +256,109 @@ private actor TranslationAppSource: PostTranslating {
     #expect(await source.requests.count == 2)
   }
 
+  @Test(.timeLimit(.minutes(1)))
+  func inlinePostAndQuoteTranslationSurviveRecreationWithoutDuplicateRequests()
+    async throws
+  {
+    let owner = AccountRef(id: AccountID(userID: "local-reader"), sessionGeneration: 1)
+    let quote = QuoteRowModel(
+      id: PostIdentity(postID: "recycled-quote-1"), author: "Quoted Author",
+      text: AttributedString("Bonjour tout le monde."), available: true, username: "quoted",
+      translatable: true, language: "fr")
+    let row = PostRowModel(
+      id: PostIdentity(postID: "recycled-outer-1"), owner: owner, revision: 1, author: nil,
+      text: AttributedString("今日は晴れです。"), createdAt: nil, counts: [:], media: [], quote: quote,
+      repostedBy: nil, article: nil, available: true, translatable: true, language: "ja")
+
+    let preferences = PreferencesModel(
+      store: PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true)))
+    await preferences.loadDevice()
+    preferences.set(.automaticTranslation, value: "off")
+    await preferences.flush()
+
+    let query = QueryIdentity(account: owner.id, timeline: .home, sort: "ranked")
+    let entry1 = EntryIdentity(query: query, entryID: "tr-occ-1")
+    let entry2 = EntryIdentity(query: query, entryID: "tr-occ-2")
+    let rowState = TimelineRowStateStore()
+    let harnessState = RecycledTranslationHarnessState()
+    let source = TranslationAppSource()
+
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previousKey = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    let host = UIHostingController(
+      rootView: RecycledTranslationHarnessView(
+        row: row, entry1: entry1, entry2: entry2, rowState: rowState, preferences: preferences,
+        source: source, state: harnessState))
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+      previousKey?.makeKey()
+    }
+
+    func controls(in view: UIView, id: String) -> [BoundedPostControl] {
+      let current: [BoundedPostControl] =
+        if let control = view as? BoundedPostControl, control.accessibilityIdentifier == id {
+          [control]
+        } else {
+          []
+        }
+      return current + view.subviews.flatMap { controls(in: $0, id: id) }
+    }
+    func sortedControls(id: String) -> [BoundedPostControl] {
+      controls(in: host.view, id: id).sorted {
+        $0.convert($0.bounds, to: host.view).minY < $1.convert($1.bounds, to: host.view).minY
+      }
+    }
+
+    let showTranslationTitle = String(localized: "Show translation")
+    let showOriginalTitle = String(localized: "Show original")
+
+    try await waitForNativeFrame {
+      host.view.layoutIfNeeded()
+      return sortedControls(id: "preview-translate").count == 2
+        && sortedControls(id: "quote-translate").count == 2
+    }
+
+    // Translate only occurrence 1 (outer post + inline quote).
+    sortedControls(id: "preview-translate")[0].sendActions(for: .touchUpInside)
+    _ = try await source.events.next()
+    sortedControls(id: "quote-translate")[0].sendActions(for: .touchUpInside)
+    _ = try await source.events.next()
+
+    try await waitForNativeFrame {
+      host.view.layoutIfNeeded()
+      let posts = sortedControls(id: "preview-translate")
+      let quotes = sortedControls(id: "quote-translate")
+      return posts.count == 2 && posts[0].currentTitle == showOriginalTitle
+        && posts[1].currentTitle == showTranslationTitle
+        && quotes.count == 2 && quotes[0].currentTitle == showOriginalTitle
+        && quotes[1].currentTitle == showTranslationTitle
+    }
+    #expect(await source.requests.count == 2)
+
+    // Recreate completely new row view instances (simulating cell recycling) and confirm both
+    // translations remain shown on occurrence 1 with zero duplicate requests while occurrence 2
+    // stays untranslated.
+    let oldPostTranslateControl = sortedControls(id: "preview-translate")[0]
+    harnessState.generation += 1
+    try await waitForNativeFrame {
+      host.view.layoutIfNeeded()
+      let posts = sortedControls(id: "preview-translate")
+      let quotes = sortedControls(id: "quote-translate")
+      return posts.count == 2 && posts[0] !== oldPostTranslateControl
+        && posts[0].currentTitle == showOriginalTitle
+        && posts[1].currentTitle == showTranslationTitle
+        && quotes.count == 2 && quotes[0].currentTitle == showOriginalTitle
+        && quotes[1].currentTitle == showTranslationTitle
+    }
+    for _ in 0..<5 { try await nextNativeFrame() }
+    #expect(await source.requests.count == 2)
+  }
+
   private func post(_ id: String) -> some View {
     let owner = AccountRef(id: AccountID(userID: "local-reader"), sessionGeneration: 1)
     let row = PostRowModel(
@@ -302,5 +406,48 @@ private struct FocalTranslationCopyHarness: View {
     .environment(\.timelinePageVisible, true)
     .environment(\.locale, Locale(identifier: "en_US"))
     .task(id: focalTranslation.attempt) { await focalTranslation.run(using: source) }
+  }
+}
+
+@MainActor @Observable private final class RecycledTranslationHarnessState {
+  var generation = 0
+}
+
+private struct RecycledTranslationHarnessView: View {
+  let row: PostRowModel
+  let entry1: EntryIdentity
+  let entry2: EntryIdentity
+  let rowState: TimelineRowStateStore
+  let preferences: PreferencesModel
+  let source: TranslationAppSource
+  let state: RecycledTranslationHarnessState
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 24) {
+        TimelinePostView(
+          post: row, images: TranslationAppImages(),
+          environment: MediaEnvironment(
+            isExpensive: false, isConstrained: false, isLowPower: false),
+          openMedia: { _, _ in },
+          entry: entry1, child: "c1")
+        TimelinePostView(
+          post: row, images: TranslationAppImages(),
+          environment: MediaEnvironment(
+            isExpensive: false, isConstrained: false, isLowPower: false),
+          openMedia: { _, _ in },
+          entry: entry2, child: "c1")
+      }
+      .id(state.generation)
+      .frame(width: 350, alignment: .leading)
+    }
+    .transformEnvironment(\.readingServices) {
+      $0.preferences = preferences
+      $0.postTranslator = source
+    }
+    .transformEnvironment(\.postContext) { $0.rowState = rowState }
+    .environment(\.scenePhase, .active)
+    .environment(\.timelinePageVisible, true)
+    .environment(\.locale, Locale(identifier: "en_US"))
   }
 }

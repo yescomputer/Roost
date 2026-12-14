@@ -80,7 +80,8 @@ extension TimelinePageView {
                 appearance: preheated.appearance, playbackContext: playbackContext,
                 revealed: revealed, access: preheated.mediaAccess(settings: settings)))
           },
-          zoomScope: zoomScope, zoomNamespace: zoomNamespace
+          zoomScope: zoomScope, zoomNamespace: zoomNamespace,
+          rowStateItem: .focal(query, account)
         )
         .padding(.horizontal, ReadingStyle.pageInset)
         .padding(.top, layout.rowTop)

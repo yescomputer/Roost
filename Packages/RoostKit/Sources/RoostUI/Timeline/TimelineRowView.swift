@@ -138,7 +138,10 @@ struct TimelineRowView: View, Equatable {
           child.content,
           childIndex: index,
           occurrence: rendered.occurrence,
-          entry: row.id, child: child.id, renderingID: renderingID, unread: row.unread,
+          entry: row.id, child: child.id,
+          rowStateItem: rendered.id == .focal
+            ? .focal(query, account) : .entry(row.id, child: child.id),
+          renderingID: renderingID, unread: row.unread,
           scope: scope, connection: connection)
       }
     }
@@ -146,14 +149,16 @@ struct TimelineRowView: View, Equatable {
   @ViewBuilder private func childView(
     _ content: TimelineRowContent, childIndex: Int, occurrence: OccurrenceIdentity?,
     entry: EntryIdentity,
-    child: String, renderingID: UUID, unread: Bool?, scope: ReadingZoomScope,
+    child: String, rowStateItem: TimelineRowStateKey.Item,
+    renderingID: UUID, unread: Bool?, scope: ReadingZoomScope,
     connection: TimelineConversationConnection
   ) -> some View {
     switch content {
     case .post(let post):
       RowStage {
         postChildView(
-          post, occurrence: occurrence, entry: entry, child: child, renderingID: renderingID,
+          post, occurrence: occurrence, entry: entry, child: child, rowStateItem: rowStateItem,
+          renderingID: renderingID,
           scope: scope, connection: connection)
       }
     default:
@@ -165,6 +170,7 @@ struct TimelineRowView: View, Equatable {
   }
   @ViewBuilder private func postChildView(
     _ post: PostRowModel, occurrence: OccurrenceIdentity?, entry: EntryIdentity, child: String,
+    rowStateItem: TimelineRowStateKey.Item,
     renderingID: UUID, scope: ReadingZoomScope, connection: TimelineConversationConnection
   ) -> some View {
     if let notice = post.filtered, let id = post.id, !revealedPosts.contains(id.postID) {
@@ -190,9 +196,12 @@ struct TimelineRowView: View, Equatable {
             post.id.map { MediaPlaybackPlacement(entry: entry, child: child, post: $0) },
             revealed)
         }, zoomScope: scope, zoomNamespace: zoomNamespace, entry: entry, child: child,
+        rowStateItem: rowStateItem,
         mediaGrid: mediaGrid, conversationConnection: connection)
     }
-    if query.timeline == .bookmarks { BookmarkRemovalNotice(post: post).id(post.id) }
+    if query.timeline == .bookmarks {
+      BookmarkRemovalNotice(post: post, rowStateItem: rowStateItem).id(post.id)
+    }
     if query.timeline == .post, post.id?.postID == query.owner {
       FocalReplyOrderControl()
     }
@@ -665,20 +674,44 @@ enum TimelineFailureLabel {
 /// Keep the current row in place, and only announce a confirmed true-to-false change.
 private struct BookmarkRemovalNotice: View {
   let post: PostRowModel
-  @State private var removed = false
+  let rowStateItem: TimelineRowStateKey.Item?
+  @State private var localRemoved = false
   @Environment(\.postActions.interactions) private var interactions
+  @Environment(\.postContext.rowState) private var rowState
+
+  private var stateKey: TimelineRowStateKey? {
+    rowStateItem.map { TimelineRowStateKey(item: $0, placement: .post(post.id)) }
+  }
+
+  private var removed: Bool {
+    if let rowState, let stateKey {
+      return rowState.isBookmarkRemoved(for: stateKey)
+    }
+    return localRemoved
+  }
+
+  private func setRemoved(_ value: Bool) {
+    if let rowState, let stateKey {
+      rowState.setBookmarkRemoved(value, for: stateKey)
+    } else {
+      localRemoved = value
+    }
+  }
+
   var body: some View {
     Group {
-      if removed, interactions?.isPending(.bookmark, of: post) != true {
+      if removed, post.viewer[.bookmarked] != true,
+        interactions?.isPending(.bookmark, of: post) != true
+      {
         Text("Bookmark removed. Refresh to update this list.")
           .font(ReadingStyle.metadata).foregroundStyle(.secondary)
           .accessibilityIdentifier("bookmark-removed-notice")
       }
-    }.onChange(of: post.viewer[.bookmarked]) { old, current in
+    }.onChange(of: post.viewer[.bookmarked], initial: true) { old, current in
       if current == true {
-        removed = false
+        setRemoved(false)
       } else if old == true && current == false {
-        removed = true
+        setRemoved(true)
       }
     }
   }

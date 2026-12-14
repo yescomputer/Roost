@@ -16,22 +16,48 @@ struct TimelineQuoteCard: View {
   let availableWidth: CGFloat
   let previewOnly: Bool
   let history: Bool
+  var rowStateItem: TimelineRowStateKey.Item? = nil
   let openQuote: (PostIdentity) -> Void
 
   @Environment(\.readingDisplay) private var display
   @Environment(\.readingServices) private var services
+  @Environment(\.postContext.rowState) private var rowState
   @Environment(\.openRoute) private var openRoute
   @Environment(\.locale) private var locale
   @Environment(\.dynamicTypeSize) private var dynamicType
   @Environment(\.displayScale) private var scale
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-  @State private var showingFullText = false
+  @State private var localShowingFullText = false
   @State private var collapsedTextHeight: CGFloat = 0
   @State private var fullTextHeight: CGFloat = 0
   @State private var measuredQuoteTextWidth: CGFloat? = nil
   @State private var quoteTranslationBox = LazyStateBox<PostTranslationModel>()
-  private var quoteTranslation: PostTranslationModel { quoteTranslationBox.value }
+  private var activeRowState: TimelineRowStateStore? {
+    previewOnly || history ? nil : rowState
+  }
+  private var quoteStateKey: TimelineRowStateKey? {
+    rowStateItem.map { TimelineRowStateKey(item: $0, placement: .quote(quote.id)) }
+  }
+  private var showingFullText: Bool {
+    if let activeRowState, let quoteStateKey {
+      return activeRowState.isTextExpanded(for: quoteStateKey)
+    }
+    return localShowingFullText
+  }
+  private func setShowingFullText(_ expanded: Bool) {
+    if let activeRowState, let quoteStateKey {
+      activeRowState.setTextExpanded(expanded, for: quoteStateKey)
+    } else {
+      localShowingFullText = expanded
+    }
+  }
+  private var quoteTranslation: PostTranslationModel {
+    if let activeRowState, let quoteStateKey {
+      return activeRowState.translation(for: quoteStateKey)
+    }
+    return quoteTranslationBox.value
+  }
 
   static let sideThumbnailSpacing: CGFloat = 10
   /// The longest-edge decode dimension for the square `.fill` side thumbnail: enough for its
@@ -101,9 +127,9 @@ struct TimelineQuoteCard: View {
         cardContent(translationSnapshot)
       }
     }
-    .onChange(of: quote.id) { showingFullText = false }
+    .onChange(of: quote.id) { localShowingFullText = false }
     .onChange(of: dynamicType.isAccessibilitySize) {
-      if dynamicType.isAccessibilitySize { showingFullText = false }
+      if dynamicType.isAccessibilitySize { setShowingFullText(false) }
     }
     .modifier(
       PostTranslationLifecycle(
@@ -403,7 +429,8 @@ struct TimelineQuoteCard: View {
   }
 
   private func toggleFullText() {
-    withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { showingFullText.toggle() }
+    let next = !showingFullText
+    withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { setShowingFullText(next) }
   }
 
   /// A still of the quoted post's first media item; the card itself opens the post.

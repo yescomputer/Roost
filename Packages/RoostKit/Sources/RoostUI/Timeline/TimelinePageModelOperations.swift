@@ -287,6 +287,7 @@ extension TimelinePageModel {
       localSearchText != text
     else { return nil }
     localSearchText = text
+    if !isSearchingLoadedPosts { localSearchRowState.clear() }
     presentationInputRevision = UUID()
     return prepareLocalPresentation()
   }

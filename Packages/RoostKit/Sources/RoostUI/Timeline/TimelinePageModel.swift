@@ -256,6 +256,8 @@ public final class TimelinePageModel {
   @ObservationIgnored var observation: Task<Void, Never>?
   var jobs: [LoadDirection: Job] = [:]
   let cooldown = LocalRequestCooldown()
+  @ObservationIgnored let rowState = TimelineRowStateStore()
+  @ObservationIgnored let localSearchRowState = TimelineRowStateStore()
   @ObservationIgnored private let projectionPurpose: TimelineProjectionPurpose
   @ObservationIgnored private let injectedProjector: (any TimelineProjecting)?
   @ObservationIgnored private(set) var ownedProjector: TimelineProjector?
@@ -444,6 +446,8 @@ public final class TimelinePageModel {
     let finalViewport = viewportUpdate()
     projectedSnapshot = nil
     localSearchText = ""
+    rowState.clear()
+    localSearchRowState.clear()
     withMutation(keyPath: \.localSearchRows) {
       displayedLocalRows = []
       storedLocalRowsRevision &+= 1

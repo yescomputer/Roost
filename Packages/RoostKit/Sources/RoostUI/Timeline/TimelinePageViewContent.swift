@@ -181,6 +181,9 @@ extension TimelinePageView {
       }
     }
     .modifier(TimelineContainerWidthModifier())
+    .transformEnvironment(\.postContext) {
+      $0.rowState = searchResults ? model.localSearchRowState : model.rowState
+    }
   }
 
   @ViewBuilder func timelineHeader(rows: [TimelineEntryRow], searchResults: Bool)

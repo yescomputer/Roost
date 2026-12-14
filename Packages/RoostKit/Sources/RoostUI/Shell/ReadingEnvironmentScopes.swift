@@ -261,6 +261,9 @@ struct PostContextScope {
   /// Measured width of the enclosing timeline scroll container; updated only when the container
   /// width changes (rotation, split view, window resize), never during scrolling.
   var timelineContainerWidth: CGFloat? = nil
+  /// Page-scoped storage for transient row reading state (expansion, sensitive media reveal,
+  /// carousel selection, inline translation, bookmark removal notice).
+  var rowState: TimelineRowStateStore? = nil
 }
 
 extension EnvironmentValues {

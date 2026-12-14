@@ -647,28 +647,14 @@ extension TimelinePostView {
 
   @ViewBuilder var mediaGrid: some View {
     if post.media.count > 1, !dynamicType.isAccessibilitySize {
-      ScrollView(.horizontal) {
-        HStack(alignment: .top, spacing: ReadingStyle.columnSpacing) {
-          ForEach(post.media) { media in
-            let ratio: CGFloat = (resolvedMediaRatio(media) ?? 0) > 1 ? 1.2 : 2 / 3
-            mediaCell(media, aspectRatio: ratio, fullWidth: true)
-              .frame(width: carouselWidth(ratio: ratio))
-          }
-        }.scrollTargetLayout()
-      }.scrollIndicators(.hidden)
-        .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
-        .scrollPosition(id: $selectedMedia, anchor: .leading)
-        .accessibilityIdentifier("post-media-carousel")
-        // The position sits at the leading corner of the current item, which snaps there; the
-        // trailing corners belong to an image's Retry and the ALT button.
-        .overlay(alignment: .topLeading) {
-          let index = post.media.firstIndex { $0.id == selectedMedia } ?? 0
-          Text("\(index + 1) of \(post.media.count)")
-            .font(.caption.weight(.semibold)).monospacedDigit()
-            .padding(.horizontal, 8).padding(.vertical, 5)
-            .mediaBadge(in: Capsule()).padding(8)
-            .allowsHitTesting(false).accessibilityIdentifier("post-media-position")
-        }
+      PostMediaCarousel(
+        media: post.media,
+        rowState: activeRowState,
+        stateKey: postStateKey,
+        aspectRatio: { (resolvedMediaRatio($0) ?? 0) > 1 ? 1.2 : 2 / 3 },
+        itemWidth: { carouselWidth(ratio: $0) },
+        cell: { media, ratio in mediaCell(media, aspectRatio: ratio, fullWidth: true) }
+      )
     } else {
       VStack(spacing: ReadingStyle.columnSpacing) {
         ForEach(post.media) { mediaCell($0) }

@@ -67,17 +67,7 @@ struct PreferencesModelTests {
     #expect(AppAppearance.allCases.filter { $0.pageBackground != nil } == [.dim, .paper])
   }
   private func install(_ id: String, database: PersistenceActor) async throws -> AccountRef {
-    let owner = AccountRef(id: AccountID(userID: id), sessionGeneration: 1)
-    let context = UUID()
-    let metadata = AccountMetadata(
-      registration: AccountRegistration(id: owner.id, loginContextID: context),
-      credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-      vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1))
-    try await database.beginLogin(account: owner.id, contextID: context)
-    try await database.installLogin(metadata)
-    try await database.commitLogin(contextID: context)
-    try await database.finishLoginCleanup(contextID: context)
-    return owner
+    try await installOfflineLogin(userID: id, in: database)
   }
   @Test @MainActor func transferPreviewsThenAppliesAndUndoesOneTransaction() async throws {
     let store = PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true))

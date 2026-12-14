@@ -44,16 +44,7 @@ private actor DeferredChoicePhoto {
   private func fixture() async throws -> Fixture {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let db = try await PersistenceActor.open(url: root.appendingPathComponent("drafts.store"))
-    let owner = AccountRef(id: AccountID(userID: "choice-image-editor"), sessionGeneration: 1)
-    let context = UUID()
-    try await db.beginLogin(account: owner.id, contextID: context)
-    try await db.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: owner.id, loginContextID: context),
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await db.commitLogin(contextID: context)
-    try await db.finishLoginCleanup(contextID: context)
+    let owner = try await installOfflineLogin(userID: "choice-image-editor", in: db)
     return Fixture(
       root: root, owner: owner, drafts: DraftStore(persistence: db),
       files: AttachmentStore(root: root))

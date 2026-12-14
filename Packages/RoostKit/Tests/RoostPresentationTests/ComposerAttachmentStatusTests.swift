@@ -31,26 +31,33 @@ struct ComposerAttachmentStatusTests {
       warning: warnings.isEmpty ? nil : .confirmed(warnings))
   }
 
+  /// How `attachment` of the draft `draftID`, which `owner` wrote, shows to `owner` (by default
+  /// that same session) while composing a `tweet_image` upload.
+  private func state(
+    _ attachment: DraftAttachment, publication: PublishTaskSnapshot? = nil,
+    owner viewer: AccountRef? = nil, draftID: UUID, canRetry: Bool = false,
+    sendDelayActive: Bool = false
+  ) -> ComposerAttachmentUploadState {
+    ComposerAttachmentUploadState.resolve(
+      attachment: attachment, draftID: draftID, draftOwner: owner.id, owner: viewer ?? owner,
+      publication: publication, expectedCategory: "tweet_image", canRetry: canRetry,
+      sendDelayActive: sendDelayActive)
+  }
+
   @Test func localDraftEditingAndSendDelayNeverShowActiveOrFakeProgress() {
     let draftID = UUID()
     let a = attachment()
     let b = attachment(upload: receipt(mediaID: "prior-ok"))
 
     #expect(
-      ComposerAttachmentUploadState.resolve(
-        attachment: a, draftID: draftID, draftOwner: owner.id, owner: owner,
-        publication: nil, expectedCategory: "tweet_image", canRetry: true, sendDelayActive: false)
+      state(a, draftID: draftID, canRetry: true)
         == .idle)
     #expect(
-      ComposerAttachmentUploadState.resolve(
-        attachment: a, draftID: draftID, draftOwner: owner.id, owner: owner,
-        publication: nil, expectedCategory: "tweet_image", canRetry: false, sendDelayActive: true)
+      state(a, draftID: draftID, sendDelayActive: true)
         == .idle)
     // Prior valid receipt stays marked uploaded during send delay without faking upload progress.
     #expect(
-      ComposerAttachmentUploadState.resolve(
-        attachment: b, draftID: draftID, draftOwner: owner.id, owner: owner,
-        publication: nil, expectedCategory: "tweet_image", canRetry: false, sendDelayActive: true)
+      state(b, draftID: draftID, sendDelayActive: true)
         == .uploaded)
   }
 
@@ -69,20 +76,11 @@ struct ComposerAttachmentStatusTests {
         stage: .appending, transferredBytes: 300, confirmedBytes: 0, totalBytes: 1000),
       stopping: false, activeAttachmentID: b.id)
     #expect(
-      ComposerAttachmentUploadState.resolve(
-        attachment: a, draftID: draftID, draftOwner: owner.id, owner: owner,
-        publication: uploadingSnapshot, expectedCategory: "tweet_image", canRetry: false,
-        sendDelayActive: false) == .uploaded)
+      state(a, publication: uploadingSnapshot, draftID: draftID) == .uploaded)
     #expect(
-      ComposerAttachmentUploadState.resolve(
-        attachment: b, draftID: draftID, draftOwner: owner.id, owner: owner,
-        publication: uploadingSnapshot, expectedCategory: "tweet_image", canRetry: false,
-        sendDelayActive: false) == .uploading(fraction: 0.3))
+      state(b, publication: uploadingSnapshot, draftID: draftID) == .uploading(fraction: 0.3))
     #expect(
-      ComposerAttachmentUploadState.resolve(
-        attachment: c, draftID: draftID, draftOwner: owner.id, owner: owner,
-        publication: uploadingSnapshot, expectedCategory: "tweet_image", canRetry: false,
-        sendDelayActive: false) == .idle)
+      state(c, publication: uploadingSnapshot, draftID: draftID) == .idle)
 
     // Processing without server percent stays indeterminate (nil), never fabricated.
     let processingNoPercent = PublishTaskSnapshot(
@@ -93,10 +91,7 @@ struct ComposerAttachmentStatusTests {
         processingPercent: nil),
       stopping: false, activeAttachmentID: b.id)
     #expect(
-      ComposerAttachmentUploadState.resolve(
-        attachment: b, draftID: draftID, draftOwner: owner.id, owner: owner,
-        publication: processingNoPercent, expectedCategory: "tweet_image", canRetry: false,
-        sendDelayActive: false) == .processing(percent: nil))
+      state(b, publication: processingNoPercent, draftID: draftID) == .processing(percent: nil))
 
     // Processing with server-reported percent reflects exact percent.
     let processingWithPercent = PublishTaskSnapshot(
@@ -107,10 +102,7 @@ struct ComposerAttachmentStatusTests {
         processingPercent: 65),
       stopping: false, activeAttachmentID: b.id)
     #expect(
-      ComposerAttachmentUploadState.resolve(
-        attachment: b, draftID: draftID, draftOwner: owner.id, owner: owner,
-        publication: processingWithPercent, expectedCategory: "tweet_image", canRetry: false,
-        sendDelayActive: false) == .processing(percent: 65))
+      state(b, publication: processingWithPercent, draftID: draftID) == .processing(percent: 65))
   }
 
   @Test func failureAttributionAccountDraftIsolationAndEditInvalidation() {
@@ -129,53 +121,32 @@ struct ComposerAttachmentStatusTests {
 
     // Matching owner + draft: A succeeded, B failed with retry, C stays idle.
     #expect(
-      ComposerAttachmentUploadState.resolve(
-        attachment: a, draftID: draftID, draftOwner: owner.id, owner: owner,
-        publication: failedSnapshot, expectedCategory: "tweet_image", canRetry: true,
-        sendDelayActive: false) == .uploaded)
+      state(a, publication: failedSnapshot, draftID: draftID, canRetry: true) == .uploaded)
     #expect(
-      ComposerAttachmentUploadState.resolve(
-        attachment: b, draftID: draftID, draftOwner: owner.id, owner: owner,
-        publication: failedSnapshot, expectedCategory: "tweet_image", canRetry: true,
-        sendDelayActive: false) == .failed(canRetry: true))
+      state(b, publication: failedSnapshot, draftID: draftID, canRetry: true)
+        == .failed(canRetry: true))
     #expect(
-      ComposerAttachmentUploadState.resolve(
-        attachment: c, draftID: draftID, draftOwner: owner.id, owner: owner,
-        publication: failedSnapshot, expectedCategory: "tweet_image", canRetry: true,
-        sendDelayActive: false) == .idle)
+      state(c, publication: failedSnapshot, draftID: draftID, canRetry: true) == .idle)
 
     // Cross-draft, cross-session, and cross-account isolation: failedSnapshot never leaks.
     #expect(
-      ComposerAttachmentUploadState.resolve(
-        attachment: b, draftID: otherDraftID, draftOwner: owner.id, owner: owner,
-        publication: failedSnapshot, expectedCategory: "tweet_image", canRetry: true,
-        sendDelayActive: false) == .idle)
+      state(b, publication: failedSnapshot, draftID: otherDraftID, canRetry: true) == .idle)
     #expect(
-      ComposerAttachmentUploadState.resolve(
-        attachment: b, draftID: draftID, draftOwner: owner.id, owner: otherSession,
-        publication: failedSnapshot, expectedCategory: "tweet_image", canRetry: true,
-        sendDelayActive: false) == .idle)
+      state(b, publication: failedSnapshot, owner: otherSession, draftID: draftID, canRetry: true)
+        == .idle)
     #expect(
-      ComposerAttachmentUploadState.resolve(
-        attachment: a, draftID: draftID, draftOwner: owner.id, owner: otherAccount,
-        publication: failedSnapshot, expectedCategory: "tweet_image", canRetry: true,
-        sendDelayActive: false) == .idle)
+      state(a, publication: failedSnapshot, owner: otherAccount, draftID: draftID, canRetry: true)
+        == .idle)
 
     // Editing A's ALT text invalidates its prior uploaded badge; editing B clears stale failure.
     var editedA = a
     editedA.altText = "Changed alt"
     #expect(
-      ComposerAttachmentUploadState.resolve(
-        attachment: editedA, draftID: draftID, draftOwner: owner.id, owner: owner,
-        publication: failedSnapshot, expectedCategory: "tweet_image", canRetry: true,
-        sendDelayActive: false) == .idle)
+      state(editedA, publication: failedSnapshot, draftID: draftID, canRetry: true) == .idle)
 
     var editedB = b
     editedB.altText = "Added alt after fail"
     #expect(
-      ComposerAttachmentUploadState.resolve(
-        attachment: editedB, draftID: draftID, draftOwner: owner.id, owner: owner,
-        publication: failedSnapshot, expectedCategory: "tweet_image", canRetry: true,
-        sendDelayActive: false) == .idle)
+      state(editedB, publication: failedSnapshot, draftID: draftID, canRetry: true) == .idle)
   }
 }

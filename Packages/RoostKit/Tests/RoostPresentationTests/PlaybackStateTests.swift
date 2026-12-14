@@ -1,16 +1,12 @@
 import RoostDiagnostics
-import Synchronization
 import Testing
 
 @testable import RoostUI
 
 @MainActor struct PlaybackStateTests {
   @Test func playingRequiresTheFirstFrameAndReadinessIsMeasuredOnce() {
-    let values = Mutex<[PlaybackMeasurement]>([])
-    let state = PlaybackState(
-      diagnostics: Diagnostics(category: .ui) { observation in
-        if case .playback(let value) = observation { values.withLock { $0.append(value) } }
-      })
+    let values = DiagnosticsLog<PlaybackMeasurement>()
+    let state = PlaybackState(diagnostics: values.playback)
     state.begin(surface: .inline, kind: .animatedGIF)
     state.receive(.playing)
     #expect(state.phase == .preparing && !state.hasFirstFrame)
@@ -28,11 +24,8 @@ import Testing
   }
 
   @Test func bufferingExcludesInitialWaitPauseResumeAndEnd() {
-    let values = Mutex<[PlaybackMeasurement]>([])
-    let state = PlaybackState(
-      diagnostics: Diagnostics(category: .ui) { observation in
-        if case .playback(let value) = observation { values.withLock { $0.append(value) } }
-      })
+    let values = DiagnosticsLog<PlaybackMeasurement>()
+    let state = PlaybackState(diagnostics: values.playback)
     state.begin(surface: .gallery, kind: .video)
     state.readyForDisplay()
     state.receive(.waiting)
@@ -55,11 +48,8 @@ import Testing
   }
 
   @Test func failureAndCancellationCloseIntervalsWithoutReportingReadiness() {
-    let values = Mutex<[PlaybackMeasurement]>([])
-    let state = PlaybackState(
-      diagnostics: Diagnostics(category: .ui) { observation in
-        if case .playback(let value) = observation { values.withLock { $0.append(value) } }
-      })
+    let values = DiagnosticsLog<PlaybackMeasurement>()
+    let state = PlaybackState(diagnostics: values.playback)
     state.begin(surface: .gallery, kind: .video)
     state.fail()
     state.readyForDisplay()

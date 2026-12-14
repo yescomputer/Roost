@@ -73,23 +73,6 @@ import Testing
     }
   }
 
-  private struct UnavailablePostPublisher: PostCreating {
-    var capabilities: PostCreationCapabilities { [] }
-    func create(
-      _ request: PostCreation, owner: AccountRef,
-      beforeSend: @escaping @Sendable () async throws -> Void,
-      onDispatched: @escaping @Sendable () -> Void
-    ) async throws -> PostIdentity {
-      throw PublishingError.unavailable
-    }
-  }
-
-  private struct UnavailableThreadVerifier: ThreadPostVerifying {
-    func detail(_ post: PostIdentity, owner: AccountRef) async throws -> ThreadPostDetail {
-      throw PublishingError.unavailable
-    }
-  }
-
   private struct Fixture {
     let owner: AccountRef
     let drafts: DraftStore
@@ -101,27 +84,14 @@ import Testing
 
   private func setup() async throws -> Fixture {
     let database = try await PersistenceActor.open(inMemory: true)
-    let owner = AccountRef(id: AccountID(userID: "thread-length-offmain"), sessionGeneration: 1)
-    let context = UUID()
-    try await database.beginLogin(account: owner.id, contextID: context)
-    try await database.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: owner.id, loginContextID: context),
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await database.commitLogin(contextID: context)
-    try await database.finishLoginCleanup(contextID: context)
+    let owner = try await installOfflineLogin(userID: "thread-length-offmain", in: database)
     let drafts = DraftStore(persistence: database)
     let threads = ThreadDraftStore(persistence: database)
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let attachments = AttachmentStore(root: root)
-    let publisher = PublishCoordinator(
-      drafts: drafts, attachments: attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(),
-        scratch: root.appendingPathComponent("segments")),
-      publisher: UnavailablePostPublisher(),
-      category: { _, _ in "tweet_image" }, threadDrafts: threads)
+    let publisher = try offlinePublishCoordinator(
+      drafts: drafts, attachments: attachments, scratch: root.appendingPathComponent("segments"),
+      publisher: UnavailablePostPublisher(), category: "tweet_image", threadDrafts: threads)
     let coordinator = ThreadPublishCoordinator(
       threads: threads, drafts: drafts, publishing: publisher,
       verifier: UnavailableThreadVerifier())

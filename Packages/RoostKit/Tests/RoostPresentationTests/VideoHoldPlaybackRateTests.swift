@@ -9,12 +9,6 @@ import Testing
 
 @testable import RoostUI
 
-private actor HoldRateImageFixture: ImageLoading {
-  func validateAccess(_ access: ImageAccess) throws {}
-  func preview(_ request: ImageRequest) -> LoadedImage? { nil }
-  func load(_ request: ImageRequest) throws -> LoadedImage { throw ImageLoadError.unavailable }
-}
-
 @MainActor private final class HoldRateSessionFixture: InlinePlaybackSession {
   let player: AVPlayer?
   var onFailure: (@MainActor @Sendable () -> Void)?
@@ -37,10 +31,6 @@ private actor HoldRateImageFixture: ImageLoading {
     onEnd = nil
     onControl = nil
   }
-}
-
-@MainActor private final class HoldRateLeaseFixture: GalleryAudioLease {
-  func release() {}
 }
 
 struct VideoHoldPlaybackRateTests {
@@ -96,9 +86,9 @@ struct VideoHoldPlaybackRateTests {
       ])
     let gallery = GalleryPlaybackModel(
       makeSession: { _ in HoldRateSessionFixture(player: player) },
-      acquireAudio: { HoldRateLeaseFixture() },
+      acquireAudio: { AudioLeaseDouble() },
       supportsPiP: { false })
-    await gallery.start(media: media, owner: owner, images: HoldRateImageFixture())
+    await gallery.start(media: media, owner: owner, images: ImageAccessDouble())
     let generation = gallery.generation
     gallery.readyForDisplay(true, generation: generation)
 

@@ -57,7 +57,7 @@ import Testing
     }
   }
 
-  private final class BlockingAttachmentStore: AttachmentStoring {
+  private final class BlockingAttachmentStore: ForwardingAttachmentStoring {
     struct Call: Sendable, Equatable {
       let attachmentID: UUID
       let owner: AccountID
@@ -104,24 +104,6 @@ import Testing
       }
     }
 
-    func importFile(from source: URL, owner: AccountID, contentType: String?) throws
-      -> DraftAttachment
-    {
-      try base.importFile(from: source, owner: owner, contentType: contentType)
-    }
-
-    func importFile(from source: URL, owner: AccountRef, contentType: String?) throws
-      -> DraftAttachment
-    {
-      try base.importFile(from: source, owner: owner, contentType: contentType)
-    }
-
-    func importFile(movingFrom source: URL, owner: AccountRef, contentType: String?) throws
-      -> DraftAttachment
-    {
-      try base.importFile(movingFrom: source, owner: owner, contentType: contentType)
-    }
-
     func url(for attachment: DraftAttachment, owner: AccountID) throws -> URL {
       let call = Call(
         attachmentID: attachment.id, owner: owner, ranOnMainThread: Thread.isMainThread)
@@ -148,37 +130,6 @@ import Testing
       gate?.enterAndWait()
       if shouldFail { throw AttachmentError.storageFailed }
       try base.remove(attachment, owner: owner)
-    }
-
-    func removeIfPresent(_ attachment: DraftAttachment, owner: AccountID) throws {
-      try base.removeIfPresent(attachment, owner: owner)
-    }
-
-    func removeAccount(_ owner: AccountID) throws { try base.removeAccount(owner) }
-    func synchronize(_ owners: Set<AccountRef>) { base.synchronize(owners) }
-    func synchronize(_ owners: Set<AccountRef>, revision: UInt64) {
-      base.synchronize(owners, revision: revision)
-    }
-    func beginRemoval(_ owner: AccountID) { base.beginRemoval(owner) }
-    func drainAndRemoveAccount(_ owner: AccountID) async throws {
-      try await base.drainAndRemoveAccount(owner)
-    }
-  }
-
-  private struct UnavailablePostPublisher: PostCreating {
-    var capabilities: PostCreationCapabilities { [] }
-    func create(
-      _ request: PostCreation, owner: AccountRef,
-      beforeSend: @escaping @Sendable () async throws -> Void,
-      onDispatched: @escaping @Sendable () -> Void
-    ) async throws -> PostIdentity {
-      throw PublishingError.unavailable
-    }
-  }
-
-  private struct UnavailableThreadVerifier: ThreadPostVerifying {
-    func detail(_ post: PostIdentity, owner: AccountRef) async throws -> ThreadPostDetail {
-      throw PublishingError.unavailable
     }
   }
 
@@ -239,29 +190,17 @@ import Testing
 
   private func setup() async throws -> Fixture {
     let database = try await PersistenceActor.open(inMemory: true)
-    let owner = AccountRef(id: AccountID(userID: "100001"), sessionGeneration: 1)
-    let context = UUID()
-    try await database.beginLogin(account: owner.id, contextID: context)
-    try await database.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: owner.id, loginContextID: context),
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await database.commitLogin(contextID: context)
-    try await database.finishLoginCleanup(contextID: context)
+    let owner = try await installOfflineLogin(userID: "100001", in: database)
     let drafts = DraftStore(persistence: database)
     let threads = ThreadDraftStore(persistence: database)
     let journal = UnsentPublicationStore(persistence: database)
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let baseAttachments = AttachmentStore(root: root)
     let blockingAttachments = BlockingAttachmentStore(base: baseAttachments)
-    let publisher = PublishCoordinator(
+    let publisher = try offlinePublishCoordinator(
       drafts: drafts, attachments: baseAttachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(),
-        scratch: root.appendingPathComponent("segments")),
-      publisher: UnavailablePostPublisher(),
-      category: { _, _ in "tweet_image" }, threadDrafts: threads)
+      scratch: root.appendingPathComponent("segments"), publisher: UnavailablePostPublisher(),
+      category: "tweet_image", threadDrafts: threads)
     let threadCoordinator = ThreadPublishCoordinator(
       threads: threads, drafts: drafts, publishing: publisher,
       verifier: UnavailableThreadVerifier())

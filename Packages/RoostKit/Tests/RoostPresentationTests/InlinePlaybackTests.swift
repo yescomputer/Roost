@@ -8,73 +8,21 @@ import Testing
 
 @testable import RoostUI
 
-@MainActor private final class PlaybackFixture: InlinePlaybackSession {
-  var player: AVPlayer? { nil }
-  var onEnd: (@MainActor @Sendable () -> Void)?
-  var onFailure: (@MainActor @Sendable () -> Void)?
-  var onControl: (@MainActor @Sendable (PlaybackControl) -> Void)?
-  var played = 0
-  var stopped = 0
-  var updated: [PlaybackPlan] = []
-  func update(_ plan: PlaybackPlan) { updated.append(plan) }
-  func play() {
-    played += 1
-    onControl?(.playing)
-  }
-  func stop() {
-    stopped += 1
-    onEnd = nil
-    onFailure = nil
-    onControl = nil
-  }
-}
-private actor PlaybackAccess: ImageLoading {
-  private var pending: CheckedContinuation<Void, Never>?
-  private let events = AsyncStream<Void>.makeStream(bufferingPolicy: .unbounded)
-  private var held = false
-  private var rejected = false
-  func hold() { held = true }
-  func reject() { rejected = true }
-  func stream() -> AsyncStream<Void> { events.stream }
-  func release() {
-    pending?.resume()
-    pending = nil
-  }
-  func validateAccess(_ access: ImageAccess) async throws {
-    if held {
-      await withCheckedContinuation {
-        pending = $0
-        events.continuation.yield(())
-      }
-    }
-    if rejected { throw ImageLoadError.unavailable }
-  }
-  func preview(_ request: ImageRequest) -> LoadedImage? { nil }
-  func load(_ request: ImageRequest) throws -> LoadedImage { throw ImageLoadError.unavailable }
-}
-
 @MainActor struct InlinePlaybackTests {
   private let owner = AccountRef(id: AccountID(userID: "reader"), sessionGeneration: 1)
   private let environment = MediaEnvironment(
     isExpensive: false, isConstrained: false, isLowPower: false)
   private func media(_ kind: MediaKind = .video, url: String = "https://example.test/video.mp4")
     throws -> Media
-  {
-    Media(
-      id: .remote("media"), kind: kind, previewURL: nil, alt: nil, width: 320, height: 180,
-      durationMilliseconds: 1_000,
-      variants: [
-        MediaVariant(url: try #require(URL(string: url)), contentType: "video/mp4", bitrate: nil)
-      ])
-  }
+  { try playbackMedia(kind, id: "media", url: url) }
   @Test func firstFrameAndControlCallbacksBelongToTheirSession() async throws {
-    let first = PlaybackFixture()
-    let next = PlaybackFixture()
+    let first = PlaybackSessionDouble()
+    let next = PlaybackSessionDouble()
     var sessions = [first, next]
     let model = InlinePlaybackModel { _ in sessions.removeFirst() }
     let pool = InlinePlaybackPool()
     await model.start(
-      media: try media(), owner: owner, images: PlaybackAccess(), pool: pool,
+      media: try media(), owner: owner, images: ImageAccessDouble(), pool: pool,
       environment: environment)
     let oldToken = model.generation
     let oldControl = first.onControl
@@ -87,7 +35,7 @@ private actor PlaybackAccess: ImageLoading {
     #expect(model.phase == .paused)
     await model.start(
       media: try media(url: "https://example.test/replacement.mp4"),
-      owner: owner, images: PlaybackAccess(), pool: pool,
+      owner: owner, images: ImageAccessDouble(), pool: pool,
       environment: environment)
     oldControl?(.playing)
     model.readyForDisplay(true, generation: oldToken)
@@ -102,7 +50,7 @@ private actor PlaybackAccess: ImageLoading {
   /// session, no stop, and a cancelled restart of the kept session keeps it.
   @Test func aNewCeilingOnTheSameStreamUpdatesTheLiveSessionInPlace() async throws {
     var created = 0
-    let session = PlaybackFixture()
+    let session = PlaybackSessionDouble()
     let model = InlinePlaybackModel { _ in
       created += 1
       return session
@@ -110,16 +58,16 @@ private actor PlaybackAccess: ImageLoading {
     let pool = InlinePlaybackPool()
     let media = try media()
     await model.start(
-      media: media, owner: owner, images: PlaybackAccess(), pool: pool,
+      media: media, owner: owner, images: ImageAccessDouble(), pool: pool,
       environment: environment, quality: .standard)
     await model.start(
-      media: media, owner: owner, images: PlaybackAccess(), pool: pool,
+      media: media, owner: owner, images: ImageAccessDouble(), pool: pool,
       environment: environment, quality: .low)
     #expect(created == 1 && session.stopped == 0)
     #expect(session.updated.last?.preferredShortEdge == 360)
     let cancelled = Task {
       await model.start(
-        media: media, owner: owner, images: PlaybackAccess(), pool: pool,
+        media: media, owner: owner, images: ImageAccessDouble(), pool: pool,
         environment: environment, quality: .low)
     }
     cancelled.cancel()
@@ -134,16 +82,16 @@ private actor PlaybackAccess: ImageLoading {
 
   @Test func anotherTileReleasesThePreviousPlayerAndStoppingIsIdempotent() async throws {
     let pool = InlinePlaybackPool()
-    let first = PlaybackFixture()
-    let second = PlaybackFixture()
+    let first = PlaybackSessionDouble()
+    let second = PlaybackSessionDouble()
     let a = InlinePlaybackModel { _ in first }
     let b = InlinePlaybackModel { _ in second }
     await a.start(
-      media: try media(), owner: owner, images: PlaybackAccess(), pool: pool,
+      media: try media(), owner: owner, images: ImageAccessDouble(), pool: pool,
       environment: environment)
     #expect(first.played == 1)
     await b.start(
-      media: try media(), owner: owner, images: PlaybackAccess(), pool: pool,
+      media: try media(), owner: owner, images: ImageAccessDouble(), pool: pool,
       environment: environment)
     #expect(first.stopped == 1)
     #expect(a.phase == .idle)
@@ -156,10 +104,10 @@ private actor PlaybackAccess: ImageLoading {
   @Test(.timeLimit(.minutes(1))) func offscreenWhileAuthorizingCannotCreateALatePlayer()
     async throws
   {
-    let images = PlaybackAccess()
+    let images = ImageAccessDouble()
     await images.hold()
     var events = await images.stream().makeAsyncIterator()
-    let session = PlaybackFixture()
+    let session = PlaybackSessionDouble()
     let model = InlinePlaybackModel { _ in session }
     let pool = InlinePlaybackPool()
     let media = try media()
@@ -175,14 +123,14 @@ private actor PlaybackAccess: ImageLoading {
     #expect(model.phase == .idle)
   }
   @Test func gifPlanLoopsMutedAndEndEventsReleaseVideoResources() async throws {
-    let session = PlaybackFixture()
+    let session = PlaybackSessionDouble()
     var captured: PlaybackPlan?
     let model = InlinePlaybackModel { plan in
       captured = plan
       return session
     }
     await model.start(
-      media: try media(.animatedGIF), owner: owner, images: PlaybackAccess(),
+      media: try media(.animatedGIF), owner: owner, images: ImageAccessDouble(),
       pool: InlinePlaybackPool(), environment: environment)
     #expect(captured?.loops == true)
     #expect(captured?.startsMuted == true)
@@ -191,14 +139,14 @@ private actor PlaybackAccess: ImageLoading {
     #expect(model.phase == .idle)
   }
   @Test func unsafeMediaAndRejectedAccountAccessNeverCreateAPlayer() async throws {
-    let session = PlaybackFixture()
+    let session = PlaybackSessionDouble()
     let model = InlinePlaybackModel { _ in session }
     let pool = InlinePlaybackPool()
     await model.start(
       media: try media(url: "http://example.test/video.mp4"), owner: owner,
-      images: PlaybackAccess(), pool: pool, environment: environment)
+      images: ImageAccessDouble(), pool: pool, environment: environment)
     #expect(model.phase == .failed)
-    let denied = PlaybackAccess()
+    let denied = ImageAccessDouble()
     await denied.reject()
     await model.start(
       media: try media(), owner: owner, images: denied, pool: pool, environment: environment)
@@ -206,11 +154,11 @@ private actor PlaybackAccess: ImageLoading {
     #expect(session.played == 0)
   }
   @Test func itemFailureReleasesThePlayerAndLateEndDoesNotClearTheError() async throws {
-    let session = PlaybackFixture()
+    let session = PlaybackSessionDouble()
     let model = InlinePlaybackModel { _ in session }
     let pool = InlinePlaybackPool()
     await model.start(
-      media: try media(), owner: owner, images: PlaybackAccess(), pool: pool,
+      media: try media(), owner: owner, images: ImageAccessDouble(), pool: pool,
       environment: environment)
     let lateEnd = session.onEnd
     session.onFailure?()
@@ -298,7 +246,7 @@ private actor PlaybackAccess: ImageLoading {
     }
 
     var created = 0
-    let sessions = [PlaybackFixture(), PlaybackFixture()]
+    let sessions = [PlaybackSessionDouble(), PlaybackSessionDouble()]
     var nextIndex = 0
     let model = InlinePlaybackModel { _ in
       created += 1
@@ -314,7 +262,7 @@ private actor PlaybackAccess: ImageLoading {
     await gate.hold()
     let cancelled = Task {
       await model.startAfterDwellIfNeeded(
-        media: item, owner: owner, images: PlaybackAccess(), pool: pool,
+        media: item, owner: owner, images: ImageAccessDouble(), pool: pool,
         environment: environment, manual: false, sleep: { try await gate.sleep($0) })
     }
     await gate.waitUntilEntered()
@@ -328,7 +276,7 @@ private actor PlaybackAccess: ImageLoading {
     await gate.hold()
     let automatic = Task {
       await model.startAfterDwellIfNeeded(
-        media: item, owner: owner, images: PlaybackAccess(), pool: pool,
+        media: item, owner: owner, images: ImageAccessDouble(), pool: pool,
         environment: environment, manual: false, sleep: { try await gate.sleep($0) })
     }
     await gate.waitUntilEntered()
@@ -345,7 +293,7 @@ private actor PlaybackAccess: ImageLoading {
     // Resuming an already-presented automatic session skips the dwell.
     model.suspend()
     await model.startAfterDwellIfNeeded(
-      media: item, owner: owner, images: PlaybackAccess(), pool: pool,
+      media: item, owner: owner, images: ImageAccessDouble(), pool: pool,
       environment: environment, manual: false, sleep: { try await gate.sleep($0) })
     #expect(created == 1)
     #expect(sessions[0].played == 2)
@@ -354,7 +302,7 @@ private actor PlaybackAccess: ImageLoading {
     // Manual start bypasses the dwell and creates a session immediately.
     model.stop()
     await model.startAfterDwellIfNeeded(
-      media: item, owner: owner, images: PlaybackAccess(), pool: pool,
+      media: item, owner: owner, images: ImageAccessDouble(), pool: pool,
       environment: environment, manual: true, sleep: { try await gate.sleep($0) })
     #expect(created == 2)
     #expect(sessions[1].played == 1)

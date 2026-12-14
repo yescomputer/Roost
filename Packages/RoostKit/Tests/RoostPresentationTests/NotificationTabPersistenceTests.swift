@@ -10,17 +10,7 @@ import Testing
 
 @MainActor struct NotificationTabPersistenceTests {
   func install(_ database: PersistenceActor) async throws -> AccountRef {
-    let owner = AccountRef(id: AccountID(userID: "SYNTHETIC-tab-owner"), sessionGeneration: 1)
-    let id = UUID()
-    let metadata = AccountMetadata(
-      registration: AccountRegistration(id: owner.id, loginContextID: id),
-      credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-      vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1))
-    try await database.beginLogin(account: owner.id, contextID: id)
-    try await database.installLogin(metadata)
-    try await database.commitLogin(contextID: id)
-    try await database.finishLoginCleanup(contextID: id)
-    return owner
+    try await installOfflineLogin(userID: "SYNTHETIC-tab-owner", in: database)
   }
   func ready(_ model: PreferencesModel) async {
     while model.accountState == .loading { await Task.yield() }

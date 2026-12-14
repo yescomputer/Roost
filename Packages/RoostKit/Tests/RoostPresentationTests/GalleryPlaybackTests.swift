@@ -9,40 +9,9 @@ import Testing
 
 @testable import RoostUI
 
-@MainActor private final class GallerySessionFixture: InlinePlaybackSession {
-  var player: AVPlayer? { nil }
-  var onEnd: (@MainActor @Sendable () -> Void)?
-  var onFailure: (@MainActor @Sendable () -> Void)?
-  var onControl: (@MainActor @Sendable (PlaybackControl) -> Void)?
-  var onSeek: (@MainActor (Double) async -> Void)?
-  var played = 0
-  var paused = 0
-  var stopped = 0
-  func seek(to seconds: Double) async {
-    await onSeek?(seconds)
-  }
-  func play() {
-    played += 1
-    onControl?(.playing)
-  }
-  func pause() {
-    paused += 1
-    onControl?(.paused)
-  }
-  func stop() {
-    stopped += 1
-    onEnd = nil
-    onFailure = nil
-    onControl = nil
-  }
-}
-@MainActor private final class GalleryLeaseFixture: GalleryAudioLease {
-  var releases = 0
-  func release() { releases += 1 }
-}
 @MainActor private final class GalleryAudioGate {
-  let first = GalleryLeaseFixture()
-  let replacement = GalleryLeaseFixture()
+  let first = AudioLeaseDouble()
+  let replacement = AudioLeaseDouble()
   let events = AsyncStream<Void>.makeStream()
   private var continuation: CheckedContinuation<Void, Never>?
   private var requests = 0
@@ -60,30 +29,6 @@ import Testing
     continuation = nil
   }
 }
-private actor GalleryAccessFixture: ImageLoading {
-  var continuation: CheckedContinuation<Void, Never>?
-  let events = AsyncStream<Void>.makeStream()
-  var held = false
-  var denied = false
-  func hold() { held = true }
-  func deny() { denied = true }
-  func stream() -> AsyncStream<Void> { events.stream }
-  func release() {
-    continuation?.resume()
-    continuation = nil
-  }
-  func validateAccess(_ access: ImageAccess) async throws {
-    if held {
-      await withCheckedContinuation {
-        continuation = $0
-        events.continuation.yield(())
-      }
-    }
-    if denied { throw ImageLoadError.unavailable }
-  }
-  func preview(_ request: ImageRequest) -> LoadedImage? { nil }
-  func load(_ request: ImageRequest) throws -> LoadedImage { throw ImageLoadError.unavailable }
-}
 
 /// Offline state-machine evidence only; these tests do not claim system PiP execution.
 @MainActor private final class AudioCalls {
@@ -96,27 +41,20 @@ private actor GalleryAccessFixture: ImageLoading {
   let owner = AccountRef(id: AccountID(userID: "gallery-reader"), sessionGeneration: 1)
   private func media(_ kind: MediaKind = .video, url: String = "https://example.test/video.mp4")
     throws -> Media
-  {
-    Media(
-      id: .remote("gallery"), kind: kind, previewURL: nil, alt: nil, width: 320, height: 180,
-      durationMilliseconds: 1000,
-      variants: [
-        MediaVariant(url: try #require(URL(string: url)), contentType: "video/mp4", bitrate: nil)
-      ])
-  }
+  { try playbackMedia(kind, id: "gallery", url: url) }
   @Test func galleryReadinessBufferingAndBackgroundPauseKeepTheSameSession() async throws {
-    let session = GallerySessionFixture()
+    let session = PlaybackSessionDouble(reportsPause: true)
     let model = GalleryPlaybackModel(
-      makeSession: { _ in session }, acquireAudio: { GalleryLeaseFixture() }, supportsPiP: { true })
+      makeSession: { _ in session }, acquireAudio: { AudioLeaseDouble() }, supportsPiP: { true })
     let item = try media()
-    await model.start(media: item, owner: owner, images: GalleryAccessFixture())
+    await model.start(media: item, owner: owner, images: ImageAccessDouble())
     let token = model.generation
     #expect(model.phase == .preparing)
     model.readyForDisplay(true, generation: token)
     #expect(model.phase == .playing)
     session.onControl?(.waiting)
     #expect(model.phase == .buffering)
-    await model.start(media: item, owner: owner, images: GalleryAccessFixture())
+    await model.start(media: item, owner: owner, images: ImageAccessDouble())
     #expect(model.generation == token && session.played == 1)
     model.sceneChanged(.background)
     #expect(model.phase == .paused)
@@ -130,11 +68,11 @@ private actor GalleryAccessFixture: ImageLoading {
   }
 
   @Test func pipTransitionsPreserveUntilTerminalAndForegroundDoesNotResume() async throws {
-    let session = GallerySessionFixture()
-    let lease = GalleryLeaseFixture()
+    let session = PlaybackSessionDouble(reportsPause: true)
+    let lease = AudioLeaseDouble()
     let model = GalleryPlaybackModel(
       makeSession: { _ in session }, acquireAudio: { lease }, supportsPiP: { true })
-    await model.start(media: try media(), owner: owner, images: GalleryAccessFixture())
+    await model.start(media: try media(), owner: owner, images: ImageAccessDouble())
     let token = model.generation
     #expect(model.allowsPictureInPicture)
     #expect(!model.restore(token, attached: true))
@@ -164,11 +102,11 @@ private actor GalleryAccessFixture: ImageLoading {
     #expect(!model.restore(token, attached: true))
   }
   @Test func failureAndCloseRejectLateCallbacksAndReleaseResources() async throws {
-    let session = GallerySessionFixture()
-    let lease = GalleryLeaseFixture()
+    let session = PlaybackSessionDouble(reportsPause: true)
+    let lease = AudioLeaseDouble()
     let model = GalleryPlaybackModel(
       makeSession: { _ in session }, acquireAudio: { lease }, supportsPiP: { true })
-    await model.start(media: try media(), owner: owner, images: GalleryAccessFixture())
+    await model.start(media: try media(), owner: owner, images: ImageAccessDouble())
     let token = model.generation
     let lateFailure = session.onFailure
     model.onPipWillStart(token)
@@ -189,30 +127,31 @@ private actor GalleryAccessFixture: ImageLoading {
   }
   @Test func gifUnsupportedAndFailedAudioNeverAdvertisePiP() async throws {
     var acquired = 0
-    let gif = GallerySessionFixture()
+    let gif = PlaybackSessionDouble(reportsPause: true)
     let model = GalleryPlaybackModel(
       makeSession: { _ in gif },
       acquireAudio: {
         acquired += 1
         throw ImageLoadError.unavailable
       }, supportsPiP: { true })
-    await model.start(media: try media(.animatedGIF), owner: owner, images: GalleryAccessFixture())
+    await model.start(media: try media(.animatedGIF), owner: owner, images: ImageAccessDouble())
     #expect(acquired == 0)
     #expect(!model.allowsPictureInPicture)
     model.onPipWillStart(model.generation)
     #expect(model.pipState == .idle)
     model.sceneChanged(.inactive)
     #expect(gif.paused == 1)
-    await model.start(media: try media(), owner: owner, images: GalleryAccessFixture())
+    await model.start(media: try media(), owner: owner, images: ImageAccessDouble())
     #expect(acquired == 1)
     #expect(model.phase == .paused)
     #expect(!model.allowsPictureInPicture)
     model.stop()
-    let lease = GalleryLeaseFixture()
+    let lease = AudioLeaseDouble()
     let unsupported = GalleryPlaybackModel(
-      makeSession: { _ in GallerySessionFixture() }, acquireAudio: { lease }, supportsPiP: { false }
+      makeSession: { _ in PlaybackSessionDouble(reportsPause: true) }, acquireAudio: { lease },
+      supportsPiP: { false }
     )
-    await unsupported.start(media: try media(), owner: owner, images: GalleryAccessFixture())
+    await unsupported.start(media: try media(), owner: owner, images: ImageAccessDouble())
     #expect(!unsupported.allowsPictureInPicture)
     unsupported.stop()
     #expect(lease.releases == 1)
@@ -221,13 +160,13 @@ private actor GalleryAccessFixture: ImageLoading {
     async throws
   {
     for cancel in [false, true] {
-      let access = GalleryAccessFixture()
+      let access = ImageAccessDouble()
       await access.hold()
       var events = await access.stream().makeAsyncIterator()
       var created = 0
       let model = GalleryPlaybackModel(makeSession: { _ in
         created += 1
-        return GallerySessionFixture()
+        return PlaybackSessionDouble(reportsPause: true)
       })
       let item = try media()
       let task = Task { await model.start(media: item, owner: owner, images: access) }
@@ -243,33 +182,33 @@ private actor GalleryAccessFixture: ImageLoading {
     var created = 0
     let model = GalleryPlaybackModel(makeSession: { _ in
       created += 1
-      return GallerySessionFixture()
+      return PlaybackSessionDouble(reportsPause: true)
     })
-    let access = GalleryAccessFixture()
-    await access.deny()
+    let access = ImageAccessDouble()
+    await access.reject()
     await model.start(media: try media(), owner: owner, images: access)
     #expect(model.phase == .failed)
     await model.start(
       media: try media(url: "http://example.test/video.mp4"), owner: owner,
-      images: GalleryAccessFixture())
+      images: ImageAccessDouble())
     #expect(model.phase == .failed)
     #expect(created == 0)
   }
   @Test func oldSurfaceCannotStopNewSession() async throws {
-    let first = GallerySessionFixture()
-    let second = GallerySessionFixture()
+    let first = PlaybackSessionDouble(reportsPause: true)
+    let second = PlaybackSessionDouble(reportsPause: true)
     var created = 0
     let model = GalleryPlaybackModel(
       makeSession: { _ in
         created += 1
         return created == 1 ? first : second
-      }, acquireAudio: { GalleryLeaseFixture() }, supportsPiP: { true })
-    await model.start(media: try media(), owner: owner, images: GalleryAccessFixture())
+      }, acquireAudio: { AudioLeaseDouble() }, supportsPiP: { true })
+    await model.start(media: try media(), owner: owner, images: ImageAccessDouble())
     let old = model.generation
     let oldFailure = first.onFailure
     await model.start(
       media: try media(), owner: AccountRef(id: owner.id, sessionGeneration: 2),
-      images: GalleryAccessFixture())
+      images: ImageAccessDouble())
     oldFailure?()
     model.stop(ifGeneration: old)
     model.onPipWillStart(old)
@@ -280,9 +219,9 @@ private actor GalleryAccessFixture: ImageLoading {
     model.stop()
   }
   @Test func reappearingSameInputKeepsSessionButChangedMediaReplacesIt() async throws {
-    let first = GallerySessionFixture()
-    let next = GallerySessionFixture()
-    let lease = GalleryLeaseFixture()
+    let first = PlaybackSessionDouble(reportsPause: true)
+    let next = PlaybackSessionDouble(reportsPause: true)
+    let lease = AudioLeaseDouble()
     var created = 0
     let model = GalleryPlaybackModel(
       makeSession: { _ in
@@ -290,15 +229,15 @@ private actor GalleryAccessFixture: ImageLoading {
         return created == 1 ? first : next
       }, acquireAudio: { lease }, supportsPiP: { true })
     let item = try media()
-    await model.start(media: item, owner: owner, images: GalleryAccessFixture())
+    await model.start(media: item, owner: owner, images: ImageAccessDouble())
     let token = model.generation
     model.sceneChanged(.background)
-    await model.start(media: item, owner: owner, images: GalleryAccessFixture())
+    await model.start(media: item, owner: owner, images: ImageAccessDouble())
     #expect(model.generation == token)
     #expect(created == 1 && first.played == 1 && first.stopped == 0)
     #expect(lease.releases == 0)
     await model.start(
-      media: try media(.animatedGIF), owner: owner, images: GalleryAccessFixture())
+      media: try media(.animatedGIF), owner: owner, images: ImageAccessDouble())
     #expect(model.generation != token)
     #expect(created == 2 && first.stopped == 1 && lease.releases == 1)
     #expect(next.played == 0 && next.paused == 1)
@@ -306,16 +245,16 @@ private actor GalleryAccessFixture: ImageLoading {
   }
   @Test func galleryClaimReleasesInlineAndPoolReplacementReleasesGalleryAudio() async throws {
     let pool = InlinePlaybackPool()
-    let inlineSession = GallerySessionFixture()
+    let inlineSession = PlaybackSessionDouble(reportsPause: true)
     let inline = InlinePlaybackModel(makeSession: { _ in inlineSession })
     await inline.start(
-      media: try media(), owner: owner, images: GalleryAccessFixture(), pool: pool,
+      media: try media(), owner: owner, images: ImageAccessDouble(), pool: pool,
       environment: MediaEnvironment(isExpensive: false, isConstrained: false, isLowPower: false))
-    let gallerySession = GallerySessionFixture()
-    let lease = GalleryLeaseFixture()
+    let gallerySession = PlaybackSessionDouble(reportsPause: true)
+    let lease = AudioLeaseDouble()
     let model = GalleryPlaybackModel(
       makeSession: { _ in gallerySession }, acquireAudio: { lease }, supportsPiP: { true })
-    await model.start(media: try media(), owner: owner, images: GalleryAccessFixture(), pool: pool)
+    await model.start(media: try media(), owner: owner, images: ImageAccessDouble(), pool: pool)
     #expect(inlineSession.stopped == 1)
     #expect(inline.phase == .idle)
     pool.claim(UUID()) {}
@@ -367,10 +306,10 @@ private actor GalleryAccessFixture: ImageLoading {
   }
 
   @Test func inactiveVideoWaitsForSystemPiPAndOrdinaryBackgroundPauses() async throws {
-    let session = GallerySessionFixture()
+    let session = PlaybackSessionDouble(reportsPause: true)
     let model = GalleryPlaybackModel(
-      makeSession: { _ in session }, acquireAudio: { GalleryLeaseFixture() }, supportsPiP: { true })
-    await model.start(media: try media(), owner: owner, images: GalleryAccessFixture())
+      makeSession: { _ in session }, acquireAudio: { AudioLeaseDouble() }, supportsPiP: { true })
+    await model.start(media: try media(), owner: owner, images: ImageAccessDouble())
     model.sceneChanged(.inactive)
     #expect(session.paused == 0)
     model.onPipWillStart(model.generation)
@@ -389,9 +328,10 @@ private actor GalleryAccessFixture: ImageLoading {
   @Test(.timeLimit(.minutes(1))) func restorationWaitsForActiveEvenAfterPiPStops() async throws {
     for stopFirst in [false, true] {
       let model = GalleryPlaybackModel(
-        makeSession: { _ in GallerySessionFixture() }, acquireAudio: { GalleryLeaseFixture() },
+        makeSession: { _ in PlaybackSessionDouble(reportsPause: true) },
+        acquireAudio: { AudioLeaseDouble() },
         supportsPiP: { true })
-      await model.start(media: try media(), owner: owner, images: GalleryAccessFixture())
+      await model.start(media: try media(), owner: owner, images: ImageAccessDouble())
       let token = model.generation
       model.onPipWillStart(token)
       model.onPipDidStart(token)
@@ -417,9 +357,10 @@ private actor GalleryAccessFixture: ImageLoading {
   func restorationRejectsCloseReplacementCancellationAndDetachedTimeout() async throws {
     for action in 0..<4 {
       let model = GalleryPlaybackModel(
-        makeSession: { _ in GallerySessionFixture() }, acquireAudio: { GalleryLeaseFixture() },
+        makeSession: { _ in PlaybackSessionDouble(reportsPause: true) },
+        acquireAudio: { AudioLeaseDouble() },
         supportsPiP: { true })
-      await model.start(media: try media(), owner: owner, images: GalleryAccessFixture())
+      await model.start(media: try media(), owner: owner, images: ImageAccessDouble())
       let token = model.generation
       #expect(!model.restore(token, attached: true))
       #expect(await !model.restoreWhenReady(token, attached: { true }))
@@ -443,7 +384,7 @@ private actor GalleryAccessFixture: ImageLoading {
         await model.start(
           media: try media(),
           owner: AccountRef(id: AccountID(userID: "replacement"), sessionGeneration: 2),
-          images: GalleryAccessFixture())
+          images: ImageAccessDouble())
         model.sceneChanged(.active)
       case 2: task.cancel()
       default: model.sceneChanged(.active)
@@ -462,18 +403,18 @@ private actor GalleryAccessFixture: ImageLoading {
       let model = GalleryPlaybackModel(
         makeSession: { _ in
           created += 1
-          return GallerySessionFixture()
+          return PlaybackSessionDouble(reportsPause: true)
         }, acquireAudio: { await audio.acquire() }, supportsPiP: { true })
       let item = try media()
       var events = audio.events.stream.makeAsyncIterator()
       let first = Task {
-        await model.start(media: item, owner: owner, images: GalleryAccessFixture())
+        await model.start(media: item, owner: owner, images: ImageAccessDouble())
       }
       _ = await events.next()
       if replace {
         await model.start(
           media: item, owner: AccountRef(id: AccountID(userID: "new-owner"), sessionGeneration: 2),
-          images: GalleryAccessFixture())
+          images: ImageAccessDouble())
       } else {
         model.stop()
       }
@@ -495,11 +436,11 @@ private actor GalleryAccessFixture: ImageLoading {
     let model = GalleryPlaybackModel(
       makeSession: { _ in
         created += 1
-        return GallerySessionFixture()
+        return PlaybackSessionDouble(reportsPause: true)
       }, acquireAudio: { await audio.acquire() })
     var events = audio.events.stream.makeAsyncIterator()
     let item = try media()
-    let task = Task { await model.start(media: item, owner: owner, images: GalleryAccessFixture()) }
+    let task = Task { await model.start(media: item, owner: owner, images: ImageAccessDouble()) }
     _ = await events.next()
     task.cancel()
     audio.release()
@@ -512,20 +453,20 @@ private actor GalleryAccessFixture: ImageLoading {
   @Test func naturalEndEventsAreUniqueAndOldPlayersAndGIFsCannotCloseTheCurrentGallery()
     async throws
   {
-    let first = GallerySessionFixture()
-    let second = GallerySessionFixture()
+    let first = PlaybackSessionDouble(reportsPause: true)
+    let second = PlaybackSessionDouble(reportsPause: true)
     var created = 0
     let model = GalleryPlaybackModel(makeSession: { _ in
       created += 1
       return created == 1 ? first : second
     })
-    await model.start(media: try media(), owner: owner, images: GalleryAccessFixture())
+    await model.start(media: try media(), owner: owner, images: ImageAccessDouble())
     first.onEnd?()
     let event = try #require(model.endEvent)
     first.onEnd?()
     #expect(model.endEvent != event)
     let late = first.onEnd
-    await model.start(media: try media(.animatedGIF), owner: owner, images: GalleryAccessFixture())
+    await model.start(media: try media(.animatedGIF), owner: owner, images: ImageAccessDouble())
     #expect(model.endEvent == nil)
     late?()
     second.onEnd?()
@@ -535,7 +476,7 @@ private actor GalleryAccessFixture: ImageLoading {
 
   @Test(.timeLimit(.minutes(1)))
   func cancelledStartTailDoesNotStopLiveSessionKeptByReplacementStart() async throws {
-    let first = GallerySessionFixture()
+    let first = PlaybackSessionDouble(reportsPause: true)
     let seekEntered = AsyncStream<Void>.makeStream()
     var seekContinuation: CheckedContinuation<Void, Never>?
     first.onSeek = { _ in
@@ -543,7 +484,7 @@ private actor GalleryAccessFixture: ImageLoading {
       await withCheckedContinuation { seekContinuation = $0 }
     }
     let model = GalleryPlaybackModel(
-      makeSession: { _ in first }, acquireAudio: { GalleryLeaseFixture() })
+      makeSession: { _ in first }, acquireAudio: { AudioLeaseDouble() })
     let item = try media()
     let scope = MediaPlaybackResumeScope(owner: owner)
     scope.activate()
@@ -558,13 +499,13 @@ private actor GalleryAccessFixture: ImageLoading {
     var entered = seekEntered.stream.makeAsyncIterator()
     let initial = Task {
       await model.start(
-        media: item, owner: owner, images: GalleryAccessFixture(), context: context)
+        media: item, owner: owner, images: ImageAccessDouble(), context: context)
     }
     _ = await entered.next()
     // A second start for the same live session chooses to keep it, while the first task cancels.
     let replacement = Task {
       await model.start(
-        media: item, owner: owner, images: GalleryAccessFixture(), context: context)
+        media: item, owner: owner, images: ImageAccessDouble(), context: context)
     }
     await replacement.value
     initial.cancel()

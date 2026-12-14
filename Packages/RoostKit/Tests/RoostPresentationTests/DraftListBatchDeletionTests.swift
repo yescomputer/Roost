@@ -9,36 +9,10 @@ import Testing
 
 @testable import RoostUI
 
-@Suite(.timeLimit(.minutes(1))) @MainActor struct DraftListBatchDeletionTests {
-  private struct Fixture {
-    let owner: AccountRef
-    let database: PersistenceActor
-    let drafts: DraftStore
-    let threads: ThreadDraftStore
-    let attachments: AttachmentStore
-    let root: URL
-  }
+@Suite(.timeLimit(.minutes(1))) @MainActor struct DraftListBatchDeletionTests: DraftListBatchSuite {
+  let defaultUserID = "batch-delete-list"
 
-  private func setup(userID: String = "batch-delete-list") async throws -> Fixture {
-    let database = try await PersistenceActor.open(inMemory: true)
-    let owner = AccountRef(id: AccountID(userID: userID), sessionGeneration: 1)
-    let context = UUID()
-    try await database.beginLogin(account: owner.id, contextID: context)
-    try await database.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: owner.id, loginContextID: context),
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await database.commitLogin(contextID: context)
-    try await database.finishLoginCleanup(contextID: context)
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    return Fixture(
-      owner: owner, database: database, drafts: DraftStore(persistence: database),
-      threads: ThreadDraftStore(persistence: database), attachments: AttachmentStore(root: root),
-      root: root)
-  }
-
-  private func importImage(_ f: Fixture, name: String) throws -> (DraftAttachment, URL) {
+  private func importImage(_ f: DraftListFixture, name: String) throws -> (DraftAttachment, URL) {
     try FileManager.default.createDirectory(at: f.root, withIntermediateDirectories: true)
     let source = f.root.appendingPathComponent(name)
     try Data("synthetic-image-\(name)".utf8).write(to: source)
@@ -46,36 +20,6 @@ import Testing
       from: source, owner: f.owner, contentType: "image/jpeg")
     let storedURL = try f.attachments.url(for: attachment, owner: f.owner.id)
     return (attachment, storedURL)
-  }
-
-  private func thread(_ owner: AccountID, prefix: String, attachments: [[DraftAttachment]] = [])
-    -> ThreadDraft
-  {
-    ThreadDraft(
-      owner: owner,
-      items: [
-        Draft(
-          owner: owner, target: .newPost, text: "\(prefix) part 1",
-          attachments: attachments.first ?? []),
-        Draft(
-          owner: owner, target: .newPost, text: "\(prefix) part 2",
-          attachments: attachments.count > 1 ? attachments[1] : []),
-      ])
-  }
-
-  private func coordinators(_ f: Fixture, publisher: any PostCreating) throws
-    -> (PublishCoordinator, ThreadPublishCoordinator)
-  {
-    let publishing = PublishCoordinator(
-      drafts: f.drafts, attachments: f.attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(),
-        scratch: f.root.appendingPathComponent("segments")),
-      publisher: publisher, category: { _, _ in nil }, threadDrafts: f.threads)
-    let threadPublishing = ThreadPublishCoordinator(
-      threads: f.threads, drafts: f.drafts, publishing: publishing,
-      verifier: UnavailableBatchDeleteThreadVerifier())
-    return (publishing, threadPublishing)
   }
 
   @Test func mixedMultiSelectCommitPreservesSharedFilesAndSupportsUndo() async throws {
@@ -180,7 +124,7 @@ import Testing
       thread(f.owner.id, prefix: "Protected thread", attachments: [[protectedThreadAtt], []]),
       owner: f.owner)
 
-    let publisher = PausedBatchDeletePublisher()
+    let publisher = PausedPostPublisher(.threads, postID: "paused-batch-delete-post")
     let (publishing, threadPublishing) = try coordinators(f, publisher: publisher)
     let list = DraftListModel(
       owner: f.owner, store: f.drafts, publishing: publishing,
@@ -355,15 +299,9 @@ import Testing
   }
 }
 
-private struct UnavailableBatchDeleteThreadVerifier: ThreadPostVerifying {
-  func detail(_ post: PostIdentity, owner: AccountRef) async throws -> ThreadPostDetail {
-    throw ThreadDetailError.unconfirmed
-  }
-}
-
 /// Batch-capable `DraftStoring` double whose `batchDeletionStoreID` identifies `drafts`,
 /// while listing threads from a distinct `ThreadDraftStore` to verify cross-store merge isolation.
-private actor DistinctBatchListingDraftStore: DraftStoring, DraftBatchDeleting {
+private actor DistinctBatchListingDraftStore: ForwardingDraftStoring, DraftBatchDeleting {
   let drafts: DraftStore
   let threads: ThreadDraftStore
   private(set) var batchRequests: [DraftBatchDeletionRequest] = []
@@ -373,29 +311,9 @@ private actor DistinctBatchListingDraftStore: DraftStoring, DraftBatchDeleting {
     self.threads = threads
   }
 
-  nonisolated var batchDeletionStoreID: ObjectIdentifier {
-    drafts.batchDeletionStoreID
-  }
-  func validateOwner(_ owner: AccountRef) async throws {
-    try await drafts.validateOwner(owner)
-  }
+  nonisolated var base: DraftStore { drafts }
   func drafts(owner: AccountRef) async throws -> DraftBatch {
-    let postBatch = try await drafts.drafts(owner: owner)
-    let threadBatch = try await DraftStore(persistence: threads.persistence).drafts(owner: owner)
-    return DraftBatch(
-      drafts: postBatch.drafts,
-      unreadable: postBatch.unreadable + threadBatch.unreadable,
-      threads: threadBatch.threads)
-  }
-  func draft(_ id: UUID, owner: AccountRef) async throws -> Draft? {
-    try await drafts.draft(id, owner: owner)
-  }
-  func save(_ draft: Draft, owner: AccountRef) async throws -> Draft {
-    try await drafts.save(draft, owner: owner)
-  }
-  @discardableResult
-  func delete(_ id: UUID, revision: UUID, owner: AccountRef) async throws -> [DraftAttachment] {
-    try await drafts.delete(id, revision: revision, owner: owner)
+    try await combinedDraftListing(drafts, threads: threads, owner: owner)
   }
   func deleteBatch(
     _ request: DraftBatchDeletionRequest, owner: AccountRef
@@ -407,100 +325,29 @@ private actor DistinctBatchListingDraftStore: DraftStoring, DraftBatchDeleting {
 
 /// Plain `DraftStoring` double (intentionally not conforming to `DraftBatchDeleting`) that lists
 /// drafts from one store and threads from another to exercise conservative non-batch fallback.
-struct CombinedListingDraftStore: DraftStoring {
+struct CombinedListingDraftStore: ForwardingDraftStoring {
   let drafts: DraftStore
   let threads: ThreadDraftStore
 
-  func validateOwner(_ owner: AccountRef) async throws {
-    try await drafts.validateOwner(owner)
-  }
+  var base: DraftStore { drafts }
   func drafts(owner: AccountRef) async throws -> DraftBatch {
-    let postBatch = try await drafts.drafts(owner: owner)
-    let threadBatch = try await DraftStore(persistence: threads.persistence).drafts(owner: owner)
-    return DraftBatch(
-      drafts: postBatch.drafts,
-      unreadable: postBatch.unreadable + threadBatch.unreadable,
-      threads: threadBatch.threads)
-  }
-  func draft(_ id: UUID, owner: AccountRef) async throws -> Draft? {
-    try await drafts.draft(id, owner: owner)
-  }
-  func save(_ draft: Draft, owner: AccountRef) async throws -> Draft {
-    try await drafts.save(draft, owner: owner)
-  }
-  @discardableResult
-  func delete(_ id: UUID, revision: UUID, owner: AccountRef) async throws -> [DraftAttachment] {
-    try await drafts.delete(id, revision: revision, owner: owner)
+    try await combinedDraftListing(drafts, threads: threads, owner: owner)
   }
 }
 
 /// Simulates a batch commit failure before commit to verify fallback to per-item deletion.
-private actor FailingBatchDraftStore: DraftStoring, DraftBatchDeleting {
+private actor FailingBatchDraftStore: ForwardingDraftStoring, DraftBatchDeleting {
   private struct SimulatedCommitFailure: Error {}
 
-  let base: DraftStore
+  nonisolated let base: DraftStore
   private(set) var batchAttempts = 0
 
   init(base: DraftStore) { self.base = base }
 
-  nonisolated var batchDeletionStoreID: ObjectIdentifier {
-    base.batchDeletionStoreID
-  }
-  func validateOwner(_ owner: AccountRef) async throws {
-    try await base.validateOwner(owner)
-  }
-  func drafts(owner: AccountRef) async throws -> DraftBatch {
-    try await base.drafts(owner: owner)
-  }
-  func draft(_ id: UUID, owner: AccountRef) async throws -> Draft? {
-    try await base.draft(id, owner: owner)
-  }
-  func save(_ draft: Draft, owner: AccountRef) async throws -> Draft {
-    try await base.save(draft, owner: owner)
-  }
-  @discardableResult
-  func delete(_ id: UUID, revision: UUID, owner: AccountRef) async throws -> [DraftAttachment] {
-    try await base.delete(id, revision: revision, owner: owner)
-  }
   func deleteBatch(
     _ request: DraftBatchDeletionRequest, owner: AccountRef
   ) async throws -> [DraftAttachment] {
     batchAttempts += 1
     throw SimulatedCommitFailure()
-  }
-}
-
-private actor PausedBatchDeletePublisher: PostCreating {
-  nonisolated var capabilities: PostCreationCapabilities { [.standard, .threadItem] }
-  private var waiting: CheckedContinuation<Void, Never>?
-  private var arrivals: [CheckedContinuation<Void, Never>] = []
-
-  func create(
-    _ request: PostCreation, owner: AccountRef,
-    beforeSend: @escaping @Sendable () async throws -> Void,
-    onDispatched: @escaping @Sendable () -> Void
-  ) async throws -> PostIdentity {
-    switch request {
-    case .standard, .threadItem:
-      try await beforeSend()
-      onDispatched()
-      await withCheckedContinuation { continuation in
-        waiting = continuation
-        for arrival in arrivals { arrival.resume() }
-        arrivals.removeAll()
-      }
-      return PostIdentity(postID: "paused-batch-delete-post")
-    default:
-      throw PublishingError.unavailable
-    }
-  }
-
-  func entered() async {
-    if waiting == nil { await withCheckedContinuation { arrivals.append($0) } }
-  }
-
-  func release() {
-    waiting?.resume()
-    waiting = nil
   }
 }

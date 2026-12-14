@@ -62,24 +62,12 @@ struct PostImageExportTests {
   private let owner = AccountRef(id: AccountID(userID: "export-owner"), sessionGeneration: 7)
   private let environment = MediaEnvironment(
     isExpensive: false, isConstrained: false, isLowPower: false)
-  private func bitmap(_ red: CGFloat = 1, width: Int = 16) throws -> CGImage {
-    let context = try #require(
-      unsafe CGContext(
-        data: nil, width: width, height: 12, bitsPerComponent: 8,
-        bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-    context.setFillColor(CGColor(red: red, green: 0, blue: 1 - red, alpha: 1))
-    context.fill(CGRect(x: 0, y: 0, width: width, height: 12))
-    return try #require(context.makeImage())
-  }
   private func loaded(stale: Bool = false, width: Int = 16) throws -> LoadedImage {
-    LoadedImage(
-      decoded: try DecodedImage(
-        image: bitmap(width: width), sourceWidth: width,
-        sourceHeight: 12, requestedMaximumDimension: width),
-      candidate: ImageCandidate(
-        url: URL(string: "https://example.invalid/image.png")!, quality: .large),
-      source: .network, isStale: stale)
+    let red = try filledImage(width: width, height: 12, bytesPerRow: width * 4) {
+      $0.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+    }
+    return try loadedImage(
+      red, url: "https://example.invalid/image.png", quality: .large, stale: stale)
   }
   private func media(_ index: Int, missing: Bool = false) -> Media {
     Media(
@@ -462,15 +450,10 @@ struct PostImageExportTests {
         (1, 0, 0), (0, 0, 1), (0, 1, 0), (1, 1, 0), (1, 0, 1),
       ]
       for (index, color) in colors.enumerated() {
-        let context = try #require(
-          unsafe CGContext(
-            data: nil, width: 32, height: 20, bitsPerComponent: 8,
-            bytesPerRow: 128, space: space,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-        context.setFillColor(CGColor(srgbRed: color.0, green: color.1, blue: color.2, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: 32, height: 20))
-        assets.values[index < 4 ? .media(0, index) : .media(1, 0)] = .image(
-          try #require(context.makeImage()), stale: false)
+        let tile = try filledImage(width: 32, height: 20, bytesPerRow: 128, space: space) {
+          $0.setFillColor(CGColor(srgbRed: color.0, green: color.1, blue: color.2, alpha: 1))
+        }
+        assets.values[index < 4 ? .media(0, index) : .media(1, 0)] = .image(tile, stale: false)
       }
       let image = try PostImageRenderer.render(
         value, assets: assets, limits: PostImageExportLimits(),

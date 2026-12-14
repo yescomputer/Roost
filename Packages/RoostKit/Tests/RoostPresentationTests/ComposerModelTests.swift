@@ -23,11 +23,8 @@ import UniformTypeIdentifiers
     let (owner, drafts, attachments, root) = try await setup()
     defer { try? FileManager.default.removeItem(at: root) }
     let outcomes = Outcomes([true])
-    let publishing = PublishCoordinator(
-      drafts: drafts, attachments: attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-      publisher: outcomes, category: { _, _ in nil })
+    let publishing = try offlinePublishCoordinator(
+      drafts: drafts, attachments: attachments, scratch: root, publisher: outcomes)
     let model = ComposerModel(
       owner: owner, drafts: drafts, attachments: attachments, publishing: publishing)
     let opened = Date(timeIntervalSince1970: 1_800_000_000)
@@ -269,11 +266,8 @@ import UniformTypeIdentifiers
     defer { try? FileManager.default.removeItem(at: root) }
     let outcomes = Outcomes([true])
     func coordinator(_ drafts: DraftStore) throws -> PublishCoordinator {
-      PublishCoordinator(
-        drafts: drafts, attachments: attachments,
-        uploader: MediaUploader(
-          commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-        publisher: outcomes, category: { _, _ in nil })
+      try offlinePublishCoordinator(
+        drafts: drafts, attachments: attachments, scratch: root, publisher: outcomes)
     }
     let clock = TestSuspension()
     let model = ComposerModel(
@@ -383,11 +377,8 @@ import UniformTypeIdentifiers
     let saved = try await drafts.save(
       Draft(owner: owner.id, target: .newPost, text: "Keep this uncertain intent"), owner: owner)
     let receipt = try await drafts.beginPublication(saved, owner: owner)
-    let coordinator = PublishCoordinator(
-      drafts: drafts, attachments: attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-      publisher: Outcomes([]), category: { _, _ in nil })
+    let coordinator = try offlinePublishCoordinator(
+      drafts: drafts, attachments: attachments, scratch: root, publisher: Outcomes([]))
     let list = DraftListModel(owner: owner, store: drafts, publishing: coordinator)
     let observer = Task { await list.observePublications() }
     defer { observer.cancel() }
@@ -578,11 +569,9 @@ import UniformTypeIdentifiers
       stored.attachments.append(photo)
     }
     stored = try await drafts.save(stored, owner: owner)
-    let coordinator = PublishCoordinator(
-      drafts: drafts, attachments: attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-      publisher: Outcomes([]), category: { _, _ in nil }, mediaPolicy: .photosVideo)
+    let coordinator = try offlinePublishCoordinator(
+      drafts: drafts, attachments: attachments, scratch: root, publisher: Outcomes([]),
+      mediaPolicy: .photosVideo)
     let model = ComposerModel(
       owner: owner, draft: stored, drafts: drafts, attachments: attachments, publishing: coordinator
     )
@@ -615,20 +604,15 @@ import UniformTypeIdentifiers
     let parent = PostIdentity(postID: "synthetic-parent")
     stored.target = quote ? .quote(parent) : .reply(parent)
     stored = try await drafts.save(stored, owner: owner)
-    let closed = PublishCoordinator(
-      drafts: drafts, attachments: attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-      publisher: Outcomes([]), category: { _, _ in nil }, mediaPolicy: .photosVideo)
+    let closed = try offlinePublishCoordinator(
+      drafts: drafts, attachments: attachments, scratch: root, publisher: Outcomes([]),
+      mediaPolicy: .photosVideo)
     let unavailable = ComposerModel(
       owner: owner, draft: stored, drafts: drafts, attachments: attachments, publishing: closed)
     await unavailable.refreshPublication()
     #expect(unavailable.hasMixedAnimatedAttachments && !unavailable.canPost && unavailable.canSave)
-    let open = PublishCoordinator(
-      drafts: drafts, attachments: attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-      publisher: Outcomes([]), category: { _, _ in nil },
+    let open = try offlinePublishCoordinator(
+      drafts: drafts, attachments: attachments, scratch: root, publisher: Outcomes([]),
       mediaPolicy: PostMediaPolicy(
         newPostMaximum: 4, replyMaximum: quote ? 0 : 4, quoteMaximum: quote ? 4 : 0))
     let model = ComposerModel(
@@ -660,11 +644,9 @@ import UniformTypeIdentifiers
       stored, owner: owner, requiresMediaVerification: true)
     let post = PostIdentity(postID: "synthetic-mixed-confirmed")
     try await drafts.confirmPublication(receipt, post: post, owner: owner)
-    let coordinator = PublishCoordinator(
-      drafts: drafts, attachments: attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-      publisher: Outcomes([true]), category: { _, _ in nil }, mediaPolicy: .photoVideo)
+    let coordinator = try offlinePublishCoordinator(
+      drafts: drafts, attachments: attachments, scratch: root, publisher: Outcomes([true]),
+      mediaPolicy: .photoVideo)
     let model = ComposerModel(
       owner: owner, draft: stored, drafts: drafts, attachments: attachments, publishing: coordinator
     )
@@ -875,11 +857,8 @@ import UniformTypeIdentifiers
   @Test func pollValidationAndMediaExclusionApplyBeforeSavingAndPosting() async throws {
     let (owner, drafts, attachments, root) = try await setup()
     defer { try? FileManager.default.removeItem(at: root) }
-    let coordinator = PublishCoordinator(
-      drafts: drafts, attachments: attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-      publisher: Outcomes([true]), category: { _, _ in nil },
+    let coordinator = try offlinePublishCoordinator(
+      drafts: drafts, attachments: attachments, scratch: root, publisher: Outcomes([true]),
       pollCards: SyntheticPollCardCreator().cardCapabilities)
     let model = ComposerModel(
       owner: owner, drafts: drafts, attachments: attachments, publishing: coordinator)
@@ -907,11 +886,8 @@ import UniformTypeIdentifiers
     let (owner, drafts, attachments, root) = try await setup()
     defer { try? FileManager.default.removeItem(at: root) }
     let outcome = Outcomes([false, true])
-    let coordinator = PublishCoordinator(
-      drafts: drafts, attachments: attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-      publisher: outcome, category: { _, _ in nil },
+    let coordinator = try offlinePublishCoordinator(
+      drafts: drafts, attachments: attachments, scratch: root, publisher: outcome,
       pollCards: SyntheticPollCardCreator().cardCapabilities)
     let model = ComposerModel(
       owner: owner, drafts: drafts, attachments: attachments, publishing: coordinator)
@@ -945,11 +921,8 @@ import UniformTypeIdentifiers
     let (owner, drafts, attachments, root) = try await setup()
     defer { try? FileManager.default.removeItem(at: root) }
     let outcome = Outcomes([false])
-    let coordinator = PublishCoordinator(
-      drafts: drafts, attachments: attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-      publisher: outcome, category: { _, _ in nil })
+    let coordinator = try offlinePublishCoordinator(
+      drafts: drafts, attachments: attachments, scratch: root, publisher: outcome)
     let original = ComposerModel(
       owner: owner, drafts: drafts, attachments: attachments, publishing: coordinator)
     original.text = "Unconfirmed original"
@@ -982,12 +955,9 @@ import UniformTypeIdentifiers
   func anotherEditorsPollConfirmationKeepsUnsavedOptionsDirty(durationEdit: Bool) async throws {
     let (owner, drafts, attachments, root) = try await setup()
     defer { try? FileManager.default.removeItem(at: root) }
-    let publisher = PausedComposerPublisher()
-    let coordinator = PublishCoordinator(
-      drafts: drafts, attachments: attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-      publisher: publisher, category: { _, _ in nil },
+    let publisher = PausedPostPublisher(.polls, postID: "confirmed-after-reopen")
+    let coordinator = try offlinePublishCoordinator(
+      drafts: drafts, attachments: attachments, scratch: root, publisher: publisher,
       pollCards: SyntheticPollCardCreator().cardCapabilities)
     let submitted = ComposerModel(
       owner: owner, drafts: drafts, attachments: attachments, publishing: coordinator)
@@ -1035,11 +1005,8 @@ import UniformTypeIdentifiers
   func pickerLoadingBlocksSaveAndPostAndOwnsItsTemporaryCopy() async throws {
     let (owner, drafts, attachments, root) = try await setup()
     defer { try? FileManager.default.removeItem(at: root) }
-    let coordinator = PublishCoordinator(
-      drafts: drafts, attachments: attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-      publisher: Outcomes([true]), category: { _, _ in nil })
+    let coordinator = try offlinePublishCoordinator(
+      drafts: drafts, attachments: attachments, scratch: root, publisher: Outcomes([true]))
     let model = ComposerModel(
       owner: owner, drafts: drafts, attachments: attachments, publishing: coordinator)
     model.text = "Keep this text while Photos loads."
@@ -1597,16 +1564,7 @@ import UniformTypeIdentifiers
       (onDisk
       ? PersistenceActor.open(url: root.appendingPathComponent("drafts.store"))
       : PersistenceActor.open(inMemory: true))
-    let account = AccountRef(id: AccountID(userID: "100001"), sessionGeneration: 1)
-    let context = UUID()
-    try await database.beginLogin(account: account.id, contextID: context)
-    try await database.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: account.id, loginContextID: context),
-        credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await database.commitLogin(contextID: context)
-    try await database.finishLoginCleanup(contextID: context)
+    let account = try await installOfflineLogin(userID: "100001", in: database)
     return (account, DraftStore(persistence: database), AttachmentStore(root: root), root)
   }
 
@@ -1624,11 +1582,8 @@ import UniformTypeIdentifiers
     let (owner, drafts, attachments, root) = try await setup()
     defer { try? FileManager.default.removeItem(at: root) }
     let outcomes = Outcomes([true, false])
-    let coordinator = PublishCoordinator(
-      drafts: drafts, attachments: attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-      publisher: outcomes, category: { _, _ in nil })
+    let coordinator = try offlinePublishCoordinator(
+      drafts: drafts, attachments: attachments, scratch: root, publisher: outcomes)
     let model = ComposerModel(
       owner: owner, drafts: drafts, attachments: attachments, publishing: coordinator)
     #expect(model.publishingAvailable && !model.canPost)
@@ -1743,12 +1698,9 @@ import UniformTypeIdentifiers
   func closingAndReopeningAComposerOnlyReplacesItsObservation() async throws {
     let (owner, drafts, attachments, root) = try await setup()
     defer { try? FileManager.default.removeItem(at: root) }
-    let publisher = PausedComposerPublisher()
-    let coordinator = PublishCoordinator(
-      drafts: drafts, attachments: attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-      publisher: publisher, category: { _, _ in nil })
+    let publisher = PausedPostPublisher(.polls, postID: "confirmed-after-reopen")
+    let coordinator = try offlinePublishCoordinator(
+      drafts: drafts, attachments: attachments, scratch: root, publisher: publisher)
     let original = ComposerModel(
       owner: owner, drafts: drafts, attachments: attachments, publishing: coordinator)
     original.text = "Synthetic composer lifetime"
@@ -1783,11 +1735,8 @@ import UniformTypeIdentifiers
     defer { try? FileManager.default.removeItem(at: root) }
     let publisher = Outcomes([false, true])
     func coordinator() throws -> PublishCoordinator {
-      PublishCoordinator(
-        drafts: drafts, attachments: attachments,
-        uploader: MediaUploader(
-          commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-        publisher: publisher, category: { _, _ in nil })
+      try offlinePublishCoordinator(
+        drafts: drafts, attachments: attachments, scratch: root, publisher: publisher)
     }
     let original = ComposerModel(
       owner: owner, drafts: drafts, attachments: attachments, publishing: try coordinator())
@@ -1814,7 +1763,7 @@ import UniformTypeIdentifiers
   func anotherEditorsConfirmationKeepsLocalTextAttachmentsAndDescriptionsDirty() async throws {
     let (owner, drafts, attachments, root) = try await setup()
     defer { try? FileManager.default.removeItem(at: root) }
-    let publisher = PausedComposerPublisher()
+    let publisher = PausedPostPublisher(.polls, postID: "confirmed-after-reopen")
     let media = ComposerMedia()
     let coordinator = PublishCoordinator(
       drafts: drafts, attachments: attachments,
@@ -1991,46 +1940,16 @@ import UniformTypeIdentifiers
 
 }
 
-private final class CountingAttachmentStore: AttachmentStoring {
+private final class CountingAttachmentStore: ForwardingAttachmentStoring {
   let base: AttachmentStore
   private let lookups = Mutex(0)
   var urlLookups: Int { lookups.withLock { $0 } }
 
   init(base: AttachmentStore) { self.base = base }
 
-  func importFile(from source: URL, owner: AccountID, contentType: String?) throws
-    -> DraftAttachment
-  {
-    try base.importFile(from: source, owner: owner, contentType: contentType)
-  }
-  func importFile(from source: URL, owner: AccountRef, contentType: String?) throws
-    -> DraftAttachment
-  {
-    try base.importFile(from: source, owner: owner, contentType: contentType)
-  }
-  func importFile(movingFrom source: URL, owner: AccountRef, contentType: String?) throws
-    -> DraftAttachment
-  {
-    try base.importFile(movingFrom: source, owner: owner, contentType: contentType)
-  }
   func url(for attachment: DraftAttachment, owner: AccountID) throws -> URL {
     lookups.withLock { $0 += 1 }
     return try base.url(for: attachment, owner: owner)
-  }
-  func remove(_ attachment: DraftAttachment, owner: AccountID) throws {
-    try base.remove(attachment, owner: owner)
-  }
-  func removeIfPresent(_ attachment: DraftAttachment, owner: AccountID) throws {
-    try base.removeIfPresent(attachment, owner: owner)
-  }
-  func removeAccount(_ owner: AccountID) throws { try base.removeAccount(owner) }
-  func synchronize(_ owners: Set<AccountRef>) { base.synchronize(owners) }
-  func synchronize(_ owners: Set<AccountRef>, revision: UInt64) {
-    base.synchronize(owners, revision: revision)
-  }
-  func beginRemoval(_ owner: AccountID) { base.beginRemoval(owner) }
-  func drainAndRemoveAccount(_ owner: AccountID) async throws {
-    try await base.drainAndRemoveAccount(owner)
   }
 }
 
@@ -2100,44 +2019,6 @@ private actor ComposerMedia: MediaUploadCommands, PhotoMetadataWriting {
   }
   func status(mediaID: String, owner: AccountRef) -> ProcessingState { .succeeded }
   func setAltText(_ text: String, mediaID: String, owner: AccountRef) { descriptions.append(text) }
-}
-
-private actor PausedComposerPublisher: PostCreating {
-  nonisolated var capabilities: PostCreationCapabilities { [.standard, .poll] }
-  private var waiting: CheckedContinuation<Void, Never>?
-  private var arrivals: [CheckedContinuation<Void, Never>] = []
-  private(set) var calls = 0
-  func validate(_ validation: PostCreationValidation, owner: AccountRef) async throws {
-    guard case .poll = validation else { throw PublishingError.unavailable }
-  }
-
-  func create(
-    _ request: PostCreation, owner: AccountRef,
-    beforeSend: @escaping @Sendable () async throws -> Void,
-    onDispatched: @escaping @Sendable () -> Void
-  ) async throws -> PostIdentity {
-    switch request {
-    case .standard, .poll:
-      try await beforeSend()
-      calls += 1
-      onDispatched()
-      await withCheckedContinuation { continuation in
-        waiting = continuation
-        for arrival in arrivals { arrival.resume() }
-        arrivals.removeAll()
-      }
-      return PostIdentity(postID: "confirmed-after-reopen")
-    default:
-      throw PublishingError.unavailable
-    }
-  }
-  func entered() async {
-    if waiting == nil { await withCheckedContinuation { arrivals.append($0) } }
-  }
-  func release() {
-    waiting?.resume()
-    waiting = nil
-  }
 }
 
 /// Synthetic community reader; publishing is outside this display-read test.

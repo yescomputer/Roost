@@ -19,15 +19,7 @@ import Testing
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let database = try await PersistenceActor.open(
       url: root.appendingPathComponent("drafts.store"))
-    let context = UUID()
-    try await database.beginLogin(account: owner.id, contextID: context)
-    try await database.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: owner.id, loginContextID: context),
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await database.commitLogin(contextID: context)
-    try await database.finishLoginCleanup(contextID: context)
+    try await installOfflineLogin(owner, in: database)
     return (DraftStore(persistence: database), AttachmentStore(root: root), root)
   }
 
@@ -197,7 +189,7 @@ import Testing
 
   @Test func aFailedSuggestionQueryClearsThePreviousRows() async throws {
     let source = FailingTypeahead()
-    let model = SearchSuggestionModel(clock: ImmediateModelClock())
+    let model = SearchSuggestionModel(clock: ImmediateRequestClock())
     await source.setFail(false)
     model.update(text: "alpha", account: owner, source: source)
     try await settle { !model.people.isEmpty }
@@ -207,7 +199,7 @@ import Testing
     try await settle { model.failed }
     #expect(model.people.isEmpty && model.topics.isEmpty)
 
-    let picker = PhotoTagModel(source: source, owner: owner, clock: ImmediateModelClock())
+    let picker = PhotoTagModel(source: source, owner: owner, clock: ImmediateRequestClock())
     await source.setFail(false)
     picker.update("alpha")
     try await settle { !picker.people.isEmpty }
@@ -222,7 +214,7 @@ import Testing
 
   @Test func aNewGifQueryShowsLoadingDuringDebounceAndEndsWithAnExplicitEmptyResult() async throws {
     let source = PagingGifs(pages: [GifPage(items: [], nextCursor: nil)])
-    let model = GifSearchModel(source: source, owner: owner, clock: ImmediateModelClock())
+    let model = GifSearchModel(source: source, owner: owner, clock: ImmediateRequestClock())
     model.search("nothing here")
     #expect(model.loading && model.items.isEmpty && !model.failed)
     try await settle { !model.loading }
@@ -243,7 +235,7 @@ import Testing
       nextCursor: "opaque-1")
     let empty = GifPage(items: [], nextCursor: "opaque-1")
     let source = PagingGifs(pages: [page, empty, empty])
-    let model = GifSearchModel(source: source, owner: owner, clock: ImmediateModelClock())
+    let model = GifSearchModel(source: source, owner: owner, clock: ImmediateRequestClock())
     model.search("coffee")
     try await settle { model.items.count == 1 }
     #expect(model.nextCursor == "opaque-1")
@@ -254,7 +246,7 @@ import Testing
 
     // A cursor identical to the one just used would loop forever.
     let repeated = PagingGifs(pages: [page, page])
-    let second = GifSearchModel(source: repeated, owner: owner, clock: ImmediateModelClock())
+    let second = GifSearchModel(source: repeated, owner: owner, clock: ImmediateRequestClock())
     second.search("coffee")
     try await settle { second.items.count == 1 }
     await second.loadMore()
@@ -274,7 +266,7 @@ import Testing
       ],
       nextCursor: "opaque-1")
     let source = PagingGifs(pages: [page, page, page])
-    let model = GifSearchModel(source: source, owner: owner, clock: ImmediateModelClock())
+    let model = GifSearchModel(source: source, owner: owner, clock: ImmediateRequestClock())
     await model.loadCategory()
     #expect(model.items.count == 1)
     #expect(model.nextCursor == nil && !model.canLoadMore)
@@ -298,11 +290,6 @@ import Testing
     #expect(released.videoSource == cold.videoSource)
   }
 
-}
-
-private actor ImmediateModelClock: RequestClock {
-  func now() -> Duration { .zero }
-  func sleep(for duration: Duration) {}
 }
 
 @MainActor private func settle(_ condition: () -> Bool) async throws {

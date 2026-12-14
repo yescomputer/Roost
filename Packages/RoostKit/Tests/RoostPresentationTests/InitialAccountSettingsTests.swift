@@ -157,6 +157,44 @@ struct InitialAccountSettingsTests {
     }
   }
 
+  /// An assembly whose stores hold each account's startup read at its gate; reads of `failing`
+  /// accounts then fail, and `overrides` replace what the filter store has saved.
+  @MainActor private func makeFixture(
+    preferenceGates: [AccountID: TestSuspension], filterGates: [AccountID: TestSuspension],
+    failing: Set<AccountID> = [], overrides: [AccountID: StoredFilterRules] = [:],
+    hardLaborSource: (any HardLaborListFetching)? = nil
+  ) async throws -> (
+    AssemblyFixture, ControlledInitialPreferenceStore, ControlledInitialFilterStore
+  ) {
+    let prefStoreBox = Mutex<ControlledInitialPreferenceStore?>(nil)
+    let filterStoreBox = Mutex<ControlledInitialFilterStore?>(nil)
+    let fixture = try await AssemblyFixture.make(
+      preferenceStore: { persistence in
+        let store = ControlledInitialPreferenceStore(
+          base: PreferenceStore(persistence: persistence), gates: preferenceGates,
+          failing: failing)
+        prefStoreBox.withLock { $0 = store }
+        return store
+      },
+      filterStore: { persistence in
+        let store = ControlledInitialFilterStore(
+          base: FilterRuleStore(persistence: persistence), gates: filterGates, failing: failing,
+          overrides: overrides)
+        filterStoreBox.withLock { $0 = store }
+        return store
+      },
+      hardLaborSource: hardLaborSource)
+    do {
+      return (
+        fixture, try #require(prefStoreBox.withLock { $0 }),
+        try #require(filterStoreBox.withLock { $0 })
+      )
+    } catch {
+      fixture.clean()
+      throw error
+    }
+  }
+
   @Test(.timeLimit(.minutes(1))) @MainActor
   func waitForInitialActiveAccountReadResolvesImmediatelyOnActiveReads() async throws {
     let activeID = AccountID(userID: "100101")
@@ -176,36 +214,18 @@ struct InitialAccountSettingsTests {
       neverFires.release()
     }
 
-    let prefStoreBox = Mutex<ControlledInitialPreferenceStore?>(nil)
-    let filterStoreBox = Mutex<ControlledInitialFilterStore?>(nil)
     let hardLabor = HeldHardLaborSource(gate: hardLaborGate)
     let activeRule = FilterRule(
       id: "startup-rule", order: 0, expression: FilterExpression(kind: .keyword, source: "spoiler"))
 
-    let fixture = try await AssemblyFixture.make(
-      preferenceStore: { persistence in
-        let store = ControlledInitialPreferenceStore(
-          base: PreferenceStore(persistence: persistence),
-          gates: [activeID: activePrefGate, otherID: otherPrefGate])
-        prefStoreBox.withLock { $0 = store }
-        return store
-      },
-      filterStore: { persistence in
-        let store = ControlledInitialFilterStore(
-          base: FilterRuleStore(persistence: persistence),
-          gates: [activeID: activeFilterGate, otherID: otherFilterGate],
-          overrides: [
-            activeID: StoredFilterRules(
-              local: [activeRule], bundles: [], unreadableSources: [], hardLabor: .initial)
-          ])
-        filterStoreBox.withLock { $0 = store }
-        return store
-      },
-      hardLaborSource: hardLabor)
+    let (fixture, prefStore, filterStore) = try await makeFixture(
+      preferenceGates: [activeID: activePrefGate, otherID: otherPrefGate],
+      filterGates: [activeID: activeFilterGate, otherID: otherFilterGate],
+      overrides: [
+        activeID: StoredFilterRules(
+          local: [activeRule], bundles: [], unreadableSources: [], hardLabor: .initial)
+      ], hardLaborSource: hardLabor)
     defer { fixture.clean() }
-
-    let prefStore = try #require(prefStoreBox.withLock { $0 })
-    let filterStore = try #require(filterStoreBox.withLock { $0 })
     let snapshot = try #require(fixture.service.current)
     let active = try #require(snapshot.accounts.first { $0.id == activeID }?.reference)
     let other = try #require(snapshot.accounts.first { $0.id == otherID }?.reference)
@@ -260,34 +280,16 @@ struct InitialAccountSettingsTests {
       deadlineGate.release()
     }
 
-    let prefStoreBox = Mutex<ControlledInitialPreferenceStore?>(nil)
-    let filterStoreBox = Mutex<ControlledInitialFilterStore?>(nil)
     let slowRule = FilterRule(
       id: "slow-rule", order: 0, expression: FilterExpression(kind: .keyword, source: "delayed"))
 
-    let fixture = try await AssemblyFixture.make(
-      preferenceStore: { persistence in
-        let store = ControlledInitialPreferenceStore(
-          base: PreferenceStore(persistence: persistence),
-          gates: [activeID: activePrefGate])
-        prefStoreBox.withLock { $0 = store }
-        return store
-      },
-      filterStore: { persistence in
-        let store = ControlledInitialFilterStore(
-          base: FilterRuleStore(persistence: persistence),
-          gates: [activeID: activeFilterGate],
-          overrides: [
-            activeID: StoredFilterRules(
-              local: [slowRule], bundles: [], unreadableSources: [], hardLabor: .disabled)
-          ])
-        filterStoreBox.withLock { $0 = store }
-        return store
-      })
+    let (fixture, prefStore, filterStore) = try await makeFixture(
+      preferenceGates: [activeID: activePrefGate], filterGates: [activeID: activeFilterGate],
+      overrides: [
+        activeID: StoredFilterRules(
+          local: [slowRule], bundles: [], unreadableSources: [], hardLabor: .disabled)
+      ])
     defer { fixture.clean() }
-
-    let prefStore = try #require(prefStoreBox.withLock { $0 })
-    let filterStore = try #require(filterStoreBox.withLock { $0 })
     let snapshot = try #require(fixture.service.current)
     let active = try #require(snapshot.accounts.first { $0.id == activeID }?.reference)
 
@@ -344,36 +346,17 @@ struct InitialAccountSettingsTests {
       neverFires.release()
     }
 
-    let prefStoreBox = Mutex<ControlledInitialPreferenceStore?>(nil)
-    let filterStoreBox = Mutex<ControlledInitialFilterStore?>(nil)
     let retryRule = FilterRule(
       id: "retry-rule", order: 0, expression: FilterExpression(kind: .keyword, source: "recovered"))
 
-    let fixture = try await AssemblyFixture.make(
-      preferenceStore: { persistence in
-        let store = ControlledInitialPreferenceStore(
-          base: PreferenceStore(persistence: persistence),
-          gates: [activeID: activePrefGate],
-          failing: [activeID])
-        prefStoreBox.withLock { $0 = store }
-        return store
-      },
-      filterStore: { persistence in
-        let store = ControlledInitialFilterStore(
-          base: FilterRuleStore(persistence: persistence),
-          gates: [activeID: activeFilterGate],
-          failing: [activeID],
-          overrides: [
-            activeID: StoredFilterRules(
-              local: [retryRule], bundles: [], unreadableSources: [], hardLabor: .disabled)
-          ])
-        filterStoreBox.withLock { $0 = store }
-        return store
-      })
+    let (fixture, prefStore, filterStore) = try await makeFixture(
+      preferenceGates: [activeID: activePrefGate], filterGates: [activeID: activeFilterGate],
+      failing: [activeID],
+      overrides: [
+        activeID: StoredFilterRules(
+          local: [retryRule], bundles: [], unreadableSources: [], hardLabor: .disabled)
+      ])
     defer { fixture.clean() }
-
-    let prefStore = try #require(prefStoreBox.withLock { $0 })
-    let filterStore = try #require(filterStoreBox.withLock { $0 })
     let snapshot = try #require(fixture.service.current)
     let active = try #require(snapshot.accounts.first { $0.id == activeID }?.reference)
 
@@ -438,28 +421,9 @@ struct InitialAccountSettingsTests {
       neverFires.release()
     }
 
-    let prefStoreBox = Mutex<ControlledInitialPreferenceStore?>(nil)
-    let filterStoreBox = Mutex<ControlledInitialFilterStore?>(nil)
-
-    let fixture = try await AssemblyFixture.make(
-      preferenceStore: { persistence in
-        let store = ControlledInitialPreferenceStore(
-          base: PreferenceStore(persistence: persistence),
-          gates: [activeID: activePrefGate])
-        prefStoreBox.withLock { $0 = store }
-        return store
-      },
-      filterStore: { persistence in
-        let store = ControlledInitialFilterStore(
-          base: FilterRuleStore(persistence: persistence),
-          gates: [activeID: activeFilterGate])
-        filterStoreBox.withLock { $0 = store }
-        return store
-      })
+    let (fixture, prefStore, filterStore) = try await makeFixture(
+      preferenceGates: [activeID: activePrefGate], filterGates: [activeID: activeFilterGate])
     defer { fixture.clean() }
-
-    let prefStore = try #require(prefStoreBox.withLock { $0 })
-    let filterStore = try #require(filterStoreBox.withLock { $0 })
     let snapshot = try #require(fixture.service.current)
     let active = try #require(snapshot.accounts.first { $0.id == activeID }?.reference)
 

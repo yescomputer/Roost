@@ -15,16 +15,6 @@ import Testing
 
 @testable import RoostUI
 
-private actor RecordingPreheatImages: ImageLoading {
-  private(set) var loadCalls = 0
-  func validateAccess(_ access: ImageAccess) throws {}
-  func preview(_ request: ImageRequest) -> LoadedImage? { nil }
-  func load(_ request: ImageRequest) throws -> LoadedImage {
-    loadCalls += 1
-    throw ImageLoadError.unavailable
-  }
-}
-
 private actor UncertainPollJournal: PollVoteJournaling {
   var values: [PollVoteTarget: PollVoteReceipt] = [:]
   func receipt(for target: PollVoteTarget) -> PollVoteReceipt? { values[target] }
@@ -56,29 +46,6 @@ private actor UnsentVotePerformer: PollVotePerforming {
     calls += 1
     throw PollVoteError.unavailable
   }
-}
-
-@MainActor private final class SpacePlaybackFixture: InlinePlaybackSession {
-  var player: AVPlayer? { nil }
-  var onEnd: (@MainActor @Sendable () -> Void)?
-  var onFailure: (@MainActor @Sendable () -> Void)?
-  var onControl: (@MainActor @Sendable (PlaybackControl) -> Void)?
-  var played = 0
-  var stopped = 0
-  func play() {
-    played += 1
-    onControl?(.playing)
-  }
-  func stop() {
-    stopped += 1
-    onEnd = nil
-    onFailure = nil
-    onControl = nil
-  }
-}
-
-@MainActor private final class ImmediateAudioLease: GalleryAudioLease {
-  func release() {}
 }
 
 @MainActor struct EngineeringDetailsAndFeaturesTests {
@@ -145,7 +112,7 @@ private actor UnsentVotePerformer: PollVotePerforming {
     let coordinator = PostDetailPreheatCoordinator(capacity: 2, ttl: 30) {
       clock.withLock { $0 }
     }
-    let images = RecordingPreheatImages()
+    let images = ImageAccessDouble()
     let avatarURL = try #require(
       URL(string: "https://pbs.twimg.com/profile_images/1/avatar_normal.jpg"))
     let mediaURL = try #require(URL(string: "https://pbs.twimg.com/media/sample_photo.jpg"))
@@ -271,7 +238,7 @@ private actor UnsentVotePerformer: PollVotePerforming {
         == .none)
 
     let coordinator = PostDetailPreheatCoordinator()
-    let images = RecordingPreheatImages()
+    let images = ImageAccessDouble()
     coordinator.preheat(post, images: images, environment: mediaEnv)
     let beforeRevision = coordinator.invalidationRevision
     coordinator.invalidate(post: PostIdentity(postID: "reply-1"), owner: owner)
@@ -502,10 +469,10 @@ private actor UnsentVotePerformer: PollVotePerforming {
     let coordinator = AudioStreamCoordinator(source: syntheticSpaces)
     await coordinator.synchronizeAccount(owner)
 
-    let session = SpacePlaybackFixture()
+    let session = PlaybackSessionDouble()
     let model = SpacePlayerModel(
       makeSession: { _ in session },
-      acquireAudio: { ImmediateAudioLease() })
+      acquireAudio: { AudioLeaseDouble() })
     let pool = InlinePlaybackPool()
     var competingStopped = 0
     pool.claim(UUID()) { competingStopped += 1 }

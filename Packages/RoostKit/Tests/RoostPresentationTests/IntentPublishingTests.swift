@@ -15,44 +15,9 @@ import Testing
 
 /// Tagged photos, X GIFs and Post Video: write phases, intent confirmation, and the local
 /// records a cleanup may touch.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct IntentPublishingTests {
-  private let owner = AccountRef(id: AccountID(userID: "900001"), sessionGeneration: 1)
-
-  private func setup() async throws -> (DraftStore, AttachmentStore, URL) {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    let database = try await PersistenceActor.open(
-      url: root.appendingPathComponent("drafts.store"))
-    let context = UUID()
-    try await database.beginLogin(account: owner.id, contextID: context)
-    try await database.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: owner.id, loginContextID: context),
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await database.commitLogin(contextID: context)
-    try await database.finishLoginCleanup(contextID: context)
-    return (DraftStore(persistence: database), AttachmentStore(root: root), root)
-  }
-
-  private func coordinator(
-    _ drafts: DraftStore, _ attachments: AttachmentStore, _ root: URL,
-    _ intents: any PostCreating
-  ) throws -> PublishCoordinator {
-    PublishCoordinator(
-      drafts: drafts, attachments: attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-      publisher: intents,
-      category: { _, _ in nil })
-  }
-
-  private func photo(_ attachments: AttachmentStore, _ root: URL) throws -> DraftAttachment {
-    let url = root.appendingPathComponent("picked-\(UUID().uuidString).png")
-    try FileManager.default.createDirectory(
-      at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try Data(repeating: 3, count: 32).write(to: url)
-    return try attachments.importFile(from: url, owner: owner.id, contentType: "image/png")
-  }
+@Suite(.timeLimit(.minutes(1))) @MainActor struct IntentPublishingTests: IntentPublishingSuite {
+  let owner = AccountRef(id: AccountID(userID: "900001"), sessionGeneration: 1)
+  let photoFill: (byte: UInt8, count: Int) = (3, 32)
 
   // MARK: - F01: a cleanup deletes only files no other row references
 
@@ -124,16 +89,7 @@ import Testing
     let stub = IntentStub(
       creates: [.failure(PublishingError.unavailable)], verifies: [])
     let publishing = try coordinator(drafts, attachments, root, stub)
-    let attachment = try photo(attachments, root)
-    var draft = Draft(owner: owner.id, target: .newPost, text: "tagged")
-    draft.attachments = [attachment]
-    draft.attachments[0].upload = UploadedMedia(
-      mediaID: "media-1", byteCount: 1, sha256: "s", uploadedAt: Date())
-    draft.attachments[0].taggedUsers = [
-      try #require(
-        MediaTaggedUser(user: UserIdentity(userID: "17"), name: "Tag", username: "tag"))
-    ]
-    let saved = try await drafts.save(draft, owner: owner)
+    let saved = try await tagged(drafts, attachments, root)
     await #expect(throws: PublishFailure.self) {
       try await publishing.publish(saved, owner: owner)
     }
@@ -154,16 +110,8 @@ import Testing
         credentialRevision: 1, partialData: false))
     let stub = IntentStub(creates: [.failure(refusal)], verifies: [], dispatchesBeforeFailure: true)
     let publishing = try coordinator(drafts, attachments, root, stub)
-    let attachment = try photo(attachments, root)
-    var draft = Draft(owner: owner.id, target: .newPost, text: "gif")
-    draft.attachments = [attachment]
-    draft.attachments[0].upload = UploadedMedia(
-      mediaID: "media-1", byteCount: 1, sha256: "s", uploadedAt: Date())
-    draft.attachments[0].taggedUsers = [
-      try #require(
-        MediaTaggedUser(user: UserIdentity(userID: "17"), name: "Tag", username: "tag"))
-    ]
-    let saved = try await drafts.save(draft, owner: owner)
+    let saved = try await drafts.save(
+      try await taggedDraft(drafts, attachments, root, text: "gif"), owner: owner)
     do {
       _ = try await publishing.publish(saved, owner: owner)
       Issue.record("a refusal must not be reported as success")
@@ -267,20 +215,6 @@ import Testing
       try await drafts.drafts(owner: owner).drafts.first { $0.id == saved.id })
     #expect(reported.draft.revision == cold.revision)
     #expect(try await drafts.publication(for: saved.id, owner: owner) == nil)
-  }
-
-  private func taggedDraft(
-    _ drafts: DraftStore, _ attachments: AttachmentStore, _ root: URL
-  ) async throws -> Draft {
-    var draft = Draft(owner: owner.id, target: .newPost, text: "tagged")
-    draft.attachments = [try photo(attachments, root)]
-    draft.attachments[0].upload = UploadedMedia(
-      mediaID: "media-1", byteCount: 1, sha256: "s", uploadedAt: Date())
-    draft.attachments[0].taggedUsers = [
-      try #require(
-        MediaTaggedUser(user: UserIdentity(userID: "17"), name: "Tag", username: "tag"))
-    ]
-    return draft
   }
 
   /// F05(1): a complete refusal is editable again, and an explicit new publish starts a new
@@ -389,16 +323,7 @@ import Testing
         authMode: .cookie, credentialRevision: 1, partialData: false))
     let stub = IntentStub(creates: [.failure(timeout)], verifies: [], dispatchesBeforeFailure: true)
     let publishing = try coordinator(drafts, attachments, root, stub)
-    let attachment = try photo(attachments, root)
-    var draft = Draft(owner: owner.id, target: .newPost, text: "tagged")
-    draft.attachments = [attachment]
-    draft.attachments[0].upload = UploadedMedia(
-      mediaID: "media-1", byteCount: 1, sha256: "s", uploadedAt: Date())
-    draft.attachments[0].taggedUsers = [
-      try #require(
-        MediaTaggedUser(user: UserIdentity(userID: "17"), name: "Tag", username: "tag"))
-    ]
-    let saved = try await drafts.save(draft, owner: owner)
+    let saved = try await tagged(drafts, attachments, root)
     await #expect(throws: PublishFailure.self) {
       try await publishing.publish(saved, owner: owner)
     }
@@ -579,7 +504,7 @@ actor IntentStub: PostCreating {
       nextCursor: "B")
     let second = GifPage(items: page.items, nextCursor: "A")
     let source = CycleGifs(pages: [page, second])
-    let model = GifSearchModel(source: source, owner: owner, clock: ImmediateCycleClock())
+    let model = GifSearchModel(source: source, owner: owner, clock: ImmediateRequestClock())
     model.search("coffee")
     let clock = ContinuousClock()
     let deadline = clock.now + .seconds(3)
@@ -608,9 +533,4 @@ private actor CycleGifs: GifSearching {
     if calls == 1 { return pages[0] }
     return pages.count > 1 ? pages[1] : GifPage(items: [], nextCursor: nil)
   }
-}
-
-private actor ImmediateCycleClock: RequestClock {
-  func now() -> Duration { .zero }
-  func sleep(for duration: Duration) {}
 }

@@ -108,16 +108,6 @@ struct CustomTimelinesModelTests {
   }
 
   private func install(_ id: String, store: PersistenceActor) async throws -> AccountRef {
-    let account = AccountRef(id: AccountID(userID: id), sessionGeneration: 1)
-    let context = UUID()
-    try await store.beginLogin(account: account.id, contextID: context)
-    try await store.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: account.id, loginContextID: context),
-        credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await store.commitLogin(contextID: context)
-    try await store.finishLoginCleanup(contextID: context)
-    return account
+    try await installOfflineLogin(userID: id, in: store)
   }
 }

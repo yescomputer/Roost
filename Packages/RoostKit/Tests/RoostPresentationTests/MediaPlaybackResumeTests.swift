@@ -55,31 +55,6 @@ import Testing
     onControl = nil
   }
 }
-private actor ResumeAccess: ImageLoading {
-  func validateAccess(_ access: ImageAccess) {}
-  func preview(_ request: ImageRequest) -> LoadedImage? { nil }
-  func load(_ request: ImageRequest) throws -> LoadedImage { throw ImageLoadError.unavailable }
-}
-private actor ResumeAuthorizationGate: ImageLoading {
-  private let events = AsyncStream<Void>.makeStream()
-  private var continuation: CheckedContinuation<Void, Never>?
-  func started() -> AsyncStream<Void> { events.stream }
-  func validateAccess(_ access: ImageAccess) async {
-    await withCheckedContinuation {
-      continuation = $0
-      events.continuation.yield(())
-    }
-  }
-  func finish() {
-    continuation?.resume()
-    continuation = nil
-  }
-  func preview(_ request: ImageRequest) -> LoadedImage? { nil }
-  func load(_ request: ImageRequest) throws -> LoadedImage { throw ImageLoadError.unavailable }
-}
-@MainActor private final class ResumeAudio: GalleryAudioLease {
-  func release() {}
-}
 
 @MainActor struct MediaPlaybackResumeTests {
   private let owner = AccountRef(id: AccountID(userID: "resume-reader"), sessionGeneration: 1)
@@ -109,7 +84,7 @@ private actor ResumeAuthorizationGate: ImageLoading {
     }
     let pool = InlinePlaybackPool()
     await model.start(
-      media: media(), owner: owner, images: ResumeAccess(), pool: pool,
+      media: media(), owner: owner, images: ImageAccessDouble(), pool: pool,
       environment: environment, manual: false, context: context)
     model.readyForDisplay(true, generation: model.generation)
     session.position = 12
@@ -118,7 +93,7 @@ private actor ResumeAuthorizationGate: ImageLoading {
     #expect(model.phase == .paused && model.firstFrameReady)
     #expect(session.stops == 0 && session.pauses == 1)
     await model.start(
-      media: media(), owner: owner, images: ResumeAccess(), pool: pool,
+      media: media(), owner: owner, images: ImageAccessDouble(), pool: pool,
       environment: environment, manual: true, context: context)
     #expect(creations == 1 && model.generation == token && session.position == 12)
     #expect(model.phase == .playing && session.plays == 2)
@@ -136,15 +111,16 @@ private actor ResumeAuthorizationGate: ImageLoading {
     }
     let pool = InlinePlaybackPool()
     await inline.start(
-      media: media(), owner: owner, images: ResumeAccess(), pool: pool,
+      media: media(), owner: owner, images: ImageAccessDouble(), pool: pool,
       environment: environment, manual: true, context: context)
     #expect(initialPlan?.startsMuted == false)
     inlineSession.position = 12
     let gallerySession = ResumeSession()
     let gallery = GalleryPlaybackModel(
-      makeSession: { _ in gallerySession }, acquireAudio: { ResumeAudio() }, supportsPiP: { false })
+      makeSession: { _ in gallerySession }, acquireAudio: { AudioLeaseDouble() },
+      supportsPiP: { false })
     await gallery.start(
-      media: media(), owner: owner, images: ResumeAccess(), pool: pool, context: context)
+      media: media(), owner: owner, images: ImageAccessDouble(), pool: pool, context: context)
     #expect(inlineSession.stops == 1 && gallerySession.seeks == [12])
     gallerySession.position = 24
     gallerySession.pause()
@@ -156,13 +132,13 @@ private actor ResumeAuthorizationGate: ImageLoading {
       return returnedSession
     }
     await returned.start(
-      media: media(), owner: owner, images: ResumeAccess(), pool: pool,
+      media: media(), owner: owner, images: ImageAccessDouble(), pool: pool,
       environment: environment, manual: false, context: context)
     #expect(returnedSession.seeks == [24])
     #expect(returnedPlan?.startsMuted == true)
     #expect(returnedSession.plays == 0 && returned.phase == .paused)
     await returned.start(
-      media: media(), owner: owner, images: ResumeAccess(), pool: pool,
+      media: media(), owner: owner, images: ImageAccessDouble(), pool: pool,
       environment: environment, manual: true, context: context)
     #expect(returnedSession.plays == 1 && returnedSession.seeks == [24])
     returned.stop()
@@ -195,7 +171,7 @@ private actor ResumeAuthorizationGate: ImageLoading {
     }
     let firstStart = Task {
       await model.start(
-        media: item, owner: owner, images: ResumeAccess(), pool: pool,
+        media: item, owner: owner, images: ImageAccessDouble(), pool: pool,
         environment: environment, manual: false, context: context)
     }
     #expect(await firstEvents.next() == 24)
@@ -205,7 +181,7 @@ private actor ResumeAuthorizationGate: ImageLoading {
     try #require(context.position(media: item, owner: owner) == expected)
     let secondStart = Task {
       await model.start(
-        media: item, owner: owner, images: ResumeAccess(), pool: pool,
+        media: item, owner: owner, images: ImageAccessDouble(), pool: pool,
         environment: environment, manual: false, context: context)
     }
     #expect(await secondEvents.next() == 24)
@@ -219,7 +195,7 @@ private actor ResumeAuthorizationGate: ImageLoading {
     secondGate.finish()
     await secondStart.value
     await model.start(
-      media: item, owner: owner, images: ResumeAccess(), pool: pool,
+      media: item, owner: owner, images: ImageAccessDouble(), pool: pool,
       environment: environment, manual: false, context: context)
     #expect(final.seeks == [24] && final.plays == (paused ? 0 : 1))
     #expect(first.plays == 0 && second.plays == 0)
@@ -235,8 +211,8 @@ private actor ResumeAuthorizationGate: ImageLoading {
     _ = context.position(media: item, owner: owner)
     context.save(.init(seconds: 24, paused: false), media: item, owner: owner)
     let expected = MediaPlaybackPosition(seconds: 24, paused: true)
-    let access = ResumeAuthorizationGate()
-    var events = await access.started().makeAsyncIterator()
+    let access = ImageAccessDouble(held: true)
+    var events = await access.stream().makeAsyncIterator()
     let first = ResumeSession()
     var creations = 0
     let model = InlinePlaybackModel { _ in
@@ -262,10 +238,10 @@ private actor ResumeAuthorizationGate: ImageLoading {
     if leavesBeforeCompletion {
       model.stop()
       await returned.start(
-        media: item, owner: owner, images: ResumeAccess(), pool: pool,
+        media: item, owner: owner, images: ImageAccessDouble(), pool: pool,
         environment: environment, manual: false, context: context)
     }
-    await access.finish()
+    await access.release()
     await start.value
     if leavesBeforeCompletion {
       #expect(creations == 0 && model.phase == .idle)
@@ -297,7 +273,7 @@ private actor ResumeAuthorizationGate: ImageLoading {
     let final = ResumeSession()
     var sessions = [first, second, final]
     let model = GalleryPlaybackModel(
-      makeSession: { _ in sessions.removeFirst() }, acquireAudio: { ResumeAudio() },
+      makeSession: { _ in sessions.removeFirst() }, acquireAudio: { AudioLeaseDouble() },
       supportsPiP: { false })
     let pool = InlinePlaybackPool()
     defer {
@@ -307,7 +283,7 @@ private actor ResumeAuthorizationGate: ImageLoading {
     }
     let firstStart = Task {
       await model.start(
-        media: item, owner: owner, images: ResumeAccess(), pool: pool, context: context)
+        media: item, owner: owner, images: ImageAccessDouble(), pool: pool, context: context)
     }
     #expect(await firstEvents.next() == 24)
     #expect(first.position == 0)
@@ -316,7 +292,7 @@ private actor ResumeAuthorizationGate: ImageLoading {
     try #require(context.position(media: item, owner: owner) == expected)
     let secondStart = Task {
       await model.start(
-        media: item, owner: owner, images: ResumeAccess(), pool: pool, context: context)
+        media: item, owner: owner, images: ImageAccessDouble(), pool: pool, context: context)
     }
     #expect(await secondEvents.next() == 24)
     second.onControl?(.paused)
@@ -329,7 +305,7 @@ private actor ResumeAuthorizationGate: ImageLoading {
     secondGate.finish()
     await secondStart.value
     await model.start(
-      media: item, owner: owner, images: ResumeAccess(), pool: pool, context: context)
+      media: item, owner: owner, images: ImageAccessDouble(), pool: pool, context: context)
     #expect(final.seeks == [24] && final.plays == (paused ? 0 : 1))
     #expect(first.plays == 0 && second.plays == 0)
   }
@@ -341,7 +317,7 @@ private actor ResumeAuthorizationGate: ImageLoading {
     let model = InlinePlaybackModel { _ in session }
     let pool = InlinePlaybackPool()
     await model.start(
-      media: media(), owner: owner, images: ResumeAccess(), pool: pool,
+      media: media(), owner: owner, images: ImageAccessDouble(), pool: pool,
       environment: environment, context: context)
     model.pause()
     #expect(model.presents(media(), owner: owner, context: context))
@@ -390,7 +366,7 @@ private actor ResumeAuthorizationGate: ImageLoading {
       return ResumeSession()
     }
     await model.start(
-      media: changed, owner: owner, images: ResumeAccess(), pool: InlinePlaybackPool(),
+      media: changed, owner: owner, images: ImageAccessDouble(), pool: InlinePlaybackPool(),
       environment: environment, context: first)
     #expect(created == 0 && model.phase == .idle)
   }

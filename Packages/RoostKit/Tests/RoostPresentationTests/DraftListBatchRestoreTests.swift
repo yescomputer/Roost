@@ -9,58 +9,8 @@ import Testing
 
 @testable import RoostUI
 
-@Suite(.timeLimit(.minutes(1))) @MainActor struct DraftListBatchRestoreTests {
-  private struct Fixture {
-    let owner: AccountRef
-    let database: PersistenceActor
-    let drafts: DraftStore
-    let threads: ThreadDraftStore
-    let attachments: AttachmentStore
-    let root: URL
-  }
-
-  private func setup(userID: String = "batch-draft-list") async throws -> Fixture {
-    let database = try await PersistenceActor.open(inMemory: true)
-    let owner = AccountRef(id: AccountID(userID: userID), sessionGeneration: 1)
-    let context = UUID()
-    try await database.beginLogin(account: owner.id, contextID: context)
-    try await database.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: owner.id, loginContextID: context),
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await database.commitLogin(contextID: context)
-    try await database.finishLoginCleanup(contextID: context)
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    return Fixture(
-      owner: owner, database: database, drafts: DraftStore(persistence: database),
-      threads: ThreadDraftStore(persistence: database), attachments: AttachmentStore(root: root),
-      root: root)
-  }
-
-  private func coordinators(
-    _ f: Fixture, publisher: any PostCreating
-  ) throws -> (PublishCoordinator, ThreadPublishCoordinator) {
-    let publishing = PublishCoordinator(
-      drafts: f.drafts, attachments: f.attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(),
-        scratch: f.root.appendingPathComponent("segments")),
-      publisher: publisher, category: { _, _ in nil }, threadDrafts: f.threads)
-    let threadPublishing = ThreadPublishCoordinator(
-      threads: f.threads, drafts: f.drafts, publishing: publishing,
-      verifier: UnavailableThreadVerifier())
-    return (publishing, threadPublishing)
-  }
-
-  private func thread(_ owner: AccountID, prefix: String) -> ThreadDraft {
-    ThreadDraft(
-      owner: owner,
-      items: [
-        Draft(owner: owner, target: .newPost, text: "\(prefix) part 1"),
-        Draft(owner: owner, target: .newPost, text: "\(prefix) part 2"),
-      ])
-  }
+@Suite(.timeLimit(.minutes(1))) @MainActor struct DraftListBatchRestoreTests: DraftListBatchSuite {
+  let defaultUserID = "batch-draft-list"
 
   @Test func batchRestoreHandlesAllDraftStatesWithoutRepublishing() async throws {
     let f = try await setup()
@@ -106,7 +56,7 @@ import Testing
       Draft(owner: f.owner.id, target: .newPost, text: "In-flight running draft"),
       owner: f.owner)
 
-    let publisher = PausedBatchPublisher()
+    let publisher = PausedPostPublisher(.threads, postID: "paused-batch-post")
     let (publishing, threadPublishing) = try coordinators(f, publisher: publisher)
     _ = try await publishing.start(running, owner: f.owner)
     await publisher.entered()
@@ -165,7 +115,7 @@ import Testing
     let savedThread = try await f.threads.save(
       thread(f.owner.id, prefix: "Unchanged"), owner: f.owner)
 
-    let publisher = PausedBatchPublisher()
+    let publisher = PausedPostPublisher(.threads, postID: "paused-batch-post")
     let (publishing, threadPublishing) = try coordinators(f, publisher: publisher)
     let list = DraftListModel(
       owner: f.owner, store: f.drafts, publishing: publishing,
@@ -257,7 +207,7 @@ import Testing
     let runningThread = try await f.threads.save(
       thread(f.owner.id, prefix: "Running"), owner: f.owner)
 
-    let publisher = PausedBatchPublisher()
+    let publisher = PausedPostPublisher(.threads, postID: "paused-batch-post")
     let (publishing, threadPublishing) = try coordinators(f, publisher: publisher)
     _ = try await threadPublishing.start(runningThread, owner: f.owner)
     await publisher.entered()
@@ -365,7 +315,7 @@ import Testing
     let threadReceipt = try await f.threads.beginPublication(next, grant: grant, owner: f.owner)
     await f.threads.end(grant)
 
-    let publisher = PausedBatchPublisher()
+    let publisher = PausedPostPublisher(.threads, postID: "paused-batch-post")
     let (publishing, threadPublishing) = try coordinators(f, publisher: publisher)
     let strippingStore = SnapshotStrippingDraftStore(base: f.drafts)
     let list = DraftListModel(
@@ -395,7 +345,7 @@ import Testing
       Draft(owner: f.owner.id, target: .newPost, text: "Deletable draft"), owner: f.owner)
     let group = try await f.threads.save(thread(f.owner.id, prefix: "Deletable"), owner: f.owner)
 
-    let publisher = PausedBatchPublisher()
+    let publisher = PausedPostPublisher(.threads, postID: "paused-batch-post")
     let (publishing, threadPublishing) = try coordinators(f, publisher: publisher)
     let list = DraftListModel(
       owner: f.owner, store: f.drafts, publishing: publishing,
@@ -443,66 +393,10 @@ import Testing
   }
 }
 
-private struct UnavailableThreadVerifier: ThreadPostVerifying {
-  func detail(_ post: PostIdentity, owner: AccountRef) async throws -> ThreadPostDetail {
-    throw ThreadDetailError.unconfirmed
-  }
-}
-
-private struct SnapshotStrippingDraftStore: DraftStoring {
+private struct SnapshotStrippingDraftStore: ForwardingDraftStoring {
   let base: DraftStore
-  func validateOwner(_ owner: AccountRef) async throws {
-    try await base.validateOwner(owner)
-  }
   func drafts(owner: AccountRef) async throws -> DraftBatch {
     let batch = try await base.drafts(owner: owner)
     return DraftBatch(drafts: batch.drafts, unreadable: batch.unreadable, threads: batch.threads)
-  }
-  func draft(_ id: UUID, owner: AccountRef) async throws -> Draft? {
-    try await base.draft(id, owner: owner)
-  }
-  func save(_ draft: Draft, owner: AccountRef) async throws -> Draft {
-    try await base.save(draft, owner: owner)
-  }
-  @discardableResult
-  func delete(_ id: UUID, revision: UUID, owner: AccountRef) async throws -> [DraftAttachment] {
-    try await base.delete(id, revision: revision, owner: owner)
-  }
-}
-
-private actor PausedBatchPublisher: PostCreating {
-  nonisolated var capabilities: PostCreationCapabilities { [.standard, .threadItem] }
-  private var waiting: CheckedContinuation<Void, Never>?
-  private var arrivals: [CheckedContinuation<Void, Never>] = []
-  private(set) var calls = 0
-
-  func create(
-    _ request: PostCreation, owner: AccountRef,
-    beforeSend: @escaping @Sendable () async throws -> Void,
-    onDispatched: @escaping @Sendable () -> Void
-  ) async throws -> PostIdentity {
-    switch request {
-    case .standard, .threadItem:
-      try await beforeSend()
-      calls += 1
-      onDispatched()
-      await withCheckedContinuation { continuation in
-        waiting = continuation
-        for arrival in arrivals { arrival.resume() }
-        arrivals.removeAll()
-      }
-      return PostIdentity(postID: "paused-batch-post")
-    default:
-      throw PublishingError.unavailable
-    }
-  }
-
-  func entered() async {
-    if waiting == nil { await withCheckedContinuation { arrivals.append($0) } }
-  }
-
-  func release() {
-    waiting?.resume()
-    waiting = nil
   }
 }

@@ -69,23 +69,12 @@ struct AccountAvatarModelTests {
 
   /// An opaque image, wider than tall, in one colour.
   private func source(width: Int = 8, height: Int = 4) throws -> CGImage {
-    let context = try #require(
-      unsafe CGContext(
-        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-        space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-    context.setFillColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1)
-    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-    return try #require(context.makeImage())
+    try filledImage(width: width, height: height) {
+      $0.setFillColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1)
+    }
   }
   private func loaded(_ image: CGImage) throws -> LoadedImage {
-    LoadedImage(
-      decoded: try DecodedImage(
-        image: image, sourceWidth: image.width, sourceHeight: image.height,
-        requestedMaximumDimension: max(image.width, image.height)),
-      candidate: ImageCandidate(
-        url: try #require(URL(string: "https://example.invalid/avatar")), quality: .small),
-      source: .network)
+    try loadedImage(image, url: "https://example.invalid/avatar")
   }
   private func url(_ name: String) throws -> URL {
     try #require(URL(string: "https://pbs.twimg.com/profile_images/1/\(name)_normal.jpg"))

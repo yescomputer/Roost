@@ -57,19 +57,8 @@ struct ImagePresentationTests {
     model.cancel()
   }
   private func image(_ id: String) throws -> LoadedImage {
-    let context = try #require(
-      unsafe CGContext(
-        data: nil, width: 2, height: 2, bitsPerComponent: 8, bytesPerRow: 8,
-        space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-    let decoded = try DecodedImage(
-      image: #require(context.makeImage()), sourceWidth: 2, sourceHeight: 2,
-      requestedMaximumDimension: 2)
-    return LoadedImage(
-      decoded: decoded,
-      candidate: ImageCandidate(
-        url: try #require(URL(string: "https://example.invalid/" + id)), quality: .small),
-      source: .network)
+    try loadedImage(
+      filledImage(width: 2, height: 2, bytesPerRow: 8), url: "https://example.invalid/" + id)
   }
   private func request(_ id: String) throws -> ImageRequest {
     ImageRequest(

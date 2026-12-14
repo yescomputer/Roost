@@ -416,23 +416,12 @@ import Testing
   private func makeFixture() async throws -> Fixture {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let database = try await PersistenceActor.open(inMemory: true)
-    let owner = AccountRef(id: AccountID(userID: "100001"), sessionGeneration: 1)
-    let context = UUID()
-    try await database.beginLogin(account: owner.id, contextID: context)
-    try await database.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: owner.id, loginContextID: context),
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await database.commitLogin(contextID: context)
-    try await database.finishLoginCleanup(contextID: context)
+    let owner = try await installOfflineLogin(userID: "100001", in: database)
     let drafts = DraftStore(persistence: database)
     let attachments = AttachmentStore(root: root)
-    let uploader = MediaUploader(
-      commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root)
-    let coordinator = PublishCoordinator(
-      drafts: drafts, attachments: attachments, uploader: uploader, publisher: StubPostCreator(),
-      category: { _, _ in "tweet_image" })
+    let coordinator = try offlinePublishCoordinator(
+      drafts: drafts, attachments: attachments, scratch: root,
+      publisher: UnavailablePostPublisher(capabilities: [.standard]), category: "tweet_image")
     return Fixture(
       owner: owner, drafts: drafts, attachments: attachments, coordinator: coordinator, root: root)
   }
@@ -450,18 +439,6 @@ import Testing
 
 private func currentThreadIsMain() -> Bool {
   Thread.isMainThread
-}
-
-private struct StubPostCreator: PostCreating {
-  var capabilities: PostCreationCapabilities { [.standard] }
-  func create(
-    _ request: PostCreation,
-    owner: AccountRef,
-    beforeSend: @escaping @Sendable () async throws -> Void,
-    onDispatched: @escaping @Sendable () -> Void
-  ) async throws -> PostIdentity {
-    throw PublishingError.unavailable
-  }
 }
 
 /// Every editor decides between synchronous and off-main length measurement with this one rule:

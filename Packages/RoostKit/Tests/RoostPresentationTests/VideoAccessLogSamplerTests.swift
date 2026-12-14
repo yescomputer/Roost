@@ -1,5 +1,4 @@
 import RoostDiagnostics
-import Synchronization
 import Testing
 
 @testable import RoostUI
@@ -35,10 +34,8 @@ struct VideoAccessLogSamplerTests {
   }
 
   @Test @MainActor func playbackStateRecordsAccessSampleOnlyWhileActive() {
-    let observed = Mutex<[DiagnosticObservation]>([])
-    let diagnostics = Diagnostics(category: .ui) { entry in
-      observed.withLock { $0.append(entry) }
-    }
+    let observed = DiagnosticsLog<DiagnosticObservation>()
+    let diagnostics = observed.diagnostics { $0 }
     let state = PlaybackState(diagnostics: diagnostics)
     let sample = VideoPlaybackAccessSample(
       surface: .inline, kind: .video, transferredBytes: 128_000, stallCount: 1,

@@ -17,58 +17,9 @@ import Testing
 
 /// Publication claims across a real cancellation, cold restore and the plain create path, the
 /// probe manifest's copy-on-write, and the synthetic account staying offline.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct PublishClaimRecoveryTests {
-  private let owner = AccountRef(id: AccountID(userID: "900101"), sessionGeneration: 1)
-
-  private func setup() async throws -> (DraftStore, AttachmentStore, URL) {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    let database = try await PersistenceActor.open(
-      url: root.appendingPathComponent("drafts.store"))
-    let context = UUID()
-    try await database.beginLogin(account: owner.id, contextID: context)
-    try await database.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: owner.id, loginContextID: context),
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await database.commitLogin(contextID: context)
-    try await database.finishLoginCleanup(contextID: context)
-    return (DraftStore(persistence: database), AttachmentStore(root: root), root)
-  }
-
-  private func photo(_ attachments: AttachmentStore, _ root: URL) throws -> DraftAttachment {
-    let url = root.appendingPathComponent("picked-\(UUID().uuidString).png")
-    try FileManager.default.createDirectory(
-      at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try Data(repeating: 5, count: 24).write(to: url)
-    return try attachments.importFile(from: url, owner: owner.id, contentType: "image/png")
-  }
-
-  private func coordinator(
-    _ drafts: DraftStore, _ attachments: AttachmentStore, _ root: URL,
-    _ intents: any PostCreating
-  ) throws -> PublishCoordinator {
-    PublishCoordinator(
-      drafts: drafts, attachments: attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-      publisher: intents,
-      category: { _, _ in nil })
-  }
-
-  private func tagged(_ drafts: DraftStore, _ attachments: AttachmentStore, _ root: URL)
-    async throws -> Draft
-  {
-    var draft = Draft(owner: owner.id, target: .newPost, text: "tagged")
-    draft.attachments = [try photo(attachments, root)]
-    draft.attachments[0].upload = UploadedMedia(
-      mediaID: "media-1", byteCount: 1, sha256: "s", uploadedAt: Date())
-    draft.attachments[0].taggedUsers = [
-      try #require(
-        MediaTaggedUser(user: UserIdentity(userID: "17"), name: "Tag", username: "tag"))
-    ]
-    return try await drafts.save(draft, owner: owner)
-  }
+@Suite(.timeLimit(.minutes(1))) @MainActor struct PublishClaimRecoveryTests: IntentPublishingSuite {
+  let owner = AccountRef(id: AccountID(userID: "900101"), sessionGeneration: 1)
+  let photoFill: (byte: UInt8, count: Int) = (5, 24)
 
   /// F05(1): cancelling the real task before the create releases the claim. The store's
   /// cancellation check makes a same-task release fail, so this needs the detached path.
@@ -143,11 +94,8 @@ import Testing
     let (drafts, attachments, root) = try await setup()
     defer { try? FileManager.default.removeItem(at: root) }
     let stub = FailingPosts(failure: error)
-    let publishing = PublishCoordinator(
-      drafts: drafts, attachments: attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-      publisher: stub, category: { _, _ in nil })
+    let publishing = try offlinePublishCoordinator(
+      drafts: drafts, attachments: attachments, scratch: root, publisher: stub)
     let saved = try await drafts.save(
       Draft(owner: owner.id, target: .newPost, text: "plain"), owner: owner)
     do {
@@ -159,11 +107,8 @@ import Testing
     }
     let receipt = try await drafts.publication(for: saved.id, owner: owner)
     #expect(receipt != nil)
-    let fresh = PublishCoordinator(
-      drafts: drafts, attachments: attachments,
-      uploader: MediaUploader(
-        commands: UnavailableUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
-      publisher: stub, category: { _, _ in nil })
+    let fresh = try offlinePublishCoordinator(
+      drafts: drafts, attachments: attachments, scratch: root, publisher: stub)
     let restored = try #require(try await fresh.restore(saved, owner: owner))
     #expect(restored.dispatched)
   }

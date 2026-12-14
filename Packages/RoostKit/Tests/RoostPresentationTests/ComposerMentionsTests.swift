@@ -11,10 +11,6 @@ import RoostText
 import RoostUI
 import Testing
 
-private actor ImmediateMentionClock: RequestClock {
-  func now() -> Duration { .zero }
-  func sleep(for duration: Duration) {}
-}
 private actor HeldMentions: MentionSuggesting {
   private let events = AsyncStream<String>.makeStream(bufferingPolicy: .unbounded)
   private var pending: [String: CheckedContinuation<[MentionCandidate], any Error>] = [:]
@@ -55,7 +51,7 @@ private actor HeldMentions: MentionSuggesting {
   func newerTextOwnsSuggestionsAndEveryReadCarriesTheCapturedAccount() async throws {
     let source = HeldMentions()
     var events = await source.stream().makeAsyncIterator()
-    let model = ComposerMentionsModel(source: source, owner: owner, clock: ImmediateMentionClock())
+    let model = ComposerMentionsModel(source: source, owner: owner, clock: ImmediateRequestClock())
     model.update(text: "@a", selection: TextOffsets(2, 2))
     #expect(await events.next() == "a")
     model.update(text: "@b", selection: TextOffsets(2, 2))
@@ -72,7 +68,7 @@ private actor HeldMentions: MentionSuggesting {
   func markedInputAndDismissalDiscardPendingResults() async throws {
     let source = HeldMentions()
     var events = await source.stream().makeAsyncIterator()
-    let model = ComposerMentionsModel(source: source, owner: owner, clock: ImmediateMentionClock())
+    let model = ComposerMentionsModel(source: source, owner: owner, clock: ImmediateRequestClock())
     model.update(text: "@a", selection: TextOffsets(2, 2))
     #expect(await events.next() == "a")
     model.update(text: "@a", selection: TextOffsets(2, 2), isComposing: true)
@@ -87,19 +83,19 @@ private actor HeldMentions: MentionSuggesting {
   }
 
   @Test func noSourceOrInvalidContextDoesNotInventRemoteSuggestions() async {
-    let model = ComposerMentionsModel(source: nil, owner: owner, clock: ImmediateMentionClock())
+    let model = ComposerMentionsModel(source: nil, owner: owner, clock: ImmediateRequestClock())
     model.update(text: "@a", selection: TextOffsets(2, 2))
     #expect(model.query?.prefix == "a")
     #expect(model.candidates.isEmpty)
     let source = HeldMentions()
-    let other = ComposerMentionsModel(source: source, owner: owner, clock: ImmediateMentionClock())
+    let other = ComposerMentionsModel(source: source, owner: owner, clock: ImmediateRequestClock())
     other.update(text: "a@b", selection: TextOffsets(3, 3))
     #expect(other.query == nil)
     #expect(await source.owners.isEmpty)
   }
 
   @Test func aCompletedHandleStaysDismissedUntilEditingOrMovingTheCaret() {
-    let model = ComposerMentionsModel(source: nil, owner: owner, clock: ImmediateMentionClock())
+    let model = ComposerMentionsModel(source: nil, owner: owner, clock: ImmediateRequestClock())
     model.completed(text: "@reader, thanks", selection: TextOffsets(7, 7))
     model.update(text: "@reader, thanks", selection: TextOffsets(7, 7))
     #expect(model.query == nil)

@@ -5,37 +5,12 @@ import Testing
 @testable import RoostUI
 
 @MainActor struct TranslationSettingsModelTests {
-  private actor MemoryConfigStore: TranslationConfigurationStoring {
-    var config: TranslationServiceConfiguration = .default
-    func load() async throws -> TranslationServiceConfiguration { config }
-    func save(_ configuration: TranslationServiceConfiguration) async throws {
-      config = configuration
-    }
-  }
-
-  private actor MemoryKeyStore: TranslationAPIKeyStoring {
-    var keys: [UUID: String] = [:]
-    func readKey(for serviceID: UUID) async throws -> String? { keys[serviceID] }
-    func saveKey(_ key: String, for serviceID: UUID) async throws { keys[serviceID] = key }
-    func removeKey(for serviceID: UUID) async throws { keys.removeValue(forKey: serviceID) }
-    func hasKey(for serviceID: UUID) async -> Bool { keys[serviceID] != nil }
-  }
-
-  private struct MockTester: CloudTranslationTesting {
-    let outcome: Result<RoostDomain.Translation, PostTranslationError>
-    func testConfiguration(
-      _ service: CloudTranslationService, apiKey: String?, targetLanguage: String
-    ) async -> Result<RoostDomain.Translation, PostTranslationError> {
-      outcome
-    }
-  }
-
   @Test func manageServicesAuthorizationDestinationResetAndPerServiceCacheClear() async throws {
-    let configStore = MemoryConfigStore()
-    let keyStore = MemoryKeyStore()
+    let configStore = InMemoryTranslationConfigStore()
+    let keyStore = InMemoryTranslationKeyStore()
     @MainActor final class Recorder { var providers: [String] = [] }
     let cleared = Recorder()
-    let tester = MockTester(
+    let tester = CloudTranslationTesterDouble(
       outcome: .success(
         RoostDomain.Translation(
           sourceRevision: "sample", text: "示例译文", detectedSource: "en",
@@ -105,8 +80,8 @@ import Testing
   }
 
   @Test func startupLoadSkipsCacheCountingWhileSettingsRefreshPopulatesCounts() async throws {
-    let configStore = MemoryConfigStore()
-    let keyStore = MemoryKeyStore()
+    let configStore = InMemoryTranslationConfigStore()
+    let keyStore = InMemoryTranslationKeyStore()
     var service = CloudTranslationService(
       name: "Cloud", kind: .openAICompatible, baseURL: "https://api.example.test/v1",
       model: "model-1")
@@ -127,7 +102,7 @@ import Testing
     let model = TranslationSettingsModel(
       configStore: configStore,
       keyStore: keyStore,
-      tester: MockTester(outcome: .failure(.unavailable)),
+      tester: CloudTranslationTesterDouble(outcome: .failure(.unavailable)),
       countCacheEntries: { providerKey in await recorder.count(providerKey) })
 
     // Startup loads configuration and Keychain presence without reading cache shards.

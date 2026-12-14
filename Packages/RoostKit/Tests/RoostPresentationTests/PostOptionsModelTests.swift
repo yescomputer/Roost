@@ -141,16 +141,7 @@ private actor CategorizedDisclosureStub: ContentDisclosureManaging {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let databaseURL = root.appendingPathComponent("drafts.store")
     let database = try await PersistenceActor.open(url: databaseURL)
-    let account = AccountRef(id: AccountID(userID: "100201"), sessionGeneration: 1)
-    let context = UUID()
-    try await database.beginLogin(account: account.id, contextID: context)
-    try await database.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: account.id, loginContextID: context),
-        credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await database.commitLogin(contextID: context)
-    try await database.finishLoginCleanup(contextID: context)
+    let account = try await installOfflineLogin(userID: "100201", in: database)
     return (
       ComposerModel(
         owner: account, draft: draft, drafts: DraftStore(persistence: database),

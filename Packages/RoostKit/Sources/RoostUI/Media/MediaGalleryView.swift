@@ -236,16 +236,16 @@ struct MediaGalleryView: View {
           if item.collection.count == 1 {
             page(item.media)
           } else {
-            TabView(
-              selection: Binding(
+            GalleryPagingView(
+              collection: item.collection,
+              selectedID: Binding(
                 get: { item.selectedID }, set: { item.selectedID = $0 }
-              )
-            ) {
-              ForEach(item.collection) { media in
-                page(media).clipped().tag(media.id)
-              }
+              ),
+              isScrollEnabled: !playback.isHoldingPlaybackRate,
+              reduceMotion: reduceMotion
+            ) { media in
+              page(media)
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
           }
         #else
           page(item.media)

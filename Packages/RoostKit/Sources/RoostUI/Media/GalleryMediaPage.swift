@@ -20,15 +20,18 @@ struct GalleryMediaPage: View {
   @Environment(\.displayScale) private var displayScale
   @Environment(\.readingDisplay.imageQuality) private var imageQuality
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var zoom = GalleryZoom()
   @State private var imageLoaded = false
-  @GestureState private var touch = ZoomTouch()
-  private struct ZoomTouch {
-    var magnification: CGFloat = 1
-    var translation = CGSize.zero
-    var anchor = UnitPoint.center
-  }
+  @State private var isZoomed = false
+  @State private var resetZoomToken = 0
   private var selected: Bool { media.id == selection.selectedID }
+  private var pagingNeighbors: GalleryPhotoZoomPolicy.PagingNeighbors {
+    guard let index = selection.collection.firstIndex(where: { $0.id == media.id }) else {
+      return .none
+    }
+    return GalleryPhotoZoomPolicy.PagingNeighbors(
+      hasPrevious: index > 0,
+      hasNext: index + 1 < selection.collection.count)
+  }
   var body: some View {
     // Keep one page root while loading changes into a native player. A transparent Group
     // changes the paging container's child during a swipe and can strand its transition.
@@ -92,76 +95,57 @@ struct GalleryMediaPage: View {
       } else if let url = media.previewURL,
         let resource = try? ImageVariantResolver.resolve(url)
       {
-        GeometryReader { geometry in
-          let image = CGSize(
-            width: media.width.map(CGFloat.init) ?? geometry.size.width,
-            height: media.height.map(CGFloat.init) ?? geometry.size.height)
-          let transformed = zoom.transformed(
-            factor: touch.magnification,
-            translation: touch.translation,
-            anchor: CGPoint(
-              x: touch.anchor.x * geometry.size.width, y: touch.anchor.y * geometry.size.height),
-            canvas: geometry.size, image: image, elastic: !reduceMotion)
-          RemoteImage(
-            request: ImageRequest(
+        let imageLabel = media.alt ?? String(localized: "Post media")
+        #if canImport(UIKit)
+          GalleryPhotoSurface(
+            resource: resource,
+            owner: owner,
+            preference: originalQuality ? .explicit(.original) : imageQuality,
+            environment: environment,
+            displayScale: displayScale,
+            loader: images,
+            fallbackAspectSize: CGSize(
+              width: media.width.map(CGFloat.init) ?? 0,
+              height: media.height.map(CGFloat.init) ?? 0),
+            imageLabel: imageLabel,
+            isSelected: selected,
+            neighbors: pagingNeighbors,
+            allowsDragDismiss: dragDismiss != nil,
+            reduceMotion: reduceMotion,
+            resetToken: resetZoomToken,
+            onLoadedChange: { loaded in
+              imageLoaded = loaded
+              if !loaded { isZoomed = false }
+            },
+            onZoomedChange: { isZoomed = $0 },
+            onSingleTap: { toggleChrome?() },
+            onDragDismiss: dragDismiss
+          )
+          .accessibilityElement(children: .contain)
+          .accessibilityIdentifier("gallery-photo")
+        #else
+          GeometryReader { geometry in
+            let request = ImageRequest(
               resource: resource, access: .account(owner),
               preference: originalQuality ? .explicit(.original) : imageQuality,
               environment: environment,
               maximumDimension: ImageRequest.displayDimension(
-                max(geometry.size.width, geometry.size.height) * displayScale)),
-            loader: images, imageLabel: media.alt ?? String(localized: "Post media"),
-            onLoadedChange: { loaded in
-              imageLoaded = loaded
-              if !loaded { zoom = GalleryZoom() }
-            }
-          )
-          .accessibilityLabel(media.alt ?? String(localized: "Post media"))
-          .frame(width: geometry.size.width, height: geometry.size.height)
-          .scaleEffect(transformed.scale).offset(transformed.offset)
-          .frame(width: geometry.size.width, height: geometry.size.height)
-          .clipped().contentShape(Rectangle())
-          .gesture(
-            MagnifyGesture().simultaneously(
-              with: zoom.scale > 1 ? DragGesture(minimumDistance: 8) : nil
-            )
-            .updating($touch) { value, state, _ in
-              state.magnification = value.first?.magnification ?? 1
-              state.anchor = value.first?.startAnchor ?? .center
-              state.translation = value.second?.translation ?? .zero
-            }.onEnded { value in
-              let anchor = value.first?.startAnchor ?? .center
-              withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.2)) {
-                zoom = zoom.transformed(
-                  factor: value.first?.magnification ?? 1,
-                  translation: value.second?.translation ?? .zero,
-                  anchor: CGPoint(
-                    x: anchor.x * geometry.size.width, y: anchor.y * geometry.size.height),
-                  canvas: geometry.size, image: image)
+                max(geometry.size.width, geometry.size.height) * displayScale))
+            RemoteImage(
+              request: request, loader: images, imageLabel: imageLabel,
+              onLoadedChange: { loaded in
+                imageLoaded = loaded
+                if !loaded { isZoomed = false }
               }
-            }, including: imageLoaded ? .all : .subviews
-          )
-          // An unzoomed photo closes with a downward drag when no zoom transition offers one.
-          .simultaneousGesture(
-            DragGesture(minimumDistance: 24).onEnded { value in
-              let drag = value.translation
-              guard zoom.scale == 1, drag.height > 120, abs(drag.width) < drag.height / 2
-              else { return }
-              dragDismiss?()
-            }, including: dragDismiss != nil && zoom.scale == 1 ? .all : .subviews
-          )
-          .onTapGesture(count: 2) { point in
-            guard imageLoaded else { return }
-            withAnimation(reduceMotion ? nil : .snappy) {
-              zoom = zoom.doubleTapped(at: point, canvas: geometry.size, image: image)
-            }
+            )
+            .accessibilityLabel(imageLabel)
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .clipped().contentShape(Rectangle())
+            .onTapGesture(count: 1) { toggleChrome?() }
           }
-          .onTapGesture(count: 1) { toggleChrome?() }
-          .onChange(of: geometry.size) {
-            zoom = zoom.bounded(canvas: geometry.size, image: image)
-          }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("gallery-photo")
+          .accessibilityElement(children: .contain)
+          .accessibilityIdentifier("gallery-photo")
+        #endif
       } else {
         ContentUnavailableView("Media unavailable", systemImage: "photo")
       }
@@ -177,15 +161,18 @@ struct GalleryMediaPage: View {
     }
     .sensoryFeedback(.selection, trigger: playback.activeHoldPlaybackRate)
     .onChange(of: selected) {
-      if !selected { playback.endHoldPlaybackRate() }
+      if !selected {
+        playback.endHoldPlaybackRate()
+        isZoomed = false
+      }
     }
     .onDisappear {
       playback.endHoldPlaybackRate()
     }
     .overlay(alignment: .topTrailing) {
-      if selected, imageLoaded, zoom.scale != 1 {
+      if selected, imageLoaded, isZoomed {
         Button {
-          zoom = GalleryZoom()
+          resetZoomToken &+= 1
         } label: {
           Label("Reset zoom", systemImage: "arrow.down.right.and.arrow.up.left")
             .labelStyle(.iconOnly).frame(width: 44, height: 44)
@@ -195,3 +182,125 @@ struct GalleryMediaPage: View {
     }
   }
 }
+
+#if canImport(UIKit)
+  /// Connects `ImagePresentation` and network-path retry to the native zooming `UIScrollView`
+  /// without duplicating loading policy or breaking `RemoteImage`'s bucketed request pipeline.
+  private struct GalleryPhotoSurface: View {
+    private struct TaskKey: Hashable {
+      let request: ImageRequest.Identity
+      let loader: ObjectIdentifier
+      let retry: UInt64
+    }
+
+    let resource: RoostMedia.ImageResource
+    let owner: AccountRef
+    let preference: ImageQualityPreference
+    let environment: MediaEnvironment
+    let displayScale: CGFloat
+    let loader: any ImageLoading
+    let fallbackAspectSize: CGSize
+    let imageLabel: String
+    let isSelected: Bool
+    let neighbors: GalleryPhotoZoomPolicy.PagingNeighbors
+    let allowsDragDismiss: Bool
+    let reduceMotion: Bool
+    let resetToken: Int
+    let onLoadedChange: (Bool) -> Void
+    let onZoomedChange: (Bool) -> Void
+    let onSingleTap: () -> Void
+    let onDragDismiss: (() -> Void)?
+
+    @State private var presentationBox = LazyStateBox<ImagePresentation>()
+    @State private var retry: UInt64 = 0
+    @State private var canvasSize: CGSize = .zero
+
+    private var presentation: ImagePresentation { presentationBox.value }
+    private var request: ImageRequest {
+      ImageRequest(
+        resource: resource,
+        access: .account(owner),
+        preference: preference,
+        environment: environment,
+        maximumDimension: ImageRequest.displayDimension(
+          max(canvasSize.width, canvasSize.height) * displayScale))
+    }
+    private var displayedImage: LoadedImage? {
+      presentation.displays(request, loader: loader) ? presentation.image : nil
+    }
+    private var phase: ImagePresentationPhase {
+      presentation.owns(request, loader: loader) ? presentation.phase : .loading
+    }
+
+    var body: some View {
+      ZStack {
+        GeometryReader { geometry in
+          let size = geometry.size
+          ZStack {
+            if displayedImage == nil {
+              Rectangle().fill(.quaternary)
+                .overlay {
+                  if phase == .failed {
+                    Image(systemName: "photo").foregroundStyle(.secondary)
+                  }
+                }
+                .allowsHitTesting(false)
+            }
+            GalleryZoomScrollView(
+              image: displayedImage,
+              sourceIdentity: GalleryPhotoSourceIdentity(
+                resource: resource,
+                access: .account(owner),
+                loader: ObjectIdentifier(loader)),
+              fallbackAspectSize: fallbackAspectSize,
+              imageLabel: imageLabel,
+              isSelected: isSelected,
+              neighbors: neighbors,
+              allowsDragDismiss: allowsDragDismiss,
+              reduceMotion: reduceMotion,
+              resetToken: resetToken,
+              onZoomedChange: onZoomedChange,
+              onSingleTap: onSingleTap,
+              onDragDismiss: onDragDismiss)
+          }
+          .frame(width: size.width, height: size.height)
+          .onAppear {
+            if size.width > 0, size.height > 0, canvasSize != size {
+              canvasSize = size
+            }
+          }
+          .onChange(of: size) { _, next in
+            if next.width > 0, next.height > 0, canvasSize != next {
+              canvasSize = next
+            }
+          }
+        }
+        .ignoresSafeArea()
+      }
+      .overlay(alignment: .topTrailing) {
+        if phase == .failed {
+          RemoteImageRetryButton(padding: 8) {
+            retry &+= 1
+          }
+        }
+      }
+      .task(
+        id: canvasSize.width > 0 && canvasSize.height > 0
+          ? TaskKey(request: request.identity, loader: ObjectIdentifier(loader), retry: retry) : nil
+      ) {
+        guard canvasSize.width > 0, canvasSize.height > 0 else { return }
+        guard !(presentation.owns(request, loader: loader) && presentation.phase == .loaded) else {
+          return
+        }
+        presentation.start(request, using: loader)
+      }
+      .modifier(
+        RemoteImageNetworkRetry {
+          if phase == .failed, presentation.failedWithoutPath { retry &+= 1 }
+        }
+      )
+      .onChange(of: displayedImage != nil, initial: true) { onLoadedChange(displayedImage != nil) }
+      .onDisappear { presentationBox.existing?.suspend() }
+    }
+  }
+#endif

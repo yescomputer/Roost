@@ -94,20 +94,9 @@ public struct RemoteImage: View {
     // Loading shows the quiet placeholder only; a spinner on every image and avatar is noise.
     .overlay(alignment: avatarDiameter == nil ? .topTrailing : .center) {
       if phase == .failed, showsRetryControl {
-        Button {
+        RemoteImageRetryButton(padding: avatarDiameter == nil ? 8 : 0) {
           retry &+= 1
-        } label: {
-          // The arrow stops growing before it reaches the circle's edge, and stays centred.
-          Label("Retry image", systemImage: "arrow.clockwise").labelStyle(.iconOnly)
-            .font(.body.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .frame(width: 44, height: 44)
-            .mediaBadge(in: Circle())
-            .contentShape(Circle())
-            .accessibilityShowsLargeContentViewer()
         }
-        .buttonStyle(.plain)
-        .padding(avatarDiameter == nil ? 8 : 0)
-        .accessibilityIdentifier("retry-image")
       }
     }
     .task(id: TaskKey(request: request.identity, loader: ObjectIdentifier(loader), retry: retry)) {
@@ -135,7 +124,27 @@ public struct RemoteImage: View {
   }
 }
 
-private struct RemoteImageNetworkRetry: ViewModifier {
+struct RemoteImageRetryButton: View {
+  let padding: CGFloat
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      // The arrow stops growing before it reaches the circle's edge, and stays centred.
+      Label("Retry image", systemImage: "arrow.clockwise").labelStyle(.iconOnly)
+        .font(.body.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .frame(width: 44, height: 44)
+        .mediaBadge(in: Circle())
+        .contentShape(Circle())
+        .accessibilityShowsLargeContentViewer()
+    }
+    .buttonStyle(.plain)
+    .padding(padding)
+    .accessibilityIdentifier("retry-image")
+  }
+}
+
+struct RemoteImageNetworkRetry: ViewModifier {
   @Environment(\.networkPath) private var networkPath
   let onSatisfiedPath: () -> Void
 

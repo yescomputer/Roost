@@ -11,21 +11,11 @@ import Testing
 @testable import RoostNetworking
 @testable import RoostPlatform
 
-private let syntheticBearer = "AAAAAAAAAAAAAAAAAAAAASYNTHETIC%3DSyntheticToken0123456789abcdef"
-private let syntheticScriptURL = URL(
-  string: "https://abs.twimg.com/responsive-web/client-web/main.0123abcd.js")!
-
 private func syntheticHomeHTML(user: String = "100001") -> Data {
-  let html =
-    #"<html><head><script src=""# + syntheticScriptURL.absoluteString
-    + #"" nonce="n"></script></head><body><script>window.__INITIAL_STATE__={"session":{"user_id":""#
-    + user + #""}};window.__META_DATA__={};</script></body></html>"#
-  return Data(html.utf8)
+  Data(syntheticHomePage(user: user, decoys: false).utf8)
 }
 
-private func syntheticScriptData() -> Data {
-  Data((#"x=1;F=()=>"Bearer "# + syntheticBearer + #"";"#).utf8)
-}
+private func syntheticScriptData() -> Data { Data(syntheticBearerScript.utf8) }
 
 private actor RoutingTransport: HTTPTransport {
   private let handle: @Sendable (URLRequest) async throws -> NetworkResponse
@@ -39,35 +29,6 @@ private actor RoutingTransport: HTTPTransport {
     requests.append(request)
     return try await handle(request)
   }
-}
-
-private actor RecoveryGate {
-  private var arrived = 0
-  private var arrivalWaiter: CheckedContinuation<Void, Never>?
-  private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
-  private var released = false
-
-  func enter() async {
-    arrived += 1
-    arrivalWaiter?.resume()
-    arrivalWaiter = nil
-    if !released {
-      await withCheckedContinuation { releaseWaiters.append($0) }
-    }
-  }
-
-  func waitForArrival() async {
-    if arrived > 0 { return }
-    await withCheckedContinuation { arrivalWaiter = $0 }
-  }
-
-  func release() {
-    released = true
-    for waiter in releaseWaiters { waiter.resume() }
-    releaseWaiters.removeAll()
-  }
-
-  var count: Int { arrived }
 }
 
 private actor StaticMaterial: WebClientMaterialProviding {
@@ -92,7 +53,7 @@ private actor FakePages: WebClientPageLoading {
   }
 
   func script(_ url: URL, profile: BrowserProfile) async throws -> String {
-    #"x=1;F=()=>"Bearer "# + syntheticBearer + #"";"#
+    syntheticBearerScript
   }
 }
 
@@ -107,43 +68,16 @@ private actor FakePages: WebClientPageLoading {
   }
 
   private func endpoint(url: URL, action: RequestAction = .read) throws -> PipelineEndpoint {
-    let origins: Set<NetworkOrigin> = [try NetworkOrigin(url)]
-    return try PipelineEndpoint(
-      key: EndpointKey(
-        contractID: "XGQL-053", channel: .web, operationID: "fixture", path: nil,
-        encoding: .getJSON, profileVersion: 1),
-      sourceDigest: "fixture", baseURL: url, method: action == .read ? "GET" : "POST",
-      action: action, idempotent: action == .read,
-      graphQL: true, requiredRoots: ["items"], maximumBytes: 8192,
-      timeout: TimeoutProfile(name: "fixture", idleSeconds: 5, overall: .seconds(30)),
-      headers: HeaderProfile.browser(try profile(), origins: origins),
-      redirects: RedirectPolicy(allowedOrigins: origins),
-      retry: RetryPolicy(maximumAttempts: 1))
-  }
-
-  private func openPipeline(_ transport: any HTTPTransport) throws -> RequestPipeline {
-    let scheduler = try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20)
-    return RequestPipeline(
-      transport: transport, scheduler: scheduler, clock: MonotonicRequestClock(),
-      gate: OpenGate(), random: { 0.5 })
+    try fixtureEndpoint(url: url, action: action, maximumBytes: 8192)
   }
 
   private func expireCT0(_ f: Fixture, id: String, login: LoginLease) async throws {
-    let key = SecretKey(
-      account: AccountID(userID: id), audience: .xWeb, mode: .cookie, contextID: login.contextID)
-    guard case .available(let stored) = try await f.vault.load(key) else {
-      throw AccountServiceError.notReady
-    }
-    let decoded = try JSONDecoder().decode(WebSessionPayload.self, from: stored.payload)
-    let jar = try CookieJar(restoring: decoded.cookieJar)
     let past = Date(timeIntervalSinceNow: -120)
-    try await jar.merge(
-      [CookieRecord(name: "ct0", value: "SYNTHETIC-EXPIRED", domain: ".x.com", expires: past)],
-      from: homeURL, expected: jar.currentReference(), now: .distantPast)
-    try await f.vault.save(
-      JSONEncoder().encode(
-        WebSessionPayload(cookieJar: await jar.snapshot(), profile: decoded.profile)),
-      for: key, expectedVersion: stored.version)
+    try await f.rotateStored(
+      id, context: login.contextID,
+      cookie: CookieRecord(
+        name: "ct0", value: "SYNTHETIC-EXPIRED", domain: ".x.com", expires: past),
+      from: homeURL, at: .distantPast)
   }
 
   private func makeSender(
@@ -224,9 +158,9 @@ private actor FakePages: WebClientPageLoading {
 
     let urlA = try #require(URL(string: "https://x.com/i/api/graphql/fixture/ReadProbeA"))
     let urlB = try #require(URL(string: "https://x.com/i/api/graphql/fixture/ReadProbeB"))
-    let gate = RecoveryGate()
+    let gate = BoundaryLatch()
     let seenInitial = Mutex(Set<String>())
-    let bothFailed = RecoveryGate()
+    let bothFailed = BoundaryLatch()
     let readAttempts = Mutex(0)
     let homeAttempts = Mutex(0)
     let transport = RoutingTransport { [homeURL, okBody] request in
@@ -282,7 +216,7 @@ private actor FakePages: WebClientPageLoading {
     }
 
     await bothFailed.enter()
-    await gate.waitForArrival()
+    await gate.wait()
     await gate.release()
 
     let results = try await (first.value, second.value)
@@ -534,7 +468,7 @@ private actor FakePages: WebClientPageLoading {
     try await Task.sleep(for: .milliseconds(50))
     #expect(service.current?.accounts.first?.status == .ready)
 
-    let expiredNotified = RecoveryGate()
+    let expiredNotified = BoundaryLatch()
     let expiredPages = FakePages { _, _ in throw WebClientMaterialError.sessionExpired }
     let expiredCache = WebClientMaterialCache(
       pages: expiredPages,
@@ -565,7 +499,7 @@ private actor FakePages: WebClientPageLoading {
     try await f1.signIn("100001")
     let service1 = try await f1.restart()
     let owner1 = try #require(service1.current?.accounts.first?.reference)
-    let identityUpdated = RecoveryGate()
+    let identityUpdated = BoundaryLatch()
     let cache1 = WebClientMaterialCache(
       pages: FakePages { _, _ in richHTML },
       onSessionIdentity: { owner, identity in
@@ -623,7 +557,7 @@ private actor FakePages: WebClientPageLoading {
     let settingsPages = LiveWebClientPages(
       service: service3, pipeline: try openPipeline(settingsTransport),
       transport: settingsTransport)
-    let verifiedUpdated = RecoveryGate()
+    let verifiedUpdated = BoundaryLatch()
     let cache3 = WebClientMaterialCache(
       pages: FakePages { _, _ in fallbackHTML },
       onSessionIdentity: { owner, identity in

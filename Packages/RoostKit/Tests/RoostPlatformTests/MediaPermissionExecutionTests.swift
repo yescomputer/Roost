@@ -56,8 +56,10 @@ actor PermissionPhotos: PhotoLibrarySaving {
       allowDownload: allowed, downloadPermissionIsComplete: true)
   }
   func put(
-    _ media: [Media], store: TimelineStore, binding: TimelineBinding, sensitive: Bool = false
+    _ media: [Media], store: TimelineStore, binding: TimelineBinding, sensitive: Bool = false,
+    owner: AccountRef? = nil
   ) async throws {
+    let owner = owner ?? self.owner
     let ticket = try await store.begin(.refresh, binding: binding)
     var p = PostPatch(id: post)
     p.author = .value(.init(userID: owner.id.userID))
@@ -222,29 +224,8 @@ extension MediaPermissionExecutionTests {
     let query = QueryIdentity(account: owner.id, timeline: .post, owner: post.postID)
     let store = TimelineStore()
     let binding = try await store.bind(slotID: UUID(), query: query, account: owner)
-    let ticket = try await store.begin(.refresh, binding: binding)
-    var p = PostPatch(id: post)
-    p.author = .value(.init(userID: owner.id.userID))
-    p.content = .value(
-      .plain(TextDocument(rawText: "SYNTHETIC", textRevision: "1", indexUnit: .unicodeScalar)))
-    p.possiblySensitive = .value(true)
-    p.media = .value([media("SYNTHETIC", true)])
-    var delta = EntityDelta()
-    delta.posts = [p]
-    delta.postViewers = [
-      PostViewerPatch(account: owner.id, post: post, fields: [:], visibility: .value(.visible))
-    ]
-    let entry = TimelineEntry(
-      id: EntryIdentity(query: query, entryID: "SYNTHETIC"), sortIndex: "1",
-      content: .item(.post(.present(post), repost: nil)))
-    try await store.commit(
-      NormalizedBatch(
-        entities: delta,
-        patch: TimelinePatch(query: query, direction: .refresh, instructions: [.add([entry])]),
-        issues: []), ticket: ticket,
-      lease: RequestLease(
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        queryGeneration: ticket.generation))
+    try await put(
+      [media("SYNTHETIC", true)], store: store, binding: binding, sensitive: true, owner: owner)
     let calls = Mutex(0)
     let validator = MediaAccessValidator(
       store: store, settings: { await model.settings(for: $0) },

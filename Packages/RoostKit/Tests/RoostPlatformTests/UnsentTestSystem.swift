@@ -281,22 +281,6 @@ actor UnsentTestTransport: HTTPTransport {
     return try await send(request, maximumBytes: maximumBytes)
   }
 }
-fileprivate actor UnsentTestSecrets: SecretStore {
-  var values: [SecretKey: Data] = [:]
-  func read(_ key: SecretKey) -> Data? { values[key] }
-  func replace(_ key: SecretKey, expected: Data?, value: Data?) throws {
-    guard values[key] == expected else { throw SecretStoreError.changed }
-    values[key] = value
-  }
-}
-@MainActor final class UnsentTestContexts: WebContextStore {
-  var values: Set<UUID> = []
-  func identifiers() -> [UUID] { Array(values) }
-  func remove(_ contextID: UUID) { values.remove(contextID) }
-}
-struct UnsentTestGate: EndpointExecutionGate {
-  func validate(_ endpoint: PipelineEndpoint) throws {}
-}
 final class UnsentTestMaterial: WebClientMaterialProviding, Sendable {
   let fault: UnsentFault
   private let calls = Mutex(0)
@@ -391,10 +375,10 @@ final class UnsentObservedPosts: PostCreating, Sendable {
 @MainActor struct UnsentTestSystem {
   nonisolated static let now = Date(timeIntervalSince1970: 1_800_000_000)
   nonisolated static let seconds: Int64 = 1_800_604_800
-  fileprivate let secrets: UnsentTestSecrets
+  fileprivate let secrets: TestSecrets
   let owner: AccountRef
   let accounts: AccountService
-  let contexts: UnsentTestContexts
+  let contexts: TestWebContexts
   let database: PersistenceActor
   let drafts: DraftStore
   let journal: UnsentPublicationStore
@@ -412,37 +396,22 @@ final class UnsentObservedPosts: PostCreating, Sendable {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let database = try await PersistenceActor.open(
       url: disk ? root.appendingPathComponent("database.store") : nil, inMemory: !disk)
-    let secrets = UnsentTestSecrets()
+    let secrets = TestSecrets()
     let pointer =
       disk
       ? ActiveAccountPointer.file(at: root.appendingPathComponent("active-account-v1.json"))
       : ActiveAccountPointer.inMemory()
-    let contexts = UnsentTestContexts()
+    let contexts = TestWebContexts()
     let accounts = AccountService(
       persistence: database, vault: CredentialVault(store: secrets),
       pointer: pointer, webContexts: contexts,
       ownsAllWebContexts: false)
     try await accounts.start()
-    let lease = try await accounts.beginLogin(target: nil)
-    contexts.values.insert(lease.contextID)
-    let candidate = try WebIdentity.candidate(
-      cookies: [
-        CookieRecord(name: "auth_token", value: "SYNTHETIC", domain: ".x.com"),
-        CookieRecord(name: "ct0", value: "SYNTHETIC-CSRF", domain: ".x.com"),
-        CookieRecord(name: "twid", value: "u%3D100001", domain: ".x.com"),
-      ],
-      profile: BrowserProfile(
-        userAgent: "SYNTHETIC-WebKit/1", acceptLanguage: "en", source: .runtime),
-      at: #require(URL(string: "https://x.com/home")))
-    try await accounts.completeLogin(candidate, lease: lease)
+    try await completeSyntheticLogin("100001", service: accounts, contexts: contexts)
     let owner = try #require(
       accounts.current?.accounts.first { $0.id == AccountID(userID: "100001") }?.reference)
     let transport = UnsentTestTransport(fault: fault, rows: rows, ownerID: owner.id.userID)
-    let clock = MonotonicRequestClock()
-    let pipeline = RequestPipeline(
-      transport: transport,
-      scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-      clock: clock, gate: UnsentTestGate(), random: { 0.5 })
+    let pipeline = try openPipeline(transport)
     let context = LiveRequestContext(
       service: accounts, pipeline: pipeline, webClient: UnsentTestMaterial(fault),
       transactions: BrowserMaterialCache(generator: UnsentTestTransactions(fault)))
@@ -460,8 +429,8 @@ final class UnsentObservedPosts: PostCreating, Sendable {
   func coldRestart() async throws -> Self {
     let database = try await PersistenceActor.open(
       url: root.appendingPathComponent("database.store"))
-    let contexts = UnsentTestContexts()
-    contexts.values = self.contexts.values
+    let contexts = TestWebContexts()
+    contexts.contexts = self.contexts.contexts
     let reopenedPointer =
       disk
       ? ActiveAccountPointer.file(at: root.appendingPathComponent("active-account-v1.json"))
@@ -472,11 +441,7 @@ final class UnsentObservedPosts: PostCreating, Sendable {
       ownsAllWebContexts: false)
     try await accounts.start()
     let owner = try #require(accounts.current?.accounts.first { $0.id == self.owner.id }?.reference)
-    let clock = MonotonicRequestClock()
-    let pipeline = RequestPipeline(
-      transport: transport,
-      scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-      clock: clock, gate: UnsentTestGate(), random: { 0.5 })
+    let pipeline = try openPipeline(transport)
     let context = LiveRequestContext(
       service: accounts, pipeline: pipeline,
       webClient: UnsentTestMaterial(.none),
@@ -491,18 +456,9 @@ final class UnsentObservedPosts: PostCreating, Sendable {
   }
   func loginAgain(userID: String = "100001") async throws -> AccountRef {
     let accountID = AccountID(userID: userID)
-    let lease = try await accounts.beginLogin(target: userID == owner.id.userID ? owner.id : nil)
-    contexts.values.insert(lease.contextID)
-    let candidate = try WebIdentity.candidate(
-      cookies: [
-        CookieRecord(name: "auth_token", value: "SYNTHETIC-RELOGIN", domain: ".x.com"),
-        CookieRecord(name: "ct0", value: "SYNTHETIC-CSRF-RELOGIN", domain: ".x.com"),
-        CookieRecord(name: "twid", value: "u%3D\(userID)", domain: ".x.com"),
-      ],
-      profile: BrowserProfile(
-        userAgent: "SYNTHETIC-WebKit/1", acceptLanguage: "en", source: .runtime),
-      at: #require(URL(string: "https://x.com/home")))
-    try await accounts.completeLogin(candidate, lease: lease)
+    try await completeSyntheticLogin(
+      userID, service: accounts, contexts: contexts,
+      target: userID == owner.id.userID ? owner.id : nil, session: "-RELOGIN")
     return try #require(accounts.current?.accounts.first { $0.id == accountID }?.reference)
   }
   func coordinator(

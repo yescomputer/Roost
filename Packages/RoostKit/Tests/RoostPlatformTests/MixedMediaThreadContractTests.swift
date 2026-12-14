@@ -51,13 +51,7 @@ struct MixedMediaThreadContractTests {
       let detail = try ThreadPostDetail.decode(
         fixture(fresh), timelinePath: ["threaded_conversation_with_injections_v2"], post: post)
       let wire = try #require(tweet.at(["legacy", "extended_entities", "media"])?.arrayValue)
-      let media = try wire.map { value in
-        let type = try #require(value.at(["type"])?.stringValue)
-        return PostMediaEvidence(
-          id: try #require(value.at(["id_str"])?.stringValue),
-          kind: try #require(PostMediaEvidence.Kind(rawValue: type)),
-          altText: value.at(["ext_alt_text"])?.stringValue)
-      }
+      let media = try mediaEvidence(wire)
       #expect(media.count == count && MixedMediaIntent.supported(media))
       #expect(Set(media.map(\.id)).count == count)
       #expect(media.filter { $0.kind == .photo }.allSatisfy { $0.altText == "[redacted]" })

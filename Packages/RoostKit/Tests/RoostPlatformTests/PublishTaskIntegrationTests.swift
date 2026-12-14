@@ -128,15 +128,7 @@ private actor PublicationFlow: MediaUploadCommands, PostCreating, PhotoMetadataW
   private func setup(count: Int = 1, description: String? = nil) async throws -> Fixture {
     let database = try await PersistenceActor.open(inMemory: true)
     let owner = AccountRef(id: AccountID(userID: "synthetic-publication"), sessionGeneration: 1)
-    let login = UUID()
-    try await database.beginLogin(account: owner.id, contextID: login)
-    try await database.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: owner.id, loginContextID: login),
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await database.commitLogin(contextID: login)
-    try await database.finishLoginCleanup(contextID: login)
+    try await installOfflineLogin(owner, in: database)
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     let attachments = AttachmentStore(root: root)

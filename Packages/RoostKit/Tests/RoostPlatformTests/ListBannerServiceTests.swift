@@ -14,32 +14,17 @@ import Synchronization
 import Testing
 import UniformTypeIdentifiers
 
-@MainActor @Suite(.serialized, .timeLimit(.minutes(3))) struct ListBannerServiceTests {
-  func image(_ root: URL) throws -> URL {
-    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    let ctx = try #require(
-      unsafe CGContext(
-        data: nil, width: 1200, height: 400, bitsPerComponent: 8, bytesPerRow: 0,
-        space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-    ctx.setFillColor(CGColor(gray: 0.5, alpha: 1))
-    ctx.fill(CGRect(x: 0, y: 0, width: 1200, height: 400))
-    let file = root.appendingPathComponent("SYNTHETIC-banner.png")
-    let dest = try #require(
-      CGImageDestinationCreateWithURL(file as CFURL, UTType.png.identifier as CFString, 1, nil))
-    CGImageDestinationAddImage(dest, try #require(ctx.makeImage()), nil)
-    #expect(CGImageDestinationFinalize(dest))
-    try ListBannerPreparation.validate(file)
-    return file
-  }
-  func source(_ s: SearchListMutationSystem, deadline: Duration = .seconds(1)) throws
-    -> LiveListBanners
-  {
+extension SearchListMutationSystem {
+  /// The live banner flow over this system, polling processing every millisecond or two.
+  func banners(deadline: Duration = .seconds(1)) throws -> LiveListBanners {
     LiveListBanners(
-      context: s.context, journal: s.journal,
+      context: context, journal: journal,
       wait: try ProcessingWaitPolicy(
         minimum: .milliseconds(1), maximum: .milliseconds(2), deadline: deadline))
   }
+}
+
+@MainActor @Suite(.serialized, .timeLimit(.minutes(3))) struct ListBannerServiceTests {
   /// The upload host may set a Cookie on any answer. That rotation belongs to the flow's own
   /// account session, so the banner is still uploaded, applied and confirmed.
   @Test(arguments: ["INIT", "APPEND", "FINALIZE"])
@@ -47,9 +32,10 @@ import UniformTypeIdentifiers
     let s = try await SearchListMutationSystem.make()
     defer { s.base.close() }
     await s.transport.rotateCookies(on: [operation])
-    let live = try source(s)
+    let live = try s.banners()
     let result = await live.changeBanner(
-      try image(s.base.root), listID: "SYNTHETIC-list", owner: s.base.owner)
+      try SyntheticPhotoFixture.banner(in: s.base.root), listID: "SYNTHETIC-list",
+      owner: s.base.owner)
     let trace = await s.transport.requests.map {
       URLComponents(url: $0.url!, resolvingAgainstBaseURL: false)?.queryItems?
         .first { $0.name == "command" }?.value ?? $0.url?.lastPathComponent ?? "missing"
@@ -74,9 +60,10 @@ import UniformTypeIdentifiers
     let s = try await SearchListMutationSystem.make(fault)
     defer { s.base.close() }
     if remove { await s.transport.setMedia("SYNTHETIC-original") }
-    let live = try source(s)
+    let live = try s.banners()
     let result = await live.changeBanner(
-      remove ? nil : (try image(s.base.root)), listID: "SYNTHETIC-list", owner: s.base.owner)
+      remove ? nil : (try SyntheticPhotoFixture.banner(in: s.base.root)), listID: "SYNTHETIC-list",
+      owner: s.base.owner)
     let writes = await s.transport.writes.filter {
       ["EditListBanner", "DeleteListBanner"].contains($0)
     }
@@ -117,9 +104,10 @@ import UniformTypeIdentifiers
     if stage == "STATUS" {
       await s.transport.setProcessing([.pending(checkAfterSeconds: 0), .succeeded])
     }
-    let live = try source(s)
+    let live = try s.banners()
     let r = await live.changeBanner(
-      (try image(s.base.root)), listID: "SYNTHETIC-list", owner: s.base.owner)
+      (try SyntheticPhotoFixture.banner(in: s.base.root)), listID: "SYNTHETIC-list",
+      owner: s.base.owner)
     #expect(!r.dispatched)
     guard case .notSent = r.outcome else {
       Issue.record("An upload was counted as final EditListBanner")
@@ -133,9 +121,10 @@ import UniformTypeIdentifiers
     await s.transport.setProcessing([
       .pending(checkAfterSeconds: 0), .inProgress(checkAfterSeconds: 0), .succeeded,
     ])
-    let live = try source(s)
+    let live = try s.banners()
     let result = await live.changeBanner(
-      (try image(s.base.root)), listID: "SYNTHETIC-list", owner: s.base.owner)
+      (try SyntheticPhotoFixture.banner(in: s.base.root)), listID: "SYNTHETIC-list",
+      owner: s.base.owner)
     #expect(result.outcome == .confirmed(.ack))
     #expect(
       await s.transport.requests.compactMap {
@@ -151,9 +140,10 @@ import UniformTypeIdentifiers
     defer { s.base.close() }
     await s.transport.configure(.timeout, operation: remove ? "DeleteListBanner" : "EditListBanner")
     if remove { await s.transport.setMedia("SYNTHETIC-old") }
-    let live = try source(s)
+    let live = try s.banners()
     let result = await live.changeBanner(
-      remove ? nil : (try image(s.base.root)), listID: "SYNTHETIC-list", owner: s.base.owner)
+      remove ? nil : (try SyntheticPhotoFixture.banner(in: s.base.root)), listID: "SYNTHETIC-list",
+      owner: s.base.owner)
     #expect(result.outcome == .unknown && result.dispatched)
     let before = await s.transport.writes
     await s.transport.configure()
@@ -170,10 +160,11 @@ import UniformTypeIdentifiers
     let s = try await SearchListMutationSystem.make()
     defer { s.base.close() }
     await s.transport.configure(.timeout, operation: "FINALIZE")
-    let live = try source(s)
+    let live = try s.banners()
     #expect(
       await live.changeBanner(
-        (try image(s.base.root)), listID: "SYNTHETIC-list", owner: s.base.owner
+        (try SyntheticPhotoFixture.banner(in: s.base.root)), listID: "SYNTHETIC-list",
+        owner: s.base.owner
       ).dispatched == false)
     let saved = try #require(try await live.pending(listID: "SYNTHETIC-list", owner: s.base.owner))
     #expect(saved.mediaID == "SYNTHETIC-media" && saved.uploadDispatched && !saved.writeDispatched)
@@ -182,7 +173,8 @@ import UniformTypeIdentifiers
     #expect(try await live.pending(listID: "SYNTHETIC-list", owner: s.base.owner) != nil)
     let count = await s.transport.writes.count
     _ = await live.changeBanner(
-      (try image(s.base.root)), listID: "SYNTHETIC-list", owner: s.base.owner)
+      (try SyntheticPhotoFixture.banner(in: s.base.root)), listID: "SYNTHETIC-list",
+      owner: s.base.owner)
     #expect(await s.transport.writes.count == count)
     _ = try await live.useCurrent(listID: "SYNTHETIC-list", owner: s.base.owner)
     #expect(try await live.pending(listID: "SYNTHETIC-list", owner: s.base.owner) == nil)
@@ -192,9 +184,9 @@ import UniformTypeIdentifiers
   @Test func aForeignListAnswerDoesNotConfirmTheBanner() async throws {
     let s = try await SearchListMutationSystem.make()
     defer { s.base.close() }
-    let file = (try image(s.base.root))
+    let file = (try SyntheticPhotoFixture.banner(in: s.base.root))
     await s.transport.setOwner("SYNTHETIC-foreign")
-    let live = try source(s)
+    let live = try s.banners()
     let result = await live.changeBanner(file, listID: "SYNTHETIC-list", owner: s.base.owner)
     #expect(result.outcome != .confirmed(.ack))
     #expect(await s.transport.writes.filter { $0 == "EditListBanner" }.count <= 1)
@@ -209,9 +201,10 @@ import UniformTypeIdentifiers
     await s.transport.configure(after: { operation, _ in
       if operation == stage { _ = try await s.base.loginAgain() }
     })
-    let live = try source(s)
+    let live = try s.banners()
     let result = await live.changeBanner(
-      try image(s.base.root), listID: "SYNTHETIC-list", owner: s.base.owner)
+      try SyntheticPhotoFixture.banner(in: s.base.root), listID: "SYNTHETIC-list",
+      owner: s.base.owner)
     #expect(result.dispatched == (stage == "EditListBanner"))
     if result.dispatched {
       #expect(result.outcome == .unknown)
@@ -248,7 +241,7 @@ import UniformTypeIdentifiers
     #expect(CGImageDestinationFinalize(destination))
     let original = try Data(contentsOf: file)
     #expect(original.count > 512 * 1024)
-    let result = await (try source(s)).changeBanner(
+    let result = await (try s.banners()).changeBanner(
       file, listID: "SYNTHETIC-list", owner: s.base.owner)
     #expect(result.outcome == .confirmed(.ack))
     let appends = await s.transport.requests.compactMap { request -> String? in
@@ -272,9 +265,10 @@ import UniformTypeIdentifiers
     await s.transport.setProcessing(
       mode == "FINALIZE-failed"
         ? [.failed] : mode == "STATUS-failed" ? [pending, .failed] : [pending])
-    let live = try source(s, deadline: mode == "deadline" ? .milliseconds(1) : .seconds(1))
+    let live = try s.banners(deadline: mode == "deadline" ? .milliseconds(1) : .seconds(1))
     let result = await live.changeBanner(
-      try image(s.base.root), listID: "SYNTHETIC-list", owner: s.base.owner)
+      try SyntheticPhotoFixture.banner(in: s.base.root), listID: "SYNTHETIC-list",
+      owner: s.base.owner)
     #expect(!result.dispatched)
     guard case .notSent = result.outcome else {
       Issue.record("Processing failure became a list edit")
@@ -298,9 +292,10 @@ import UniformTypeIdentifiers
     if stage == "STATUS" {
       await s.transport.setProcessing([.pending(checkAfterSeconds: 0), .succeeded])
     }
-    let live = try source(s)
+    let live = try s.banners()
     let result = await live.changeBanner(
-      try image(s.base.root), listID: "SYNTHETIC-list", owner: s.base.owner)
+      try SyntheticPhotoFixture.banner(in: s.base.root), listID: "SYNTHETIC-list",
+      owner: s.base.owner)
     #expect(!result.dispatched)
     #expect(await s.transport.writes.contains("EditListBanner") == false)
     #expect(
@@ -323,8 +318,8 @@ import UniformTypeIdentifiers
     await s.transport.configure(after: { op, _ in
       if op == preceding { change.withLock { $0?.cancel() } }
     })
-    let file = try image(s.base.root)
-    let live = try source(s)
+    let file = try SyntheticPhotoFixture.banner(in: s.base.root)
+    let live = try s.banners()
     let start = TestSuspension()
     let task = Task {
       try? await start.wait()

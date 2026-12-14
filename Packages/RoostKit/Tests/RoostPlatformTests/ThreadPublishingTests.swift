@@ -208,15 +208,7 @@ private actor ThreadTestFlow: PostCreating, ThreadPostVerifying,
   private func setup() async throws -> Fixture {
     let database = try await PersistenceActor.open(inMemory: true)
     let owner = AccountRef(id: AccountID(userID: "offline-thread"), sessionGeneration: 1)
-    let context = UUID()
-    try await database.beginLogin(account: owner.id, contextID: context)
-    try await database.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: owner.id, loginContextID: context),
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await database.commitLogin(contextID: context)
-    try await database.finishLoginCleanup(contextID: context)
+    try await installOfflineLogin(owner, in: database)
     return Fixture(
       database: database, owner: owner, drafts: DraftStore(persistence: database),
       threads: ThreadDraftStore(persistence: database),

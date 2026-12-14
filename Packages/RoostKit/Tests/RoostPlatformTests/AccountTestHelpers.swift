@@ -40,6 +40,29 @@ actor SaveGate {
   }
 }
 
+/// Holds every `enter()` until `release()`, and lets the test `wait()` for the first entry.
+/// Neither wait observes task cancellation, unlike `TestSuspension`.
+actor BoundaryLatch {
+  private var entered = false
+  private var released = false
+  private var observers: [CheckedContinuation<Void, Never>] = []
+  private var pending: [CheckedContinuation<Void, Never>] = []
+  func enter() async {
+    entered = true
+    for observer in observers { observer.resume() }
+    observers = []
+    if !released { await withCheckedContinuation { pending.append($0) } }
+  }
+  func wait() async {
+    if !entered { await withCheckedContinuation { observers.append($0) } }
+  }
+  func release() {
+    released = true
+    for continuation in pending { continuation.resume() }
+    pending = []
+  }
+}
+
 actor TestSecrets: SecretStore {
   private var records: [SecretKey: Data] = [:]
   private var failWrite = false
@@ -114,23 +137,11 @@ actor LockableSecrets: SecretStore {
       pointer: pointer, service: service)
   }
 
-  func candidate(_ id: String) throws -> WebLoginCandidate {
-    let profile = try BrowserProfile(
-      userAgent: "SYNTHETIC-WebKit/1", acceptLanguage: "en", source: .runtime)
-    return try WebIdentity.candidate(
-      cookies: [
-        CookieRecord(name: "auth_token", value: "SYNTHETIC", domain: ".x.com"),
-        CookieRecord(name: "ct0", value: "SYNTHETIC-CSRF", domain: ".x.com"),
-        CookieRecord(name: "twid", value: "u%3D" + id, domain: ".x.com"),
-      ], profile: profile, at: #require(URL(string: "https://x.com/home")))
-  }
+  func candidate(_ id: String) throws -> WebLoginCandidate { try syntheticLoginCandidate(id) }
 
   @discardableResult
   func signIn(_ id: String) async throws -> LoginLease {
-    let lease = try await service.beginLogin()
-    contexts.contexts.insert(lease.contextID)
-    try await service.completeLogin(candidate(id), lease: lease)
-    return lease
+    try await completeSyntheticLogin(id, service: service, contexts: contexts)
   }
 
   func restart(diagnostics: Diagnostics = Diagnostics(category: .persistence)) async throws
@@ -144,8 +155,117 @@ actor LockableSecrets: SecretStore {
   }
 }
 
+/// A synthetic x.com cookie login for `id`. `session` suffixes the auth and CSRF cookies so a
+/// replacement session carries different values.
+func syntheticLoginCandidate(_ id: String, session: String = "") throws -> WebLoginCandidate {
+  let profile = try BrowserProfile(
+    userAgent: "SYNTHETIC-WebKit/1", acceptLanguage: "en", source: .runtime)
+  return try WebIdentity.candidate(
+    cookies: [
+      CookieRecord(name: "auth_token", value: "SYNTHETIC" + session, domain: ".x.com"),
+      CookieRecord(name: "ct0", value: "SYNTHETIC-CSRF" + session, domain: ".x.com"),
+      CookieRecord(name: "twid", value: "u%3D" + id, domain: ".x.com"),
+    ], profile: profile, at: #require(URL(string: "https://x.com/home")))
+}
+
+/// Signs `id` in through the service's login lease, registering the lease's web context.
+@MainActor @discardableResult
+func completeSyntheticLogin(
+  _ id: String, service: AccountService, contexts: TestWebContexts, target: AccountID? = nil,
+  session: String = ""
+) async throws -> LoginLease {
+  let lease = try await service.beginLogin(target: target)
+  contexts.contexts.insert(lease.contextID)
+  try await service.completeLogin(syntheticLoginCandidate(id, session: session), lease: lease)
+  return lease
+}
+
+/// Records a finished cookie login for `owner` directly in the store, without a vault or web
+/// context, for tests that only need an installed account.
+func installOfflineLogin(_ owner: AccountRef, in database: PersistenceActor) async throws {
+  let login = UUID()
+  try await database.beginLogin(account: owner.id, contextID: login)
+  try await database.installLogin(
+    AccountMetadata(
+      registration: AccountRegistration(id: owner.id, loginContextID: login),
+      credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
+      vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
+  try await database.commitLogin(contextID: login)
+  try await database.finishLoginCleanup(contextID: login)
+}
+
+extension Fixture {
+  /// `id`'s stored cookie session under login context `context`, decoded; nil when the vault
+  /// holds no available record.
+  func storedSession(_ id: String, context: UUID) async throws
+    -> (StoredCredential, WebSessionPayload)?
+  {
+    let key = SecretKey(
+      account: AccountID(userID: id), audience: .xWeb, mode: .cookie, contextID: context)
+    guard case .available(let stored) = try await vault.load(key) else { return nil }
+    return (stored, try JSONDecoder().decode(WebSessionPayload.self, from: stored.payload))
+  }
+
+  /// `id`'s stored cookie session, decoded; throws when the vault holds no available record.
+  func payload(_ id: String, context: UUID) async throws -> (StoredCredential, WebSessionPayload) {
+    guard let session = try await storedSession(id, context: context) else {
+      throw AccountServiceError.notReady
+    }
+    return session
+  }
+
+  /// Rewrites `id`'s stored session as if `url` had set `cookie` at `now`, without a request.
+  func rotateStored(
+    _ id: String, context: UUID, cookie: CookieRecord, from url: URL, at now: Date
+  ) async throws {
+    let (stored, payload) = try await payload(id, context: context)
+    let jar = try CookieJar(restoring: payload.cookieJar)
+    try await jar.merge([cookie], from: url, expected: jar.currentReference(), now: now)
+    try await vault.save(
+      JSONEncoder().encode(
+        WebSessionPayload(cookieJar: await jar.snapshot(), profile: payload.profile)),
+      for: SecretKey(
+        account: AccountID(userID: id), audience: .xWeb, mode: .cookie, contextID: context),
+      expectedVersion: stored.version)
+  }
+}
+
 struct OpenGate: EndpointExecutionGate {
   func validate(_ endpoint: PipelineEndpoint) throws {}
+}
+
+/// The synthetic GraphQL endpoint at `url` that account request tests probe: a GET read or a
+/// non-idempotent POST for any other action.
+func fixtureEndpoint(url: URL, action: RequestAction = .read, maximumBytes: Int) throws
+  -> PipelineEndpoint
+{
+  let origins: Set<NetworkOrigin> = [try NetworkOrigin(url)]
+  return try PipelineEndpoint(
+    key: EndpointKey(
+      contractID: "XGQL-053", channel: .web, operationID: "fixture", path: nil,
+      encoding: .getJSON, profileVersion: 1),
+    sourceDigest: "fixture", baseURL: url, method: action == .read ? "GET" : "POST",
+    action: action, idempotent: action == .read,
+    graphQL: true, requiredRoots: ["items"], maximumBytes: maximumBytes,
+    timeout: TimeoutProfile(name: "fixture", idleSeconds: 5, overall: .seconds(30)),
+    headers: HeaderProfile.browser(
+      BrowserProfile(userAgent: "SYNTHETIC-WebKit/1", acceptLanguage: "en", source: .runtime),
+      origins: origins),
+    redirects: RedirectPolicy(allowedOrigins: origins),
+    retry: RetryPolicy(maximumAttempts: 1))
+}
+
+/// A pipeline over `transport` with an open gate and fixed jitter; scheduler and pipeline share
+/// `clock`.
+func openPipeline(
+  _ transport: any HTTPTransport, clock: any RequestClock = MonotonicRequestClock(),
+  maximumRequests: Int = 100, maximumPerOrigin: Int = 20
+) throws -> RequestPipeline {
+  RequestPipeline(
+    transport: transport,
+    scheduler: try RequestScheduler(
+      maximumRequests: maximumRequests, maximumPerOrigin: maximumPerOrigin, clock: clock),
+    clock: clock, gate: OpenGate(), random: { 0.5 })
 }
 
 actor WriteFailureTransport: HTTPTransport {

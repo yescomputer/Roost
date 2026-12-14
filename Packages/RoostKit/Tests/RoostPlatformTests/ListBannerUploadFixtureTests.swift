@@ -23,9 +23,10 @@ import Testing
     defer { s.base.close() }
     let stage = name.contains("init-") ? "INIT" : "FINALIZE"
     await s.transport.reply(stage, status: stage == "INIT" ? 202 : 201, payload: payload)
-    let live = try ListBannerServiceTests().source(s)
+    let live = try s.banners()
     let result = await live.changeBanner(
-      try ListBannerServiceTests().image(s.base.root), listID: "SYNTHETIC-list", owner: s.base.owner
+      try SyntheticPhotoFixture.banner(in: s.base.root), listID: "SYNTHETIC-list",
+      owner: s.base.owner
     )
     let bad = name.contains("missing") || name.contains("error")
     if bad {

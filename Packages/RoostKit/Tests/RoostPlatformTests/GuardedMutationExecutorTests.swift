@@ -88,11 +88,7 @@ struct GuardedMutationExecutorTests {
         url: url, status: 403, headers: ["cf-mitigated": "challenge"], body: challengeBody),
       NetworkResponse(url: url, status: 200, body: Data("{}".utf8)),
     ])
-    let clock = MonotonicRequestClock()
-    let pipeline = RequestPipeline(
-      transport: transport,
-      scheduler: try RequestScheduler(maximumRequests: 10, maximumPerOrigin: 5, clock: clock),
-      clock: clock, gate: OpenGate(), random: { 0.5 })
+    let pipeline = try openPipeline(transport, maximumRequests: 10, maximumPerOrigin: 5)
     let challenges = ChallengeCoordinator()
     let sender = LiveRequestSender(
       service: f.service, pipeline: pipeline, challenges: challenges,

@@ -10,6 +10,17 @@ import Testing
 @testable import RoostPlatform
 @testable import RoostSynthetic
 
+/// The ordered media evidence a post's wire `extended_entities.media` values describe.
+func mediaEvidence(_ values: [JSONValue]) throws -> [PostMediaEvidence] {
+  try values.map { value in
+    let type = try #require(value.at(["type"])?.stringValue)
+    return PostMediaEvidence(
+      id: try #require(value.at(["id_str"])?.stringValue),
+      kind: try #require(PostMediaEvidence.Kind(rawValue: type)),
+      altText: value.at(["ext_alt_text"])?.stringValue)
+  }
+}
+
 struct MixedMediaContractTests {
   private func fixture(_ name: String) throws -> JSONValue {
     let url = try #require(
@@ -30,13 +41,7 @@ struct MixedMediaContractTests {
     let result = try #require(data.at(["create_tweet", "tweet_results", "result"]))
     let tweet = result.at(["tweet"]) ?? result
     let media = try #require(tweet.at(["legacy", "extended_entities", "media"])?.arrayValue)
-    let expected = try media.map { value in
-      let type = try #require(value.at(["type"])?.stringValue)
-      return PostMediaEvidence(
-        id: try #require(value.at(["id_str"])?.stringValue),
-        kind: try #require(PostMediaEvidence.Kind(rawValue: type)),
-        altText: value.at(["ext_alt_text"])?.stringValue)
-    }
+    let expected = try mediaEvidence(media)
     #expect(detail.mediaEvidence == expected && detail.mediaIDs == expected.map(\.id))
     #expect(expected.map(\.kind) == [.video, .photo])
     #expect(expected[0].altText == nil && expected[1].altText == "[redacted]")
@@ -59,13 +64,7 @@ struct MixedMediaContractTests {
     let result = try #require(data.at(["create_tweet", "tweet_results", "result"]))
     let tweet = result.at(["tweet"]) ?? result
     let media = try #require(tweet.at(["legacy", "extended_entities", "media"])?.arrayValue)
-    let expected = try media.map { value in
-      let type = try #require(value.at(["type"])?.stringValue)
-      return PostMediaEvidence(
-        id: try #require(value.at(["id_str"])?.stringValue),
-        kind: try #require(PostMediaEvidence.Kind(rawValue: type)),
-        altText: value.at(["ext_alt_text"])?.stringValue)
-    }
+    let expected = try mediaEvidence(media)
     #expect(expected.map(\.kind) == [.photo, .video])
     #expect(expected[0].altText == "[redacted]" && expected[1].altText == nil)
     #expect(detail.mediaEvidence == expected && detail.mediaIDs == expected.map(\.id))
@@ -118,14 +117,7 @@ struct MixedMediaContractTests {
     let result = try #require(data.at(["create_tweet", "tweet_results", "result"]))
     let tweet = result.at(["tweet"]) ?? result
     let wireMedia = try #require(tweet.at(["legacy", "extended_entities", "media"])?.arrayValue)
-    let media = try wireMedia.map { value in
-      let type = try #require(value.at(["type"])?.stringValue)
-      return PostMediaEvidence(
-        id: try #require(value.at(["id_str"])?.stringValue),
-        kind: try #require(
-          PostMediaEvidence.Kind(rawValue: type)),
-        altText: value.at(["ext_alt_text"])?.stringValue)
-    }
+    let media = try mediaEvidence(wireMedia)
     #expect(media.count == (three ? 3 : 4))
     #expect(Set(media.map(\.id)).count == media.count)
     #expect(
@@ -152,13 +144,7 @@ struct MixedMediaContractTests {
     let result = try #require(data.at(["create_tweet", "tweet_results", "result"]))
     let tweet = result.at(["tweet"]) ?? result
     let values = try #require(tweet.at(["legacy", "extended_entities", "media"])?.arrayValue)
-    let media = try values.map { value in
-      let type = try #require(value.at(["type"])?.stringValue)
-      return PostMediaEvidence(
-        id: try #require(value.at(["id_str"])?.stringValue),
-        kind: try #require(PostMediaEvidence.Kind(rawValue: type)),
-        altText: value.at(["ext_alt_text"])?.stringValue)
-    }
+    let media = try mediaEvidence(values)
     #expect(media.count == (three ? 3 : 4) && Set(media.map(\.id)).count == media.count)
     #expect(media.filter { $0.kind == .photo }.allSatisfy { $0.altText == "[redacted]" })
     #expect(media.filter { $0.kind == .video }.allSatisfy { $0.altText == nil })
@@ -303,14 +289,7 @@ struct MixedMediaContractTests {
     let actual = tweet.at(["tweet"]) ?? tweet
     let legacy = try #require(actual.at(["legacy"]))
     let values = try #require(legacy.at(["extended_entities", "media"])?.arrayValue)
-    let media = try values.map { value in
-      let type = try #require(value.at(["type"])?.stringValue)
-      return PostMediaEvidence(
-        id: try #require(value.at(["id_str"])?.stringValue),
-        kind: try #require(
-          PostMediaEvidence.Kind(rawValue: type)),
-        altText: value.at(["ext_alt_text"])?.stringValue)
-    }
+    let media = try mediaEvidence(values)
     let count = name.contains("-two") ? 2 : name.contains("-three") ? 3 : 4
     #expect(media.count == count && MixedMediaIntent.supported(media))
     #expect(media.filter { $0.kind == .photo }.allSatisfy { $0.altText == "[redacted]" })

@@ -13,37 +13,22 @@ import Testing
 @testable import RoostNetworking
 @testable import RoostPlatform
 
-private actor PublishScopeSecrets: SecretStore {
-  private var records: [SecretKey: Data] = [:]
-  func read(_ key: SecretKey) -> Data? { records[key] }
-  func replace(_ key: SecretKey, expected: Data?, value: Data?) throws {
-    guard records[key] == expected else { throw SecretStoreError.changed }
-    records[key] = value
-  }
-}
-
-@MainActor private final class PublishScopeWebContexts: WebContextStore {
-  var contexts: Set<UUID> = []
-  func identifiers() -> [UUID] { Array(contexts) }
-  func remove(_ contextID: UUID) { contexts.remove(contextID) }
-}
-
 @MainActor private struct PublishScopeFixture {
   let service: AccountService
-  let contexts: PublishScopeWebContexts
+  let contexts: TestWebContexts
   let owner: AccountRef
   let other: AccountID
 
   static func make() async throws -> PublishScopeFixture {
-    let contexts = PublishScopeWebContexts()
+    let contexts = TestWebContexts()
     let service = AccountService(
       persistence: try await PersistenceActor.open(inMemory: true),
-      vault: CredentialVault(store: PublishScopeSecrets()),
+      vault: CredentialVault(store: TestSecrets()),
       pointer: ActiveAccountPointer.inMemory(), webContexts: contexts,
       ownsAllWebContexts: false)
     try await service.start()
-    try await signIn("100001", service: service, contexts: contexts)
-    try await signIn("100002", service: service, contexts: contexts)
+    try await completeSyntheticLogin("100001", service: service, contexts: contexts)
+    try await completeSyntheticLogin("100002", service: service, contexts: contexts)
     let first = AccountID(userID: "100001")
     try await service.select(first)
     return PublishScopeFixture(
@@ -52,32 +37,10 @@ private actor PublishScopeSecrets: SecretStore {
       other: AccountID(userID: "100002"))
   }
 
-  static func signIn(
-    _ userID: String, service: AccountService, contexts: PublishScopeWebContexts,
-    target: AccountID? = nil
-  ) async throws {
-    let lease = try await service.beginLogin(target: target)
-    contexts.contexts.insert(lease.contextID)
-    let candidate = try WebIdentity.candidate(
-      cookies: [
-        CookieRecord(name: "auth_token", value: "SYNTHETIC", domain: ".x.com"),
-        CookieRecord(name: "ct0", value: "SYNTHETIC-CSRF", domain: ".x.com"),
-        CookieRecord(name: "twid", value: "u%3D" + userID, domain: ".x.com"),
-      ],
-      profile: BrowserProfile(
-        userAgent: "SYNTHETIC-WebKit/1", acceptLanguage: "en", source: .runtime),
-      at: #require(URL(string: "https://x.com/home")))
-    try await service.completeLogin(candidate, lease: lease)
-  }
-
   func replaceOwnerSession() async throws {
-    try await Self.signIn(
+    try await completeSyntheticLogin(
       owner.id.userID, service: service, contexts: contexts, target: owner.id)
   }
-}
-
-private struct PublishScopeGate: EndpointExecutionGate {
-  func validate(_ endpoint: PipelineEndpoint) throws {}
 }
 
 /// Mutates ownership at a deterministic checkpoint, after the request reached transport.
@@ -171,12 +134,7 @@ private enum PublishScopeOperation: Sendable {
     _ fixture: PublishScopeFixture, transport: PublishScopeTransport,
     material: PublishScopeMaterial = PublishScopeMaterial()
   ) async throws {
-    let clock = MonotonicRequestClock()
-    let pipeline = RequestPipeline(
-      transport: transport,
-      scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-      clock: clock, gate: PublishScopeGate(),
-      random: { 0.5 })
+    let pipeline = try openPipeline(transport)
     let transactions = BrowserMaterialCache(generator: PublishScopeTransactions())
     switch self {
     case .videoInitialize, .videoAppend, .videoFinalize:
@@ -322,12 +280,7 @@ private nonisolated final class RequestContextResponses: Sendable {
       body: Data(
         #"{"media_id_string":"synthetic-media","data":{"create_tweet":{"tweet_results":{"result":{"rest_id":"synthetic-post"}}}}}"#
           .utf8))
-    let clock = MonotonicRequestClock()
-    let pipeline = RequestPipeline(
-      transport: transport,
-      scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-      clock: clock, gate: PublishScopeGate(),
-      random: { 0.5 })
+    let pipeline = try openPipeline(transport)
     let material = PublishScopeMaterial()
     let observed = RequestContextResponses()
     let context = LiveRequestContext(
@@ -543,12 +496,7 @@ private actor CommunityScopeTransport: HTTPTransport {
     _ f: PublishScopeFixture, transport: CommunityScopeTransport,
     material: PublishScopeMaterial = PublishScopeMaterial()
   ) throws -> LivePostPublisher {
-    let clock = MonotonicRequestClock()
-    let pipeline = RequestPipeline(
-      transport: transport,
-      scheduler: try RequestScheduler(maximumRequests: 10, maximumPerOrigin: 5, clock: clock),
-      clock: clock, gate: PublishScopeGate(),
-      random: { 0.5 })
+    let pipeline = try openPipeline(transport, maximumRequests: 10, maximumPerOrigin: 5)
     return LivePostPublisher(
       context: LiveRequestContext(
         service: f.service, pipeline: pipeline, challenges: ChallengeCoordinator(),

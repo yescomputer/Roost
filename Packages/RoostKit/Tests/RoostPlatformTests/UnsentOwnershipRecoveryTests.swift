@@ -11,27 +11,6 @@ import RoostUI
 import Synchronization
 import Testing
 
-actor UnsentBoundaryLatch {
-  private var entered = false
-  private var released = false
-  private var observers: [CheckedContinuation<Void, Never>] = []
-  private var pending: [CheckedContinuation<Void, Never>] = []
-  func enter() async {
-    entered = true
-    for observer in observers { observer.resume() }
-    observers = []
-    if !released { await withCheckedContinuation { pending.append($0) } }
-  }
-  func wait() async {
-    if !entered { await withCheckedContinuation { observers.append($0) } }
-  }
-  func release() {
-    released = true
-    for continuation in pending { continuation.resume() }
-    pending = []
-  }
-}
-
 @MainActor @Suite(.serialized) struct UnsentOwnershipRecoveryTests {
   private func model(
     _ s: UnsentTestSystem, owner: AccountRef? = nil,
@@ -91,7 +70,7 @@ actor UnsentBoundaryLatch {
       previous = await m.publish(source)
       await s.transport.setCleanupFault(.none)
     }
-    let latch = UnsentBoundaryLatch()
+    let latch = BoundaryLatch()
     if action == "reconcile" || action == "cleanup" {
       await s.transport.setAfterRead { await latch.enter() }
     } else {
@@ -121,7 +100,7 @@ actor UnsentBoundaryLatch {
     let s = try await UnsentTestSystem.make(rows: [.draft: [row()]])
     defer { s.close() }
     let m = try model(s)
-    let latch = UnsentBoundaryLatch()
+    let latch = BoundaryLatch()
     await s.transport.setAfterRead {
       await latch.enter()
       if fails { throw URLError(.notConnectedToInternet) }
@@ -139,7 +118,7 @@ actor UnsentBoundaryLatch {
     let s = try await UnsentTestSystem.make(rows: [.draft: [row()]])
     defer { s.close() }
     let m = try model(s)
-    let latch = UnsentBoundaryLatch()
+    let latch = BoundaryLatch()
     await s.transport.setAfterRead {
       await latch.enter()
       if fails { throw URLError(.notConnectedToInternet) }
@@ -161,12 +140,12 @@ actor UnsentBoundaryLatch {
     let s = try await UnsentTestSystem.make(rows: [.draft: [row()]])
     defer { s.close() }
     let m = try model(s)
-    let oldGate = UnsentBoundaryLatch()
+    let oldGate = BoundaryLatch()
     await s.transport.setAfterRead { await oldGate.enter() }
     let old = Task { await m.load() }
     await oldGate.wait()
     old.cancel()
-    let currentGate = UnsentBoundaryLatch()
+    let currentGate = BoundaryLatch()
     await s.transport.setAfterRead { await currentGate.enter() }
     let current = Task { await m.load() }
     await currentGate.wait()
@@ -182,7 +161,7 @@ actor UnsentBoundaryLatch {
     let s = try await UnsentTestSystem.make(rows: [.draft: [row()]])
     defer { s.close() }
     let m = try model(s)
-    let latch = UnsentBoundaryLatch()
+    let latch = BoundaryLatch()
     await s.transport.setAfterRead { await latch.enter() }
     let load = Task { await m.load() }
     await latch.wait()
@@ -278,7 +257,7 @@ actor UnsentBoundaryLatch {
     await s.transport.replace(.draft, [])
     await m.reconcile(pending)
     let checked = try #require(m.last)
-    let latch = UnsentBoundaryLatch()
+    let latch = BoundaryLatch()
     await boundary.setBeforeRelease { await latch.enter() }
     let work = Task { await m.acknowledge(checked) }
     await latch.wait()

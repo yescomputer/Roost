@@ -165,15 +165,7 @@ private actor MixedThreadFlow: PostCreating, ThreadPostVerifying, MediaUploadCom
     let database = try await PersistenceActor.open(inMemory: true)
     let owner = AccountRef(
       id: AccountID(userID: "synthetic-mixed-thread-owner"), sessionGeneration: 1)
-    let context = UUID()
-    try await database.beginLogin(account: owner.id, contextID: context)
-    try await database.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: owner.id, loginContextID: context),
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await database.commitLogin(contextID: context)
-    try await database.finishLoginCleanup(contextID: context)
+    try await installOfflineLogin(owner, in: database)
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let drafts = DraftStore(persistence: database)
     let threads = ThreadDraftStore(persistence: database)

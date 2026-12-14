@@ -52,7 +52,7 @@ private actor BannerSigningBoundary: TransactionStamping {
     await s.transport.setMedia(remove ? "SYNTHETIC-original" : nil)
     let stamp = BannerSigningBoundary(op)
     let live = try source(s, stamp: stamp)
-    let file = remove ? nil : try ListBannerServiceTests().image(s.base.root)
+    let file = remove ? nil : try SyntheticPhotoFixture.banner(in: s.base.root)
     await s.transport.configure(after: { operation, _ in
       if operation == op {
         await s.transport.setMedia("SYNTHETIC-other-client")
@@ -102,7 +102,7 @@ private actor BannerSigningBoundary: TransactionStamping {
     let first = try source(s, stamp: stamp)
     let second = try source(
       s, stamp: BrowserMaterialCache(generator: PostActionTestTransactions(fault: .none)))
-    let file = remove ? nil : try ListBannerServiceTests().image(s.base.root)
+    let file = remove ? nil : try SyntheticPhotoFixture.banner(in: s.base.root)
     let write = Task {
       await first.changeBanner(file, listID: "SYNTHETIC-list", owner: s.base.owner)
     }
@@ -130,7 +130,7 @@ private actor BannerSigningBoundary: TransactionStamping {
     })
     let live = try source(
       s, stamp: BrowserMaterialCache(generator: PostActionTestTransactions(fault: .none)))
-    let file = remove ? nil : try ListBannerServiceTests().image(s.base.root)
+    let file = remove ? nil : try SyntheticPhotoFixture.banner(in: s.base.root)
     let write = Task {
       await live.changeBanner(file, listID: "SYNTHETIC-list", owner: s.base.owner)
     }

@@ -22,25 +22,6 @@ import Testing
 @MainActor @Suite(.timeLimit(.minutes(2))) struct PublishDispatchStageTests {
   // MARK: - Fixture
 
-  private actor Secrets: SecretStore {
-    private var records: [SecretKey: Data] = [:]
-    func read(_ key: SecretKey) -> Data? { records[key] }
-    func replace(_ key: SecretKey, expected: Data?, value: Data?) throws {
-      guard records[key] == expected else { throw SecretStoreError.changed }
-      records[key] = value
-    }
-  }
-
-  @MainActor private final class WebContexts: WebContextStore {
-    var contexts: Set<UUID> = []
-    func identifiers() -> [UUID] { Array(contexts) }
-    func remove(_ contextID: UUID) { contexts.remove(contextID) }
-  }
-
-  private struct Gate: EndpointExecutionGate {
-    func validate(_ endpoint: PipelineEndpoint) throws {}
-  }
-
   private actor Transport: HTTPTransport {
     enum Behaviour: Sendable {
       case acknowledge
@@ -189,7 +170,7 @@ import Testing
 
   @MainActor private struct Fixture {
     let service: AccountService
-    let contexts: WebContexts
+    let contexts: TestWebContexts
     let owner: AccountRef
     let store: PersistenceActor
     let drafts: DraftStore
@@ -204,37 +185,22 @@ import Testing
     static func make(_ behaviour: Transport.Behaviour, detail: Data? = nil) async throws
       -> Fixture
     {
-      let contexts = WebContexts()
+      let contexts = TestWebContexts()
       let store = try await PersistenceActor.open(inMemory: true)
       let service = AccountService(
         persistence: store,
-        vault: CredentialVault(store: Secrets()),
+        vault: CredentialVault(store: TestSecrets()),
         pointer: ActiveAccountPointer.inMemory(), webContexts: contexts,
         ownsAllWebContexts: false)
       try await service.start()
-      let lease = try await service.beginLogin(target: nil)
-      contexts.contexts.insert(lease.contextID)
-      let candidate = try WebIdentity.candidate(
-        cookies: [
-          CookieRecord(name: "auth_token", value: "SYNTHETIC", domain: ".x.com"),
-          CookieRecord(name: "ct0", value: "SYNTHETIC-CSRF", domain: ".x.com"),
-          CookieRecord(name: "twid", value: "u%3D100001", domain: ".x.com"),
-        ],
-        profile: BrowserProfile(
-          userAgent: "SYNTHETIC-WebKit/1", acceptLanguage: "en", source: .runtime),
-        at: #require(URL(string: "https://x.com/home")))
-      try await service.completeLogin(candidate, lease: lease)
+      try await completeSyntheticLogin("100001", service: service, contexts: contexts)
       let owner = try #require(
         service.current?.accounts.first { $0.id == AccountID(userID: "100001") }?.reference)
       let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
       try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-      let clock = MonotonicRequestClock()
       let transport = Transport(behaviour, detail: detail)
       let transactions = Transactions()
-      let pipeline = RequestPipeline(
-        transport: transport,
-        scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-        clock: clock, gate: Gate(), random: { 0.5 })
+      let pipeline = try openPipeline(transport)
       return Fixture(
         service: service, contexts: contexts, owner: owner,
         store: store, drafts: DraftStore(persistence: store),
@@ -276,18 +242,8 @@ import Testing
     }
 
     func replaceSession() async throws {
-      let lease = try await service.beginLogin(target: owner.id)
-      contexts.contexts.insert(lease.contextID)
-      let candidate = try WebIdentity.candidate(
-        cookies: [
-          CookieRecord(name: "auth_token", value: "SYNTHETIC-2", domain: ".x.com"),
-          CookieRecord(name: "ct0", value: "SYNTHETIC-CSRF-2", domain: ".x.com"),
-          CookieRecord(name: "twid", value: "u%3D100001", domain: ".x.com"),
-        ],
-        profile: BrowserProfile(
-          userAgent: "SYNTHETIC-WebKit/1", acceptLanguage: "en", source: .runtime),
-        at: #require(URL(string: "https://x.com/home")))
-      try await service.completeLogin(candidate, lease: lease)
+      try await completeSyntheticLogin(
+        "100001", service: service, contexts: contexts, target: owner.id, session: "-2")
     }
 
     func clean() {

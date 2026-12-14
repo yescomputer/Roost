@@ -72,15 +72,7 @@ private enum PhotoFailure: Sendable { case corrupt, refused, cancelled }
   {
     let database = try await PersistenceActor.open(inMemory: true)
     let account = AccountRef(id: AccountID(userID: "100001"), sessionGeneration: 1)
-    let context = UUID()
-    try await database.beginLogin(account: account.id, contextID: context)
-    try await database.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: account.id, loginContextID: context),
-        credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await database.commitLogin(contextID: context)
-    try await database.finishLoginCleanup(contextID: context)
+    try await installOfflineLogin(account, in: database)
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     return (
@@ -90,18 +82,10 @@ private enum PhotoFailure: Sendable { case corrupt, refused, cancelled }
   }
 
   private func heic(_ root: URL) throws -> URL {
-    let context = try #require(
-      unsafe CGContext(
-        data: nil, width: 64, height: 32, bitsPerComponent: 8, bytesPerRow: 256,
-        space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-    context.setFillColor(CGColor(red: 0.3, green: 0.6, blue: 0.8, alpha: 1))
-    context.fill(CGRect(x: 0, y: 0, width: 64, height: 32))
     let file = root.appendingPathComponent("picked.heic")
-    let destination = try #require(
-      CGImageDestinationCreateWithURL(file as CFURL, UTType.heic.identifier as CFString, 1, nil))
-    CGImageDestinationAddImage(destination, try #require(context.makeImage()), nil)
-    try #require(CGImageDestinationFinalize(destination))
+    try SyntheticPhotoFixture.write(
+      to: file, type: .heic, width: 64, height: 32,
+      color: CGColor(red: 0.3, green: 0.6, blue: 0.8, alpha: 1))
     return file
   }
 

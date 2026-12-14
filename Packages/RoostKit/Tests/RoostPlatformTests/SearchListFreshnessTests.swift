@@ -136,7 +136,7 @@ import Testing
       safety = nil
     case .banner:
       result = await sources.banners.changeBanner(
-        desired ? try ListBannerServiceTests().image(s.base.root) : nil,
+        desired ? try SyntheticPhotoFixture.banner(in: s.base.root) : nil,
         listID: "SYNTHETIC-list", owner: s.base.owner)
       safety = nil
     }
@@ -174,7 +174,7 @@ import Testing
     if remove { await s.transport.setMedia("SYNTHETIC-before") }
     await s.transport.configure(.timeout, operation: remove ? "DeleteListBanner" : "EditListBanner")
     let result = await sources.banners.changeBanner(
-      remove ? nil : try ListBannerServiceTests().image(s.base.root),
+      remove ? nil : try SyntheticPhotoFixture.banner(in: s.base.root),
       listID: "SYNTHETIC-list", owner: s.base.owner)
     #expect(result.outcome == .unknown)
     s.transport.release.release()

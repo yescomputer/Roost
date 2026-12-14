@@ -8,27 +8,9 @@ import Testing
 @testable import RoostLive
 @testable import RoostPlatform
 
-/// A synthetic token shaped like the web client's; no real value appears in tests.
-private let token = "AAAAAAAAAAAAAAAAAAAAASYNTHETIC%3DSyntheticToken0123456789abcdef"
-private let script = URL(
-  string: "https://abs.twimg.com/responsive-web/client-web/main.0123abcd.js")!
-
-private func page(user: String? = "100001", scripts: [URL] = [script]) -> String {
-  let state =
-    user.map {
-      // A decoy user ID and braces inside strings come before the session.
-      #"window.__INITIAL_STATE__={"entities":{"users":{"entities":{"9":{"user_id":"9"}}}},"#
-        + #""note":"a } brace { in text \" and quote","session":{"country":"US","user_id":""#
-        + $0 + #""}};window.__META_DATA__={};"#
-    } ?? ""
-  let tags = scripts.map { #"<script src=""# + $0.absoluteString + #"" nonce="n"></script>"# }
-  return "<html><head>" + tags.joined() + "</head><body><script>" + state
-    + "</script></body></html>"
-}
-
 private actor SyntheticPages: WebClientPageLoading {
   var page: String
-  var scriptText = #"x=1;F=()=>"Bearer "# + token + #"";"#
+  var scriptText = syntheticBearerScript
   private(set) var pageLoads = 0
   private(set) var cancelledPageLoads = 0
   private(set) var scriptLoads: [URL] = []
@@ -85,7 +67,7 @@ private actor SyntheticPages: WebClientPageLoading {
     private(set) var pageLoads = 0
     private(set) var scriptLoads: [URL] = []
     private let pageText: String
-    private let scriptText = #"x=1;F=()=>"Bearer "# + token + #"";"#
+    private let scriptText = syntheticBearerScript
 
     init(page: String, gates: [Int: SharedReadCancellationGate]) {
       pageText = page
@@ -120,7 +102,7 @@ struct WebClientMaterialTests {
   @Test func documentDiagnosticsKeepOnlyCountsAndFixedCategories() throws {
     let secret = "SYNTHETIC-PRIVATE-VALUE"
     let body =
-      page() + #"<meta http-equiv="refresh" content="0;url=/home?private="#
+      syntheticHomePage() + #"<meta http-equiv="refresh" content="0;url=/home?private="#
       + secret + #""><script>location.replace('/home');</script>"# + secret
     let report = WebClientDocument.report(
       NetworkResponse(
@@ -141,7 +123,7 @@ struct WebClientMaterialTests {
   }
 
   @Test func rawTransportFailuresHaveAValueFreeReport() async throws {
-    let pages = SyntheticPages(page: page())
+    let pages = SyntheticPages(page: syntheticHomePage())
     let failure = URLError(
       .secureConnectionFailed,
       userInfo: [
@@ -167,32 +149,37 @@ struct WebClientMaterialTests {
   }
 
   @Test func pagesYieldOneScriptOneTokenAndTheSessionUser() throws {
-    let text = page()
-    #expect(try WebClientDocument.mainScript(in: text) == script)
+    let text = syntheticHomePage()
+    #expect(try WebClientDocument.mainScript(in: text) == syntheticScriptURL)
     #expect(WebClientDocument.sessionUserID(in: text) == "100001")
-    #expect(WebClientDocument.sessionUserID(in: page(user: nil)) == nil)
-    #expect(WebClientDocument.sessionUserID(in: page(user: "12a")) == nil)
+    #expect(WebClientDocument.sessionUserID(in: syntheticHomePage(user: nil)) == nil)
+    #expect(WebClientDocument.sessionUserID(in: syntheticHomePage(user: "12a")) == nil)
     #expect(throws: WebClientMaterialError.missingScript) {
-      try WebClientDocument.mainScript(in: page(scripts: []))
+      try WebClientDocument.mainScript(in: syntheticHomePage(scripts: []))
     }
     let other = URL(string: "https://abs.twimg.com/responsive-web/client-web/main.99999999a.js")!
     #expect(throws: WebClientMaterialError.ambiguousScript) {
-      try WebClientDocument.mainScript(in: page(scripts: [script, other]))
+      try WebClientDocument.mainScript(in: syntheticHomePage(scripts: [syntheticScriptURL, other]))
     }
     // The same script named twice is still one script.
-    #expect(try WebClientDocument.mainScript(in: page(scripts: [script, script])) == script)
-    #expect(try WebClientDocument.bearer(in: #"a="Bearer "# + token + #"";"#) == token)
+    #expect(
+      try WebClientDocument.mainScript(
+        in: syntheticHomePage(scripts: [syntheticScriptURL, syntheticScriptURL]))
+        == syntheticScriptURL)
+    #expect(
+      try WebClientDocument.bearer(in: #"a="Bearer "# + syntheticBearer + #"";"#) == syntheticBearer
+    )
     #expect(throws: WebClientMaterialError.missingBearer) {
       try WebClientDocument.bearer(in: #"a="Bearer short";"#)
     }
     #expect(throws: WebClientMaterialError.ambiguousBearer) {
       try WebClientDocument.bearer(
-        in: #"a="Bearer "# + token + #"";b="Bearer "# + token + "X" + #"";"#)
+        in: #"a="Bearer "# + syntheticBearer + #"";b="Bearer "# + syntheticBearer + "X" + #"";"#)
     }
   }
 
   @Test func readsAreSharedCachedAndRefusedForAnotherUser() async throws {
-    let pages = SyntheticPages(page: page())
+    let pages = SyntheticPages(page: syntheticHomePage())
     let reports = Mutex<[WebClientMaterialReport]>([])
     let cache = WebClientMaterialCache(
       pages: pages, lifetime: .seconds(3600),
@@ -207,7 +194,7 @@ struct WebClientMaterialTests {
     while await pages.pageLoads == 0 { await Task.yield() }
     await pages.release()
     let (a, b) = try await (first, second)
-    #expect(a.bearer == token && b.bearer == token)
+    #expect(a.bearer == syntheticBearer && b.bearer == syntheticBearer)
     #expect(a.sessionUserID == "100001")
     #expect(await pages.pageLoads == 1)
     _ = try await cache.material(for: owner, profile: profile)
@@ -218,12 +205,12 @@ struct WebClientMaterialTests {
       reports.withLock { $0 }
         == [
           WebClientMaterialReport(
-            outcome: .ready, scriptFound: true, bearerLength: token.utf8.count,
+            outcome: .ready, scriptFound: true, bearerLength: syntheticBearer.utf8.count,
             sessionFound: true, sessionMatchesAccount: true)
         ])
 
     // A new browser profile reads again; a page served for someone else is refused.
-    await pages.set(page: page(user: "100002"))
+    await pages.set(page: syntheticHomePage(user: "100002"))
     await #expect(throws: WebClientMaterialError.accountMismatch) {
       try await cache.material(for: owner, profile: self.profile("SYNTHETIC-WebKit/2"))
     }
@@ -231,7 +218,7 @@ struct WebClientMaterialTests {
     #expect(reports.withLock { $0.last?.sessionMatchesAccount } == false)
     // Discarding the account forgets its material.
     await cache.discard(owner.id)
-    await pages.set(page: page(user: nil))
+    await pages.set(page: syntheticHomePage(user: nil))
     let unverified = try await cache.material(for: owner, profile: profile)
     #expect(unverified.sessionUserID == nil)
     #expect(reports.withLock { $0.last?.sessionMatchesAccount } == nil)
@@ -239,7 +226,7 @@ struct WebClientMaterialTests {
   }
 
   @Test func expiredMaterialIsReadAgain() async throws {
-    let pages = SyntheticPages(page: page())
+    let pages = SyntheticPages(page: syntheticHomePage())
     let browser = try profile()
     let origin = ContinuousClock.now
     let time = Mutex(origin)
@@ -249,16 +236,16 @@ struct WebClientMaterialTests {
     await pages.set(script: "no token here")
     time.withLock { $0 = origin.advanced(by: .microseconds(999)) }
     _ = try await cache.material(for: owner, profile: browser)
-    #expect(await pages.scriptLoads == [script])
+    #expect(await pages.scriptLoads == [syntheticScriptURL])
     time.withLock { $0 = origin.advanced(by: .milliseconds(1)) }
     await #expect(throws: WebClientMaterialError.missingBearer) {
       try await cache.material(for: owner, profile: browser)
     }
-    #expect(await pages.scriptLoads == [script, script])
+    #expect(await pages.scriptLoads == [syntheticScriptURL, syntheticScriptURL])
   }
 
   @Test func profileCaptureMetadataDoesNotReloadMaterial() async throws {
-    let pages = SyntheticPages(page: page())
+    let pages = SyntheticPages(page: syntheticHomePage())
     let cache = WebClientMaterialCache(pages: pages)
     for index in 0..<4 {
       let browser = try BrowserProfile(
@@ -268,11 +255,11 @@ struct WebClientMaterialTests {
       _ = try await cache.material(for: owner, profile: browser)
     }
     #expect(await pages.pageLoads == 1)
-    #expect(await pages.scriptLoads == [script])
+    #expect(await pages.scriptLoads == [syntheticScriptURL])
   }
 
   @Test func alternatingProfilesKeepTheirMaterialWithinTheLifetime() async throws {
-    let pages = SyntheticPages(page: page())
+    let pages = SyntheticPages(page: syntheticHomePage())
     let cache = WebClientMaterialCache(pages: pages)
     let browsers = [
       try profile(), try profile("SYNTHETIC-WebKit/2"),
@@ -290,7 +277,7 @@ struct WebClientMaterialTests {
   }
 
   @Test func concurrentDifferentProfilesDoNotCancelEachOther() async throws {
-    let pages = SyntheticPages(page: page())
+    let pages = SyntheticPages(page: syntheticHomePage())
     let cache = WebClientMaterialCache(pages: pages)
     let firstProfile = try profile()
     let otherProfile = try profile("SYNTHETIC-WebKit/2")
@@ -308,7 +295,7 @@ struct WebClientMaterialTests {
   }
 
   @Test func prewarmSharesItsFlightWithTheFirstRead() async throws {
-    let pages = SyntheticPages(page: page())
+    let pages = SyntheticPages(page: syntheticHomePage())
     let cache = WebClientMaterialCache(pages: pages)
     let browser = try profile()
     await pages.hold()
@@ -317,16 +304,16 @@ struct WebClientMaterialTests {
     let read = Task { try await cache.material(for: owner, profile: self.profile()) }
     await cache.prewarm(for: owner, profile: browser)
     await pages.release()
-    #expect(try await read.value.bearer == token)
-    #expect(try await cache.homePage(owner: owner, profile: browser) == page())
+    #expect(try await read.value.bearer == syntheticBearer)
+    #expect(try await cache.homePage(owner: owner, profile: browser) == syntheticHomePage())
     _ = try await cache.material(for: owner, profile: profile())
     #expect(await pages.pageLoads == 1)
-    #expect(await pages.scriptLoads == [script])
+    #expect(await pages.scriptLoads == [syntheticScriptURL])
     #expect(await pages.cancelledPageLoads == 0)
   }
 
   @Test func aReadAfterFailedPrewarmStartsAFreshAttempt() async throws {
-    let pages = SyntheticPages(page: page())
+    let pages = SyntheticPages(page: syntheticHomePage())
     let cache = WebClientMaterialCache(pages: pages)
     await pages.set(failure: URLError(.notConnectedToInternet))
     let browser = try profile()
@@ -335,13 +322,13 @@ struct WebClientMaterialTests {
     #expect(await pages.pageLoads == 1)
     #expect(await pages.scriptLoads.isEmpty)
     await pages.set(failure: nil)
-    #expect(try await cache.material(for: owner, profile: browser).bearer == token)
+    #expect(try await cache.material(for: owner, profile: browser).bearer == syntheticBearer)
     #expect(await pages.pageLoads == 2)
-    #expect(await pages.scriptLoads == [script])
+    #expect(await pages.scriptLoads == [syntheticScriptURL])
   }
 
   @Test func failedSharedPrewarmStillReachesAnAlreadyWaitingRead() async throws {
-    let pages = SyntheticPages(page: page())
+    let pages = SyntheticPages(page: syntheticHomePage())
     let cache = WebClientMaterialCache(pages: pages)
     let browser = try profile()
     await pages.hold()
@@ -354,12 +341,12 @@ struct WebClientMaterialTests {
     await #expect(throws: URLError.self) { try await read.value }
     #expect(await pages.pageLoads == 1)
     await pages.set(failure: nil)
-    #expect(try await cache.material(for: owner, profile: browser).bearer == token)
+    #expect(try await cache.material(for: owner, profile: browser).bearer == syntheticBearer)
     #expect(await pages.pageLoads == 2)
   }
 
   @Test func switchingAccountsReusesEachAccountsProfilesWithinTheSameGeneration() async throws {
-    let pages = SyntheticPages(page: page())
+    let pages = SyntheticPages(page: syntheticHomePage())
     let cache = WebClientMaterialCache(pages: pages)
     let browser = try profile()
     let otherBrowser = try profile("SYNTHETIC-WebKit/2")
@@ -367,7 +354,7 @@ struct WebClientMaterialTests {
     _ = try await cache.material(for: owner, profile: browser)
     _ = try await cache.material(for: owner, profile: otherBrowser)
     let otherOwner = AccountRef(id: AccountID(userID: "100002"), sessionGeneration: 1)
-    await pages.set(page: page(user: otherOwner.id.userID))
+    await pages.set(page: syntheticHomePage(user: otherOwner.id.userID))
     await cache.activate(otherOwner, profile: browser, revision: 2)
     _ = try await cache.material(for: otherOwner, profile: browser)
     await cache.activate(owner, profile: browser, revision: 3)
@@ -377,19 +364,20 @@ struct WebClientMaterialTests {
     }
     _ = try await cache.material(for: otherOwner, profile: browser)
     #expect(await pages.pageLoads == 3)
-    #expect(await pages.scriptLoads == [script, script, script])
+    #expect(
+      await pages.scriptLoads == [syntheticScriptURL, syntheticScriptURL, syntheticScriptURL])
     #expect(await pages.cancelledPageLoads == 0)
   }
 
   @Test func switchingAccountsLetsThePreviousPrewarmFinish() async throws {
-    let pages = SyntheticPages(page: page())
+    let pages = SyntheticPages(page: syntheticHomePage())
     let cache = WebClientMaterialCache(pages: pages)
     let browser = try profile()
     await pages.hold()
     await cache.activate(owner, profile: browser, revision: 1)
     await pages.waitForHeldPage()
     let otherOwner = AccountRef(id: AccountID(userID: "100002"), sessionGeneration: 1)
-    await pages.set(page: page(user: otherOwner.id.userID))
+    await pages.set(page: syntheticHomePage(user: otherOwner.id.userID))
     await cache.activate(otherOwner, profile: browser, revision: 2)
     _ = try await cache.material(for: otherOwner, profile: browser)
     await pages.release()
@@ -397,12 +385,12 @@ struct WebClientMaterialTests {
     await cache.activate(owner, profile: browser, revision: 3)
     _ = try await cache.material(for: owner, profile: browser)
     #expect(await pages.pageLoads == 2)
-    #expect(await pages.scriptLoads == [script, script])
+    #expect(await pages.scriptLoads == [syntheticScriptURL, syntheticScriptURL])
     #expect(await pages.cancelledPageLoads == 0)
   }
 
   @Test func aNewSessionDiscardsOnlyThatAccountsOldProfilesAndFlight() async throws {
-    let pages = SyntheticPages(page: page())
+    let pages = SyntheticPages(page: syntheticHomePage())
     let cache = WebClientMaterialCache(pages: pages)
     let browser = try profile()
     await cache.activate(owner, profile: browser, revision: 1)
@@ -414,12 +402,12 @@ struct WebClientMaterialTests {
     let old = Task { try await cache.material(for: owner, profile: thirdBrowser) }
     await pages.waitForHeldPage()
     let otherOwner = AccountRef(id: AccountID(userID: "100002"), sessionGeneration: 1)
-    await pages.set(page: page(user: otherOwner.id.userID))
+    await pages.set(page: syntheticHomePage(user: otherOwner.id.userID))
     await cache.activate(otherOwner, profile: browser, revision: 2)
     #expect(
       try await cache.material(for: otherOwner, profile: browser).sessionUserID
         == otherOwner.id.userID)
-    await pages.set(page: page())
+    await pages.set(page: syntheticHomePage())
     let newOwner = AccountRef(id: owner.id, sessionGeneration: owner.sessionGeneration + 1)
     await cache.activate(newOwner, profile: browser, revision: 3)
     _ = try await cache.material(for: newOwner, profile: browser)
@@ -437,7 +425,7 @@ struct WebClientMaterialTests {
   }
 
   @Test func discardedFlightCannotReturnAReplacementEntry() async throws {
-    let pages = SyntheticPages(page: page())
+    let pages = SyntheticPages(page: syntheticHomePage())
     let cache = WebClientMaterialCache(pages: pages)
     let browser = try profile()
     await pages.hold()
@@ -482,7 +470,7 @@ struct WebClientMaterialTests {
     func cancelledWaiterLeavesSharedReadBeforeReleaseWhileAnotherWindowGetsResult() async throws {
       let gate = SharedReadCancellationGate()
       defer { gate.release() }
-      let pages = HeldPages(page: page(), gates: [1: gate])
+      let pages = HeldPages(page: syntheticHomePage(), gates: [1: gate])
       let cache = WebClientMaterialCache(pages: pages)
       let browser = try profile()
       var entered = pages.entered.makeAsyncIterator()
@@ -498,10 +486,10 @@ struct WebClientMaterialTests {
       #expect(await cache.debugFlightStatistics == .init(flights: 1, waiters: 1))
       #expect(gate.cancellationSignals == 0)
       gate.release()
-      #expect(try await activeWindow.value == page())
-      #expect(try await cache.material(for: owner, profile: browser).bearer == token)
+      #expect(try await activeWindow.value == syntheticHomePage())
+      #expect(try await cache.material(for: owner, profile: browser).bearer == syntheticBearer)
       #expect(await pages.pageLoads == 1)
-      #expect(await pages.scriptLoads == [script])
+      #expect(await pages.scriptLoads == [syntheticScriptURL])
       #expect(gate.cancellationSignals == 0)
       #expect(await cache.debugFlightStatistics == .init(flights: 0, waiters: 0))
     }
@@ -510,7 +498,7 @@ struct WebClientMaterialTests {
     func cancelledWaiterDoesNotCancelSharedPrewarmAndCachesResult() async throws {
       let gate = SharedReadCancellationGate()
       defer { gate.release() }
-      let pages = HeldPages(page: page(), gates: [1: gate])
+      let pages = HeldPages(page: syntheticHomePage(), gates: [1: gate])
       let cache = WebClientMaterialCache(pages: pages)
       let browser = try profile()
       var entered = pages.entered.makeAsyncIterator()
@@ -527,9 +515,9 @@ struct WebClientMaterialTests {
       #expect(gate.cancellationSignals == 0)
       gate.release()
       await prewarm.value
-      #expect(try await cache.material(for: owner, profile: browser).bearer == token)
+      #expect(try await cache.material(for: owner, profile: browser).bearer == syntheticBearer)
       #expect(await pages.pageLoads == 1)
-      #expect(await pages.scriptLoads == [script])
+      #expect(await pages.scriptLoads == [syntheticScriptURL])
       #expect(gate.cancellationSignals == 0)
     }
 
@@ -537,7 +525,7 @@ struct WebClientMaterialTests {
     func cancellingSoleWaiterCancelsFlightBeforeReleaseAndAllowsRecovery() async throws {
       let gate = SharedReadCancellationGate()
       defer { gate.release() }
-      let pages = HeldPages(page: page(), gates: [1: gate])
+      let pages = HeldPages(page: syntheticHomePage(), gates: [1: gate])
       let cache = WebClientMaterialCache(pages: pages)
       let browser = try profile()
       var entered = pages.entered.makeAsyncIterator()
@@ -549,10 +537,10 @@ struct WebClientMaterialTests {
       #expect(await cancelled.next() != nil)
       #expect(await cache.debugFlightStatistics == .init(flights: 0, waiters: 0))
       let recovered = try await cache.material(for: owner, profile: browser)
-      #expect(recovered.bearer == token)
+      #expect(recovered.bearer == syntheticBearer)
       #expect(await pages.pageLoads == 2)
       gate.release()
-      #expect(try await cache.material(for: owner, profile: browser).bearer == token)
+      #expect(try await cache.material(for: owner, profile: browser).bearer == syntheticBearer)
       #expect(await pages.pageLoads == 2)
     }
 
@@ -561,7 +549,7 @@ struct WebClientMaterialTests {
     {
       let gate = SharedReadCancellationGate()
       defer { gate.release() }
-      let pages = HeldPages(page: page(), gates: [1: gate])
+      let pages = HeldPages(page: syntheticHomePage(), gates: [1: gate])
       let cache = WebClientMaterialCache(pages: pages)
       let browser = try profile()
       var entered = pages.entered.makeAsyncIterator()
@@ -573,7 +561,7 @@ struct WebClientMaterialTests {
       discarded.cancel()
       await #expect(throws: CancellationError.self) { try await discarded.value }
       let replacement = try await cache.material(for: owner, profile: browser)
-      #expect(replacement.bearer == token)
+      #expect(replacement.bearer == syntheticBearer)
       #expect(await pages.pageLoads == 2)
       gate.release()
       #expect(await cache.debugFlightStatistics == .init(flights: 0, waiters: 0))
@@ -583,7 +571,7 @@ struct WebClientMaterialTests {
     func cancellingStandalonePrewarmCancelsFlightBeforeReleaseAndAllowsRecovery() async throws {
       let gate = SharedReadCancellationGate()
       defer { gate.release() }
-      let pages = HeldPages(page: page(), gates: [1: gate])
+      let pages = HeldPages(page: syntheticHomePage(), gates: [1: gate])
       let cache = WebClientMaterialCache(pages: pages)
       let browser = try profile()
       var entered = pages.entered.makeAsyncIterator()
@@ -594,7 +582,7 @@ struct WebClientMaterialTests {
       await prewarm.value
       #expect(await cancelled.next() != nil)
       #expect(await cache.debugFlightStatistics == .init(flights: 0, waiters: 0))
-      #expect(try await cache.material(for: owner, profile: browser).bearer == token)
+      #expect(try await cache.material(for: owner, profile: browser).bearer == syntheticBearer)
       #expect(await pages.pageLoads == 2)
     }
   }

@@ -64,7 +64,7 @@ import UniformTypeIdentifiers
     let draft = try await photo(s)
     let file = try AttachmentStore(root: s.root).url(for: draft.attachments[0], owner: s.owner.id)
     let before = try SHA256.hash(data: Data(contentsOf: file))
-    let latch = UnsentBoundaryLatch()
+    let latch = BoundaryLatch()
     await s.transport.setAfterUpload { step in if step == "APPEND" { await latch.enter() } }
     let m = try model(s)
     let work = Task { await m.move(draft) }

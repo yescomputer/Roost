@@ -73,28 +73,6 @@ import Testing
       try await base.delete(id, revision: revision, owner: owner)
     }
   }
-  private actor ReadGate {
-    private var arrived = false
-    private var released = false
-    private var entryWaiters: [CheckedContinuation<Void, Never>] = []
-    private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
-    func enterAndWait() async {
-      arrived = true
-      for waiter in entryWaiters { waiter.resume() }
-      entryWaiters.removeAll()
-      guard !released else { return }
-      await withCheckedContinuation { releaseWaiters.append($0) }
-    }
-    func waitForEntry() async {
-      guard !arrived else { return }
-      await withCheckedContinuation { entryWaiters.append($0) }
-    }
-    func release() {
-      released = true
-      for waiter in releaseWaiters { waiter.resume() }
-      releaseWaiters.removeAll()
-    }
-  }
   @Test func localCopyResultsAreVisibleWithoutTurningSaveFailureIntoReadFailure() async throws {
     let source = UnsentPost(
       id: "SYNTHETIC-copy", kind: .draft, content: .text("SYNTHETIC copy"), authorID: "100001")
@@ -560,10 +538,10 @@ import Testing
     #expect(model.loaded && model.xDrafts == [original])
 
     let draft = try await system.draft("SYNTHETIC newer write")
-    let writeGate = ReadGate()
-    await system.transport.setAfterRead { await writeGate.enterAndWait() }
+    let writeGate = BoundaryLatch()
+    await system.transport.setAfterRead { await writeGate.enter() }
     let staleLoad = Task { await model.load() }
-    await writeGate.waitForEntry()
+    await writeGate.wait()
     #expect(model.loading)
     let moved = try #require(await model.move(draft))
     #expect(moved.outcome == .confirmed && model.xDrafts.count == 2 && !model.loading)
@@ -571,11 +549,11 @@ import Testing
     await staleLoad.value
     #expect(model.xDrafts.count == 2 && !model.loading && !model.failed)
 
-    let cancelGate = ReadGate()
-    await system.transport.setAfterRead { await cancelGate.enterAndWait() }
+    let cancelGate = BoundaryLatch()
+    await system.transport.setAfterRead { await cancelGate.enter() }
     let cold = try self.model(system)
     let cancelledLoad = Task { await cold.load() }
-    await cancelGate.waitForEntry()
+    await cancelGate.wait()
     #expect(cold.loading)
     cancelledLoad.cancel()
     await cancelGate.release()

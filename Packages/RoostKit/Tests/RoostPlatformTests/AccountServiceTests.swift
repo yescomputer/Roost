@@ -330,30 +330,7 @@ import UniformTypeIdentifiers
   private let body = Data(#"{"data":{"items":[]}}"#.utf8)
 
   private func endpoint(action: RequestAction = .read) throws -> PipelineEndpoint {
-    let origins: Set<NetworkOrigin> = [try NetworkOrigin(url)]
-    return try PipelineEndpoint(
-      key: EndpointKey(
-        contractID: "XGQL-053", channel: .web, operationID: "fixture", path: nil,
-        encoding: .getJSON, profileVersion: 1),
-      sourceDigest: "fixture", baseURL: url, method: action == .read ? "GET" : "POST",
-      action: action, idempotent: action == .read,
-      graphQL: true, requiredRoots: ["items"], maximumBytes: 4096,
-      timeout: TimeoutProfile(name: "fixture", idleSeconds: 5, overall: .seconds(30)),
-      headers: HeaderProfile.browser(
-        BrowserProfile(userAgent: "SYNTHETIC-WebKit/1", acceptLanguage: "en", source: .runtime),
-        origins: origins),
-      redirects: RedirectPolicy(allowedOrigins: origins),
-      retry: RetryPolicy(maximumAttempts: 1))
-  }
-
-  private func pipeline(
-    _ transport: any HTTPTransport, clock: any RequestClock = MonotonicRequestClock()
-  ) throws -> RequestPipeline {
-    return RequestPipeline(
-      transport: transport,
-      scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
-      clock: clock, gate: OpenGate(),
-      random: { 0.5 })
+    try fixtureEndpoint(url: url, action: action, maximumBytes: 4096)
   }
 
   /// Runs one read through the real pipeline and returns the lease that reached the commit.
@@ -363,7 +340,7 @@ import UniformTypeIdentifiers
     let request = try await service.beginRequest(owner: owner)
     defer { Task { await service.finishRequest(request) } }
     let committed = Mutex<RequestLease?>(nil)
-    _ = try await pipeline(transport).execute(
+    _ = try await openPipeline(transport).execute(
       endpoint: endpoint(),
       context: service.pipelineContext(for: request, bearer: "SYNTHETIC"),
       buildRequest: { [url] in URLRequest(url: url) },
@@ -374,17 +351,6 @@ import UniformTypeIdentifiers
         committed.withLock { $0 = lease }
       })
     return committed.withLock { $0 }
-  }
-
-  private func payload(_ f: Fixture, _ id: String, context: UUID) async throws -> (
-    StoredCredential, WebSessionPayload
-  ) {
-    let key = SecretKey(
-      account: AccountID(userID: id), audience: .xWeb, mode: .cookie, contextID: context)
-    guard case .available(let stored) = try await f.vault.load(key) else {
-      throw AccountServiceError.notReady
-    }
-    return (stored, try JSONDecoder().decode(WebSessionPayload.self, from: stored.payload))
   }
 
   @Test func test_NET_02_rotatedCookiesPersistAndFeedTheNextRequestAfterRestart() async throws {
@@ -402,7 +368,7 @@ import UniformTypeIdentifiers
     let sent = try #require(await first.sent.first)
     #expect(sent.value(forHTTPHeaderField: "x-csrf-token") == "SYNTHETIC-CSRF")
     #expect(sent.value(forHTTPHeaderField: "Authorization") == "Bearer SYNTHETIC")
-    let (stored, payload) = try await payload(f, "100001", context: login.contextID)
+    let (stored, payload) = try await f.payload("100001", context: login.contextID)
     #expect(stored.revision == 2 && payload.cookieJar.revision == 2)
     let metadata = try #require(try await f.store.loadAccounts().accounts.first)
     #expect(metadata.credential.revision == 2 && metadata.vaultVersion == stored.version)
@@ -421,7 +387,7 @@ import UniformTypeIdentifiers
   @Test func vaultCommitAheadOfMetadataRollsForwardOnLaunch() async throws {
     let f = try await Fixture.make()
     let login = try await f.signIn("100001")
-    let (stored, payload) = try await payload(f, "100001", context: login.contextID)
+    let (stored, payload) = try await f.payload("100001", context: login.contextID)
     // Simulates a crash after the vault write and before the metadata update.
     let jar = try CookieJar(restoring: payload.cookieJar)
     try await jar.merge(
@@ -461,16 +427,7 @@ import UniformTypeIdentifiers
     func rotate(
       _ id: String, _ login: LoginLease, cookie: CookieRecord, at now: Date
     ) async throws {
-      let (stored, payload) = try await payload(f, id, context: login.contextID)
-      let jar = try CookieJar(restoring: payload.cookieJar)
-      try await jar.merge([cookie], from: home, expected: jar.currentReference(), now: now)
-      try await f.vault.save(
-        JSONEncoder().encode(
-          WebSessionPayload(cookieJar: await jar.snapshot(), profile: payload.profile)),
-        for: SecretKey(
-          account: AccountID(userID: id), audience: .xWeb, mode: .cookie,
-          contextID: login.contextID),
-        expectedVersion: stored.version)
+      try await f.rotateStored(id, context: login.contextID, cookie: cookie, from: home, at: now)
     }
     let past = Date(timeIntervalSinceNow: -60)
     // An auth_token saved while still valid that has since expired.
@@ -666,7 +623,7 @@ import UniformTypeIdentifiers
       request: second)
     try await f.service.validateRequest(first)
     try await f.service.validateRequest(second)
-    let (_, payload) = try await payload(f, "100001", context: login.contextID)
+    let (_, payload) = try await f.payload("100001", context: login.contextID)
     #expect(payload.cookieJar.revision == 3)
     #expect(payload.cookieJar.cookies.first { $0.name == "ct0" }?.value == "SYNTHETIC-CSRF-C")
     await f.service.finishRequest(first)
@@ -680,7 +637,7 @@ import UniformTypeIdentifiers
     let login = try await f.signIn("100001")
     let owner = try #require(f.service.current?.accounts.first?.reference)
     let source = try #require(URL(string: "https://x.com/home"))
-    let (_, before) = try await payload(f, "100001", context: login.contextID)
+    let (_, before) = try await f.payload("100001", context: login.contextID)
     let writes = await f.secrets.writes
     let request = try await f.service.beginRequest(owner: owner)
     try await f.service.commitCookies(
@@ -692,7 +649,7 @@ import UniformTypeIdentifiers
     try await f.service.validateRequest(request)
     await f.service.finishRequest(request)
     #expect(await f.secrets.writes == writes)
-    let (_, after) = try await payload(f, "100001", context: login.contextID)
+    let (_, after) = try await f.payload("100001", context: login.contextID)
     #expect(after.cookieJar == before.cookieJar)
     let metadata = try #require(try await f.store.loadAccounts().accounts.first)
     #expect(metadata.credential.revision == before.cookieJar.revision)
@@ -708,13 +665,13 @@ import UniformTypeIdentifiers
     let owner = try #require(f.service.current?.accounts.first?.reference)
     let page = try await f.service.beginRequest(owner: owner)
     let secondLogin = try await f.signIn("100002")
-    let (_, secondBefore) = try await payload(f, "100002", context: secondLogin.contextID)
+    let (_, secondBefore) = try await f.payload("100002", context: secondLogin.contextID)
     let source = try #require(URL(string: "https://x.com/home"))
     await #expect(throws: (any Error).self) {
       try await f.service.commitCookies(
         [CookieRecord(name: "ct0", value: "LATE", domain: ".x.com")], from: source, request: page)
     }
-    let (_, firstAfterLate) = try await payload(f, "100001", context: firstLogin.contextID)
+    let (_, firstAfterLate) = try await f.payload("100001", context: firstLogin.contextID)
     #expect(firstAfterLate.cookieJar.revision == 1)
     await #expect(throws: (any Error).self) { try await f.service.beginRequest(owner: owner) }
 
@@ -722,9 +679,9 @@ import UniformTypeIdentifiers
     try await f.service.commitCookies(
       [CookieRecord(name: "ct0", value: "SYNTHETIC-CSRF-B", domain: ".x.com")], from: source,
       request: background)
-    let (_, firstAfter) = try await payload(f, "100001", context: firstLogin.contextID)
+    let (_, firstAfter) = try await f.payload("100001", context: firstLogin.contextID)
     #expect(firstAfter.cookieJar.cookies.first { $0.name == "ct0" }?.value == "SYNTHETIC-CSRF-B")
-    let (_, secondAfter) = try await payload(f, "100002", context: secondLogin.contextID)
+    let (_, secondAfter) = try await f.payload("100002", context: secondLogin.contextID)
     #expect(secondAfter.cookieJar == secondBefore.cookieJar)
     #expect(f.service.current?.activeAccount == AccountID(userID: "100002"))
     let restarted = try await f.restart()
@@ -793,7 +750,7 @@ extension AccountRequestTests {
     components.queryItems = [URLQueryItem(name: "consumer", value: consumer)]
     let target = try #require(components.url)
     do {
-      let value = try await pipeline(transport, clock: clock).execute(
+      let value = try await openPipeline(transport, clock: clock).execute(
         endpoint: endpoint,
         context: f.service.pipelineContext(
           for: request, bearer: "SYNTHETIC", observeResponse: observed),
@@ -868,7 +825,7 @@ extension AccountRequestTests {
     let sent = await transport.sent
     #expect(sent.count == 2)
     #expect(sent.allSatisfy { $0.value(forHTTPHeaderField: "x-csrf-token") == "SYNTHETIC-CSRF" })
-    let (stored, persisted) = try await payload(f, "100001", context: login.contextID)
+    let (stored, persisted) = try await f.payload("100001", context: login.contextID)
     #expect(stored.revision == 3 && persisted.cookieJar.revision == 3)
     #expect(persisted.cookieJar.cookies.first { $0.name == "ct0" }?.value == "SYNTHETIC-CSRF-C")
     #expect(await f.secrets.writes == 3)  // Login and the two authentication rotations.
@@ -964,7 +921,7 @@ extension AccountRequestTests {
     // The remaining waiter commits after A, in order, without superseding anything.
     try await c.value
     #expect(await f.secrets.writes == 3)
-    let (_, persisted) = try await payload(f, "100001", context: login.contextID)
+    let (_, persisted) = try await f.payload("100001", context: login.contextID)
     #expect(persisted.cookieJar.cookies.first { $0.name == "ct0" }?.value == "SYNTHETIC-STALE-C")
     for request in requests {
       await f.service.finishRequest(id: request.lease.requestID, account: request.lease.credential)
@@ -1024,15 +981,11 @@ extension AccountRequestTests {
     await coordinator.complete(page.id)
     #expect(try await work.value == 42)
     #expect(await attempts.count == 2)
-    let key = SecretKey(
-      account: AccountID(userID: "100001"), audience: .xWeb, mode: .cookie,
-      contextID: login.contextID)
-    guard case .available(let stored) = try await f.vault.load(key) else {
+    guard let session = try await f.storedSession("100001", context: login.contextID) else {
       Issue.record("Missing vault record")
       return
     }
-    let cookies = try JSONDecoder().decode(WebSessionPayload.self, from: stored.payload).cookieJar
-      .cookies
+    let cookies = session.1.cookieJar.cookies
     #expect(cookies.first { $0.name == "cf_clearance" }?.value == "SYNTHETIC-CLEARANCE")
     #expect(cookies.first { $0.name == "ct0" }?.value == "SYNTHETIC-CSRF")
     #expect(!cookies.contains { $0.domain == "twitter.com" })

@@ -69,19 +69,8 @@ struct PreparedMediaTests {
     }
   }
   private func png() throws -> Data {
-    let context = try #require(
-      unsafe CGContext(
-        data: nil, width: 16, height: 12, bitsPerComponent: 8,
-        bytesPerRow: 64, space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-    context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
-    context.fill(CGRect(x: 0, y: 0, width: 16, height: 12))
-    let bytes = NSMutableData()
-    let destination = try #require(
-      CGImageDestinationCreateWithData(bytes, "public.png" as CFString, 1, nil))
-    CGImageDestinationAddImage(destination, try #require(context.makeImage()), nil)
-    #expect(CGImageDestinationFinalize(destination))
-    return bytes as Data
+    try SyntheticPhotoFixture.data(
+      width: 16, height: 12, color: CGColor(red: 1, green: 0, blue: 0, alpha: 1))
   }
 
   @Test func generatedPNGSharingUsesIndependentLeasesAndNoPhotoPrompt() async throws {

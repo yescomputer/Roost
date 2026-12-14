@@ -152,15 +152,7 @@ private struct PlainOnlyPublisher: PostCreating {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let database = try await PersistenceActor.open(url: root.appendingPathComponent("drafts.store"))
     let owner = AccountRef(id: AccountID(userID: "synthetic-poll-owner"), sessionGeneration: 1)
-    let login = UUID()
-    try await database.beginLogin(account: owner.id, contextID: login)
-    try await database.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: owner.id, loginContextID: login),
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await database.commitLogin(contextID: login)
-    try await database.finishLoginCleanup(contextID: login)
+    try await installOfflineLogin(owner, in: database)
     let drafts = DraftStore(persistence: database)
     let saved = try await drafts.save(
       Draft(

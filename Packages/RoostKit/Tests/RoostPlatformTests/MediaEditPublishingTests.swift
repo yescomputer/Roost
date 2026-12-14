@@ -68,15 +68,7 @@ private actor EditedUploadFlow: MediaUploadCommands, PostCreating, PhotoMetadata
   ) {
     let database = try await PersistenceActor.open(inMemory: true)
     let owner = AccountRef(id: AccountID(userID: "offline-edited-publisher"), sessionGeneration: 1)
-    let login = UUID()
-    try await database.beginLogin(account: owner.id, contextID: login)
-    try await database.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: owner.id, loginContextID: login),
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await database.commitLogin(contextID: login)
-    try await database.finishLoginCleanup(contextID: login)
+    try await installOfflineLogin(owner, in: database)
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     let file: URL
@@ -86,18 +78,8 @@ private actor EditedUploadFlow: MediaUploadCommands, PostCreating, PhotoMetadata
           forResource: "video", withExtension: "mp4", subdirectory: "Fixtures/MediaUpload"))
     } else {
       file = root.appendingPathComponent("photo.png")
-      let context = try #require(
-        unsafe CGContext(
-          data: nil, width: 64, height: 32, bitsPerComponent: 8, bytesPerRow: 256,
-          space: CGColorSpaceCreateDeviceRGB(),
-          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-      context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
-      context.fill(CGRect(x: 0, y: 0, width: 64, height: 32))
-      let image = try #require(context.makeImage())
-      let destination = try #require(
-        CGImageDestinationCreateWithURL(file as CFURL, "public.png" as CFString, 1, nil))
-      CGImageDestinationAddImage(destination, image, nil)
-      try #require(CGImageDestinationFinalize(destination))
+      try SyntheticPhotoFixture.write(
+        to: file, width: 64, height: 32, color: CGColor(red: 1, green: 0, blue: 0, alpha: 1))
     }
     let attachments = AttachmentStore(root: root)
     var attachment = try attachments.importFile(

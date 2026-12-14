@@ -124,27 +124,10 @@ private actor ChoiceImageFlow: ChoiceImagePollCardCreating, PostCreating, MediaU
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let db = try await PersistenceActor.open(url: root.appendingPathComponent("drafts.store"))
     let owner = AccountRef(id: AccountID(userID: "offline-choice-owner"), sessionGeneration: 1)
-    let login = UUID()
-    try await db.beginLogin(account: owner.id, contextID: login)
-    try await db.installLogin(
-      AccountMetadata(
-        registration: AccountRegistration(id: owner.id, loginContextID: login),
-        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
-        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
-    try await db.commitLogin(contextID: login)
-    try await db.finishLoginCleanup(contextID: login)
+    try await installOfflineLogin(owner, in: db)
     let store = AttachmentStore(root: root)
-    let context = try #require(
-      unsafe CGContext(
-        data: nil, width: 32, height: 16, bitsPerComponent: 8,
-        bytesPerRow: 128, space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-    let image = try #require(context.makeImage())
     let source = root.appendingPathComponent("source.png")
-    let destination = try #require(
-      CGImageDestinationCreateWithURL(source as CFURL, UTType.png.identifier as CFString, 1, nil))
-    CGImageDestinationAddImage(destination, image, nil)
-    try #require(CGImageDestinationFinalize(destination))
+    try SyntheticPhotoFixture.write(to: source, width: 32, height: 16, filled: false)
     let first = try store.importFile(from: source, owner: owner.id, contentType: "image/png")
     let second = try store.importFile(from: source, owner: owner.id, contentType: "image/png")
     let drafts = DraftStore(persistence: db)

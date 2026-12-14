@@ -55,7 +55,24 @@
       let readStartedAt: ContinuousClock.Instant?
       let canReadEarlier: Bool
       let windowLoading: Bool
+      var showsWindowGaps: Bool = true
       var section: TimelineRowSection = .full
+    }
+
+    struct SectionControlsPayload {
+      let content: AnyView
+      let surface: TimelineScrollSurfaceState
+    }
+
+    struct LocalSearchHeaderPayload {
+      let isBookmarks: Bool
+      let matchingCount: Int
+      let loadedCount: Int
+    }
+
+    struct EarlierWindowFallbackPayload {
+      let canReadEarlier: Bool
+      let isLoading: Bool
     }
 
     struct PreheatedFocalPayload {
@@ -103,10 +120,14 @@
       let disabled: Bool
     }
 
+    case ownerHeader(AnyView)
+    case sectionControls(SectionControlsPayload)
+    case localSearchHeader(LocalSearchHeaderPayload)
+    case earlierWindowFallback(EarlierWindowFallbackPayload)
     case row(RowPayload)
     case preheatedFocal(PreheatedFocalPayload)
     case articleBlock(ArticleBlockPayload)
-    case deletedPostDetail(minHeight: CGFloat)
+    case deletedPostDetail
     case publishedReplyNotice(PostIdentity)
     case inlineLoading
     case inlineRetry(InlineRetryPayload)
@@ -114,6 +135,7 @@
     case emptyState(EmptyStatePayload)
     case appendContinuation(AppendContinuationPayload)
     case laterWindow(disabled: Bool)
+    case postInteractionVisibility
   }
 
   /// Shared callbacks and immutable dependencies needed to configure hosted cells without retaining
@@ -135,6 +157,7 @@
     let onOpenPublishedReply: @MainActor (PostIdentity) -> Void
     let onRetryRefresh: @MainActor () -> Void
     let onLoadOlder: @MainActor () -> Void
+    let onLoadEarlierWindow: @MainActor () -> Void
     let onLoadLaterWindow: @MainActor () -> Void
     let onRecordStackDepth: @MainActor (String) -> Void
   }
@@ -147,6 +170,7 @@
     let content: TimelineListItemContent
     let dependencies: TimelineHostedCellDependencies
     let environment: TimelineHostedEnvironment
+    let visibleViewportHeight: CGFloat
 
     var body: some View {
       let _ = dependencies.onRecordStackDepth("TimelinePageView.HostedCell")
@@ -159,6 +183,38 @@
     @ViewBuilder
     private var itemBody: some View {
       switch content {
+      case .ownerHeader(let header):
+        header
+          .padding(.top, ReadingStyle.rowTop)
+          .readingColumn()
+
+      case .sectionControls(let payload):
+        TimelineHostedSectionControlsCellView(
+          content: payload.content, surface: payload.surface)
+
+      case .localSearchHeader(let payload):
+        Group {
+          if payload.isBookmarks {
+            Text(
+              "\(payload.matchingCount) of \(payload.loadedCount) loaded bookmarks")
+          } else {
+            Text(
+              "\(payload.matchingCount) of \(payload.loadedCount) loaded community posts")
+          }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.vertical)
+        .readingColumn()
+
+      case .earlierWindowFallback(let payload):
+        TimelineWindowGapView(
+          canReadEarlier: payload.canReadEarlier,
+          isLoading: payload.isLoading,
+          load: dependencies.onLoadEarlierWindow
+        )
+        .readingColumn()
+
       case .row(let payload):
         TimelineRowView(
           row: payload.row,
@@ -177,7 +233,7 @@
           readStartedAt: payload.readStartedAt,
           canReadEarlier: payload.canReadEarlier,
           windowLoading: payload.windowLoading,
-          showsWindowGaps: true,
+          showsWindowGaps: payload.showsWindowGaps,
           sectionControls: nil,
           localSearchControls: nil,
           mediaGrid: false,
@@ -245,9 +301,9 @@
             }
           })
 
-      case .deletedPostDetail(let minHeight):
+      case .deletedPostDetail:
         DeletedPostDetail()
-          .frame(minHeight: max(200, minHeight))
+          .frame(maxWidth: .infinity, minHeight: max(200, visibleViewportHeight))
 
       case .publishedReplyNotice(let reply):
         Button {
@@ -302,6 +358,8 @@
         .readingColumn()
 
       case .emptyState(let payload):
+        let resolvedMinHeight =
+          visibleViewportHeight > 1 ? visibleViewportHeight : payload.minHeight
         TimelineEmptyStateView(
           query: payload.query,
           pagePhase: payload.pagePhase,
@@ -317,9 +375,13 @@
           retryDisabled: payload.retryDisabled,
           createList: payload.createList,
           listCreationDisabled: payload.listCreationDisabled,
-          fillsAvailableHeight: false
+          fillsAvailableHeight: false,
+          verticalPaddingWhenCompact: !payload.fillsAvailableHeight
         )
-        .frame(minHeight: payload.fillsAvailableHeight ? max(200, payload.minHeight) : 0)
+        .frame(
+          maxWidth: .infinity,
+          minHeight: payload.fillsAvailableHeight ? max(200, resolvedMinHeight) : 0,
+          alignment: .center)
 
       case .appendContinuation(let payload):
         TimelineDirectionControl(
@@ -339,7 +401,33 @@
           .readingColumn()
           .disabled(disabled)
           .accessibilityIdentifier("timeline-later-window")
+
+      case .postInteractionVisibility:
+        Text(
+          "X returns visible results. Private, restricted or unindexed results may be omitted."
+        )
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .padding(.vertical)
+        .readingColumn()
+        .accessibilityIdentifier("post-interaction-visibility")
       }
+    }
+  }
+
+  /// Leaf cell view for inline section controls (such as news-story tabs) so observing
+  /// `surface.sectionControlsPinned` hides the inline duplicate without invalidating the page.
+  private struct TimelineHostedSectionControlsCellView: View {
+    let content: AnyView
+    let surface: TimelineScrollSurfaceState
+
+    var body: some View {
+      content
+        .padding(.vertical)
+        .readingColumn()
+        .opacity(surface.sectionControlsPinned ? 0 : 1)
+        .allowsHitTesting(!surface.sectionControlsPinned)
+        .accessibilityHidden(surface.sectionControlsPinned)
     }
   }
 #endif

@@ -266,7 +266,12 @@
     private func timeline(_ query: QueryIdentity) -> some View {
       let page = TimelinePageView(
         query: query, account: account, reader: reading.reader, images: reading.images,
-        environment: reading.network.environment, seen: reading.seen)
+        environment: reading.network.environment, seen: reading.seen
+      )
+      // Home's feed strip is a SwiftUI `safeAreaBar`, which does not inset a hosted UIKit
+      // collection view; keep all feeds displayed inside Home on the legacy scroll container
+      // until the Home strip container is migrated together in the final wave.
+      .useLegacyScrollContainer(true)
       // Topics are hidden for For You only, so its title menu is where they are chosen.
       guard selection.wrappedValue == .home(.ranked) else { return page }
       return page.titleMenuAction(

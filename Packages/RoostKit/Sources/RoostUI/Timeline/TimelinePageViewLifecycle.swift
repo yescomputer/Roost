@@ -61,20 +61,22 @@ extension TimelinePageView {
           sectionControlsContent: sectionControlsContent
         ) {
           guard model.consumeNewPosts(renderingID: renderingID) else { return }
-          clearCorrection()
-          withAnimation(reduceMotion ? nil : .default) { position.scrollTo(edge: .top) }
+          if usesUIKitContainer {
+            resetReadingChrome()
+            enqueueUIKitScrollRequest(.top(animated: !reduceMotion))
+          } else {
+            clearCorrection()
+            withAnimation(reduceMotion ? nil : .default) { position.scrollTo(edge: .top) }
+          }
         }
       }
       .overlay {
-        if model.isSearchingLoadedPosts {
+        if !usesUIKitContainer, model.isSearchingLoadedPosts {
           TimelineStage {
             timelineContent(renderingID: renderingID, searchResults: true)
               .scrollPosition($localResultPosition)
               .scrollDismissesKeyboard(.interactively)
-              .accessibilityIdentifier(
-                query.timeline == .bookmarks
-                  ? "bookmark-search-results" : "community-search-results"
-              )
+              .accessibilityIdentifier("community-search-results")
               .background(.background)
               .onScrollTargetVisibilityChange(
                 idType: TimelineRowRenderingIdentity.self, threshold: 0.01
@@ -339,13 +341,6 @@ extension TimelinePageView {
         id: model.renderingIdentity(for: EntryIdentity(query: query, entryID: target.entryID)),
         anchor: .top)
     }
-    if query.timeline == .notifications {
-      let nextVisible = entries.map(\.entryID)
-      if visibleNotifications != nextVisible {
-        visibleNotifications = nextVisible
-        recordViewedNotifications()
-      }
-    }
   }
 
   /// The section controls in the content, reporting where they sit. While the pinned copy
@@ -485,6 +480,7 @@ extension TimelinePageView {
         measurements.normalizedScrollOffset = 0
         uiKitScrollRequest = nil
         topStatusBarHeight = 0
+        typeControlsBarHeight = 0
         correctionContentY = nil
         retainedPreheatedPost = nil
         localOriginalVisible = []

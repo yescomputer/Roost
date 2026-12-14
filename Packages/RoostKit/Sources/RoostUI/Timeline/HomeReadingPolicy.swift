@@ -102,7 +102,7 @@ nonisolated struct HomeReselectionState {
 }
 /// The stored homeChrome key also controls other post feeds. Detail and directory pages
 /// retain their navigation controls, and a short feed must not hide bars while bouncing.
-nonisolated struct ReadingChromeState {
+nonisolated struct ReadingChromeState: Equatable, Sendable {
   static func supports(_ query: QueryIdentity) -> Bool {
     switch query.timeline {
     case .home, .bookmarks, .notifications, .list, .community, .topic, .custom, .likes,

@@ -58,6 +58,13 @@
     var lastReportedAtTop = true
     var refreshTask: Task<Void, Never>?
     var traitRegistration: (any UITraitChangeRegistration)?
+    var chromeAdapter = TimelineChromeScrollAdapter()
+    var lastHandledChromeResetSequence: UInt64 = 0
+    var pendingChromeInsetTransition = false
+    var localSearchAnchorState = TimelineLocalSearchAnchorState()
+    var lastAppliedPageActive = true
+    var lastConfiguredEmptyStateHeight: CGFloat = 0
+    var pendingAnimatedScrollToTop = false
 
     init() {
       let layout = TimelineCollectionLayout()
@@ -111,7 +118,9 @@
 
     override func viewSafeAreaInsetsDidChange() {
       super.viewSafeAreaInsetsDidChange()
-      preserveVisibleTopAcrossTopInsetChangeIfNeeded()
+      observeReadingChrome(forceLayoutChanged: true)
+      preserveVisibleTopAcrossTopInsetChangeIfNeeded(statusBarInsetChanged: false)
+      reconfigureEmptyStateIfViewportHeightChanged()
     }
 
     override func viewDidLayoutSubviews() {
@@ -120,7 +129,8 @@
       let height = collectionView.bounds.height
       guard width > 0, height > 0 else { return }
 
-      preserveVisibleTopAcrossTopInsetChangeIfNeeded()
+      preserveVisibleTopAcrossTopInsetChangeIfNeeded(statusBarInsetChanged: false)
+      reconfigureEmptyStateIfViewportHeightChanged()
 
       let widthChanged = lastLayoutWidth > 0 && abs(width - lastLayoutWidth) > 0.5
       let heightChanged = lastLayoutHeight > 0 && abs(height - lastLayoutHeight) > 0.5
@@ -219,23 +229,7 @@
         self?.dataSource?.itemIdentifier(for: indexPath)
       }
       layout.estimatedHeightOverride = { [weak self] itemID in
-        guard let self else { return nil }
-        switch itemID {
-        case .emptyState, .deletedPostDetail:
-          return max(200, self.visibleViewportHeight())
-        case .inlineLoading, .publishedReplyNotice:
-          return 56
-        case .inlineRetry, .detailEmptyReplies:
-          return 120
-        case .appendContinuation, .laterWindow:
-          return 64
-        case .articleBlock:
-          return 110
-        case .articleTail:
-          return 220
-        case .row:
-          return nil
-        }
+        self?.estimatedHeightForItem(itemID)
       }
       layout.onDidSelfSizeItem = { [weak self] itemID, oldFrame, newFrame in
         self?.handleItemDidSelfSize(itemID, oldFrame: oldFrame, newFrame: newFrame)
@@ -273,6 +267,10 @@
       }
 
       let containerWidth = collectionView.bounds.width
+      let viewportHeight = visibleViewportHeight()
+      if itemID == .emptyState || itemID == .deletedPostDetail {
+        lastConfiguredEmptyStateHeight = viewportHeight
+      }
       let cellEnvironment = input.environment.withCellContext(
         containerWidth: containerWidth, visibility: visibility)
 
@@ -281,7 +279,8 @@
           itemID: itemID,
           content: content,
           dependencies: input.dependencies,
-          environment: cellEnvironment
+          environment: cellEnvironment,
+          visibleViewportHeight: viewportHeight
         )
       }
       .margins(.all, 0)
@@ -323,6 +322,17 @@
       currentInput = input
       input.model.viewportProvider = self
       syncRefreshControl(enabled: input.refreshAction != nil)
+      syncCollectionInteractionProperties(for: input)
+      syncReadingChromeInput(input)
+
+      let becameInactive =
+        previousInput != nil && !pageIdentityChanged && lastAppliedPageActive && !input.isPageActive
+      let becameActive =
+        previousInput != nil && !pageIdentityChanged && !lastAppliedPageActive && input.isPageActive
+      lastAppliedPageActive = input.isPageActive
+      if becameInactive {
+        handleBecameInactive()
+      }
 
       applyTopStatusInsetHeight(input.topStatusInsetHeight)
 
@@ -359,6 +369,15 @@
         return captureCurrentVisualAnchor() ?? lastStableVisualAnchor
       }()
 
+      let localSearchTransition: TimelineLocalSearchAnchorState.Transition =
+        pageIdentityChanged
+        ? .none
+        : localSearchAnchorState.transition(
+          isSearching: input.isLocalSearch,
+          searchText: input.localSearchText,
+          currentOriginalAnchor: { preApplyAnchor ?? lastStableVisualAnchor },
+          currentLayoutKey: currentKey)
+
       // Sync per-row content versions so modified rows invalidate only their own cached heights.
       _ = layout.syncContentVersions(input.rowVersions)
       if layoutKeyInvalidated || envLayoutChanged {
@@ -383,11 +402,12 @@
 
       for itemID in newItems where oldSet.contains(itemID) {
         let signatureChanged = appliedSignatures[itemID] != input.signatures[itemID]
-        if signatureChanged || visibleItemIDs.contains(itemID) {
+        let forced = itemRequiresForcedReconfigure(itemID, input: input)
+        if signatureChanged || forced || visibleItemIDs.contains(itemID) {
           if reconfigureSet.insert(itemID).inserted {
             toReconfigure.append(itemID)
           }
-          if signatureChanged {
+          if signatureChanged || forced {
             layout.invalidateItemHeight(itemID)
           }
         }
@@ -396,7 +416,7 @@
       appliedContents = input.contents
       appliedSignatures = input.signatures
       appliedItems = newItems
-      layout.pruneCache(retaining: newSet)
+      layout.pruneCache(retaining: newSet, preservingOriginalRows: input.isLocalSearch)
 
       // Decide positioning action before applying the snapshot.
       let positioningAction = resolvePositioningAction(
@@ -404,6 +424,7 @@
         pageIdentityChanged: pageIdentityChanged,
         structureChanged: structureChanged,
         layoutKeyInvalidated: layoutKeyInvalidated || envLayoutChanged,
+        localSearchTransition: localSearchTransition,
         oldItems: oldItems,
         newItems: newItems,
         preApplyAnchor: preApplyAnchor)
@@ -445,8 +466,12 @@
       }
       updateShortThreadTrailingInsetIfNeeded(
         explicitFocalIntraRowOffset: explicitFocalOffset(from: positioningAction))
-      reportViewportMetrics()
-      updateVisibleCellsAndEntries()
+      if becameActive {
+        handleBecameActive()
+      } else {
+        reportViewportMetrics()
+        updateVisibleCellsAndEntries()
+      }
       recordStableVisualAnchorIfReady()
       let currentContentHeight = collectionView.contentSize.height
       if abs(currentContentHeight - lastReportedContentHeight) > 0.5 {
@@ -481,6 +506,7 @@
       pageIdentityChanged: Bool,
       structureChanged: Bool,
       layoutKeyInvalidated: Bool,
+      localSearchTransition: TimelineLocalSearchAnchorState.Transition,
       oldItems: [TimelineListItemID],
       newItems: [TimelineListItemID],
       preApplyAnchor: TimelineVisualAnchor?
@@ -502,6 +528,21 @@
           }
           return .none
         }
+      }
+
+      // 1b. Local search snapshot transitions (Bookmarks / Community loaded search in same controller).
+      if let localAction = resolveLocalSearchPositioningAction(
+        transition: localSearchTransition, input: input, newItems: newItems)
+      {
+        return localAction
+      }
+      if input.isLocalSearch {
+        if layoutKeyInvalidated, !restoreStateMachine.isUserInteracting,
+          let anchor = preApplyAnchor, newItems.contains(anchor.itemID)
+        {
+          return .preserveAnchor(anchor: anchor, useFraction: true)
+        }
+        return .none
       }
 
       // 2. Saved mid-article paragraph anchor (e.g. detail page recreated after embedded post return).
@@ -529,28 +570,23 @@
         if let rev = input.pageState?.revision {
           lastHandledEffectRevision = rev
         }
-        if let saved = input.pageState?.viewport,
-          let projected = input.model.projectedAnchor(saved)
+        let projected = input.pageState?.viewport.flatMap { input.model.projectedAnchor($0) }
+        let target = projected.flatMap { resolveVisualAnchor(for: $0, input: input) }
+        switch TimelineInitialRestorePolicy.resolve(
+          projected: projected,
+          firstRowEntryID: input.rows.first?.id.entryID,
+          target: target,
+          preApplyAnchor: preApplyAnchor,
+          newItems: newItems)
         {
-          if let target = resolveVisualAnchor(for: projected, input: input) {
-            if let pre = preApplyAnchor,
-              pre.itemID.renderingIdentity == target.itemID.renderingIdentity,
-              newItems.contains(pre.itemID),
-              !pre.itemID.isRowHeader
-                || (abs(target.intraRowOffset) <= 0.5 && pre.intraRowOffset > 0.5)
-            {
-              return .preserveAnchor(anchor: pre, useFraction: false)
-            }
-            if projected.entryID == input.rows.first?.id.entryID, target.itemID.isRowHeader,
-              target.intraRowOffset <= 0
-            {
-              return .scrollToTop(animated: false)
-            }
-            if let pre = preApplyAnchor, pre.itemID == target.itemID {
-              return .preserveAnchor(anchor: target, useFraction: false)
-            }
-            return .farRestore(anchor: target, useFraction: false)
-          }
+        case .stayAtTop:
+          return .scrollToTop(animated: false)
+        case .preserve(let anchor):
+          return .preserveAnchor(anchor: anchor, useFraction: false)
+        case .farRestore(let anchor):
+          return .farRestore(anchor: anchor, useFraction: false)
+        case .none:
+          break
         }
       }
 
@@ -563,15 +599,20 @@
         switch state.effect {
         case .preserve(let domainAnchor):
           if let target = resolveVisualAnchor(for: domainAnchor, input: input) {
-            // Preheated focal post (including split Article paragraphs) scrolled before authoritative
-            // thread rows arrived: keep the live visual anchor directly.
             if let pre = preApplyAnchor,
-              pre.itemID.renderingIdentity == target.itemID.renderingIdentity,
               newItems.contains(pre.itemID),
-              !pre.itemID.isRowHeader
-                || (abs(target.intraRowOffset) <= 0.5 && pre.intraRowOffset > 0.5)
+              oldItems.contains(pre.itemID)
             {
-              return .preserveAnchor(anchor: pre, useFraction: false)
+              if pre.itemID.renderingIdentity == target.itemID.renderingIdentity {
+                if !pre.itemID.isRowHeader
+                  || (abs(target.intraRowOffset) <= 0.5 && pre.intraRowOffset > 0.5)
+                  || !input.isDetailPage
+                {
+                  return .preserveAnchor(anchor: pre, useFraction: false)
+                }
+              } else if hasUserInteracted {
+                return .preserveAnchor(anchor: pre, useFraction: false)
+              }
             }
             return .preserveAnchor(anchor: target, useFraction: false)
           }
@@ -619,15 +660,7 @@
         collectionView.layoutIfNeeded()
 
       case .scrollToTop(let animated):
-        restoreStateMachine.cancelActive()
-        pendingAnimatedJumpTarget = nil
-        pendingFractionalSelfSizeAnchor = nil
-        collectionView.layoutIfNeeded()
-        let topOffset = CGPoint(x: 0, y: -collectionView.adjustedContentInset.top)
-        if abs(collectionView.contentOffset.y - topOffset.y) > 0.5 {
-          collectionView.setContentOffset(topOffset, animated: animated)
-          if !animated { collectionView.layoutIfNeeded() }
-        }
+        performScrollToTop(animated: animated)
 
       case .scrollToItem(let itemID, let alignment, let animated):
         restoreStateMachine.cancelActive()

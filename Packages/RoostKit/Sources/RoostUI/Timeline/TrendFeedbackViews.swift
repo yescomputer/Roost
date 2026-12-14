@@ -8,14 +8,22 @@ struct ExploreTrendRow: View {
   let position: FeedbackPosition?
   let owner: AccountRef
   @Environment(\.readingServices.trendFeedback) private var feedback
+  @Environment(\.openRoute) private var openRoute
   @Environment(\.locale) private var locale
   var body: some View {
     VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
       HStack(alignment: .top, spacing: ReadingStyle.columnSpacing) {
         if feedback?.states[trend.identity]?.hidden != true {
           if let route {
-            NavigationLink(value: route) { label }.buttonStyle(.plain)
-              .accessibilityIdentifier("explore-trend-target")
+            Group {
+              if let openRoute {
+                Button(action: { openRoute.open(route) }) { label }
+              } else {
+                NavigationLink(value: route) { label }
+              }
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("explore-trend-target")
           } else {
             label
           }

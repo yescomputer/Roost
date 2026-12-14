@@ -6,17 +6,37 @@ import RoostMedia
 import SwiftUI
 
 extension TimelinePageView {
-  /// Static container policy: post detail runs on the UIKit reading list container while all other
-  /// timelines remain on the legacy SwiftUI `ScrollView + LazyVStack` until their migration wave.
-  nonisolated static func usesUIKitCollectionContainer(for query: QueryIdentity) -> Bool {
+  /// Container policy: post detail and all non-header reading surfaces run on the UIKit reading
+  /// list container. Header + sticky-segment pages (profiles, lists, communities) and all feeds
+  /// hosted inside `HomeTimelinePage` (via `forceLegacy`) stay on the legacy SwiftUI container
+  /// until their dedicated migration waves.
+  nonisolated static func usesUIKitCollectionContainer(
+    for query: QueryIdentity, forceLegacy: Bool = false
+  ) -> Bool {
     #if canImport(UIKit)
-      query.timeline == .post
+      guard !forceLegacy else { return false }
+      switch query.timeline {
+      case .post, .notifications, .bookmarks, .search, .topic, .custom, .likes,
+        .explore, .exploreSegment, .newsStory, .connectPeople,
+        .userDirectory, .relationshipDirectory, .postInteractions,
+        .lists, .listDiscovery, .listFollowers, .listMembers, .listSuggestions, .userLists,
+        .communities, .communitiesFeed, .communitiesExplore,
+        .communityDiscovery, .communityMembers, .communitySearch,
+        .editHistory, .hiddenReplies:
+        return true
+      case .home, .user, .userName, .userPosts, .list, .community, .communityMedia,
+        .pinned, .pinnable, .card, .userLookup, .userLookupID,
+        .listHeader, .communityHeader, .communityTopics, .replyCapabilities:
+        return false
+      }
     #else
-      false
+      return false
     #endif
   }
 
-  var usesUIKitContainer: Bool { Self.usesUIKitCollectionContainer(for: query) }
+  var usesUIKitContainer: Bool {
+    Self.usesUIKitCollectionContainer(for: query, forceLegacy: forceLegacyScrollContainer)
+  }
 
   /// O(1) lookup of the focal post's expanded Article and its scroll scope so the enclosing page
   /// can host the Article text-size and outline toolbar items in the navigation bar.
@@ -58,10 +78,19 @@ extension TimelinePageView {
 #if canImport(UIKit)
   extension TimelinePageView {
     func uiKitTimelineContent(renderingID: UUID) -> some View {
-      let currentRows = rows
-      let built = buildUIKitListSnapshot(rows: currentRows, renderingID: renderingID)
+      let isLocalSearch = supportsLocalSearch && model.isSearchingLoadedPosts
+      let currentRows: [TimelineEntryRow] = {
+        guard showsRows else { return [] }
+        if isLocalSearch { return model.rows }
+        return supportsLocalSearch ? model.localSearchRows : model.rows
+      }()
+      let built = buildUIKitListSnapshot(
+        rows: currentRows, renderingID: renderingID, isLocalSearch: isLocalSearch)
       let replyOrderToken =
         "\(query.sort)-\(readingPreferences?.disabledKeys.contains(.replySort) == true)"
+      let activeZoomScope = isLocalSearch ? localResultZoomScope : zoomScope
+      let activePlaybackScope = isLocalSearch ? localPlaybackResumeScope : playbackResumeScope
+      let activeRowState = isLocalSearch ? model.localSearchRowState : model.rowState
       let dependencies = TimelineHostedCellDependencies(
         query: query,
         account: account,
@@ -69,7 +98,7 @@ extension TimelinePageView {
         renderingID: renderingID,
         images: images,
         mediaEnvironment: environment,
-        zoomScope: zoomScope,
+        zoomScope: activeZoomScope,
         zoomNamespace: zoomNamespace,
         onReveal: { revealed.insert($0) },
         onOpenMedia: { post, media, source, placement, isRevealed in
@@ -81,7 +110,7 @@ extension TimelinePageView {
             GalleryItem(
               media: media, owner: account, source: source, collection: post.readingMedia,
               post: post.id, appearance: post.appearance,
-              playbackContext: placement.map { playbackResumeScope.context($0) },
+              playbackContext: placement.map { activePlaybackScope.context($0) },
               revealed: isRevealed, access: post.mediaAccess(settings: settings)))
         },
         onOpenPreheatedMedia: { preheated, media, isRevealed in
@@ -113,6 +142,9 @@ extension TimelinePageView {
             model.load(.append)
           }
         },
+        onLoadEarlierWindow: {
+          model.loadWindow()
+        },
         onLoadLaterWindow: {
           model.loadWindow(later: true)
         },
@@ -123,74 +155,106 @@ extension TimelinePageView {
 
       let active = onScreen && exposureEnabled && scenePhase == .active
       let currentArticleNavigation = articleNavigationForUIKit()
+      let dismissesKeyboard =
+        supportsLocalSearch || query.timeline == .search || query.timeline == .communitySearch
+        || query.timeline == .bookmarks
+      let supportsChrome = ReadingChromeState.supports(query)
+      let chromeEnabled = supportsChrome && exposureIsActive && !reduceMotion && !isLocalSearch
 
-      return TimelineCollectionRepresentable(
-        query: query,
-        account: account,
-        model: model,
-        renderingID: renderingID,
-        rows: currentRows,
-        pageState: pageState,
-        cacheState: model.cacheState,
-        isDetailPage: query.timeline == .post,
-        isPageActive: active,
-        items: built.items,
-        contents: built.contents,
-        signatures: built.signatures,
-        rowVersions: built.rowVersions,
-        dependencies: dependencies,
-        rowState: model.rowState,
-        playbackResumeScope: playbackResumeScope,
-        articleNavigation: currentArticleNavigation,
-        pageVisible: pageVisible,
-        inlinePlaybackEnabled: onScreen && exposureIsActive,
-        managedConversationRoot: managementRoot,
-        pollPostRefresh: PollPostRefreshAction(reader: reader, owner: account),
-        replyOrderToken: replyOrderToken,
-        topStatusInsetHeight: topStatusBarHeight,
-        scrollRequest: uiKitScrollRequest,
-        articlePositions: articlePositions,
-        onBindController: { controller in
-          measurements.uiKitController = controller
-        },
-        onViewportMetricsChanged: {
-          normalizedOffset, rawOffset, containerWidth, containerHeight, visibleHeight, contentHeight
-          in
-          guard model.owns(query: query, account: account), model.renderingID == renderingID
-          else { return }
-          measurements.containerWidth = containerWidth
-          measurements.containerHeight = containerHeight
-          measurements.scrollContentHeight = contentHeight
-          measurements.scrollRange = ScrollOffsetRange(
-            contentHeight: Double(contentHeight), visibleHeight: Double(visibleHeight))
-          measurements.normalizedScrollOffset = normalizedOffset
-          guard onScreen, exposureEnabled else { return }
-          model.recordScrollOffset(
-            Double(rawOffset), renderingID: renderingID,
-            normalizedOffset: Double(normalizedOffset))
-        },
-        onViewportSizeChanged: { width, height in
-          guard model.owns(query: query, account: account), model.renderingID == renderingID
-          else { return }
-          measurements.containerWidth = width
-          measurements.containerHeight = height
-        },
-        onScrollSettled: {
-          guard model.owns(query: query, account: account), model.renderingID == renderingID
-          else { return }
-          model.saveViewport()
-        },
-        onVisibleEntriesChanged: { entries in
-          guard onScreen, exposureEnabled, model.owns(query: query, account: account),
-            model.renderingID == renderingID
-          else { return }
-          model.visibleEntries(entries, renderingID: renderingID)
-        },
-        onAtTopChanged: { nextAtTop in
-          if atTop != nextAtTop { atTop = nextAtTop }
-        }
-      )
-      .ignoresSafeArea()
+      // Keep the representable's `.ignoresSafeArea()` inside a safe-area-respecting `ZStack` so
+      // `TimelineTopOverlay` (new-posts capsule / pinned controls) overlays below the navigation
+      // bar and top status insets while the `UICollectionView` still extends behind system bars.
+      return ZStack {
+        TimelineCollectionRepresentable(
+          query: query,
+          account: account,
+          model: model,
+          renderingID: renderingID,
+          rows: currentRows,
+          pageState: pageState,
+          cacheState: model.cacheState,
+          isDetailPage: query.timeline == .post,
+          isPageActive: active,
+          isLocalSearch: isLocalSearch,
+          localSearchText: model.localSearchText,
+          dismissesKeyboardInteractively: dismissesKeyboard,
+          supportsReadingChrome: supportsChrome,
+          readingChromeEnabled: chromeEnabled,
+          readingChromeMode: chromeMode,
+          readingChromeResetSequence: measurements.nextChromeResetSequence,
+          surface: measurements.surface,
+          items: built.items,
+          contents: built.contents,
+          signatures: built.signatures,
+          rowVersions: built.rowVersions,
+          dependencies: dependencies,
+          rowState: activeRowState,
+          playbackResumeScope: activePlaybackScope,
+          articleNavigation: currentArticleNavigation,
+          pageVisible: pageVisible,
+          inlinePlaybackEnabled: onScreen && exposureIsActive,
+          managedConversationRoot: managementRoot,
+          pollPostRefresh: PollPostRefreshAction(reader: reader, owner: account),
+          replyOrderToken: replyOrderToken,
+          topStatusInsetHeight: topStatusBarHeight + typeControlsBarHeight,
+          scrollRequest: uiKitScrollRequest,
+          articlePositions: articlePositions,
+          onBindController: { controller in
+            measurements.uiKitController = controller
+          },
+          onViewportMetricsChanged: {
+            normalizedOffset, rawOffset, containerWidth, containerHeight, visibleHeight,
+            contentHeight in
+            guard model.owns(query: query, account: account), model.renderingID == renderingID
+            else { return }
+            measurements.containerWidth = containerWidth
+            measurements.containerHeight = containerHeight
+            measurements.scrollContentHeight = contentHeight
+            measurements.scrollRange = ScrollOffsetRange(
+              contentHeight: Double(contentHeight), visibleHeight: Double(visibleHeight))
+            measurements.normalizedScrollOffset = normalizedOffset
+            guard onScreen, exposureEnabled else { return }
+            model.recordScrollOffset(
+              Double(rawOffset), renderingID: renderingID,
+              normalizedOffset: Double(normalizedOffset))
+          },
+          onViewportSizeChanged: { width, height in
+            guard model.owns(query: query, account: account), model.renderingID == renderingID
+            else { return }
+            measurements.containerWidth = width
+            measurements.containerHeight = height
+          },
+          onScrollSettled: {
+            guard model.owns(query: query, account: account), model.renderingID == renderingID
+            else { return }
+            model.saveViewport()
+          },
+          onVisibleEntriesChanged: { entries in
+            guard onScreen, exposureEnabled, model.owns(query: query, account: account),
+              model.renderingID == renderingID
+            else { return }
+            model.visibleEntries(entries, renderingID: renderingID)
+            if query.timeline == .notifications {
+              let nextVisible = entries.map(\.entryID)
+              if visibleNotifications != nextVisible {
+                visibleNotifications = nextVisible
+                recordViewedNotifications()
+              }
+            }
+          },
+          onAtTopChanged: { nextAtTop in
+            if atTop != nextAtTop { atTop = nextAtTop }
+          },
+          onReadingChromeHiddenChanged: { hidden in
+            guard onScreen, exposureEnabled else { return }
+            if measurements.surface.chromeHidden != hidden {
+              measurements.surface.chromeHidden = hidden
+              syncReadingChrome(animated: !reduceMotion)
+            }
+          }
+        )
+        .ignoresSafeArea()
+      }
     }
 
     func articleNavigationForUIKit() -> ArticleNavigation {
@@ -224,7 +288,7 @@ extension TimelinePageView {
     }
 
     private func buildUIKitListSnapshot(
-      rows: [TimelineEntryRow], renderingID: UUID
+      rows: [TimelineEntryRow], renderingID: UUID, isLocalSearch: Bool
     ) -> BuiltUIKitListSnapshot {
       var result = BuiltUIKitListSnapshot()
       let availableHeight = max(200, measurements.containerHeight)
@@ -232,13 +296,39 @@ extension TimelinePageView {
       if model.detailDeletedByYou {
         let id = TimelineListItemID.deletedPostDetail
         result.items = [id]
-        result.contents[id] = .deletedPostDetail(minHeight: availableHeight)
+        result.contents[id] = .deletedPostDetail
         result.signatures[id] = .deletedPostDetail
         return result
       }
 
+      if isLocalSearch {
+        let headerID = TimelineListItemID.localSearchHeader
+        result.items.append(headerID)
+        result.contents[headerID] = .localSearchHeader(
+          .init(
+            isBookmarks: query.timeline == .bookmarks,
+            matchingCount: model.matchingLocalPostCount,
+            loadedCount: model.loadedLocalPostCount))
+        result.signatures[headerID] = .localSearchHeader(
+          isBookmarks: query.timeline == .bookmarks,
+          matchingCount: model.matchingLocalPostCount,
+          loadedCount: model.loadedLocalPostCount)
+      } else if !model.containsOwnerHeader {
+        if let ownerHeaderContent {
+          result.items.append(.ownerHeader)
+          result.contents[.ownerHeader] = .ownerHeader(ownerHeaderContent)
+          result.signatures[.ownerHeader] = .ownerHeader(token: ownerHeaderToken)
+        }
+        if let sectionControlsContent {
+          result.items.append(.sectionControls)
+          result.contents[.sectionControls] = .sectionControls(
+            .init(content: sectionControlsContent, surface: measurements.surface))
+          result.signatures[.sectionControls] = .sectionControls
+        }
+      }
+
       if rows.isEmpty {
-        if let preheated = preheatedDisplay.post {
+        if !isLocalSearch, let preheated = preheatedDisplay.post {
           if let split = TimelineArticleSplitPlan.resolvePreheated(
             post: preheated, query: query, account: account),
             let article = preheated.article,
@@ -329,22 +419,34 @@ extension TimelinePageView {
             searching: model.isSearchingLoadedPosts, refreshFailure: refreshFailure,
             listDeleted: listDeleted, entriesRemain: entriesRemain,
             followingCount: followingCount, hasFilteredReplies: model.hasFilteredReplies,
-            retryDisabled: model.cooldown.waiting, listCreationDisabled: listCreationDisabled)
+            retryDisabled: model.cooldown.waiting, listCreationDisabled: listCreationDisabled,
+            fillsAvailableHeight: fills)
         }
       } else {
+        if !isLocalSearch, offersWindowNavigationFallback {
+          let canEarlier = pageState?.earlierWindow != nil
+          let loading = model.hasActiveLoad
+          result.items.append(.earlierWindowFallback)
+          result.contents[.earlierWindowFallback] = .earlierWindowFallback(
+            .init(canReadEarlier: canEarlier, isLoading: loading))
+          result.signatures[.earlierWindowFallback] = .earlierWindowFallback(
+            canReadEarlier: canEarlier, isLoading: loading)
+        }
         let publishedReply = postManagementUpdates?.publishedReply(
           for: query, owner: account,
           isVisible: { Self.containsAvailablePost($0, in: rows) })
         var seenIDs: Set<TimelineListItemID> = []
-        result.items.reserveCapacity(rows.count + 4)
+        result.items.reserveCapacity(rows.count + 6)
 
         for row in rows {
           let renderID = row.renderingIdentity
-          let itemID = TimelineListItemID.row(renderID)
+          let itemID: TimelineListItemID =
+            isLocalSearch ? .localSearchRow(renderID) : .row(renderID)
           guard !seenIDs.contains(itemID) else { continue }
-          let version = model.rowVersion(row.id) ?? UUID()
+          let version =
+            model.rowVersion(row.id, original: supportsLocalSearch && !isLocalSearch) ?? UUID()
           let focused = model.focus.entry == row.id
-          let hasWindowGap = !row.windowGaps.isEmpty
+          let hasWindowGap = !isLocalSearch && !row.windowGaps.isEmpty
           let directions = Set(
             row.children.compactMap { child -> LoadDirection? in
               if case .gap(let direction) = child.content { return direction }
@@ -364,8 +466,9 @@ extension TimelinePageView {
           let canReadEarlier = hasWindowGap && pageState?.earlierWindow != nil
           let windowLoading = hasWindowGap && model.hasActiveLoad
 
-          if let split = TimelineArticleSplitPlan.resolve(
-            row: row, query: query, revealedPosts: revealedPosts),
+          if !isLocalSearch,
+            let split = TimelineArticleSplitPlan.resolve(
+              row: row, query: query, revealedPosts: revealedPosts),
             let focalChildIndex = split.focalChildIndex,
             case .post(let focalPost) = row.children[focalChildIndex].content,
             let article = focalPost.article,
@@ -386,11 +489,12 @@ extension TimelinePageView {
                   .init(
                     row: row, version: version, focused: focused, revealedPosts: revealedPosts,
                     loads: loads, readStartedAt: pageState?.lastRefresh?.startedAt,
-                    canReadEarlier: canReadEarlier, windowLoading: windowLoading, section: section))
+                    canReadEarlier: canReadEarlier, windowLoading: windowLoading,
+                    showsWindowGaps: true, section: section))
                 result.signatures[segID] = .row(
                   version: version, focused: focused, revealedPosts: revealedPosts, loads: loads,
-                  canReadEarlier: canReadEarlier, windowLoading: windowLoading, isPreheated: false,
-                  section: section)
+                  canReadEarlier: canReadEarlier, windowLoading: windowLoading,
+                  showsWindowGaps: true, isPreheated: false, section: section)
                 result.rowVersions[segID] = version
               case .block(_, let blockIndex, _):
                 let block = body.blocks[blockIndex]
@@ -409,11 +513,12 @@ extension TimelinePageView {
                   .init(
                     row: row, version: version, focused: focused, revealedPosts: revealedPosts,
                     loads: loads, readStartedAt: pageState?.lastRefresh?.startedAt,
-                    canReadEarlier: canReadEarlier, windowLoading: windowLoading, section: section))
+                    canReadEarlier: canReadEarlier, windowLoading: windowLoading,
+                    showsWindowGaps: true, section: section))
                 result.signatures[segID] = .row(
                   version: version, focused: focused, revealedPosts: revealedPosts, loads: loads,
-                  canReadEarlier: canReadEarlier, windowLoading: windowLoading, isPreheated: false,
-                  section: section)
+                  canReadEarlier: canReadEarlier, windowLoading: windowLoading,
+                  showsWindowGaps: true, isPreheated: false, section: section)
                 result.rowVersions[segID] = version
               }
             }
@@ -424,11 +529,12 @@ extension TimelinePageView {
               .init(
                 row: row, version: version, focused: focused, revealedPosts: revealedPosts,
                 loads: loads, readStartedAt: pageState?.lastRefresh?.startedAt,
-                canReadEarlier: canReadEarlier, windowLoading: windowLoading, section: .full))
+                canReadEarlier: canReadEarlier, windowLoading: windowLoading,
+                showsWindowGaps: !isLocalSearch, section: .full))
             result.signatures[itemID] = .row(
               version: version, focused: focused, revealedPosts: revealedPosts, loads: loads,
-              canReadEarlier: canReadEarlier, windowLoading: windowLoading, isPreheated: false,
-              section: .full)
+              canReadEarlier: canReadEarlier, windowLoading: windowLoading,
+              showsWindowGaps: !isLocalSearch, isPreheated: false, section: .full)
             result.rowVersions[itemID] = version
           }
 
@@ -485,7 +591,7 @@ extension TimelinePageView {
         let disabled = model.cooldown.waiting
         result.items.append(.appendContinuation)
         result.contents[.appendContinuation] = .appendContinuation(
-          .init(state: state, title: "Load older posts", disabled: disabled))
+          .init(state: state, title: Self.appendContinuationTitle(for: query), disabled: disabled))
         result.signatures[.appendContinuation] = .appendContinuation(
           state: state, disabled: disabled)
       } else if pageState?.laterWindow != nil {
@@ -493,6 +599,12 @@ extension TimelinePageView {
         result.items.append(.laterWindow)
         result.contents[.laterWindow] = .laterWindow(disabled: disabled)
         result.signatures[.laterWindow] = .laterWindow(disabled: disabled)
+      }
+
+      if query.timeline == .postInteractions {
+        result.items.append(.postInteractionVisibility)
+        result.contents[.postInteractionVisibility] = .postInteractionVisibility
+        result.signatures[.postInteractionVisibility] = .postInteractionVisibility
       }
 
       return result

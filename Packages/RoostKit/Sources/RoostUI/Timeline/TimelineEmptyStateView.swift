@@ -26,11 +26,14 @@ struct TimelineEmptyStateView: View {
   let createList: (() -> Void)?
   let listCreationDisabled: Bool
   var fillsAvailableHeight = true
+  var verticalPaddingWhenCompact = true
   var body: some View {
     if fillsAvailableHeight {
       content.containerRelativeFrame(.vertical)
-    } else {
+    } else if verticalPaddingWhenCompact {
       content.padding(.vertical, 24)
+    } else {
+      content
     }
   }
   private var content: some View {
@@ -372,6 +375,7 @@ extension Optional where Wrapped == DirectionLoadState {
   var restored = false
   var handledEffect: UInt64 = 0
   var nextUIKitScrollSequence: UInt64 = 0
+  var nextChromeResetSequence: UInt64 = 0
   #if canImport(UIKit)
     weak var uiKitController: TimelineCollectionViewController?
   #endif

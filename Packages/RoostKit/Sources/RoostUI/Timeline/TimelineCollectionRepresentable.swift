@@ -11,6 +11,10 @@
   /// rendered content or interactive state actually changed.
   @MainActor
   enum TimelineListItemSignature: Equatable {
+    case ownerHeader(token: AnyHashable?)
+    case sectionControls
+    case localSearchHeader(isBookmarks: Bool, matchingCount: Int, loadedCount: Int)
+    case earlierWindowFallback(canReadEarlier: Bool, isLoading: Bool)
     case row(
       version: UUID,
       focused: Bool,
@@ -18,6 +22,7 @@
       loads: [LoadDirection: DirectionLoadState],
       canReadEarlier: Bool,
       windowLoading: Bool,
+      showsWindowGaps: Bool,
       isPreheated: Bool,
       section: TimelineRowSection
     )
@@ -43,10 +48,12 @@
       followingCount: Int?,
       hasFilteredReplies: Bool,
       retryDisabled: Bool,
-      listCreationDisabled: Bool
+      listCreationDisabled: Bool,
+      fillsAvailableHeight: Bool
     )
     case appendContinuation(state: DirectionLoadState?, disabled: Bool)
     case laterWindow(disabled: Bool)
+    case postInteractionVisibility
   }
 
   /// Complete immutable update snapshot delivered from `TimelineCollectionRepresentable` to
@@ -62,6 +69,14 @@
     let cacheState: TimelineCacheState
     let isDetailPage: Bool
     let isPageActive: Bool
+    let isLocalSearch: Bool
+    let localSearchText: String
+    let dismissesKeyboardInteractively: Bool
+    let supportsReadingChrome: Bool
+    let readingChromeEnabled: Bool
+    let readingChromeMode: HomeChrome
+    let readingChromeResetSequence: UInt64
+    let surface: TimelineScrollSurfaceState
     let items: [TimelineListItemID]
     let contents: [TimelineListItemID: TimelineListItemContent]
     let signatures: [TimelineListItemID: TimelineListItemSignature]
@@ -85,6 +100,7 @@
     let onScrollSettled: @MainActor () -> Void
     let onVisibleEntriesChanged: @MainActor ([EntryIdentity]) -> Void
     let onAtTopChanged: @MainActor (Bool) -> Void
+    let onReadingChromeHiddenChanged: @MainActor (Bool) -> Void
   }
 
   /// SwiftUI bridge embedding `TimelineCollectionViewController` into `TimelinePageView`.
@@ -101,6 +117,14 @@
     let cacheState: TimelineCacheState
     let isDetailPage: Bool
     let isPageActive: Bool
+    let isLocalSearch: Bool
+    let localSearchText: String
+    let dismissesKeyboardInteractively: Bool
+    let supportsReadingChrome: Bool
+    let readingChromeEnabled: Bool
+    let readingChromeMode: HomeChrome
+    let readingChromeResetSequence: UInt64
+    let surface: TimelineScrollSurfaceState
     let items: [TimelineListItemID]
     let contents: [TimelineListItemID: TimelineListItemContent]
     let signatures: [TimelineListItemID: TimelineListItemSignature]
@@ -131,6 +155,7 @@
     let onScrollSettled: @MainActor () -> Void
     let onVisibleEntriesChanged: @MainActor ([EntryIdentity]) -> Void
     let onAtTopChanged: @MainActor (Bool) -> Void
+    let onReadingChromeHiddenChanged: @MainActor (Bool) -> Void
 
     func makeUIViewController(context: Context) -> TimelineCollectionViewController {
       let controller = TimelineCollectionViewController()
@@ -176,6 +201,14 @@
         cacheState: cacheState,
         isDetailPage: isDetailPage,
         isPageActive: isPageActive,
+        isLocalSearch: isLocalSearch,
+        localSearchText: localSearchText,
+        dismissesKeyboardInteractively: dismissesKeyboardInteractively,
+        supportsReadingChrome: supportsReadingChrome,
+        readingChromeEnabled: readingChromeEnabled,
+        readingChromeMode: readingChromeMode,
+        readingChromeResetSequence: readingChromeResetSequence,
+        surface: surface,
         items: items,
         contents: contents,
         signatures: signatures,
@@ -190,7 +223,8 @@
         onViewportSizeChanged: onViewportSizeChanged,
         onScrollSettled: onScrollSettled,
         onVisibleEntriesChanged: onVisibleEntriesChanged,
-        onAtTopChanged: onAtTopChanged)
+        onAtTopChanged: onAtTopChanged,
+        onReadingChromeHiddenChanged: onReadingChromeHiddenChanged)
     }
   }
 #endif

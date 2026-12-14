@@ -12,6 +12,7 @@ struct RelationshipDirectoryRow: View {
   let images: any ImageLoading
   let environment: MediaEnvironment
   @Environment(\.socialActions.userActions) private var actions
+  @Environment(\.openRoute) private var openRoute
   private var target: FollowTarget { FollowTarget(owner: owner, user: user.id) }
   private var value: Bool? { directory == .blocked ? user.blocked : user.muted }
   private var pending: Bool { actions?.pending.contains(target) == true }
@@ -19,19 +20,15 @@ struct RelationshipDirectoryRow: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      NavigationLink(value: AppRoute.user(.id(user.id))) {
-        HStack(alignment: .top, spacing: ReadingStyle.columnSpacing) {
-          ReadingAvatar(url: user.avatar, owner: owner, images: images, environment: environment)
-          VStack(alignment: .leading, spacing: 2) {
-            Text(user.name).font(ReadingStyle.name)
-            if let name = user.username {
-              Text("@\(name)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
-            }
-            if let bio = user.bio { Text(bio).font(ReadingStyle.metadata).lineLimit(2) }
-          }
-        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-          .contentShape(Rectangle())
-      }.buttonStyle(.plain).accessibilityIdentifier("relationship-directory-user")
+      Group {
+        if let openRoute {
+          Button(action: { openRoute.open(.user(.id(user.id))) }) { userContent }
+        } else {
+          NavigationLink(value: AppRoute.user(.id(user.id))) { userContent }
+        }
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("relationship-directory-user")
       if pending {
         ProgressView()
       } else if failed {
@@ -70,5 +67,20 @@ struct RelationshipDirectoryRow: View {
           .font(.caption).foregroundStyle(.secondary)
       }
     }
+  }
+
+  private var userContent: some View {
+    HStack(alignment: .top, spacing: ReadingStyle.columnSpacing) {
+      ReadingAvatar(url: user.avatar, owner: owner, images: images, environment: environment)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(user.name).font(ReadingStyle.name)
+        if let name = user.username {
+          Text("@\(name)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
+        }
+        if let bio = user.bio { Text(bio).font(ReadingStyle.metadata).lineLimit(2) }
+      }
+    }
+    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+    .contentShape(Rectangle())
   }
 }

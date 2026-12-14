@@ -150,7 +150,6 @@ extension TimelinePageView {
           if listHeader != nil || query.timeline == .post
             || [TimelineKind.user, .userName].contains(query.timeline)
             || hasRemoteContinuation || pageState?.laterWindow != nil
-            || query.timeline == .postInteractions
           {
             TimelineStage { timelineFooter(rows: rows) }
           }
@@ -186,16 +185,9 @@ extension TimelinePageView {
       localSearchControls.padding(.top, 12).readingColumn()
     }
     if searchResults {
-      Group {
-        if query.timeline == .bookmarks {
-          Text(
-            "\(model.matchingLocalPostCount) of \(model.loadedLocalPostCount) loaded bookmarks")
-        } else {
-          Text(
-            "\(model.matchingLocalPostCount) of \(model.loadedLocalPostCount) loaded community posts"
-          )
-        }
-      }
+      Text(
+        "\(model.matchingLocalPostCount) of \(model.loadedLocalPostCount) loaded community posts"
+      )
       .font(.caption).foregroundStyle(.secondary).padding(.vertical).readingColumn()
     }
     if !searchResults, !model.containsOwnerHeader {
@@ -424,39 +416,42 @@ extension TimelinePageView {
       .accessibilityIdentifier("profile-empty-section")
     }
     if hasRemoteContinuation {
-      if query.timeline == .notifications {
-        directionControl(.append, title: "Load older notifications").padding(.vertical)
-          .readingColumn()
-      } else if query.timeline == .bookmarks {
-        directionControl(.append, title: "Load more bookmarks").padding(.vertical).readingColumn()
-      } else if query.timeline == .userDirectory || query.timeline == .listFollowers
-        || query.timeline == .listMembers || (query.timeline == .search && query.child == "user")
-        || query.timeline == .communityMembers
-        || (query.timeline == .postInteractions && query.child == "reposts")
-      {
-        directionControl(.append, title: "Load more people").padding(.vertical).readingColumn()
-      } else if query.timeline == .userLists || query.timeline == .lists
-        || query.timeline == .listDiscovery
-      {
-        directionControl(.append, title: "Load more lists").padding(.vertical).readingColumn()
-      } else if query.timeline == .communities || query.timeline == .communityDiscovery {
-        directionControl(.append, title: "Load more communities").padding(.vertical).readingColumn()
-      } else {
-        directionControl(.append, title: "Load older posts").padding(.vertical).readingColumn()
-      }
+      directionControl(.append, title: Self.appendContinuationTitle(for: query))
+        .padding(.vertical).readingColumn()
     } else if pageState?.laterWindow != nil {
       Button("Load later results") { model.loadWindow(later: true) }
         .buttonStyle(.bordered).frame(maxWidth: .infinity).padding(.vertical).readingColumn()
         .disabled(model.hasActiveLoad)
         .accessibilityIdentifier("timeline-later-window")
     }
-    if query.timeline == .postInteractions {
-      Text(
-        "X returns visible results. Private, restricted or unindexed results may be omitted."
-      )
-      .font(.footnote).foregroundStyle(.secondary).padding(.vertical).readingColumn()
-      .accessibilityIdentifier("post-interaction-visibility")
+  }
+
+  static func appendContinuationTitle(for query: QueryIdentity) -> LocalizedStringKey {
+    if query.timeline == .notifications {
+      return "Load older notifications"
     }
+    if query.timeline == .bookmarks {
+      return "Load more bookmarks"
+    }
+    if Self.isPeopleContinuation(query) {
+      return "Load more people"
+    }
+    if query.timeline == .userLists || query.timeline == .lists
+      || query.timeline == .listDiscovery
+    {
+      return "Load more lists"
+    }
+    if query.timeline == .communities || query.timeline == .communityDiscovery {
+      return "Load more communities"
+    }
+    return "Load older posts"
+  }
+
+  private nonisolated static func isPeopleContinuation(_ query: QueryIdentity) -> Bool {
+    query.timeline == .userDirectory || query.timeline == .listFollowers
+      || query.timeline == .listMembers || (query.timeline == .search && query.child == "user")
+      || query.timeline == .communityMembers
+      || (query.timeline == .postInteractions && query.child == "reposts")
   }
 
   var offersWindowNavigationFallback: Bool {
@@ -669,6 +664,10 @@ extension TimelinePageView {
   }
   func resetReadingChrome() {
     measurements.readingChrome.reset()
+    measurements.nextChromeResetSequence &+= 1
+    #if canImport(UIKit)
+      measurements.uiKitController?.resetReadingChromeFromPage()
+    #endif
     if measurements.surface.chromeHidden {
       measurements.surface.chromeHidden = false
       syncReadingChrome(animated: false)

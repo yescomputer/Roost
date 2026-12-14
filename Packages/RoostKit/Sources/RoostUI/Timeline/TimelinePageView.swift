@@ -53,6 +53,11 @@ public struct TimelinePageView: View {
   var sectionControlsContent: AnyView?
   /// The owner's header for a page whose rows do not carry it, such as a community's media.
   var ownerHeaderContent: AnyView?
+  /// Optional equatable key for `ownerHeaderContent`; when `nil`, updates reconfigure the header.
+  var ownerHeaderToken: AnyHashable?
+  /// Forces the legacy SwiftUI `ScrollView + LazyVStack` container (used by `HomeTimelinePage`
+  /// while the Home strip remains a SwiftUI `safeAreaBar`).
+  var forceLegacyScrollContainer = false
   /// The page's own action, after the post types in its title menu.
   var titleMenuActionItem: TimelineTitleMenuAction?
   var showsLoadedSearch = true
@@ -108,6 +113,8 @@ public struct TimelinePageView: View {
   @State var retainedPreheatedPost: (post: PostRowModel, revision: UInt64)?
   /// Measured height of the SwiftUI top status bar inset forwarded to the UIKit controller.
   @State var topStatusBarHeight: CGFloat = 0
+  /// Measured height of the SwiftUI post-type filter banner inset forwarded to the UIKit controller.
+  @State var typeControlsBarHeight: CGFloat = 0
   @State var uiKitScrollRequest: TimelineListScrollRequest?
   @State var managementPageRevision = PostManagementPageRevision()
   /// Posts collapsed by a warning rule that the person chose to show on this page.
@@ -178,6 +185,20 @@ public struct TimelinePageView: View {
   func ownerHeader<Header: View>(@ViewBuilder _ content: () -> Header) -> Self {
     var page = self
     page.ownerHeaderContent = AnyView(content())
+    page.ownerHeaderToken = nil
+    return page
+  }
+  func ownerHeader<ID: Hashable, Header: View>(id: ID, @ViewBuilder _ content: () -> Header)
+    -> Self
+  {
+    var page = self
+    page.ownerHeaderContent = AnyView(content())
+    page.ownerHeaderToken = AnyHashable(id)
+    return page
+  }
+  func useLegacyScrollContainer(_ enabled: Bool) -> Self {
+    var page = self
+    page.forceLegacyScrollContainer = enabled
     return page
   }
   func titleMenuAction(_ action: TimelineTitleMenuAction) -> Self {
@@ -293,22 +314,31 @@ public struct TimelinePageView: View {
   @ViewBuilder func timelineTypeControls<Content: View>(_ content: Content) -> some View {
     if TimelineContentFilters.supports(query) && !listDeleted {
       let inset = content.safeAreaInset(edge: .top, spacing: 0) {
-        if !hiddenPostTypes.isEmpty {
-          HStack {
-            Text("Post types are hidden in this timeline.").font(.caption)
-            Spacer()
-            Button {
-              readingPreferences?.setHiddenPostTypes([], for: query, owner: account)
-            } label: {
-              Text("Show all").minimumTapTarget()
-            }.disabled(!canSetPostTypes)
-              .accessibilityIdentifier("timeline-clear-type-filters")
-          }.padding(.horizontal, ReadingStyle.pageInset).background(.bar)
+        VStack(spacing: 0) {
+          if !hiddenPostTypes.isEmpty {
+            HStack {
+              Text("Post types are hidden in this timeline.").font(.caption)
+              Spacer()
+              Button {
+                readingPreferences?.setHiddenPostTypes([], for: query, owner: account)
+              } label: {
+                Text("Show all").minimumTapTarget()
+              }.disabled(!canSetPostTypes)
+                .accessibilityIdentifier("timeline-clear-type-filters")
+            }.padding(.horizontal, ReadingStyle.pageInset).background(.bar)
+          }
+          if readingPreferences?.writeFailed == true {
+            Text("Settings could not be saved.").font(.caption).foregroundStyle(.secondary)
+              .padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 6)
+              .frame(maxWidth: .infinity, alignment: .leading).background(.bar)
+          }
         }
-        if readingPreferences?.writeFailed == true {
-          Text("Settings could not be saved.").font(.caption).foregroundStyle(.secondary)
-            .padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading).background(.bar)
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
+          guard usesUIKitContainer else { return }
+          let next = height.isFinite && height > 0.5 ? height : 0
+          if abs(typeControlsBarHeight - next) > 0.5 {
+            typeControlsBarHeight = next
+          }
         }
       }
       if ownsNavigationChrome {
@@ -425,6 +455,7 @@ public struct TimelinePageView: View {
       content
         .scrollDismissesKeyboard(.interactively)
         .onChange(of: model.localSearchText) {
+          guard !usesUIKitContainer else { return }
           clearCorrection()
           if model.isSearchingLoadedPosts {
             localResultPosition.scrollTo(edge: .top)
@@ -492,9 +523,13 @@ public struct TimelinePageView: View {
       .onChange(of: model.focus.entry) {
         if keyboardPageActive, let entry = model.focus.entry {
           if usesUIKitContainer {
+            let renderID = model.renderingIdentity(for: entry)
+            let itemID: TimelineListItemID =
+              (supportsLocalSearch && model.isSearchingLoadedPosts)
+              ? .localSearchRow(renderID) : .row(renderID)
             enqueueUIKitScrollRequest(
               .item(
-                .row(model.renderingIdentity(for: entry)),
+                itemID,
                 alignment: .center,
                 animated: !reduceMotion))
           } else {

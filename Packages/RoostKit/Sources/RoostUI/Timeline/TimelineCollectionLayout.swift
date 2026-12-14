@@ -50,8 +50,10 @@
       _ = heightCache.invalidateItem(id)
     }
 
-    func pruneCache(retaining ids: Set<TimelineListItemID>) {
-      heightCache.prune(retaining: ids)
+    func pruneCache(
+      retaining ids: Set<TimelineListItemID>, preservingOriginalRows: Bool = false
+    ) {
+      heightCache.prune(retaining: ids, preservingOriginalRows: preservingOriginalRows)
     }
 
     func resetCache() {

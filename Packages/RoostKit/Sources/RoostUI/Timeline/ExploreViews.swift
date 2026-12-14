@@ -155,7 +155,9 @@ struct NewsStoryView: View {
           account: account, reader: reading.reader, images: reading.images,
           environment: reading.network.environment, seen: reading.seen, model: timeline
         )
-        .ownerHeader { summary(story).padding(.horizontal, ReadingStyle.pageInset) }
+        .ownerHeader(id: model.revision) {
+          summary(story).padding(.horizontal, ReadingStyle.pageInset)
+        }
         .sectionControls {
           Picker("Story posts", selection: Binding(get: { selected.id }, set: model.select)) {
             ForEach(story.timelines) { timeline in Text(verbatim: timeline.label).tag(timeline.id) }

@@ -1,6 +1,7 @@
 #if canImport(UIKit)
   import CoreGraphics
   import Foundation
+  import RoostApplication
   import RoostDomain
   import RoostIdentity
   import SwiftUI
@@ -15,15 +16,17 @@
       topStatusInsetHeight = clamped
       additionalSafeAreaInsets.top = clamped
       view.layoutIfNeeded()
-      preserveVisibleTopAcrossTopInsetChangeIfNeeded()
+      observeReadingChrome(forceLayoutChanged: true)
+      preserveVisibleTopAcrossTopInsetChangeIfNeeded(statusBarInsetChanged: true)
+      reconfigureEmptyStateIfViewportHeightChanged()
       updateShortThreadTrailingInsetIfNeeded()
       reportViewportMetrics()
     }
 
     /// Keeps the current visual reading line (`contentOffset.y + adjustedContentInset.top`) steady
-    /// whenever UIKit changes the top safe area inset (for example during portrait <-> landscape
-    /// rotation or when a top status bar appears/disappears).
-    func preserveVisibleTopAcrossTopInsetChangeIfNeeded() {
+    /// when a status bar appears/disappears, at top of list, or on non-chrome pages, while letting
+    /// reading-chrome hide/show move the reading row into the freed bar space per plan §6.
+    func preserveVisibleTopAcrossTopInsetChangeIfNeeded(statusBarInsetChanged: Bool = false) {
       guard isViewLoaded, lastLayoutWidth > 0, collectionView.bounds.height > 0 else { return }
       let currentTopInset = collectionView.adjustedContentInset.top
       guard let previousTopInset = lastAdjustedTopInset else {
@@ -32,8 +35,20 @@
       }
       guard abs(currentTopInset - previousTopInset) > 0.5 else { return }
       lastAdjustedTopInset = currentTopInset
-      guard !restoreStateMachine.isUserInteracting else { return }
-      let targetVisibleTop = lastReportedNormalizedOffset <= 2.0 ? 0 : lastReportedNormalizedOffset
+      let supportsChrome = currentInput?.supportsReadingChrome == true
+      let atTop = lastReportedNormalizedOffset <= 2.0
+      guard
+        TimelineTopInsetPreservationPolicy.shouldPreserveVisibleTop(
+          supportsReadingChrome: supportsChrome,
+          isUserInteracting: restoreStateMachine.isUserInteracting,
+          atTop: atTop,
+          statusBarInsetChanged: statusBarInsetChanged,
+          readingChromeTransitioning: pendingChromeInsetTransition)
+      else {
+        reportViewportMetrics()
+        return
+      }
+      let targetVisibleTop = atTop ? 0 : lastReportedNormalizedOffset
       let targetY = clampedContentOffsetY(forVisibleTop: targetVisibleTop)
       if abs(collectionView.contentOffset.y - targetY) > 0.5 {
         collectionView.setContentOffset(CGPoint(x: 0, y: targetY), animated: false)
@@ -280,6 +295,10 @@
       {
         configureHostedCell(hosted, itemID: itemID)
       }
+      guard currentInput?.isPageActive == true else {
+        hosted.hostedVisibility?.endDisplay()
+        return
+      }
       let fraction = visibleFraction(for: cell.frame)
       hosted.hostedVisibility?.update(displayed: true, fraction: fraction)
     }
@@ -305,15 +324,22 @@
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
       hasUserInteracted = true
+      pendingChromeInsetTransition = false
       pendingAnimatedJumpTarget = nil
+      if pendingAnimatedScrollToTop {
+        pendingAnimatedScrollToTop = false
+        layout.suppressesAboveTopCompensation = false
+      }
       pendingReappearVisualAnchor = nil
       pendingFractionalSelfSizeAnchor = nil
       restoreStateMachine.userDidBeginInteracting()
+      chromeAdapter.willBeginDragging()
       transitionScrollPhase(to: .interacting)
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
-      preserveVisibleTopAcrossTopInsetChangeIfNeeded()
+      observeReadingChrome(forceLayoutChanged: false)
+      preserveVisibleTopAcrossTopInsetChangeIfNeeded(statusBarInsetChanged: false)
       reportViewportMetrics()
       updateVisibleCellsAndEntries()
       if !layout.suppressesAboveTopCompensation {
@@ -323,6 +349,7 @@
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+      chromeAdapter.didEndDragging(willDecelerate: decelerate)
       if decelerate {
         transitionScrollPhase(to: .decelerating)
       } else {
@@ -333,12 +360,14 @@
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+      chromeAdapter.didEndDecelerating()
       restoreStateMachine.userDidEndInteracting()
       transitionScrollPhase(to: .idle)
       settleViewportAndSave()
     }
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+      finishAnimatedScrollToTopIfNeeded()
       if let target = pendingAnimatedJumpTarget {
         pendingAnimatedJumpTarget = nil
         if !restoreStateMachine.isUserInteracting, let frame = layout.frame(for: target) {
@@ -362,7 +391,7 @@
     private func transitionScrollPhase(to next: ScrollPhase) {
       let previous = scrollPhase
       scrollPhase = next
-      guard let input = currentInput, input.isPageActive else { return }
+      guard let input = currentInput, input.isPageActive, !input.isLocalSearch else { return }
       let nearBottom = isNearBottom()
       if paginationTrigger.phaseChanged(from: previous, to: next, nearBottom: nearBottom),
         input.model.loadOlderIfAvailable()
@@ -372,7 +401,7 @@
     }
 
     private func checkNearBottomPagination() {
-      guard let input = currentInput, input.isPageActive else { return }
+      guard let input = currentInput, input.isPageActive, !input.isLocalSearch else { return }
       if paginationTrigger.shouldLoadOlder(nearBottom: isNearBottom(), phase: scrollPhase),
         input.model.loadOlderIfAvailable()
       {
@@ -404,6 +433,10 @@
 
     func updateVisibleCellsAndEntries() {
       guard isViewLoaded else { return }
+      guard let input = currentInput, input.isPageActive else {
+        endDisplayForAllVisibleCells()
+        return
+      }
       let visibleRect = visibleContentRect()
       var visibleEntries: [EntryIdentity] = []
       var seenEntries: Set<EntryIdentity> = []
@@ -422,27 +455,28 @@
           cell.hostedVisibility?.update(displayed: true, fraction: fraction)
         }
 
-        if let input = currentInput,
-          TimelineVisibilityCalculator.isVisibleForList(fraction: fraction),
+        if TimelineVisibilityCalculator.isVisibleForList(fraction: fraction),
           let renderID = itemID.renderingIdentity,
           let entry = input.model.entryIdentity(for: renderID),
           seenEntries.insert(entry).inserted
         {
           visibleEntries.append(entry)
-          let contentY = layout.frame(for: .row(renderID))?.minY ?? frame.minY
-          input.model.recordContentPosition(
-            entry, y: Double(contentY), renderingID: input.renderingID)
+          if !input.isLocalSearch {
+            let contentY = layout.frame(for: .row(renderID))?.minY ?? frame.minY
+            input.model.recordContentPosition(
+              entry, y: Double(contentY), renderingID: input.renderingID)
+          }
         }
       }
 
       if visibleEntries != lastReportedVisibleEntries {
         lastReportedVisibleEntries = visibleEntries
-        currentInput?.onVisibleEntriesChanged(visibleEntries)
+        input.onVisibleEntriesChanged(visibleEntries)
       }
     }
 
     private func updateVisibleEntriesListOnly() {
-      guard let input = currentInput, isViewLoaded else { return }
+      guard let input = currentInput, input.isPageActive, isViewLoaded else { return }
       let visibleRect = visibleContentRect()
       var visibleEntries: [EntryIdentity] = []
       var seenEntries: Set<EntryIdentity> = []
@@ -486,6 +520,7 @@
         lastReportedAtTop = atTop
         input.onAtTopChanged(atTop)
       }
+      updateSectionControlsPinIfNeeded(normalizedOffset: normalizedOffset)
       input.onViewportMetricsChanged(
         normalizedOffset,
         rawOffset,
@@ -496,13 +531,19 @@
     }
 
     private func settleViewportAndSave() {
-      guard let input = currentInput else { return }
+      guard let input = currentInput, !input.isLocalSearch, pendingInitialRestore == nil else {
+        return
+      }
       let rawOffset = collectionView.contentOffset.y
       let normalizedOffset = rawOffset + collectionView.adjustedContentInset.top
       input.model.recordScrollOffset(
         Double(rawOffset), renderingID: input.renderingID,
         normalizedOffset: Double(normalizedOffset))
-      input.onScrollSettled()
+      if hasRestoredInitialAnchor || input.pageState?.viewport == nil
+        || ![TimelineCacheState.fresh, .stale].contains(input.cacheState)
+      {
+        input.onScrollSettled()
+      }
     }
 
     // MARK: - Helpers & Viewport Anchor Mapping
@@ -536,6 +577,12 @@
       lastReportedContentHeight = 0
       lastAdjustedTopInset = nil
       lastReportedNormalizedOffset = 0
+      chromeAdapter.reset()
+      pendingChromeInsetTransition = false
+      localSearchAnchorState.reset()
+      lastConfiguredEmptyStateHeight = 0
+      pendingAnimatedScrollToTop = false
+      layout.suppressesAboveTopCompensation = false
     }
 
     func resolveVisualAnchor(
@@ -610,7 +657,9 @@
     }
 
     func currentViewportAnchor(for renderingID: UUID) -> ViewportAnchor? {
-      guard let input = currentInput, input.renderingID == renderingID else { return nil }
+      guard let input = currentInput, input.renderingID == renderingID,
+        !input.isLocalSearch, pendingInitialRestore == nil
+      else { return nil }
       guard let visual = captureCurrentVisualAnchor() else { return nil }
       return TimelineViewportAnchorMapper.modelAnchor(
         from: visual,

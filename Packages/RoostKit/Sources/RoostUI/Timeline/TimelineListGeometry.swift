@@ -9,7 +9,12 @@ import SwiftUI
 /// identical `.articleBlock` / `.articleTail` identities when splitting an expanded Article,
 /// preserving cell identity, height cache entries, and visual anchor across the switch.
 nonisolated enum TimelineListItemID: Hashable, Sendable {
+  case ownerHeader
+  case sectionControls
+  case localSearchHeader
+  case earlierWindowFallback
   case row(TimelineRowRenderingIdentity)
+  case localSearchRow(TimelineRowRenderingIdentity)
   case articleBlock(row: TimelineRowRenderingIdentity, articleID: String, blockID: String)
   case articleTail(row: TimelineRowRenderingIdentity, articleID: String)
   case deletedPostDetail
@@ -20,10 +25,12 @@ nonisolated enum TimelineListItemID: Hashable, Sendable {
   case emptyState
   case appendContinuation
   case laterWindow
+  case postInteractionVisibility
 
   var renderingIdentity: TimelineRowRenderingIdentity? {
     switch self {
-    case .row(let identity), .articleBlock(let identity, _, _), .articleTail(let identity, _):
+    case .row(let identity), .localSearchRow(let identity),
+      .articleBlock(let identity, _, _), .articleTail(let identity, _):
       identity
     default:
       nil
@@ -31,13 +38,29 @@ nonisolated enum TimelineListItemID: Hashable, Sendable {
   }
 
   var isRowHeader: Bool {
-    if case .row = self { return true }
-    return false
+    switch self {
+    case .row, .localSearchRow: true
+    default: false
+    }
+  }
+
+  var isLocalSearchItem: Bool {
+    switch self {
+    case .localSearchRow, .localSearchHeader: true
+    default: false
+    }
+  }
+
+  var isOriginalContentItem: Bool {
+    switch self {
+    case .row, .articleBlock, .articleTail, .ownerHeader, .sectionControls: true
+    default: false
+    }
   }
 
   var isDecorativeOnly: Bool {
     switch self {
-    case .row, .articleBlock, .articleTail: false
+    case .row, .localSearchRow, .articleBlock, .articleTail: false
     default: true
     }
   }
@@ -157,10 +180,17 @@ nonisolated struct TimelineHeightCache: Equatable, Sendable {
   }
 
   /// Drops entries for items no longer present in the list.
-  mutating func prune(retaining activeIDs: Set<TimelineListItemID>) {
-    measured = measured.filter { activeIDs.contains($0.key) }
-    fallbackEstimates = fallbackEstimates.filter { activeIDs.contains($0.key) }
-    contentVersions = contentVersions.filter { activeIDs.contains($0.key) }
+  /// While a local-search snapshot is active (`preservingOriginalRows == true`), original content
+  /// measurements stay cached so clearing local search restores the prior list without re-measuring.
+  mutating func prune(
+    retaining activeIDs: Set<TimelineListItemID>, preservingOriginalRows: Bool = false
+  ) {
+    func keep(_ id: TimelineListItemID) -> Bool {
+      activeIDs.contains(id) || (preservingOriginalRows && id.isOriginalContentItem)
+    }
+    measured = measured.filter { keep($0.key) }
+    fallbackEstimates = fallbackEstimates.filter { keep($0.key) }
+    contentVersions = contentVersions.filter { keep($0.key) }
   }
 
   mutating func resetAll() {

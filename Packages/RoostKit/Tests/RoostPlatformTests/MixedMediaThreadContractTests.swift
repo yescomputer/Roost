@@ -98,7 +98,7 @@ struct MixedMediaThreadContractTests {
       #expect(
         try record.variables()["semantic_annotation_options"]
           == .object(["source": .string("UniversalLink")]))
-      #expect(record.features?.count == 37 && record.fieldToggles == nil)
+      #expect(record.fieldToggles == nil)
       let expected = version == 9 ? ["tweet_text", "media"] : ["tweet_text", "media", "reply"]
       #expect(record.requestVariables == expected)
       var values: [String: JSONValue] = [

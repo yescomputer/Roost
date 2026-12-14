@@ -125,8 +125,15 @@ actor SensitiveSettingsTransport: HTTPTransport {
     await model.loadIfNeeded()
     #expect(model.value?.adult == .warn && model.writable)
     let paths = await transport.requests.compactMap { $0.url?.lastPathComponent }
-    // Initial read (1+1), failed refresh (2 retries on account + concurrent policy), recovery read (1+1).
-    #expect(paths.filter { $0 == "settings.json" }.count == 4)
+    // The initial and recovery reads each read the account once; the failed refresh uses every
+    // attempt of the account read's retry policy.
+    let attempts = try #require(
+      try SettingsRequestProfile.reviewed(
+        EndpointRegistry.bundled.reviewed(.xRest01Web2),
+        browser: BrowserProfile(
+          userAgent: "SYNTHETIC-WebKit/1", acceptLanguage: "en", source: .runtime))
+    ).read.retry.maximumAttempts
+    #expect(paths.filter { $0 == "settings.json" }.count == 1 + attempts + 1)
     #expect(paths.filter { $0 == "SensitiveMediaSettingsQuery" }.count >= 2)
   }
 

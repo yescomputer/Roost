@@ -10,10 +10,8 @@ import Synchronization
 import Testing
 
 enum ProfileServiceFault: String, CaseIterable, Sendable {
-  case none, materialOffline, materialEnvelope, headerOffline, headerInvalid, notFollowed,
-    unknownFollowing
+  case none, materialOffline, materialEnvelope, headerOffline, headerInvalid
   case refused200, refused4xx, timeout, disconnect, cancelled, partialACK, malformedACK, missingACK
-  case readFailure, mismatch, missingReadField, wrongReadTarget
 }
 actor ProfileServiceTransport: HTTPTransport {
   var fault: ProfileServiceFault
@@ -52,14 +50,13 @@ actor ProfileServiceTransport: HTTPTransport {
     aboutOverride = about
     contextOverride = context
   }
-  func relationship(_ retweets: Bool?, following: Bool? = true, target: String? = nil) -> JSONValue
-  {
+  func relationship(_ retweets: Bool?, following: Bool? = true) -> JSONValue {
     var source: [String: JSONValue] = ["id_str": .string(ownerID)]
     if let following { source["following"] = .bool(following) }
     if let retweets { source["want_retweets"] = .bool(retweets) }
     return .object([
       "relationship": .object([
-        "source": .object(source), "target": .object(["id_str": .string(target ?? targetID)]),
+        "source": .object(source), "target": .object(["id_str": .string(targetID)]),
       ])
     ])
   }
@@ -96,16 +93,7 @@ actor ProfileServiceTransport: HTTPTransport {
       }
     } else if url.path.hasSuffix("friendships/list.json") {
       reads += 1
-      if writes > 0 && fault == .readFailure { throw URLError(.timedOut) }
-      let value = writes > 0 && fault == .mismatch ? !retweets : retweets
-      body =
-        readOverride
-        ?? .array([
-          relationship(
-            writes > 0 && fault == .missingReadField ? nil : value,
-            following: fault == .notFollowed ? false : fault == .unknownFollowing ? nil : following,
-            target: writes > 0 && fault == .wrongReadTarget ? "SYNTHETIC-wrong" : nil)
-        ])
+      body = readOverride ?? .array([relationship(retweets, following: following)])
       try await afterRead(reads)  // The response has already formed; newer HTTP reads remain free.
     } else if url.lastPathComponent == "AboutAccountQuery" {
       body =

@@ -1,12 +1,15 @@
 import Foundation
+import RoostContracts
 import RoostDomain
 import RoostIdentity
-import RoostLive
+import RoostNetworking
 import RoostProtocol
 import RoostTestSupport
 import RoostUI
 import Synchronization
 import Testing
+
+@testable import RoostLive
 
 @MainActor @Suite(.serialized, .timeLimit(.minutes(3))) struct ProfileReadOrderingTests {
   @Test(arguments: [false, true], [false, true])
@@ -379,8 +382,15 @@ extension ProfileReadOrderingTests {
       await s.transport.configureRead { _ in throw UserActionError.unavailable }
     }
     await model.refreshIfNeeded(target, followed: true)
-    // A failed reviewed GET read is retried once before it is reported.
-    let failedReads = response == "failure" ? 2 : 1
+    // A failed reviewed GET read uses every attempt of the relationship read's retry policy
+    // before it is reported; an incomplete answer is reported after its one read.
+    let record = try #require(EndpointRegistry.bundled.reviewed(.rweb074Web1))
+    let attempts = try ReviewedTypeaheadCatalog.make(
+      record, url: try #require(record.baseURL),
+      browser: BrowserProfile(
+        userAgent: "SYNTHETIC-WebKit/1", acceptLanguage: "en", source: .runtime)
+    ).endpoint.retry.maximumAttempts
+    let failedReads = response == "failure" ? attempts : 1
     #expect(await s.transport.reads == failedReads)
     #expect(model.failed.contains(target) && !model.canChange(target, followed: true))
     await s.transport.overrides()

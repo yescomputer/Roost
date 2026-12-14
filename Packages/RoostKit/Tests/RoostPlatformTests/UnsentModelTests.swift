@@ -6,7 +6,6 @@ import RoostLive
 import RoostPersistence
 import RoostPlatform
 import RoostProtocol
-import Synchronization
 import Testing
 
 @testable import RoostUI
@@ -248,19 +247,19 @@ import Testing
     defer { system.close() }
     let model = try model(system)
     let draft = try await system.draft()
-    // The write's own list and its readback succeed; the lists read afterwards fail.
-    let reads = Mutex(0)
-    await system.transport.setAfterRead {
-      let count = reads.withLock { value -> Int in
-        value += 1
-        return value
-      }
-      if count > 2 { throw URLError(.cannotConnectToHost) }
-    }
+    // The lists are loaded first: only loaded lists are updated in place. (An unloaded model
+    // reads X after any write, confirmed or not.)
+    await model.load()
+    #expect(!model.failed && model.xDrafts.isEmpty)
+    // Any read from here on fails; the move must not perform one.
+    let reads = await system.transport.counts().reads
+    await system.transport.setAfterRead { throw URLError(.cannotConnectToHost) }
     let result = try #require(await model.move(draft))
     #expect(result.outcome == .confirmed && model.last == result)
     #expect(!model.failed && !model.actionFailed && !model.busy)
-    #expect(await system.transport.counts().writes == 1)
+    #expect(model.xDrafts.count == 1)
+    let counts = await system.transport.counts()
+    #expect(counts.writes == 1 && counts.reads == reads)
     await system.transport.setAfterRead {}
     await model.load()
     #expect(!model.failed && !model.actionFailed && model.xDrafts.count == 1)

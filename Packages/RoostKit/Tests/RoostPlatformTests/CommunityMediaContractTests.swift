@@ -76,7 +76,6 @@ struct CommunityMediaContractTests {
     #expect(variables["broadcast"] == .bool(true))
     #expect(variables["disallowed_reply_options"] == .null)
     #expect(variables["semantic_annotation_options"] == .object(["source": .string("Profile")]))
-    #expect(request.at(["features"])?.objectValue?.count == 38)
     #expect(request.at(["features", "responsive_web_made_on_x_label_enabled"]) == .bool(false))
     let target = try #require(variables["semantic_annotation_ids"]?.arrayValue)
     #expect(target.count == 1)

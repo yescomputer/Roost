@@ -217,18 +217,7 @@ actor NotificationFilterTestTransport: HTTPTransport {
       case .missingACK: payload = .object([:])
       default: break
       }
-    } else if writes > faultAfterWrites, fault == .wrongRead {
-      if path.contains("keywords/") {
-        payload = .object(["muted_keywords": .array(deletedWords.isEmpty ? [] : deletedWords)])
-      } else if path.contains("account/settings") {
-        payload = .object([
-          "universal_quality_filtering_enabled": .string(quality ? "disabled" : "enabled")
-        ])
-      } else {
-        payload = .object(advanced.mapValues { .bool(!$0) })
-      }
     }
-    if !write, writes > faultAfterWrites, fault == .partial { payload = .object([:]) }
     if !write { status = readStatus }
     try await after(write)
     let response = NetworkResponse(

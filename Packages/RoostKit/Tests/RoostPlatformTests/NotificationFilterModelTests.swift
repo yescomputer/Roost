@@ -3,6 +3,7 @@ import RoostDomain
 import RoostIdentity
 import RoostLive
 import RoostNetworking
+import RoostPersistence
 import RoostPlatform
 import RoostProtocol
 import RoostTestSupport
@@ -115,11 +116,16 @@ private final class HeldWriteMaterial: WebClientMaterialProviding, Sendable {
     await s.transport.setReadStatus(503)
     await model.load("SYNTHETIC-community")
     #expect(model.setting == nil && model.failed && model.directoryLoaded)
+    // However often the 503 settings read was retried, it never read the directory again.
+    let failed = Array(await s.transport.requests.dropFirst(4))
+    #expect(
+      !failed.isEmpty
+        && failed.allSatisfy { $0.url?.lastPathComponent == "NotificationSettingsModalQuery" })
     await s.transport.setReadStatus(200)
     await model.loadIfNeeded("SYNTHETIC-community")
     #expect(model.setting?.pinnedTweet == false && !model.failed)
-    // The 503 settings read is a reviewed GET and was retried once before failing.
-    #expect(await s.transport.requests.count == 7)
+    // The failure is not reused: one new settings read recovers it.
+    #expect(await s.transport.requests.count == 4 + failed.count + 1)
   }
 
   @Test(arguments: ["keywords", "settings", "communities"], [false, true])
@@ -236,30 +242,24 @@ private final class HeldWriteMaterial: WebClientMaterialProviding, Sendable {
     #expect(model.receipt == nil && model.writable)
     #expect(await s.transport.writes == 1)
   }
-  @Test(arguments: [false, true])
-  func replacedSessionDoesNotInstallAWriteOrRetireAnotherOwnersReceipt(_ afterDispatch: Bool)
-    async throws
-  {
+  /// A session replaced while its create is on the wire gets no confirmed words, and its cleanup
+  /// leaves the dispatched receipt for the account's current session to settle by a later read.
+  /// (A session replaced before dispatch is covered by NotificationFilterWriteTests.)
+  @Test func replacedSessionDoesNotInstallAWriteOrRetireAnotherOwnersReceipt() async throws {
     let s = try await NotificationFilterTestSystem.make()
     defer { s.base.close() }
-    if afterDispatch {
-      await s.transport.configure(
-        .none, after: { write in if write { _ = try await s.base.loginAgain() } })
-    } else {
-      _ = try await s.base.loginAgain()
-    }
+    await s.transport.configure(
+      .none, after: { write in if write { _ = try await s.base.loginAgain() } })
     let result = await s.keywords.change(
       .create, intent: NotificationFilterTestSystem.intent(), target: nil, owner: s.base.owner)
-    #expect(result.dispatched == afterDispatch)
-    #expect(await s.transport.writes == (afterDispatch ? 1 : 0))
-    if afterDispatch {
-      #expect(result.outcome == .unknown && result.value == nil)
-    } else {
-      guard case .notSent = result.outcome else {
-        Issue.record("Old owner dispatched a write")
-        return
-      }
-    }
+    #expect(result.dispatched && result.outcome == .unknown && result.value == nil)
+    #expect(await s.transport.writes == 1)
+    let current = try #require(s.base.accounts.current?.accounts.first?.reference)
+    #expect(current != s.base.owner)
+    // The journal admits the new session as the app does when the session changes.
+    try s.journal.synchronize([current])
+    let receipt = try #require(try s.journal.pending(owner: current))
+    #expect(receipt.id == result.attempt && receipt.dispatched)
   }
   @Test(arguments: ["keywords", "settings", "communities"], [false, true])
   func anOlderSuccessOrCancellationCannotReplaceANewerRefresh(_ route: String, _ cancelOld: Bool)

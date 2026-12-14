@@ -42,7 +42,9 @@ import Testing
       return (result.outcome, result.dispatched)
     }
   }
-  @Test(arguments: Route.allCases, PostActionFault.allCases.filter { $0 != .notEligible })
+  @Test(
+    arguments: Route.allCases,
+    PostActionFault.allCases.filter { ![.notEligible, .readFailure, .wrongRead].contains($0) })
   func writeStageUsesThisPOSTDispatchAndFreshReadback(_ route: Route, _ fault: PostActionFault)
     async throws
   {
@@ -60,9 +62,12 @@ import Testing
       #expect(writes == 1 && dispatched)
       if [.refusal, .httpRefusal].contains(fault) {
         #expect(outcome == .refused([186]))
-      } else if [.none, .readFailure, .wrongRead].contains(fault) {
-        // Every write is confirmed by its own answer; read faults never reach it.
+      } else if fault == .none {
+        // Every write is confirmed by its own answer; no read follows it.
         #expect(outcome == .confirmed(.ack))
+        let requests = await system.transport.requests
+        let write = try #require(requests.firstIndex { $0.httpMethod == "POST" })
+        #expect(requests.count == write + 1)
       } else {
         #expect(outcome == .unknown)
       }

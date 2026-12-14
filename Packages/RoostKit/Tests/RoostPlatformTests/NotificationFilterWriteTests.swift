@@ -17,7 +17,7 @@ import Testing
     [
       PostActionFault.none, .materialOffline, .materialEnvelope,
       .headerOffline, .headerInvalid, .refusal, .httpRefusal, .missingACK, .timeout, .connection,
-      .cancelled, .readFailure, .wrongRead,
+      .cancelled,
     ])
   func productionWritesClassifyOnlyTheirOwnDispatchAndConfirmByNewRead(
     _ route: Route, _ fault: PostActionFault
@@ -75,7 +75,7 @@ import Testing
       }
     } else if [.refusal, .httpRefusal].contains(fault) {
       #expect(result == .refused([186]))
-    } else if [.none, .readFailure, .wrongRead].contains(fault) {
+    } else if fault == .none {
       // Every write is confirmed by its own answer; no read follows it.
       #expect(result == .confirmed(.ack))
     } else {

@@ -111,10 +111,10 @@ import UniformTypeIdentifiers
       random: { 0.5 })
   }
 
-  private static func fixture(_ name: String) throws -> Data {
+  private static func fixture(_ name: String, in folder: String = "Publishing") throws -> Data {
     let url = try #require(
       Bundle.module.url(
-        forResource: name, withExtension: "json", subdirectory: "Fixtures/Publishing"))
+        forResource: name, withExtension: "json", subdirectory: "Fixtures/" + folder))
     let object = try #require(
       try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
     return try JSONSerialization.data(withJSONObject: try #require(object["payload"]))
@@ -199,20 +199,25 @@ import UniformTypeIdentifiers
   }
 
   /// A photo post names its uploaded media, without tags or a sensitive flag, and is confirmed
-  /// like any post.
-  @Test(arguments: ["create-photo-web", "create-photo-roost"])
-  func photoPostsCarryTheirMediaIDs(_ name: String) async throws {
+  /// like any post, including the recorded answers to photos that carry a description.
+  @Test(arguments: [
+    ("Publishing", "create-photo-web"), ("Publishing", "create-photo-roost"),
+    ("PhotoAlt", "create-web"), ("PhotoAlt", "create-roost"),
+  ])
+  func photoPostsCarryTheirMediaIDs(_ folder: String, _ name: String) async throws {
     let f = try await Fixture.make()
     try await f.signIn("100001")
     let owner = try #require(f.service.current?.accounts.first?.reference)
     let url = try #require(
       EndpointRegistry.bundled.reviewed.first { $0.contractID == "XGQL-317" }?.baseURL)
-    let transport = ScriptedTransport([
-      NetworkResponse(url: url, status: 200, body: try Self.fixture(name))
-    ])
+    let answer = try Self.fixture(name, in: folder)
+    let transport = ScriptedTransport([NetworkResponse(url: url, status: 200, body: answer)])
     let created = try await publisher(f.service, transport).create(
       text: "A photo.", target: .newPost, mediaIDs: ["m1", "m2"], owner: owner)
-    #expect(created.postID.hasPrefix("synthetic-"))
+    let recorded = try JSONDecoder().decode(JSONValue.self, from: answer)
+    #expect(
+      created.postID
+        == recorded.at(["data", "create_tweet", "tweet_results", "result", "rest_id"])?.stringValue)
     let variables = try #require(
       try body(await transport.sent.first)["variables"] as? [String: Any])
     let media = try #require(variables["media"] as? [String: Any])
@@ -610,6 +615,78 @@ import UniformTypeIdentifiers
         "A bridge.", mediaID: "opaque", owner: owner)
     }
     #expect(await transport.sent.count == 1)
+  }
+
+  private static func photoAltPayload(_ name: String) throws -> JSONValue {
+    let file = try #require(
+      Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures/PhotoAlt")
+    )
+    let fixture = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file))
+    #expect(fixture.at(["contractID"]) == .string("X-MEDIA-02"))
+    return try #require(fixture.at(["payload"]))
+  }
+
+  /// Each recorded metadata body is exactly what `setMetadata` sends for its description and
+  /// warnings: the warnings in X's order whatever order they were chosen in, no warning field
+  /// when none is chosen, and the observed download companion.
+  @Test(arguments: [
+    "warning-request-metadata", "warning-request-metadata-alt", "warning-request-clear",
+  ])
+  func photoWarningRequestsSendTheRecordedBody(name: String) async throws {
+    let variables = try #require(try Self.photoAltPayload(name).at(["request", "variables"]))
+    let mediaID = try #require(variables.at(["media_id"])?.stringValue)
+    let recorded = variables.at(["sensitive_media_warning"])?.arrayValue ?? []
+    let warning = recorded.compactMap {
+      $0.stringValue.flatMap(MediaSensitiveWarning.init(rawValue:))
+    }
+    #expect(warning.count == recorded.count)
+    let f = try await Fixture.make()
+    try await f.signIn("100001")
+    let owner = try #require(f.service.current?.accounts.first?.reference)
+    let url = try #require(EndpointRegistry.bundled.reviewed(.xMedia02Web2)?.baseURL)
+    let transport = ScriptedTransport([NetworkResponse(url: url, status: 200, body: Data())])
+    try await metadata(f.service, transport).setMetadata(
+      altText: variables.at(["alt_text", "text"])?.stringValue, warning: warning.reversed(),
+      mediaID: mediaID, owner: owner)
+    let sent = await transport.sent
+    #expect(sent.count == 1)
+    let request = try #require(sent.first)
+    #expect(request.url == url && request.httpMethod == "POST")
+    #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
+    let body = try JSONDecoder().decode(JSONValue.self, from: #require(request.httpBody))
+    #expect(body == variables)
+  }
+
+  /// A warning is confirmed only by the recorded empty 200; an error or any body refuses it,
+  /// and nothing is sent again.
+  @Test(arguments: ["warning-empty-web", "warning-error-synthetic", "warning-nonempty-synthetic"])
+  func photoWarningAnswersConfirmOnlyTheRecordedEmpty200(name: String) async throws {
+    let payload = try Self.photoAltPayload(name)
+    let status = Int(try #require(payload.at(["httpStatus"])?.integerValue))
+    let json = payload.at(["json"])
+    #expect((json == nil) == (payload.at(["bodyBytes"]) == .integer(0)))
+    let body = try json.map { try JSONEncoder().encode($0) } ?? Data()
+    let f = try await Fixture.make()
+    try await f.signIn("100001")
+    let owner = try #require(f.service.current?.accounts.first?.reference)
+    let url = try #require(EndpointRegistry.bundled.reviewed(.xMedia02Web2)?.baseURL)
+    let transport = ScriptedTransport([NetworkResponse(url: url, status: status, body: body)])
+    let source = try metadata(f.service, transport)
+    if json == nil {
+      try await source.setMetadata(
+        altText: nil, warning: [.other], mediaID: "opaque", owner: owner)
+    } else {
+      await #expect(throws: (any Error).self) {
+        try await source.setMetadata(
+          altText: nil, warning: [.other], mediaID: "opaque", owner: owner)
+      }
+    }
+    let sent = await transport.sent
+    #expect(sent.count == 1)
+    let sentBody = try JSONDecoder().decode(
+      JSONValue.self, from: #require(sent.first?.httpBody))
+    #expect(sentBody.at(["sensitive_media_warning"]) == .array([.string("other")]))
+    #expect(sentBody.at(["alt_text"]) == nil)
   }
 
   private func metadata(

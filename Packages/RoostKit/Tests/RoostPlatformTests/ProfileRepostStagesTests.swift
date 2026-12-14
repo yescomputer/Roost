@@ -30,11 +30,8 @@ import Testing
       }
     } else if fault == .refused200 || fault == .refused4xx {
       #expect(result.outcome == .refused([186]))
-    } else if [
-      .none, .notFollowed, .unknownFollowing, .readFailure, .mismatch, .missingReadField,
-      .wrongReadTarget,
-    ].contains(fault) {
-      // The friendship X returns confirms the preference; read faults never reach the write.
+    } else if fault == .none {
+      // The friendship X returns confirms the preference; no read precedes or follows the write.
       #expect(result.outcome == .confirmed(.ack))
       #expect(result.value?.value.wantRetweets == desired)
       #expect(await s.transport.reads == 0)
@@ -97,41 +94,24 @@ import Testing
     #expect(await s.transport.writes == 2)
   }
   /// The write reads nothing first, so the only interruption left is one after its dispatch.
-  @Test(arguments: [true])
-  func currentTaskCancellationAndSessionReplacementKeepTheDispatchBit(_ afterDispatch: Bool)
-    async throws
-  {
+  @Test func currentTaskCancellationAndSessionReplacementKeepTheDispatchBit() async throws {
     for replace in [false, true] {
       let s = try await ProfileServiceTestSystem.make()
       defer { s.base.close() }
       let entered = TestEvents<Void>()
       let release = TestSuspension()
-      if afterDispatch {
-        await s.transport.configureWrite {
-          entered.send(())
-          try await release.wait()
-        }
-      } else {
-        await s.transport.configureRead { _ in
-          entered.send(())
-          try await release.wait()
-        }
+      await s.transport.configureWrite {
+        entered.send(())
+        try await release.wait()
       }
       let task = Task { await s.source.changeReposts(false, target: s.target, owner: s.owner) }
       _ = try await entered.next()
       if replace { _ = try await s.base.loginAgain() } else { task.cancel() }
       release.release()
       let result = await task.value
-      #expect(result.dispatched == afterDispatch)
-      #expect(await s.transport.writes == (afterDispatch ? 1 : 0))
-      if afterDispatch {
-        #expect(result.outcome == .unknown)
-      } else {
-        guard case .notSent = result.outcome else {
-          Issue.record("Unsent cancellation retained an unknown barrier")
-          continue
-        }
-      }
+      #expect(result.dispatched)
+      #expect(await s.transport.writes == 1)
+      #expect(result.outcome == .unknown)
     }
   }
 }

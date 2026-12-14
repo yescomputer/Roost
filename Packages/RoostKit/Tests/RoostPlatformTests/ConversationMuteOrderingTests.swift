@@ -182,10 +182,14 @@ import Testing
       owner: owner)
     await s.transport.configureMuteField(true)
     await s.transport.replaceMuteReading(false)
+    // The read first reserves its consumer order (the first after `before`), then dispatches
+    // its HTTP attempt. The row must carry the HTTP order; the consumer reservation is no
+    // longer installation authority. The exact numbers are the clock's, not the contract.
+    let before = try s.context.observations.begin(owner)
     let current = try await read(s, owner: owner)
-    // The new session reserves consumer 1, then dispatches HTTP attempt 2. The row must
-    // carry the HTTP order; the consumer reservation is no longer installation authority.
-    #expect(current.conversationMuteReadVersion?.revision == 2)
+    let after = try s.context.observations.begin(owner)
+    let revision = try #require(current.conversationMuteReadVersion?.revision)
+    #expect(revision > before.sequence + 1 && revision < after.sequence)
     await renewed.restoreMute(current)
     await renewed.restoreMute(initial)
     boundary.release()

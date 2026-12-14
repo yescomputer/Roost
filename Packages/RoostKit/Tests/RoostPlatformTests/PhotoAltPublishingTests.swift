@@ -51,21 +51,6 @@ private actor AltFlow: MediaUploadCommands, PhotoMetadataWriting, PostCreating {
 }
 
 @MainActor struct PhotoAltPublishingTests {
-  @Test(arguments: ["create-web", "create-roost"])
-  func confirmedPhotoFixturesCarryTheDescription(name: String) throws {
-    let file = try #require(
-      Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures/PhotoAlt")
-    )
-    let fixture = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file))
-    let media = try #require(
-      fixture.at([
-        "payload", "data", "create_tweet", "tweet_results", "result", "legacy", "extended_entities",
-        "media",
-      ])?.arrayValue)
-    #expect(media.count == 1)
-    #expect(media.first?.at(["ext_alt_text"])?.stringValue == "[redacted]")
-  }
-
   private func setup(_ mode: AltFlow.Mode, descriptions: [String?] = ["A bridge."])
     async throws -> (AccountRef, DraftStore, PublishCoordinator, AltFlow, Draft, URL)
   {

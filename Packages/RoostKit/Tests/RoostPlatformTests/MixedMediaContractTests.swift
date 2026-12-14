@@ -180,7 +180,15 @@ struct MixedMediaContractTests {
       #expect(Set(record.requestVariables) == ["tweet_text", "media"])
       #expect(try record.variables()["semantic_annotation_ids"] == .array([]))
       #expect(try record.variables()["broadcast"] == nil)
-      #expect(record.features?.count == 37)
+      let media: JSONValue = .object([
+        "media_entities": .array([]), "possibly_sensitive": .bool(false),
+      ])
+      let request = try GraphQLEncoder.encode(
+        url: profile.endpoint.baseURL,
+        payload: profile.payload(["tweet_text": .string("Synthetic"), "media": media]),
+        encoding: .postObject)
+      let body = try JSONDecoder().decode(JSONValue.self, from: #require(request.httpBody))
+      #expect(body.at(["features"]) == record.features.map(JSONValue.object))
     }
     #expect(
       catalog.createPhotoVideo(browser: browser, mediaCount: 2)?.endpoint.key.profileVersion == 4)
@@ -350,7 +358,7 @@ struct MixedMediaContractTests {
       #expect(fixed["semantic_annotation_ids"] == .array([]))
       #expect(fixed["disallowed_reply_options"] == .null)
       #expect(fixed["batch_compose"] == (quote ? nil : .string("BatchSubsequent")))
-      #expect(record.features?.count == 37 && record.fieldToggles == nil)
+      #expect(record.fieldToggles == nil)
       let values: [String: JSONValue] = [
         "tweet_text": .string("Synthetic"),
         "media": .object(["media_entities": .array([]), "possibly_sensitive": .bool(false)]),
@@ -360,7 +368,10 @@ struct MixedMediaContractTests {
             "in_reply_to_tweet_id": .string(target.postID), "exclude_reply_user_ids": .array([]),
           ]),
       ]
-      _ = try profile.payload(values)
+      let request = try GraphQLEncoder.encode(
+        url: profile.endpoint.baseURL, payload: profile.payload(values), encoding: .postObject)
+      let body = try JSONDecoder().decode(JSONValue.self, from: #require(request.httpBody))
+      #expect(body.at(["features"]) == record.features.map(JSONValue.object))
       var wrong = values
       wrong[quote ? "reply" : "attachment_url"] = .string("synthetic")
       #expect(throws: (any Error).self) { try profile.payload(wrong) }

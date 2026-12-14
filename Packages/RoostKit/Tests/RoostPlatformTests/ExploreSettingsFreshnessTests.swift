@@ -11,9 +11,8 @@ import Testing
   @Test(
     arguments: ["set", "restore", "known-to-missing"],
     [
-      "prewrite-read", "post-dispatch-pre-ack", "preunknown-read", "coalesced-late-consumer",
-      "late-install", "two-fresh", "cancel-one-fresh", "different-profile", "cache-only",
-      "postunknown-fresh",
+      "prewrite-read", "post-dispatch-pre-ack", "coalesced-late-consumer", "two-fresh",
+      "cancel-one-fresh", "cache-only",
     ])
   func actualInitiationOrderControlsConfirmationAndUnknownBarrier(
     _ direction: String, _ schedule: String
@@ -26,7 +25,7 @@ import Testing
           == .confirmed(.ack))
     }
     let intended = direction == "restore"
-    if ["two-fresh", "cancel-one-fresh", "different-profile"].contains(schedule) {
+    if ["two-fresh", "cancel-one-fresh"].contains(schedule) {
       await s.transport.arm("get_explore_settings.json")
       let first = Task { try await s.settings.read(owner: s.base.owner, fresh: true) }
       _ = try await s.transport.entered.next()

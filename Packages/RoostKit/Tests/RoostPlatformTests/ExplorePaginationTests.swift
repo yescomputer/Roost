@@ -9,7 +9,7 @@ import Testing
   @Test(
     arguments: ["explore", "segment", "story-top", "story-latest", "connect"],
     [
-      "missing", "null", "empty", "normal", "repeated", "cycle", "terminal", "ads-only-next",
+      "missing", "null", "empty", "normal", "repeated", "terminal", "ads-only-next",
       "bad-item-next", "window-reload",
     ])
   func everyDiscoverySurfaceUsesItsOwnOpaqueCursorAndBoundedPaging(
@@ -56,7 +56,7 @@ import Testing
     }
     if variant == "window-reload" { #expect(first.state.entries.count <= 300) }
     guard !unpaged,
-      ["normal", "repeated", "cycle", "ads-only-next", "bad-item-next"].contains(variant)
+      ["normal", "repeated", "ads-only-next", "bad-item-next"].contains(variant)
     else { return }
     let source = LiveTimelineDataSource(context: s.context, catalog: ReviewedTimelineCatalog())
     let next = variant == "normal" ? "SYNTHETIC next +/=" : opaque

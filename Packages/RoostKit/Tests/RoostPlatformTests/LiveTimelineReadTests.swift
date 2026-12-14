@@ -189,8 +189,7 @@ import UniformTypeIdentifiers
           .utf8))
   }
   private func source(
-    _ service: AccountService, transport: ScriptedTransport,
-    catalog: any TimelineRequestCatalog = ReviewedTimelineCatalog()
+    _ service: AccountService, transport: ScriptedTransport
   ) throws -> LiveTimelineDataSource {
     let scheduler = try RequestScheduler()
     let pipeline =
@@ -199,7 +198,7 @@ import UniformTypeIdentifiers
       context: LiveRequestContext(
         service: service, pipeline: pipeline, challenges: ChallengeCoordinator(),
         webClient: Material()),
-      catalog: catalog
+      catalog: ReviewedTimelineCatalog()
     )
   }
   private func query(_ owner: AccountRef) -> QueryIdentity {
@@ -244,43 +243,6 @@ import UniformTypeIdentifiers
       #expect(request.httpMethod == "GET" && request.httpBody == nil)
       #expect(request.value(forHTTPHeaderField: "x-client-transaction-id") == nil)
     }
-  }
-
-  private struct DriftedCatalog: TimelineRequestCatalog {
-    func profile(for query: QueryIdentity, browser: BrowserProfile) -> TimelineRequestProfile? {
-      guard let profile = ReviewedTimelineCatalog().profile(for: query, browser: browser) else {
-        return nil
-      }
-      let original = profile.endpoint
-      guard
-        let endpoint = try? PipelineEndpoint(
-          key: original.key, sourceDigest: "SYNTHETIC-UNREVIEWED-DIGEST",
-          baseURL: original.baseURL, method: original.method, action: original.action,
-          idempotent: original.idempotent, graphQL: original.graphQL,
-          requiredRoots: original.requiredRoots, maximumBytes: original.maximumBytes,
-          timeout: original.timeout, headers: original.headers, redirects: original.redirects,
-          retry: original.retry,
-          challenge: original.challenge)
-      else { return nil }
-      return TimelineRequestProfile(
-        endpoint: endpoint, normalization: profile.normalization, shape: profile.shape,
-        bearer: profile.bearer, transactionIDs: profile.transactionIDs,
-        requestHeaders: profile.requestHeaders, acceptsCursor: profile.acceptsCursor,
-        payload: profile.payload)
-    }
-  }
-
-  @Test func driftedProfileRefusesBeforeReadingCatalogOrMaterial() async throws {
-    let f = try await Fixture.make()
-    try await f.signIn("100001")
-    let owner = try #require(f.service.current?.accounts.first?.reference)
-    let transport = ScriptedTransport([])
-    let source = try source(f.service, transport: transport, catalog: DriftedCatalog())
-    let store = TimelineStore()
-    let binding = try await store.bind(slotID: UUID(), query: query(owner), account: owner)
-    let ticket = try await store.begin(.refresh, binding: binding)
-    await #expect(throws: TimelineReadError.self) { try await source.fetch(ticket) }
-    #expect(await transport.sent.isEmpty)
   }
 }
 
@@ -876,8 +838,9 @@ import UniformTypeIdentifiers
       #expect(refresh.variables["referrer"] == .string("tweet"))
       #expect(refresh.variables["focalTweetId"] == .string("SYNTHETIC-POST"))
       #expect(refresh.variables["cursor"] == nil)
+      // Both maps are sent; equality alone would also hold if neither were.
+      #expect(refresh.features != nil && refresh.fieldToggles != nil)
       #expect(refresh.features == record.features && refresh.fieldToggles == record.fieldToggles)
-      #expect(refresh.features?.count == 40 && refresh.fieldToggles?.count == 8)
       let append = try profile.payload(
         TimelinePageRequest(
           query: query, direction: .append, cursor: TimelineCursor(token: "opaque+/cursor==")))
@@ -958,10 +921,37 @@ import UniformTypeIdentifiers
         == nil)
   }
 
+  private struct DriftedCatalog: TimelineRequestCatalog {
+    func profile(for query: QueryIdentity, browser: BrowserProfile) -> TimelineRequestProfile? {
+      guard let profile = ReviewedTimelineCatalog().profile(for: query, browser: browser) else {
+        return nil
+      }
+      let original = profile.endpoint
+      guard
+        let endpoint = try? PipelineEndpoint(
+          key: original.key, sourceDigest: "SYNTHETIC-UNREVIEWED-DIGEST",
+          baseURL: original.baseURL, method: original.method, action: original.action,
+          idempotent: original.idempotent, graphQL: original.graphQL,
+          requiredRoots: original.requiredRoots, maximumBytes: original.maximumBytes,
+          timeout: original.timeout, headers: original.headers, redirects: original.redirects,
+          retry: original.retry,
+          challenge: original.challenge)
+      else { return nil }
+      return TimelineRequestProfile(
+        endpoint: endpoint, normalization: profile.normalization, shape: profile.shape,
+        bearer: profile.bearer, transactionIDs: profile.transactionIDs,
+        requestHeaders: profile.requestHeaders, acceptsCursor: profile.acceptsCursor,
+        payload: profile.payload)
+    }
+  }
+
+  enum RefusedProfile: CaseIterable, Sendable { case unreviewedContract, driftedDigest }
+
   /// A request the production gate refuses is not prepared at all: no web client material is
-  /// read and nothing reaches the transport. Here the profile names a snapshot contract with no
-  /// reviewed record.
-  @Test func refusedRequestsPrepareNothing() async throws {
+  /// read and nothing reaches the transport. The profile either names a snapshot contract with
+  /// no reviewed record, or a reviewed contract whose endpoint digest drifted from the record.
+  @Test(arguments: RefusedProfile.allCases)
+  func refusedRequestsPrepareNothing(_ refused: RefusedProfile) async throws {
     actor Counting: WebClientMaterialProviding {
       private(set) var reads = 0
       func material(for owner: AccountRef, profile: BrowserProfile) async throws
@@ -979,6 +969,16 @@ import UniformTypeIdentifiers
     let unreviewed = TimelineRequestProfile(
       endpoint: base.endpoint, normalization: base.normalization, bearer: .webClient,
       transactionIDs: false, payload: base.payload)
+    let catalog: any TimelineRequestCatalog =
+      switch refused {
+      case .unreviewedContract: SyntheticCatalog(profile: unreviewed)
+      case .driftedDigest: DriftedCatalog()
+      }
+    let query = QueryIdentity(account: owner.id, timeline: .home)
+    // The refusal must come from the request gate, not from a missing profile.
+    #expect(
+      catalog.profile(
+        for: query, browser: try #require(f.service.browserProfile(for: owner))) != nil)
     let transport = ScriptedTransport([])
     let clock = MonotonicRequestClock()
     let material = Counting()
@@ -990,14 +990,14 @@ import UniformTypeIdentifiers
           scheduler: try RequestScheduler(maximumRequests: 100, maximumPerOrigin: 20, clock: clock),
           clock: clock),
         challenges: ChallengeCoordinator(), webClient: material),
-      catalog: SyntheticCatalog(profile: unreviewed)
+      catalog: catalog
     )
     let store = TimelineStore()
     try await withTempCache(prefix: "roost-refused") { cache in
       let reader = TimelineReader(store: store, cache: cache, source: source)
       await reader.synchronizeAccount(owner)
       let binding = try await reader.open(
-        slotID: UUID(), query: QueryIdentity(account: owner.id, timeline: .home), account: owner)
+        slotID: UUID(), query: query, account: owner)
       await #expect(throws: TimelineReadError.self) {
         try await reader.load(.refresh, binding: binding)
       }

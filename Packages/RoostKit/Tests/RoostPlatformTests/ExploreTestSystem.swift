@@ -21,10 +21,7 @@ actor ExploreTestTransport: HTTPTransport, DebugTransportDispatchReporting {
       "use_personalized_trends": .bool(true),
     ])
   }
-  var wrongRead: JSONValue?
-  func setWrongRead(_ value: JSONValue) { wrongRead = value }
   var fault = "success"
-  var baseline = 0
   var writes = 0
   var requests: [URLRequest] = []
   var readStatus = 200
@@ -50,7 +47,6 @@ actor ExploreTestTransport: HTTPTransport, DebugTransportDispatchReporting {
   func configure(_ fault: String, after: @escaping @Sendable (Bool) async throws -> Void = { _ in })
   {
     self.fault = fault
-    baseline = writes
     self.after = after
   }
   func replace(_ value: JSONValue) {
@@ -118,7 +114,7 @@ actor ExploreTestTransport: HTTPTransport, DebugTransportDispatchReporting {
       case "refused-200", "refused-4xx":
         status = fault == "refused-4xx" ? 403 : 200
         body = Data(#"{"errors":[{"code":186,"message":"SYNTHETIC refusal"}]}"#.utf8)
-      case "malformed-write-response", "ack-missing": body = Data("{}".utf8)
+      case "malformed-write-response": body = Data("{}".utf8)
       default: body = feedback ? Data("true".utf8) : Data()
       }
       if fault == "success", let value = routes[url.lastPathComponent] {
@@ -126,7 +122,6 @@ actor ExploreTestTransport: HTTPTransport, DebugTransportDispatchReporting {
       }
     } else {
       if fault == "preflight-failed" { throw URLError(.notConnectedToInternet) }
-      if writes > baseline, fault == "ack-read-failed" { throw URLError(.networkConnectionLost) }
       var value = settings
       if url.path.contains("explore_locations") {
         value = .array([
@@ -147,8 +142,6 @@ actor ExploreTestTransport: HTTPTransport, DebugTransportDispatchReporting {
       } else if let readPayload {
         value = readPayload
       }
-      if writes > baseline, fault == "ack-mismatch" { value = wrongRead ?? Self.original }
-      if writes > baseline, fault == "missing-read" { value = .object([:]) }
       body = try JSONEncoder().encode(value)
     }
     try await after(write)

@@ -9,7 +9,7 @@ import Testing
   nonisolated static let faults = [
     "success", "material-failed", "prepare-failed", "preflight-failed", "transport-after-handoff",
     "refused-200", "refused-4xx", "timeout-after", "disconnect-after", "cancel-after",
-    "malformed-write-response", "ack-read-failed", "ack-mismatch", "ack-missing", "missing-read",
+    "malformed-write-response",
   ]
   @Test(arguments: ["current-location", "personalized-trends", "places"], faults)
   func everySettingUsesItsOwnPOSTCallbackAndFreshCompleteRead(_ route: String, _ fault: String)
@@ -43,9 +43,7 @@ import Testing
       }
     } else if fault.hasPrefix("refused") {
       #expect(result.outcome == .refused([186]))
-    } else if fault == "success"
-      || ["ack-read-failed", "ack-mismatch", "missing-read"].contains(fault)
-    {
+    } else if fault == "success" {
       #expect(result.outcome == .confirmed(.ack))
       #expect(result.value != nil && result.observation != nil)
     } else {

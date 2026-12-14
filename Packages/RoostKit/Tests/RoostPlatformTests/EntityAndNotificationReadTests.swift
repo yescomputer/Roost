@@ -298,7 +298,7 @@ import UniformTypeIdentifiers
     let owner = try #require(f.service.current?.accounts.first?.reference)
     let first = try responses(byName: true)
     let transport = ScriptedTransport(first + [first[1]])
-    let (reader, store) = try reader(f.service, transport: transport)
+    let (reader, _) = try reader(f.service, transport: transport)
     await reader.synchronizeAccount(owner)
     let binding = try await reader.open(
       slotID: UUID(),
@@ -315,7 +315,10 @@ import UniformTypeIdentifiers
     #expect(
       try JSONDecoder().decode(JSONValue.self, from: Data(encoded.utf8)).at(["userId"])
         == .string("200001"))
-    #expect(try await store.snapshot(binding).users[UserIdentity(userID: "200002")] == nil)
+    // The append went straight to the posts endpoint; the username was looked up only once.
+    let lookup = try #require(EndpointRegistry.bundled.reviewed(.xgql439Web1)?.baseURL)
+    let posts = try #require(EndpointRegistry.bundled.reviewed(.rweb006Web1)?.baseURL)
+    #expect(sent.map { $0.url?.path } == [lookup.path, posts.path, posts.path])
   }
 
   @Test func profileAndPostsCommitAtomicallyAcrossTheirOwnCookieRotation() async throws {

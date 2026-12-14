@@ -29,14 +29,17 @@ import Testing
     #expect(model.value?.useCurrentLocation == true)
     await s.transport.setCompletion("failure")
     await model.load()
+    let afterFailure = await s.transport.requests.count
+    #expect(afterFailure > 1)
     #expect(model.value?.useCurrentLocation == true && model.failed && !model.writable)
     await model.change(.currentLocation, to: false)
     #expect(await s.transport.writes == 0)
     await s.transport.setCompletion("success")
     await model.loadIfNeeded()
     #expect(model.value?.useCurrentLocation == true && !model.failed)
-    // The failed read is a reviewed GET and was retried once before failing.
-    #expect(await s.transport.requests.count == 4)
+    // A failed read is not reused: the next display read fetches exactly once more. How often
+    // the pipeline retried the failed read is the endpoint's retry policy.
+    #expect(await s.transport.requests.count == afterFailure + 1)
   }
 
   @Test(

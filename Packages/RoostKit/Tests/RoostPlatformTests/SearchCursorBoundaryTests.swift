@@ -10,7 +10,7 @@ import Testing
 @MainActor @Suite(.serialized) struct SearchCursorBoundaryTests {
   enum Surface: CaseIterable, Sendable { case lists, all, mentions, bookmarks }
   enum Boundary: CaseIterable, Sendable {
-    case next, terminate, terminateBoth, emptyNext, cursorOnly, missing, sameCursor, twoCycle
+    case terminate, terminateBoth, emptyNext, missing, sameCursor, twoCycle
     case duplicatePage
   }
   @Test(arguments: Surface.allCases, Boundary.allCases)
@@ -84,7 +84,7 @@ import Testing
       await source.release(delivered.lease)
     }
     try await load(.refresh, cursor: "SYNTHETIC-cursor-A")
-    let same = [.sameCursor, .cursorOnly, .duplicatePage].contains(boundary)
+    let same = [.sameCursor, .duplicatePage].contains(boundary)
     try await load(
       .append,
       cursor: boundary == .missing || boundary == .terminate

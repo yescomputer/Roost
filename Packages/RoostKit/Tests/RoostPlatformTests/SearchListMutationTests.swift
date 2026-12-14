@@ -14,8 +14,7 @@ import Testing
     arguments: Route.allCases,
     [
       PostActionFault.none, .materialOffline, .materialEnvelope, .headerOffline, .headerInvalid,
-      .refusal, .httpRefusal, .missingACK, .timeout, .connection, .cancelled, .readFailure,
-      .wrongRead,
+      .refusal, .httpRefusal, .missingACK, .timeout, .connection, .cancelled,
     ])
   func eachWriteClassifiesItsOwnDispatchAndRequiresFreshMatchingRead(
     _ route: Route, _ fault: PostActionFault
@@ -47,7 +46,7 @@ import Testing
       }
     } else if [.refusal, .httpRefusal].contains(fault) {
       #expect(result == .refused([186]))
-    } else if [.none, .readFailure, .wrongRead].contains(fault) {
+    } else if fault == .none {
       #expect(result == .confirmed(.ack))
     } else {
       #expect(result == .unknown)

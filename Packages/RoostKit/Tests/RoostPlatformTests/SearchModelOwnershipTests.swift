@@ -68,11 +68,14 @@ import Testing
     release.release()
     await refresh.value
     #expect(known() && !writable())
+    let afterFailure = await s.transport.requests.count
+    #expect(afterFailure > 1)
     await s.transport.configure()
     await load()
     #expect(known() && writable())
-    // The safety read is a reviewed GET, so its offline failure was retried once.
-    #expect(await s.transport.requests.count == (route == "safety" ? 4 : 3))
+    // A failed read is not reused: the next display read fetches exactly once more. How often
+    // the pipeline retried the failed read is the endpoint's retry policy.
+    #expect(await s.transport.requests.count == afterFailure + 1)
   }
 
   @Test func listHeaderAndEditorShareOnlyTheReadThatIsStillRunning() async throws {

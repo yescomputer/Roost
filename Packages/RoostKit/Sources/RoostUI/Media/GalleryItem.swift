@@ -11,9 +11,7 @@ import RoostIdentity
   let post: PostIdentity?
   let appearance: PostAppearance?
   let initialID: MediaIdentity
-  // Freeze the original placement: changing a sheet's zoom source during an interactive
-  // page swipe can interrupt UIKit's paging transition.
-  let source: ReadingZoomSource?
+  let zoomOrigin: GalleryZoomOrigin?
   let playbackContext: MediaPlaybackContext?
   /// A local one-view reveal grants viewing in the gallery without authorizing export or saving.
   let revealed: Bool
@@ -27,7 +25,8 @@ import RoostIdentity
   /// the media with it until the validator answers.
   let viewingAccess: MediaAccess
   init(
-    media: Media, owner: AccountRef, source: ReadingZoomSource? = nil, collection: [Media]? = nil,
+    media: Media, owner: AccountRef, zoomOrigin: GalleryZoomOrigin? = nil,
+    collection: [Media]? = nil,
     post: PostIdentity? = nil, appearance: PostAppearance? = nil,
     playbackContext: MediaPlaybackContext? = nil, revealed: Bool = false,
     access: MediaAccess = MediaAccess(warning: nil, isRevealed: false)
@@ -42,12 +41,15 @@ import RoostIdentity
     self.appearance = appearance ?? post.map { PostAppearance(post: $0) }
     self.initialID = media.id
     self.selectedID = media.id
-    self.source = source
+    self.zoomOrigin = zoomOrigin
     self.playbackContext = playbackContext
     self.revealed = revealed
   }
   var media: Media { collection.first { $0.id == selectedID } ?? collection[0] }
   var index: Int { collection.firstIndex { $0.id == selectedID } ?? 0 }
+  var currentZoomIdentity: ReadingZoomIdentity? {
+    zoomOrigin?.mediaIdentity(for: selectedID)
+  }
   func move(by offset: Int) {
     let next = index + offset
     guard collection.indices.contains(next) else { return }

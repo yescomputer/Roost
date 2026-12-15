@@ -17,6 +17,7 @@ struct TimelineArticleBlockCellView: View {
   let entry: EntryIdentity?
   let child: String?
   let rowStateItem: TimelineRowStateKey.Item
+  let zoomScope: ReadingZoomScope?
   let openMedia: (Media, Bool) -> Void
 
   @Environment(\.readingDisplay) private var display
@@ -57,6 +58,13 @@ struct TimelineArticleBlockCellView: View {
     return playbackResumeScope.context(MediaPlaybackPlacement(entry: entry, child: child, post: id))
   }
 
+  private func mediaZoomIdentity(_ media: Media) -> ReadingZoomIdentity? {
+    guard let zoomScope, let entry, let child, let id = post.id else { return nil }
+    return ReadingZoomIdentity(
+      page: zoomScope.id, owner: post.owner, entry: entry, child: child, post: id,
+      content: .media(media.id))
+  }
+
   var body: some View {
     ArticleBlockRowView(block: block, rendered: rendered) { media in
       if post.mediaAccess(
@@ -81,7 +89,8 @@ struct TimelineArticleBlockCellView: View {
         if media.kind == .video || media.kind == .animatedGIF {
           InlineMediaTile(
             media: media, owner: post.owner, images: images, environment: environment,
-            openGallery: { openMedia(media, revealedMediaWarning) }, zoomSource: nil,
+            openGallery: { openMedia(media, revealedMediaWarning) },
+            zoomIdentity: mediaZoomIdentity(media), zoomScope: zoomScope,
             playbackContext: playbackContext, preview: { mediaTile(media) })
         } else {
           Button {
@@ -90,6 +99,8 @@ struct TimelineArticleBlockCellView: View {
             mediaTile(media)
           }
           .buttonStyle(.plain)
+          .modifier(
+            GalleryZoomAnchorModifier(identity: mediaZoomIdentity(media), scope: zoomScope))
         }
         MediaDescriptionButton(description: media.alt, isImage: media.kind == .image).padding(4)
       }

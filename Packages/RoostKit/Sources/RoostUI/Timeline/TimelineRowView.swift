@@ -36,7 +36,7 @@ struct TimelineRowView: View, Equatable {
   var mediaGrid = false
   var section: TimelineRowSection = .full
   let reveal: (String) -> Void
-  let openMedia: (PostRowModel, Media, ReadingZoomSource?, MediaPlaybackPlacement?, Bool) -> Void
+  let openMedia: (PostRowModel, Media, GalleryZoomOrigin?, MediaPlaybackPlacement?, Bool) -> Void
   @Environment(\.openRoute) private var openRoute
   @Environment(\.dynamicTypeSize) private var dynamicType
   @Environment(\.readingDisplay.density) private var density
@@ -258,10 +258,10 @@ struct TimelineRowView: View, Equatable {
         images: images, environment: environment,
         // A post page shows its focal post in full; replies in its thread stay rows.
         expanded: query.timeline == .post && post.id?.postID == query.owner,
-        openMedia: { media, source, revealed in
+        openMedia: { media, origin, revealed in
           guard ownsPage, scope.valid, scope.owner == account else { return }
           openMedia(
-            post, media, source,
+            post, media, origin,
             post.id.map { MediaPlaybackPlacement(entry: entry, child: child, post: $0) },
             revealed)
         }, zoomScope: scope, zoomNamespace: zoomNamespace, entry: entry, child: child,

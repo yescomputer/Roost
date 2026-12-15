@@ -17,20 +17,16 @@
   }
 
   /// Native UIKit zooming container for gallery photos. All scale, centering, resize,
-  /// double-tap, paging handoff, and drag-dismiss decisions delegate to `GalleryPhotoZoomPolicy`.
+  /// double-tap, and paging handoff decisions delegate to `GalleryPhotoZoomPolicy`.
   @MainActor final class GalleryZoomingScrollView: UIScrollView {
     let imageView = UIImageView()
     let doubleTapRecognizer = UITapGestureRecognizer()
     let singleTapRecognizer = UITapGestureRecognizer()
-    let dismissPanRecognizer = UIPanGestureRecognizer()
-    let zoomedDismissGuardRecognizer = UIPanGestureRecognizer()
 
     var neighbors: GalleryPhotoZoomPolicy.PagingNeighbors = .none
-    var allowsDragDismiss = false
     var reduceMotion = false
     var onZoomedChange: ((Bool) -> Void)?
     var onSingleTap: (() -> Void)?
-    var onDragDismiss: (() -> Void)?
 
     private(set) var isImageLoaded = false
     private(set) var fittedImageSize: CGSize = .zero
@@ -81,16 +77,8 @@
       singleTapRecognizer.addTarget(self, action: #selector(handleSingleTap(_:)))
       singleTapRecognizer.require(toFail: doubleTapRecognizer)
 
-      dismissPanRecognizer.maximumNumberOfTouches = 1
-      dismissPanRecognizer.addTarget(self, action: #selector(handleDismissPan(_:)))
-
-      zoomedDismissGuardRecognizer.maximumNumberOfTouches = 1
-      zoomedDismissGuardRecognizer.cancelsTouchesInView = false
-
       addGestureRecognizer(doubleTapRecognizer)
       addGestureRecognizer(singleTapRecognizer)
-      addGestureRecognizer(dismissPanRecognizer)
-      addGestureRecognizer(zoomedDismissGuardRecognizer)
     }
 
     @available(*, unavailable)
@@ -135,12 +123,10 @@
       imageLabel: String,
       isSelected: Bool,
       neighbors: GalleryPhotoZoomPolicy.PagingNeighbors,
-      allowsDragDismiss: Bool,
       reduceMotion: Bool,
       resetToken: Int
     ) {
       self.neighbors = neighbors
-      self.allowsDragDismiss = allowsDragDismiss
       self.reduceMotion = reduceMotion
       self.fallbackAspectSize = fallbackAspectSize
 
@@ -344,49 +330,6 @@
       onSingleTap?()
     }
 
-    @objc private func handleDismissPan(_ recognizer: UIPanGestureRecognizer) {
-      guard allowsDragDismiss, !GalleryPhotoZoomPolicy.isZoomed(zoomScale) else {
-        resetDismissTransform(animated: !reduceMotion)
-        return
-      }
-      let coordinateView = superview ?? self
-      let translation = recognizer.translation(in: coordinateView)
-      let velocity = recognizer.velocity(in: coordinateView)
-      switch recognizer.state {
-      case .changed:
-        if !reduceMotion {
-          transform = CGAffineTransform(translationX: 0, y: max(0, translation.y))
-        }
-      case .ended:
-        if GalleryPhotoZoomPolicy.shouldCompleteDragDismiss(
-          translation: translation, velocity: velocity)
-        {
-          resetDismissTransform(animated: false)
-          onDragDismiss?()
-        } else {
-          resetDismissTransform(animated: !reduceMotion)
-        }
-      case .cancelled, .failed:
-        resetDismissTransform(animated: !reduceMotion)
-      default:
-        break
-      }
-    }
-
-    private func resetDismissTransform(animated: Bool) {
-      guard transform != .identity else { return }
-      if animated {
-        UIView.animate(
-          withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
-          options: [.beginFromCurrentState, .allowUserInteraction]
-        ) {
-          self.transform = .identity
-        }
-      } else {
-        transform = .identity
-      }
-    }
-
     private func applyViewportState(
       _ state: GalleryPhotoZoomPolicy.ViewportState, animated: Bool, deferCallback: Bool
     ) {
@@ -470,12 +413,10 @@
     let imageLabel: String
     let isSelected: Bool
     let neighbors: GalleryPhotoZoomPolicy.PagingNeighbors
-    let allowsDragDismiss: Bool
     let reduceMotion: Bool
     let resetToken: Int
     let onZoomedChange: (Bool) -> Void
     let onSingleTap: () -> Void
-    let onDragDismiss: (() -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -484,8 +425,6 @@
       scrollView.delegate = context.coordinator
       scrollView.doubleTapRecognizer.delegate = context.coordinator
       scrollView.singleTapRecognizer.delegate = context.coordinator
-      scrollView.dismissPanRecognizer.delegate = context.coordinator
-      scrollView.zoomedDismissGuardRecognizer.delegate = context.coordinator
       context.coordinator.scrollView = scrollView
       updateCallbacks(on: scrollView)
       scrollView.configure(
@@ -495,7 +434,6 @@
         imageLabel: imageLabel,
         isSelected: isSelected,
         neighbors: neighbors,
-        allowsDragDismiss: allowsDragDismiss,
         reduceMotion: reduceMotion,
         resetToken: resetToken)
       return scrollView
@@ -511,7 +449,6 @@
         imageLabel: imageLabel,
         isSelected: isSelected,
         neighbors: neighbors,
-        allowsDragDismiss: allowsDragDismiss,
         reduceMotion: reduceMotion,
         resetToken: resetToken)
     }
@@ -519,7 +456,6 @@
     private func updateCallbacks(on scrollView: GalleryZoomingScrollView) {
       scrollView.onZoomedChange = onZoomedChange
       scrollView.onSingleTap = onSingleTap
-      scrollView.onDragDismiss = onDragDismiss
     }
 
     @MainActor final class Coordinator: NSObject, UIScrollViewDelegate, UIGestureRecognizerDelegate
@@ -560,39 +496,6 @@
         (scrollView as? GalleryZoomingScrollView)?.handleDidEndDragging()
       }
 
-      func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard let zoomView = scrollView else { return true }
-        if gestureRecognizer === zoomView.dismissPanRecognizer {
-          let coordinateView = zoomView.superview ?? zoomView
-          let velocity = zoomView.dismissPanRecognizer.velocity(in: coordinateView)
-          let translation = zoomView.dismissPanRecognizer.translation(in: coordinateView)
-          let direction =
-            (abs(velocity.x) > 1 || abs(velocity.y) > 1) ? velocity : translation
-          return GalleryPhotoZoomPolicy.shouldBeginDragDismiss(
-            allowsDragDismiss: zoomView.allowsDragDismiss,
-            zoomScale: zoomView.zoomScale,
-            direction: direction)
-        }
-        if gestureRecognizer === zoomView.zoomedDismissGuardRecognizer {
-          let velocity = zoomView.zoomedDismissGuardRecognizer.velocity(in: zoomView)
-          let translation = zoomView.zoomedDismissGuardRecognizer.translation(in: zoomView)
-          let direction =
-            (abs(velocity.x) > 1 || abs(velocity.y) > 1) ? velocity : translation
-          let isRTL = zoomView.effectiveUserInterfaceLayoutDirection == .rightToLeft
-          return GalleryPhotoZoomPolicy.shouldBlockAncestorDismiss(
-            zoomScale: zoomView.zoomScale,
-            contentOffset: zoomView.contentOffset,
-            viewport: zoomView.bounds.size,
-            fittedSize: zoomView.fittedImageSize,
-            direction: direction,
-            neighbors: zoomView.neighbors,
-            isImageLoaded: zoomView.isImageLoaded,
-            touchCount: zoomView.zoomedDismissGuardRecognizer.numberOfTouches,
-            isRTL: isRTL)
-        }
-        return true
-      }
-
       func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRequireFailureOf otherGestureRecognizer: UIGestureRecognizer
@@ -600,33 +503,6 @@
         guard let zoomView = scrollView else { return false }
         return gestureRecognizer === zoomView.singleTapRecognizer
           && otherGestureRecognizer === zoomView.doubleTapRecognizer
-      }
-
-      func gestureRecognizer(
-        _ gestureRecognizer: UIGestureRecognizer,
-        shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
-      ) -> Bool {
-        guard let zoomView = scrollView,
-          gestureRecognizer === zoomView.zoomedDismissGuardRecognizer,
-          otherGestureRecognizer is UIPanGestureRecognizer,
-          otherGestureRecognizer !== zoomView.panGestureRecognizer,
-          otherGestureRecognizer !== zoomView.dismissPanRecognizer,
-          let otherView = otherGestureRecognizer.view,
-          zoomView.isDescendant(of: otherView)
-        else { return false }
-        return true
-      }
-
-      func gestureRecognizer(
-        _ gestureRecognizer: UIGestureRecognizer,
-        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
-      ) -> Bool {
-        guard let zoomView = scrollView else { return false }
-        if gestureRecognizer === zoomView.zoomedDismissGuardRecognizer {
-          return otherGestureRecognizer === zoomView.panGestureRecognizer
-            || otherGestureRecognizer === zoomView.pinchGestureRecognizer
-        }
-        return false
       }
     }
   }

@@ -591,8 +591,12 @@
     // MARK: - Helpers & Viewport Anchor Mapping
 
     func resetStateForNewPage() {
+      dismissPresentedGallery(animated: false)
+      pendingGalleryAfterTransition = false
+      lastResolvedDismissZoom = nil
       inlinePlaybackCoordinator.stopAll()
       imagePrefetcher.cancelAll()
+      galleryZoomRegistry.removeAll()
       endDisplayForAllVisibleCells()
       layout.resetCache()
       restoreStateMachine.resetForNewPage()

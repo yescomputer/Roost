@@ -159,28 +159,28 @@ private actor CommittingBatchLibrary: PhotoLibrarySaving {
     #expect(await library.saved == 2)
   }
 
-  @Test func gallerySnapshotSelectionKeepsIdentityAndDoesNotBorrowAnotherZoomSource() {
+  @Test func gallerySnapshotSelectionTracksDynamicZoomOriginAndRespectsScopeInvalidation() {
     let a = media("a")
     let b = media("b")
     let scope = ReadingZoomScope(owner: owner)
     let post = PostIdentity(postID: "post")
-    let source = ReadingZoomSource(
-      identity: ReadingZoomIdentity(
-        page: scope.id, owner: owner,
-        entry: EntryIdentity(
-          query: QueryIdentity(account: owner.id, timeline: .home), entryID: "placement"),
-        child: "child", post: post, content: .media(b.id)),
-      namespace: Namespace().wrappedValue, scope: scope)
+    let entry = EntryIdentity(
+      query: QueryIdentity(account: owner.id, timeline: .home), entryID: "placement")
+    let origin = GalleryZoomOrigin(
+      page: scope.id, owner: owner, entry: entry, child: "child", post: post,
+      carouselMediaIDs: [a.id, b.id], scope: scope)
     let item = GalleryItem(
-      media: b, owner: owner, source: source, collection: [a, b, a], post: post)
+      media: b, owner: owner, zoomOrigin: origin, collection: [a, b, a], post: post)
     #expect(item.collection.map(\.id) == [a.id, b.id] && item.index == 1)
+    #expect(item.currentZoomIdentity?.content == .media(b.id))
     item.move(by: -1)
-    #expect(item.media.id == a.id && item.source?.identity == source.identity)
+    #expect(item.media.id == a.id && item.currentZoomIdentity?.content == .media(a.id))
     item.move(by: -1)
     #expect(item.index == 0)
     scope.invalidate()
-    #expect(item.source?.isValid(for: owner, reduceMotion: false) == false)
-    #expect(GalleryItem(media: a, owner: owner).source == nil)
+    #expect(item.zoomOrigin?.isValid(for: owner, reduceMotion: false) == false)
+    #expect(GalleryItem(media: a, owner: owner).zoomOrigin == nil)
+    #expect(GalleryItem(media: a, owner: owner).currentZoomIdentity == nil)
   }
   @Test func batchResultsSurviveGalleryReopenAndRemainIsolatedAcrossAccounts() async throws {
     let operations = MediaOperations(owner: owner)

@@ -269,6 +269,10 @@ struct PostContextScope {
   var hostedCellVisibility: TimelineHostedCellVisibility? = nil
   /// Controller-owned inline playback selection coordinator injected for hosted collection cells.
   var inlinePlaybackCoordinator: TimelineInlinePlaybackCoordinator? = nil
+  #if canImport(UIKit)
+    /// Controller-owned registry of media tile anchor views for dynamic UIKit gallery zoom transitions.
+    var galleryZoomRegistry: TimelineGalleryZoomRegistry? = nil
+  #endif
   /// Stable item identity of the enclosing hosted collection cell.
   var hostedItemID: TimelineListItemID? = nil
   /// Page dismissal action bridged across the UIHostingConfiguration cell boundary.

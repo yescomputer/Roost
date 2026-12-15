@@ -5,8 +5,8 @@ import RoostIdentity
 import SwiftUI
 
 /// One rendered placement, rather than a post shared by several timeline entries.
-struct ReadingZoomIdentity: Hashable {
-  enum Content: Hashable {
+nonisolated struct ReadingZoomIdentity: Hashable, Sendable {
+  nonisolated enum Content: Hashable, Sendable {
     case media(MediaIdentity)
     case quote(PostIdentity)
   }
@@ -98,17 +98,12 @@ struct ReadingZoomSourceModifier: ViewModifier {
   }
 }
 
-extension EnvironmentValues {
-  /// The destination opened without a zoom transition, so it needs its own drag to close.
-  @Entry var galleryDismissesByDrag = false
-}
-
 struct ReadingZoomDestinationModifier: ViewModifier {
   let source: ReadingZoomSource?
   let owner: AccountRef
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   /// Latched on presentation so toggling Reduce Motion or retiring the source scope while a
-  /// gallery or destination is open does not flip the view branch and recreate its `@State`.
+  /// destination is open does not flip the view branch and recreate its `@State`.
   @State private var latchedZoom: Bool?
   @ViewBuilder func body(content: Content) -> some View {
     #if os(iOS)
@@ -118,7 +113,7 @@ struct ReadingZoomDestinationModifier: ViewModifier {
         if useZoom, let source {
           content.navigationTransition(.zoom(sourceID: source.identity, in: source.namespace))
         } else {
-          content.environment(\.galleryDismissesByDrag, true)
+          content
         }
       }
       .onAppear {

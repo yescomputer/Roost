@@ -14,9 +14,9 @@ struct GalleryMediaPage: View {
   let playback: GalleryPlaybackModel
   @Binding var originalQuality: Bool
   let retry: () -> Void
-  var dragDismiss: (() -> Void)? = nil
   /// A single tap on a photo hides or shows the gallery's bars.
   var toggleChrome: (() -> Void)? = nil
+  var onSelectedZoomedChange: ((Bool) -> Void)? = nil
   @Environment(\.displayScale) private var displayScale
   @Environment(\.readingDisplay.imageQuality) private var imageQuality
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -110,16 +110,20 @@ struct GalleryMediaPage: View {
             imageLabel: imageLabel,
             isSelected: selected,
             neighbors: pagingNeighbors,
-            allowsDragDismiss: dragDismiss != nil,
             reduceMotion: reduceMotion,
             resetToken: resetZoomToken,
             onLoadedChange: { loaded in
               imageLoaded = loaded
-              if !loaded { isZoomed = false }
+              if !loaded {
+                isZoomed = false
+                if selected { onSelectedZoomedChange?(false) }
+              }
             },
-            onZoomedChange: { isZoomed = $0 },
-            onSingleTap: { toggleChrome?() },
-            onDragDismiss: dragDismiss
+            onZoomedChange: { zoomed in
+              isZoomed = zoomed
+              if selected { onSelectedZoomedChange?(zoomed) }
+            },
+            onSingleTap: { toggleChrome?() }
           )
           .accessibilityElement(children: .contain)
           .accessibilityIdentifier("gallery-photo")
@@ -164,6 +168,8 @@ struct GalleryMediaPage: View {
       if !selected {
         playback.endHoldPlaybackRate()
         isZoomed = false
+      } else {
+        onSelectedZoomedChange?(isZoomed)
       }
     }
     .onDisappear {
@@ -203,13 +209,11 @@ struct GalleryMediaPage: View {
     let imageLabel: String
     let isSelected: Bool
     let neighbors: GalleryPhotoZoomPolicy.PagingNeighbors
-    let allowsDragDismiss: Bool
     let reduceMotion: Bool
     let resetToken: Int
     let onLoadedChange: (Bool) -> Void
     let onZoomedChange: (Bool) -> Void
     let onSingleTap: () -> Void
-    let onDragDismiss: (() -> Void)?
 
     @State private var presentationBox = LazyStateBox<ImagePresentation>()
     @State private var retry: UInt64 = 0
@@ -256,12 +260,10 @@ struct GalleryMediaPage: View {
               imageLabel: imageLabel,
               isSelected: isSelected,
               neighbors: neighbors,
-              allowsDragDismiss: allowsDragDismiss,
               reduceMotion: reduceMotion,
               resetToken: resetToken,
               onZoomedChange: onZoomedChange,
-              onSingleTap: onSingleTap,
-              onDragDismiss: onDragDismiss)
+              onSingleTap: onSingleTap)
           }
           .frame(width: size.width, height: size.height)
           .onAppear {

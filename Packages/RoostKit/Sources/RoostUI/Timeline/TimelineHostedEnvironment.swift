@@ -82,12 +82,14 @@
       containerWidth: CGFloat,
       visibility: TimelineHostedCellVisibility,
       inlinePlaybackCoordinator: TimelineInlinePlaybackCoordinator? = nil,
+      galleryZoomRegistry: TimelineGalleryZoomRegistry? = nil,
       itemID: TimelineListItemID? = nil
     ) -> Self {
       var copy = self
       copy.postContext.timelineContainerWidth = containerWidth > 0 ? containerWidth : nil
       copy.postContext.hostedCellVisibility = visibility
       copy.postContext.inlinePlaybackCoordinator = inlinePlaybackCoordinator
+      copy.postContext.galleryZoomRegistry = galleryZoomRegistry
       copy.postContext.hostedItemID = itemID
       return copy
     }

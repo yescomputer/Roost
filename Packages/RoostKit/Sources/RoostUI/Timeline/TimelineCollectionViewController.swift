@@ -79,6 +79,12 @@
     weak var boundRowState: TimelineRowStateStore?
     let inlinePlaybackCoordinator = TimelineInlinePlaybackCoordinator()
     let imagePrefetcher = TimelineImagePrefetcher()
+    let galleryZoomRegistry = TimelineGalleryZoomRegistry()
+    var presentedGallery: PresentedGallerySession?
+    var dismissedGalleryID: UUID?
+    var pendingGalleryPresentationID: UUID?
+    var pendingGalleryAfterTransition = false
+    var lastResolvedDismissZoom: GalleryTransitionPolicy.DismissSourceResolution?
 
     init() {
       let layout = TimelineCollectionLayout()
@@ -96,6 +102,7 @@
       refreshTask?.cancel()
       inlinePlaybackCoordinator.stopAll()
       imagePrefetcher.cancelAll()
+      galleryZoomRegistry.removeAll()
       endDisplayForAllVisibleCells()
       homeStripBridge?.unbindController(self)
       boundRowState?.onItemLayoutStateChanged = nil
@@ -188,6 +195,7 @@
         reportViewportMetrics()
       }
       inlinePlaybackCoordinator.requestDeferredEvaluation()
+      syncGalleryPresentation()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -206,6 +214,7 @@
         syncInlinePlaybackState(for: input)
       }
       inlinePlaybackCoordinator.requestDeferredEvaluation()
+      syncGalleryPresentation()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -250,8 +259,10 @@
     func tearDown() {
       refreshTask?.cancel()
       refreshTask = nil
+      dismissPresentedGallery(animated: false)
       inlinePlaybackCoordinator.stopAll()
       imagePrefetcher.cancelAll()
+      galleryZoomRegistry.removeAll()
       endDisplayForAllVisibleCells()
       homeStripBridge?.unbindController(self)
       homeStripBridge = nil
@@ -334,6 +345,7 @@
         containerWidth: containerWidth,
         visibility: visibility,
         inlinePlaybackCoordinator: inlinePlaybackCoordinator,
+        galleryZoomRegistry: galleryZoomRegistry,
         itemID: itemID)
 
       cell.contentConfiguration = UIHostingConfiguration {
@@ -540,6 +552,7 @@
         default:
           break
         }
+        syncGalleryPresentation()
         return
       }
 
@@ -584,6 +597,7 @@
         reportViewportMetrics()
       }
       inlinePlaybackCoordinator.requestDeferredEvaluation()
+      syncGalleryPresentation()
     }
   }
 #endif

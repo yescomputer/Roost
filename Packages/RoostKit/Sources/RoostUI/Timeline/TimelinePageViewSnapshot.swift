@@ -73,19 +73,19 @@ extension TimelinePageView {
         zoomScope: activeZoomScope,
         zoomNamespace: zoomNamespace,
         onReveal: { revealed.insert($0) },
-        onOpenMedia: { post, media, source, placement, isRevealed in
+        onOpenMedia: { post, media, zoomOrigin, placement, isRevealed in
           let settings = sensitiveSettings?.settings(for: account)
           guard post.mediaAccess(settings: settings, revealed: isRevealed).isAllowed else {
             return
           }
           presentGallery(
             GalleryItem(
-              media: media, owner: account, source: source, collection: post.readingMedia,
+              media: media, owner: account, zoomOrigin: zoomOrigin, collection: post.readingMedia,
               post: post.id, appearance: post.appearance,
               playbackContext: placement.map { activePlaybackScope.context($0) },
               revealed: isRevealed, access: post.mediaAccess(settings: settings)))
         },
-        onOpenPreheatedMedia: { preheated, media, isRevealed in
+        onOpenPreheatedMedia: { preheated, media, zoomOrigin, isRevealed in
           let settings = sensitiveSettings?.settings(for: account)
           guard preheated.mediaAccess(settings: settings, revealed: isRevealed).isAllowed else {
             return
@@ -98,7 +98,8 @@ extension TimelinePageView {
           }
           presentGallery(
             GalleryItem(
-              media: media, owner: account, source: nil, collection: preheated.readingMedia,
+              media: media, owner: account, zoomOrigin: zoomOrigin,
+              collection: preheated.readingMedia,
               post: preheated.id, appearance: preheated.appearance,
               playbackContext: playbackContext, revealed: isRevealed,
               access: preheated.mediaAccess(settings: settings)))
@@ -185,6 +186,10 @@ extension TimelinePageView {
           homeStripBridge: homeStripBridge,
           scrollRequest: scrollRequest,
           articlePositions: articlePositions,
+          galleryItem: mediaItem,
+          onGalleryDismissed: { dismissedID in
+            handleGalleryDismissed(dismissedID)
+          },
           onBindController: { controller in
             measurements.collectionController = controller
           },

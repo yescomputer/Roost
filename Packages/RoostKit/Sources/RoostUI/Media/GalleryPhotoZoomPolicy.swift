@@ -213,29 +213,8 @@ nonisolated enum GalleryPhotoZoomPolicy {
     return true
   }
 
-  /// Returns true when the zoomed photo must block an ancestor dismiss pan (such as UIKit's
-  /// zoom-transition interactive dismiss at a scroll view's top edge) while still letting the
-  /// inner scroll view pan and bounce.
-  static func shouldBlockAncestorDismiss(
-    zoomScale: CGFloat, contentOffset: CGPoint, viewport: CGSize, fittedSize: CGSize,
-    direction: CGPoint, neighbors: PagingNeighbors, isImageLoaded: Bool, touchCount: Int = 1,
-    isRTL: Bool = false
-  ) -> Bool {
-    guard isZoomed(zoomScale) else { return false }
-    return shouldInnerPanBegin(
-      zoomScale: zoomScale,
-      contentOffset: contentOffset,
-      viewport: viewport,
-      fittedSize: fittedSize,
-      direction: direction,
-      neighbors: neighbors,
-      isImageLoaded: isImageLoaded,
-      touchCount: touchCount,
-      isRTL: isRTL)
-  }
-
   /// A horizontal paging container only claims predominantly horizontal drags so vertical
-  /// downward drags pass through to system zoom-transition or custom drag-to-dismiss.
+  /// downward drags pass through to system zoom-transition or fallback drag-to-dismiss.
   static func shouldPagerPanBegin(direction: CGPoint) -> Bool {
     abs(direction.x) > abs(direction.y)
   }

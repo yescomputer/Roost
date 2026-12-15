@@ -12,12 +12,12 @@ struct MediaGalleryView: View {
   let item: GalleryItem
   let images: any ImageLoading
   let environment: MediaEnvironment
+  let bridge: GalleryPresentationBridge?
+  let onDismiss: (@MainActor () -> Void)?
   @Environment(\.readingServices) private var readingServices
   @Environment(\.readingDisplay.imageQuality) private var imageQuality
   @Environment(\.timelineExposureEnabled) private var exposureEnabled
   @Environment(\.dismiss) private var dismiss
-  /// Without the zoom transition the cover has no system drag to close.
-  @Environment(\.galleryDismissesByDrag) private var dismissesByDrag
   @Environment(\.scenePhase) private var scenePhase
   #if DEBUG
     @Environment(\.readingDiagnostics.debugProbeSink) private var debugProbeSink
@@ -67,14 +67,27 @@ struct MediaGalleryView: View {
   @State private var handledEnd: UUID?
   init(
     item: GalleryItem, images: any ImageLoading, environment: MediaEnvironment,
-    playback: GalleryPlaybackModel = GalleryPlaybackModel()
+    playback: GalleryPlaybackModel = GalleryPlaybackModel(),
+    bridge: GalleryPresentationBridge? = nil,
+    onDismiss: (@MainActor () -> Void)? = nil
   ) {
     self.item = item
     self.images = images
     self.environment = environment
     self.playback = playback
+    self.bridge = bridge
+    self.onDismiss = onDismiss
   }
-  private var owns: Bool { operations == nil || operations?.owner == item.owner }
+  private func requestDismiss() {
+    if let onDismiss {
+      onDismiss()
+    } else {
+      dismiss()
+    }
+  }
+  private var owns: Bool {
+    operations == nil || (operations?.owner == item.owner && operations?.isInvalidated != true)
+  }
   /// The opening post's checked access shows the media at once; the validator's later answers
   /// replace it, and only a confirmed restriction or deletion takes it away.
   private var access: MediaAccess {
@@ -146,11 +159,15 @@ struct MediaGalleryView: View {
       .persistentSystemOverlays(immersive ? .hidden : .automatic)
     #endif
     .preferredColorScheme(.dark)
+    .onAppear {
+      bridge?.playback = playback
+    }
     .task(
       id: PlaybackInput(
         media: item.media, owner: item.owner, retry: retry,
         quality: playbackQuality, environment: environment, allowed: canView)
     ) {
+      bridge?.playback = playback
       guard canView else {
         playback.stop()
         return
@@ -173,10 +190,10 @@ struct MediaGalleryView: View {
         playback.leavePage()
       }
     }
-    .onChange(of: operations?.owner) {
+    .onChange(of: owns) {
       if !owns {
         close()
-        dismiss()
+        requestDismiss()
       }
     }
     .task(id: sensitiveSettings?.settings(for: item.owner)) {
@@ -194,7 +211,7 @@ struct MediaGalleryView: View {
     .onChange(of: canView) {
       if !canView {
         close()
-        if item.playbackContext?.accepts(item.owner) == false { dismiss() }
+        if item.playbackContext?.accepts(item.owner) == false { requestDismiss() }
       }
     }
     .onChange(of: scenePhase) { playback.sceneChanged(scenePhase) }
@@ -204,6 +221,13 @@ struct MediaGalleryView: View {
       sharing.cancel()
       fullscreen = false
       showsVideoTools = false
+      bridge?.notifySelectionChanged(item.selectedID)
+    }
+    .onChange(of: showsResults) {
+      bridge?.hasInternalOverlay = showsResults || sharing.file != nil
+    }
+    .onChange(of: sharing.file != nil) {
+      bridge?.hasInternalOverlay = showsResults || sharing.file != nil
     }
     .sheet(isPresented: $showsResults) { results }
     .sheet(
@@ -282,7 +306,7 @@ struct MediaGalleryView: View {
     ToolbarItem(placement: .cancellationAction) {
       ModalCloseButton {
         close()
-        dismiss()
+        requestDismiss()
       }
     }
     if item.collection.count > 1 {
@@ -516,7 +540,7 @@ struct MediaGalleryView: View {
     else { return }
     fullscreen = false
     close()
-    dismiss()
+    requestDismiss()
   }
   private func openFullscreenIfAllowed() {
     guard preferences?.landscapeVideoFullscreen == true, owns, scenePhase == .active,
@@ -531,7 +555,7 @@ struct MediaGalleryView: View {
     HStack {
       Button {
         close()
-        dismiss()
+        requestDismiss()
       } label: {
         Label("Close", systemImage: "xmark").labelStyle(.iconOnly)
           .minimumTapTarget().floatingGlass(in: Circle(), style: .overMedia)
@@ -561,16 +585,16 @@ struct MediaGalleryView: View {
         get: { original.contains(media.id) },
         set: { if $0 { original.insert(media.id) } else { original.remove(media.id) } }),
       retry: { retry = UUID() },
-      dragDismiss: dismissesByDrag
-        ? {
-          close()
-          dismiss()
-        } : nil,
       toggleChrome: {
         if reduceMotion {
           photoChromeHidden.toggle()
         } else {
           withAnimation(.easeInOut(duration: 0.2)) { photoChromeHidden.toggle() }
+        }
+      },
+      onSelectedZoomedChange: { zoomed in
+        if media.id == item.selectedID {
+          bridge?.isCurrentPhotoZoomed = zoomed
         }
       })
   }

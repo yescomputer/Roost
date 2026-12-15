@@ -93,7 +93,7 @@ struct TimelinePostCell: View {
   let images: any ImageLoading
   let environment: MediaEnvironment
   let expanded: Bool
-  let openMedia: (Media, ReadingZoomSource?, Bool) -> Void
+  let openMedia: (Media, GalleryZoomOrigin?, Bool) -> Void
   let zoomScope: ReadingZoomScope
   let zoomNamespace: Namespace.ID
   let entry: EntryIdentity
@@ -127,27 +127,40 @@ struct TimelinePostCell: View {
         occurrence: section == .articleTail ? nil : occurrence, model: model,
         renderingID: renderingID))
   }
-  private func source(for media: Media) -> ReadingZoomSource? {
-    post.id.map { postID in
-      ReadingZoomSource(
-        identity: ReadingZoomIdentity(
-          page: zoomScope.id, owner: post.owner, entry: entry, child: child,
-          post: postID, content: .media(media.id)), namespace: zoomNamespace, scope: zoomScope)
+  private func galleryOrigin() -> GalleryZoomOrigin? {
+    guard let postID = post.id else { return nil }
+    let stateItem = rowStateItem ?? .entry(entry, child: child)
+    return GalleryZoomOrigin(
+      page: zoomScope.id,
+      owner: post.owner,
+      entry: entry,
+      child: child,
+      post: postID,
+      rowStateKey: TimelineRowStateKey(item: stateItem, placement: .post(postID)),
+      carouselMediaIDs: mediaGrid ? [] : post.media.map(\.id),
+      scope: zoomScope)
+  }
+  private func profileMediaZoomIdentities() -> [ReadingZoomIdentity] {
+    guard let postID = post.id else { return [] }
+    return post.readingMedia.map { media in
+      ReadingZoomIdentity(
+        page: zoomScope.id, owner: post.owner, entry: entry, child: child,
+        post: postID, content: .media(media.id))
     }
   }
   @ViewBuilder private func content(feedback: PostRecommendationFeedback? = nil) -> some View {
     if mediaGrid {
       ProfileMediaTile(
         post: post, images: images, environment: environment,
-        source: post.readingMedia.first.flatMap { source(for: $0) },
-        open: { openMedia($0, source(for: $0), false) })
+        zoomIdentities: profileMediaZoomIdentities(), zoomScope: zoomScope,
+        open: { openMedia($0, galleryOrigin(), false) })
     } else {
       TimelinePostView(
         post: post, images: images, environment: environment, expanded: expanded,
         section: section,
         recommendationFeedback: feedback,
         openMedia: { media, revealed in
-          openMedia(media, source(for: media), revealed)
+          openMedia(media, galleryOrigin(), revealed)
         }, zoomScope: zoomScope, zoomNamespace: zoomNamespace, entry: entry, child: child,
         rowStateItem: rowStateItem ?? .entry(entry, child: child),
         conversationConnection: conversationConnection

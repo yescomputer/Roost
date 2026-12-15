@@ -67,7 +67,6 @@ private actor ScriptedGalleryImageLoader: ImageLoading {
   @Published var size = CGSize(width: 390, height: 844)
   @Published var media: Media
   @Published var originalQuality = false
-  @Published var dismissesByDrag = false
 
   init(media: Media) {
     self.media = media
@@ -80,7 +79,6 @@ private actor ScriptedGalleryImageLoader: ImageLoading {
   let loader: any ImageLoading
   let playback = GalleryPlaybackModel()
   let onSingleTap: () -> Void
-  let onDragDismiss: () -> Void
 
   var body: some View {
     GalleryMediaPage(
@@ -92,7 +90,6 @@ private actor ScriptedGalleryImageLoader: ImageLoading {
       playback: playback,
       originalQuality: $state.originalQuality,
       retry: {},
-      dragDismiss: state.dismissesByDrag ? onDragDismiss : nil,
       toggleChrome: onSingleTap
     )
     .frame(width: state.size.width, height: state.size.height)
@@ -186,7 +183,7 @@ private actor ScriptedGalleryImageLoader: ImageLoading {
     let state = GalleryPhotoViewportState(media: first)
     let (window, _, previousKey) = try mountWindow(
       rootView: GalleryPhotoPageHost(
-        state: state, owner: owner, loader: loader, onSingleTap: {}, onDragDismiss: {}))
+        state: state, owner: owner, loader: loader, onSingleTap: {}))
     defer {
       window.isHidden = true
       window.rootViewController = nil
@@ -258,7 +255,7 @@ private actor ScriptedGalleryImageLoader: ImageLoading {
     let state = GalleryPhotoViewportState(media: media)
     let (window, _, previousKey) = try mountWindow(
       rootView: GalleryPhotoPageHost(
-        state: state, owner: owner, loader: loader, onSingleTap: {}, onDragDismiss: {}))
+        state: state, owner: owner, loader: loader, onSingleTap: {}))
     defer {
       window.isHidden = true
       window.rootViewController = nil
@@ -314,7 +311,7 @@ private actor ScriptedGalleryImageLoader: ImageLoading {
     let state = GalleryPhotoViewportState(media: media)
     let (window, _, previousKey) = try mountWindow(
       rootView: GalleryPhotoPageHost(
-        state: state, owner: owner, loader: loader, onSingleTap: {}, onDragDismiss: {}))
+        state: state, owner: owner, loader: loader, onSingleTap: {}))
     defer {
       window.isHidden = true
       window.rootViewController = nil
@@ -345,7 +342,7 @@ private actor ScriptedGalleryImageLoader: ImageLoading {
     #expect(scrollView.contentOffset.y <= landscapeRange.maxY + 1)
   }
 
-  @Test func pagingAwayResetsZoomAndDragDismissFollowsEnvironment() async throws {
+  @Test func pagingAwayResetsZoomAndReportsZoomStateThroughPresentationBridge() async throws {
     let firstURL = "https://pbs.twimg.com/media/synthetic-page-1.png"
     let secondURL = "https://pbs.twimg.com/media/synthetic-page-2.png"
     let first = photoMedia(id: "page-1", urlString: firstURL, width: 1200, height: 1200)
@@ -359,12 +356,15 @@ private actor ScriptedGalleryImageLoader: ImageLoading {
       try makeLoadedImage(urlString: secondURL),
       for: try ImageVariantResolver.resolve(try #require(URL(string: secondURL))).identity)
     let gallery = GalleryItem(media: first, owner: owner, collection: [first, second])
+    let bridge = GalleryPresentationBridge()
+    var selectionNotifications: [MediaIdentity] = []
+    bridge.onSelectionChanged = { selectionNotifications.append($0) }
     let (window, _, previousKey) = try mountWindow(
       rootView: MediaGalleryView(
         item: gallery, images: loader,
-        environment: MediaEnvironment(isExpensive: false, isConstrained: false, isLowPower: false)
-      )
-      .environment(\.galleryDismissesByDrag, true))
+        environment: MediaEnvironment(isExpensive: false, isConstrained: false, isLowPower: false),
+        bridge: bridge
+      ))
     defer {
       window.isHidden = true
       window.rootViewController = nil
@@ -379,12 +379,13 @@ private actor ScriptedGalleryImageLoader: ImageLoading {
     let firstScrollView = try #require(
       zoomScrollViews(in: window).first { $0.neighbors == .init(hasPrevious: false, hasNext: true) }
     )
-    #expect(firstScrollView.allowsDragDismiss)
+    #expect(!bridge.isCurrentPhotoZoomed)
 
     let requestCountBeforeChromeToggle = await loader.requests.count
     firstScrollView.reduceMotion = true
     firstScrollView.performDoubleTap(at: CGPoint(x: 195, y: 195))
     #expect(abs(firstScrollView.zoomScale - 3) < 0.01)
+    #expect(bridge.isCurrentPhotoZoomed)
 
     // Toggling chrome keeps the full-canvas request size unchanged.
     firstScrollView.onSingleTap?()
@@ -392,28 +393,15 @@ private actor ScriptedGalleryImageLoader: ImageLoading {
     #expect(await loader.requests.count == requestCountBeforeChromeToggle)
     #expect(abs(firstScrollView.zoomScale - 3) < 0.01)
 
-    // Paging away resets the zoomed page so returning shows it unzoomed.
+    // Paging away resets the zoomed page and updates bridge zoom/selection state.
     gallery.selectedID = second.id
     try await eventually("first page resets zoom after paging away") {
-      abs(firstScrollView.zoomScale - 1) < 0.01
+      abs(firstScrollView.zoomScale - 1) < 0.01 && !bridge.isCurrentPhotoZoomed
+        && selectionNotifications.contains(second.id)
     }
     gallery.selectedID = first.id
     for _ in 0..<2 { try await nextNativeFrame() }
     #expect(abs(firstScrollView.zoomScale - 1) < 0.01)
-
-    // Verify ancestor dismiss guard recognizer coordinates with inner pan and ancestor pans.
-    let guardDelegate = try #require(firstScrollView.zoomedDismissGuardRecognizer.delegate)
-    #expect(
-      guardDelegate.gestureRecognizer?(
-        firstScrollView.zoomedDismissGuardRecognizer,
-        shouldRecognizeSimultaneouslyWith: firstScrollView.panGestureRecognizer) == true)
-    let ancestorPan = UIPanGestureRecognizer()
-    window.addGestureRecognizer(ancestorPan)
-    defer { window.removeGestureRecognizer(ancestorPan) }
-    #expect(
-      guardDelegate.gestureRecognizer?(
-        firstScrollView.zoomedDismissGuardRecognizer,
-        shouldBeRequiredToFailBy: ancestorPan) == true)
 
     // Verify continuous edge handoff through the UIKit paging scroll view commits the next page.
     let pager = try #require(pagingScrollViews(in: window).first)
@@ -424,33 +412,5 @@ private actor ScriptedGalleryImageLoader: ImageLoading {
     try await eventually("edge handoff advances gallery selection") {
       gallery.selectedID == second.id
     }
-  }
-
-  @Test func galleryWithZoomTransitionDisablesCustomDragDismiss() async throws {
-    let urlString = "https://pbs.twimg.com/media/synthetic-zoom-transition.png"
-    let media = photoMedia(id: "photo-zt", urlString: urlString)
-    let owner = AccountRef(id: AccountID(userID: "synthetic-zt"), sessionGeneration: 1)
-    let loader = ScriptedGalleryImageLoader()
-    await loader.setImmediate(
-      try makeLoadedImage(urlString: urlString),
-      for: try ImageVariantResolver.resolve(try #require(URL(string: urlString))).identity)
-    let (window, _, previousKey) = try mountWindow(
-      rootView: MediaGalleryView(
-        item: GalleryItem(media: media, owner: owner),
-        images: loader,
-        environment: MediaEnvironment(isExpensive: false, isConstrained: false, isLowPower: false)
-      )
-      .environment(\.galleryDismissesByDrag, false))
-    defer {
-      window.isHidden = true
-      window.rootViewController = nil
-      previousKey?.makeKey()
-    }
-
-    try await eventually("scroll view mounted without custom drag dismiss") {
-      self.zoomScrollViews(in: window).first?.maximumZoomScale == 6
-    }
-    let scrollView = try #require(zoomScrollViews(in: window).first)
-    #expect(!scrollView.allowsDragDismiss)
   }
 }

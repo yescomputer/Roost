@@ -277,8 +277,8 @@
     let zoomNamespace: Namespace.ID
     let onReveal: @MainActor (String) -> Void
     let onOpenMedia:
-      @MainActor (PostRowModel, Media, ReadingZoomSource?, MediaPlaybackPlacement?, Bool) -> Void
-    let onOpenPreheatedMedia: @MainActor (PostRowModel, Media, Bool) -> Void
+      @MainActor (PostRowModel, Media, GalleryZoomOrigin?, MediaPlaybackPlacement?, Bool) -> Void
+    let onOpenPreheatedMedia: @MainActor (PostRowModel, Media, GalleryZoomOrigin?, Bool) -> Void
     let onOpenPublishedReply: @MainActor (PostIdentity) -> Void
     let onRetryRefresh: @MainActor () -> Void
     let onLoadOlder: @MainActor () -> Void
@@ -397,6 +397,26 @@
           }
         }()
         let bottomPadding: CGFloat = payload.section == .articleHeader ? 8 : layout.rowBottom
+        let preheatedEntry = payload.post.id.map {
+          EntryIdentity(query: dependencies.query, entryID: $0.postID)
+        }
+        let preheatedChild = payload.post.id?.postID
+        let focalStateItem = TimelineRowStateKey.Item.focal(
+          dependencies.query, dependencies.account)
+        let preheatedOrigin: GalleryZoomOrigin? = {
+          guard let postID = payload.post.id, let preheatedEntry, let preheatedChild else {
+            return nil
+          }
+          return GalleryZoomOrigin(
+            page: dependencies.zoomScope.id,
+            owner: payload.post.owner,
+            entry: preheatedEntry,
+            child: preheatedChild,
+            post: postID,
+            rowStateKey: TimelineRowStateKey(item: focalStateItem, placement: .post(postID)),
+            carouselMediaIDs: payload.post.media.map(\.id),
+            scope: dependencies.zoomScope)
+        }()
         VStack(alignment: .leading, spacing: 0) {
           TimelinePostView(
             post: payload.post,
@@ -405,11 +425,13 @@
             expanded: true,
             section: payload.section,
             openMedia: { media, revealed in
-              dependencies.onOpenPreheatedMedia(payload.post, media, revealed)
+              dependencies.onOpenPreheatedMedia(payload.post, media, preheatedOrigin, revealed)
             },
             zoomScope: dependencies.zoomScope,
             zoomNamespace: dependencies.zoomNamespace,
-            rowStateItem: .focal(dependencies.query, dependencies.account)
+            entry: preheatedEntry,
+            child: preheatedChild,
+            rowStateItem: focalStateItem
           )
           .padding(.horizontal, ReadingStyle.pageInset)
           .padding(.top, topPadding)
@@ -422,6 +444,25 @@
         }
 
       case .articleBlock(let payload):
+        let effectiveEntry =
+          payload.entry
+          ?? payload.post.id.map { EntryIdentity(query: dependencies.query, entryID: $0.postID) }
+        let effectiveChild = payload.child ?? payload.post.id?.postID
+        let blockOrigin: GalleryZoomOrigin? = {
+          guard let postID = payload.post.id, let effectiveEntry, let effectiveChild else {
+            return nil
+          }
+          return GalleryZoomOrigin(
+            page: dependencies.zoomScope.id,
+            owner: payload.post.owner,
+            entry: effectiveEntry,
+            child: effectiveChild,
+            post: postID,
+            rowStateKey: TimelineRowStateKey(
+              item: payload.rowStateItem, placement: .post(postID)),
+            carouselMediaIDs: payload.post.media.map(\.id),
+            scope: dependencies.zoomScope)
+        }()
         TimelineArticleBlockCellView(
           post: payload.post,
           block: payload.block,
@@ -429,19 +470,20 @@
           focused: payload.focused,
           images: dependencies.images,
           environment: dependencies.mediaEnvironment,
-          entry: payload.entry,
-          child: payload.child,
+          entry: effectiveEntry,
+          child: effectiveChild,
           rowStateItem: payload.rowStateItem,
+          zoomScope: dependencies.zoomScope,
           openMedia: { media, revealed in
             if let entry = payload.entry, let child = payload.child {
               dependencies.onOpenMedia(
-                payload.post, media, nil,
+                payload.post, media, blockOrigin,
                 payload.post.id.map {
                   MediaPlaybackPlacement(entry: entry, child: child, post: $0)
                 },
                 revealed)
             } else {
-              dependencies.onOpenPreheatedMedia(payload.post, media, revealed)
+              dependencies.onOpenPreheatedMedia(payload.post, media, blockOrigin, revealed)
             }
           })
 

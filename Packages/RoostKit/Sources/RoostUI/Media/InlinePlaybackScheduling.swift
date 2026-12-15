@@ -325,7 +325,7 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
   private var selectedID: UUID?
   private var pendingDeferredID: UUID?
   private var visibleIDs: Set<UUID> = []
-  private var isSuspended = false
+  private(set) var isSuspended = false
   private var isPageVisible = true
   private var dwellTask: Task<Void, Never>?
   private var deferredEvaluationTask: Task<Void, Never>?

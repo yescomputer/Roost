@@ -135,9 +135,7 @@ extension TimelinePageView {
         model.saveViewport()
         synchronizeActivity()
       }
-      #if os(iOS)
-        .fullScreenCover(item: $mediaItem, onDismiss: restoreGalleryViewport, content: gallery)
-      #else
+      #if !os(iOS)
         .sheet(item: $mediaItem, onDismiss: restoreGalleryViewport, content: gallery)
       #endif
   }
@@ -154,6 +152,12 @@ extension TimelinePageView {
     mediaItem = item
   }
 
+  func handleGalleryDismissed(_ dismissedID: UUID) {
+    guard mediaItem?.id == dismissedID else { return }
+    mediaItem = nil
+    restoreGalleryViewport()
+  }
+
   func restoreGalleryViewport() {
     defer { mediaRenderingID = nil }
     guard let generation = mediaRenderingID,
@@ -163,11 +167,12 @@ extension TimelinePageView {
     enqueueScrollRequest(.anchor(anchor))
   }
 
-  func gallery(_ item: GalleryItem) -> some View {
-    MediaGalleryView(item: item, images: images, environment: environment)
-      .modifier(ReadingZoomDestinationModifier(source: item.source, owner: account))
-      .accessibilityIdentifier("gallery-container")
-  }
+  #if !os(iOS)
+    func gallery(_ item: GalleryItem) -> some View {
+      MediaGalleryView(item: item, images: images, environment: environment)
+        .accessibilityIdentifier("gallery-container")
+    }
+  #endif
 
   func startPage() {
     let input = Input(

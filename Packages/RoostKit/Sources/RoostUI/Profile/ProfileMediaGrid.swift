@@ -32,7 +32,8 @@ struct ProfileMediaTile: View {
   let post: PostRowModel
   let images: any ImageLoading
   let environment: MediaEnvironment
-  let source: ReadingZoomSource?
+  let zoomIdentities: [ReadingZoomIdentity]
+  let zoomScope: ReadingZoomScope?
   let open: (Media) -> Void
   @Environment(\.readingServices.sensitiveMediaSettings) private var sensitiveSettings
   var body: some View {
@@ -68,7 +69,9 @@ struct ProfileMediaTile: View {
         }
         .overlay(alignment: .topLeading) { VideoDurationBadge(media: media) }
         .contentShape(Rectangle())
-        .modifier(ReadingZoomSourceModifier(source: source, owner: post.owner))
+        .modifier(
+          GalleryZoomAnchorModifier(
+            identities: zoomIdentities, scope: zoomScope, cornerRadius: 0))
       }
       .buttonStyle(.plain)
       .accessibilityLabel(media.alt ?? String(localized: "Post media"))

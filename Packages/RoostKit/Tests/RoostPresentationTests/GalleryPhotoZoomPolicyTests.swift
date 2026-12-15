@@ -208,26 +208,9 @@ struct GalleryPhotoZoomPolicyTests {
         translation: CGPoint(x: 80, y: 130), velocity: CGPoint(x: 0, y: 800)))
   }
 
-  @Test func ancestorDismissGuardAndContinuousEdgeHandoffRespectEdgesAndThresholds() {
-    let fitted = GalleryPhotoZoomPolicy.fittedSize(imageSize: squareImage, in: viewport)
+  @Test func continuousEdgeHandoffRespectsEdgesAndThresholds() {
     let first = GalleryPhotoZoomPolicy.PagingNeighbors(hasPrevious: false, hasNext: true)
     let last = GalleryPhotoZoomPolicy.PagingNeighbors(hasPrevious: true, hasNext: false)
-
-    // Unzoomed never blocks ancestor zoom-transition dismiss.
-    #expect(
-      !GalleryPhotoZoomPolicy.shouldBlockAncestorDismiss(
-        zoomScale: 1, contentOffset: CGPoint(x: 0, y: -100), viewport: viewport, fittedSize: fitted,
-        direction: CGPoint(x: 0, y: 200), neighbors: first, isImageLoaded: true))
-    // Zoomed blocks ancestor dismiss on downward drag even at the top edge.
-    #expect(
-      GalleryPhotoZoomPolicy.shouldBlockAncestorDismiss(
-        zoomScale: 3, contentOffset: CGPoint(x: 400, y: 0), viewport: viewport, fittedSize: fitted,
-        direction: CGPoint(x: 0, y: 200), neighbors: first, isImageLoaded: true))
-    // Zoomed at right edge dragging left yields so outer pager can advance.
-    #expect(
-      !GalleryPhotoZoomPolicy.shouldBlockAncestorDismiss(
-        zoomScale: 3, contentOffset: CGPoint(x: 800, y: 0), viewport: viewport, fittedSize: fitted,
-        direction: CGPoint(x: -200, y: 0), neighbors: first, isImageLoaded: true))
 
     // Continuous edge handoff steps only into existing neighbors, respecting RTL.
     #expect(GalleryPhotoZoomPolicy.edgeHandoffStep(overscrollX: 12, neighbors: first) == 1)

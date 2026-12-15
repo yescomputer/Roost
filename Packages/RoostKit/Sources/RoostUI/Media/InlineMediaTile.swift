@@ -20,7 +20,8 @@ struct InlineMediaTile<Preview: View>: View {
   let images: any ImageLoading
   let environment: MediaEnvironment
   let openGallery: () -> Void
-  var zoomSource: ReadingZoomSource? = nil
+  var zoomIdentity: ReadingZoomIdentity? = nil
+  var zoomScope: ReadingZoomScope? = nil
   var playbackContext: MediaPlaybackContext? = nil
   var isCarouselCurrent: Bool = true
   @ViewBuilder let preview: () -> Preview
@@ -83,7 +84,7 @@ struct InlineMediaTile<Preview: View>: View {
         Button(action: openGallery) { preview() }.buttonStyle(.plain)
           .accessibilityIdentifier("post-media-open")
           .pointerHighlight(lift: true)
-          .modifier(ReadingZoomSourceModifier(source: zoomSource, owner: owner))
+          .modifier(GalleryZoomAnchorModifier(identity: zoomIdentity, scope: zoomScope))
         #if canImport(UIKit)
           if playback.player != nil {
             InlinePlayerSurface(model: playback).id(playback.generation)

@@ -97,6 +97,8 @@
     let entityHeaderItemID: TimelineListItemID?
     let dependencies: TimelineHostedCellDependencies
     let environment: TimelineHostedEnvironment
+    let locale: Locale
+    let galleryItem: GalleryItem?
     let refreshAction: RefreshAction?
     let extraTopInsetHeight: CGFloat
     let topStatusInsetHeight: CGFloat
@@ -105,6 +107,7 @@
     let homeStripBridge: HomeStripBridge?
     let scrollRequest: TimelineListScrollRequest?
     let articlePositions: ArticleReadingPositionStore?
+    let onGalleryDismissed: @MainActor (UUID) -> Void
     let onViewportSizeChanged: @MainActor (_ width: CGFloat, _ height: CGFloat) -> Void
     let onScrollSettled: @MainActor () -> Void
     let onVisibleEntriesChanged: @MainActor ([EntryIdentity]) -> Void
@@ -163,6 +166,8 @@
     let homeStripBridge: HomeStripBridge?
     let scrollRequest: TimelineListScrollRequest?
     let articlePositions: ArticleReadingPositionStore?
+    let galleryItem: GalleryItem?
+    let onGalleryDismissed: @MainActor (UUID) -> Void
     let onBindController: @MainActor (TimelineCollectionViewController?) -> Void
     let onViewportSizeChanged: @MainActor (_ width: CGFloat, _ height: CGFloat) -> Void
     let onScrollSettled: @MainActor () -> Void
@@ -237,6 +242,8 @@
         entityHeaderItemID: entityHeaderItemID,
         dependencies: dependencies,
         environment: hostedEnvironment,
+        locale: context.environment.locale,
+        galleryItem: galleryItem,
         refreshAction: context.environment.refresh,
         extraTopInsetHeight: extraTopInsetHeight,
         topStatusInsetHeight: topStatusInsetHeight,
@@ -245,6 +252,7 @@
         homeStripBridge: homeStripBridge,
         scrollRequest: scrollRequest,
         articlePositions: articlePositions,
+        onGalleryDismissed: onGalleryDismissed,
         onViewportSizeChanged: onViewportSizeChanged,
         onScrollSettled: onScrollSettled,
         onVisibleEntriesChanged: onVisibleEntriesChanged,

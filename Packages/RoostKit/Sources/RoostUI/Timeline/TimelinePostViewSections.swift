@@ -363,6 +363,13 @@ extension TimelinePostView {
         content: content), namespace: zoomNamespace, scope: zoomScope)
   }
 
+  func mediaZoomIdentity(_ media: Media) -> ReadingZoomIdentity? {
+    guard let zoomScope, let entry, let child, let id = post.id else { return nil }
+    return ReadingZoomIdentity(
+      page: zoomScope.id, owner: post.owner, entry: entry, child: child, post: id,
+      content: .media(media.id))
+  }
+
   /// Time, then the actions, then who reposted, quoted or liked, then a hairline above the
   /// replies. The counts sit below the bar, so a first like or repost, or undoing the last
   /// one, never moves the bar under the finger. The bar has the same actions in the same
@@ -599,7 +606,8 @@ extension TimelinePostView {
         if media.kind == .video || media.kind == .animatedGIF {
           InlineMediaTile(
             media: media, owner: post.owner, images: images, environment: environment,
-            openGallery: { openMedia(media, revealedMediaWarning) }, zoomSource: nil,
+            openGallery: { openMedia(media, revealedMediaWarning) },
+            zoomIdentity: mediaZoomIdentity(media), zoomScope: zoomScope,
             playbackContext: playbackContext, preview: { mediaTile(media) })
         } else {
           Button {
@@ -608,6 +616,8 @@ extension TimelinePostView {
             mediaTile(media)
           }
           .buttonStyle(.plain)
+          .modifier(
+            GalleryZoomAnchorModifier(identity: mediaZoomIdentity(media), scope: zoomScope))
         }
         MediaDescriptionButton(description: media.alt, isImage: media.kind == .image).padding(4)
       }
@@ -676,7 +686,7 @@ extension TimelinePostView {
           InlineMediaTile(
             media: media, owner: post.owner, images: images, environment: environment,
             openGallery: { openMedia(media, revealedMediaWarning) },
-            zoomSource: zoomSource(.media(media.id)),
+            zoomIdentity: mediaZoomIdentity(media), zoomScope: zoomScope,
             playbackContext: playbackContext,
             isCarouselCurrent: isCarouselCurrent
           ) { mediaTile(media, grid: true, aspectRatio: aspectRatio, fullWidth: fullWidth) }
@@ -688,7 +698,7 @@ extension TimelinePostView {
           }.buttonStyle(.plain).pointerHighlight(lift: true)
             .accessibilityIdentifier("post-media-open")
             .modifier(
-              ReadingZoomSourceModifier(source: zoomSource(.media(media.id)), owner: post.owner))
+              GalleryZoomAnchorModifier(identity: mediaZoomIdentity(media), scope: zoomScope))
         }
         MediaDescriptionButton(description: media.alt, isImage: media.kind == .image).padding(4)
       }

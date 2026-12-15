@@ -12,7 +12,8 @@
   @MainActor
   enum TimelineListItemSignature: Equatable {
     case ownerHeader(token: AnyHashable?)
-    case sectionControls
+    case localSearchCommunityHeader(community: CommunitySummary)
+    case communityLocalSearchControls
     case localSearchHeader(isBookmarks: Bool, matchingCount: Int, loadedCount: Int)
     case earlierWindowFallback(canReadEarlier: Bool, isLoading: Bool)
     case row(
@@ -24,6 +25,7 @@
       windowLoading: Bool,
       showsWindowGaps: Bool,
       isPreheated: Bool,
+      mediaGrid: Bool,
       section: TimelineRowSection
     )
     case preheatedFocal(
@@ -37,6 +39,8 @@
     case inlineLoading
     case inlineRetry(failure: TimelineFailure, disabled: Bool)
     case detailEmptyReplies(DetailRepliesEmptyState)
+    case listEmptyPosts(listID: String, empty: ListTimelineEmptyState)
+    case profileEmptySection(titleKey: String, systemImage: String)
     case emptyState(
       phase: TimelinePagePhase,
       postDeleted: Bool,
@@ -71,6 +75,7 @@
     let isPageActive: Bool
     let isLocalSearch: Bool
     let localSearchText: String
+    let profilePostSort: ProfileTimelineSort
     let dismissesKeyboardInteractively: Bool
     let supportsReadingChrome: Bool
     let readingChromeEnabled: Bool
@@ -78,9 +83,15 @@
     let readingChromeResetSequence: UInt64
     let surface: TimelineScrollSurfaceState
     let items: [TimelineListItemID]
+    let itemModes: [TimelineListItemID: TimelineListItemLayoutMode]
     let contents: [TimelineListItemID: TimelineListItemContent]
     let signatures: [TimelineListItemID: TimelineListItemSignature]
     let rowVersions: [TimelineListItemID: UUID]
+    let sectionControlsContent: AnyView?
+    let sectionControlsToken: AnyHashable?
+    let stickyAfterItemID: TimelineListItemID?
+    let namesEntity: Bool
+    let entityHeaderItemID: TimelineListItemID?
     let dependencies: TimelineHostedCellDependencies
     let environment: TimelineHostedEnvironment
     let refreshAction: RefreshAction?
@@ -119,6 +130,7 @@
     let isPageActive: Bool
     let isLocalSearch: Bool
     let localSearchText: String
+    let profilePostSort: ProfileTimelineSort
     let dismissesKeyboardInteractively: Bool
     let supportsReadingChrome: Bool
     let readingChromeEnabled: Bool
@@ -126,9 +138,15 @@
     let readingChromeResetSequence: UInt64
     let surface: TimelineScrollSurfaceState
     let items: [TimelineListItemID]
+    let itemModes: [TimelineListItemID: TimelineListItemLayoutMode]
     let contents: [TimelineListItemID: TimelineListItemContent]
     let signatures: [TimelineListItemID: TimelineListItemSignature]
     let rowVersions: [TimelineListItemID: UUID]
+    let sectionControlsContent: AnyView?
+    let sectionControlsToken: AnyHashable?
+    let stickyAfterItemID: TimelineListItemID?
+    let namesEntity: Bool
+    let entityHeaderItemID: TimelineListItemID?
     let dependencies: TimelineHostedCellDependencies
     let rowState: TimelineRowStateStore
     let playbackResumeScope: MediaPlaybackResumeScope
@@ -203,6 +221,7 @@
         isPageActive: isPageActive,
         isLocalSearch: isLocalSearch,
         localSearchText: localSearchText,
+        profilePostSort: profilePostSort,
         dismissesKeyboardInteractively: dismissesKeyboardInteractively,
         supportsReadingChrome: supportsReadingChrome,
         readingChromeEnabled: readingChromeEnabled,
@@ -210,9 +229,15 @@
         readingChromeResetSequence: readingChromeResetSequence,
         surface: surface,
         items: items,
+        itemModes: itemModes,
         contents: contents,
         signatures: signatures,
         rowVersions: rowVersions,
+        sectionControlsContent: sectionControlsContent,
+        sectionControlsToken: sectionControlsToken,
+        stickyAfterItemID: stickyAfterItemID,
+        namesEntity: namesEntity,
+        entityHeaderItemID: entityHeaderItemID,
         dependencies: dependencies,
         environment: hostedEnvironment,
         refreshAction: context.environment.refresh,

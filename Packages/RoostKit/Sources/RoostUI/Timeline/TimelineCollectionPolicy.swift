@@ -248,3 +248,98 @@ nonisolated struct TimelineLocalSearchAnchorState: Equatable, Sendable {
     self = Self()
   }
 }
+
+/// Pure UIKit-free geometry policy for the single sticky section-controls supplementary view.
+///
+/// The supplementary view scrolls with content at `naturalY` until `visibleTop` passes it, then
+/// stays pinned at `visibleTop` (directly underneath the navigation bar / hidden-chrome safe area
+/// and any top status bars) without duplicating the view in the hierarchy.
+nonisolated enum TimelineStickySectionPolicy {
+  static func isPinned(naturalY: CGFloat, visibleTop: CGFloat) -> Bool {
+    guard naturalY.isFinite, visibleTop.isFinite else { return false }
+    return visibleTop > naturalY + 0.5
+  }
+
+  static func displayY(naturalY: CGFloat, visibleTop: CGFloat) -> CGFloat {
+    let base = naturalY.isFinite ? max(0, naturalY) : 0
+    guard visibleTop.isFinite else { return base }
+    return max(base, visibleTop)
+  }
+
+  /// Portion of the visible top occupied by the pinned section controls (0 when unpinned).
+  static func pinnedOverlayHeight(
+    naturalY: CGFloat, stickyHeight: CGFloat, visibleTop: CGFloat
+  ) -> CGFloat {
+    guard stickyHeight.isFinite, stickyHeight > 0,
+      isPinned(naturalY: naturalY, visibleTop: visibleTop)
+    else { return 0 }
+    return stickyHeight
+  }
+}
+
+/// Pure UIKit-free policy mapping entity header visibility to navigation bar entity title display.
+/// Replaces the fixed 180 pt scroll threshold with actual header frame visibility.
+nonisolated enum TimelineEntityHeaderTitlePolicy {
+  static func isHeaderScrolledOut(
+    namesEntity: Bool,
+    headerFrame: CGRect?,
+    visibleTop: CGFloat
+  ) -> Bool {
+    guard namesEntity, let headerFrame, headerFrame.height > 0.5, visibleTop.isFinite else {
+      return false
+    }
+    return headerFrame.maxY <= visibleTop + 0.5
+  }
+}
+
+/// Manages `.latest` anchor preservation across `.latest <-> .popular` sort switches inside one
+/// `TimelineCollectionViewController` without rebuilding the page.
+nonisolated struct TimelineSortAnchorState: Equatable, Sendable {
+  enum Transition: Equatable, Sendable {
+    case none
+    case enteredPopular(wasPinned: Bool)
+    case returnedToLatest(anchor: TimelineVisualAnchor?, wasAtTop: Bool, useFraction: Bool)
+  }
+
+  private(set) var currentSort: ProfileTimelineSort = .latest
+  private(set) var savedLatestAnchor: TimelineVisualAnchor?
+  private(set) var savedLatestWasAtTop = true
+  private(set) var savedLayoutKey: TimelineLayoutCacheKey?
+
+  mutating func transition(
+    to nextSort: ProfileTimelineSort,
+    currentLatestAnchor: () -> TimelineVisualAnchor?,
+    isAtTop: Bool,
+    isPinned: Bool,
+    currentLayoutKey: TimelineLayoutCacheKey?
+  ) -> Transition {
+    guard nextSort != currentSort else { return .none }
+    switch nextSort {
+    case .popular:
+      savedLatestAnchor = currentLatestAnchor()
+      savedLatestWasAtTop = isAtTop
+      savedLayoutKey = currentLayoutKey
+      currentSort = .popular
+      return .enteredPopular(wasPinned: isPinned)
+
+    case .latest:
+      let anchor = savedLatestAnchor
+      let wasAtTop = savedLatestWasAtTop
+      let useFraction: Bool
+      if let savedLayoutKey, let currentLayoutKey {
+        useFraction = currentLayoutKey.invalidatesHeights(relativeTo: savedLayoutKey)
+      } else {
+        useFraction = false
+      }
+      currentSort = .latest
+      savedLatestAnchor = nil
+      savedLatestWasAtTop = true
+      savedLayoutKey = nil
+      return .returnedToLatest(anchor: anchor, wasAtTop: wasAtTop, useFraction: useFraction)
+    }
+  }
+
+  mutating func reset() {
+    self = Self()
+  }
+}

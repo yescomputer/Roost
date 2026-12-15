@@ -6,10 +6,10 @@ import RoostMedia
 import SwiftUI
 
 extension TimelinePageView {
-  /// Container policy: post detail and all non-header reading surfaces run on the UIKit reading
-  /// list container. Header + sticky-segment pages (profiles, lists, communities) and all feeds
-  /// hosted inside `HomeTimelinePage` (via `forceLegacy`) stay on the legacy SwiftUI container
-  /// until their dedicated migration waves.
+  /// Container policy: post detail and all standalone reading surfaces (including header +
+  /// sticky-segment pages for profiles, lists, and communities) run on the UIKit reading list
+  /// container. Feeds hosted inside `HomeTimelinePage` stay on the legacy SwiftUI container via
+  /// `forceLegacy` until the Home strip wave.
   nonisolated static func usesUIKitCollectionContainer(
     for query: QueryIdentity, forceLegacy: Bool = false
   ) -> Bool {
@@ -17,6 +17,7 @@ extension TimelinePageView {
       guard !forceLegacy else { return false }
       switch query.timeline {
       case .post, .notifications, .bookmarks, .search, .topic, .custom, .likes,
+        .user, .userName, .userPosts, .list, .community, .communityMedia,
         .explore, .exploreSegment, .newsStory, .connectPeople,
         .userDirectory, .relationshipDirectory, .postInteractions,
         .lists, .listDiscovery, .listFollowers, .listMembers, .listSuggestions, .userLists,
@@ -24,8 +25,7 @@ extension TimelinePageView {
         .communityDiscovery, .communityMembers, .communitySearch,
         .editHistory, .hiddenReplies:
         return true
-      case .home, .user, .userName, .userPosts, .list, .community, .communityMedia,
-        .pinned, .pinnable, .card, .userLookup, .userLookupID,
+      case .home, .pinned, .pinnable, .card, .userLookup, .userLookupID,
         .listHeader, .communityHeader, .communityTopics, .replyCapabilities:
         return false
       }
@@ -82,7 +82,11 @@ extension TimelinePageView {
       let currentRows: [TimelineEntryRow] = {
         guard showsRows else { return [] }
         if isLocalSearch { return model.rows }
-        return supportsLocalSearch ? model.localSearchRows : model.rows
+        let baseRows = supportsLocalSearch ? model.localSearchRows : model.rows
+        if profilePostSort == .popular {
+          return pageFacts.popularRows ?? baseRows
+        }
+        return baseRows
       }()
       let built = buildUIKitListSnapshot(
         rows: currentRows, renderingID: renderingID, isLocalSearch: isLocalSearch)
@@ -177,6 +181,7 @@ extension TimelinePageView {
           isPageActive: active,
           isLocalSearch: isLocalSearch,
           localSearchText: model.localSearchText,
+          profilePostSort: isLocalSearch ? .latest : profilePostSort,
           dismissesKeyboardInteractively: dismissesKeyboard,
           supportsReadingChrome: supportsChrome,
           readingChromeEnabled: chromeEnabled,
@@ -184,9 +189,15 @@ extension TimelinePageView {
           readingChromeResetSequence: measurements.nextChromeResetSequence,
           surface: measurements.surface,
           items: built.items,
+          itemModes: built.itemModes,
           contents: built.contents,
           signatures: built.signatures,
           rowVersions: built.rowVersions,
+          sectionControlsContent: built.hasStickySectionControls ? sectionControlsContent : nil,
+          sectionControlsToken: built.hasStickySectionControls ? sectionControlsToken : nil,
+          stickyAfterItemID: built.stickyAfterItemID,
+          namesEntity: Self.namesEntity(query),
+          entityHeaderItemID: built.entityHeaderItemID,
           dependencies: dependencies,
           rowState: activeRowState,
           playbackResumeScope: activePlaybackScope,
@@ -254,6 +265,7 @@ extension TimelinePageView {
           }
         )
         .ignoresSafeArea()
+        .accessibilityHidden(!pageVisible)
       }
     }
 
@@ -282,9 +294,34 @@ extension TimelinePageView {
 
     private struct BuiltUIKitListSnapshot {
       var items: [TimelineListItemID] = []
+      var itemModes: [TimelineListItemID: TimelineListItemLayoutMode] = [:]
       var contents: [TimelineListItemID: TimelineListItemContent] = [:]
       var signatures: [TimelineListItemID: TimelineListItemSignature] = [:]
       var rowVersions: [TimelineListItemID: UUID] = [:]
+      var hasStickySectionControls = false
+      var stickyAfterItemID: TimelineListItemID?
+      var entityHeaderItemID: TimelineListItemID?
+    }
+
+    private func isOwnerHeaderRow(_ row: TimelineEntryRow) -> (isHeader: Bool, isCommunity: Bool) {
+      for child in row.children {
+        switch child.content {
+        case .user(let user):
+          if query.timeline == .user && user.id.userID == query.owner { return (true, false) }
+          if query.timeline == .userName, let name = user.username, let owner = query.owner,
+            name.caseInsensitiveCompare(owner) == .orderedSame
+          {
+            return (true, false)
+          }
+        case .list(let list):
+          if query.timeline == .list && list.id == query.owner { return (true, false) }
+        case .community(let community):
+          if query.timeline == .community && community.id == query.owner { return (true, true) }
+        default:
+          break
+        }
+      }
+      return (false, false)
     }
 
     private func buildUIKitListSnapshot(
@@ -301,7 +338,26 @@ extension TimelinePageView {
         return result
       }
 
+      result.hasStickySectionControls = !isLocalSearch && sectionControlsContent != nil
+      let useMediaGrid = !isLocalSearch && mediaGrid && !dynamicType.isAccessibilitySize
+      let sensitiveMedia = sensitiveSettings?.settings(for: account)
+
       if isLocalSearch {
+        if query.timeline == .community {
+          if let community = Self.firstCommunity(in: model.localSearchRows) {
+            result.items.append(.localSearchCommunityHeader)
+            result.contents[.localSearchCommunityHeader] = .localSearchCommunityHeader(
+              .init(community: community, readStartedAt: pageState?.lastRefresh?.startedAt))
+            result.signatures[.localSearchCommunityHeader] = .localSearchCommunityHeader(
+              community: community)
+          }
+          if showsLoadedSearch {
+            result.items.append(.communityLocalSearchControls)
+            result.contents[.communityLocalSearchControls] = .communityLocalSearchControls(
+              .init(placeholder: localSearchPlaceholder, scope: localSearchScope))
+            result.signatures[.communityLocalSearchControls] = .communityLocalSearchControls
+          }
+        }
         let headerID = TimelineListItemID.localSearchHeader
         result.items.append(headerID)
         result.contents[headerID] = .localSearchHeader(
@@ -318,12 +374,10 @@ extension TimelinePageView {
           result.items.append(.ownerHeader)
           result.contents[.ownerHeader] = .ownerHeader(ownerHeaderContent)
           result.signatures[.ownerHeader] = .ownerHeader(token: ownerHeaderToken)
-        }
-        if let sectionControlsContent {
-          result.items.append(.sectionControls)
-          result.contents[.sectionControls] = .sectionControls(
-            .init(content: sectionControlsContent, surface: measurements.surface))
-          result.signatures[.sectionControls] = .sectionControls
+          result.stickyAfterItemID = .ownerHeader
+          if Self.namesEntity(query) {
+            result.entityHeaderItemID = .ownerHeader
+          }
         }
       }
 
@@ -399,10 +453,16 @@ extension TimelinePageView {
               if case .item(.cursor) = $0.content { return false }
               return true
             } == true
+          let hasHeaderAbove =
+            result.items.contains(.ownerHeader)
+            || result.items.contains(.localSearchCommunityHeader)
+            || result.items.contains(.communityLocalSearchControls)
+            || result.hasStickySectionControls
           let fills =
-            query.timeline == .search
-            || (!hasRemoteContinuation && pageState?.laterWindow == nil
-              && query.timeline != .postInteractions)
+            !hasHeaderAbove
+            && (query.timeline == .search
+              || (!hasRemoteContinuation && pageState?.laterWindow == nil
+                && query.timeline != .postInteractions))
           result.items.append(id)
           result.contents[id] = .emptyState(
             .init(
@@ -444,9 +504,24 @@ extension TimelinePageView {
             isLocalSearch ? .localSearchRow(renderID) : .row(renderID)
           guard !seenIDs.contains(itemID) else { continue }
           let version =
-            model.rowVersion(row.id, original: supportsLocalSearch && !isLocalSearch) ?? UUID()
+            model.rowVersion(row.id, original: supportsLocalSearch && !isLocalSearch)
+            ?? Self.missingRowVersion
           let focused = model.focus.entry == row.id
           let hasWindowGap = !isLocalSearch && !row.windowGaps.isEmpty
+          let headerMatch: (isHeader: Bool, isCommunity: Bool) =
+            isLocalSearch ? (false, false) : isOwnerHeaderRow(row)
+          if headerMatch.isHeader {
+            if result.stickyAfterItemID == nil {
+              result.stickyAfterItemID = itemID
+            }
+            if Self.namesEntity(query), result.entityHeaderItemID == nil {
+              result.entityHeaderItemID = itemID
+            }
+          }
+          let rowIsGridTile =
+            useMediaGrid && ProfileMediaGridSection.canTile(row, settings: sensitiveMedia)
+          let rowMediaGrid =
+            useMediaGrid && ProfileMediaGridSection.canTileContents(row, settings: sensitiveMedia)
           let directions = Set(
             row.children.compactMap { child -> LoadDirection? in
               if case .gap(let direction) = child.content { return direction }
@@ -494,7 +569,7 @@ extension TimelinePageView {
                 result.signatures[segID] = .row(
                   version: version, focused: focused, revealedPosts: revealedPosts, loads: loads,
                   canReadEarlier: canReadEarlier, windowLoading: windowLoading,
-                  showsWindowGaps: true, isPreheated: false, section: section)
+                  showsWindowGaps: true, isPreheated: false, mediaGrid: false, section: section)
                 result.rowVersions[segID] = version
               case .block(_, let blockIndex, _):
                 let block = body.blocks[blockIndex]
@@ -518,24 +593,37 @@ extension TimelinePageView {
                 result.signatures[segID] = .row(
                   version: version, focused: focused, revealedPosts: revealedPosts, loads: loads,
                   canReadEarlier: canReadEarlier, windowLoading: windowLoading,
-                  showsWindowGaps: true, isPreheated: false, section: section)
+                  showsWindowGaps: true, isPreheated: false, mediaGrid: false, section: section)
                 result.rowVersions[segID] = version
               }
             }
           } else {
             guard seenIDs.insert(itemID).inserted else { continue }
             result.items.append(itemID)
+            if rowIsGridTile {
+              result.itemModes[itemID] = .gridTile
+            }
             result.contents[itemID] = .row(
               .init(
                 row: row, version: version, focused: focused, revealedPosts: revealedPosts,
                 loads: loads, readStartedAt: pageState?.lastRefresh?.startedAt,
                 canReadEarlier: canReadEarlier, windowLoading: windowLoading,
-                showsWindowGaps: !isLocalSearch, section: .full))
+                showsWindowGaps: !isLocalSearch, mediaGrid: rowMediaGrid, section: .full))
             result.signatures[itemID] = .row(
               version: version, focused: focused, revealedPosts: revealedPosts, loads: loads,
               canReadEarlier: canReadEarlier, windowLoading: windowLoading,
-              showsWindowGaps: !isLocalSearch, isPreheated: false, section: .full)
+              showsWindowGaps: !isLocalSearch, isPreheated: false, mediaGrid: rowMediaGrid,
+              section: .full)
             result.rowVersions[itemID] = version
+
+            if headerMatch.isCommunity, showsLoadedSearch, model.loadedLocalPostCount > 0,
+              seenIDs.insert(.communityLocalSearchControls).inserted
+            {
+              result.items.append(.communityLocalSearchControls)
+              result.contents[.communityLocalSearchControls] = .communityLocalSearchControls(
+                .init(placeholder: localSearchPlaceholder, scope: localSearchScope))
+              result.signatures[.communityLocalSearchControls] = .communityLocalSearchControls
+            }
           }
 
           if query.timeline == .post, let reply = publishedReply,
@@ -555,6 +643,31 @@ extension TimelinePageView {
       }
 
       // Footer items participating in the same layout.
+      if !isLocalSearch, let list = listHeader, let state = pageState {
+        let responsePosts = state.entries.contains { !$0.occurrences.isEmpty }
+        let otherContent = state.entries.contains { entry in
+          switch entry.content {
+          case .item(.list(let header)): header.id != list.id
+          case .item(.cursor): false
+          default: true
+          }
+        }
+        if let empty = ListTimelineEmptyState.resolve(
+          list: list, owner: account, fresh: state.lastRefresh?.issues.isEmpty == true,
+          loading: model.hasActiveLoad, failed: refreshFailure != nil || pagePhase == .failed,
+          incomplete: TimelineContinuation.hasMore(in: state) || state.earlierWindow != nil
+            || state.laterWindow != nil,
+          visiblePosts: model.containsPost, responsePosts: responsePosts,
+          otherContent: otherContent,
+          canManage: listManagement?.canManage(list, owner: account) == true
+        ) {
+          result.items.append(.listEmptyPosts)
+          result.contents[.listEmptyPosts] = .listEmptyPosts(
+            .init(listID: list.id, empty: empty))
+          result.signatures[.listEmptyPosts] = .listEmptyPosts(listID: list.id, empty: empty)
+        }
+      }
+
       if query.timeline == .post, !rows.isEmpty, model.cacheState == .entityOnly {
         if pageState?.loads[.refresh].isLoading == true || model.awaitingRefresh {
           result.items.append(.inlineLoading)
@@ -584,6 +697,19 @@ extension TimelinePageView {
         result.items.append(.detailEmptyReplies)
         result.contents[.detailEmptyReplies] = .detailEmptyReplies(empty)
         result.signatures[.detailEmptyReplies] = .detailEmptyReplies(empty)
+      }
+
+      if !isLocalSearch, [TimelineKind.user, .userName].contains(query.timeline), !rows.isEmpty,
+        refreshFailure == nil, pageState?.loads[.refresh].isLoading != true,
+        model.containsAvailableProfileOwner, !model.containsPost
+      {
+        let image = query.child == "media" ? "photo.on.rectangle" : "text.bubble"
+        let titleKey = emptySectionTitleSignatureKey
+        result.items.append(.profileEmptySection)
+        result.contents[.profileEmptySection] = .profileEmptySection(
+          .init(title: emptySectionTitle, systemImage: image))
+        result.signatures[.profileEmptySection] = .profileEmptySection(
+          titleKey: titleKey, systemImage: image)
       }
 
       if hasRemoteContinuation {

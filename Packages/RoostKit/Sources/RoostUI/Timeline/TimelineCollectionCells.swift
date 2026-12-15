@@ -42,6 +42,105 @@
     }
   }
 
+  /// Concrete supplementary view hosting the single sticky section controls bar via
+  /// `UIHostingConfiguration` so controls update in-place without duplicating SwiftUI views.
+  @MainActor
+  final class TimelineHostedSupplementaryView: UICollectionReusableView {
+    private var hostedView: (any UIView & UIContentView)?
+    private let topCoverView: UIVisualEffectView = {
+      let view = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+      view.isUserInteractionEnabled = false
+      view.isAccessibilityElement = false
+      view.accessibilityElementsHidden = true
+      view.isHidden = true
+      return view
+    }()
+    private var topCoverHeight: CGFloat = 0
+    var configuredEnvironmentGeneration: UInt64 = 0
+    var configuredToken: AnyHashable?
+
+    override init(frame: CGRect) {
+      super.init(frame: frame)
+      clipsToBounds = false
+      addSubview(topCoverView)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+      fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      updateTopCoverFrame()
+    }
+
+    func setTopCoverHeight(_ height: CGFloat) {
+      let clamped = max(0, height)
+      guard abs(topCoverHeight - clamped) > 0.5 || topCoverView.isHidden != (clamped <= 0.5) else {
+        return
+      }
+      topCoverHeight = clamped
+      topCoverView.isHidden = clamped <= 0.5
+      updateTopCoverFrame()
+    }
+
+    private func updateTopCoverFrame() {
+      guard topCoverHeight > 0.5 else { return }
+      topCoverView.frame = CGRect(
+        x: 0, y: -topCoverHeight, width: bounds.width, height: topCoverHeight)
+    }
+
+    func apply(configuration: any UIContentConfiguration) {
+      if let hostedView {
+        hostedView.configuration = configuration
+      } else {
+        let view = configuration.makeContentView()
+        view.backgroundColor = .clear
+        view.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(view)
+        NSLayoutConstraint.activate([
+          view.topAnchor.constraint(equalTo: topAnchor),
+          view.leadingAnchor.constraint(equalTo: leadingAnchor),
+          view.trailingAnchor.constraint(equalTo: trailingAnchor),
+          view.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+        hostedView = view
+      }
+    }
+
+    func measureHeight(forWidth width: CGFloat) -> CGFloat? {
+      guard width > 0 else { return nil }
+      let fitted = systemLayoutSizeFitting(
+        CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+        withHorizontalFittingPriority: .required,
+        verticalFittingPriority: .fittingSizeLevel)
+      guard fitted.height.isFinite, fitted.height > 0 else { return nil }
+      return ceil(fitted.height)
+    }
+
+    override func prepareForReuse() {
+      super.prepareForReuse()
+      configuredEnvironmentGeneration = 0
+      configuredToken = nil
+      setTopCoverHeight(0)
+    }
+
+    override func preferredLayoutAttributesFitting(
+      _ layoutAttributes: UICollectionViewLayoutAttributes
+    ) -> UICollectionViewLayoutAttributes {
+      let targetWidth = layoutAttributes.size.width
+      guard targetWidth > 0 else {
+        return super.preferredLayoutAttributesFitting(layoutAttributes)
+      }
+      let attrs = layoutAttributes.copy() as? UICollectionViewLayoutAttributes ?? layoutAttributes
+      if let height = measureHeight(forWidth: targetWidth) {
+        attrs.size = CGSize(width: targetWidth, height: height)
+      }
+      return attrs
+    }
+  }
+
   /// Concrete payload for every item rendered inside the single `UICollectionView`.
   /// Avoids `AnyView` wrapping of timeline rows.
   @MainActor
@@ -56,12 +155,28 @@
       let canReadEarlier: Bool
       let windowLoading: Bool
       var showsWindowGaps: Bool = true
+      var mediaGrid: Bool = false
       var section: TimelineRowSection = .full
     }
 
-    struct SectionControlsPayload {
-      let content: AnyView
-      let surface: TimelineScrollSurfaceState
+    struct CommunityHeaderPayload {
+      let community: CommunitySummary
+      let readStartedAt: ContinuousClock.Instant?
+    }
+
+    struct CommunitySearchBarPayload {
+      let placeholder: String
+      let scope: String
+    }
+
+    struct ListEmptyPostsPayload {
+      let listID: String
+      let empty: ListTimelineEmptyState
+    }
+
+    struct ProfileEmptySectionPayload {
+      let title: LocalizedStringKey
+      let systemImage: String
     }
 
     struct LocalSearchHeaderPayload {
@@ -121,7 +236,8 @@
     }
 
     case ownerHeader(AnyView)
-    case sectionControls(SectionControlsPayload)
+    case localSearchCommunityHeader(CommunityHeaderPayload)
+    case communityLocalSearchControls(CommunitySearchBarPayload)
     case localSearchHeader(LocalSearchHeaderPayload)
     case earlierWindowFallback(EarlierWindowFallbackPayload)
     case row(RowPayload)
@@ -132,6 +248,8 @@
     case inlineLoading
     case inlineRetry(InlineRetryPayload)
     case detailEmptyReplies(DetailRepliesEmptyState)
+    case listEmptyPosts(ListEmptyPostsPayload)
+    case profileEmptySection(ProfileEmptySectionPayload)
     case emptyState(EmptyStatePayload)
     case appendContinuation(AppendContinuationPayload)
     case laterWindow(disabled: Bool)
@@ -188,9 +306,22 @@
           .padding(.top, ReadingStyle.rowTop)
           .readingColumn()
 
-      case .sectionControls(let payload):
-        TimelineHostedSectionControlsCellView(
-          content: payload.content, surface: payload.surface)
+      case .localSearchCommunityHeader(let payload):
+        CommunityHeaderView(
+          community: payload.community, owner: dependencies.account,
+          readStartedAt: payload.readStartedAt
+        )
+        .padding(.top, ReadingStyle.rowTop)
+        .readingColumn()
+
+      case .communityLocalSearchControls(let payload):
+        TimelineHostedCommunitySearchBar(
+          model: dependencies.model,
+          placeholder: payload.placeholder,
+          scope: payload.scope
+        )
+        .padding(.top, 12)
+        .readingColumn()
 
       case .localSearchHeader(let payload):
         Group {
@@ -234,9 +365,8 @@
           canReadEarlier: payload.canReadEarlier,
           windowLoading: payload.windowLoading,
           showsWindowGaps: payload.showsWindowGaps,
-          sectionControls: nil,
           localSearchControls: nil,
-          mediaGrid: false,
+          mediaGrid: payload.mediaGrid,
           section: payload.section,
           reveal: dependencies.onReveal,
           openMedia: dependencies.onOpenMedia
@@ -357,6 +487,13 @@
         }
         .readingColumn()
 
+      case .listEmptyPosts(let payload):
+        TimelineHostedListEmptyPostsView(listID: payload.listID, empty: payload.empty)
+
+      case .profileEmptySection(let payload):
+        ContentUnavailableView(payload.title, systemImage: payload.systemImage)
+          .accessibilityIdentifier("profile-empty-section")
+
       case .emptyState(let payload):
         let resolvedMinHeight =
           visibleViewportHeight > 1 ? visibleViewportHeight : payload.minHeight
@@ -415,19 +552,96 @@
     }
   }
 
-  /// Leaf cell view for inline section controls (such as news-story tabs) so observing
-  /// `surface.sectionControlsPinned` hides the inline duplicate without invalidating the page.
-  private struct TimelineHostedSectionControlsCellView: View {
+  /// Single sticky section-controls root hosted inside `TimelineHostedSupplementaryView`.
+  /// Keeps identical vertical height whether pinned or scrolling, fading in the bar material and
+  /// bottom hairline when `surface.sectionControlsPinned` flips true.
+  struct TimelineStickySectionControlsRootView: View {
+    let content: AnyView
+    let surface: TimelineScrollSurfaceState
+    let environment: TimelineHostedEnvironment
+
+    var body: some View {
+      TimelineStickySectionControlsLeaf(content: content, surface: surface)
+        .modifier(TimelineHostedEnvironmentModifier(values: environment))
+    }
+  }
+
+  private struct TimelineStickySectionControlsLeaf: View {
     let content: AnyView
     let surface: TimelineScrollSurfaceState
 
     var body: some View {
       content
-        .padding(.vertical)
+        .padding(.vertical, 8)
         .readingColumn()
-        .opacity(surface.sectionControlsPinned ? 0 : 1)
-        .allowsHitTesting(!surface.sectionControlsPinned)
-        .accessibilityHidden(surface.sectionControlsPinned)
+        .frame(maxWidth: .infinity)
+        .background {
+          Rectangle()
+            .fill(.bar)
+            .opacity(surface.sectionControlsPinned ? 1 : 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+        .overlay(alignment: .bottom) {
+          Divider()
+            .opacity(surface.sectionControlsPinned ? 1 : 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+  }
+
+  /// Owns its own `@FocusState` inside the hosted cell graph so community loaded-post search
+  /// retains keyboard focus cleanly across entering, typing, and clearing search.
+  private struct TimelineHostedCommunitySearchBar: View {
+    let model: TimelinePageModel
+    let placeholder: String
+    let scope: String
+    @FocusState private var focused: Bool
+
+    var body: some View {
+      LoadedPostSearchBar(
+        model: model, bookmarks: false, placeholder: placeholder, scope: scope, focus: $focused)
+    }
+  }
+
+  private struct TimelineHostedListEmptyPostsView: View {
+    let listID: String
+    let empty: ListTimelineEmptyState
+    @Environment(\.openRoute) private var openRoute
+
+    var body: some View {
+      ContentUnavailableView {
+        Label("No posts to show", systemImage: "text.bubble")
+      } description: {
+        switch empty {
+        case .addMembers: Text("Add members to see their posts here.")
+        case .noPosts: Text("No posts are available in this list.")
+        case .filtered: Text("Your filters hide the loaded posts.")
+        }
+      } actions: {
+        if empty == .addMembers {
+          if let openRoute {
+            Button {
+              openRoute.open(.listAddMembers(listID))
+            } label: {
+              Label("Add members", systemImage: "person.crop.circle.badge.plus")
+                .frame(minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("list-empty-add-members")
+          } else {
+            NavigationLink(value: AppRoute.listAddMembers(listID)) {
+              Label("Add members", systemImage: "person.crop.circle.badge.plus")
+                .frame(minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("list-empty-add-members")
+          }
+        }
+      }
+      .accessibilityElement(children: .contain)
+      .accessibilityIdentifier("list-empty-posts")
     }
   }
 #endif

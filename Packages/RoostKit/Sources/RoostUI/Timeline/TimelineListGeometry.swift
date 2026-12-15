@@ -10,7 +10,8 @@ import SwiftUI
 /// preserving cell identity, height cache entries, and visual anchor across the switch.
 nonisolated enum TimelineListItemID: Hashable, Sendable {
   case ownerHeader
-  case sectionControls
+  case localSearchCommunityHeader
+  case communityLocalSearchControls
   case localSearchHeader
   case earlierWindowFallback
   case row(TimelineRowRenderingIdentity)
@@ -22,6 +23,8 @@ nonisolated enum TimelineListItemID: Hashable, Sendable {
   case inlineLoading
   case inlineRetry
   case detailEmptyReplies
+  case listEmptyPosts
+  case profileEmptySection
   case emptyState
   case appendContinuation
   case laterWindow
@@ -46,14 +49,14 @@ nonisolated enum TimelineListItemID: Hashable, Sendable {
 
   var isLocalSearchItem: Bool {
     switch self {
-    case .localSearchRow, .localSearchHeader: true
+    case .localSearchRow, .localSearchHeader, .localSearchCommunityHeader: true
     default: false
     }
   }
 
   var isOriginalContentItem: Bool {
     switch self {
-    case .row, .articleBlock, .articleTail, .ownerHeader, .sectionControls: true
+    case .row, .articleBlock, .articleTail, .ownerHeader, .communityLocalSearchControls: true
     default: false
     }
   }
@@ -198,115 +201,6 @@ nonisolated struct TimelineHeightCache: Equatable, Sendable {
     fallbackEstimates.removeAll()
     contentVersions.removeAll()
     layoutKey = nil
-  }
-}
-
-/// Incremental single-column vertical frame layout engine.
-///
-/// Rebuilds frames only from the earliest modified index onward instead of recomputing all frames
-/// on every single-row self-sizing update, and answers rect intersection queries in O(log n + k).
-nonisolated struct TimelineColumnLayoutEngine: Equatable, Sendable {
-  private(set) var items: [TimelineListItemID] = []
-  private(set) var frames: [CGRect] = []
-  private(set) var width: CGFloat = 0
-  private(set) var contentHeight: CGFloat = 0
-  private var indexByID: [TimelineListItemID: Int] = [:]
-  private(set) var lastRecomputedRange: Range<Int> = 0..<0
-
-  var count: Int { frames.count }
-
-  func index(of id: TimelineListItemID) -> Int? {
-    indexByID[id]
-  }
-
-  func frame(for id: TimelineListItemID) -> CGRect? {
-    guard let idx = indexByID[id], frames.indices.contains(idx) else { return nil }
-    return frames[idx]
-  }
-
-  func frame(at index: Int) -> CGRect? {
-    frames.indices.contains(index) ? frames[index] : nil
-  }
-
-  /// Rebuilds frames for `items` at `width` using `heightProvider`.
-  mutating func rebuild(
-    items: [TimelineListItemID],
-    width: CGFloat,
-    heightProvider: (TimelineListItemID) -> CGFloat
-  ) {
-    let resolvedWidth = max(1, width.isFinite ? width : 1)
-    self.items = items
-    self.width = resolvedWidth
-    frames.removeAll(keepingCapacity: true)
-    frames.reserveCapacity(items.count)
-    indexByID.removeAll(keepingCapacity: true)
-    indexByID.reserveCapacity(items.count)
-
-    var y: CGFloat = 0
-    for (idx, id) in items.enumerated() {
-      let h = max(1, heightProvider(id))
-      frames.append(CGRect(x: 0, y: y, width: resolvedWidth, height: h))
-      indexByID[id] = idx
-      y += h
-    }
-    contentHeight = y
-    lastRecomputedRange = 0..<items.count
-  }
-
-  /// Updates a single item's height and shifts only frames strictly below it (`O(n - index)`).
-  /// Returns the height delta (`newHeight - oldHeight`).
-  @discardableResult
-  mutating func updateHeight(at index: Int, height: CGFloat) -> CGFloat {
-    guard frames.indices.contains(index), height.isFinite, height > 0 else { return 0 }
-    let oldHeight = frames[index].size.height
-    let delta = height - oldHeight
-    guard abs(delta) > 0.001 else {
-      lastRecomputedRange = index..<index
-      return 0
-    }
-    frames[index].size.height = height
-    if index + 1 < frames.count {
-      for j in (index + 1)..<frames.count {
-        frames[j].origin.y += delta
-      }
-    }
-    contentHeight = max(0, contentHeight + delta)
-    lastRecomputedRange = index..<frames.count
-    return delta
-  }
-
-  /// Returns the contiguous range of item indices whose frames intersect `rect` via binary search.
-  func visibleIndexRange(in rect: CGRect) -> Range<Int> {
-    guard !frames.isEmpty, rect.height > 0 else { return 0..<0 }
-    let minY = rect.minY
-    let maxY = rect.maxY
-
-    // First index where frame.maxY > minY.
-    var low = 0
-    var high = frames.count
-    while low < high {
-      let mid = low + (high - low) / 2
-      if frames[mid].maxY <= minY {
-        low = mid + 1
-      } else {
-        high = mid
-      }
-    }
-    let start = low
-    guard start < frames.count else { return frames.count..<frames.count }
-
-    // First index >= start where frame.minY >= maxY.
-    low = start
-    high = frames.count
-    while low < high {
-      let mid = low + (high - low) / 2
-      if frames[mid].minY < maxY {
-        low = mid + 1
-      } else {
-        high = mid
-      }
-    }
-    return start..<low
   }
 }
 

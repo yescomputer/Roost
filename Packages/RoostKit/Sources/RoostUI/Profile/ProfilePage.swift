@@ -19,26 +19,12 @@ struct ProfilePage: View {
     VStack(spacing: 0) {
       ZStack {
         ForEach(Array(visited).sorted { $0.rawValue < $1.rawValue }, id: \.self) { feed in
-          TimelinePageView(
-            query: query(feed), account: account, reader: reading.reader,
-            images: reading.images, environment: reading.network.environment, seen: reading.seen,
-            model: feed == .posts ? postsModel : nil
-          )
-          .ownerHeader {
-            if feed != .posts {
-              ProfileBorrowedHeader(
-                postsModel: postsModel, user: user, reading: reading, account: account)
-            }
-          }
-          .sectionControls { controls }
-          .profileMediaGrid(feed == .media && mediaGrid && !dynamicType.isAccessibilitySize)
-          .profilePostSort(feed == .posts ? postSort : .latest)
-          .ownsNavigationChrome(false)
-          .environment(\.timelinePageVisible, active && selection == feed)
-          .opacity(selection == feed ? 1 : 0)
-          .allowsHitTesting(selection == feed)
-          .accessibilityHidden(selection != feed)
-
+          sectionPage(feed)
+            .ownsNavigationChrome(false)
+            .environment(\.timelinePageVisible, active && selection == feed)
+            .opacity(selection == feed ? 1 : 0)
+            .allowsHitTesting(selection == feed)
+            .accessibilityHidden(selection != feed)
         }
       }
     }
@@ -58,10 +44,53 @@ struct ProfilePage: View {
     }
   }
 
-  private var controls: some View {
+  private struct ControlsToken: Hashable {
+    let feed: ProfileSection
+    let selection: ProfileSection
+    let postSort: ProfileTimelineSort
+    let mediaGrid: Bool
+    let isAccessibilitySize: Bool
+    let canReadReposts: Bool
+    let canReadArticles: Bool
+  }
+
+  private struct BorrowedHeaderToken: Hashable {
+    let account: AccountRef
+    let user: UserRoute
+  }
+
+  private func sectionPage(_ feed: ProfileSection) -> TimelinePageView {
+    let base = TimelinePageView(
+      query: query(feed), account: account, reader: reading.reader,
+      images: reading.images, environment: reading.network.environment, seen: reading.seen,
+      model: feed == .posts ? postsModel : nil
+    )
+    .sectionControls(
+      id: ControlsToken(
+        feed: feed, selection: selection, postSort: postSort, mediaGrid: mediaGrid,
+        isAccessibilitySize: dynamicType.isAccessibilitySize,
+        canReadReposts: reading.availability.canReadProfileReposts,
+        canReadArticles: reading.availability.canReadProfileArticles)
+    ) {
+      controls(for: feed)
+    }
+    .profileMediaGrid(feed == .media && mediaGrid && !dynamicType.isAccessibilitySize)
+    .profilePostSort(feed == .posts ? postSort : .latest)
+
+    guard feed != .posts else { return base }
+    return
+      base
+      .ownerHeader(id: BorrowedHeaderToken(account: account, user: user)) {
+        ProfileBorrowedHeader(
+          postsModel: postsModel, user: user, reading: reading, account: account)
+      }
+      .fallbackEntityTitle(from: postsModel)
+  }
+
+  private func controls(for feed: ProfileSection) -> some View {
     VStack(alignment: .leading, spacing: 8) {
       picker.categoryPickerStyle().accessibilityIdentifier("profile-sections")
-      if selection == .posts {
+      if feed == .posts {
         // An order, not a second set of sections: a compact menu that shows its current value,
         // drawn like Explore's segment menu. The value is what a tap changes, so it takes the
         // accent; a secondary style inside a menu label is a faded tint that reads as disabled.
@@ -77,7 +106,7 @@ struct ProfilePage: View {
         .accessibilityValue(Text(postSort == .latest ? "Latest" : "Popular"))
         .accessibilityIdentifier("profile-post-sort")
       }
-      if selection == .media && !dynamicType.isAccessibilitySize {
+      if feed == .media && !dynamicType.isAccessibilitySize {
         Button {
           mediaGrid.toggle()
         } label: {

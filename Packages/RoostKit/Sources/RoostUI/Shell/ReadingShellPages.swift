@@ -7,62 +7,117 @@
   import SwiftUI
 
   struct CommunityTimelinePage: View {
+    private enum Segment: String, Hashable, CaseIterable { case latest, top, media }
+    private struct SectionsToken: Hashable {
+      let selected: Segment
+      let canWrite: Bool
+    }
+    private struct BorrowedHeaderToken: Hashable {
+      let account: AccountRef
+      let community: String
+    }
+
     let account: AccountRef
     let community: String
     let reading: ReadingServices
     @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.timelinePageVisible) private var active
     @State private var showingMedia = false
-    @State private var model = TimelinePageModel()
+    @State private var visited: Set<Segment> = []
+    @State private var latestModel = TimelinePageModel()
+    @State private var topModel = TimelinePageModel()
     @State private var mediaModel = TimelinePageModel()
-    /// The header the Latest or Top page last read, for the Media page.
-    private var header: CommunitySummary? {
-      model.rows.lazy.flatMap(\.children).compactMap { child -> CommunitySummary? in
-        if case .community(let value) = child.content, value.id == community { return value }
-        return nil
-      }.first
+    @State private var keyboardSelection = ReadingKeyboardSelection()
+
+    private var preferencesReady: Bool {
+      reading.preferences.account == account && reading.preferences.accountState != .loading
     }
+
+    private var selectedSegment: Segment {
+      if showingMedia { return .media }
+      return reading.preferences.communitySort(for: account) == .top ? .top : .latest
+    }
+
     private static let media = "media"
+
     var body: some View {
       Group {
-        if showingMedia {
-          TimelinePageView(
-            query: QueryIdentity(account: account.id, timeline: .communityMedia, owner: community),
-            account: account, reader: reading.reader, images: reading.images,
-            environment: reading.network.environment, seen: reading.seen, model: mediaModel,
-            showsLoadedSearch: false
-          )
-          .ownerHeader {
-            if let header {
-              CommunityHeaderView(
-                community: header, owner: account,
-                readStartedAt: model.state?.lastRefresh?.startedAt)
+        if preferencesReady {
+          ZStack {
+            ForEach(Segment.allCases.filter(visited.contains), id: \.self) { segment in
+              segmentPage(segment)
+                .ownsNavigationChrome(false)
+                .environment(\.timelinePageVisible, active && selectedSegment == segment)
+                .opacity(selectedSegment == segment ? 1 : 0)
+                .allowsHitTesting(selectedSegment == segment)
+                .accessibilityHidden(selectedSegment != segment)
             }
           }
-          .sectionControls { sections }
-          .profileMediaGrid(!dynamicType.isAccessibilitySize)
-        } else if reading.preferences.account == account,
-          reading.preferences.accountState != .loading
-        {
-          TimelinePageView(
-            query: QueryIdentity(
-              account: account.id, timeline: .community, owner: community,
-              sort: reading.preferences.communitySort(for: account).rawValue), account: account,
-            reader: reading.reader, images: reading.images,
-            environment: reading.network.environment, seen: reading.seen, model: model,
-            showsLoadedSearch: false
-          )
-          .sectionControls { sections }
+          .stackedTimelineNavigation(query: query(for: selectedSegment), account: account)
+          .environment(\.readingKeyboardSelection, keyboardSelection)
+          .onChange(of: selectedSegment, initial: true) {
+            visited.insert(selectedSegment)
+            keyboardSelection.select(query(for: selectedSegment), owner: account)
+          }
+          .onChange(of: account) {
+            visited = [selectedSegment]
+            keyboardSelection.select(query(for: selectedSegment), owner: account)
+          }
+          .onChange(of: community) {
+            visited = [selectedSegment]
+            keyboardSelection.select(query(for: selectedSegment), owner: account)
+          }
         } else {
           ProgressView("Loading preferences…").frame(maxWidth: .infinity, maxHeight: .infinity)
         }
       }
       // The header names the community; the bar says what kind of page this is, as a
-      // profile's and a list's do.
-      .navigationTitle("Community")
+      // profile's and a list's do, and switches to the community name once the header scrolls out.
+      .entityNavigationTitle("Community")
       .onChange(of: reading.communityUpdates.version(community: community, owner: account)) {
         showingMedia = false
         reading.preferences.set(
           .communitySort, value: CommunityTimelineSort.latest.rawValue, owner: account)
+      }
+    }
+
+    private func segmentPage(_ segment: Segment) -> TimelinePageView {
+      let model: TimelinePageModel
+      switch segment {
+      case .latest: model = latestModel
+      case .top: model = topModel
+      case .media: model = mediaModel
+      }
+      let fallbackTitleModel = latestModel.facts.entityTitle != nil ? latestModel : topModel
+      let canWrite = reading.preferences.canWrite(.communitySort, owner: account)
+      return TimelinePageView(
+        query: query(for: segment), account: account, reader: reading.reader,
+        images: reading.images, environment: reading.network.environment, seen: reading.seen,
+        model: model, showsLoadedSearch: false
+      )
+      .ownerHeader(id: BorrowedHeaderToken(account: account, community: community)) {
+        CommunityBorrowedHeader(
+          latestModel: latestModel, topModel: topModel, community: community, account: account)
+      }
+      .fallbackEntityTitle(from: fallbackTitleModel)
+      .sectionControls(id: SectionsToken(selected: selectedSegment, canWrite: canWrite)) {
+        sections
+      }
+      .profileMediaGrid(segment == .media && !dynamicType.isAccessibilitySize)
+    }
+
+    private func query(for segment: Segment) -> QueryIdentity {
+      switch segment {
+      case .latest:
+        QueryIdentity(
+          account: account.id, timeline: .community, owner: community,
+          sort: CommunityTimelineSort.latest.rawValue)
+      case .top:
+        QueryIdentity(
+          account: account.id, timeline: .community, owner: community,
+          sort: CommunityTimelineSort.top.rawValue)
+      case .media:
+        QueryIdentity(account: account.id, timeline: .communityMedia, owner: community)
       }
     }
 
@@ -87,6 +142,37 @@
       .categoryPickerStyle()
       .disabled(!reading.preferences.canWrite(.communitySort, owner: account))
       .accessibilityIdentifier("community-sections")
+    }
+  }
+
+  /// Borrows the community header already loaded by Latest or Top so switching to an unloaded
+  /// segment (Top or Media) keeps the header and section controls in place.
+  private struct CommunityBorrowedHeader: View {
+    let latestModel: TimelinePageModel
+    let topModel: TimelinePageModel
+    let community: String
+    let account: AccountRef
+
+    var body: some View {
+      if let resolved = resolvedHeader {
+        CommunityHeaderView(
+          community: resolved.summary, owner: account, readStartedAt: resolved.readStartedAt)
+      }
+    }
+
+    private var resolvedHeader:
+      (summary: CommunitySummary, readStartedAt: ContinuousClock.Instant?)?
+    {
+      for candidate in [latestModel, topModel] {
+        if let summary = candidate.rows.lazy.flatMap(\.children).compactMap({
+          child -> CommunitySummary? in
+          if case .community(let value) = child.content, value.id == community { return value }
+          return nil
+        }).first {
+          return (summary, candidate.state?.lastRefresh?.startedAt)
+        }
+      }
+      return nil
     }
   }
   /// Which timeline Home shows: the home timeline in one of its orders, or a pinned one.

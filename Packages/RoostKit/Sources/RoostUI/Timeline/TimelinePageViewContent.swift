@@ -36,7 +36,8 @@ extension TimelinePageView {
     }
     return TimelineRowView(
       row: row,
-      version: model.rowVersion(row.id, original: supportsLocalSearch && !searchResults) ?? UUID(),
+      version: model.rowVersion(row.id, original: supportsLocalSearch && !searchResults)
+        ?? Self.missingRowVersion,
       focused: model.focus.entry == row.id, query: query, account: account,
       model: model, renderingID: renderingID, images: images, environment: environment,
       scope: searchResults ? localResultZoomScope : zoomScope, zoomNamespace: zoomNamespace,
@@ -45,12 +46,9 @@ extension TimelinePageView {
       canReadEarlier: hasWindowGap && pageState?.earlierWindow != nil,
       windowLoading: hasWindowGap && model.hasActiveLoad,
       showsWindowGaps: !searchResults,
-      sectionControls: placedSectionControls,
       localSearchControls: showsLoadedSearch && communityHeader && model.loadedLocalPostCount > 0
         ? AnyView(localSearchControls) : nil,
-      mediaGrid: mediaGrid
-        && ProfileMediaGridSection.canTileContents(
-          row, settings: sensitiveSettings?.settings(for: account)),
+      mediaGrid: false,
       reveal: { revealed.insert($0) },
       openMedia: { post, media, source, placement, revealed in
         let settings = sensitiveSettings?.settings(for: account)
@@ -87,72 +85,28 @@ extension TimelinePageView {
     return ScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         let _ = recordTimelineStackDepth("TimelinePageView.LazyVStack")
-        if model.detailDeletedByYou {
-          DeletedPostDetail()
-        } else {
-          if let feedback, query.timeline == .home, query.sort == "ranked" {
-            TimelineRetainedFeedback(
-              feedback: feedback, model: model, query: query, account: account)
-          }
-          if searchResults
-            || (!model.containsOwnerHeader
-              && (ownerHeaderContent != nil || sectionControlsContent != nil))
-          {
-            TimelineStage { timelineHeader(rows: rows, searchResults: searchResults) }
-          }
-          if rows.isEmpty {
-            TimelineStage { emptyOrPreheatedContent(searchResults: searchResults) }
-          }
-          if !searchResults, offersWindowNavigationFallback {
-            TimelineWindowGapView(
-              canReadEarlier: pageState?.earlierWindow != nil,
-              isLoading: model.hasActiveLoad, load: { model.loadWindow() }
-            ).readingColumn()
-          }
-          if mediaGrid {
-            ForEach(
-              model.mediaSections(rows, settings: sensitiveSettings?.settings(for: account))
-            ) { section in
-              if section.tiled {
-                LazyVGrid(
-                  columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 4
-                ) {
-                  ForEach(section.rows, id: \.renderingIdentity) { row in
-                    timelineRow(row, renderingID: renderingID, searchResults: searchResults)
-                  }
-                }.scrollTargetLayout().frame(maxWidth: ReadingStyle.readingWidth)
-                  .frame(maxWidth: .infinity)
-              } else {
-                ForEach(section.rows, id: \.renderingIdentity) { row in
-                  timelineRow(row, renderingID: renderingID, searchResults: searchResults)
-                }
-              }
-            }
-          } else {
-            let displayedRows =
-              !searchResults && profilePostSort == .popular
-              ? pageFacts.popularRows ?? rows : rows
-            // One VStack per row keeps the lazy ForEach on SwiftUI's fast path.
-            ForEach(displayedRows, id: \.renderingIdentity) { row in
-              VStack(alignment: .leading, spacing: 0) {
-                timelineRow(row, renderingID: renderingID, searchResults: searchResults)
-                if query.timeline == .post,
-                  row.children.contains(where: {
-                    if case .post(let post) = $0.content { return post.id?.postID == query.owner }
-                    return false
-                  })
-                {
-                  TimelineStage { publishedReplyNotice }
-                }
-              }
-            }
-          }
-          if listHeader != nil || query.timeline == .post
-            || [TimelineKind.user, .userName].contains(query.timeline)
-            || hasRemoteContinuation || pageState?.laterWindow != nil
-          {
-            TimelineStage { timelineFooter(rows: rows) }
-          }
+        if let feedback, query.timeline == .home, query.sort == "ranked" {
+          TimelineRetainedFeedback(
+            feedback: feedback, model: model, query: query, account: account)
+        }
+        if searchResults {
+          TimelineStage { timelineHeader(rows: rows, searchResults: true) }
+        }
+        if rows.isEmpty {
+          TimelineStage { emptyOrPreheatedContent(searchResults: searchResults) }
+        }
+        if !searchResults, offersWindowNavigationFallback {
+          TimelineWindowGapView(
+            canReadEarlier: pageState?.earlierWindow != nil,
+            isLoading: model.hasActiveLoad, load: { model.loadWindow() }
+          ).readingColumn()
+        }
+        // One VStack per row keeps the lazy ForEach on SwiftUI's fast path.
+        ForEach(rows, id: \.renderingIdentity) { row in
+          timelineRow(row, renderingID: renderingID, searchResults: searchResults)
+        }
+        if listHeader != nil || hasRemoteContinuation || pageState?.laterWindow != nil {
+          TimelineStage { timelineFooter(rows: rows) }
         }
 
       }
@@ -189,28 +143,6 @@ extension TimelinePageView {
         "\(model.matchingLocalPostCount) of \(model.loadedLocalPostCount) loaded community posts"
       )
       .font(.caption).foregroundStyle(.secondary).padding(.vertical).readingColumn()
-    }
-    if !searchResults, !model.containsOwnerHeader {
-      ownerHeaderContent?.padding(.top, ReadingStyle.rowTop).readingColumn()
-      placedSectionControls?.padding(.vertical).readingColumn()
-    }
-
-  }
-
-  @ViewBuilder var publishedReplyNotice: some View {
-    if let reply = postManagementUpdates?.publishedReply(
-      for: query, owner: account,
-      isVisible: { Self.containsAvailablePost($0, in: rows) })
-    {
-      Button {
-        openRoute?.open(.post(reply))
-      } label: {
-        HStack {
-          Text("Your reply was published")
-          Spacer(minLength: 0)
-          Text("View post")
-        }.minimumTapTarget()
-      }.readingColumn().accessibilityIdentifier("published-reply-link")
     }
   }
 
@@ -368,53 +300,6 @@ extension TimelinePageView {
         }.accessibilityElement(children: .contain).accessibilityIdentifier("list-empty-posts")
       }
     }
-    if query.timeline == .post, !rows.isEmpty, model.cacheState == .entityOnly {
-      if pageState?.loads[.refresh].isLoading == true || model.awaitingRefresh {
-        DelayedLoadingIndicator()
-      } else if let failure = refreshFailure,
-        PostDetailPreheatDisplay.isRecoverableFailure(failure), Self.canRetry(failure)
-      {
-        detailInlineRecovery(failure)
-      }
-    }
-    if query.timeline == .post,
-      let empty = pageFacts.detailRepliesEmptyState?.resolve(
-        fresh: model.cacheState == .fresh && pageState?.lastRefresh?.issues.isEmpty == true,
-        loading: model.hasActiveLoad,
-        failed: pageState?.loads.values.contains { if case .failed = $0 { true } else { false } }
-          == true,
-        incomplete: DetailRepliesEmptyState.hasMore(in: pageState),
-        revealed: revealed, hiddenReplies: model.hasFilteredReplies
-      )
-    {
-      // The replies section under the focused post, so a compact form of the app's empty state.
-      InlineEmptyState(
-        title: empty == .noReplies ? "No replies yet" : "No replies to show",
-        systemImage: empty == .filtered
-          ? "line.3.horizontal.decrease.circle" : "bubble.left.and.bubble.right",
-        titleIdentifier: "detail-empty-replies"
-      ) {
-        Group {
-          switch empty {
-          case .noReplies: EmptyView()
-          case .filtered: Text("Your filters hide the loaded replies.")
-          case .notReturned: Text("Some replies may be hidden or unavailable to you.")
-          case .partial:
-            Text("No visible replies in the loaded portion. More results may be available.")
-          }
-        }.accessibilityIdentifier("detail-replies-range")
-      }.readingColumn()
-    }
-    if [TimelineKind.user, .userName].contains(query.timeline), !rows.isEmpty,
-      refreshFailure == nil, pageState?.loads[.refresh].isLoading != true,
-      model.containsAvailableProfileOwner, !model.containsPost
-    {
-      ContentUnavailableView(
-        emptySectionTitle,
-        systemImage: query.child == "media" ? "photo.on.rectangle" : "text.bubble"
-      )
-      .accessibilityIdentifier("profile-empty-section")
-    }
     if hasRemoteContinuation {
       directionControl(.append, title: Self.appendContinuationTitle(for: query))
         .padding(.vertical).readingColumn()
@@ -484,6 +369,13 @@ extension TimelinePageView {
     // The header counts posts X did not return here, so the title does not say none exist.
     if (ownerPostCount ?? 0) > 0 { return "No posts to show" }
     return "No posts yet"
+  }
+  var emptySectionTitleSignatureKey: String {
+    if query.child == ProfileSection.media.rawValue { return "media" }
+    if query.child == ProfileSection.replies.rawValue { return "replies" }
+    if query.child == ProfileSection.reposts.rawValue { return "reposts" }
+    if query.child == ProfileSection.articles.rawValue { return "articles" }
+    return (ownerPostCount ?? 0) > 0 ? "posts-filtered" : "posts-empty"
   }
   var ownerPostCount: Int? { model.facts.ownerPostCount }
 

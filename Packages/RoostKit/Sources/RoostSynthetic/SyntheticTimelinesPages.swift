@@ -444,7 +444,9 @@
         }
         return page
       case .community:
-        var page = Page(shape: .urt, payload: urt(homeEntries.map(\.entry)))
+        var page = Page(
+          shape: .urt, payload: urt(homeEntries.map(\.entry) + (0..<extraPosts).map(generatedEntry))
+        )
         if direction == .refresh {
           page.header = (communities + [approvalCommunity]).first {
             $0.at(["rest_id"])?.stringValue == query.owner

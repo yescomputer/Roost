@@ -15,6 +15,7 @@ struct CommunityHeaderView: View {
   @Environment(\.postActions.compose) private var compose
   @Environment(\.socialActions.memberships) private var memberships
   @Environment(\.socialActions.pinning) private var pinning
+  @Environment(\.openRoute) private var openRoute
   @Environment(\.dynamicTypeSize) private var dynamicType
   @State private var confirmingLeave = false
   @State private var showingRules = false
@@ -57,7 +58,7 @@ struct CommunityHeaderView: View {
         Text(description).readingLineSpacing(description, size: 17).textSelection(.enabled)
       }
       if let members = community.memberCount {
-        NavigationLink(value: AppRoute.communityMembers(community.id)) {
+        routeLink(.communityMembers(community.id)) {
           HStack(spacing: 4) {
             ReadingCount(value: members).bold()
             Text(verbatim: ReadingCountNoun.members.title(for: members)).foregroundStyle(.secondary)
@@ -137,7 +138,7 @@ struct CommunityHeaderView: View {
         }
         if let created = community.createdAt {
           if let creator = community.creatorUsername {
-            NavigationLink(value: AppRoute.user(.username(creator))) {
+            routeLink(.user(.username(creator))) {
               Label {
                 Text("Created \(ReadingDateFormat.absolute(created)) by @\(creator)")
               } icon: {
@@ -275,6 +276,16 @@ struct CommunityHeaderView: View {
     Task {
       _ = await memberships.setMember(
         desired, community: community, owner: owner, readStartedAt: readStartedAt)
+    }
+  }
+
+  @ViewBuilder private func routeLink<Label: View>(
+    _ route: AppRoute, @ViewBuilder label: () -> Label
+  ) -> some View {
+    if let openRoute {
+      Button(action: { openRoute.open(route) }, label: label)
+    } else {
+      NavigationLink(value: route, label: label)
     }
   }
 }

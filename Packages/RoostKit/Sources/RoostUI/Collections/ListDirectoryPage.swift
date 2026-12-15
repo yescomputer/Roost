@@ -36,6 +36,7 @@ import SwiftUI
         }
         .padding(.top, 6)
       }
+      .stackedTimelineNavigation(query: query(for: section), account: owner)
       .navigationTitle("Lists")
       .toolbar {
         ToolbarItem(placement: .primaryAction) {
@@ -66,25 +67,37 @@ import SwiftUI
       }
     }
 
-    @ViewBuilder private func page(_ section: Section) -> some View {
+    private func query(for section: Section) -> QueryIdentity {
+      switch section {
+      case .yours:
+        QueryIdentity(account: owner.id, timeline: .lists)
+      case .memberships:
+        QueryIdentity(
+          account: owner.id, timeline: .userLists, owner: owner.id.userID,
+          child: UserListDirectory.memberships.rawValue)
+      }
+    }
+
+    private func page(_ section: Section) -> TimelinePageView {
       switch section {
       case .yours:
         TimelinePageView(
-          query: QueryIdentity(account: owner.id, timeline: .lists), account: owner,
+          query: query(for: .yours), account: owner,
           reader: reading.reader, images: reading.images,
           environment: reading.network.environment, seen: reading.seen
         )
+        .ownsNavigationChrome(false)
         .listCreationAction(
           disabled: collections.listManagement.busy,
           collections.listManagement.available ? { creating = true } : nil
         )
       case .memberships:
         TimelinePageView(
-          query: QueryIdentity(
-            account: owner.id, timeline: .userLists, owner: owner.id.userID,
-            child: UserListDirectory.memberships.rawValue),
+          query: query(for: .memberships),
           account: owner, reader: reading.reader, images: reading.images,
-          environment: reading.network.environment, seen: reading.seen)
+          environment: reading.network.environment, seen: reading.seen
+        )
+        .ownsNavigationChrome(false)
       }
     }
   }

@@ -33,8 +33,6 @@ struct TimelineRowView: View, Equatable {
   let canReadEarlier: Bool
   let windowLoading: Bool
   let showsWindowGaps: Bool
-  /// The page's section controls, shown under its owner's header.
-  let sectionControls: AnyView?
   let localSearchControls: AnyView?
   var mediaGrid = false
   var section: TimelineRowSection = .full
@@ -292,7 +290,6 @@ struct TimelineRowView: View, Equatable {
           entry: entry, child: row.preservesContext ? child : nil), owner: account)
     case .user(let user) where isProfileOwner(user):
       ProfileHeaderView(user: user, images: images, environment: environment, owner: account)
-      sectionControls
     case .user(let user) where query.timeline == .relationshipDirectory:
       if let directory = RelationshipDirectory(rawValue: query.child ?? "") {
         RelationshipDirectoryRow(
@@ -363,7 +360,6 @@ struct TimelineRowView: View, Equatable {
     where query.timeline == .community && community.id == query.owner:
       CommunityHeaderView(
         community: community, owner: account, readStartedAt: readStartedAt)
-      sectionControls
       localSearchControls
     case .community(let community):
       routeLink(.community(community.id)) {

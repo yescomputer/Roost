@@ -18,6 +18,7 @@
       view.layoutIfNeeded()
       observeReadingChrome(forceLayoutChanged: true)
       preserveVisibleTopAcrossTopInsetChangeIfNeeded(statusBarInsetChanged: true)
+      syncStickyPositionForTopInsetChangeIfNeeded()
       reconfigureEmptyStateIfViewportHeightChanged()
       updateShortThreadTrailingInsetIfNeeded()
       reportViewportMetrics()
@@ -168,6 +169,9 @@
       }
       if !layout.suppressesAboveTopCompensation {
         updateShortThreadTrailingInsetIfNeeded()
+        if itemID == currentInput?.entityHeaderItemID || itemID == currentInput?.stickyAfterItemID {
+          reportViewportMetrics()
+        }
       }
     }
 
@@ -418,10 +422,12 @@
     }
 
     func visibleContentRect() -> CGRect {
-      let top = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
+      let stickyOverlay = layout.stickyPinnedOverlayHeight()
+      let top =
+        collectionView.contentOffset.y + collectionView.adjustedContentInset.top + stickyOverlay
       let height = max(
         0,
-        collectionView.bounds.height - collectionView.adjustedContentInset.top
+        collectionView.bounds.height - collectionView.adjustedContentInset.top - stickyOverlay
           - collectionView.adjustedContentInset.bottom)
       return CGRect(x: 0, y: top, width: collectionView.bounds.width, height: height)
     }
@@ -520,7 +526,8 @@
         lastReportedAtTop = atTop
         input.onAtTopChanged(atTop)
       }
-      updateSectionControlsPinIfNeeded(normalizedOffset: normalizedOffset)
+      syncStickyPositionForTopInsetChangeIfNeeded()
+      updateEntityHeaderVisibilityIfNeeded(normalizedOffset: normalizedOffset)
       input.onViewportMetricsChanged(
         normalizedOffset,
         rawOffset,
@@ -580,8 +587,13 @@
       chromeAdapter.reset()
       pendingChromeInsetTransition = false
       localSearchAnchorState.reset()
+      sortAnchorState.reset()
+      appliedSectionControlsToken = nil
+      appliedHasStickySectionControls = false
       lastConfiguredEmptyStateHeight = 0
       pendingAnimatedScrollToTop = false
+      detachedNormalizedOffset = nil
+      pendingReattachNormalizedOffset = nil
       layout.suppressesAboveTopCompensation = false
     }
 

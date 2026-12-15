@@ -596,7 +596,7 @@ nonisolated struct TimelinePageFacts: Sendable {
     let owner = query.owner
     let scansChildren =
       query.timeline == .user || query.timeline == .userName
-      || query.timeline == .list || query.timeline == .post
+      || query.timeline == .list || query.timeline == .community || query.timeline == .post
     for row in rows {
       if !hasVisibleWindowGap, !row.windowGaps.isEmpty,
         row.children.contains(where: { row.windowGaps.contains($0.id) })
@@ -620,6 +620,10 @@ nonisolated struct TimelinePageFacts: Sendable {
           if counted, user.available, ownerPostCount == nil { ownerPostCount = user.posts }
         case .list(let list):
           if query.timeline == .list, list.id == owner, listHeader == nil { listHeader = list }
+        case .community(let community):
+          if query.timeline == .community, community.id == owner, entityTitle == nil {
+            entityTitle = community.name
+          }
         case .post(let post):
           if query.timeline == .post, managementRoot == nil, let id = post.id,
             id.postID == owner, post.available, post.author?.id.userID == account.id.userID,

@@ -361,8 +361,6 @@ extension Optional where Wrapped == DirectionLoadState {
   var containerWidth: CGFloat = 0
   var containerHeight: CGFloat = 0
   var normalizedScrollOffset: CGFloat = 0
-  /// Where the section controls sit in the content, once they have been laid out.
-  var sectionControlsTop: CGFloat?
   var correctionMoves = ScrollCorrectionMoves()
   // Scroll and restore bookkeeping that nothing draws. Kept here instead of in view state, a
   // change of phase or of the visible rows does not redraw the page.

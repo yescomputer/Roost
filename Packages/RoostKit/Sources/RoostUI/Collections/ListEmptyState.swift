@@ -28,7 +28,7 @@ nonisolated enum TimelineContinuation {
 
 /// Only a complete, fresh successful read can establish an empty list. Hidden or
 /// unavailable content and unfinished pagination must not become a zero-member claim.
-nonisolated enum ListTimelineEmptyState: Equatable {
+nonisolated enum ListTimelineEmptyState: Equatable, Sendable {
   case addMembers, noPosts, filtered
 
   static func resolve(

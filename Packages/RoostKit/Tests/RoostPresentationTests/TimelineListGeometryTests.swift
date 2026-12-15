@@ -511,4 +511,116 @@ import Testing
     #expect(
       TimelineViewportAnchorMapper.articleParagraphAnchor(from: replyAnchor, owner: owner) == nil)
   }
+
+  // MARK: - Mixed Full-Width + 3-Column Media Grid + Sticky Supplementary Layout Engine
+
+  @Test func mixedLayoutEngineBuildsAlternatingGridAndFullWidthSectionsWithStickySpace() throws {
+    var engine = TimelineColumnLayoutEngine()
+    let header = TimelineListItemID.ownerHeader
+    let g0 = itemID("g0")
+    let g1 = itemID("g1")
+    let g2 = itemID("g2")
+    let g3 = itemID("g3")
+    let g4 = itemID("g4")
+    let fullMasked = itemID("masked")
+    let g5 = itemID("g5")
+    let g6 = itemID("g6")
+    let footer = TimelineListItemID.appendContinuation
+
+    let items = [header, g0, g1, g2, g3, g4, fullMasked, g5, g6, footer]
+    let modes: [TimelineListItemLayoutMode] = [
+      .fullWidth,
+      .gridTile, .gridTile, .gridTile,
+      .gridTile, .gridTile,
+      .fullWidth,
+      .gridTile, .gridTile,
+      .fullWidth,
+    ]
+
+    // Wide iPad container (1000 pt): grid is constrained to ReadingStyle.readingWidth (680 pt) and centered.
+    engine.rebuild(
+      items: items,
+      modes: modes,
+      width: 1000,
+      gridMetrics: .mediaGrid,
+      stickyPlacement: .afterItem(0),
+      stickyHeight: 56
+    ) { id in
+      switch id {
+      case header: 200
+      case fullMasked: 160
+      case footer: 64
+      default: 100
+      }
+    }
+
+    let expectedGridWidth: CGFloat = ReadingStyle.readingWidth
+    let expectedOriginX: CGFloat = (1000 - expectedGridWidth) / 2
+    let expectedTileWidth: CGFloat = (expectedGridWidth - 8) / 3
+
+    // Header occupies 0..<200, sticky supplementary reserves 200..<256.
+    #expect(engine.frame(for: header) == CGRect(x: 0, y: 0, width: 1000, height: 200))
+    #expect(engine.stickyNaturalFrame == CGRect(x: 0, y: 200, width: 1000, height: 56))
+
+    // First grid row (g0, g1, g2) sits directly under sticky (y = 256) with 3 equal columns & 4 pt gap.
+    let f0 = try #require(engine.frame(for: g0))
+    let f1 = try #require(engine.frame(for: g1))
+    let f2 = try #require(engine.frame(for: g2))
+    #expect(abs(f0.minY - 256) < 0.01)
+    #expect(abs(f1.minY - 256) < 0.01)
+    #expect(abs(f2.minY - 256) < 0.01)
+    #expect(abs(f0.minX - expectedOriginX) < 0.01)
+    #expect(abs(f1.minX - (f0.maxX + 4)) < 0.01)
+    #expect(abs(f2.minX - (f1.maxX + 4)) < 0.01)
+    #expect(abs(f0.width - expectedTileWidth) < 0.01)
+    #expect(abs(f0.height - expectedTileWidth) < 0.01)
+    #expect(abs(f1.width - f0.width) < 0.01 && abs(f2.width - f0.width) < 0.01)
+    #expect(abs(f2.maxX - (expectedOriginX + expectedGridWidth)) < 0.01)
+
+    // Second grid row (g3, g4) starts 4 pt below first row.
+    let f3 = try #require(engine.frame(for: g3))
+    let f4 = try #require(engine.frame(for: g4))
+    let row2Y = 256 + expectedTileWidth + 4
+    #expect(abs(f3.minY - row2Y) < 0.01 && abs(f4.minY - row2Y) < 0.01)
+    #expect(abs(f3.minX - expectedOriginX) < 0.01)
+    #expect(abs(f4.minX - (f3.maxX + 4)) < 0.01)
+
+    // Full-width masked row sits right below partial grid row 2.
+    let maskedFrame = try #require(engine.frame(for: fullMasked))
+    let maskedY = row2Y + expectedTileWidth
+    #expect(abs(maskedFrame.minY - maskedY) < 0.01)
+    #expect(maskedFrame.width == 1000 && maskedFrame.height == 160)
+
+    // Second grid run (g5, g6) starts directly under masked row.
+    let f5 = try #require(engine.frame(for: g5))
+    let f6 = try #require(engine.frame(for: g6))
+    #expect(abs(f5.minY - maskedFrame.maxY) < 0.01)
+    #expect(abs(f6.minY - maskedFrame.maxY) < 0.01)
+    #expect(abs(f5.minX - expectedOriginX) < 0.01)
+    #expect(abs(f6.minX - (f5.maxX + 4)) < 0.01)
+
+    // Footer starts below second grid run.
+    let footerFrame = try #require(engine.frame(for: footer))
+    #expect(abs(footerFrame.minY - f5.maxY) < 0.01)
+    #expect(abs(engine.contentHeight - footerFrame.maxY) < 0.01)
+
+    // Growing header by +80 pt shifts sticky naturalY and every item below by exactly +80 pt.
+    let headerDelta = engine.updateHeight(at: 0, height: 280)
+    #expect(abs(headerDelta - 80) < 0.01)
+    #expect(abs(engine.stickyNaturalY - 280) < 0.01)
+    #expect(abs((engine.frame(for: g0)?.minY ?? 0) - 336) < 0.01)
+    #expect(abs((engine.frame(for: fullMasked)?.minY ?? 0) - (maskedY + 80)) < 0.01)
+
+    // Growing sticky height by +24 pt (56 -> 80) shifts all items after sticky by +24 pt, not header.
+    let stickyDelta = engine.updateStickyHeight(80)
+    #expect(abs(stickyDelta - 24) < 0.01)
+    #expect(engine.frame(for: header)?.height == 280)
+    #expect(abs((engine.frame(for: g0)?.minY ?? 0) - 360) < 0.01)
+    #expect(abs((engine.frame(for: g1)?.minY ?? 0) - 360) < 0.01)
+    #expect(abs((engine.frame(for: g2)?.minY ?? 0) - 360) < 0.01)
+
+    // Binary search over row 1 returns all 3 columns of row 1 (indices 1, 2, 3).
+    let hit = engine.visibleIndexRange(in: CGRect(x: 0, y: 370, width: 1000, height: 20))
+    #expect(hit == 1..<4)
+  }
 }

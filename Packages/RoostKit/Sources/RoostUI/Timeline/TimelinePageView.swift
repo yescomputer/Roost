@@ -36,10 +36,12 @@ public struct TimelinePageView: View {
   static func isNearBottom(_ geometry: ScrollGeometry) -> Bool {
     geometry.visibleRect.maxY >= geometry.contentSize.height - 300
   }
-  /// About a profile's or list's header: past it, the bar names the page's entity.
-  nonisolated static let entityHeaderHeight: CGFloat = 180
+  /// Stable fallback when a row has not yet been assigned a projection version, preventing
+  /// fresh `UUID()` allocations from defeating `TimelineRowView.==` or diffable signature equality.
+  nonisolated static let missingRowVersion = UUID(
+    uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
   nonisolated static func namesEntity(_ query: QueryIdentity) -> Bool {
-    [.user, .userName, .list].contains(query.timeline)
+    [.user, .userName, .userPosts, .list, .community, .communityMedia].contains(query.timeline)
   }
   let query: QueryIdentity
   let account: AccountRef
@@ -48,13 +50,18 @@ public struct TimelinePageView: View {
   let environment: MediaEnvironment
   let initialMedia: MediaRoute?
   let seen: (any SeenStoring)?
-  /// Controls for the page's sections, under its owner's header (or at the top without one).
-  /// Once they scroll under the bar, a copy stays at the top of the page.
+  /// Controls for the page's sections, hosted as a single sticky supplementary view after the
+  /// owner header (or at the top without one).
   var sectionControlsContent: AnyView?
+  /// Optional equatable key for `sectionControlsContent`; when `nil`, updates reconfigure it.
+  var sectionControlsToken: AnyHashable?
   /// The owner's header for a page whose rows do not carry it, such as a community's media.
   var ownerHeaderContent: AnyView?
   /// Optional equatable key for `ownerHeaderContent`; when `nil`, updates reconfigure the header.
   var ownerHeaderToken: AnyHashable?
+  /// Optional sibling page model (e.g. a profile's Posts model) providing the entity title when
+  /// a secondary section displays a borrowed header.
+  var fallbackEntityTitleModel: TimelinePageModel?
   /// Forces the legacy SwiftUI `ScrollView + LazyVStack` container (used by `HomeTimelinePage`
   /// while the Home strip remains a SwiftUI `safeAreaBar`).
   var forceLegacyScrollContainer = false
@@ -180,6 +187,15 @@ public struct TimelinePageView: View {
   func sectionControls<Controls: View>(@ViewBuilder _ content: () -> Controls) -> Self {
     var page = self
     page.sectionControlsContent = AnyView(content())
+    page.sectionControlsToken = nil
+    return page
+  }
+  func sectionControls<ID: Hashable, Controls: View>(
+    id: ID, @ViewBuilder _ content: () -> Controls
+  ) -> Self {
+    var page = self
+    page.sectionControlsContent = AnyView(content())
+    page.sectionControlsToken = AnyHashable(id)
     return page
   }
   func ownerHeader<Header: View>(@ViewBuilder _ content: () -> Header) -> Self {
@@ -194,6 +210,11 @@ public struct TimelinePageView: View {
     var page = self
     page.ownerHeaderContent = AnyView(content())
     page.ownerHeaderToken = AnyHashable(id)
+    return page
+  }
+  func fallbackEntityTitle(from model: TimelinePageModel) -> Self {
+    var page = self
+    page.fallbackEntityTitleModel = model
     return page
   }
   func useLegacyScrollContainer(_ enabled: Bool) -> Self {
@@ -418,7 +439,8 @@ public struct TimelinePageView: View {
     .modifier(
       TimelineEntityTitlePreference(
         enabled: Self.namesEntity(query) && exposureEnabled,
-        surface: measurements.surface, title: entityTitle)
+        surface: measurements.surface, title: entityTitle,
+        fallbackModel: fallbackEntityTitleModel)
     )
     .transformEnvironment(\.postContext) {
       $0.pollPostRefresh = PollPostRefreshAction(reader: reader, owner: account)
@@ -655,9 +677,11 @@ private struct TimelineEntityTitlePreference: ViewModifier {
   let enabled: Bool
   let surface: TimelineScrollSurfaceState
   let title: String?
+  let fallbackModel: TimelinePageModel?
   func body(content: Content) -> some View {
-    let shown = enabled && title != nil && surface.headerScrolledOut
-    content.preference(key: EntityNavigationTitleKey.self, value: shown ? title : nil)
+    let resolvedTitle = title ?? fallbackModel?.facts.entityTitle
+    let shown = enabled && resolvedTitle != nil && surface.headerScrolledOut
+    content.preference(key: EntityNavigationTitleKey.self, value: shown ? resolvedTitle : nil)
   }
 }
 

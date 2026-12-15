@@ -57,8 +57,7 @@ extension TimelinePageView {
         TimelineTopOverlay(
           surface: measurements.surface, model: model, query: query, onScreen: onScreen,
           exposureEnabled: exposureEnabled, exposureIsActive: exposureIsActive,
-          keyboardDepth: keyboardDepth, reduceMotion: reduceMotion,
-          sectionControlsContent: sectionControlsContent
+          keyboardDepth: keyboardDepth, reduceMotion: reduceMotion
         ) {
           guard model.consumeNewPosts(renderingID: renderingID) else { return }
           if usesUIKitContainer {
@@ -161,14 +160,6 @@ extension TimelinePageView {
         }
       ) { old, new in
         observeScrollMetrics(old, new, renderingID: renderingID)
-      }
-      .onScrollGeometryChange(for: Bool.self) {
-        Self.namesEntity(query)
-          && $0.contentOffset.y + $0.contentInsets.top > Self.entityHeaderHeight
-      } action: { _, scrolledOut in
-        if measurements.surface.headerScrolledOut != scrolledOut {
-          measurements.surface.headerScrolledOut = scrolledOut
-        }
       }
       .onScrollPhaseChange { previousPhase, phase, context in
         guard model.owns(query: query, account: account), model.renderingID == renderingID
@@ -343,28 +334,6 @@ extension TimelinePageView {
     }
   }
 
-  /// The section controls in the content, reporting where they sit. While the pinned copy
-  /// shows, this one is under it and leaves the controls to that copy.
-  var placedSectionControls: AnyView? {
-    guard let sectionControlsContent else { return nil }
-    let space = contentCoordinateSpace
-    let measurements = measurements
-    return AnyView(
-      TimelinePlacedSectionControls(
-        content: sectionControlsContent, surface: measurements.surface, coordinateSpace: space
-      ) { top in
-        measurements.sectionControlsTop = top
-        updateSectionControlsPin()
-      })
-  }
-  func updateSectionControlsPin() {
-    let pinned =
-      sectionControlsContent != nil
-      && measurements.sectionControlsTop.map { measurements.normalizedScrollOffset > $0 } == true
-    if measurements.surface.sectionControlsPinned != pinned {
-      measurements.surface.sectionControlsPinned = pinned
-    }
-  }
   func observeScrollMetrics(_ old: ScrollMetrics, _ new: ScrollMetrics, renderingID: UUID) {
     guard model.owns(query: query, account: account), model.renderingID == renderingID else {
       return
@@ -394,7 +363,6 @@ extension TimelinePageView {
       new.offset, renderingID: renderingID, normalizedOffset: new.normalizedOffset)
     measurements.normalizedScrollOffset = new.normalizedOffset
     measurements.correctionMoves.reported()
-    updateSectionControlsPin()
     recordTimelineScrollEvent(
       [
         "event": "geometry", "offset": String(describing: new.offset),
@@ -467,6 +435,7 @@ extension TimelinePageView {
       {
         resetPageScopes()
         measurements.surface.sectionControlsPinned = false
+        measurements.surface.sectionControlsHeight = 0
         measurements.surface.headerScrolledOut = false
         // The new query may restore its own saved anchor once its page arrives. Until
         // then it starts at the top, without carrying the previous query's scroll target.
@@ -539,22 +508,8 @@ extension TimelinePageView {
 
 }
 
-private struct TimelinePlacedSectionControls: View {
-  let content: AnyView
-  let surface: TimelineScrollSurfaceState
-  let coordinateSpace: Namespace.ID
-  let onTopChange: (CGFloat) -> Void
-  var body: some View {
-    content
-      .accessibilityHidden(surface.sectionControlsPinned)
-      .onGeometryChange(
-        for: CGFloat.self, of: { $0.frame(in: .named(coordinateSpace)).minY },
-        action: onTopChange)
-  }
-}
-
-/// Hosts the pinned section controls and floating new-posts notice in their own observation scope,
-/// so toggling `sectionControlsPinned` or `chromeHidden` never re-evaluates `TimelinePageView`.
+/// Hosts the floating new-posts notice in its own observation scope, so toggling bar hiding or
+/// pinned section controls never re-evaluates `TimelinePageView`.
 private struct TimelineTopOverlay: View {
   let surface: TimelineScrollSurfaceState
   let model: TimelinePageModel
@@ -564,7 +519,6 @@ private struct TimelineTopOverlay: View {
   let exposureIsActive: Bool
   let keyboardDepth: Int
   let reduceMotion: Bool
-  let sectionControlsContent: AnyView?
   let jumpToNewPosts: () -> Void
 
   private var showsNewPostsNotice: Bool {
@@ -579,11 +533,6 @@ private struct TimelineTopOverlay: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      if let sectionControlsContent, !model.isSearchingLoadedPosts, surface.sectionControlsPinned {
-        sectionControlsContent.padding(.vertical, 8).readingColumn()
-          .background(.bar)
-          .overlay(alignment: .bottom) { Divider() }
-      }
       if showsNewPostsNotice {
         Button(action: jumpToNewPosts) {
           Label {
@@ -605,7 +554,8 @@ private struct TimelineTopOverlay: View {
         }
         .buttonStyle(.plain).foregroundStyle(.white)
         .accessibilityIdentifier("timeline-new-posts")
-        .padding(.horizontal, ReadingStyle.pageInset).padding(.top, 4)
+        .padding(.horizontal, ReadingStyle.pageInset)
+        .padding(.top, 4 + (surface.sectionControlsPinned ? surface.sectionControlsHeight : 0))
         // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
         .transition(unsafe reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
       }

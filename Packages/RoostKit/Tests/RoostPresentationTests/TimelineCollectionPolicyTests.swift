@@ -237,6 +237,7 @@ import Testing
   @Test func containerPolicySeparatesMigratedPagesFromHeaderAndHomeFeeds() {
     let migrated: Set<TimelineKind> = [
       .post, .notifications, .bookmarks, .search, .topic, .custom, .likes,
+      .user, .userName, .userPosts, .list, .community, .communityMedia,
       .explore, .exploreSegment, .newsStory, .connectPeople,
       .userDirectory, .relationshipDirectory, .postInteractions,
       .lists, .listDiscovery, .listFollowers, .listMembers, .listSuggestions, .userLists,
@@ -257,5 +258,106 @@ import Testing
           TimelinePageView.usesUIKitCollectionContainer(for: query, forceLegacy: true) == false)
       #endif
     }
+  }
+
+  @Test func stickySectionPolicyPinsOnlyPastNaturalTopAndTracksVisibleTop() {
+    let naturalY: CGFloat = 240
+    let stickyHeight: CGFloat = 56
+
+    // Overscroll & at-top stay at naturalY (unpinned).
+    #expect(!TimelineStickySectionPolicy.isPinned(naturalY: naturalY, visibleTop: -40))
+    #expect(TimelineStickySectionPolicy.displayY(naturalY: naturalY, visibleTop: -40) == 240)
+    #expect(
+      TimelineStickySectionPolicy.pinnedOverlayHeight(
+        naturalY: naturalY, stickyHeight: stickyHeight, visibleTop: 0) == 0)
+
+    // Scrolling partway down the header keeps it at naturalY.
+    #expect(!TimelineStickySectionPolicy.isPinned(naturalY: naturalY, visibleTop: 240))
+    #expect(TimelineStickySectionPolicy.displayY(naturalY: naturalY, visibleTop: 240) == 240)
+
+    // Past naturalY pins at visibleTop and reports overlay height.
+    #expect(TimelineStickySectionPolicy.isPinned(naturalY: naturalY, visibleTop: 310))
+    #expect(TimelineStickySectionPolicy.displayY(naturalY: naturalY, visibleTop: 310) == 310)
+    #expect(
+      TimelineStickySectionPolicy.pinnedOverlayHeight(
+        naturalY: naturalY, stickyHeight: stickyHeight, visibleTop: 310) == 56)
+  }
+
+  @Test func entityHeaderTitlePolicyDrivesTitleFromActualHeaderVisibility() {
+    let shortHeader = CGRect(x: 0, y: 0, width: 390, height: 110)
+    let tallHeader = CGRect(x: 0, y: 0, width: 390, height: 420)
+
+    // Short header scrolls out at 110 pt (not 180 pt).
+    #expect(
+      !TimelineEntityHeaderTitlePolicy.isHeaderScrolledOut(
+        namesEntity: true, headerFrame: shortHeader, visibleTop: 80))
+    #expect(
+      TimelineEntityHeaderTitlePolicy.isHeaderScrolledOut(
+        namesEntity: true, headerFrame: shortHeader, visibleTop: 110))
+
+    // Tall header stays visible at 220 pt (past old 180 pt threshold) and scrolls out at 420 pt.
+    #expect(
+      !TimelineEntityHeaderTitlePolicy.isHeaderScrolledOut(
+        namesEntity: true, headerFrame: tallHeader, visibleTop: 220))
+    #expect(
+      TimelineEntityHeaderTitlePolicy.isHeaderScrolledOut(
+        namesEntity: true, headerFrame: tallHeader, visibleTop: 420))
+
+    // Non-entity pages or missing header never claim header scrolled out.
+    #expect(
+      !TimelineEntityHeaderTitlePolicy.isHeaderScrolledOut(
+        namesEntity: false, headerFrame: shortHeader, visibleTop: 300))
+    #expect(
+      !TimelineEntityHeaderTitlePolicy.isHeaderScrolledOut(
+        namesEntity: true, headerFrame: nil, visibleTop: 300))
+  }
+
+  @Test func sortAnchorStatePreservesLatestPositionAcrossPopularSwitch() {
+    var state = TimelineSortAnchorState()
+    let baseKey = TimelineLayoutCacheKey(
+      width: 390, bodySize: 17, detailSize: 19, lineHeight: .standard,
+      density: .comfortable, mediaSize: .standard, dynamicType: .large)
+    let rotatedKey = TimelineLayoutCacheKey(
+      width: 844, bodySize: 17, detailSize: 19, lineHeight: .standard,
+      density: .comfortable, mediaSize: .standard, dynamicType: .large)
+    let anchor = TimelineVisualAnchor(
+      itemID: rowID("p8", timeline: .user), intraRowOffset: 34, intraRowFraction: 0.25)
+
+    // Switching .latest -> .popular captures anchor and reports whether controls were pinned.
+    let entered = state.transition(
+      to: .popular, currentLatestAnchor: { anchor }, isAtTop: false, isPinned: true,
+      currentLayoutKey: baseKey)
+    #expect(entered == .enteredPopular(wasPinned: true))
+    #expect(state.currentSort == .popular)
+    #expect(state.savedLatestAnchor == anchor)
+
+    // Repeated .popular update is a no-op.
+    #expect(
+      state.transition(
+        to: .popular, currentLatestAnchor: { nil }, isAtTop: true, isPinned: false,
+        currentLayoutKey: baseKey) == .none)
+
+    // Switching back after rotation sets useFraction = true and clears saved state.
+    let returned = state.transition(
+      to: .latest, currentLatestAnchor: { nil }, isAtTop: false, isPinned: true,
+      currentLayoutKey: rotatedKey)
+    #expect(returned == .returnedToLatest(anchor: anchor, wasAtTop: false, useFraction: true))
+    #expect(state.savedLatestAnchor == nil)
+    #expect(state.currentSort == .latest)
+
+    // Entering popular while at top remembers wasAtTop = true so returning lands at top.
+    _ = state.transition(
+      to: .popular, currentLatestAnchor: { anchor }, isAtTop: true, isPinned: false,
+      currentLayoutKey: baseKey)
+    let returnedTop = state.transition(
+      to: .latest, currentLatestAnchor: { nil }, isAtTop: false, isPinned: true,
+      currentLayoutKey: baseKey)
+    #expect(returnedTop == .returnedToLatest(anchor: anchor, wasAtTop: true, useFraction: false))
+  }
+
+  @Test func missingRowVersionFallbackIsStableAcrossEvaluations() {
+    let first = TimelinePageView.missingRowVersion
+    let second = TimelinePageView.missingRowVersion
+    #expect(first == second)
   }
 }

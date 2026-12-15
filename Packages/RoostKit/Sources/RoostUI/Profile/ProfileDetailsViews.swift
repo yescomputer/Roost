@@ -85,6 +85,7 @@ struct ProfileFollowingContextView: View {
   let user: UserIdentity
   @Environment(\.timelinePageVisible) private var active
   @Environment(\.socialActions.profileFollowingContexts) private var contexts
+  @Environment(\.openRoute) private var openRoute
   private var target: FollowTarget { FollowTarget(owner: owner, user: user) }
   private var page: FollowingContextPage? {
     contexts?.failed.contains(target) == false ? contexts?.pages[target] : nil
@@ -106,16 +107,28 @@ struct ProfileFollowingContextView: View {
       if let value = page, FollowingContextSummary(page: value, owner: owner, target: user).visible
       {
         let summary = FollowingContextSummary(page: value, owner: owner, target: user)
-        NavigationLink(value: AppRoute.userDirectory(user, .known)) {
-          Group {
-            if let count = summary.total, summary.showsTotal {
-              Text("Followed by \(names(closing: false)) and others (\(count) total)")
-            } else {
-              Text("Followed by \(names(closing: true))")
+        let label = Group {
+          if let count = summary.total, summary.showsTotal {
+            Text("Followed by \(names(closing: false)) and others (\(count) total)")
+          } else {
+            Text("Followed by \(names(closing: true))")
+          }
+        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+        Group {
+          if let openRoute {
+            Button {
+              openRoute.open(.userDirectory(user, .known))
+            } label: {
+              label
             }
-          }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
-        }.buttonStyle(.plain).font(.footnote).foregroundStyle(.secondary)
-          .accessibilityIdentifier("profile-followed-by")
+          } else {
+            NavigationLink(value: AppRoute.userDirectory(user, .known)) {
+              label
+            }
+          }
+        }
+        .buttonStyle(.plain).font(.footnote).foregroundStyle(.secondary)
+        .accessibilityIdentifier("profile-followed-by")
       }
     }.task(id: active ? target : nil) {
       if active { contexts?.loadIfNeeded(target) }

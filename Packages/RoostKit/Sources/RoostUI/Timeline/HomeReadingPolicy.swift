@@ -190,6 +190,7 @@ nonisolated struct ReadingChromeState: Equatable, Sendable {
 @MainActor @Observable final class TimelineScrollSurfaceState {
   var chromeHidden = false
   var sectionControlsPinned = false
+  var sectionControlsHeight: CGFloat = 0
   var headerScrolledOut = false
 }
 

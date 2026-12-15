@@ -99,7 +99,7 @@ package enum ReadingStyle {
     max(badgeRadius, outer - inset)
   }
   package static let mediaMaximumHeight: CGFloat = 450
-  package static let readingWidth: CGFloat = 680
+  nonisolated package static let readingWidth: CGFloat = 680
   package static let name = Font.subheadline.weight(.semibold)
   package static let metadata = Font.footnote
 }

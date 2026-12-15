@@ -158,7 +158,7 @@ struct NewsStoryView: View {
         .ownerHeader(id: model.revision) {
           summary(story).padding(.horizontal, ReadingStyle.pageInset)
         }
-        .sectionControls {
+        .sectionControls(id: "\(model.revision)-\(selected.id)") {
           Picker("Story posts", selection: Binding(get: { selected.id }, set: model.select)) {
             ForEach(story.timelines) { timeline in Text(verbatim: timeline.label).tag(timeline.id) }
           }.categoryPickerStyle().accessibilityIdentifier("news-story-tabs")

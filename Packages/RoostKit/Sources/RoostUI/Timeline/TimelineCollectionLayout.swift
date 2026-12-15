@@ -4,16 +4,23 @@
 
   final class TimelineCollectionInvalidationContext: UICollectionViewLayoutInvalidationContext {
     var incrementalSelfSizingUpdate = false
+    var stickyPositionUpdateOnly = false
   }
 
-  /// Single-column custom `UICollectionViewLayout` with per-item identity height caching,
-  /// incremental suffix frame updates on self-sizing, binary-searched element queries, and
-  /// above-top `contentOffsetAdjustment` compensation so visible rows stay stationary.
+  /// Mixed full-width + 3-column media grid custom `UICollectionViewLayout` with per-item
+  /// identity height caching, single sticky section-controls supplementary view, incremental
+  /// suffix frame updates on self-sizing, binary-searched element queries, and above-top
+  /// `contentOffsetAdjustment` compensation so visible rows stay stationary.
   @MainActor
   final class TimelineCollectionLayout: UICollectionViewLayout {
+    static let sectionControlsElementKind = "timeline-section-controls"
+    static let sectionControlsIndexPath = IndexPath(item: 0, section: 0)
+
     var itemIDForIndexPath: ((IndexPath) -> TimelineListItemID?)?
     var estimatedHeightOverride: ((TimelineListItemID) -> CGFloat?)?
     var onDidSelfSizeItem: ((TimelineListItemID, CGRect, CGRect) -> Void)?
+    var onStickyPinnedChanged: ((Bool) -> Void)?
+    var onStickyHeightChanged: ((CGFloat) -> Void)?
 
     /// Set true while the controller is applying an explicit synchronous anchor restore so
     /// above-top self-sizing does not fight the explicit offset calculation.
@@ -22,6 +29,12 @@
     private(set) var heightCache = TimelineHeightCache(defaultEstimatedHeight: 140)
     private(set) var engine = TimelineColumnLayoutEngine()
     private var needsFullRebuild = true
+
+    private(set) var itemModes: [TimelineListItemID: TimelineListItemLayoutMode] = [:]
+    private(set) var hasStickySectionControls = false
+    private(set) var stickyAfterItemID: TimelineListItemID?
+    private(set) var stickyMeasuredHeight: CGFloat?
+    private(set) var lastAppliedStickyTopInset: CGFloat = 0
 
     override class var invalidationContextClass: AnyClass {
       TimelineCollectionInvalidationContext.self
@@ -36,9 +49,66 @@
     func updateLayoutCacheKey(_ key: TimelineLayoutCacheKey) -> Bool {
       let invalidated = heightCache.updateLayoutKey(key)
       if invalidated {
+        stickyMeasuredHeight = nil
         needsFullRebuild = true
       }
       return invalidated
+    }
+
+    @discardableResult
+    func updateStructureConfiguration(
+      modes: [TimelineListItemID: TimelineListItemLayoutMode],
+      hasStickySectionControls: Bool,
+      stickyAfterItemID: TimelineListItemID?
+    ) -> Bool {
+      let changed =
+        self.itemModes != modes
+        || self.hasStickySectionControls != hasStickySectionControls
+        || self.stickyAfterItemID != stickyAfterItemID
+      if changed {
+        self.itemModes = modes
+        self.hasStickySectionControls = hasStickySectionControls
+        self.stickyAfterItemID = stickyAfterItemID
+        if !hasStickySectionControls {
+          stickyMeasuredHeight = nil
+        }
+        needsFullRebuild = true
+      }
+      return changed
+    }
+
+    func invalidateStickyMeasuredHeight() {
+      stickyMeasuredHeight = nil
+    }
+
+    @discardableResult
+    func applyMeasuredStickyHeight(_ height: CGFloat) -> CGFloat {
+      guard hasStickySectionControls, height.isFinite, height > 0 else { return 0 }
+      let ceiled = ceil(height)
+      stickyMeasuredHeight = ceiled
+      let delta = engine.updateStickyHeight(ceiled)
+      if abs(delta) > 0.5 {
+        onStickyHeightChanged?(ceiled)
+        let context = TimelineCollectionInvalidationContext()
+        context.incrementalSelfSizingUpdate = true
+        context.contentSizeAdjustment = CGSize(width: 0, height: delta)
+        invalidateLayout(with: context)
+      } else {
+        onStickyHeightChanged?(ceiled)
+      }
+      return delta
+    }
+
+    func invalidateStickySupplementaryPosition() {
+      guard hasStickySectionControls, let cv = collectionView, cv.numberOfSections > 0 else {
+        return
+      }
+      lastAppliedStickyTopInset = cv.adjustedContentInset.top
+      let context = TimelineCollectionInvalidationContext()
+      context.stickyPositionUpdateOnly = true
+      context.invalidateSupplementaryElements(
+        ofKind: Self.sectionControlsElementKind, at: [Self.sectionControlsIndexPath])
+      invalidateLayout(with: context)
     }
 
     @discardableResult
@@ -58,11 +128,47 @@
 
     func resetCache() {
       heightCache.resetAll()
+      itemModes = [:]
+      hasStickySectionControls = false
+      stickyAfterItemID = nil
+      stickyMeasuredHeight = nil
+      lastAppliedStickyTopInset = 0
       needsFullRebuild = true
     }
 
     func frame(for id: TimelineListItemID) -> CGRect? {
       engine.frame(for: id)
+    }
+
+    func stickyDisplayFrame() -> CGRect? {
+      guard hasStickySectionControls, engine.hasStickySectionControls, let cv = collectionView
+      else {
+        return nil
+      }
+      let visibleTop = cv.contentOffset.y + cv.adjustedContentInset.top
+      let displayY = TimelineStickySectionPolicy.displayY(
+        naturalY: engine.stickyNaturalY, visibleTop: visibleTop)
+      return CGRect(x: 0, y: displayY, width: engine.width, height: engine.stickyHeight)
+    }
+
+    func isStickyPinned() -> Bool {
+      guard hasStickySectionControls, engine.hasStickySectionControls, let cv = collectionView
+      else {
+        return false
+      }
+      let visibleTop = cv.contentOffset.y + cv.adjustedContentInset.top
+      return TimelineStickySectionPolicy.isPinned(
+        naturalY: engine.stickyNaturalY, visibleTop: visibleTop)
+    }
+
+    func stickyPinnedOverlayHeight() -> CGFloat {
+      guard hasStickySectionControls, engine.hasStickySectionControls, let cv = collectionView
+      else {
+        return 0
+      }
+      let visibleTop = cv.contentOffset.y + cv.adjustedContentInset.top
+      return TimelineStickySectionPolicy.pinnedOverlayHeight(
+        naturalY: engine.stickyNaturalY, stickyHeight: engine.stickyHeight, visibleTop: visibleTop)
     }
 
     func markNeedsFullRebuild() {
@@ -72,7 +178,7 @@
     override func invalidateLayout(with context: UICollectionViewLayoutInvalidationContext) {
       super.invalidateLayout(with: context)
       if let custom = context as? TimelineCollectionInvalidationContext,
-        custom.incrementalSelfSizingUpdate,
+        custom.incrementalSelfSizingUpdate || custom.stickyPositionUpdateOnly,
         !context.invalidateEverything,
         !context.invalidateDataSourceCounts
       {
@@ -94,31 +200,65 @@
         return
       }
       var ids: [TimelineListItemID] = []
+      var resolvedModes: [TimelineListItemLayoutMode] = []
       ids.reserveCapacity(count)
+      resolvedModes.reserveCapacity(count)
+      var stickyAnchorIndex: Int?
       for item in 0..<count {
         let indexPath = IndexPath(item: item, section: 0)
         guard let id = itemIDForIndexPath?(indexPath) else { continue }
+        if hasStickySectionControls, id == stickyAfterItemID {
+          stickyAnchorIndex = ids.count
+        }
         ids.append(id)
+        resolvedModes.append(itemModes[id] ?? .fullWidth)
       }
-      engine.rebuild(items: ids, width: width) { [heightCache, estimatedHeightOverride] id in
+
+      let placement: TimelineStickyPlacement
+      if !hasStickySectionControls {
+        placement = .none
+      } else if let stickyAnchorIndex {
+        placement = .afterItem(stickyAnchorIndex)
+      } else {
+        placement = .atTop
+      }
+
+      engine.rebuild(
+        items: ids,
+        modes: resolvedModes,
+        width: width,
+        gridMetrics: .mediaGrid,
+        stickyPlacement: placement,
+        stickyHeight: stickyMeasuredHeight ?? 56
+      ) { [heightCache, estimatedHeightOverride] id in
         heightCache.height(for: id, overrideEstimate: estimatedHeightOverride?(id))
       }
+      lastAppliedStickyTopInset = cv.adjustedContentInset.top
       needsFullRebuild = false
+      if engine.hasStickySectionControls {
+        onStickyHeightChanged?(engine.stickyHeight)
+      }
     }
 
     override func layoutAttributesForElements(in rect: CGRect)
       -> [UICollectionViewLayoutAttributes]?
     {
       let range = engine.visibleIndexRange(in: rect)
-      guard !range.isEmpty else { return [] }
       var attributes: [UICollectionViewLayoutAttributes] = []
-      attributes.reserveCapacity(range.count)
+      attributes.reserveCapacity(range.count + (hasStickySectionControls ? 1 : 0))
       for index in range {
         guard let frame = engine.frame(at: index) else { continue }
         let attrs = UICollectionViewLayoutAttributes(
           forCellWith: IndexPath(item: index, section: 0))
         attrs.frame = frame
+        attrs.zIndex = 0
         attributes.append(attrs)
+      }
+      if let sticky = layoutAttributesForSupplementaryView(
+        ofKind: Self.sectionControlsElementKind, at: Self.sectionControlsIndexPath),
+        sticky.frame.intersects(rect)
+      {
+        attributes.append(sticky)
       }
       return attributes
     }
@@ -131,6 +271,32 @@
       }
       let attrs = UICollectionViewLayoutAttributes(forCellWith: indexPath)
       attrs.frame = frame
+      attrs.zIndex = 0
+      return attrs
+    }
+
+    override func layoutAttributesForSupplementaryView(
+      ofKind elementKind: String, at indexPath: IndexPath
+    ) -> UICollectionViewLayoutAttributes? {
+      guard elementKind == Self.sectionControlsElementKind,
+        indexPath == Self.sectionControlsIndexPath,
+        hasStickySectionControls,
+        engine.hasStickySectionControls,
+        let cv = collectionView,
+        cv.numberOfSections > 0
+      else { return nil }
+      let visibleTop = cv.contentOffset.y + cv.adjustedContentInset.top
+      lastAppliedStickyTopInset = cv.adjustedContentInset.top
+      let displayY = TimelineStickySectionPolicy.displayY(
+        naturalY: engine.stickyNaturalY, visibleTop: visibleTop)
+      let pinned = TimelineStickySectionPolicy.isPinned(
+        naturalY: engine.stickyNaturalY, visibleTop: visibleTop)
+      onStickyPinnedChanged?(pinned)
+
+      let attrs = UICollectionViewLayoutAttributes(
+        forSupplementaryViewOfKind: elementKind, with: indexPath)
+      attrs.frame = CGRect(x: 0, y: displayY, width: engine.width, height: engine.stickyHeight)
+      attrs.zIndex = 20
       return attrs
     }
 
@@ -139,6 +305,15 @@
       withOriginalAttributes originalAttributes: UICollectionViewLayoutAttributes
     ) -> Bool {
       guard preferredAttributes.size.height.isFinite, preferredAttributes.size.height > 0 else {
+        return false
+      }
+      if originalAttributes.representedElementCategory == .supplementaryView {
+        guard originalAttributes.representedElementKind == Self.sectionControlsElementKind else {
+          return false
+        }
+        return abs(preferredAttributes.size.height - originalAttributes.size.height) > 0.5
+      }
+      if engine.mode(at: originalAttributes.indexPath.item) == .gridTile {
         return false
       }
       return abs(preferredAttributes.size.height - originalAttributes.size.height) > 0.5
@@ -151,8 +326,22 @@
       let context = super.invalidationContext(
         forPreferredLayoutAttributes: preferredAttributes,
         withOriginalAttributes: originalAttributes)
+      let newHeight = max(1, ceil(preferredAttributes.size.height))
+
+      if originalAttributes.representedElementCategory == .supplementaryView,
+        originalAttributes.representedElementKind == Self.sectionControlsElementKind
+      {
+        stickyMeasuredHeight = newHeight
+        let delta = engine.updateStickyHeight(newHeight)
+        context.contentSizeAdjustment = CGSize(width: 0, height: delta)
+        if let custom = context as? TimelineCollectionInvalidationContext {
+          custom.incrementalSelfSizingUpdate = true
+        }
+        onStickyHeightChanged?(newHeight)
+        return context
+      }
+
       let indexPath = originalAttributes.indexPath
-      let newHeight = max(1, preferredAttributes.size.height)
       let oldFrame = engine.frame(at: indexPath.item) ?? originalAttributes.frame
 
       let itemID = itemIDForIndexPath?(indexPath)
@@ -188,7 +377,29 @@
 
     override func shouldInvalidateLayout(forBoundsChange newBounds: CGRect) -> Bool {
       guard let cv = collectionView else { return false }
-      return abs(cv.bounds.width - newBounds.width) > 0.5
+      if abs(cv.bounds.width - newBounds.width) > 0.5 { return true }
+      if hasStickySectionControls, cv.numberOfSections > 0 {
+        if abs(cv.bounds.origin.y - newBounds.origin.y) > 0.001 { return true }
+        if abs(cv.adjustedContentInset.top - lastAppliedStickyTopInset) > 0.001 { return true }
+      }
+      return false
+    }
+
+    override func invalidationContext(forBoundsChange newBounds: CGRect)
+      -> UICollectionViewLayoutInvalidationContext
+    {
+      let context = super.invalidationContext(forBoundsChange: newBounds)
+      guard let cv = collectionView, abs(cv.bounds.width - newBounds.width) <= 0.5,
+        hasStickySectionControls, cv.numberOfSections > 0
+      else {
+        return context
+      }
+      if let custom = context as? TimelineCollectionInvalidationContext {
+        custom.stickyPositionUpdateOnly = true
+      }
+      context.invalidateSupplementaryElements(
+        ofKind: Self.sectionControlsElementKind, at: [Self.sectionControlsIndexPath])
+      return context
     }
   }
 #endif

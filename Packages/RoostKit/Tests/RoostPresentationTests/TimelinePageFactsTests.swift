@@ -83,6 +83,13 @@ import Testing
     ).facts
     #expect(listFacts.listHeader == header && listFacts.entityTitle == "Reading list")
 
+    let community = try await snapshot(.community, owner: "C1")
+    let communityHeader = CommunitySummary(id: "C1", name: "Swift Readers")
+    let communityFacts = try await prepare(
+      community, rows: [row("header", query: community.binding.query, .community(communityHeader))]
+    ).facts
+    #expect(communityFacts.entityTitle == "Swift Readers")
+
     let lists = try await snapshot(.lists)
     let query = lists.binding.query
     let rows = [

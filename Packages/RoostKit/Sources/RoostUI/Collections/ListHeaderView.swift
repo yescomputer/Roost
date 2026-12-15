@@ -16,6 +16,7 @@ struct ListHeaderView: View {
   @Environment(\.socialActions.listAppearance) private var appearance
   @Environment(\.socialActions.listManagement) private var management
   @Environment(\.socialActions.pinning) private var pinning
+  @Environment(\.openRoute) private var openRoute
   /// A pin write under way holds back only this list, and only while it is pinned.
   private var pinWriting: Bool {
     pinning?.busy == true && pinning?.isPinned(.list(list.id)) == true
@@ -88,7 +89,7 @@ struct ListHeaderView: View {
         Text(description).textSelection(.enabled)
       }
       if let owner = list.ownerUsername {
-        NavigationLink(value: AppRoute.user(.username(owner))) {
+        routeLink(.user(.username(owner))) {
           Text("@\(owner)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
             .minimumTapTarget(alignment: .leading)
         }
@@ -98,7 +99,7 @@ struct ListHeaderView: View {
         HStack(spacing: 16) {
           if let members = list.memberCount {
             if management?.available == true {
-              NavigationLink(value: AppRoute.listMembers(list.id)) {
+              routeLink(.listMembers(list.id)) {
                 count(members, noun: .members)
                   .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
               }
@@ -108,7 +109,7 @@ struct ListHeaderView: View {
             }
           }
           if let followers = list.subscriberCount {
-            NavigationLink(value: AppRoute.listFollowers(list.id)) {
+            routeLink(.listFollowers(list.id)) {
               count(followers, noun: .followers)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
@@ -238,6 +239,16 @@ struct ListHeaderView: View {
     HStack(spacing: 4) {
       ReadingCount(value: value).bold()
       Text(noun.title(for: value)).foregroundStyle(.secondary)
+    }
+  }
+
+  @ViewBuilder private func routeLink<Label: View>(
+    _ route: AppRoute, @ViewBuilder label: () -> Label
+  ) -> some View {
+    if let openRoute {
+      Button(action: { openRoute.open(route) }, label: label)
+    } else {
+      NavigationLink(value: route, label: label)
     }
   }
 }

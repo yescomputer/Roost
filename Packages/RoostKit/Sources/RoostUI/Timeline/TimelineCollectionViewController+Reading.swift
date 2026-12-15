@@ -284,6 +284,8 @@
         detachedVisualAnchor ?? captureCurrentVisualAnchor() ?? lastStableVisualAnchor
       environmentGenerationAtDisappear = environmentGeneration
       layoutKeyAtDisappear = layout.heightCache.layoutKey
+      inlinePlaybackCoordinator.stopAll()
+      imagePrefetcher.cancelAll()
       endDisplayForAllVisibleCells()
       lastReportedVisibleEntries = []
       if chromeAdapter.hidden {
@@ -303,6 +305,10 @@
       restoreReappearAnchorIfNeeded()
       reportViewportMetrics()
       updateVisibleCellsAndEntries()
+      if let input = currentInput {
+        syncInlinePlaybackState(for: input)
+      }
+      inlinePlaybackCoordinator.didSettleScroll()
     }
 
     func reconfigureEmptyStateIfViewportHeightChanged() {

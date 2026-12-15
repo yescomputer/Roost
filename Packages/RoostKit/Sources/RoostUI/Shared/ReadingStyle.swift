@@ -353,11 +353,11 @@ struct ReadingAvatar: View {
 
   var body: some View {
     Group {
-      if let url, let resource = try? ImageVariantResolver.resolve(url) {
+      if let request = TimelineImageRequestPlanner.avatarRequest(
+        url: url, diameter: diameter, owner: owner, environment: environment, scale: scale)
+      {
         RemoteImage(
-          request: ImageRequest(
-            resource: resource, access: .account(owner), environment: environment,
-            maximumDimension: max(1, Int(diameter * scale))), loader: images,
+          request: request, loader: images,
           contentMode: .fill, avatarDiameter: diameter)
       } else {
         Image(systemName: "person.crop.circle.fill").resizable().scaledToFit()

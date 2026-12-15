@@ -73,6 +73,7 @@
     let pageState: TimelineState?
     let cacheState: TimelineCacheState
     let isDetailPage: Bool
+    let isPageVisible: Bool
     let isPageActive: Bool
     let isLocalSearch: Bool
     let localSearchText: String
@@ -124,6 +125,7 @@
     let pageState: TimelineState?
     let cacheState: TimelineCacheState
     let isDetailPage: Bool
+    let isPageVisible: Bool
     let isPageActive: Bool
     let isLocalSearch: Bool
     let localSearchText: String
@@ -211,6 +213,7 @@
         pageState: pageState,
         cacheState: cacheState,
         isDetailPage: isDetailPage,
+        isPageVisible: isPageVisible,
         isPageActive: isPageActive,
         isLocalSearch: isLocalSearch,
         localSearchText: localSearchText,

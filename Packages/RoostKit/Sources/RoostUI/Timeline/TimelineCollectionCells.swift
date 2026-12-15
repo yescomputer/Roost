@@ -14,12 +14,18 @@
     var hostedItemID: TimelineListItemID?
     var hostedVisibility: TimelineHostedCellVisibility?
     var configuredEnvironmentGeneration: UInt64 = 0
+    var onPrepareForReuseItem: ((TimelineListItemID) -> Void)?
 
     override func prepareForReuse() {
       super.prepareForReuse()
+      let previousItemID = hostedItemID
       hostedVisibility?.endDisplay()
+      if let previousItemID {
+        onPrepareForReuseItem?(previousItemID)
+      }
       hostedVisibility = nil
       hostedItemID = nil
+      onPrepareForReuseItem = nil
       configuredEnvironmentGeneration = 0
     }
 

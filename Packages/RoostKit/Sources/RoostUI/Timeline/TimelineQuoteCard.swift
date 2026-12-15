@@ -193,24 +193,16 @@ struct TimelineQuoteCard: View {
       if let media = previewMedia, hasSideThumbnail {
         HStack(alignment: .top, spacing: Self.sideThumbnailSpacing) {
           textColumn.frame(maxWidth: .infinity, alignment: .leading)
-          quoteMediaPreview(
-            media, count: quote.media.count,
-            maximumDimension: Self.thumbnailDecodeDimension(
-              for: media, scale: scale,
-              fullWidthDimension: ImageRequest.displayDimension(availableWidth * scale))
-          )
-          .frame(width: TimelinePostView.quoteThumbnail, height: TimelinePostView.quoteThumbnail)
+          quoteMediaPreview(media, count: quote.media.count, hasSideThumbnail: true)
+            .frame(width: TimelinePostView.quoteThumbnail, height: TimelinePostView.quoteThumbnail)
         }
       } else {
         textColumn
         if let media = previewMedia {
-          quoteMediaPreview(
-            media, count: quote.media.count,
-            maximumDimension: ImageRequest.displayDimension(availableWidth * scale)
-          )
-          .frame(maxWidth: .infinity)
-          .frame(
-            height: min(TimelinePostView.quoteMediaHeight, max(1, availableWidth - 24) * 9 / 16))
+          quoteMediaPreview(media, count: quote.media.count, hasSideThumbnail: false)
+            .frame(maxWidth: .infinity)
+            .frame(
+              height: min(TimelinePostView.quoteMediaHeight, max(1, availableWidth - 24) * 9 / 16))
         }
       }
     }
@@ -423,14 +415,15 @@ struct TimelineQuoteCard: View {
 
   /// A still of the quoted post's first media item; the card itself opens the post.
   @ViewBuilder private func quoteMediaPreview(
-    _ media: Media, count: Int, maximumDimension: Int
+    _ media: Media, count: Int, hasSideThumbnail: Bool
   ) -> some View {
     Group {
-      if let url = media.previewURL, let resource = try? ImageVariantResolver.resolve(url) {
+      if let request = TimelineImageRequestPlanner.quoteMediaRequest(
+        media: media, hasSideThumbnail: hasSideThumbnail, columnWidth: availableWidth,
+        owner: owner, imageQuality: imageQuality, environment: environment, scale: scale)
+      {
         RemoteImage(
-          request: ImageRequest(
-            resource: resource, access: .account(owner), preference: imageQuality,
-            environment: environment, maximumDimension: maximumDimension),
+          request: request,
           loader: images, contentMode: .fill, showsRetryControl: false)
       } else {
         Rectangle().fill(.quaternary)

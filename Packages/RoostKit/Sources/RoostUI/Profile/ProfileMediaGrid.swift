@@ -43,11 +43,11 @@ struct ProfileMediaTile: View {
         open(media)
       } label: {
         MediaPreviewTile(aspectRatio: 1) {
-          if let url = media.previewURL, let resource = try? ImageVariantResolver.resolve(url) {
+          if let request = TimelineImageRequestPlanner.profileMediaGridRequest(
+            media: media, owner: post.owner, environment: environment)
+          {
             RemoteImage(
-              request: ImageRequest(
-                resource: resource, access: .account(post.owner),
-                environment: environment, maximumDimension: 600),
+              request: request,
               loader: images, contentMode: .fill)
           } else {
             Image(systemName: "photo").frame(maxWidth: .infinity, maxHeight: .infinity)

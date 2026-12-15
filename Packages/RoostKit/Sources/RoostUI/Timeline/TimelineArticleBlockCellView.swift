@@ -117,12 +117,13 @@ struct TimelineArticleBlockCellView: View {
     }()
     let needsDimensionLock = (media.width ?? 0) <= 0 || (media.height ?? 0) <= 0
     MediaPreviewTile(aspectRatio: ratio, maximumHeight: mediaMaximumHeight) {
-      if let resource {
+      if let resource,
+        let request = TimelineImageRequestPlanner.postMediaRequest(
+          media: media, resource: resource, columnWidth: contentWidth, owner: post.owner,
+          imageQuality: display.imageQuality, environment: environment, scale: scale)
+      {
         RemoteImage(
-          request: ImageRequest(
-            resource: resource, access: .account(post.owner), preference: display.imageQuality,
-            environment: environment,
-            maximumDimension: ImageRequest.displayDimension(contentWidth * scale)),
+          request: request,
           loader: images, contentMode: .fill,
           showsRetryControl: true, imageLabel: media.alt ?? String(localized: "Post media"),
           onDecodedDimensions: needsDimensionLock

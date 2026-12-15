@@ -77,7 +77,9 @@ public struct ImageRequest: Sendable, Hashable {
   public let maximumDimension: Int
   public let priority: NetworkPriority
   public let cachePolicy: ImageCachePolicy
+  public static let backgroundPriority: NetworkPriority = .background
   public static let normalPriority: NetworkPriority = .normal
+  public static let interactivePriority: NetworkPriority = .interactive
   public init(
     resource: ImageResource, access: ImageAccess = .publicResource,
     preference: ImageQualityPreference = .auto, environment: MediaEnvironment,

@@ -22,9 +22,12 @@ struct InlineMediaTile<Preview: View>: View {
   let openGallery: () -> Void
   var zoomSource: ReadingZoomSource? = nil
   var playbackContext: MediaPlaybackContext? = nil
+  var isCarouselCurrent: Bool = true
   @ViewBuilder let preview: () -> Preview
   @Environment(\.readingServices.preferences) private var preferences
   @Environment(\.readingServices.inlinePlaybackPool) private var pool
+  @Environment(\.postContext.inlinePlaybackCoordinator) private var coordinator
+  @Environment(\.postContext.hostedItemID) private var hostedItemID
   @Environment(\.inlinePlaybackEnabled) private var enabled
   @Environment(\.scenePhase) private var scene
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -34,10 +37,6 @@ struct InlineMediaTile<Preview: View>: View {
   #else
     private let systemAutoplayEnabled = true
   #endif
-  @State private var visible = false
-  @State private var requested = false
-  @State private var paused = false
-  @State private var attempt: UInt64 = 0
   @State private var playbackBox = LazyStateBox<InlinePlaybackModel>()
   private var playback: InlinePlaybackModel { playbackBox.value }
   private struct Input: Equatable {
@@ -49,26 +48,33 @@ struct InlineMediaTile<Preview: View>: View {
     let quality: VideoQuality
     let selected: Bool
     let keepsPausedSession: Bool
+    let suspended: Bool
     let context: MediaPlaybackContext?
   }
-  private var active: Bool { enabled && scene == .active }
+  private var active: Bool { enabled && scene == .active && !playback.isPlaybackSuspended }
+  private var visible: Bool { playback.isVisibleInViewport }
   private var running: Bool {
     playback.phase == .playing || playback.phase == .preparing || playback.phase == .buffering
   }
   private var playbackName: String {
     running ? String(localized: "Pause media") : String(localized: "Play media")
   }
-  private var permitted: Bool {
+  private var allowsAutoplay: Bool {
     InlinePlaybackPolicy.permits(
-      kind: media.kind, visible: visible, active: active, requested: requested, paused: paused,
+      kind: media.kind, visible: true, active: true, requested: false, paused: false,
       reduceMotion: reduceMotion, environment: environment,
       systemAutoplayEnabled: systemAutoplayEnabled, autoplay: preferences?.mediaAutoplay ?? .wifi)
   }
+  private var permitted: Bool {
+    InlinePlaybackPolicy.permits(
+      kind: media.kind, visible: visible, active: active, requested: playback.isManualRequest,
+      paused: playback.isPausedByUser, reduceMotion: reduceMotion, environment: environment,
+      systemAutoplayEnabled: systemAutoplayEnabled, autoplay: preferences?.mediaAutoplay ?? .wifi)
+  }
   private var keepsPausedSession: Bool {
-    visible && active && paused
+    visible && active && playback.isPausedByUser
       && playback.presents(media, owner: owner, context: playbackContext)
   }
-  private var eligible: Bool { permitted || keepsPausedSession }
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       // The preview opens the gallery; its separate 44-point play control overlays the image.
@@ -100,19 +106,18 @@ struct InlineMediaTile<Preview: View>: View {
           playControl(elapsedSeconds: nil)
         }
       }
-      .modifier(
-        TimelineCellVisibilityModifier(
-          threshold: .half,
-          onVisibilityChange: { visible = $0 },
-          onImmediateOffscreen: {
-            visible = false
-            requested = false
-            paused = false
-            if let playback = playbackBox.existing {
-              pool?.remove(playback.id)
-              playback.stop()
-            }
-          }))
+      #if canImport(UIKit)
+        .background {
+          if let coordinator {
+            InlineMediaTileAnchor(
+              coordinator: coordinator,
+              model: playback,
+              itemID: hostedItemID,
+              allowsAutoplay: allowsAutoplay,
+              isCarouselCurrent: isCarouselCurrent)
+          }
+        }
+      #endif
       if playback.phase == .failed {
         Text("Video unavailable").font(.caption)
           .fixedSize(horizontal: false, vertical: true)
@@ -120,23 +125,12 @@ struct InlineMediaTile<Preview: View>: View {
           .padding(8).background(.regularMaterial)
           .allowsHitTesting(false)
       }
-
     }
     .clipped().contentShape(Rectangle())
-    .onChange(of: eligible, initial: true) { nominate() }
-    .onChange(of: requested) { nominate() }
     .onChange(of: playback.completed) {
       if playback.completed {
-        paused = true
-        requested = false
-      }
-    }
-    // Scrolling out ends the player; a temporary cover only pauses it (see the task below).
-    .onChange(of: visible) {
-      if !visible {
-        requested = false
-        paused = false
-        playback.stop()
+        playback.markCompleted()
+        coordinator?.tileDidPause(id: playback.id)
       }
     }
     #if canImport(UIKit)
@@ -154,37 +148,43 @@ struct InlineMediaTile<Preview: View>: View {
       .task(
         id: Input(
           media: media, owner: owner, permitted: permitted, environment: environment,
-          attempt: attempt, quality: preferences?.videoQuality ?? .auto,
-          selected: pool?.selected == playback.id, keepsPausedSession: keepsPausedSession,
-          context: playbackContext)
+          attempt: playback.manualAttempt, quality: preferences?.videoQuality ?? .auto,
+          selected: playback.isSelectedByController, keepsPausedSession: keepsPausedSession,
+          suspended: playback.isPlaybackSuspended, context: playbackContext)
       ) {
-        guard eligible, let pool, pool.selected == playback.id,
-          playbackContext?.accepts(owner) != false
-        else {
-          // A drawer, sheet or Control Center over a visible tile keeps the session paused,
-          // with the person's request, to resume when the page is active again.
-          if visible, !active, playbackContext?.accepts(owner) != false,
-            playback.presents(media, owner: owner, context: playbackContext)
-          {
-            playback.suspend()
-          } else {
-            playback.stop()
-          }
+        guard let pool, playbackContext?.accepts(owner) != false else {
+          playback.stop()
+          return
+        }
+        // A drawer, sheet or Control Center over a visible tile keeps the session paused,
+        // with the person's request, to resume when the page is active again.
+        if visible, !active || playback.isPlaybackSuspended,
+          playback.presents(media, owner: owner, context: playbackContext)
+        {
+          playback.suspend()
           return
         }
         if keepsPausedSession {
           playback.pause()
           return
         }
-        await playback.startAfterDwellIfNeeded(
+        guard permitted, playback.isSelectedByController else {
+          playback.stop()
+          return
+        }
+        await playback.start(
           media: media, owner: owner, images: images, pool: pool, environment: environment,
-          quality: preferences?.videoQuality ?? .auto, manual: requested, context: playbackContext)
+          quality: preferences?.videoQuality ?? .auto, manual: playback.isManualRequest,
+          context: playbackContext)
       }
     #endif
     .onDisappear {
+      // Stop playback and clear transient visibility on navigation push or cell hide without
+      // unregistering from the coordinator: NavigationStack push fires `.onDisappear` without
+      // dismantling `InlineMediaTileAnchor`, so keeping the registration lets `viewDidAppear`
+      // resume selection immediately on pop. Actual removal unregisters in `dismantleUIView`.
       if let playback = playbackBox.existing {
-        pool?.remove(playback.id)
-        playback.stop()
+        playback.resetTileForOffscreen()
       }
     }
   }
@@ -208,13 +208,11 @@ struct InlineMediaTile<Preview: View>: View {
         horizontalPadding: 8
       ) {
         if running {
-          paused = true
-          requested = false
-          playback.pause()
+          playback.markManualPause()
+          coordinator?.tileDidPause(id: playback.id)
         } else {
-          paused = false
-          requested = true
-          attempt &+= 1
+          playback.markManualPlay()
+          coordinator?.requestManualPlay(id: playback.id)
         }
       }
       .fixedSize().disabled(!visible || !active || pool == nil)
@@ -224,13 +222,211 @@ struct InlineMediaTile<Preview: View>: View {
         .padding(8).mediaBadge(in: Capsule()).padding(8)
     #endif
   }
-  private func nominate() {
-    pool?.nominate(playback.id, eligible: eligible, manual: requested)
-
-  }
 }
 
 #if canImport(UIKit)
+  /// Zero-chrome UIKit anchor view reporting one media tile's frame (and any enclosing carousel
+  /// clip rect) to `TimelineInlinePlaybackCoordinator` in the reading list's coordinate space.
+  @MainActor private struct InlineMediaTileAnchor: UIViewRepresentable {
+    let coordinator: TimelineInlinePlaybackCoordinator
+    let model: InlinePlaybackModel
+    let itemID: TimelineListItemID?
+    let allowsAutoplay: Bool
+    let isCarouselCurrent: Bool
+
+    func makeCoordinator() -> Registration { Registration() }
+
+    func makeUIView(context: Context) -> AnchorView {
+      let view = AnchorView()
+      view.backgroundColor = .clear
+      view.isUserInteractionEnabled = false
+      view.isAccessibilityElement = false
+      context.coordinator.attach(
+        view: view,
+        coordinator: coordinator,
+        model: model,
+        itemID: itemID,
+        allowsAutoplay: allowsAutoplay,
+        isCarouselCurrent: isCarouselCurrent)
+      return view
+    }
+
+    func updateUIView(_ view: AnchorView, context: Context) {
+      context.coordinator.update(
+        view: view,
+        coordinator: coordinator,
+        model: model,
+        itemID: itemID,
+        allowsAutoplay: allowsAutoplay,
+        isCarouselCurrent: isCarouselCurrent)
+    }
+
+    static func dismantleUIView(_ view: AnchorView, coordinator: Registration) {
+      view.onGeometryChange = nil
+      coordinator.detach()
+    }
+
+    @MainActor final class Registration {
+      private weak var activeCoordinator: TimelineInlinePlaybackCoordinator?
+      private weak var activeModel: InlinePlaybackModel?
+      private var registeredID: UUID?
+
+      func attach(
+        view: AnchorView,
+        coordinator: TimelineInlinePlaybackCoordinator,
+        model: InlinePlaybackModel,
+        itemID: TimelineListItemID?,
+        allowsAutoplay: Bool,
+        isCarouselCurrent: Bool
+      ) {
+        detach()
+        activeCoordinator = coordinator
+        activeModel = model
+        registeredID = model.id
+        model.onPoolEvicted = { [weak coordinator, weak model] in
+          guard let model else { return }
+          model.clearManualRequest()
+          coordinator?.tileWasEvictedByPool(id: model.id)
+        }
+        view.onGeometryChange = { [weak coordinator] in
+          coordinator?.requestDeferredEvaluation()
+        }
+        let record = TimelineInlinePlaybackCoordinator.TileRecord(
+          id: model.id,
+          itemID: itemID,
+          allowsAutoplay: allowsAutoplay,
+          isCarouselCurrent: isCarouselCurrent,
+          isManual: model.isManualRequest,
+          manualSequence: 0,
+          isPaused: model.isPausedByUser,
+          frameProvider: { [weak view] in
+            guard let view else { return nil }
+            return Self.geometry(for: view)
+          },
+          hasLiveSession: { [weak model] in
+            model?.hasActiveSession == true
+          },
+          applyVisibility: { [weak model] visible in
+            model?.setVisibleInViewport(visible)
+          },
+          applySelected: { [weak model] selected in
+            model?.setControllerSelected(selected)
+          },
+          applySuspended: { [weak model] suspended in
+            model?.setPlaybackSuspended(suspended)
+            if suspended { model?.suspend() }
+          },
+          applyOffscreen: { [weak model] in
+            model?.resetTileForOffscreen()
+          },
+          clearManualState: { [weak model] in
+            model?.clearManualRequest()
+          })
+        coordinator.register(record)
+      }
+
+      func update(
+        view: AnchorView,
+        coordinator: TimelineInlinePlaybackCoordinator,
+        model: InlinePlaybackModel,
+        itemID: TimelineListItemID?,
+        allowsAutoplay: Bool,
+        isCarouselCurrent: Bool
+      ) {
+        if activeCoordinator !== coordinator || registeredID != model.id
+          || !coordinator.isRegistered(id: model.id)
+        {
+          attach(
+            view: view,
+            coordinator: coordinator,
+            model: model,
+            itemID: itemID,
+            allowsAutoplay: allowsAutoplay,
+            isCarouselCurrent: isCarouselCurrent)
+          return
+        }
+        coordinator.updateMetadata(
+          id: model.id,
+          itemID: itemID,
+          allowsAutoplay: allowsAutoplay,
+          isCarouselCurrent: isCarouselCurrent,
+          isPaused: model.isPausedByUser)
+      }
+
+      func detach() {
+        if let id = registeredID {
+          activeCoordinator?.unregister(id: id)
+        }
+        activeModel?.onPoolEvicted = nil
+        activeModel?.resetTileForOffscreen()
+        activeCoordinator = nil
+        activeModel = nil
+        registeredID = nil
+      }
+
+      private static func geometry(for view: UIView) -> (frame: CGRect, clipRect: CGRect?)? {
+        guard view.window != nil, !view.isHidden, view.alpha > 0.01,
+          view.bounds.width > 0, view.bounds.height > 0
+        else { return nil }
+        var collectionView: UICollectionView?
+        var enclosingCell: UICollectionViewCell?
+        var nestedScrollViews: [UIScrollView] = []
+        var cursor = view.superview
+        while let current = cursor {
+          if current.isHidden || current.alpha <= 0.01 { return nil }
+          if enclosingCell == nil, let cell = current as? UICollectionViewCell {
+            enclosingCell = cell
+          }
+          if let cv = current as? UICollectionView {
+            collectionView = cv
+            break
+          }
+          if let scroll = current as? UIScrollView {
+            nestedScrollViews.append(scroll)
+          }
+          cursor = current.superview
+        }
+        guard let collectionView else { return nil }
+        if let hosted = enclosingCell as? TimelineHostedCollectionCell {
+          guard hosted.hostedVisibility?.isDisplayed == true else { return nil }
+        } else if let cell = enclosingCell {
+          guard collectionView.visibleCells.contains(where: { $0 === cell }) else { return nil }
+        }
+        let frame = view.convert(view.bounds, to: collectionView)
+        var clipRect: CGRect?
+        for scroll in nestedScrollViews {
+          let rect = scroll.convert(scroll.bounds, to: collectionView)
+          clipRect = clipRect.map { $0.intersection(rect) } ?? rect
+        }
+        return (frame, clipRect)
+      }
+    }
+
+    final class AnchorView: UIView {
+      var onGeometryChange: (() -> Void)?
+      private var lastReportedBounds: CGRect = .zero
+
+      override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil {
+          onGeometryChange?()
+        }
+      }
+
+      override func layoutSubviews() {
+        super.layoutSubviews()
+        if abs(bounds.width - lastReportedBounds.width) > 0.5
+          || abs(bounds.height - lastReportedBounds.height) > 0.5
+        {
+          lastReportedBounds = bounds
+          if bounds.width > 0, bounds.height > 0 {
+            onGeometryChange?()
+          }
+        }
+      }
+    }
+  }
+
   @MainActor private struct InlinePlayerSurface: UIViewRepresentable {
     let model: InlinePlaybackModel
     func makeCoordinator() -> Coordinator { Coordinator(model: model, token: model.generation) }

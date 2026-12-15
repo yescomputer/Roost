@@ -146,6 +146,7 @@ extension TimelinePageView {
           pageState: pageState,
           cacheState: model.cacheState,
           isDetailPage: query.timeline == .post,
+          isPageVisible: onScreen && pageVisible,
           isPageActive: active,
           isLocalSearch: isLocalSearch,
           localSearchText: model.localSearchText,

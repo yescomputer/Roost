@@ -7,7 +7,7 @@ import RoostIdentity
 import RoostMedia
 
 /// One inline player per scene. A newly claimed tile stops and releases the previous one;
-/// losing a claim never causes an automatic retry loop between two visible GIFs.
+/// selection is driven by the active reading list controller rather than per-tile nomination.
 @MainActor @Observable final class InlinePlaybackPool {
   #if DEBUG
     @ObservationIgnored var debugProbeSink = DebugProbeSink()
@@ -20,20 +20,28 @@ import RoostMedia
       MediaPlayerSession(plan)
     }
   #endif
+  /// Currently selected inline tile ID for the active scene. `InlineMediaTile.body` intentionally
+  /// does not observe this property; per-tile selection is pushed directly to affected tiles by
+  /// `TimelineInlinePlaybackCoordinator` so sibling tiles do not re-evaluate.
   private(set) var selected: UUID?
-  @ObservationIgnored private var candidates: [UUID] = []
-  func nominate(_ id: UUID, eligible: Bool, manual: Bool) {
-    if !eligible {
-      candidates.removeAll { $0 == id }
-    } else if manual {
-      candidates.removeAll { $0 == id }
-      candidates.insert(id, at: 0)
-    } else if !candidates.contains(id) {
-      candidates.append(id)
+  @ObservationIgnored private var activeOwnerID: UUID?
+
+  func setSelected(_ id: UUID?, owner ownerID: UUID) {
+    if id != nil {
+      activeOwnerID = ownerID
+      if selected != id { selected = id }
+    } else if activeOwnerID == ownerID {
+      activeOwnerID = nil
+      if selected != nil { selected = nil }
     }
-    selected = candidates.first
   }
-  func remove(_ id: UUID) { nominate(id, eligible: false, manual: false) }
+
+  func clearOwner(_ ownerID: UUID) {
+    if activeOwnerID == ownerID {
+      activeOwnerID = nil
+      if selected != nil { selected = nil }
+    }
+  }
 
   private var current: (id: UUID, stop: @MainActor () -> Void)?
   func claim(_ id: UUID, stop: @escaping @MainActor () -> Void) {
@@ -249,16 +257,20 @@ extension InlinePlaybackSession {
 }
 
 @MainActor @Observable final class InlinePlaybackModel: LazyStateInitializable {
-  /// Dwell before automatic inline playback allocates a player session so fast-scrolled tiles do
-  /// not create and tear down AVPlayers. Manual taps and live-session resumes start immediately.
-  static let automaticStartDwell: Duration = .milliseconds(200)
-
   var position: Double? { session?.position }
   var phase: PlaybackPhase { playback.phase }
   var firstFrameReady: Bool { playback.hasFirstFrame }
   @ObservationIgnored private let playback: PlaybackState
   private(set) var player: AVPlayer?
   private(set) var completed = false
+  /// Per-tile controller-driven and manual interaction state. Mutating these on the outgoing and
+  /// incoming tiles leaves sibling `InlineMediaTile` views completely untouched.
+  private(set) var isSelectedByController = false
+  private(set) var isVisibleInViewport = false
+  private(set) var isPlaybackSuspended = false
+  private(set) var isManualRequest = false
+  private(set) var isPausedByUser = false
+  private(set) var manualAttempt: UInt64 = 0
   @ObservationIgnored let id = UUID()
   private(set) var generation: UInt64 = 0
   @ObservationIgnored private var input: Input?
@@ -273,6 +285,7 @@ extension InlinePlaybackSession {
   @ObservationIgnored private var userPaused = false
   @ObservationIgnored private var pendingResumePosition: Double?
   @ObservationIgnored private var loadToken: UInt64 = 0
+  @ObservationIgnored var onPoolEvicted: (@MainActor () -> Void)?
   @ObservationIgnored private let makeSession:
     (@MainActor (PlaybackPlan) -> any InlinePlaybackSession)?
 
@@ -287,27 +300,44 @@ extension InlinePlaybackSession {
     self.makeSession = makeSession
     playback = PlaybackState(diagnostics: diagnostics)
   }
+  var hasActiveSession: Bool { session != nil }
+  func setControllerSelected(_ selected: Bool) {
+    if isSelectedByController != selected { isSelectedByController = selected }
+  }
+  func setVisibleInViewport(_ visible: Bool) {
+    if isVisibleInViewport != visible { isVisibleInViewport = visible }
+  }
+  func setPlaybackSuspended(_ suspended: Bool) {
+    if isPlaybackSuspended != suspended { isPlaybackSuspended = suspended }
+  }
+  func markManualPlay() {
+    if isPausedByUser { isPausedByUser = false }
+    if !isManualRequest { isManualRequest = true }
+    manualAttempt &+= 1
+  }
+  func markManualPause() {
+    if !isPausedByUser { isPausedByUser = true }
+    if isManualRequest { isManualRequest = false }
+    pause()
+  }
+  func markCompleted() {
+    if !isPausedByUser { isPausedByUser = true }
+    if isManualRequest { isManualRequest = false }
+  }
+  func clearManualRequest() {
+    if isManualRequest { isManualRequest = false }
+  }
+  func resetTileForOffscreen() {
+    if isVisibleInViewport { isVisibleInViewport = false }
+    if isSelectedByController { isSelectedByController = false }
+    if isManualRequest { isManualRequest = false }
+    if isPausedByUser { isPausedByUser = false }
+    if isPlaybackSuspended { isPlaybackSuspended = false }
+    stop()
+  }
   func presents(_ media: Media, owner: AccountRef, context: MediaPlaybackContext?) -> Bool {
     session != nil && input == Input(media: media, owner: owner, context: context)
       && context?.accepts(owner) != false
-  }
-  func startAfterDwellIfNeeded(
-    media: Media, owner: AccountRef, images: any ImageLoading, pool: InlinePlaybackPool,
-    environment: MediaEnvironment, quality: VideoQuality = .auto, manual: Bool,
-    context: MediaPlaybackContext? = nil,
-    sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
-  ) async {
-    if !manual, !presents(media, owner: owner, context: context) {
-      do {
-        try await sleep(Self.automaticStartDwell)
-      } catch {
-        return
-      }
-      guard !Task.isCancelled else { return }
-    }
-    await start(
-      media: media, owner: owner, images: images, pool: pool, environment: environment,
-      quality: quality, manual: manual, context: context)
   }
   func start(
     media: Media, owner: AccountRef, images: any ImageLoading, pool: InlinePlaybackPool,
@@ -379,7 +409,10 @@ extension InlinePlaybackSession {
         return
       }
       self.pool = pool
-      pool.claim(id) { [weak self] in self?.stop() }
+      pool.claim(id) { [weak self] in
+        self?.onPoolEvicted?()
+        self?.stop()
+      }
       let restored = context?.position(media: media, owner: owner) ?? previous
       // A pause issued while authorization was pending wins over the original start intent.
       userPaused = userPaused || (!manual && restored?.paused == true)
@@ -469,17 +502,23 @@ extension InlinePlaybackSession {
     return input.context?.accepts(input.owner) != false
   }
   func stop(outcome: PlaybackOutcome = .cancelled) {
+    guard
+      session != nil || player != nil || input != nil || phase != .idle || pool != nil
+        || completed
+    else {
+      return
+    }
     rememberPosition()
     playback.reset(outcome: outcome)
     generation &+= 1
-    completed = false
+    if completed { completed = false }
     input = nil
     plan = nil
     userPaused = false
     pendingResumePosition = nil
     session?.stop()
     session = nil
-    player = nil
+    if player != nil { player = nil }
     pool?.release(id)
     pool = nil
   }

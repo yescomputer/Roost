@@ -69,7 +69,7 @@
     var sortAnchorState = TimelineSortAnchorState()
     var appliedSectionControlsToken: AnyHashable?
     var appliedHasStickySectionControls = false
-    var lastAppliedPageActive = true
+    var lastAppliedPageVisible = true
     var lastConfiguredEmptyStateHeight: CGFloat = 0
     var pendingAnimatedScrollToTop = false
     var detachedNormalizedOffset: CGFloat?
@@ -77,6 +77,8 @@
     var pendingReattachNormalizedOffset: CGFloat?
     weak var homeStripBridge: HomeStripBridge?
     weak var boundRowState: TimelineRowStateStore?
+    let inlinePlaybackCoordinator = TimelineInlinePlaybackCoordinator()
+    let imagePrefetcher = TimelineImagePrefetcher()
 
     init() {
       let layout = TimelineCollectionLayout()
@@ -92,6 +94,8 @@
 
     isolated deinit {
       refreshTask?.cancel()
+      inlinePlaybackCoordinator.stopAll()
+      imagePrefetcher.cancelAll()
       endDisplayForAllVisibleCells()
       homeStripBridge?.unbindController(self)
       boundRowState?.onItemLayoutStateChanged = nil
@@ -111,8 +115,13 @@
       collectionView.contentInsetAdjustmentBehavior = .automatic
       collectionView.selfSizingInvalidation = .enabledIncludingConstraints
       collectionView.delegate = self
+      collectionView.prefetchDataSource = self
+      collectionView.isPrefetchingEnabled = true
       collectionView.translatesAutoresizingMaskIntoConstraints = false
       attachCollectionViewToRootView()
+      inlinePlaybackCoordinator.viewportProvider = { [weak self] in
+        self?.visibleContentRect()
+      }
 
       configureLayoutCallbacks()
       configureDataSource()
@@ -178,6 +187,7 @@
         lastReportedContentHeight = currentContentHeight
         reportViewportMetrics()
       }
+      inlinePlaybackCoordinator.requestDeferredEvaluation()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -192,6 +202,10 @@
       restoreReappearAnchorIfNeeded()
       reportViewportMetrics()
       updateVisibleCellsAndEntries()
+      if let input = currentInput {
+        syncInlinePlaybackState(for: input)
+      }
+      inlinePlaybackCoordinator.requestDeferredEvaluation()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -201,6 +215,8 @@
 
     override func viewDidDisappear(_ animated: Bool) {
       super.viewDidDisappear(animated)
+      inlinePlaybackCoordinator.stopAll()
+      imagePrefetcher.cancelAll()
       endDisplayForAllVisibleCells()
     }
 
@@ -234,6 +250,8 @@
     func tearDown() {
       refreshTask?.cancel()
       refreshTask = nil
+      inlinePlaybackCoordinator.stopAll()
+      imagePrefetcher.cancelAll()
       endDisplayForAllVisibleCells()
       homeStripBridge?.unbindController(self)
       homeStripBridge = nil
@@ -294,11 +312,17 @@
       if cell.hostedItemID == itemID, let existing = cell.hostedVisibility {
         visibility = existing
       } else {
+        if let previousItemID = cell.hostedItemID {
+          inlinePlaybackCoordinator.endDisplay(for: previousItemID)
+        }
         cell.hostedVisibility?.endDisplay()
         let created = TimelineHostedCellVisibility()
         cell.hostedVisibility = created
         cell.hostedItemID = itemID
         visibility = created
+      }
+      cell.onPrepareForReuseItem = { [weak self] oldID in
+        self?.inlinePlaybackCoordinator.endDisplay(for: oldID)
       }
 
       let containerWidth = collectionView.bounds.width
@@ -307,7 +331,10 @@
         lastConfiguredEmptyStateHeight = viewportHeight
       }
       let cellEnvironment = input.environment.withCellContext(
-        containerWidth: containerWidth, visibility: visibility)
+        containerWidth: containerWidth,
+        visibility: visibility,
+        inlinePlaybackCoordinator: inlinePlaybackCoordinator,
+        itemID: itemID)
 
       cell.contentConfiguration = UIHostingConfiguration {
         TimelineHostedItemRootView(
@@ -360,12 +387,14 @@
       syncCollectionInteractionProperties(for: input)
       syncReadingChromeInput(input)
 
-      let becameInactive =
-        previousInput != nil && !pageIdentityChanged && lastAppliedPageActive && !input.isPageActive
-      let becameActive =
-        previousInput != nil && !pageIdentityChanged && !lastAppliedPageActive && input.isPageActive
-      lastAppliedPageActive = input.isPageActive
-      if becameInactive {
+      let becameHidden =
+        previousInput != nil && !pageIdentityChanged && lastAppliedPageVisible
+        && !input.isPageVisible
+      let becameVisible =
+        previousInput != nil && !pageIdentityChanged && !lastAppliedPageVisible
+        && input.isPageVisible
+      lastAppliedPageVisible = input.isPageVisible
+      if becameHidden {
         handleBecameInactive()
       }
 
@@ -385,6 +414,12 @@
         appliedEnvironment.map { input.environment.renderingDiffers(from: $0) } ?? false
       let envLayoutChanged =
         appliedEnvironment.map { input.environment.layoutHeightDiffers(from: $0) } ?? false
+      let envImagePrefetchChanged =
+        appliedEnvironment.map { input.environment.imagePrefetchDiffers(from: $0) } ?? false
+        || previousInput.map {
+          $0.dependencies.mediaEnvironment != input.dependencies.mediaEnvironment
+        }
+          ?? false
       appliedEnvironment = input.environment
       if envRenderingChanged || layoutKeyInvalidated || envLayoutChanged {
         environmentGeneration &+= 1
@@ -531,18 +566,24 @@
       }
       updateShortThreadTrailingInsetIfNeeded(
         explicitFocalIntraRowOffset: explicitFocalOffset(from: positioningAction))
-      if becameActive {
+      if becameVisible {
         handleBecameActive()
       } else {
         reportViewportMetrics()
         updateVisibleCellsAndEntries()
       }
+      syncInlinePlaybackState(for: input)
+      reconcileImagePrefetching(
+        for: input,
+        validItems: newSet,
+        invalidateAll: envImagePrefetchChanged || layoutKeyInvalidated)
       recordStableVisualAnchorIfReady()
       let currentContentHeight = collectionView.contentSize.height
       if abs(currentContentHeight - lastReportedContentHeight) > 0.5 {
         lastReportedContentHeight = currentContentHeight
         reportViewportMetrics()
       }
+      inlinePlaybackCoordinator.requestDeferredEvaluation()
     }
   }
 #endif

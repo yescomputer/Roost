@@ -695,7 +695,8 @@ private final class FrameAnchorSampler: NSObject {
         TimelineCollectionInput(
           query: query, account: owner, model: model, renderingID: model.renderingID,
           rows: model.rows, pageState: model.state, cacheState: model.cacheState,
-          isDetailPage: false, isPageActive: true, isLocalSearch: false, localSearchText: "",
+          isDetailPage: false, isPageVisible: true, isPageActive: true, isLocalSearch: false,
+          localSearchText: "",
           profilePostSort: .latest,
           dismissesKeyboardInteractively: false, usesHardTopScrollEdge: false,
           supportsReadingChrome: true,

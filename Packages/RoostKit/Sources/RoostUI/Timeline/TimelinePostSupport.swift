@@ -346,7 +346,7 @@ struct PostMediaCarousel<Cell: View>: View {
   let stateKey: TimelineRowStateKey?
   let aspectRatio: (Media) -> CGFloat
   let itemWidth: (CGFloat) -> CGFloat
-  @ViewBuilder let cell: (Media, CGFloat) -> Cell
+  @ViewBuilder let cell: (Media, CGFloat, Bool) -> Cell
 
   @State private var localSelectedMedia: MediaIdentity?
   @State private var scrollPosition = ScrollPosition(idType: MediaIdentity.self)
@@ -361,7 +361,7 @@ struct PostMediaCarousel<Cell: View>: View {
     stateKey: TimelineRowStateKey?,
     aspectRatio: @escaping (Media) -> CGFloat,
     itemWidth: @escaping (CGFloat) -> CGFloat,
-    @ViewBuilder cell: @escaping (Media, CGFloat) -> Cell
+    @ViewBuilder cell: @escaping (Media, CGFloat, Bool) -> Cell
   ) {
     self.media = media
     self.rowState = rowState
@@ -403,12 +403,13 @@ struct PostMediaCarousel<Cell: View>: View {
 
   var body: some View {
     let current = selectedMedia
+    let activeID = current ?? media.first?.id
     ScrollViewReader { proxy in
       ScrollView(.horizontal) {
         HStack(alignment: .top, spacing: ReadingStyle.columnSpacing) {
           ForEach(media) { item in
             let ratio = aspectRatio(item)
-            cell(item, ratio)
+            cell(item, ratio, item.id == activeID)
               .frame(width: itemWidth(ratio))
               .id(item.id)
           }

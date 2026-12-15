@@ -116,6 +116,11 @@ nonisolated struct TimelineRowStateKey: Hashable, Sendable {
     slot(for: key).isMediaWarningRevealed
   }
 
+  /// Non-allocating lookup for prefetching offscreen rows without creating or evicting slots.
+  func existingMediaWarningRevealed(for key: TimelineRowStateKey) -> Bool {
+    slots[key]?.isMediaWarningRevealed ?? false
+  }
+
   func setMediaWarningRevealed(_ revealed: Bool, for key: TimelineRowStateKey) {
     if !revealed, slots[key] == nil { return }
     let target = slot(for: key)

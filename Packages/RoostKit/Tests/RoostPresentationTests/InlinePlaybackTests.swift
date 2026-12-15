@@ -4,6 +4,7 @@ import RoostDomain
 import RoostIdentity
 import RoostMedia
 import RoostProtocol
+import SwiftUI
 import Testing
 
 @testable import RoostUI
@@ -168,146 +169,254 @@ import Testing
     lateEnd?()
     #expect(model.phase == .failed)
   }
-  @Test func nominationIsStableAndManualPlaybackTakesPriorityWithoutAnAutoplayLoop() {
+  @Test func poolOwnershipPreventsInactiveListFromClearingActiveListSelection() {
     let pool = InlinePlaybackPool()
-    let a = UUID()
-    let b = UUID()
-    let c = UUID()
-    pool.nominate(a, eligible: true, manual: false)
-    pool.nominate(b, eligible: true, manual: false)
-    pool.nominate(c, eligible: true, manual: false)
-    #expect(pool.selected == a)
-    pool.nominate(b, eligible: true, manual: true)
-    pool.nominate(a, eligible: true, manual: false)
-    #expect(pool.selected == b)
-    pool.remove(b)
-    #expect(pool.selected == a)
-    pool.remove(a)
-    #expect(pool.selected == c)
-    pool.remove(c)
+    let listA = UUID()
+    let listB = UUID()
+    let tile1 = UUID()
+    let tile2 = UUID()
+
+    pool.setSelected(tile1, owner: listA)
+    #expect(pool.selected == tile1)
+
+    // Another active list takes selection ownership; the old list clearing itself must not wipe it.
+    pool.setSelected(tile2, owner: listB)
+    #expect(pool.selected == tile2)
+    pool.clearOwner(listA)
+    #expect(pool.selected == tile2)
+
+    pool.clearOwner(listB)
     #expect(pool.selected == nil)
   }
 
-  @Test func automaticStartDwellsBeforeCreatingSessionWhileManualAndResumeStartImmediately()
-    async throws
-  {
-    actor DwellGate {
-      private var recordedDurations: [Duration] = []
-      private var waiting: CheckedContinuation<Void, any Error>?
-      private var enteredWaiter: CheckedContinuation<Void, Never>?
-      private var hasEntered = false
-      private var holdNext = false
-      func hold() {
-        holdNext = true
-        hasEntered = false
-      }
-      func durations() -> [Duration] { recordedDurations }
-      func waitUntilEntered() async {
-        if hasEntered {
-          hasEntered = false
-          return
-        }
-        await withCheckedContinuation { enteredWaiter = $0 }
-      }
-      func sleep(_ duration: Duration) async throws {
-        recordedDurations.append(duration)
-        guard holdNext else { return }
-        holdNext = false
-        try await withTaskCancellationHandler {
-          try await waitForRelease()
-        } onCancel: {
-          Task { await self.cancelWaiting() }
-        }
-      }
-      private func waitForRelease() async throws {
-        try await withCheckedThrowingContinuation {
-          (continuation: CheckedContinuation<Void, any Error>) in
-          if Task.isCancelled {
-            continuation.resume(throwing: CancellationError())
-          } else {
-            waiting = continuation
-            if let waiter = enteredWaiter {
-              enteredWaiter = nil
-              waiter.resume()
-            } else {
-              hasEntered = true
-            }
-          }
-        }
-      }
-      func finish() {
-        waiting?.resume()
-        waiting = nil
-      }
-      private func cancelWaiting() {
-        waiting?.resume(throwing: CancellationError())
-        waiting = nil
-      }
-    }
+  @Test func selectorChoosesClosestToCenterMeetsThresholdAndBreaksTiesDeterministically() {
+    let viewport = CGRect(x: 0, y: 0, width: 390, height: 800)  // centerY = 400
+    let topID = UUID()
+    let centerID = UUID()
+    let bottomID = UUID()
 
-    var created = 0
-    let sessions = [PlaybackSessionDouble(), PlaybackSessionDouble()]
-    var nextIndex = 0
-    let model = InlinePlaybackModel { _ in
-      created += 1
-      let session = sessions[nextIndex]
-      nextIndex += 1
-      return session
-    }
-    let pool = InlinePlaybackPool()
-    let item = try media()
-    let gate = DwellGate()
+    // Two candidates both >= 50% visible: the one closer to center (400) wins over the higher one.
+    let result1 = InlinePlaybackSelector.select(
+      from: [
+        InlinePlaybackCandidate(id: topID, frame: CGRect(x: 16, y: 20, width: 358, height: 200)),
+        InlinePlaybackCandidate(
+          id: centerID, frame: CGRect(x: 16, y: 310, width: 358, height: 200)),
+      ],
+      viewport: viewport)
+    #expect(result1.selectedID == centerID)
+    #expect(result1.visibleIDs == [topID, centerID])
+    #expect(!result1.isManualSelection)
 
-    // Leaving during the automatic dwell cancels before any session is created.
-    await gate.hold()
-    let cancelled = Task {
-      await model.startAfterDwellIfNeeded(
-        media: item, owner: owner, images: ImageAccessDouble(), pool: pool,
-        environment: environment, manual: false, sleep: { try await gate.sleep($0) })
-    }
-    await gate.waitUntilEntered()
-    cancelled.cancel()
-    await cancelled.value
-    #expect(created == 0)
-    #expect(model.phase == .idle)
-    #expect(await gate.durations() == [InlinePlaybackModel.automaticStartDwell])
+    // Scrolling up so the top candidate is now closest to viewport center switches selection.
+    let scrolledViewport = CGRect(x: 0, y: -260, width: 390, height: 800)  // centerY = 140
+    let result2 = InlinePlaybackSelector.select(
+      from: [
+        InlinePlaybackCandidate(id: topID, frame: CGRect(x: 16, y: 20, width: 358, height: 200)),
+        InlinePlaybackCandidate(
+          id: centerID, frame: CGRect(x: 16, y: 310, width: 358, height: 200)),
+      ],
+      viewport: scrolledViewport)
+    #expect(result2.selectedID == topID)
 
-    // Completing the automatic dwell creates and starts the session.
-    await gate.hold()
-    let automatic = Task {
-      await model.startAfterDwellIfNeeded(
-        media: item, owner: owner, images: ImageAccessDouble(), pool: pool,
-        environment: environment, manual: false, sleep: { try await gate.sleep($0) })
-    }
-    await gate.waitUntilEntered()
-    #expect(created == 0)
-    await gate.finish()
-    await automatic.value
-    #expect(created == 1)
-    #expect(sessions[0].played == 1)
+    // Candidate below the 50% visibility threshold is excluded even if no other candidate exists.
+    let barelyVisible = InlinePlaybackSelector.select(
+      from: [
+        InlinePlaybackCandidate(id: topID, frame: CGRect(x: 16, y: -110, width: 358, height: 200))
+      ],
+      viewport: viewport)
+    #expect(barelyVisible.selectedID == nil)
+    #expect(barelyVisible.visibleIDs.isEmpty)
+
+    // Exact 50% visibility qualifies.
+    let halfVisible = InlinePlaybackSelector.select(
+      from: [
+        InlinePlaybackCandidate(id: topID, frame: CGRect(x: 16, y: -100, width: 358, height: 200))
+      ],
+      viewport: viewport)
+    #expect(halfVisible.selectedID == topID)
+
+    // Tie-breaking: equidistant from viewport center (midY 300 vs 500 around center 400) picks higher.
+    let tieResult = InlinePlaybackSelector.select(
+      from: [
+        InlinePlaybackCandidate(
+          id: bottomID, frame: CGRect(x: 16, y: 400, width: 358, height: 200)),
+        InlinePlaybackCandidate(id: topID, frame: CGRect(x: 16, y: 200, width: 358, height: 200)),
+      ],
+      viewport: viewport)
+    #expect(tieResult.selectedID == topID)
+
+    // Non-current carousel item or horizontally clipped item is excluded.
+    let carouselExcluded = InlinePlaybackSelector.select(
+      from: [
+        InlinePlaybackCandidate(
+          id: centerID, frame: CGRect(x: 16, y: 300, width: 358, height: 200),
+          isCarouselCurrent: false),
+        InlinePlaybackCandidate(
+          id: bottomID, frame: CGRect(x: 360, y: 300, width: 300, height: 200),
+          clipRect: CGRect(x: 16, y: 300, width: 358, height: 200)),
+      ],
+      viewport: viewport)
+    #expect(carouselExcluded.selectedID == nil)
+    #expect(carouselExcluded.visibleIDs.isEmpty)
+  }
+
+  @Test func selectorHonorsManualPriorityAndPreventsAutoReplayOfPausedTiles() {
+    let viewport = CGRect(x: 0, y: 0, width: 390, height: 800)
+    let topID = UUID()
+    let centerID = UUID()
+
+    // Manual play on top tile overrides closer-to-center tile while top stays visible.
+    let manualWins = InlinePlaybackSelector.select(
+      from: [
+        InlinePlaybackCandidate(
+          id: topID, frame: CGRect(x: 16, y: 20, width: 358, height: 200),
+          isManual: true, manualSequence: 1, allowsAutoplay: false),
+        InlinePlaybackCandidate(
+          id: centerID, frame: CGRect(x: 16, y: 300, width: 358, height: 200),
+          allowsAutoplay: true),
+      ],
+      viewport: viewport)
+    #expect(manualWins.selectedID == topID)
+    #expect(manualWins.isManualSelection)
+
+    // Once the manual tile scrolls below 50%, automatic selection takes over for the center tile.
+    let manualOffscreen = InlinePlaybackSelector.select(
+      from: [
+        InlinePlaybackCandidate(
+          id: topID, frame: CGRect(x: 16, y: -120, width: 358, height: 200),
+          isManual: true, manualSequence: 1),
+        InlinePlaybackCandidate(
+          id: centerID, frame: CGRect(x: 16, y: 300, width: 358, height: 200)),
+      ],
+      viewport: viewport)
+    #expect(manualOffscreen.selectedID == centerID)
+    #expect(!manualOffscreen.isManualSelection)
+
+    // Manually paused (or completed) tile is never automatically re-selected.
+    let pausedOnly = InlinePlaybackSelector.select(
+      from: [
+        InlinePlaybackCandidate(
+          id: centerID, frame: CGRect(x: 16, y: 300, width: 358, height: 200),
+          isPaused: true, allowsAutoplay: true)
+      ],
+      viewport: viewport)
+    #expect(pausedOnly.selectedID == nil)
+    #expect(pausedOnly.visibleIDs == [centerID])
+  }
+
+  @Test func scrollGateStartsImmediatelyWhenSettledOrManualAndDefersFastScroll() {
+    var gate = InlinePlaybackScrollGate()
+
+    // Initial page mount waits one unified dwell so all initial cells finish layout before
+    // choosing the true center-most video; once settled, stationary lists start immediately.
     #expect(
-      await gate.durations() == [
-        InlinePlaybackModel.automaticStartDwell, InlinePlaybackModel.automaticStartDwell,
-      ])
+      gate.decision(isManual: false, isResumingLiveSession: false, now: 10.0)
+        == .dwell(InlinePlaybackScrollGate.slowScrollDwell))
+    gate.didSettle()
+    #expect(
+      gate.decision(isManual: false, isResumingLiveSession: false, now: 10.0) == .startNow)
 
-    // Resuming an already-presented automatic session skips the dwell.
-    model.suspend()
-    await model.startAfterDwellIfNeeded(
-      media: item, owner: owner, images: ImageAccessDouble(), pool: pool,
-      environment: environment, manual: false, sleep: { try await gate.sleep($0) })
-    #expect(created == 1)
-    #expect(sessions[0].played == 2)
-    #expect(await gate.durations().count == 2)
+    // Fast programmatic scroll (> 600 pt/s) defers automatic start, while manual & resume stay immediate.
+    gate.didScroll(offsetY: 0, now: 10.0)
+    gate.didScroll(offsetY: 200, now: 10.016)  // ~12,500 pt/s
+    #expect(gate.velocityPointsPerSecond > InlinePlaybackScrollGate.fastVelocityThreshold)
+    #expect(
+      gate.decision(isManual: false, isResumingLiveSession: false, now: 10.02)
+        == .deferWhileFast(InlinePlaybackScrollGate.slowScrollDwell))
+    #expect(
+      gate.decision(isManual: true, isResumingLiveSession: false, now: 10.02) == .startNow)
+    #expect(
+      gate.decision(isManual: false, isResumingLiveSession: true, now: 10.02) == .startNow)
 
-    // Manual start bypasses the dwell and creates a session immediately.
-    model.stop()
-    await model.startAfterDwellIfNeeded(
-      media: item, owner: owner, images: ImageAccessDouble(), pool: pool,
-      environment: environment, manual: true, sleep: { try await gate.sleep($0) })
-    #expect(created == 2)
-    #expect(sessions[1].played == 1)
-    #expect(await gate.durations().count == 2)
-    model.stop()
+    // Settling after a flick or scroll returns immediately to `.startNow`.
+    gate.didSettle()
+    #expect(
+      gate.decision(isManual: false, isResumingLiveSession: false, now: 10.03) == .startNow)
+
+    // Slow reading drag (<= 600 pt/s) uses a single 150 ms dwell.
+    gate.scrollPhaseChanged(to: .interacting, now: 11.0)
+    gate.didScroll(offsetY: 200, now: 11.0)
+    gate.didScroll(offsetY: 210, now: 11.05)  // 200 pt/s
+    #expect(
+      gate.decision(isManual: false, isResumingLiveSession: false, now: 11.05)
+        == .dwell(InlinePlaybackScrollGate.slowScrollDwell))
+    gate.scrollPhaseChanged(to: .idle, now: 11.1)
+    #expect(
+      gate.decision(isManual: false, isResumingLiveSession: false, now: 11.1) == .startNow)
+  }
+
+  @Test func coordinatorNotifiesOnlyOutgoingAndIncomingTilesAndSuspendsWithoutTeardown() {
+    @MainActor final class Harness {
+      var now: TimeInterval = 100
+      var viewport = CGRect(x: 0, y: 0, width: 390, height: 800)
+      var selectedCallbacks: [UUID: [Bool]] = [:]
+      var suspendedCallbacks: [UUID: [Bool]] = [:]
+      var offscreenCount: [UUID: Int] = [:]
+    }
+    let harness = Harness()
+    let coordinator = TimelineInlinePlaybackCoordinator(clock: { harness.now })
+    let pool = InlinePlaybackPool()
+    coordinator.pool = pool
+    coordinator.viewportProvider = { harness.viewport }
+
+    let idA = UUID()
+    let idB = UUID()
+    let idC = UUID()
+    harness.selectedCallbacks = [idA: [], idB: [], idC: []]
+    harness.suspendedCallbacks = [idA: [], idB: [], idC: []]
+    harness.offscreenCount = [idA: 0, idB: 0, idC: 0]
+
+    func registerTile(_ id: UUID, y: CGFloat) {
+      coordinator.register(
+        TimelineInlinePlaybackCoordinator.TileRecord(
+          id: id,
+          itemID: nil,
+          allowsAutoplay: true,
+          isCarouselCurrent: true,
+          isManual: false,
+          manualSequence: 0,
+          isPaused: false,
+          frameProvider: { (CGRect(x: 16, y: y, width: 358, height: 180), nil) },
+          hasLiveSession: { false },
+          applyVisibility: { _ in },
+          applySelected: { harness.selectedCallbacks[id, default: []].append($0) },
+          applySuspended: { harness.suspendedCallbacks[id, default: []].append($0) },
+          applyOffscreen: { harness.offscreenCount[id, default: 0] += 1 },
+          clearManualState: {}))
+    }
+
+    registerTile(idA, y: 310)  // centered at 400
+    registerTile(idB, y: 520)  // lower
+    registerTile(idC, y: 40)  // upper sibling
+    coordinator.evaluateNow(forceImmediate: true)
+    #expect(pool.selected == idA)
+    #expect(harness.selectedCallbacks[idA] == [true])
+    #expect(harness.selectedCallbacks[idB] == [])
+    #expect(harness.selectedCallbacks[idC] == [])
+
+    // Shift viewport so B is centered while C remains visible: ONLY A and B receive selection updates.
+    harness.viewport = CGRect(x: 0, y: 200, width: 390, height: 800)  // centerY = 600
+    coordinator.evaluateNow(forceImmediate: true)
+    #expect(pool.selected == idB)
+    #expect(harness.selectedCallbacks[idA] == [true, false])
+    #expect(harness.selectedCallbacks[idB] == [true])
+    #expect(harness.selectedCallbacks[idC] == [])
+
+    // Temporary overlay cover suspends without tearing down tiles.
+    coordinator.setPageVisibility(visible: true, playbackSuspended: true)
+    #expect(harness.suspendedCallbacks[idB] == [true])
+    #expect(harness.offscreenCount[idB] == 0)
+
+    // Unsuspending resumes without offscreen teardown.
+    coordinator.setPageVisibility(visible: true, playbackSuspended: false)
+    #expect(harness.suspendedCallbacks[idB] == [true, false])
+    #expect(harness.offscreenCount[idB] == 0)
+
+    // Hiding the page stops all tiles and clears pool ownership.
+    coordinator.setPageVisibility(visible: false, playbackSuspended: false)
+    #expect(pool.selected == nil)
+    #expect(harness.offscreenCount[idB] == 1)
+    harness.now += 1
   }
 
 }

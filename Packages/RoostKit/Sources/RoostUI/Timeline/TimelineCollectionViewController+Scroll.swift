@@ -185,6 +185,8 @@
       updateShortThreadTrailingInsetIfNeeded()
       reportViewportMetrics()
       updateVisibleCellsAndEntries()
+      imagePrefetcher.cancelAll()
+      inlinePlaybackCoordinator.requestDeferredEvaluation()
       recordStableVisualAnchorIfReady()
     }
 
@@ -333,12 +335,16 @@
       {
         configureHostedCell(hosted, itemID: itemID)
       }
-      guard currentInput?.isPageActive == true else {
+      guard currentInput?.isPageVisible == true else {
         hosted.hostedVisibility?.endDisplay()
+        if let itemID = hosted.hostedItemID {
+          inlinePlaybackCoordinator.endDisplay(for: itemID)
+        }
         return
       }
       let fraction = visibleFraction(for: cell.frame)
       hosted.hostedVisibility?.update(displayed: true, fraction: fraction)
+      inlinePlaybackCoordinator.requestDeferredEvaluation()
     }
 
     func collectionView(
@@ -348,6 +354,9 @@
     ) {
       guard let hosted = cell as? TimelineHostedCollectionCell else { return }
       hosted.hostedVisibility?.endDisplay()
+      if let itemID = hosted.hostedItemID {
+        inlinePlaybackCoordinator.endDisplay(for: itemID)
+      }
       updateVisibleEntriesListOnly()
     }
 
@@ -373,6 +382,7 @@
       restoreStateMachine.userDidBeginInteracting()
       chromeAdapter.willBeginDragging()
       transitionScrollPhase(to: .interacting)
+      inlinePlaybackCoordinator.scrollPhaseChanged(to: .interacting)
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -385,6 +395,7 @@
       preserveVisibleTopAcrossTopInsetChangeIfNeeded(statusBarInsetChanged: false)
       reportViewportMetrics()
       updateVisibleCellsAndEntries()
+      inlinePlaybackCoordinator.didScroll(offsetY: collectionView.contentOffset.y)
       if !layout.suppressesAboveTopCompensation {
         recordStableVisualAnchorIfReady()
       }
@@ -395,9 +406,11 @@
       chromeAdapter.didEndDragging(willDecelerate: decelerate)
       if decelerate {
         transitionScrollPhase(to: .decelerating)
+        inlinePlaybackCoordinator.scrollPhaseChanged(to: .decelerating)
       } else {
         restoreStateMachine.userDidEndInteracting()
         transitionScrollPhase(to: .idle)
+        inlinePlaybackCoordinator.scrollPhaseChanged(to: .idle)
         settleViewportAndSave()
       }
     }
@@ -406,6 +419,7 @@
       chromeAdapter.didEndDecelerating()
       restoreStateMachine.userDidEndInteracting()
       transitionScrollPhase(to: .idle)
+      inlinePlaybackCoordinator.scrollPhaseChanged(to: .idle)
       settleViewportAndSave()
     }
 
@@ -425,6 +439,7 @@
       }
       reportViewportMetrics()
       updateVisibleCellsAndEntries()
+      inlinePlaybackCoordinator.didSettleScroll()
       recordStableVisualAnchorIfReady()
       settleViewportAndSave()
     }
@@ -478,7 +493,7 @@
 
     func updateVisibleCellsAndEntries() {
       guard isViewLoaded else { return }
-      guard let input = currentInput, input.isPageActive else {
+      guard let input = currentInput, input.isPageVisible else {
         endDisplayForAllVisibleCells()
         return
       }
@@ -576,6 +591,8 @@
     // MARK: - Helpers & Viewport Anchor Mapping
 
     func resetStateForNewPage() {
+      inlinePlaybackCoordinator.stopAll()
+      imagePrefetcher.cancelAll()
       endDisplayForAllVisibleCells()
       layout.resetCache()
       restoreStateMachine.resetForNewPage()

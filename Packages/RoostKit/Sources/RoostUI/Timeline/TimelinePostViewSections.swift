@@ -653,7 +653,9 @@ extension TimelinePostView {
         stateKey: postStateKey,
         aspectRatio: { (resolvedMediaRatio($0) ?? 0) > 1 ? 1.2 : 2 / 3 },
         itemWidth: { carouselWidth(ratio: $0) },
-        cell: { media, ratio in mediaCell(media, aspectRatio: ratio, fullWidth: true) }
+        cell: { media, ratio, isCurrent in
+          mediaCell(media, aspectRatio: ratio, fullWidth: true, isCarouselCurrent: isCurrent)
+        }
       )
     } else {
       VStack(spacing: ReadingStyle.columnSpacing) {
@@ -662,7 +664,10 @@ extension TimelinePostView {
     }
   }
 
-  func mediaCell(_ media: Media, aspectRatio: CGFloat? = nil, fullWidth: Bool = false)
+  func mediaCell(
+    _ media: Media, aspectRatio: CGFloat? = nil, fullWidth: Bool = false,
+    isCarouselCurrent: Bool = true
+  )
     -> some View
   {
     VStack(alignment: .leading, spacing: 4) {
@@ -672,7 +677,8 @@ extension TimelinePostView {
             media: media, owner: post.owner, images: images, environment: environment,
             openGallery: { openMedia(media, revealedMediaWarning) },
             zoomSource: zoomSource(.media(media.id)),
-            playbackContext: playbackContext
+            playbackContext: playbackContext,
+            isCarouselCurrent: isCarouselCurrent
           ) { mediaTile(media, grid: true, aspectRatio: aspectRatio, fullWidth: fullWidth) }
         } else {
           Button {
@@ -716,14 +722,14 @@ extension TimelinePostView {
     }()
     let needsDimensionLock = (media.width ?? 0) <= 0 || (media.height ?? 0) <= 0
     MediaPreviewTile(aspectRatio: ratio, maximumHeight: mediaMaximumHeight) {
-      if let resource {
+      if let resource,
+        let request = TimelineImageRequestPlanner.postMediaRequest(
+          media: media, resource: resource, columnWidth: width, owner: post.owner,
+          imageQuality: imageQuality, environment: environment, scale: scale,
+          halfWidth: grid && post.media.count > 1 && !dynamicType.isAccessibilitySize && !fullWidth)
+      {
         RemoteImage(
-          request: ImageRequest(
-            resource: resource, access: .account(post.owner), preference: imageQuality,
-            environment: environment,
-            maximumDimension: ImageRequest.displayDimension(
-              (grid && post.media.count > 1 && !dynamicType.isAccessibilitySize && !fullWidth
-                ? width / 2 : width) * scale)),
+          request: request,
           loader: images, contentMode: .fill,
           showsRetryControl: true, imageLabel: media.alt ?? String(localized: "Post media"),
           onDecodedDimensions: needsDimensionLock

@@ -237,15 +237,16 @@ struct PostCardView: View {
     _ image: PostCard.Image, resource: RoostMedia.ImageResource?, dimension: CGFloat,
     mode: ContentMode = .fill
   ) -> some View {
-    if let resource {
+    if let resource,
+      let request = TimelineImageRequestPlanner.cardImageRequest(
+        image: image, resource: resource, dimension: dimension, owner: owner,
+        imageQuality: imageQuality, environment: environment, scale: scale)
+    {
       let needsDimensionLock = (image.width ?? 0) <= 0 || (image.height ?? 0) <= 0
       // A card remains a single native link, including after an image failure. Avoid putting
       // a retry button inside that link; reopening the page can retry the optional image.
       RemoteImage(
-        request: ImageRequest(
-          resource: resource, access: .account(owner), preference: imageQuality,
-          environment: environment,
-          maximumDimension: ImageRequest.displayDimension(dimension * scale, limit: 2048)),
+        request: request,
         loader: images, contentMode: mode, showsRetryControl: false,
         onDecodedDimensions: needsDimensionLock
           ? { sourceWidth, sourceHeight in

@@ -80,11 +80,15 @@
 
     func withCellContext(
       containerWidth: CGFloat,
-      visibility: TimelineHostedCellVisibility
+      visibility: TimelineHostedCellVisibility,
+      inlinePlaybackCoordinator: TimelineInlinePlaybackCoordinator? = nil,
+      itemID: TimelineListItemID? = nil
     ) -> Self {
       var copy = self
       copy.postContext.timelineContainerWidth = containerWidth > 0 ? containerWidth : nil
       copy.postContext.hostedCellVisibility = visibility
+      copy.postContext.inlinePlaybackCoordinator = inlinePlaybackCoordinator
+      copy.postContext.hostedItemID = itemID
       return copy
     }
 
@@ -146,6 +150,15 @@
         || readingDisplay.lineHeight != other.readingDisplay.lineHeight
         || readingDisplay.typography != other.readingDisplay.typography
         || readingDisplay.mediaSize != other.readingDisplay.mediaSize
+    }
+
+    /// Returns `true` when any environment input that changes planned prefetch image requests changed.
+    func imagePrefetchDiffers(from other: Self) -> Bool {
+      readingDisplay.density != other.readingDisplay.density
+        || readingDisplay.imageQuality != other.readingDisplay.imageQuality
+        || readingServices.sensitiveMediaSettings !== other.readingServices.sensitiveMediaSettings
+        || timelineFilters.revision != other.timelineFilters.revision
+        || timelineFilters.settled != other.timelineFilters.settled
     }
   }
 

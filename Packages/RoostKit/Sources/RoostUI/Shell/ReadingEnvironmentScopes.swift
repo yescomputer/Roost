@@ -267,6 +267,10 @@ struct PostContextScope {
   /// Controller-driven visibility bridge injected for cells hosted in the collection view;
   /// `nil` in standalone previews outside a timeline container.
   var hostedCellVisibility: TimelineHostedCellVisibility? = nil
+  /// Controller-owned inline playback selection coordinator injected for hosted collection cells.
+  var inlinePlaybackCoordinator: TimelineInlinePlaybackCoordinator? = nil
+  /// Stable item identity of the enclosing hosted collection cell.
+  var hostedItemID: TimelineListItemID? = nil
   /// Page dismissal action bridged across the UIHostingConfiguration cell boundary.
   var dismissPage: (@MainActor () -> Void)? = nil
 }

@@ -75,30 +75,32 @@ struct ReadingDate: View {
 
 /// Shared reading geometry. Visible marks stay compact; actions keep at least 44 pt bounds.
 package enum ReadingStyle {
-  package static let pageInset: CGFloat = 20
-  package static let columnSpacing: CGFloat = 8
-  package static let componentSpacing: CGFloat = 6
-  package static let rowTop: CGFloat = 12
-  package static let rowBottom: CGFloat = 6
-  package static let avatar: CGFloat = 40
-  package static let profileAvatar: CGFloat = 80
+  nonisolated package static let pageInset: CGFloat = 20
+  nonisolated package static let columnSpacing: CGFloat = 8
+  nonisolated package static let componentSpacing: CGFloat = 6
+  nonisolated package static let rowTop: CGFloat = 12
+  nonisolated package static let rowBottom: CGFloat = 6
+  nonisolated package static let avatar: CGFloat = 40
+  nonisolated package static let profileAvatar: CGFloat = 80
   /// Corner sizes, smallest to largest: badges laid over media, controls such as poll choices,
   /// media, and cards and floating panels. Something nested inside a card follows the card's
   /// corner, so the two curves stay concentric. Cards keep their hairline in every appearance.
-  package static let badgeRadius: CGFloat = 6
-  package static let controlRadius: CGFloat = 10
-  package static let mediaRadius: CGFloat = 12
-  package static let cardRadius: CGFloat = 16
+  nonisolated package static let badgeRadius: CGFloat = 6
+  nonisolated package static let controlRadius: CGFloat = 10
+  nonisolated package static let mediaRadius: CGFloat = 12
+  nonisolated package static let cardRadius: CGFloat = 16
   /// The padding `readingCard()` puts between a card's edge and its content.
-  package static let cardInset: CGFloat = 12
+  nonisolated package static let cardInset: CGFloat = 12
   /// A corner inside another, `inset` from its edge: the outer radius less the inset, and never
   /// tighter than a badge's.
-  package static func concentric(in outer: CGFloat = cardRadius, inset: CGFloat = cardInset)
+  nonisolated package static func concentric(
+    in outer: CGFloat = cardRadius, inset: CGFloat = cardInset
+  )
     -> CGFloat
   {
     max(badgeRadius, outer - inset)
   }
-  package static let mediaMaximumHeight: CGFloat = 450
+  nonisolated package static let mediaMaximumHeight: CGFloat = 450
   nonisolated package static let readingWidth: CGFloat = 680
   package static let name = Font.subheadline.weight(.semibold)
   package static let metadata = Font.footnote

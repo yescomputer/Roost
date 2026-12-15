@@ -23,7 +23,7 @@ struct PostActionBar: View {
     ReadingCountFormat.string(
       count, style: preferences?.countDisplay ?? .compact, locale: locale)
   }
-  private nonisolated enum ResolvedAction: Identifiable {
+  nonisolated enum ResolvedAction: Identifiable, Equatable, Sendable {
     case replyInteractive(id: PostIdentity, count: Int?)
     case replyCount(Int)
     case interactive(PostAction, count: Int?)
@@ -45,39 +45,40 @@ struct PostActionBar: View {
       }
     }
   }
-  private func resolveCountedAction(
-    _ action: PostAction, canInteract: Bool
-  ) -> ResolvedAction? {
-    let count = interactions?.count(action, of: post) ?? post.counts[action.count]
-    if canInteract {
-      return .interactive(action, count: count)
-    } else if let count {
-      return .countOnly(action, count: count)
-    }
-    return nil
-  }
-  private var resolvedActions: [ResolvedAction] {
-    let arrangement =
-      preferences?.effectiveTimelineActionArrangement ?? TimelineActionArrangement.defaultValue
-    let canInteract = post.id != nil && (mode == .preview || interactions?.available == true)
+
+  /// Single UIKit-free action resolver shared by SwiftUI `PostActionBar` and the native UIKit bar.
+  nonisolated static func resolveActions(
+    for post: PostRowModel,
+    arrangement: TimelineActionArrangement,
+    showsReply: Bool = true,
+    canCompose: Bool,
+    canInteract: Bool,
+    countForAction: (PostAction) -> Int?
+  ) -> [ResolvedAction] {
     var actions: [ResolvedAction] = []
     actions.reserveCapacity(max(0, arrangement.order.count - arrangement.hidden.count))
     for action in arrangement.order where !arrangement.hidden.contains(action) {
       switch action {
       case .reply:
         guard showsReply else { continue }
-        if let id = post.id, mode == .preview || compose != nil {
+        if let id = post.id, canCompose {
           actions.append(.replyInteractive(id: id, count: post.counts[.replies]))
         } else if let replies = post.counts[.replies] {
           actions.append(.replyCount(replies))
         }
       case .repost:
-        if let resolved = resolveCountedAction(.repost, canInteract: canInteract) {
-          actions.append(resolved)
+        let count = countForAction(.repost)
+        if canInteract {
+          actions.append(.interactive(.repost, count: count))
+        } else if let count {
+          actions.append(.countOnly(.repost, count: count))
         }
       case .like:
-        if let resolved = resolveCountedAction(.like, canInteract: canInteract) {
-          actions.append(resolved)
+        let count = countForAction(.like)
+        if canInteract {
+          actions.append(.interactive(.like, count: count))
+        } else if let count {
+          actions.append(.countOnly(.like, count: count))
         }
       case .bookmark:
         if canInteract { actions.append(.interactive(.bookmark, count: nil)) }
@@ -88,6 +89,21 @@ struct PostActionBar: View {
       }
     }
     return actions
+  }
+
+  private var resolvedActions: [ResolvedAction] {
+    let arrangement =
+      preferences?.effectiveTimelineActionArrangement ?? TimelineActionArrangement.defaultValue
+    let canInteract = post.id != nil && (mode == .preview || interactions?.available == true)
+    return Self.resolveActions(
+      for: post,
+      arrangement: arrangement,
+      showsReply: showsReply,
+      canCompose: mode == .preview || compose != nil,
+      canInteract: canInteract,
+      countForAction: { action in
+        interactions?.count(action, of: post) ?? post.counts[action.count]
+      })
   }
   /// Reply, repost, like, bookmark, views and share in the user's configured order.
   /// Without an interaction queue the counts are only shown.
@@ -122,7 +138,11 @@ struct PostActionBar: View {
   }
   /// Offered from the repost button itself, on a tap and on a long press alike, so the choice
   /// appears next to the finger rather than as an alert in the middle of the screen.
-  private var repostChoices: [BoundedPostMenuItem] {
+  @MainActor static func repostChoices(
+    for post: PostRowModel,
+    interactions: PostInteractionsModel?,
+    compose: ComposeOpener?
+  ) -> [BoundedPostMenuItem] {
     var items: [BoundedPostMenuItem] = []
     if let interactions, interactions.available {
       if interactions.isUnknown(.repost, of: post) {
@@ -155,6 +175,9 @@ struct PostActionBar: View {
         })
     }
     return items
+  }
+  private var repostChoices: [BoundedPostMenuItem] {
+    Self.repostChoices(for: post, interactions: interactions, compose: compose)
   }
   private func shareAction(url: URL, alignment: PostActionAlignment) -> some View {
     ShareLink(item: url) {
@@ -230,21 +253,21 @@ struct PostActionBar: View {
     .accessibilityLabel(Text("Reply"))
     .accessibilityValue(count.map(displayCount) ?? "")
   }
-  private static func systemImage(for action: PostAction) -> String {
+  nonisolated static func systemImage(for action: PostAction) -> String {
     switch action {
     case .repost: "arrow.2.squarepath"
     case .like: "heart"
     case .bookmark: "bookmark"
     }
   }
-  private static func onImage(for action: PostAction) -> String {
+  nonisolated static func onImage(for action: PostAction) -> String {
     switch action {
     case .repost: "arrow.2.squarepath"
     case .like: "heart.fill"
     case .bookmark: "bookmark.fill"
     }
   }
-  private static func tint(for action: PostAction) -> Color {
+  static func tint(for action: PostAction) -> Color {
     switch action {
     case .repost: .green
     case .like: .pink
@@ -382,7 +405,7 @@ struct PostActionBar: View {
     .accessibilityIdentifier(identifierPrefix + "post-" + action.rawValue)
   }
 
-  private func actionName(_ action: PostAction, selected: Bool) -> String {
+  nonisolated static func actionName(_ action: PostAction, selected: Bool) -> String {
     switch action {
     case .like: selected ? String(localized: "Unlike") : String(localized: "Like")
     case .repost:
@@ -390,6 +413,9 @@ struct PostActionBar: View {
     case .bookmark:
       selected ? String(localized: "Remove bookmark") : String(localized: "Bookmark")
     }
+  }
+  private func actionName(_ action: PostAction, selected: Bool) -> String {
+    Self.actionName(action, selected: selected)
   }
 
 }
@@ -427,7 +453,7 @@ struct PostActionBarLayout: Layout {
     /// every proposal until SwiftUI reports a change to the subviews.
     var sizes: [CGSize]?
   }
-  nonisolated static let minimumGap: CGFloat = 8
+  nonisolated static let minimumGap: CGFloat = PostActionBarGeometry.minimumGap
   func makeCache(subviews: Subviews) -> Cache { Cache() }
   func updateCache(_ cache: inout Cache, subviews: Subviews) { cache.sizes = nil }
   private func sizes(_ subviews: Subviews, cache: inout Cache) -> [CGSize] {
@@ -466,25 +492,10 @@ struct PostActionBarLayout: Layout {
   /// Evenly spaced column starts, or nil when an action would reach the next column.
   nonisolated static func columns(_ widths: [CGFloat], width: CGFloat, last: CGFloat) -> [CGFloat]?
   {
-    let count = widths.count
-    guard count > 1 else { return widths.isEmpty ? [] : [0] }
-    let step = max(0, width - max(last, widths[count - 1])) / CGFloat(count - 1)
-    var xs = (0..<count - 1).map { step * CGFloat($0) }
-    xs.append(width - widths[count - 1])
-    for index in 0..<count - 1 where xs[index] + widths[index] + minimumGap > xs[index + 1] {
-      return nil
-    }
-    return xs
+    PostActionBarGeometry.columns(widths, width: width, last: last)
   }
   /// The actions spread from edge to edge with equal gaps between them.
   nonisolated static func spread(_ widths: [CGFloat], width: CGFloat) -> [CGFloat] {
-    let count = widths.count
-    guard count > 1 else { return widths.isEmpty ? [] : [0] }
-    let gap = max(minimumGap, (width - widths.reduce(0, +)) / CGFloat(count - 1))
-    var x: CGFloat = 0
-    return widths.map { width in
-      defer { x += width + gap }
-      return x
-    }
+    PostActionBarGeometry.spread(widths, width: width)
   }
 }

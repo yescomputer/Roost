@@ -166,14 +166,17 @@ struct TimelinePostView: View {
                 // Full width and taller than the caption, so a near miss does not open the post;
                 // 32 pt keeps the timeline's density.
                 Label("\(name) reposted", systemImage: "arrow.2.squarepath")
-                  .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                  .frame(
+                    maxWidth: .infinity, minHeight: PostRowMetrics.repostedByMinHeight,
+                    alignment: .leading
+                  )
                   .contentShape(Rectangle())
               }.buttonStyle(.plain).font(typography.metadata.weight(.medium))
                 .foregroundStyle(.secondary)
                 .padding(
                   .leading,
-                  dynamicType.isAccessibilitySize
-                    ? 0 : ReadingStyle.avatar + ReadingLayout(density).columnSpacing
+                  PostRowMetrics.repostedByLeadingOffset(
+                    density: density, isAccessibilitySize: dynamicType.isAccessibilitySize)
                 )
                 .disabled(post.repostedByUser == nil).accessibilityIdentifier("post-reposted-by")
             }
@@ -316,12 +319,11 @@ struct TimelinePostView: View {
     } else {
       // The bar's 44 pt targets take up the row's spacing above and below them instead of
       // adding to it; they still stop at the text's last line and at the row's edge.
-      let layout = ReadingLayout(density)
       PostActionBar(
         post: post, mode: previewOnly ? .preview : .interactive, dimsPreview: !vividPreview
       )
-      .padding(.top, -layout.componentSpacing)
-      .padding(.bottom, -min(layout.rowBottom, 6))
+      .padding(.top, -PostRowMetrics.actionBarTopOverlap(density: density))
+      .padding(.bottom, -PostRowMetrics.actionBarBottomOverlap(density: density))
     }
   }
 
@@ -340,7 +342,9 @@ struct TimelinePostView: View {
       }
       // As in a timeline row, the menu's 44 pt target hangs over the row instead of setting
       // its height; the row keeps room for the visible glyph.
-      .padding(.trailing, showsHeaderMenu ? Self.headerMenuGlyph + 6 : 0)
+      .padding(
+        .trailing, PostRowMetrics.headerMenuTrailingReservation(showsHeaderMenu: showsHeaderMenu)
+      )
       .overlay(alignment: .trailing) {
         if showsHeaderMenu { headerPostMenu(translationSnapshot) }
       }
@@ -377,7 +381,9 @@ struct TimelinePostView: View {
       }
       // The menu's 44 pt target hangs from the row's top edge instead of setting its height,
       // so the name lines up with the avatar; the row keeps room for the visible glyph.
-      .padding(.trailing, showsHeaderMenu ? Self.headerMenuGlyph + 6 : 0)
+      .padding(
+        .trailing, PostRowMetrics.headerMenuTrailingReservation(showsHeaderMenu: showsHeaderMenu)
+      )
       .overlay(alignment: .topTrailing) {
         if showsHeaderMenu { headerPostMenu(translationSnapshot) }
       }
@@ -631,10 +637,10 @@ struct TimelinePostView: View {
     guard available else { return .unavailable }
     return text?.characters.isEmpty == false ? .text : .none
   }
-  static let fallbackWidth: CGFloat = 320
-  static let quoteAvatar: CGFloat = 20
-  static let quoteThumbnail: CGFloat = 72
-  static let quoteMediaHeight: CGFloat = 160
+  static let fallbackWidth: CGFloat = PostRowMetrics.fallbackContentWidth
+  static let quoteAvatar: CGFloat = PostQuoteGeometry.avatar
+  static let quoteThumbnail: CGFloat = PostQuoteGeometry.thumbnail
+  static let quoteMediaHeight: CGFloat = PostQuoteGeometry.mediaHeight
   /// Computes the content column width from the collection container width, matching
   /// `TimelineRowView` padding, reading-width cap, and the optional avatar gutter.
   /// Falls back to `fallbackWidth` in previews or standalone views without a container width.
@@ -642,12 +648,9 @@ struct TimelinePostView: View {
     containerWidth: CGFloat?, hasAvatarColumn: Bool, density: ReadingDensity,
     previewOnly: Bool = false
   ) -> CGFloat {
-    guard !previewOnly, let containerWidth, containerWidth.isFinite, containerWidth > 0 else {
-      return fallbackWidth
-    }
-    let rowWidth = min(containerWidth, ReadingStyle.readingWidth) - 2 * ReadingStyle.pageInset
-    let gutter = hasAvatarColumn ? ReadingStyle.avatar + ReadingLayout(density).columnSpacing : 0
-    return max(1, rowWidth - gutter)
+    PostRowMetrics.contentWidth(
+      containerWidth: containerWidth, hasAvatarColumn: hasAvatarColumn, density: density,
+      previewOnly: previewOnly)
   }
   func postMenuContent(_ translationSnapshot: PostTranslationSnapshot) -> TimelinePostMenuContent {
     TimelinePostMenuContent(

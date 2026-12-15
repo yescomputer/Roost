@@ -225,12 +225,10 @@ struct PostCardView: View {
     .clipped()
   }
 
-  nonisolated static let coverHeights: ClosedRange<CGFloat> = 100...260
+  nonisolated static let coverHeights: ClosedRange<CGFloat> = PostCardGeometry.coverHeights
   /// Whether filling the cover's frame keeps the whole image, within a few percent.
   nonisolated static func coverFills(aspect: CGFloat, width: CGFloat) -> Bool {
-    guard aspect > 0, width > 0 else { return true }
-    let natural = width / aspect
-    return natural >= coverHeights.lowerBound * 0.95 && natural <= coverHeights.upperBound * 1.05
+    PostCardGeometry.coverFills(aspect: aspect, width: width)
   }
 
   @ViewBuilder private func preview(
@@ -268,8 +266,6 @@ struct PostCardView: View {
   }
 
   private func imageHeight(aspect: CGFloat) -> CGFloat {
-    let range = Self.coverHeights
-    return min(
-      range.upperBound, max(range.lowerBound, availableWidth / max(0.5, aspect)))
+    PostCardGeometry.coverHeight(aspect: aspect, availableWidth: availableWidth)
   }
 }

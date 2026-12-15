@@ -25,9 +25,11 @@ private struct MediaPreviewLayout: Layout {
   let aspectRatio: CGFloat
   let maximumHeight: CGFloat?
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    let width = proposal.width.flatMap { $0.isFinite ? max(0, $0) : nil } ?? 320
-    let ratio = aspectRatio.isFinite && aspectRatio > 0 ? aspectRatio : 1
-    return CGSize(width: width, height: min(width / ratio, maximumHeight ?? .infinity))
+    let width =
+      proposal.width.flatMap { $0.isFinite ? max(0, $0) : nil }
+      ?? PostRowMetrics.fallbackContentWidth
+    return PostMediaGeometry.tileSize(
+      width: width, aspectRatio: aspectRatio, maximumHeight: maximumHeight)
   }
   func placeSubviews(
     in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()

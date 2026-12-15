@@ -321,7 +321,7 @@ extension TimelinePostView {
   var hasPostMenu: Bool { !previewOnly && !post.readOnlyHistory }
   /// Outside accessibility sizes the menu hangs over the author row's trailing end.
   var showsHeaderMenu: Bool { hasPostMenu && !dynamicType.isAccessibilitySize }
-  static let headerMenuGlyph: CGFloat = 20
+  static let headerMenuGlyph: CGFloat = PostRowMetrics.headerMenuGlyph
   /// The glyph sits at the trailing edge, on the name's line in a timeline row and centred on
   /// the avatar on the focused post; its target stays 44 pt.
   func headerPostMenu(_ translationSnapshot: PostTranslationSnapshot) -> some View {
@@ -331,7 +331,11 @@ extension TimelinePostView {
       Label("More post actions", systemImage: "ellipsis")
         .labelStyle(.iconOnly)
         .frame(width: Self.headerMenuGlyph, height: Self.headerMenuGlyph, alignment: .trailing)
-        .frame(width: 44, height: 44, alignment: expanded ? .trailing : .topTrailing)
+        .frame(
+          width: PostRowMetrics.headerMenuHitSize,
+          height: PostRowMetrics.headerMenuHitSize,
+          alignment: expanded ? .trailing : .topTrailing
+        )
         .contentShape(Rectangle())
     }.foregroundStyle(PostActionBar.iconColor)
       .accessibilityIdentifier(expanded ? "post-more-actions" : "feedback-menu")
@@ -457,21 +461,21 @@ extension TimelinePostView {
 
   @ViewBuilder func bilingualTranslationBlock(_ translated: ReadingBody) -> some View {
     let size = expanded ? typography.detailSize : typography.bodySize
-    HStack(alignment: .top, spacing: 8) {
+    HStack(alignment: .top, spacing: PostRowMetrics.bilingualBarSpacing) {
       RoundedRectangle(cornerRadius: 1.5)
         .fill(Color.accentColor.opacity(0.45))
-        .frame(width: 3)
+        .frame(width: PostRowMetrics.bilingualBarWidth)
       PostBodyTextView(
         text: translated.text,
         script: translated.script,
-        width: max(1, width - 11),
+        width: PostRowMetrics.bilingualTextWidth(contentWidth: width),
         fontSize: size,
         lineHeight: display.lineHeight,
         selectable: expanded || post.readOnlyHistory,
         interactive: !previewOnly,
         accessibilityIdentifier: "post-bilingual-translation")
     }
-    .padding(.top, 2)
+    .padding(.top, PostRowMetrics.bilingualTopPadding)
   }
 
   func toggleTranslation() {
@@ -484,12 +488,13 @@ extension TimelinePostView {
   /// so the link sits close to both; the states without a control keep the row's height.
   /// Accessibility sizes, whose line fills the target, take no overhang.
   func translationRow(_ translationSnapshot: PostTranslationSnapshot) -> some View {
-    let overhang: CGFloat = dynamicType.isAccessibilitySize ? 0 : Self.translationOverhang
+    let overlap = PostRowMetrics.translationVerticalOverlap(
+      density: density, isAccessibilitySize: dynamicType.isAccessibilitySize)
     return translationLine(translationSnapshot).font(.footnote)
-      .frame(minHeight: 45, alignment: .leading)
-      .padding(.vertical, -(ReadingLayout(density).componentSpacing + overhang))
+      .frame(minHeight: PostRowMetrics.translationMinHeight, alignment: .leading)
+      .padding(.vertical, -overlap)
   }
-  static let translationOverhang: CGFloat = 6
+  static let translationOverhang: CGFloat = PostRowMetrics.translationOverhang
   /// What acts on the text that was read sits in one quiet row under it.
   @ViewBuilder func readingActions(_ translationSnapshot: PostTranslationSnapshot) -> some View {
     if hasReadingActions(translationSnapshot) {
@@ -600,6 +605,21 @@ extension TimelinePostView {
     return "Translated by \(provider)"
   }
 
+  /// Plain localized string equivalent of `translatedBy(_:locale:)` for native UIKit labels.
+  nonisolated static func translatedByString(_ result: RoostDomain.Translation, locale: Locale)
+    -> String
+  {
+    let isX = result.provider == RoostDomain.Translation.xProvider
+    let language = result.detectedSource.flatMap { locale.localizedString(forLanguageCode: $0) }
+    if isX {
+      if let language { return String(localized: "Translated from \(language) by X") }
+      return String(localized: "Translated by X")
+    }
+    let provider = result.providerDisplayName ?? result.provider
+    if let language { return String(localized: "Translated from \(language) by \(provider)") }
+    return String(localized: "Translated by \(provider)")
+  }
+
   @ViewBuilder func articleMedia(_ media: Media) -> some View {
     VStack(alignment: .leading, spacing: 4) {
       ZStack(alignment: .bottomTrailing) {
@@ -631,12 +651,16 @@ extension TimelinePostView {
 
   /// A landscape phone has about 440 pt of height; media keeps the post's text in view there.
   /// Compact media keeps more of a timeline in view; a focused post shows media full size.
-  var compactMedia: Bool { mediaSize == .compact && !expanded }
+  var compactMedia: Bool {
+    PostMediaGeometry.isCompactMedia(mediaSize: mediaSize, expanded: expanded)
+  }
   var carouselHeight: CGFloat {
-    verticalSizeClass == .compact ? 220 : compactMedia ? 160 : 300
+    PostMediaGeometry.carouselHeight(
+      verticalSizeClassCompact: verticalSizeClass == .compact, compactMedia: compactMedia)
   }
   var mediaMaximumHeight: CGFloat {
-    verticalSizeClass == .compact || compactMedia ? 220 : ReadingStyle.mediaMaximumHeight
+    PostMediaGeometry.maximumHeight(
+      verticalSizeClassCompact: verticalSizeClass == .compact, compactMedia: compactMedia)
   }
   func resolvedMediaRatio(_ media: Media, resource: RoostMedia.ImageResource? = nil) -> CGFloat? {
     if let w = media.width, let h = media.height, w > 0, h > 0 {
@@ -651,9 +675,10 @@ extension TimelinePostView {
 
   func carouselWidth(ratio: CGFloat) -> CGFloat {
     // The next item keeps a visible edge, so the row reads as one that scrolls.
-    min(max(1, width - Self.carouselPeek), carouselHeight * ratio)
+    PostMediaGeometry.carouselItemWidth(
+      columnWidth: width, carouselHeight: carouselHeight, itemRatio: ratio)
   }
-  static let carouselPeek: CGFloat = 24
+  static let carouselPeek: CGFloat = PostMediaGeometry.carouselPeek
 
   @ViewBuilder var mediaGrid: some View {
     if post.media.count > 1, !dynamicType.isAccessibilitySize {
@@ -661,7 +686,9 @@ extension TimelinePostView {
         media: post.media,
         rowState: activeRowState,
         stateKey: postStateKey,
-        aspectRatio: { (resolvedMediaRatio($0) ?? 0) > 1 ? 1.2 : 2 / 3 },
+        aspectRatio: {
+          PostMediaGeometry.carouselItemAspectRatio(resolvedRatio: resolvedMediaRatio($0))
+        },
         itemWidth: { carouselWidth(ratio: $0) },
         cell: { media, ratio, isCurrent in
           mediaCell(media, aspectRatio: ratio, fullWidth: true, isCarouselCurrent: isCurrent)
@@ -708,7 +735,10 @@ extension TimelinePostView {
           environment: environment, open: { openMedia(media, revealedMediaWarning) })
       )
       .frame(
-        height: aspectRatio.map { min(max(1, width - Self.carouselPeek), carouselHeight * $0) / $0 }
+        height: aspectRatio.map {
+          PostMediaGeometry.carouselItemHeight(
+            columnWidth: width, carouselHeight: carouselHeight, itemRatio: $0)
+        }
       )
       MediaAttributionLine(media: media)
     }.frame(maxWidth: .infinity)

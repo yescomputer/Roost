@@ -56,7 +56,7 @@ struct TimelineQuoteCard: View {
     return quoteTranslationBox.value
   }
 
-  static let sideThumbnailSpacing: CGFloat = 10
+  static let sideThumbnailSpacing: CGFloat = PostQuoteGeometry.sideThumbnailSpacing
   /// The longest-edge decode dimension for the square `.fill` side thumbnail: enough for its
   /// shorter displayed edge at full display resolution, and never more than the full-width
   /// preview asks for. Media without known dimensions keeps the full-width dimension.
@@ -68,14 +68,13 @@ struct TimelineQuoteCard: View {
     }
     let ratio = CGFloat(w) / CGFloat(h)
     let needed = ImageRequest.displayDimension(
-      TimelinePostView.quoteThumbnail * max(1, scale) * max(ratio, 1 / ratio))
+      PostQuoteGeometry.thumbnail * max(1, scale) * max(ratio, 1 / ratio))
     return min(needed, fullWidthDimension)
   }
 
   static func estimatedTextWidth(availableWidth: CGFloat, hasSideThumbnail: Bool) -> CGFloat {
-    let inner = availableWidth - 2 * ReadingStyle.cardInset
-    let deduction = hasSideThumbnail ? TimelinePostView.quoteThumbnail + sideThumbnailSpacing : 0
-    return max(1, inner - deduction)
+    PostQuoteGeometry.estimatedTextWidth(
+      availableWidth: availableWidth, hasSideThumbnail: hasSideThumbnail)
   }
 
   private var sensitiveSettings: SensitiveMediaSettingsModel? { services.sensitiveMediaSettings }
@@ -199,8 +198,7 @@ struct TimelineQuoteCard: View {
         if let media = previewMedia {
           quoteMediaPreview(media, count: quote.media.count, hasSideThumbnail: false)
             .frame(maxWidth: .infinity)
-            .frame(
-              height: min(TimelinePostView.quoteMediaHeight, max(1, availableWidth - 24) * 9 / 16))
+            .frame(height: PostQuoteGeometry.fullWidthMediaHeight(availableWidth: availableWidth))
         }
       }
     }
@@ -270,7 +268,7 @@ struct TimelineQuoteCard: View {
       }
     }
     .font(.caption)
-    .frame(minHeight: 36, alignment: .leading)
+    .frame(minHeight: PostQuoteGeometry.translationMinHeight, alignment: .leading)
     .zIndex(1)
   }
 
@@ -280,21 +278,21 @@ struct TimelineQuoteCard: View {
     let size = typography.nameSize
     let quoteTextWidth = Self.estimatedTextWidth(
       availableWidth: availableWidth, hasSideThumbnail: hasSideThumbnail)
-    HStack(alignment: .top, spacing: 6) {
+    HStack(alignment: .top, spacing: PostQuoteGeometry.bilingualBarSpacing) {
       RoundedRectangle(cornerRadius: 1.5)
         .fill(Color.accentColor.opacity(0.45))
-        .frame(width: 2.5)
+        .frame(width: PostQuoteGeometry.bilingualBarWidth)
       PostBodyTextView(
         text: translated.text,
         script: translated.script,
-        width: max(1, quoteTextWidth - 8.5),
+        width: PostQuoteGeometry.bilingualTextWidth(quoteTextWidth: quoteTextWidth),
         fontSize: size,
         lineHeight: display.lineHeight,
         selectable: false,
         interactive: !previewOnly,
         accessibilityIdentifier: "quote-bilingual-translation")
     }
-    .padding(.top, 2)
+    .padding(.top, PostQuoteGeometry.bilingualTopPadding)
   }
 
   @ViewBuilder private func quoteTextSection(

@@ -43,6 +43,7 @@
     private let searchListsMode: String
     private let exploreMode: String
     private let loseCreateAcknowledgement: Bool
+    private let scrollBenchProfile: Bool
 
     func makeTimelineSource(challenges: ChallengeCoordinator) -> SyntheticTimelineDataSource {
       SyntheticTimelineDataSource(
@@ -64,7 +65,8 @@
       photoDenied: Bool = false, unsentMode: String = "success",
       postActionsMode: String = "success", profileMode: String = "success",
       searchListsMode: String = "success", notificationFiltersMode: String = "success",
-      exploreMode: String = "success", loseCreateAcknowledgement: Bool = false
+      exploreMode: String = "success", loseCreateAcknowledgement: Bool = false,
+      scrollBenchProfile: Bool = false
     ) throws {
       self.service = service
       let writes = SyntheticWrites(
@@ -94,6 +96,7 @@
       self.searchListsMode = searchListsMode
       self.exploreMode = exploreMode
       self.loseCreateAcknowledgement = loseCreateAcknowledgement
+      self.scrollBenchProfile = scrollBenchProfile
     }
 
     public func makeCoreAdapters(context: ServiceBackendContext) -> CoreBackendAdapters {
@@ -109,21 +112,28 @@
     }
 
     public func makeTimelineAdapters(context: ServiceBackendContext) -> TimelineBackendAdapters {
-      TimelineBackendAdapters(
-        source: SyntheticTimelineDataSource(
+      let source: any TimelineDataSource =
+        scrollBenchProfile
+        ? SyntheticScrollBenchmarkSource()
+        : SyntheticTimelineDataSource(
           service: service, challenges: context.challenges.coordinator, extraPosts: extraPosts,
           network: network, newPosts: newPosts, reposts: reposts, writes: writes, lists: lists,
           communityPosts: posts, postActionsMode: postActionsMode, profileMode: profileMode,
-          searchListsMode: searchListsMode),
-        permissionSource: nil)
+          searchListsMode: searchListsMode)
+      return TimelineBackendAdapters(source: source, permissionSource: nil)
     }
 
     public func makeReadingAdapters(
       context: ServiceBackendContext, reader: TimelineReader
     ) -> ReadingBackendAdapters {
-      let imageTransport: any HTTPTransport =
-        mediaCollection
-        ? SyntheticGalleryImages() : DeferredHTTPTransport { try URLSessionTransport() }
+      let imageTransport: any HTTPTransport
+      if scrollBenchProfile {
+        imageTransport = SyntheticScrollBenchmarkImageTransport()
+      } else if mediaCollection {
+        imageTransport = SyntheticGalleryImages()
+      } else {
+        imageTransport = DeferredHTTPTransport { try URLSessionTransport() }
+      }
       return ReadingBackendAdapters(
         snoozeTopics: SyntheticSnoozeTopicSource(),
         typeahead: SyntheticTypeahead(),
@@ -246,7 +256,8 @@
       photoDenied: Bool = false, unsentMode: String = "success",
       postActionsMode: String = "success", profileMode: String = "success",
       searchListsMode: String = "success", notificationFiltersMode: String = "success",
-      exploreMode: String = "success", loseCreateAcknowledgement: Bool = false
+      exploreMode: String = "success", loseCreateAcknowledgement: Bool = false,
+      scrollBenchProfile: Bool = false
     ) throws -> ReadingConfiguration {
       let backend = try SyntheticServiceBackend(
         service: service, root: root, attachmentsRoot: attachmentsRoot,
@@ -255,7 +266,8 @@
         systemPhotosVideoFile: systemPhotosVideoFile, photoDenied: photoDenied,
         unsentMode: unsentMode, postActionsMode: postActionsMode, profileMode: profileMode,
         searchListsMode: searchListsMode, notificationFiltersMode: notificationFiltersMode,
-        exploreMode: exploreMode, loseCreateAcknowledgement: loseCreateAcknowledgement)
+        exploreMode: exploreMode, loseCreateAcknowledgement: loseCreateAcknowledgement,
+        scrollBenchProfile: scrollBenchProfile)
       let basePolicy = TimelineCachePolicy.standard
       let cachePolicy =
         staleSnapshots

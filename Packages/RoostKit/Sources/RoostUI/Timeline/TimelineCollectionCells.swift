@@ -15,6 +15,7 @@
     var hostedVisibility: TimelineHostedCellVisibility?
     var configuredEnvironmentGeneration: UInt64 = 0
     var onPrepareForReuseItem: ((TimelineListItemID) -> Void)?
+    weak var metricsController: TimelineCollectionViewController?
 
     override func prepareForReuse() {
       super.prepareForReuse()
@@ -32,6 +33,7 @@
     override func preferredLayoutAttributesFitting(
       _ layoutAttributes: UICollectionViewLayoutAttributes
     ) -> UICollectionViewLayoutAttributes {
+      metricsController?.recordSelfSizingMeasurement()
       let targetWidth = layoutAttributes.size.width
       guard targetWidth > 0 else {
         return super.preferredLayoutAttributesFitting(layoutAttributes)

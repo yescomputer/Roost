@@ -19,7 +19,10 @@ from ui_test_plan import SMOKE_TESTS, selected_methods
 def test_runner_environment(environment):
     """Xcode forwards TEST_RUNNER_ values to XCTest after removing that prefix."""
     result = dict(environment)
-    flags = ['ROOST_CHOICE_IMAGE_FILES', 'ROOST_COMMUNITY_MEDIA_FILES', 'ROOST_THREAD_MEDIA_FILES']
+    flags = [
+        'ROOST_CHOICE_IMAGE_FILES', 'ROOST_COMMUNITY_MEDIA_FILES', 'ROOST_THREAD_MEDIA_FILES',
+        'ROOST_SCROLL_BENCH',
+    ]
     for key in [*flags, 'ROOST_TLS_TEST_PORT']:
         if key not in environment:
             continue

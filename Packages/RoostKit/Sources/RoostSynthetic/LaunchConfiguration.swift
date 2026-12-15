@@ -16,6 +16,8 @@
     public let syntheticSignedInAccountID: String?
     /// Debug-only screenshot aid for the warned-media mask; never enabled implicitly.
     public let revealMediaWarning: Bool
+    /// Debug-only programmatic scroll driver for Time Profiler sampling on the 300-row benchmark.
+    public let scrollBenchProfile: Bool
 
     public let pendingRoute: URL?
     public let nativeShareID: UUID?
@@ -83,6 +85,8 @@
         syntheticTimelines && arguments.contains("--roost-system-photos")
       revealMediaWarning =
         testRunID != nil && arguments.contains("--roost-reveal-media-warning")
+      scrollBenchProfile =
+        syntheticTimelines && arguments.contains("--roost-scroll-bench-profile")
 
       if syntheticTimelines, usesSyntheticLogin,
         let index = arguments.firstIndex(of: "--roost-synthetic-route"),

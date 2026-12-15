@@ -5,6 +5,7 @@
     private static let launch = LaunchConfiguration(arguments: DevelopmentLaunchArguments.current)
     public static func application() -> ApplicationModel {
       if launch.has("--roost-frame-probe") { FramePacingProbe.start() }
+      if launch.scrollBenchProfile { ScrollBenchmarkLaunchDriver.start() }
       return ApplicationModel(configuration: DevelopmentRuntime(launch: launch).configuration())
     }
     public static func rootView(model: ApplicationModel) -> DevelopmentRootView {

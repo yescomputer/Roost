@@ -83,6 +83,7 @@
       visibility: TimelineHostedCellVisibility,
       inlinePlaybackCoordinator: TimelineInlinePlaybackCoordinator? = nil,
       galleryZoomRegistry: TimelineGalleryZoomRegistry? = nil,
+      actionButtonPool: BoundedPostControlPool? = nil,
       itemID: TimelineListItemID? = nil
     ) -> Self {
       var copy = self
@@ -90,6 +91,7 @@
       copy.postContext.hostedCellVisibility = visibility
       copy.postContext.inlinePlaybackCoordinator = inlinePlaybackCoordinator
       copy.postContext.galleryZoomRegistry = galleryZoomRegistry
+      copy.postContext.actionButtonPool = actionButtonPool
       copy.postContext.hostedItemID = itemID
       return copy
     }

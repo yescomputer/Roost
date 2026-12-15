@@ -33,6 +33,7 @@
     var appliedSignatures: [TimelineListItemID: TimelineListItemSignature] = [:]
     var appliedEnvironment: TimelineHostedEnvironment?
     var appliedContents: [TimelineListItemID: TimelineListItemContent] = [:]
+    var appliedSnapshotVersion: UInt64 = 0
     var environmentGeneration: UInt64 = 1
 
     var restoreStateMachine = TimelineRestoreStateMachine()
@@ -80,6 +81,7 @@
     let inlinePlaybackCoordinator = TimelineInlinePlaybackCoordinator()
     let imagePrefetcher = TimelineImagePrefetcher()
     let galleryZoomRegistry = TimelineGalleryZoomRegistry()
+    let actionButtonPool = BoundedPostControlPool()
     var presentedGallery: PresentedGallerySession?
     var dismissedGalleryID: UUID?
     var pendingGalleryPresentationID: UUID?
@@ -87,10 +89,14 @@
     var lastResolvedDismissZoom: GalleryTransitionPolicy.DismissSourceResolution?
     private(set) var cellConfigurationCount = 0
     private(set) var selfSizingMeasurementCount = 0
+    private(set) var applyInputCount = 0
+    private(set) var applyInputShortCircuitCount = 0
 
     func resetScrollMetricsCounters() {
       cellConfigurationCount = 0
       selfSizingMeasurementCount = 0
+      applyInputCount = 0
+      applyInputShortCircuitCount = 0
     }
 
     func recordSelfSizingMeasurement() {
@@ -114,6 +120,7 @@
       inlinePlaybackCoordinator.stopAll()
       imagePrefetcher.cancelAll()
       galleryZoomRegistry.removeAll()
+      actionButtonPool.close()
       endDisplayForAllVisibleCells()
       homeStripBridge?.unbindController(self)
       boundRowState?.onItemLayoutStateChanged = nil
@@ -283,6 +290,7 @@
       inlinePlaybackCoordinator.stopAll()
       imagePrefetcher.cancelAll()
       galleryZoomRegistry.removeAll()
+      actionButtonPool.close()
       endDisplayForAllVisibleCells()
       homeStripBridge?.unbindController(self)
       homeStripBridge = nil
@@ -293,6 +301,10 @@
         currentInput?.model.viewportProvider = nil
       }
       currentInput = nil
+      appliedContents.removeAll()
+      appliedSignatures.removeAll()
+      appliedItems.removeAll()
+      appliedSnapshotVersion = 0
     }
 
     private func configureLayoutCallbacks() {
@@ -368,6 +380,7 @@
         visibility: visibility,
         inlinePlaybackCoordinator: inlinePlaybackCoordinator,
         galleryZoomRegistry: galleryZoomRegistry,
+        actionButtonPool: actionButtonPool,
         itemID: itemID)
 
       cell.contentConfiguration = UIHostingConfiguration {
@@ -404,6 +417,7 @@
         input.model.viewportProvider = self
         return
       }
+      applyInputCount += 1
 
       let previousInput = currentInput
       let pageIdentityChanged =
@@ -471,6 +485,63 @@
         lastLayoutWidth > 0
         && (abs(collectionView.bounds.width - lastLayoutWidth) > 0.5
           || abs(collectionView.bounds.height - lastLayoutHeight) > 0.5)
+
+      let scrollRequestPending =
+        input.scrollRequest.map {
+          !restoreStateMachine.hasConsumedRequest($0.sequence)
+        } ?? false
+      let stickyControlsUnchanged: Bool =
+        if input.sectionControlsContent == nil {
+          !appliedHasStickySectionControls
+        } else {
+          appliedHasStickySectionControls
+            && input.sectionControlsToken != nil
+            && input.sectionControlsToken == appliedSectionControlsToken
+        }
+      let needsInitialRestore =
+        !hasRestoredInitialAnchor && !input.rows.isEmpty
+        && (input.cacheState == .fresh || input.cacheState == .stale)
+      let needsSavedArticleRestore =
+        input.isDetailPage && !hasRestoredSavedArticleAnchor && !hasUserInteracted
+        && !restoreStateMachine.isUserInteracting
+        && input.articlePositions?.anchor(for: input.account, query: input.query) != nil
+      let canShortCircuitSnapshot =
+        !pageIdentityChanged
+        && previousInput != nil
+        && input.snapshotVersion != 0
+        && appliedSnapshotVersion == input.snapshotVersion
+        && !layoutKeyInvalidated
+        && !envRenderingChanged
+        && !envLayoutChanged
+        && !envImagePrefetchChanged
+        && !becameHidden
+        && !becameVisible
+        && !boundsChangedSinceLastLayout
+        && pendingInitialRestore == nil
+        && !pendingAnimatedScrollToTop
+        && !scrollRequestPending
+        && !needsInitialRestore
+        && !needsSavedArticleRestore
+        && stickyControlsUnchanged
+        && input.stickyAfterItemID == layout.stickyAfterItemID
+        && input.isLocalSearch == previousInput?.isLocalSearch
+        && input.localSearchText == previousInput?.localSearchText
+        && input.profilePostSort == previousInput?.profilePostSort
+        && input.pageState?.revision == previousInput?.pageState?.revision
+        && input.cacheState == previousInput?.cacheState
+      if canShortCircuitSnapshot {
+        applyInputShortCircuitCount += 1
+        if input.isPageActive != previousInput?.isPageActive {
+          syncInlinePlaybackState(for: input)
+        }
+        if input.galleryItem?.id != previousInput?.galleryItem?.id
+          || presentedGallery != nil || pendingGalleryPresentationID != nil
+        {
+          syncGalleryPresentation()
+        }
+        return
+      }
+
       let preApplyAnchor: TimelineVisualAnchor? = {
         guard !pageIdentityChanged else { return nil }
         if boundsChangedSinceLastLayout,
@@ -543,6 +614,7 @@
       appliedContents = input.contents
       appliedSignatures = input.signatures
       appliedItems = newItems
+      appliedSnapshotVersion = input.snapshotVersion
       layout.pruneCache(retaining: newSet, preservingOriginalRows: input.isLocalSearch)
 
       // Decide positioning action before applying the snapshot.

@@ -528,8 +528,10 @@ extension TimelinePageModel {
     if let firstVisible, let boundary = rowIndices[firstVisible] {
       newPostEntries = newPostEntries.filter { (rowIndices[$0] ?? Int.max) < boundary }
     }
-    newPostCount = newPostEntries.count
-    hasNewPosts = newPostCount > 0
+    let nextCount = newPostEntries.count
+    let nextHasNewPosts = nextCount > 0
+    if newPostCount != nextCount { newPostCount = nextCount }
+    if hasNewPosts != nextHasNewPosts { hasNewPosts = nextHasNewPosts }
     return previous != newPostEntries
   }
   /// Whether the entry is on screen now, as the collection controller last reported.

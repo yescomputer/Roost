@@ -222,6 +222,9 @@ extension TimelinePageView {
         measurements.surface.sectionControlsHeight = 0
         measurements.surface.headerScrolledOut = false
         measurements.containerHeight = 0
+        #if canImport(UIKit)
+          measurements.cachedListSnapshot = nil
+        #endif
         scrollRequest = nil
         topStatusBarHeight = 0
         typeControlsBarHeight = 0

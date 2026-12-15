@@ -360,6 +360,8 @@ extension Optional where Wrapped == DirectionLoadState {
   var nextChromeResetSequence: UInt64 = 0
   #if canImport(UIKit)
     weak var collectionController: TimelineCollectionViewController?
+    var cachedListSnapshot: TimelineCachedListSnapshot?
+    var nextListSnapshotVersion: UInt64 = 0
   #endif
   /// Weak handle to the forwarder owned by the page's `articleNavigation` environment value so
   /// closures capturing the page do not retain `TimelineScrollMeasurements` in a cycle.

@@ -43,6 +43,8 @@ import UIKit
     let wallMs: Double
     let cellConfigurations: Int
     let selfSizingMeasurements: Int
+    let applyInputCalls: Int
+    let applyInputShortCircuits: Int
     let hostedRootEvaluations: Int
     let postContentEvaluations: Int
     let contentHeight: CGFloat
@@ -209,11 +211,13 @@ import UIKit
           down(steps=\(r.down.steps) cpu=\(fmt(r.down.totalCPUMs))ms med=\(fmt(r.down.medianStepCPUMs))ms \
           p95=\(fmt(r.down.p95StepCPUMs))ms max=\(fmt(r.down.maxStepCPUMs))ms wall=\(fmt(r.down.wallMs))ms \
           cfg=\(r.down.cellConfigurations) size=\(r.down.selfSizingMeasurements) \
+          apply=\(r.down.applyInputCalls)(\(r.down.applyInputShortCircuits)sc) \
           rootEval=\(r.down.hostedRootEvaluations) postEval=\(r.down.postContentEvaluations) \
           h=\(Int(r.down.contentHeight))) | \
           up(steps=\(r.up.steps) cpu=\(fmt(r.up.totalCPUMs))ms med=\(fmt(r.up.medianStepCPUMs))ms \
           p95=\(fmt(r.up.p95StepCPUMs))ms max=\(fmt(r.up.maxStepCPUMs))ms wall=\(fmt(r.up.wallMs))ms \
           cfg=\(r.up.cellConfigurations) size=\(r.up.selfSizingMeasurements) \
+          apply=\(r.up.applyInputCalls)(\(r.up.applyInputShortCircuits)sc) \
           rootEval=\(r.up.hostedRootEvaluations) postEval=\(r.up.postContentEvaluations)) | \
           totalCPU=\(fmt(r.totalCPUMs))ms memEnd=\(fmt(r.memoryEndMiB))MiB memDelta=\(fmt(r.memoryDeltaMiB))MiB
           """)
@@ -357,6 +361,8 @@ import UIKit
         wallMs: downWallMs,
         cellConfigurations: controller.cellConfigurationCount,
         selfSizingMeasurements: controller.selfSizingMeasurementCount,
+        applyInputCalls: controller.applyInputCount,
+        applyInputShortCircuits: controller.applyInputShortCircuitCount,
         hostedRootEvaluations: hostedRootEvals,
         postContentEvaluations: postContentEvals,
         contentHeight: cv.contentSize.height)
@@ -395,6 +401,8 @@ import UIKit
         wallMs: upWallMs,
         cellConfigurations: controller.cellConfigurationCount,
         selfSizingMeasurements: controller.selfSizingMeasurementCount,
+        applyInputCalls: controller.applyInputCount,
+        applyInputShortCircuits: controller.applyInputShortCircuitCount,
         hostedRootEvaluations: hostedRootEvals,
         postContentEvaluations: postContentEvals,
         contentHeight: cv.contentSize.height)

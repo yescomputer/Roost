@@ -55,8 +55,8 @@ public final class TimelinePageModel {
   }
   public func clearNewPostNotice() {
     newPostEntries = []
-    hasNewPosts = false
-    newPostCount = 0
+    if hasNewPosts { hasNewPosts = false }
+    if newPostCount != 0 { newPostCount = 0 }
     noticeDismissedThroughSequence = projectionSequence
     presentationRevision = UUID()
   }
@@ -485,8 +485,8 @@ public final class TimelinePageModel {
     rawRows = []
     anchorAliases = [:]
     newPostEntries = []
-    hasNewPosts = false
-    newPostCount = 0
+    if hasNewPosts { hasNewPosts = false }
+    if newPostCount != 0 { newPostCount = 0 }
     withMutation(keyPath: \.state) { displayedState = nil }
     updateFeedbackIndex(nil, query: nil)
     phase = .idle

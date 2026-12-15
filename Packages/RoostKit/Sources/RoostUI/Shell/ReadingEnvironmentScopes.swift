@@ -178,7 +178,22 @@ nonisolated struct ReadingPostActionsScope: Equatable {
   var actionsOwner: AnyObject? = nil
 
   static func == (lhs: Self, rhs: Self) -> Bool {
-    guard let owner = lhs.actionsOwner, owner === rhs.actionsOwner else { return false }
+    if let owner = lhs.actionsOwner {
+      guard owner === rhs.actionsOwner else { return false }
+    } else {
+      guard rhs.actionsOwner == nil else { return false }
+      #if canImport(UIKit)
+        guard lhs.browserOpener == nil, rhs.browserOpener == nil else { return false }
+      #endif
+      guard lhs.deletePost == nil, rhs.deletePost == nil,
+        lhs.compose == nil, rhs.compose == nil,
+        lhs.exportPostImage == nil, rhs.exportPostImage == nil,
+        lhs.mediaSaveFeedback == nil, rhs.mediaSaveFeedback == nil,
+        lhs.managementPresentation == nil, rhs.managementPresentation == nil,
+        lhs.hiddenReplyPresentation == nil, rhs.hiddenReplyPresentation == nil,
+        lhs.reportPresentation == nil, rhs.reportPresentation == nil
+      else { return false }
+    }
     #if canImport(UIKit)
       guard (lhs.browserOpener == nil) == (rhs.browserOpener == nil) else { return false }
     #endif
@@ -225,7 +240,13 @@ nonisolated struct ReadingSocialScope: Equatable {
   var actionsOwner: AnyObject? = nil
 
   static func == (lhs: Self, rhs: Self) -> Bool {
-    guard let owner = lhs.actionsOwner, owner === rhs.actionsOwner else { return false }
+    if let owner = lhs.actionsOwner {
+      guard owner === rhs.actionsOwner else { return false }
+    } else {
+      guard rhs.actionsOwner == nil,
+        lhs.listMembershipPresentation == nil, rhs.listMembershipPresentation == nil
+      else { return false }
+    }
     return (lhs.listMembershipPresentation == nil) == (rhs.listMembershipPresentation == nil)
       && lhs.follows === rhs.follows && lhs.userActions === rhs.userActions
       && lhs.profileRelations === rhs.profileRelations
@@ -272,6 +293,8 @@ struct PostContextScope {
   #if canImport(UIKit)
     /// Controller-owned registry of media tile anchor views for dynamic UIKit gallery zoom transitions.
     var galleryZoomRegistry: TimelineGalleryZoomRegistry? = nil
+    /// Controller-owned reuse pool for hosted `BoundedPostControl` instances; drained on teardown.
+    weak var actionButtonPool: BoundedPostControlPool? = nil
   #endif
   /// Stable item identity of the enclosing hosted collection cell.
   var hostedItemID: TimelineListItemID? = nil

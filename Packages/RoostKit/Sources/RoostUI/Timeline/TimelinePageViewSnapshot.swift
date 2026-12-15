@@ -56,7 +56,7 @@ extension TimelinePageView {
         }
         return baseRows
       }()
-      let built = buildListSnapshot(
+      let (built, snapshotVersion) = resolveListSnapshot(
         rows: currentRows, renderingID: renderingID, isLocalSearch: isLocalSearch)
       let replyOrderToken =
         "\(query.sort)-\(readingPreferences?.disabledKeys.contains(.replySort) == true)"
@@ -139,6 +139,7 @@ extension TimelinePageView {
       // bar and top status insets while the `UICollectionView` still extends behind system bars.
       return ZStack {
         TimelineCollectionRepresentable(
+          snapshotVersion: snapshotVersion,
           query: query,
           account: account,
           model: model,
@@ -277,15 +278,51 @@ extension TimelinePageView {
         }
     }
 
-    private struct BuiltListSnapshot {
-      var items: [TimelineListItemID] = []
-      var itemModes: [TimelineListItemID: TimelineListItemLayoutMode] = [:]
-      var contents: [TimelineListItemID: TimelineListItemContent] = [:]
-      var signatures: [TimelineListItemID: TimelineListItemSignature] = [:]
-      var rowVersions: [TimelineListItemID: UUID] = [:]
-      var hasStickySectionControls = false
-      var stickyAfterItemID: TimelineListItemID?
-      var entityHeaderItemID: TimelineListItemID?
+    private func resolveListSnapshot(
+      rows: [TimelineEntryRow], renderingID: UUID, isLocalSearch: Bool
+    ) -> (BuiltListSnapshot, UInt64) {
+      let sensitiveMedia = sensitiveSettings?.settings(for: account)
+      let orphanedFeedback: [FeedbackState] =
+        (!isLocalSearch && query.timeline == .home && query.sort == "ranked")
+        ? (feedback?.orphaned(
+          query: query, generation: pageState?.generation, entries: pageState?.entries ?? []) ?? [])
+        : []
+      let preheated = rows.isEmpty && !isLocalSearch ? preheatedDisplay : .none
+      let publishedReply: PostIdentity? =
+        query.timeline == .post && !rows.isEmpty
+        ? postManagementUpdates?.publishedReply(
+          for: query, owner: account,
+          isVisible: { Self.containsAvailablePost($0, in: rows) })
+        : nil
+      let canManageList =
+        !isLocalSearch
+        && (listHeader.map { listManagement?.canManage($0, owner: account) == true } ?? false)
+      let canCache = ownerHeaderContent == nil || ownerHeaderToken != nil
+      let key = TimelineSnapshotBuildKey(
+        query: query, account: account, renderingID: renderingID, isLocalSearch: isLocalSearch,
+        showsRows: showsRows, model: model, rowCount: rows.count,
+        hasSectionControls: sectionControlsContent != nil, mediaGrid: mediaGrid,
+        isAccessibilitySize: dynamicType.isAccessibilitySize, sensitiveMedia: sensitiveMedia,
+        orphanedFeedback: orphanedFeedback, showsLoadedSearch: showsLoadedSearch,
+        hasOwnerHeader: ownerHeaderContent != nil, ownerHeaderToken: ownerHeaderToken,
+        preheated: preheated, density: density, networkSatisfied: networkSatisfied,
+        pagePhase: pagePhase, refreshFailure: refreshFailure, pageState: pageState,
+        listDeleted: listDeleted, canManageList: canManageList, followingCount: followingCount,
+        hasCreateList: createList != nil, listCreationDisabled: listCreationDisabled,
+        emptyAvailableHeight:
+          rows.isEmpty ? Int(max(200, measurements.containerHeight).rounded()) : 0,
+        publishedReply: publishedReply, revealed: revealed, profilePostSort: profilePostSort,
+        ownerPostCount: ownerPostCount)
+      if canCache, let cached = measurements.cachedListSnapshot, cached.key == key {
+        return (cached.built, cached.version)
+      }
+      let built = buildListSnapshot(
+        rows: rows, renderingID: renderingID, isLocalSearch: isLocalSearch)
+      measurements.nextListSnapshotVersion &+= 1
+      let version = max(1, measurements.nextListSnapshotVersion)
+      measurements.cachedListSnapshot =
+        canCache ? TimelineCachedListSnapshot(key: key, built: built, version: version) : nil
+      return (built, version)
     }
 
     private func isOwnerHeaderRow(_ row: TimelineEntryRow) -> (isHeader: Bool, isCommunity: Bool) {

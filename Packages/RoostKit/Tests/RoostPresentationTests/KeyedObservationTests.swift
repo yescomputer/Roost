@@ -218,6 +218,8 @@ import Testing
     unowned.actionsOwner = nil
     let copy = unowned
     #expect(unowned != copy)
+    #expect(ReadingPostActionsScope() == ReadingPostActionsScope())
+    #expect(ReadingSocialScope() == ReadingSocialScope())
     #expect(ReadingServicesScope() == ReadingServicesScope())
     #expect(ScopeIdentity.same(actions, actions) && !ScopeIdentity.same(actions, NSObject()))
     #expect(ScopeIdentity.same(1, 2) && !ScopeIdentity.same(1, nil))

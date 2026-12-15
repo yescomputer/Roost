@@ -36,16 +36,27 @@
     var menu: [BoundedPostMenuItem]? = nil
     let action: () -> Void
 
-    func makeUIView(context: Context) -> BoundedPostControl { BoundedPostControl() }
+    func makeUIView(context: Context) -> BoundedPostControl {
+      let bucket = BoundedPostControlPool.bucket(contentStyle: contentStyle, identifier: identifier)
+      if let pool = context.environment.postContext.actionButtonPool {
+        return pool.dequeue(bucket: bucket)
+      }
+      let created = BoundedPostControl()
+      created.poolBucket = bucket
+      return created
+    }
     func sizeThatFits(
       _ proposal: ProposedViewSize, uiView: BoundedPostControl, context: Context
     ) -> CGSize? {
       uiView.intrinsicContentSize
     }
     func updateUIView(_ view: BoundedPostControl, context: Context) {
+      view.owningPool = context.environment.postContext.actionButtonPool
       update(view, isEnabled: context.environment.isEnabled)
     }
     func update(_ view: BoundedPostControl, isEnabled: Bool) {
+      view.poolBucket = BoundedPostControlPool.bucket(
+        contentStyle: contentStyle, identifier: identifier)
       view.onPress = action
       view.contentStyle = contentStyle
       view.horizontalPadding = horizontalPadding
@@ -69,7 +80,82 @@
       view.accessibilityValue =
         name == nil || spoken.isEmpty ? nil : spoken.joined(separator: ", ")
     }
-    static func dismantleUIView(_ view: BoundedPostControl, coordinator: ()) { view.onPress = nil }
+    static func dismantleUIView(_ view: BoundedPostControl, coordinator: ()) {
+      let pool = view.owningPool
+      view.prepareForReuse()
+      pool?.recycle(view)
+    }
+  }
+
+  /// Controller-owned main-actor reuse pool so hosted collection cells recycle warmed
+  /// `BoundedPostControl` instances (with font, trait observers, symbol, and `UIMenu` structure
+  /// intact) instead of allocating new `UIButton`s on every cell reuse, and release all pooled
+  /// controls when the owning collection controller tears down.
+  @MainActor final class BoundedPostControlPool {
+    private static let maxPerBucket = 16
+    private static let maxTotal = 64
+    private var buckets: [String: [BoundedPostControl]] = [:]
+    private var totalCount = 0
+    private var closed = false
+    private var memoryObserver: (any NSObjectProtocol)?
+
+    static func bucket(contentStyle: BoundedPostButton.ContentStyle, identifier: String) -> String {
+      contentStyle == .reading ? "reading" : identifier
+    }
+
+    init() {
+      memoryObserver = NotificationCenter.default.addObserver(
+        forName: UIApplication.didReceiveMemoryWarningNotification,
+        object: nil,
+        queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated { self?.drain() }
+      }
+    }
+
+    isolated deinit {
+      if let observer = memoryObserver {
+        NotificationCenter.default.removeObserver(observer)
+      }
+      buckets.removeAll(keepingCapacity: false)
+    }
+
+    func dequeue(bucket: String) -> BoundedPostControl {
+      while var list = buckets[bucket], !list.isEmpty {
+        let candidate = list.removeLast()
+        buckets[bucket] = list.isEmpty ? nil : list
+        totalCount = max(0, totalCount - 1)
+        if candidate.superview == nil && candidate.window == nil {
+          candidate.poolBucket = bucket
+          candidate.owningPool = self
+          return candidate
+        }
+      }
+      let created = BoundedPostControl()
+      created.poolBucket = bucket
+      created.owningPool = self
+      return created
+    }
+
+    func recycle(_ control: BoundedPostControl) {
+      guard !closed, totalCount < Self.maxTotal else { return }
+      let bucket = control.poolBucket
+      var list = buckets[bucket] ?? []
+      guard list.count < Self.maxPerBucket else { return }
+      list.append(control)
+      buckets[bucket] = list
+      totalCount += 1
+    }
+
+    func drain() {
+      buckets.removeAll(keepingCapacity: false)
+      totalCount = 0
+    }
+
+    func close() {
+      closed = true
+      drain()
+    }
   }
 
   class BoundedPostControl: UIButton {
@@ -101,8 +187,20 @@
     static let pendingDelay: Duration = .milliseconds(400)
     // SwiftUI rounds both edges of a representable to screen pixels. Reserve one point so
     // rounding a row that starts between pixels still leaves at least 44 pt of native bounds.
+    private static let actionTitleColor = UIColor.label.withAlphaComponent(0.7)
+    private static var symbolImageCache: [String: UIImage] = [:]
+    private static func cachedSymbolImage(_ name: String) -> UIImage? {
+      if let cached = symbolImageCache[name] { return cached }
+      guard let image = UIImage(systemName: name) else { return nil }
+      if symbolImageCache.count > 64 { symbolImageCache.removeAll(keepingCapacity: true) }
+      symbolImageCache[name] = image
+      return image
+    }
     private static let minimumDimension: CGFloat = 45
+    var poolBucket = ""
+    weak var owningPool: BoundedPostControlPool?
     private var symbol: String?
+    private var symbolContentStyle = BoundedPostButton.ContentStyle.action
     private var emphasized = false
     private var color: Color?
     private var badgeName: String?
@@ -171,7 +269,7 @@
       setContentCompressionResistancePriority(.required, for: .horizontal)
       // Keep fixed styling out of row updates. Accessing imageView there can force
       // UIButton to lay out its legacy visual provider synchronously.
-      setTitleColor(.label.withAlphaComponent(0.7), for: .normal)
+      setTitleColor(Self.actionTitleColor, for: .normal)
       titleLabel?.font = Self.countFont
       titleLabel?.adjustsFontForContentSizeCategory = true
       setPreferredSymbolConfiguration(Self.symbolConfiguration, forImageIn: .normal)
@@ -261,16 +359,36 @@
       badgeView.isHidden = false
       setNeedsLayout()
     }
+    func prepareForReuse() {
+      owningPool = nil
+      onPress = nil
+      menuHandlers = []
+      pressedAt = nil
+      pressFeedback = false
+      setPending(false)
+      setBadge(nil)
+      if isSelected { isSelected = false }
+      if !isEnabled { isEnabled = true }
+      if isHighlighted { isHighlighted = false }
+      alpha = 1
+      imageView?.transform = .identity
+      imageView?.removeAllSymbolEffects()
+      accessibilityIdentifier = nil
+      accessibilityLabel = nil
+      accessibilityValue = nil
+    }
     func setSymbol(_ name: String?, emphasized: Bool = false) -> Bool {
-      guard symbol != name || self.emphasized != emphasized else { return false }
+      guard symbol != name || self.emphasized != emphasized || symbolContentStyle != contentStyle
+      else { return false }
       symbol = name
       self.emphasized = emphasized
+      symbolContentStyle = contentStyle
       setPreferredSymbolConfiguration(
         contentStyle == .reading
           ? Self.readingConfiguration
           : emphasized ? Self.emphasizedConfiguration : Self.symbolConfiguration,
         forImageIn: .normal)
-      setImage(name.flatMap { UIImage(systemName: $0) }, for: .normal)
+      setImage(name.flatMap { Self.cachedSymbolImage($0) }, for: .normal)
       return true
     }
     /// Rebuilt only when what it shows changes; the latest actions always run.
@@ -290,7 +408,7 @@
       menu = UIMenu(
         children: items.enumerated().map { index, item in
           let choice = UIAction(
-            title: item.title, subtitle: item.subtitle, image: UIImage(systemName: item.image),
+            title: item.title, subtitle: item.subtitle, image: Self.cachedSymbolImage(item.image),
             attributes: item.disabled ? .disabled : []
           ) { [weak self] _ in self?.choose(index) }
           choice.accessibilityIdentifier = item.identifier
@@ -310,7 +428,7 @@
       }
       let titleTint =
         contentStyle == .reading
-        ? tintColor : symbol == nil ? UIColor(tint) : UIColor.label.withAlphaComponent(0.7)
+        ? tintColor : symbol == nil ? UIColor(tint) : Self.actionTitleColor
       if titleColor(for: .normal) != titleTint { setTitleColor(titleTint, for: .normal) }
     }
     /// UIButton measures its title and symbol from scratch on every request, and SwiftUI asks

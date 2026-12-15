@@ -598,15 +598,12 @@
 
       for indexPath in sortedIndexPaths {
         guard let itemID = dataSource.itemIdentifier(for: indexPath) else { continue }
-        let frame =
-          collectionView.cellForItem(at: indexPath)?.frame
-          ?? layout.frame(for: itemID)
-          ?? .zero
+        let cell = collectionView.cellForItem(at: indexPath)
+        let frame = cell?.frame ?? layout.frame(for: itemID) ?? .zero
         let fraction = TimelineVisibilityCalculator.visibleFraction(
           itemFrame: frame, visibleRect: visibleRect)
-
-        if let cell = collectionView.cellForItem(at: indexPath) as? TimelineHostedCollectionCell {
-          cell.hostedVisibility?.update(displayed: true, fraction: fraction)
+        if let hosted = cell as? TimelineHostedCollectionCell {
+          hosted.hostedVisibility?.update(displayed: true, fraction: fraction)
         }
 
         if TimelineVisibilityCalculator.isVisibleForList(fraction: fraction),
@@ -691,6 +688,7 @@
       inlinePlaybackCoordinator.stopAll()
       imagePrefetcher.cancelAll()
       galleryZoomRegistry.removeAll()
+      actionButtonPool.drain()
       endDisplayForAllVisibleCells()
       layout.resetCache()
       restoreStateMachine.resetForNewPage()
@@ -715,6 +713,7 @@
       appliedItems = []
       appliedSignatures = [:]
       appliedContents = [:]
+      appliedSnapshotVersion = 0
       lastReportedVisibleEntries = []
       lastReportedContentHeight = 0
       lastAdjustedTopInset = nil

@@ -246,15 +246,29 @@ nonisolated enum TimelineAnchorCalculator {
   ) -> TimelineVisualAnchor? {
     guard !items.isEmpty, items.count == frames.count, visibleTop.isFinite else { return nil }
     let effectiveVisibleTop = max(0, visibleTop)
-    for idx in items.indices {
-      let item = items[idx]
-      if preferRowsOnly, item.isDecorativeOnly { continue }
-      let frame = frames[idx]
-      if frame.maxY > effectiveVisibleTop + 0.5 {
-        let intra = max(0, effectiveVisibleTop - frame.minY)
-        let fraction = frame.height > 0 ? min(1, max(0, intra / frame.height)) : 0
-        return TimelineVisualAnchor(
-          itemID: item, intraRowOffset: intra, intraRowFraction: fraction)
+    let threshold = effectiveVisibleTop + 0.5
+    // Binary search for the first frame whose maxY crosses effectiveVisibleTop.
+    var low = 0
+    var high = frames.count
+    while low < high {
+      let mid = low + (high - low) / 2
+      if frames[mid].maxY <= threshold {
+        low = mid + 1
+      } else {
+        high = mid
+      }
+    }
+    if low < items.count {
+      for idx in low..<items.count {
+        let item = items[idx]
+        if preferRowsOnly, item.isDecorativeOnly { continue }
+        let frame = frames[idx]
+        if frame.maxY > threshold {
+          let intra = max(0, effectiveVisibleTop - frame.minY)
+          let fraction = frame.height > 0 ? min(1, max(0, intra / frame.height)) : 0
+          return TimelineVisualAnchor(
+            itemID: item, intraRowOffset: intra, intraRowFraction: fraction)
+        }
       }
     }
     // Fallback to the last eligible item if scrolled past the end.
@@ -417,6 +431,10 @@ nonisolated struct TimelineRestoreStateMachine: Equatable, Sendable {
   var activeRestore: ActiveRestore? {
     if case .restoring(let active) = state { return active }
     return nil
+  }
+
+  func hasConsumedRequest(_ sequence: UInt64) -> Bool {
+    sequence <= lastConsumedRequestSequence
   }
 
   /// Marks a one-shot request sequence consumed. Returns `false` if already consumed.

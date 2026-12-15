@@ -61,6 +61,160 @@
     case postInteractionVisibility
   }
 
+  @MainActor
+  struct BuiltListSnapshot {
+    var items: [TimelineListItemID] = []
+    var itemModes: [TimelineListItemID: TimelineListItemLayoutMode] = [:]
+    var contents: [TimelineListItemID: TimelineListItemContent] = [:]
+    var signatures: [TimelineListItemID: TimelineListItemSignature] = [:]
+    var rowVersions: [TimelineListItemID: UUID] = [:]
+    var hasStickySectionControls = false
+    var stickyAfterItemID: TimelineListItemID?
+    var entityHeaderItemID: TimelineListItemID?
+  }
+
+  @MainActor
+  struct TimelineSnapshotBuildKey: Equatable {
+    let query: QueryIdentity
+    let account: AccountRef
+    let renderingID: UUID
+    let isLocalSearch: Bool
+    let showsRows: Bool
+    let rowsRevision: UInt64
+    let localRowsRevision: UInt64
+    let presentationRevision: UUID
+    let rowCount: Int
+    let detailDeletedByYou: Bool
+    let hasSectionControls: Bool
+    let mediaGrid: Bool
+    let isAccessibilitySize: Bool
+    let sensitiveMedia: SensitiveMediaSettings?
+    let orphanedFeedback: [FeedbackState]
+    let showsLoadedSearch: Bool
+    let matchingLocalPostCount: Int
+    let loadedLocalPostCount: Int
+    let containsOwnerHeader: Bool
+    let hasOwnerHeader: Bool
+    let ownerHeaderToken: AnyHashable?
+    let preheatedPostID: PostIdentity?
+    let preheatedRevision: UInt64?
+    let preheatedLoading: Bool
+    let preheatedFailure: TimelineFailure?
+    let density: ReadingDensity
+    let hasActiveLoad: Bool
+    let cooldownWaiting: Bool
+    let networkSatisfied: Bool
+    let awaitingRefresh: Bool
+    let pagePhase: TimelinePagePhase
+    let refreshFailure: TimelineFailure?
+    let pageStateRevision: UInt64?
+    let pageStateGeneration: UInt64?
+    let pageStateLoads: [LoadDirection: DirectionLoadState]?
+    let lastRefreshStartedAt: ContinuousClock.Instant?
+    let hasEarlierWindow: Bool
+    let hasLaterWindow: Bool
+    let windowWasTrimmed: Bool
+    let listDeleted: Bool
+    let canManageList: Bool
+    let followingCount: Int?
+    let hasFilteredReplies: Bool
+    let hasCreateList: Bool
+    let listCreationDisabled: Bool
+    let emptyAvailableHeight: Int
+    let publishedReply: PostIdentity?
+    let focusEntry: EntryIdentity?
+    let revealed: Set<String>
+    let profilePostSort: ProfileTimelineSort
+    let cacheState: TimelineCacheState
+    let containsPost: Bool
+    let containsAvailableProfileOwner: Bool
+    let ownerPostCount: Int?
+
+    init(
+      query: QueryIdentity, account: AccountRef, renderingID: UUID, isLocalSearch: Bool,
+      showsRows: Bool, model: TimelinePageModel, rowCount: Int, hasSectionControls: Bool,
+      mediaGrid: Bool, isAccessibilitySize: Bool, sensitiveMedia: SensitiveMediaSettings?,
+      orphanedFeedback: [FeedbackState], showsLoadedSearch: Bool, hasOwnerHeader: Bool,
+      ownerHeaderToken: AnyHashable?, preheated: PostDetailPreheatDisplay, density: ReadingDensity,
+      networkSatisfied: Bool, pagePhase: TimelinePagePhase, refreshFailure: TimelineFailure?,
+      pageState: TimelineState?, listDeleted: Bool, canManageList: Bool, followingCount: Int?,
+      hasCreateList: Bool, listCreationDisabled: Bool, emptyAvailableHeight: Int,
+      publishedReply: PostIdentity?, revealed: Set<String>, profilePostSort: ProfileTimelineSort,
+      ownerPostCount: Int?
+    ) {
+      self.query = query
+      self.account = account
+      self.renderingID = renderingID
+      self.isLocalSearch = isLocalSearch
+      self.showsRows = showsRows
+      self.rowsRevision = model.rowsRevision
+      self.localRowsRevision = model.storedLocalRowsRevision
+      self.presentationRevision = model.presentationRevision
+      self.rowCount = rowCount
+      self.detailDeletedByYou = model.detailDeletedByYou
+      self.hasSectionControls = hasSectionControls
+      self.mediaGrid = mediaGrid
+      self.isAccessibilitySize = isAccessibilitySize
+      self.sensitiveMedia = sensitiveMedia
+      self.orphanedFeedback = orphanedFeedback
+      self.showsLoadedSearch = showsLoadedSearch
+      self.matchingLocalPostCount = model.matchingLocalPostCount
+      self.loadedLocalPostCount = model.loadedLocalPostCount
+      self.containsOwnerHeader = model.containsOwnerHeader
+      self.hasOwnerHeader = hasOwnerHeader
+      self.ownerHeaderToken = ownerHeaderToken
+      self.preheatedPostID = preheated.post?.id
+      self.preheatedRevision = preheated.post?.revision
+      switch preheated {
+      case .loading:
+        self.preheatedLoading = true
+        self.preheatedFailure = nil
+      case .recoverableFailure(_, let failure):
+        self.preheatedLoading = false
+        self.preheatedFailure = failure
+      default:
+        self.preheatedLoading = false
+        self.preheatedFailure = nil
+      }
+      self.density = density
+      self.hasActiveLoad = model.hasActiveLoad
+      self.cooldownWaiting = model.cooldown.waiting
+      self.networkSatisfied = networkSatisfied
+      self.awaitingRefresh = model.awaitingRefresh
+      self.pagePhase = pagePhase
+      self.refreshFailure = refreshFailure
+      self.pageStateRevision = pageState?.revision
+      self.pageStateGeneration = pageState?.generation
+      self.pageStateLoads = pageState?.loads
+      self.lastRefreshStartedAt = pageState?.lastRefresh?.startedAt
+      self.hasEarlierWindow = pageState?.earlierWindow != nil
+      self.hasLaterWindow = pageState?.laterWindow != nil
+      self.windowWasTrimmed = pageState?.windowWasTrimmed == true
+      self.listDeleted = listDeleted
+      self.canManageList = canManageList
+      self.followingCount = followingCount
+      self.hasFilteredReplies = model.hasFilteredReplies
+      self.hasCreateList = hasCreateList
+      self.listCreationDisabled = listCreationDisabled
+      self.emptyAvailableHeight = emptyAvailableHeight
+      self.publishedReply = publishedReply
+      self.focusEntry = model.focus.entry
+      self.revealed = revealed
+      self.profilePostSort = profilePostSort
+      self.cacheState = model.cacheState
+      self.containsPost = model.containsPost
+      self.containsAvailableProfileOwner = model.containsAvailableProfileOwner
+      self.ownerPostCount = ownerPostCount
+    }
+  }
+
+  @MainActor
+  struct TimelineCachedListSnapshot {
+    let key: TimelineSnapshotBuildKey
+    let built: BuiltListSnapshot
+    let version: UInt64
+  }
+
   /// Complete immutable update snapshot delivered from `TimelineCollectionRepresentable` to
   /// `TimelineCollectionViewController` on each SwiftUI update pass.
   @MainActor
@@ -113,6 +267,7 @@
     let onVisibleEntriesChanged: @MainActor ([EntryIdentity]) -> Void
     let onAtTopChanged: @MainActor (Bool) -> Void
     let onReadingChromeHiddenChanged: @MainActor (Bool) -> Void
+    var snapshotVersion: UInt64 = 0
   }
 
   /// SwiftUI bridge embedding `TimelineCollectionViewController` into `TimelinePageView`.
@@ -120,6 +275,7 @@
   /// Injects explicit app environment values field by field (preserving UIKit cell traits) and
   /// forwards `context.environment.refresh` and `context.environment.dismiss`.
   struct TimelineCollectionRepresentable: UIViewControllerRepresentable {
+    let snapshotVersion: UInt64
     let query: QueryIdentity
     let account: AccountRef
     let model: TimelinePageModel
@@ -257,7 +413,8 @@
         onScrollSettled: onScrollSettled,
         onVisibleEntriesChanged: onVisibleEntriesChanged,
         onAtTopChanged: onAtTopChanged,
-        onReadingChromeHiddenChanged: onReadingChromeHiddenChanged)
+        onReadingChromeHiddenChanged: onReadingChromeHiddenChanged,
+        snapshotVersion: snapshotVersion)
     }
   }
 #endif

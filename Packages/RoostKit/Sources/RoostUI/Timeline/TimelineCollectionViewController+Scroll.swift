@@ -10,15 +10,37 @@
   extension TimelineCollectionViewController {
     // MARK: - Top Status Safe Area, Short-Thread Trailing Space & Trait/Width Changes
 
-    func applyTopStatusInsetHeight(_ next: CGFloat) {
-      let clamped = next.isFinite && next > 0.5 ? next : 0
-      guard abs(clamped - topStatusInsetHeight) > 0.5 else { return }
-      topStatusInsetHeight = clamped
-      additionalSafeAreaInsets.top = clamped
+    func applyExtraTopInsetHeight(_ next: CGFloat) {
+      applyAdditionalSafeAreaInsets(
+        extraTop: next,
+        topStatus: topStatusInsetHeight,
+        bottomStatus: bottomStatusInsetHeight)
+    }
+
+    func applyAdditionalSafeAreaInsets(
+      extraTop: CGFloat, topStatus: CGFloat, bottomStatus: CGFloat
+    ) {
+      let nextExtraTop = HomeScrollControllerMetrics.sanitizedInsetHeight(extraTop)
+      let nextTopStatus = HomeScrollControllerMetrics.sanitizedInsetHeight(topStatus)
+      let nextBottom = HomeScrollControllerMetrics.sanitizedInsetHeight(bottomStatus)
+      let oldTotalTop = extraTopInsetHeight + topStatusInsetHeight
+      let newTotalTop = nextExtraTop + nextTopStatus
+      let topChanged = abs(newTotalTop - oldTotalTop) > 0.5
+      let bottomChanged = abs(nextBottom - bottomStatusInsetHeight) > 0.5
+      guard topChanged || bottomChanged else { return }
+
+      extraTopInsetHeight = nextExtraTop
+      topStatusInsetHeight = nextTopStatus
+      bottomStatusInsetHeight = nextBottom
+      additionalSafeAreaInsets.top = newTotalTop
+      additionalSafeAreaInsets.bottom = nextBottom
+      guard isViewLoaded else { return }
       view.layoutIfNeeded()
       observeReadingChrome(forceLayoutChanged: true)
-      preserveVisibleTopAcrossTopInsetChangeIfNeeded(statusBarInsetChanged: true)
-      syncStickyPositionForTopInsetChangeIfNeeded()
+      if topChanged {
+        preserveVisibleTopAcrossTopInsetChangeIfNeeded(statusBarInsetChanged: true)
+        syncStickyPositionForTopInsetChangeIfNeeded()
+      }
       reconfigureEmptyStateIfViewportHeightChanged()
       updateShortThreadTrailingInsetIfNeeded()
       reportViewportMetrics()
@@ -28,7 +50,9 @@
     /// when a status bar appears/disappears, at top of list, or on non-chrome pages, while letting
     /// reading-chrome hide/show move the reading row into the freed bar space per plan §6.
     func preserveVisibleTopAcrossTopInsetChangeIfNeeded(statusBarInsetChanged: Bool = false) {
-      guard isViewLoaded, lastLayoutWidth > 0, collectionView.bounds.height > 0 else { return }
+      guard isViewLoaded, collectionView.superview === view, lastLayoutWidth > 0,
+        collectionView.bounds.height > 0
+      else { return }
       let currentTopInset = collectionView.adjustedContentInset.top
       guard let previousTopInset = lastAdjustedTopInset else {
         lastAdjustedTopInset = currentTopInset
@@ -36,6 +60,16 @@
       }
       guard abs(currentTopInset - previousTopInset) > 0.5 else { return }
       lastAdjustedTopInset = currentTopInset
+      if pendingAnimatedScrollToTop, !restoreStateMachine.isUserInteracting {
+        let targetY = -currentTopInset
+        if abs(collectionView.contentOffset.y - targetY) <= 1.0 {
+          finishAnimatedScrollToTopIfNeeded()
+        } else {
+          collectionView.setContentOffset(CGPoint(x: 0, y: targetY), animated: true)
+        }
+        reportViewportMetrics()
+        return
+      }
       let supportsChrome = currentInput?.supportsReadingChrome == true
       let atTop = lastReportedNormalizedOffset <= 2.0
       guard
@@ -342,6 +376,11 @@
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+      if pendingAnimatedScrollToTop, !restoreStateMachine.isUserInteracting,
+        abs(collectionView.contentOffset.y - (-collectionView.adjustedContentInset.top)) <= 0.5
+      {
+        finishAnimatedScrollToTopIfNeeded()
+      }
       observeReadingChrome(forceLayoutChanged: false)
       preserveVisibleTopAcrossTopInsetChangeIfNeeded(statusBarInsetChanged: false)
       reportViewportMetrics()
@@ -510,7 +549,9 @@
     }
 
     func reportViewportMetrics() {
-      guard isViewLoaded, let input = currentInput else { return }
+      guard isViewLoaded, collectionView.superview === view, let input = currentInput else {
+        return
+      }
       let rawOffset = collectionView.contentOffset.y
       let normalizedOffset = rawOffset + collectionView.adjustedContentInset.top
       if lastLayoutWidth > 0 {
@@ -593,6 +634,7 @@
       lastConfiguredEmptyStateHeight = 0
       pendingAnimatedScrollToTop = false
       detachedNormalizedOffset = nil
+      detachedVisualAnchor = nil
       pendingReattachNormalizedOffset = nil
       layout.suppressesAboveTopCompensation = false
     }
@@ -660,6 +702,9 @@
 
     func captureCurrentVisualAnchor() -> TimelineVisualAnchor? {
       guard !appliedItems.isEmpty, layout.engine.count == appliedItems.count else { return nil }
+      guard collectionView.superview === view else {
+        return detachedVisualAnchor ?? lastStableVisualAnchor
+      }
       let visibleTop = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
       return TimelineAnchorCalculator.captureAnchor(
         items: appliedItems,

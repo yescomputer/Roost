@@ -6,17 +6,12 @@ import RoostMedia
 import SwiftUI
 
 extension TimelinePageView {
-  /// Container policy: post detail and all standalone reading surfaces (including header +
-  /// sticky-segment pages for profiles, lists, and communities) run on the UIKit reading list
-  /// container. Feeds hosted inside `HomeTimelinePage` stay on the legacy SwiftUI container via
-  /// `forceLegacy` until the Home strip wave.
-  nonisolated static func usesUIKitCollectionContainer(
-    for query: QueryIdentity, forceLegacy: Bool = false
-  ) -> Bool {
+  /// Container policy: every iOS reading page (Home, post detail, and all standalone/header
+  /// reading surfaces) runs on the UIKit reading list container.
+  nonisolated static func usesUIKitCollectionContainer(for query: QueryIdentity) -> Bool {
     #if canImport(UIKit)
-      guard !forceLegacy else { return false }
       switch query.timeline {
-      case .post, .notifications, .bookmarks, .search, .topic, .custom, .likes,
+      case .home, .post, .notifications, .bookmarks, .search, .topic, .custom, .likes,
         .user, .userName, .userPosts, .list, .community, .communityMedia,
         .explore, .exploreSegment, .newsStory, .connectPeople,
         .userDirectory, .relationshipDirectory, .postInteractions,
@@ -25,7 +20,7 @@ extension TimelinePageView {
         .communityDiscovery, .communityMembers, .communitySearch,
         .editHistory, .hiddenReplies:
         return true
-      case .home, .pinned, .pinnable, .card, .userLookup, .userLookupID,
+      case .pinned, .pinnable, .card, .userLookup, .userLookupID,
         .listHeader, .communityHeader, .communityTopics, .replyCapabilities:
         return false
       }
@@ -35,7 +30,7 @@ extension TimelinePageView {
   }
 
   var usesUIKitContainer: Bool {
-    Self.usesUIKitCollectionContainer(for: query, forceLegacy: forceLegacyScrollContainer)
+    Self.usesUIKitCollectionContainer(for: query)
   }
 
   /// O(1) lookup of the focal post's expanded Article and its scroll scope so the enclosing page
@@ -183,6 +178,8 @@ extension TimelinePageView {
           localSearchText: model.localSearchText,
           profilePostSort: isLocalSearch ? .latest : profilePostSort,
           dismissesKeyboardInteractively: dismissesKeyboard,
+          usesHardTopScrollEdge:
+            usesHardTopScrollEdge || (keyboardDepth == 0 && dynamicType.isAccessibilitySize),
           supportsReadingChrome: supportsChrome,
           readingChromeEnabled: chromeEnabled,
           readingChromeMode: chromeMode,
@@ -207,7 +204,11 @@ extension TimelinePageView {
           managedConversationRoot: managementRoot,
           pollPostRefresh: PollPostRefreshAction(reader: reader, owner: account),
           replyOrderToken: replyOrderToken,
+          extraTopInsetHeight: extraTopInsetHeight,
           topStatusInsetHeight: topStatusBarHeight + typeControlsBarHeight,
+          bottomStatusInsetHeight: extraBottomInsetHeight,
+          initialFallbackAnchor: initialFallbackAnchor,
+          homeStripBridge: homeStripBridge,
           scrollRequest: uiKitScrollRequest,
           articlePositions: articlePositions,
           onBindController: { controller in
@@ -283,12 +284,34 @@ extension TimelinePageView {
     func uiKitNavigationLifecycle<Content: View>(_ content: Content) -> some View {
       content
         .environment(\.timelinePageVisible, pageVisible)
+        .onChange(of: pageVisible) {
+          if !pageVisible { homeReselection.reset() }
+        }
         .onChange(of: topRequest) {
           guard topRequest != nil, keyboardDepth == 0, onScreen, exposureEnabled,
             scenePhase == .active, model.owns(query: query, account: account)
           else { return }
-          resetReadingChrome()
-          enqueueUIKitScrollRequest(.top(animated: !reduceMotion))
+          let controller = measurements.uiKitController
+          let command = HomeReselectionCommand.resolve(
+            state: &homeReselection,
+            mode: readingPreferences?.homeReselection ?? .topThenRefresh,
+            isHomeRoot: homeRoot,
+            atTop: controller?.isAtTopForReselection ?? atTop,
+            animating: controller?.isAnimatingProgrammaticScroll ?? false,
+            anchor: model.currentViewport,
+            reduceMotion: reduceMotion)
+          switch command {
+          case .none:
+            break
+          case .scrollToTop(let animated, let clearNewPosts, let refreshLatest):
+            resetReadingChrome()
+            if clearNewPosts { model.clearNewPostNotice() }
+            enqueueUIKitScrollRequest(.top(animated: animated))
+            if refreshLatest { model.load(.refresh, showLatest: true) }
+          case .restoreAnchor(let anchor):
+            resetReadingChrome()
+            enqueueUIKitScrollRequest(.anchor(anchor))
+          }
         }
     }
 
@@ -341,6 +364,17 @@ extension TimelinePageView {
       result.hasStickySectionControls = !isLocalSearch && sectionControlsContent != nil
       let useMediaGrid = !isLocalSearch && mediaGrid && !dynamicType.isAccessibilitySize
       let sensitiveMedia = sensitiveSettings?.settings(for: account)
+
+      if !isLocalSearch, query.timeline == .home, query.sort == "ranked", let feedback {
+        let orphaned = feedback.orphaned(
+          query: query, generation: pageState?.generation, entries: pageState?.entries ?? [])
+        for feedbackState in orphaned {
+          let id = TimelineListItemID.retainedFeedback(feedbackState.position)
+          result.items.append(id)
+          result.contents[id] = .retainedFeedback(feedbackState.position)
+          result.signatures[id] = .retainedFeedback(feedbackState)
+        }
+      }
 
       if isLocalSearch {
         if query.timeline == .community {

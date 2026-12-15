@@ -9,6 +9,7 @@ import SwiftUI
 /// identical `.articleBlock` / `.articleTail` identities when splitting an expanded Article,
 /// preserving cell identity, height cache entries, and visual anchor across the switch.
 nonisolated enum TimelineListItemID: Hashable, Sendable {
+  case retainedFeedback(FeedbackPosition)
   case ownerHeader
   case localSearchCommunityHeader
   case communityLocalSearchControls
@@ -56,7 +57,9 @@ nonisolated enum TimelineListItemID: Hashable, Sendable {
 
   var isOriginalContentItem: Bool {
     switch self {
-    case .row, .articleBlock, .articleTail, .ownerHeader, .communityLocalSearchControls: true
+    case .retainedFeedback, .row, .articleBlock, .articleTail, .ownerHeader,
+      .communityLocalSearchControls:
+      true
     default: false
     }
   }

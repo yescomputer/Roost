@@ -9,14 +9,34 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
     self.limit = max(1, limit)
   }
 
-  public mutating func visit(_ key: Key) {
+  @discardableResult
+  public mutating func visit(_ key: Key) -> [Key] {
     if let existing = order.firstIndex(of: key) {
       order.remove(at: existing)
     }
     order.append(key)
-    if order.count > limit {
-      order.removeFirst(order.count - limit)
+    guard order.count > limit else { return [] }
+    let overflow = order.count - limit
+    let evicted = Array(order.prefix(overflow))
+    order.removeFirst(overflow)
+    return evicted
+  }
+
+  @discardableResult
+  public mutating func removeAll(where shouldRemove: (Key) -> Bool) -> [Key] {
+    var removed: [Key] = []
+    order.removeAll { key in
+      if shouldRemove(key) {
+        removed.append(key)
+        return true
+      }
+      return false
     }
+    return removed
+  }
+
+  public mutating func removeAll() {
+    order.removeAll()
   }
 
   public func contains(_ key: Key) -> Bool {

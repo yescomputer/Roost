@@ -390,8 +390,10 @@ final class RoostTimelinePostUITests: RoostUITestCase {
     // each one's frame, which lost the element mid-query.
     func visibleOrderedPosts(prefix: String) -> [(label: String, offset: CGFloat)] {
       let top = max(page.frame.minY, app.buttons["home-feed-ranked"].firstMatch.frame.maxY)
+      let tabBar = app.tabBars.firstMatch
       guard let snapshot = try? page.snapshot() else { return [] }
       let bounds = snapshot.frame
+      let bottom = tabBar.exists ? min(bounds.maxY, tabBar.frame.minY) : bounds.maxY
       var posts: [(String, CGRect)] = []
       var pending: [any XCUIElementSnapshot] = [snapshot]
       while let next = pending.popLast() {
@@ -402,7 +404,7 @@ final class RoostTimelinePostUITests: RoostUITestCase {
       }
       return
         posts
-        .filter { $0.1.maxY > top + 12 && $0.1.minY < bounds.maxY - 12 }
+        .filter { $0.1.maxY > top + 12 && $0.1.minY < bottom - 12 }
         .sorted { $0.1.minY < $1.1.minY }
         .map { ($0.0, $0.1.minY - top) }
     }
@@ -467,13 +469,15 @@ final class RoostTimelinePostUITests: RoostUITestCase {
     _ = settledPosts(prefix: "Generated synthetic post ")
 
     var expandButton: XCUIElement?
+    let tabBar = app.tabBars.firstMatch
+    let visibleBottom = tabBar.exists ? min(page.frame.maxY, tabBar.frame.minY) : page.frame.maxY
     for _ in 0..<8 {
       let candidates = app.buttons.matching(identifier: "post-expand")
         .allElementsBoundByAccessibilityElement
       if let nearBottom = candidates.first(where: {
         // In the lower half, with room below for the lines it reveals, Show less and the
         // action bar, so the expanded post can still be liked without scrolling.
-        $0.isHittable && $0.frame.midY >= page.frame.midY && $0.frame.maxY <= page.frame.maxY - 220
+        $0.isHittable && $0.frame.midY >= page.frame.midY && $0.frame.maxY <= visibleBottom - 220
       }) {
         expandButton = nearBottom
         break

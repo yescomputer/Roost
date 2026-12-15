@@ -234,9 +234,9 @@ import Testing
     #expect(cache.cachedHeight(for: search1) == nil)
   }
 
-  @Test func containerPolicySeparatesMigratedPagesFromHeaderAndHomeFeeds() {
+  @Test func containerPolicyUsesUIKitCollectionContainerForAllReadingTimelines() {
     let migrated: Set<TimelineKind> = [
-      .post, .notifications, .bookmarks, .search, .topic, .custom, .likes,
+      .home, .post, .notifications, .bookmarks, .search, .topic, .custom, .likes,
       .user, .userName, .userPosts, .list, .community, .communityMedia,
       .explore, .exploreSegment, .newsStory, .connectPeople,
       .userDirectory, .relationshipDirectory, .postInteractions,
@@ -250,12 +250,8 @@ import Testing
       #if canImport(UIKit)
         #expect(
           TimelinePageView.usesUIKitCollectionContainer(for: query) == migrated.contains(kind))
-        #expect(
-          TimelinePageView.usesUIKitCollectionContainer(for: query, forceLegacy: true) == false)
       #else
         #expect(TimelinePageView.usesUIKitCollectionContainer(for: query) == false)
-        #expect(
-          TimelinePageView.usesUIKitCollectionContainer(for: query, forceLegacy: true) == false)
       #endif
     }
   }
@@ -359,5 +355,29 @@ import Testing
     let first = TimelinePageView.missingRowVersion
     let second = TimelinePageView.missingRowVersion
     #expect(first == second)
+  }
+
+  @Test @MainActor func hostedCellVisibilityEndDisplayIsIdempotentBetweenDisplayCycles() {
+    let visibility = TimelineHostedCellVisibility()
+    let id = UUID()
+    var cleanupCount = 0
+    visibility.registerOffscreenCleanup(id: id) { cleanupCount += 1 }
+
+    // Calling endDisplay before the cell was ever displayed does not spuriously invoke cleanups.
+    visibility.endDisplay()
+    #expect(cleanupCount == 0)
+
+    // Showing the cell and ending display invokes cleanups once, not on repeated inactive updates.
+    visibility.update(displayed: true, fraction: 0.8)
+    visibility.endDisplay()
+    #expect(cleanupCount == 1)
+    visibility.endDisplay()
+    visibility.endDisplay()
+    #expect(cleanupCount == 1)
+
+    // Displaying again arms the next offscreen cleanup cycle.
+    visibility.update(displayed: true, fraction: 0.6)
+    visibility.endDisplay()
+    #expect(cleanupCount == 2)
   }
 }

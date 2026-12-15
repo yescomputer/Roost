@@ -17,6 +17,7 @@ import SwiftUI
   private(set) var isVisibleAtHalf = false
 
   @ObservationIgnored private var offscreenCleanups: [UUID: @MainActor () -> Void] = [:]
+  @ObservationIgnored private var needsOffscreenCleanup = false
 
   func update(displayed: Bool, fraction: Double) {
     guard displayed else {
@@ -24,6 +25,7 @@ import SwiftUI
       return
     }
     if !isDisplayed { isDisplayed = true }
+    needsOffscreenCleanup = true
     let nextTenth = TimelineVisibilityCalculator.isVisibleForTranslation(fraction: fraction)
     let nextHalf = TimelineVisibilityCalculator.isVisibleForExposureAndMedia(fraction: fraction)
     if isVisibleAtTenth != nextTenth { isVisibleAtTenth = nextTenth }
@@ -31,11 +33,16 @@ import SwiftUI
   }
 
   /// Deterministically ends display and fires all synchronous offscreen cleanups immediately.
+  /// Idempotent once display has already ended so repeated overlay/inactive passes cannot
+  /// re-trigger SwiftUI observation invalidations in hosted cells.
   func endDisplay() {
+    let shouldRunCleanups =
+      isDisplayed || isVisibleAtTenth || isVisibleAtHalf || needsOffscreenCleanup
     if isDisplayed { isDisplayed = false }
     if isVisibleAtTenth { isVisibleAtTenth = false }
     if isVisibleAtHalf { isVisibleAtHalf = false }
-    guard !offscreenCleanups.isEmpty else { return }
+    needsOffscreenCleanup = false
+    guard shouldRunCleanups, !offscreenCleanups.isEmpty else { return }
     let callbacks = Array(offscreenCleanups.values)
     for callback in callbacks {
       callback()
@@ -44,6 +51,7 @@ import SwiftUI
 
   func registerOffscreenCleanup(id: UUID, _ cleanup: @escaping @MainActor () -> Void) {
     offscreenCleanups[id] = cleanup
+    if isDisplayed { needsOffscreenCleanup = true }
   }
 
   func unregisterOffscreenCleanup(id: UUID) {

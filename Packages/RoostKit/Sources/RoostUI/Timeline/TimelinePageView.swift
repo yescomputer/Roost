@@ -62,9 +62,18 @@ public struct TimelinePageView: View {
   /// Optional sibling page model (e.g. a profile's Posts model) providing the entity title when
   /// a secondary section displays a borrowed header.
   var fallbackEntityTitleModel: TimelinePageModel?
-  /// Forces the legacy SwiftUI `ScrollView + LazyVStack` container (used by `HomeTimelinePage`
-  /// while the Home strip remains a SwiftUI `safeAreaBar`).
-  var forceLegacyScrollContainer = false
+  /// Additional top safe-area inset owned by an enclosing container (such as Home's feed strip).
+  var extraTopInsetHeight: CGFloat = 0
+  /// Additional bottom safe-area inset owned by an enclosing container (such as Home's topic notice).
+  var extraBottomInsetHeight: CGFloat = 0
+  /// Uses UIKit's `.hard` top scroll edge effect so content never bleeds through an overlaid strip.
+  var usesHardTopScrollEdge = false
+  /// Optional fallback anchor restored on first display when an evicted segment reopens.
+  var initialFallbackAnchor: ViewportAnchor?
+  #if canImport(UIKit)
+    /// Coordinates Home's floating strip scroll-edge interaction and height with the active list.
+    var homeStripBridge: HomeStripBridge?
+  #endif
   /// The page's own action, after the post types in its title menu.
   var titleMenuActionItem: TimelineTitleMenuAction?
   var showsLoadedSearch = true
@@ -217,11 +226,29 @@ public struct TimelinePageView: View {
     page.fallbackEntityTitleModel = model
     return page
   }
-  func useLegacyScrollContainer(_ enabled: Bool) -> Self {
+  func extraSafeAreaInsets(top: CGFloat = 0, bottom: CGFloat = 0) -> Self {
     var page = self
-    page.forceLegacyScrollContainer = enabled
+    page.extraTopInsetHeight = top
+    page.extraBottomInsetHeight = bottom
     return page
   }
+  func hardTopScrollEdge(_ enabled: Bool = true) -> Self {
+    var page = self
+    page.usesHardTopScrollEdge = enabled
+    return page
+  }
+  func initialViewportFallback(_ anchor: ViewportAnchor?) -> Self {
+    var page = self
+    page.initialFallbackAnchor = anchor
+    return page
+  }
+  #if canImport(UIKit)
+    func homeStripBridge(_ bridge: HomeStripBridge?) -> Self {
+      var page = self
+      page.homeStripBridge = bridge
+      return page
+    }
+  #endif
   func titleMenuAction(_ action: TimelineTitleMenuAction) -> Self {
     var page = self
     page.titleMenuActionItem = action

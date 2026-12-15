@@ -235,6 +235,7 @@
       let disabled: Bool
     }
 
+    case retainedFeedback(FeedbackPosition)
     case ownerHeader(AnyView)
     case localSearchCommunityHeader(CommunityHeaderPayload)
     case communityLocalSearchControls(CommunitySearchBarPayload)
@@ -301,6 +302,14 @@
     @ViewBuilder
     private var itemBody: some View {
       switch content {
+      case .retainedFeedback(let position):
+        if let feedback = environment.postActions.timelineFeedback {
+          TimelineFeedbackControls(position: position, model: feedback)
+            .padding()
+            .readingColumn()
+            .accessibilityIdentifier("feedback-retained-undo")
+        }
+
       case .ownerHeader(let header):
         header
           .padding(.top, ReadingStyle.rowTop)

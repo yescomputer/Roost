@@ -489,6 +489,7 @@ struct TimelineTypeFilterMenuContent: View {
 struct StackedTimelineNavigationModifier: ViewModifier {
   let query: QueryIdentity?
   let account: AccountRef
+  var titleMenuAction: TimelineTitleMenuAction? = nil
   @State private var showsSavedSubtitle = false
   func body(content: Content) -> some View {
     let withSubtitle =
@@ -498,6 +499,12 @@ struct StackedTimelineNavigationModifier: ViewModifier {
     if let query, TimelineContentFilters.supports(query) {
       withSubtitle.toolbarTitleMenu {
         TimelineTypeFilterMenuContent(query: query, account: account)
+        if let titleMenuAction {
+          Divider()
+          Button(
+            titleMenuAction.title, systemImage: titleMenuAction.systemImage,
+            action: titleMenuAction.perform)
+        }
       }
     } else {
       withSubtitle
@@ -506,8 +513,12 @@ struct StackedTimelineNavigationModifier: ViewModifier {
 }
 
 extension View {
-  func stackedTimelineNavigation(query: QueryIdentity?, account: AccountRef) -> some View {
-    modifier(StackedTimelineNavigationModifier(query: query, account: account))
+  func stackedTimelineNavigation(
+    query: QueryIdentity?, account: AccountRef, titleMenuAction: TimelineTitleMenuAction? = nil
+  ) -> some View {
+    modifier(
+      StackedTimelineNavigationModifier(
+        query: query, account: account, titleMenuAction: titleMenuAction))
   }
 }
 

@@ -39,7 +39,9 @@
     var paginationTrigger = TimelinePaginationTrigger()
     var scrollPhase: ScrollPhase = .idle
     var shortThreadTrailingInset: CGFloat = 0
+    var extraTopInsetHeight: CGFloat = 0
     var topStatusInsetHeight: CGFloat = 0
+    var bottomStatusInsetHeight: CGFloat = 0
     var hasRestoredInitialAnchor = false
     var hasRestoredSavedArticleAnchor = false
     var hasUserInteracted = false
@@ -71,7 +73,10 @@
     var lastConfiguredEmptyStateHeight: CGFloat = 0
     var pendingAnimatedScrollToTop = false
     var detachedNormalizedOffset: CGFloat?
+    var detachedVisualAnchor: TimelineVisualAnchor?
     var pendingReattachNormalizedOffset: CGFloat?
+    weak var homeStripBridge: HomeStripBridge?
+    weak var boundRowState: TimelineRowStateStore?
 
     init() {
       let layout = TimelineCollectionLayout()
@@ -88,6 +93,9 @@
     isolated deinit {
       refreshTask?.cancel()
       endDisplayForAllVisibleCells()
+      homeStripBridge?.unbindController(self)
+      boundRowState?.onItemLayoutStateChanged = nil
+      settleViewportIntoModelForDetachOrTeardown()
       if currentInput?.model.viewportProvider === self {
         currentInput?.model.viewportProvider = nil
       }
@@ -227,6 +235,11 @@
       refreshTask?.cancel()
       refreshTask = nil
       endDisplayForAllVisibleCells()
+      homeStripBridge?.unbindController(self)
+      homeStripBridge = nil
+      boundRowState?.onItemLayoutStateChanged = nil
+      boundRowState = nil
+      settleViewportIntoModelForDetachOrTeardown()
       if currentInput?.model.viewportProvider === self {
         currentInput?.model.viewportProvider = nil
       }
@@ -356,7 +369,12 @@
         handleBecameInactive()
       }
 
-      applyTopStatusInsetHeight(input.topStatusInsetHeight)
+      let resolvedExtraTop = max(
+        input.extraTopInsetHeight, input.homeStripBridge?.stripHeight ?? 0)
+      applyAdditionalSafeAreaInsets(
+        extraTop: resolvedExtraTop,
+        topStatus: input.topStatusInsetHeight,
+        bottomStatus: input.bottomStatusInsetHeight)
 
       // Check global layout cache key (width + typography + line height + density + media size + Dynamic Type).
       let currentKey = makeLayoutCacheKey(for: input)
@@ -481,7 +499,7 @@
 
       guard collectionView.bounds.width > 0, collectionView.bounds.height > 0 else {
         switch positioningAction {
-        case .farRestore(let anchor, let useFraction),
+        case .farRestore(let anchor, let useFraction, _),
           .preserveAnchor(let anchor, let useFraction):
           pendingInitialRestore = (anchor, useFraction)
         default:
@@ -497,7 +515,12 @@
       } else {
         executePositioningAction(positioningAction, input: input)
       }
-      restoreDetachedScrollPositionIfNeeded()
+      if case .none = positioningAction {
+        restoreDetachedScrollPositionIfNeeded()
+      } else {
+        pendingReattachNormalizedOffset = nil
+        detachedVisualAnchor = nil
+      }
       syncLiveStickySectionControlsViewIfNeeded(
         input: input,
         envChanged: envRenderingChanged,
@@ -531,12 +554,12 @@
         TimelineListItemID, alignment: TimelineListScrollRequest.Alignment, animated: Bool)
       case scrollToNormalizedOffset(CGFloat, animated: Bool)
       case preserveAnchor(anchor: TimelineVisualAnchor, useFraction: Bool)
-      case farRestore(anchor: TimelineVisualAnchor, useFraction: Bool)
+      case farRestore(anchor: TimelineVisualAnchor, useFraction: Bool, overrideUser: Bool = false)
     }
 
     private func explicitFocalOffset(from action: PositioningAction) -> CGFloat? {
       switch action {
-      case .preserveAnchor(let anchor, _), .farRestore(let anchor, _):
+      case .preserveAnchor(let anchor, _), .farRestore(let anchor, _, _):
         return focalEquivalentOffset(for: anchor)
       default:
         return nil
@@ -567,10 +590,20 @@
           return .scrollToNormalizedOffset(y, animated: animated)
         case .anchor(let anchor):
           if let target = resolveVisualAnchor(for: anchor, input: input) {
-            return .farRestore(anchor: target, useFraction: false)
+            return .farRestore(anchor: target, useFraction: false, overrideUser: true)
           }
           return .none
         }
+      }
+
+      // 1a. If an animated scroll-to-top (e.g. Home tab topAndRefresh) is in flight when a
+      // snapshot update arrives, finish cleanly at top so UIKit cannot swallow the end callback
+      // or pull the list back down via anchor preservation.
+      if pendingAnimatedScrollToTop, !restoreStateMachine.isUserInteracting {
+        if let rev = input.pageState?.revision {
+          lastHandledEffectRevision = rev
+        }
+        return .scrollToTop(animated: false)
       }
 
       // 1b. Local search snapshot transitions (Bookmarks / Community loaded search in same controller).
@@ -620,7 +653,8 @@
         if let rev = input.pageState?.revision {
           lastHandledEffectRevision = rev
         }
-        let projected = input.pageState?.viewport.flatMap { input.model.projectedAnchor($0) }
+        let savedViewport = input.pageState?.viewport ?? input.initialFallbackAnchor
+        let projected = savedViewport.flatMap { input.model.projectedAnchor($0) }
         let target = projected.flatMap { resolveVisualAnchor(for: $0, input: input) }
         switch TimelineInitialRestorePolicy.resolve(
           projected: projected,
@@ -735,8 +769,9 @@
       case .preserveAnchor(let anchor, let useFraction):
         performSynchronousAnchorPreservation(anchor: anchor, useFraction: useFraction)
 
-      case .farRestore(let anchor, let useFraction):
-        performSynchronousFarRestore(anchor: anchor, useFraction: useFraction)
+      case .farRestore(let anchor, let useFraction, let overrideUser):
+        performSynchronousFarRestore(
+          anchor: anchor, useFraction: useFraction, overrideUser: overrideUser)
       }
     }
   }

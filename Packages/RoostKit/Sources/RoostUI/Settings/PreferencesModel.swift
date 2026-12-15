@@ -693,28 +693,34 @@ public final class PreferencesModel {
     account == owner ? replySort : .relevance
   }
   public func homeQuery(for owner: AccountRef) -> QueryIdentity? {
+    homeQuery(for: owner, sort: homeSort(for: owner))
+  }
+  public func homeQuery(for owner: AccountRef, sort: HomeTimelineSort) -> QueryIdentity? {
     guard account == owner, accountState == .ready, !topicWriteUncertain,
       accountValues?.issues.contains(where: { $0.key == .hideForYou }) != true
     else { return nil }
-    let homeSort = homeSort(for: owner)
+    if sort == .ranked, hideForYou { return nil }
     let excluded: [String]
-    if homeSort == .ranked {
+    if sort == .ranked {
       guard let topicExclusions else { return nil }
       excluded = topicExclusions.ids
     } else {
       excluded = []
     }
     return QueryIdentity(
-      account: owner.id, timeline: .home, sort: homeSort.rawValue, excludedTopicIDs: excluded)
+      account: owner.id, timeline: .home, sort: sort.rawValue, excludedTopicIDs: excluded)
   }
   /// Home when the saved topic choices could not be read: the chosen order with whatever
   /// exclusions are known, so the timeline still opens while a notice offers to read them again.
   public func homeFallbackQuery(for owner: AccountRef) -> QueryIdentity? {
+    homeFallbackQuery(for: owner, sort: homeSort(for: owner))
+  }
+  public func homeFallbackQuery(for owner: AccountRef, sort: HomeTimelineSort) -> QueryIdentity? {
     guard account == owner, accountState != .loading else { return nil }
-    let homeSort = homeSort(for: owner)
+    if sort == .ranked, hideForYou { return nil }
     return QueryIdentity(
-      account: owner.id, timeline: .home, sort: homeSort.rawValue,
-      excludedTopicIDs: homeSort == .ranked ? topicExclusions?.ids ?? [] : [])
+      account: owner.id, timeline: .home, sort: sort.rawValue,
+      excludedTopicIDs: sort == .ranked ? topicExclusions?.ids ?? [] : [])
   }
   public func homeSort(for owner: AccountRef) -> HomeTimelineSort {
     account == owner ? (hideForYou ? .latest : homeSort) : .ranked

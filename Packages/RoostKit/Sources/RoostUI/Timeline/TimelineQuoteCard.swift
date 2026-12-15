@@ -392,6 +392,7 @@ struct TimelineQuoteCard: View {
           title: expansionTitle, identifier: "quote-expand", titleSize: size
         ) { toggleFullText() }
         .buttonStyle(.plain)
+        .transition(.identity)
       }
     }
     .zIndex(1)
@@ -415,11 +416,13 @@ struct TimelineQuoteCard: View {
             GeometryReader { proxy in
               let origin = proxy[text.origin]
               ReadingActionButton(
-                title: expansionTitle, identifier: "quote-expand", titleSize: size
+                title: String(localized: "Show more"), identifier: "quote-expand", titleSize: size
               ) { toggleFullText() }
               .frame(width: 0, height: 0, alignment: .leading)
               .position(
-                x: origin.x + placed.link, y: origin.y + last.typographicBounds.rect.midY)
+                x: origin.x + placed.link, y: origin.y + last.typographicBounds.rect.midY
+              )
+              .transition(.identity)
             }
           }
         }

@@ -20,6 +20,32 @@
       ])
     }
 
+    var isAtTopForReselection: Bool {
+      guard isViewLoaded, collectionView.superview === view else { return lastReportedAtTop }
+      return HomeScrollControllerMetrics.isAtTop(
+        contentOffsetY: collectionView.contentOffset.y,
+        adjustedTopInset: collectionView.adjustedContentInset.top)
+    }
+
+    var isAnimatingProgrammaticScroll: Bool {
+      pendingAnimatedScrollToTop || pendingAnimatedJumpTarget != nil
+    }
+
+    func settleViewportIntoModelForDetachOrTeardown() {
+      guard let input = currentInput, !input.isLocalSearch, pendingInitialRestore == nil else {
+        return
+      }
+      guard let anchor = currentViewportAnchor(for: input.renderingID) else { return }
+      let normalized: CGFloat
+      if collectionView.superview === view {
+        normalized = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
+      } else {
+        normalized = detachedNormalizedOffset ?? lastReportedNormalizedOffset
+      }
+      input.model.settleViewport(
+        anchor, scrollOffset: Double(normalized), renderingID: input.renderingID)
+    }
+
     func restoreDetachedScrollPositionIfNeeded() {
       guard let saved = pendingReattachNormalizedOffset,
         collectionView.superview === view,
@@ -27,6 +53,7 @@
         collectionView.bounds.height > 0
       else { return }
       pendingReattachNormalizedOffset = nil
+      detachedVisualAnchor = nil
       collectionView.layoutIfNeeded()
       let topInset = collectionView.adjustedContentInset.top
       lastAdjustedTopInset = topInset
@@ -49,6 +76,26 @@
         collectionView.keyboardDismissMode = desiredDismissMode
       }
 
+      let desiredEdgeStyle: UIScrollEdgeEffect.Style =
+        input.usesHardTopScrollEdge ? .hard : .automatic
+      if collectionView.topEdgeEffect.style !== desiredEdgeStyle {
+        collectionView.topEdgeEffect.style = desiredEdgeStyle
+      }
+
+      if homeStripBridge !== input.homeStripBridge {
+        homeStripBridge?.unbindController(self)
+        homeStripBridge = input.homeStripBridge
+      }
+
+      let activeRowState = input.environment.postContext.rowState
+      if boundRowState !== activeRowState {
+        boundRowState?.onItemLayoutStateChanged = nil
+        boundRowState = activeRowState
+        activeRowState?.onItemLayoutStateChanged = { [weak self] item in
+          self?.scheduleCellSelfSizing(for: item)
+        }
+      }
+
       let hiddenFromAccessibility = !input.environment.timelinePageVisible
       let desiredIdentifier: String? =
         hiddenFromAccessibility
@@ -62,24 +109,30 @@
       }
 
       if hiddenFromAccessibility {
+        homeStripBridge?.unbindController(self)
         if collectionView.superview != nil {
           if collectionView.refreshControl?.isRefreshing == true {
             collectionView.refreshControl?.endRefreshing()
           }
+          detachedVisualAnchor = captureCurrentVisualAnchor() ?? lastStableVisualAnchor
           detachedNormalizedOffset =
             collectionView.contentOffset.y + collectionView.adjustedContentInset.top
           pendingReattachNormalizedOffset = nil
+          settleViewportIntoModelForDetachOrTeardown()
           collectionView.removeFromSuperview()
         }
-      } else if collectionView.superview !== view {
-        attachCollectionViewToRootView()
-        if let saved = detachedNormalizedOffset {
-          detachedNormalizedOffset = nil
-          pendingReattachNormalizedOffset = saved
+      } else {
+        if collectionView.superview !== view {
+          attachCollectionViewToRootView()
+          if let saved = detachedNormalizedOffset {
+            detachedNormalizedOffset = nil
+            pendingReattachNormalizedOffset = saved
+          }
+          if view.bounds.width > 0, view.bounds.height > 0 {
+            view.layoutIfNeeded()
+          }
         }
-        if view.bounds.width > 0, view.bounds.height > 0 {
-          view.layoutIfNeeded()
-        }
+        homeStripBridge?.bindActiveController(self)
       }
 
       if view.isHidden != hiddenFromAccessibility {
@@ -96,6 +149,30 @@
       }
       if collectionView.accessibilityElementsHidden != hiddenFromAccessibility {
         collectionView.accessibilityElementsHidden = hiddenFromAccessibility
+      }
+    }
+
+    func scheduleCellSelfSizing(for item: TimelineRowStateKey.Item) {
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.isViewLoaded, self.collectionView.superview === self.view else {
+          return
+        }
+        let targetRenderingID: TimelineRowRenderingIdentity =
+          switch item {
+          case .entry(let entry, child: _): .entry(entry)
+          case .focal(let query, let account): .focal(query, account)
+          }
+        var invalidated = false
+        for cell in self.collectionView.visibleCells {
+          guard let hosted = cell as? TimelineHostedCollectionCell,
+            hosted.hostedItemID?.renderingIdentity == targetRenderingID
+          else { continue }
+          hosted.invalidateIntrinsicContentSize()
+          invalidated = true
+        }
+        if invalidated {
+          self.collectionView.setNeedsLayout()
+        }
       }
     }
 
@@ -210,7 +287,8 @@
     /// does not invoke `viewWillDisappear` / `viewDidDisappear`).
     func handleBecameInactive() {
       guard isViewLoaded else { return }
-      pendingReappearVisualAnchor = captureCurrentVisualAnchor() ?? lastStableVisualAnchor
+      pendingReappearVisualAnchor =
+        detachedVisualAnchor ?? captureCurrentVisualAnchor() ?? lastStableVisualAnchor
       environmentGenerationAtDisappear = environmentGeneration
       layoutKeyAtDisappear = layout.heightCache.layoutKey
       endDisplayForAllVisibleCells()
@@ -294,6 +372,8 @@
 
     func estimatedHeightForItem(_ itemID: TimelineListItemID) -> CGFloat? {
       switch itemID {
+      case .retainedFeedback:
+        return 64
       case .emptyState, .deletedPostDetail:
         return max(200, visibleViewportHeight())
       case .ownerHeader, .localSearchCommunityHeader:
@@ -341,6 +421,7 @@
         collectionView.layoutIfNeeded()
         return
       }
+      pendingAnimatedScrollToTop = false
       pendingFractionalSelfSizeAnchor = nil
       layout.suppressesAboveTopCompensation = true
       defer { layout.suppressesAboveTopCompensation = false }
@@ -398,6 +479,7 @@
         collectionView.layoutIfNeeded()
         return
       }
+      pendingAnimatedScrollToTop = false
       pendingFractionalSelfSizeAnchor = nil
       layout.suppressesAboveTopCompensation = true
       defer { layout.suppressesAboveTopCompensation = false }

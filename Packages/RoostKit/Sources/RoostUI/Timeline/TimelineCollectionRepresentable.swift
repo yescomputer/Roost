@@ -11,6 +11,7 @@
   /// rendered content or interactive state actually changed.
   @MainActor
   enum TimelineListItemSignature: Equatable {
+    case retainedFeedback(FeedbackState)
     case ownerHeader(token: AnyHashable?)
     case localSearchCommunityHeader(community: CommunitySummary)
     case communityLocalSearchControls
@@ -77,6 +78,7 @@
     let localSearchText: String
     let profilePostSort: ProfileTimelineSort
     let dismissesKeyboardInteractively: Bool
+    let usesHardTopScrollEdge: Bool
     let supportsReadingChrome: Bool
     let readingChromeEnabled: Bool
     let readingChromeMode: HomeChrome
@@ -95,7 +97,11 @@
     let dependencies: TimelineHostedCellDependencies
     let environment: TimelineHostedEnvironment
     let refreshAction: RefreshAction?
+    let extraTopInsetHeight: CGFloat
     let topStatusInsetHeight: CGFloat
+    let bottomStatusInsetHeight: CGFloat
+    let initialFallbackAnchor: ViewportAnchor?
+    let homeStripBridge: HomeStripBridge?
     let scrollRequest: TimelineListScrollRequest?
     let articlePositions: ArticleReadingPositionStore?
     let onViewportMetricsChanged:
@@ -132,6 +138,7 @@
     let localSearchText: String
     let profilePostSort: ProfileTimelineSort
     let dismissesKeyboardInteractively: Bool
+    let usesHardTopScrollEdge: Bool
     let supportsReadingChrome: Bool
     let readingChromeEnabled: Bool
     let readingChromeMode: HomeChrome
@@ -156,7 +163,11 @@
     let managedConversationRoot: PostIdentity?
     let pollPostRefresh: PollPostRefreshAction
     let replyOrderToken: String
+    let extraTopInsetHeight: CGFloat
     let topStatusInsetHeight: CGFloat
+    let bottomStatusInsetHeight: CGFloat
+    let initialFallbackAnchor: ViewportAnchor?
+    let homeStripBridge: HomeStripBridge?
     let scrollRequest: TimelineListScrollRequest?
     let articlePositions: ArticleReadingPositionStore?
     let onBindController: @MainActor (TimelineCollectionViewController?) -> Void
@@ -223,6 +234,7 @@
         localSearchText: localSearchText,
         profilePostSort: profilePostSort,
         dismissesKeyboardInteractively: dismissesKeyboardInteractively,
+        usesHardTopScrollEdge: usesHardTopScrollEdge,
         supportsReadingChrome: supportsReadingChrome,
         readingChromeEnabled: readingChromeEnabled,
         readingChromeMode: readingChromeMode,
@@ -241,7 +253,11 @@
         dependencies: dependencies,
         environment: hostedEnvironment,
         refreshAction: context.environment.refresh,
+        extraTopInsetHeight: extraTopInsetHeight,
         topStatusInsetHeight: topStatusInsetHeight,
+        bottomStatusInsetHeight: bottomStatusInsetHeight,
+        initialFallbackAnchor: initialFallbackAnchor,
+        homeStripBridge: homeStripBridge,
         scrollRequest: scrollRequest,
         articlePositions: articlePositions,
         onViewportMetricsChanged: onViewportMetricsChanged,

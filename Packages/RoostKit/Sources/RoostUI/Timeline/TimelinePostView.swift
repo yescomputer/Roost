@@ -461,6 +461,7 @@ struct TimelinePostView: View {
       ReadingActionButton(title: expansionTitle, identifier: "post-expand") { toggleFullText() }
         .buttonStyle(.plain)
         .padding(.top, -ReadingLayout(density).componentSpacing)
+        .transition(.identity)
     }
   }
 
@@ -483,11 +484,13 @@ struct TimelinePostView: View {
             GeometryReader { proxy in
               let origin = proxy[text.origin]
               ReadingActionButton(
-                title: expansionTitle, identifier: "post-expand", titleSize: size
+                title: String(localized: "Show more"), identifier: "post-expand", titleSize: size
               ) { toggleFullText() }
               .frame(width: 0, height: 0, alignment: .leading)
               .position(
-                x: origin.x + placed.link, y: origin.y + last.typographicBounds.rect.midY)
+                x: origin.x + placed.link, y: origin.y + last.typographicBounds.rect.midY
+              )
+              .transition(.identity)
             }
           }
         }

@@ -3,6 +3,7 @@
   import Foundation
   import RoostDomain
   import RoostIdentity
+  import RoostMedia
   import RoostPlatform
   import SwiftUI
 
@@ -175,57 +176,222 @@
       return nil
     }
   }
-  /// Which timeline Home shows: the home timeline in one of its orders, or a pinned one.
-  enum HomeFeed: Hashable {
-    case home(HomeTimelineSort)
-    case pinned(String)
-  }
   /// The home timeline, or a pinned list or community chosen in the strip above it. Choosing an
   /// order saves it for the account; a pinned choice lasts while the scene and the pin do.
   struct HomeTimelinePage: View {
+    private struct RetentionSyncKey: Equatable {
+      let account: AccountRef
+      let selected: HomeFeed?
+      let pinIDs: [String]
+      let hidesForYou: Bool
+    }
+
     @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.timelineOverlayPresented) private var overlayPresented
+    @Environment(\.timelinePageVisible) private var active
+    @Environment(\.socialActions.listManagement) private var listManagement
     @State private var showingTopics = false
     @State private var topicNoticeDismissed = false
+    @State private var stripHeight: CGFloat = 0
+    @State private var topicNoticeHeight: CGFloat = 0
+    @State private var retention: HomeSegmentRetentionPolicy
+    @State private var stripBridge = HomeStripBridge()
+    @State private var keyboardSelection = ReadingKeyboardSelection()
     /// A title's capsule: its line of text and 6 pt above and below.
     @ScaledMetric(relativeTo: .subheadline) private var titleLine: CGFloat = 18
     private var toolDiameter: CGFloat { titleLine + 12 }
     let account: AccountRef
-    let reading: ReadingServices
+    let reader: TimelineReader
+    let images: any ImageLoading
+    let mediaEnvironment: MediaEnvironment
+    let seen: (any SeenStoring)?
+    let preferences: PreferencesModel
+    let snoozeTopics: SnoozeTopicsModel?
     let pinned: [PinnedTimelineItem]
     let navigation: SceneNavigation
     let manage: () -> Void
+
+    init(
+      account: AccountRef,
+      reading: ReadingServices,
+      pinned: [PinnedTimelineItem],
+      navigation: SceneNavigation,
+      retentionLimit: Int = HomeSegmentRetentionPolicy.defaultLimit,
+      manage: @escaping () -> Void
+    ) {
+      self.init(
+        account: account,
+        reader: reading.reader,
+        images: reading.images,
+        mediaEnvironment: reading.network.environment,
+        seen: reading.seen,
+        preferences: reading.preferences,
+        snoozeTopics: reading.snoozeTopics,
+        pinned: pinned,
+        navigation: navigation,
+        retentionLimit: retentionLimit,
+        manage: manage)
+    }
+
+    init(
+      account: AccountRef,
+      reader: TimelineReader,
+      images: any ImageLoading,
+      mediaEnvironment: MediaEnvironment,
+      seen: (any SeenStoring)? = nil,
+      preferences: PreferencesModel,
+      snoozeTopics: SnoozeTopicsModel? = nil,
+      pinned: [PinnedTimelineItem],
+      navigation: SceneNavigation,
+      retentionLimit: Int = HomeSegmentRetentionPolicy.defaultLimit,
+      manage: @escaping () -> Void
+    ) {
+      self.account = account
+      self.reader = reader
+      self.images = images
+      self.mediaEnvironment = mediaEnvironment
+      self.seen = seen
+      self.preferences = preferences
+      self.snoozeTopics = snoozeTopics
+      self.pinned = pinned
+      self.navigation = navigation
+      self.manage = manage
+      _retention = State(initialValue: HomeSegmentRetentionPolicy(limit: retentionLimit))
+    }
+
     private var shownPin: PinnedTimelineItem? {
       pinned.first { $0.id == navigation.homePinned }
     }
     private var preferencesReady: Bool {
-      reading.preferences.account == account && reading.preferences.accountState != .loading
+      preferences.account == account && preferences.accountState != .loading
     }
+    private var hidesForYou: Bool {
+      preferences.hidesForYou(for: account)
+    }
+    private var availablePinIDs: Set<String> {
+      Set(pinned.map(\.id))
+    }
+    private var selectedFeed: HomeFeed {
+      shownPin.map { .pinned($0.id) } ?? .home(preferences.homeSort(for: account))
+    }
+    private var activeResolution: HomeSegmentQueryResolution {
+      resolveQuery(for: selectedFeed)
+    }
+    private var showsTopicFallbackNotice: Bool {
+      activeResolution.usesTopicFallback && !topicNoticeDismissed
+    }
+    private var activeNavigationQuery: QueryIdentity? {
+      guard let query = activeResolution.query else { return nil }
+      if query.timeline == .list,
+        let owner = query.owner,
+        listManagement?.deleted.contains(owner) == true
+      {
+        return nil
+      }
+      return query
+    }
+    private var hiddenTopicsMenuAction: TimelineTitleMenuAction? {
+      guard selectedFeed == .home(.ranked) else { return nil }
+      return TimelineTitleMenuAction(
+        id: "hidden-topics", title: "Hidden topics", systemImage: "tag.slash"
+      ) { showingTopics = true }
+    }
+    private var retentionSyncKey: RetentionSyncKey {
+      RetentionSyncKey(
+        account: account,
+        selected: activeResolution.query != nil ? selectedFeed : nil,
+        pinIDs: pinned.map(\.id),
+        hidesForYou: hidesForYou)
+    }
+
     var body: some View {
       feedWithStrip
+        .stackedTimelineNavigation(
+          query: activeNavigationQuery,
+          account: account,
+          titleMenuAction: hiddenTopicsMenuAction
+        )
+        .environment(\.readingKeyboardSelection, keyboardSelection)
+        .onChange(of: retentionSyncKey, initial: true) { old, new in
+          if old.account == new.account, let previous = old.selected, previous != new.selected {
+            retention.recordAnchor(
+              stripBridge.currentActiveAnchor(), for: previous, account: old.account)
+          }
+          let result = retention.synchronize(
+            account: new.account,
+            selected: new.selected,
+            availablePinIDs: Set(new.pinIDs),
+            hidesForYou: new.hidesForYou)
+          if result.accountChanged {
+            topicNoticeDismissed = false
+            topicNoticeHeight = 0
+          }
+          if let query = activeResolution.query {
+            keyboardSelection.select(query, owner: account)
+          }
+        }
+        .onChange(of: activeResolution.query) {
+          if let query = activeResolution.query {
+            keyboardSelection.select(query, owner: account)
+          }
+        }
+        .onChange(of: showsTopicFallbackNotice) {
+          if !showsTopicFallbackNotice, topicNoticeHeight != 0 {
+            topicNoticeHeight = 0
+          }
+        }
         // Hidden Topics covers Home as any sheet does: reads stay active under it.
         .environment(\.timelineOverlayPresented, overlayPresented || showingTopics)
         .sheet(isPresented: $showingTopics) {
-          NavigationStack {
-            SnoozeTopicsView(
-              owner: account, preferences: reading.preferences, model: reading.snoozeTopics
-            )
-            .toolbar {
-              ToolbarItem(placement: .confirmationAction) {
-                ModalDoneButton { showingTopics = false }.accessibilityIdentifier("snooze-done")
+          if let snoozeTopics {
+            NavigationStack {
+              SnoozeTopicsView(
+                owner: account, preferences: preferences, model: snoozeTopics
+              )
+              .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                  ModalDoneButton { showingTopics = false }.accessibilityIdentifier("snooze-done")
+                }
               }
             }
+            .id(account)
           }
-          .id(account)
         }
     }
-    /// The strip is a bar over the timeline: posts scroll under it behind a hard edge, so text
-    /// never shows through its titles, and the reading anchor and bar hiding keep working on the
-    /// same scroll view.
+
+    /// The strip floats over the timeline inside a UIKit container carrying
+    /// `UIScrollEdgeElementContainerInteraction` for the active list's hard top edge, while its
+    /// measured height is forwarded into the active controller's additional safe area.
     private var feedWithStrip: some View {
-      feed.safeAreaBar(edge: .top, spacing: 0) { strip }
-        .topBarScrollEdge()
+      feed
+        .safeAreaInset(edge: .top, spacing: 0) {
+          HomeStripHostRepresentable(bridge: stripBridge, content: strip)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
+              let next = HomeScrollControllerMetrics.sanitizedInsetHeight(height)
+              if abs(stripHeight - next) > 0.5 {
+                stripHeight = next
+              }
+              stripBridge.updateStripHeight(next)
+            }
+            // With the bars hidden while reading, the strip is the top edge: it takes the bar's
+            // material and a separator so posts don't run into it. Observed in a dedicated leaf
+            // modifier so toggling chrome never re-evaluates `HomeTimelinePage`, `FeedStrip`, or
+            // `TimelinePageView`, and keeps the material mounted to avoid mid-scroll blur churn.
+            .modifier(HomeStripChromeSurface(account: account))
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+          if showsTopicFallbackNotice {
+            topicNotice
+              .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
+                let next = HomeScrollControllerMetrics.sanitizedInsetHeight(height)
+                if abs(topicNoticeHeight - next) > 0.5 {
+                  topicNoticeHeight = next
+                }
+              }
+          }
+        }
     }
+
     private var strip: some View {
       HStack(spacing: 0) {
         if dynamicType.isAccessibilitySize, feeds.count == 1, let feed = feeds.first {
@@ -233,7 +399,9 @@
             navigation.reselect(.home)
           } label: {
             feed.title.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-              .contentShape(Rectangle()).padding(.horizontal, ReadingStyle.pageInset)
+              .contentShape(Rectangle())
+              .padding(.horizontal, ReadingStyle.pageInset)
+              .padding(.vertical, 6)
           }.accessibilityIdentifier(feed.identifier)
         } else if dynamicType.isAccessibilitySize {
           Menu {
@@ -245,7 +413,9 @@
               feeds.first { $0.id == selection.wrappedValue }?.title
               Image(systemName: "chevron.down")
             }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-              .contentShape(Rectangle()).padding(.horizontal, ReadingStyle.pageInset)
+              .contentShape(Rectangle())
+              .padding(.horizontal, ReadingStyle.pageInset)
+              .padding(.vertical, 6)
           }.accessibilityIdentifier("home-feed-accessible-menu")
         } else {
           FeedStrip(
@@ -266,37 +436,71 @@
         .accessibilityIdentifier("home-manage-timelines")
         .padding(.trailing, max(0, ReadingStyle.pageInset - max(0, 44 - toolDiameter) / 2))
       }
-      // With the bars hidden while reading, the strip is the top edge: it takes the bar's
-      // material and a separator so posts don't run into it. Observed in a dedicated leaf
-      // modifier so toggling chrome never re-evaluates `HomeTimelinePage`, `FeedStrip`, or
-      // `TimelinePageView`, and keeps the material mounted to avoid mid-scroll blur churn.
-      .modifier(HomeStripChromeSurface(account: account))
     }
-    @ViewBuilder private var feed: some View {
-      if let shownPin {
-        pinnedPage(shownPin)
-      } else if let query = reading.preferences.homeQuery(for: account) {
-        timeline(query)
-      } else if let query = reading.preferences.homeFallbackQuery(for: account) {
-        // Unreadable topic choices never block Home: it opens and a notice offers a retry.
-        timeline(query).safeAreaInset(edge: .bottom, spacing: 0) { topicNotice }
-      } else {
-        loadingPreferences
+
+    private var feed: some View {
+      let activeFeed: HomeFeed? = activeResolution.query != nil ? selectedFeed : nil
+      let instances = retention.stableOrderedInstances(
+        for: account,
+        including: activeFeed,
+        availablePinIDs: availablePinIDs,
+        hidesForYou: hidesForYou)
+      let resolved: [(instance: HomeSegmentInstanceID, query: QueryIdentity)] = instances.compactMap
+      { instance in
+        guard let query = resolveQuery(for: instance.feed).query else { return nil }
+        return (instance, query)
+      }
+      return ZStack {
+        ForEach(resolved, id: \.instance) { entry in
+          let isSelected = entry.instance.feed == selectedFeed
+          TimelinePageView(
+            query: entry.query, account: account, reader: reader, images: images,
+            environment: mediaEnvironment, seen: seen
+          )
+          .ownsNavigationChrome(false)
+          .extraSafeAreaInsets(
+            top: stripHeight,
+            bottom: isSelected && showsTopicFallbackNotice ? topicNoticeHeight : 0
+          )
+          .hardTopScrollEdge(true)
+          .initialViewportFallback(
+            retention.savedAnchor(for: entry.instance.feed, account: account)
+          )
+          .homeStripBridge(stripBridge)
+          .environment(\.timelinePageVisible, active && isSelected)
+          .opacity(isSelected ? 1 : 0)
+          .allowsHitTesting(isSelected)
+          .accessibilityHidden(!isSelected)
+        }
+        if activeResolution.query == nil {
+          loadingPreferences
+        }
       }
     }
-    @ViewBuilder private var topicNotice: some View {
-      if !topicNoticeDismissed {
-        FeedbackBanner(
-          message: String(
-            localized: "Saved topic choices could not be read, so hidden topics may show."),
-          action: .init(title: "Retry", perform: { reading.preferences.retryAccount() }),
-          tone: .unknown, dismiss: { topicNoticeDismissed = true }
-        )
-        .accessibilityIdentifier("home-topic-choices-unavailable")
-      }
+
+    private func resolveQuery(for feed: HomeFeed) -> HomeSegmentQueryResolution {
+      HomeSegmentQueryResolution.resolve(
+        feed: feed,
+        account: account,
+        pinned: pinned,
+        preferencesReady: preferencesReady,
+        communitySort: preferences.communitySort(for: account),
+        homeQuery: { preferences.homeQuery(for: account, sort: $0) },
+        homeFallbackQuery: { preferences.homeFallbackQuery(for: account, sort: $0) })
     }
+
+    private var topicNotice: some View {
+      FeedbackBanner(
+        message: String(
+          localized: "Saved topic choices could not be read, so hidden topics may show."),
+        action: .init(title: "Retry", perform: { preferences.retryAccount() }),
+        tone: .unknown, dismiss: { topicNoticeDismissed = true }
+      )
+      .accessibilityIdentifier("home-topic-choices-unavailable")
+    }
+
     private var feeds: [FeedStrip<HomeFeed>.Item] {
-      let orders = reading.preferences.canWrite(.homeSort, owner: account)
+      let orders = preferences.canWrite(.homeSort, owner: account)
       let home: [FeedStrip<HomeFeed>.Item] = [
         .init(
           id: .home(.ranked), title: Text("For You"), identifier: "home-feed-ranked",
@@ -306,65 +510,34 @@
           enabled: orders),
       ]
       return home.filter {
-        !reading.preferences.hidesForYou(for: account) || $0.id != .home(.ranked)
+        !hidesForYou || $0.id != .home(.ranked)
       }
         + pinned.map {
           .init(id: .pinned($0.id), title: Text(verbatim: $0.title), identifier: "home-feed-pinned")
         }
     }
+
     private var selection: Binding<HomeFeed> {
       Binding(
-        get: {
-          shownPin.map { .pinned($0.id) } ?? .home(reading.preferences.homeSort(for: account))
-        },
+        get: { selectedFeed },
         set: { feed in
+          let previous = selectedFeed
+          if previous != feed {
+            retention.recordAnchor(
+              stripBridge.currentActiveAnchor(), for: previous, account: account)
+          }
           switch feed {
           case .home(let sort):
             navigation.showPinned(nil)
-            if reading.preferences.homeSort(for: account) != sort {
-              reading.preferences.set(.homeSort, value: sort.rawValue, owner: account)
+            if preferences.homeSort(for: account) != sort {
+              preferences.set(.homeSort, value: sort.rawValue, owner: account)
             }
-          case .pinned(let id): navigation.showPinned(id)
+          case .pinned(let id):
+            navigation.showPinned(id)
           }
         })
     }
-    /// A pinned timeline reads through the same query as its own page, so both share one snapshot.
-    @ViewBuilder private func pinnedPage(_ item: PinnedTimelineItem) -> some View {
-      switch item.route {
-      case .list(let id):
-        timeline(QueryIdentity(account: account.id, timeline: .list, owner: id, sort: "latest"))
-      case .community(let id):
-        if preferencesReady {
-          timeline(
-            QueryIdentity(
-              account: account.id, timeline: .community, owner: id,
-              sort: reading.preferences.communitySort(for: account).rawValue))
-        } else {
-          loadingPreferences
-        }
-      case .topic(let id):
-        timeline(QueryIdentity(account: account.id, timeline: .topic, owner: id))
-      case .customTimeline(let id):
-        timeline(QueryIdentity(account: account.id, timeline: .custom, owner: id.uuidString))
-      default: EmptyView()
-      }
-    }
-    private func timeline(_ query: QueryIdentity) -> some View {
-      let page = TimelinePageView(
-        query: query, account: account, reader: reading.reader, images: reading.images,
-        environment: reading.network.environment, seen: reading.seen
-      )
-      // Home's feed strip is a SwiftUI `safeAreaBar`, which does not inset a hosted UIKit
-      // collection view; keep all feeds displayed inside Home on the legacy scroll container
-      // until the Home strip container is migrated together in the final wave.
-      .useLegacyScrollContainer(true)
-      // Topics are hidden for For You only, so its title menu is where they are chosen.
-      guard selection.wrappedValue == .home(.ranked) else { return page }
-      return page.titleMenuAction(
-        TimelineTitleMenuAction(
-          id: "hidden-topics", title: "Hidden topics", systemImage: "tag.slash"
-        ) { showingTopics = true })
-    }
+
     private var loadingPreferences: some View {
       ProgressView("Loading preferences…").frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -379,13 +552,13 @@
     func body(content: Content) -> some View {
       content
         .background {
-          Rectangle().fill(.bar).ignoresSafeArea(edges: .top)
+          Rectangle().fill(.bar).ignoresSafeArea(edges: [.top, .horizontal])
             .opacity(barsHidden ? 1 : 0)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
         .overlay(alignment: .bottom) {
-          Divider()
+          Divider().ignoresSafeArea(edges: .horizontal)
             .opacity(barsHidden ? 1 : 0)
             .allowsHitTesting(false)
             .accessibilityHidden(true)

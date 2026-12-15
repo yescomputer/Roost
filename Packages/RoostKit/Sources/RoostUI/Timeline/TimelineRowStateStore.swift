@@ -78,6 +78,7 @@ nonisolated struct TimelineRowStateKey: Hashable, Sendable {
   let maximumSlots: Int
   private var slots: [TimelineRowStateKey: Slot] = [:]
   private var touchClock: UInt64 = 0
+  var onItemLayoutStateChanged: ((TimelineRowStateKey.Item) -> Void)?
 
   init(maximumSlots: Int = TimelineRowStateStore.maximumSlots) {
     self.maximumSlots = max(1, maximumSlots)
@@ -105,7 +106,10 @@ nonisolated struct TimelineRowStateKey: Hashable, Sendable {
   func setTextExpanded(_ expanded: Bool, for key: TimelineRowStateKey) {
     if !expanded, slots[key] == nil { return }
     let target = slot(for: key)
-    if target.isTextExpanded != expanded { target.isTextExpanded = expanded }
+    if target.isTextExpanded != expanded {
+      target.isTextExpanded = expanded
+      onItemLayoutStateChanged?(key.item)
+    }
   }
 
   func isMediaWarningRevealed(for key: TimelineRowStateKey) -> Bool {
@@ -115,7 +119,10 @@ nonisolated struct TimelineRowStateKey: Hashable, Sendable {
   func setMediaWarningRevealed(_ revealed: Bool, for key: TimelineRowStateKey) {
     if !revealed, slots[key] == nil { return }
     let target = slot(for: key)
-    if target.isMediaWarningRevealed != revealed { target.isMediaWarningRevealed = revealed }
+    if target.isMediaWarningRevealed != revealed {
+      target.isMediaWarningRevealed = revealed
+      onItemLayoutStateChanged?(key.item)
+    }
   }
 
   func selectedMedia(for key: TimelineRowStateKey) -> MediaIdentity? {
@@ -140,7 +147,10 @@ nonisolated struct TimelineRowStateKey: Hashable, Sendable {
   func setBookmarkRemoved(_ removed: Bool, for key: TimelineRowStateKey) {
     if !removed, slots[key] == nil { return }
     let target = slot(for: key)
-    if target.isBookmarkRemoved != removed { target.isBookmarkRemoved = removed }
+    if target.isBookmarkRemoved != removed {
+      target.isBookmarkRemoved = removed
+      onItemLayoutStateChanged?(key.item)
+    }
   }
 
   func translation(for key: TimelineRowStateKey) -> PostTranslationModel {
@@ -155,6 +165,7 @@ nonisolated struct TimelineRowStateKey: Hashable, Sendable {
   func collapseAllBodyText() {
     for (key, slot) in slots where key.placement.isPost && slot.isTextExpanded {
       slot.isTextExpanded = false
+      onItemLayoutStateChanged?(key.item)
     }
   }
 
@@ -162,6 +173,7 @@ nonisolated struct TimelineRowStateKey: Hashable, Sendable {
   func collapseAllQuoteText() {
     for (key, slot) in slots where key.placement.isQuote && slot.isTextExpanded {
       slot.isTextExpanded = false
+      onItemLayoutStateChanged?(key.item)
     }
   }
 

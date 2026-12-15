@@ -225,8 +225,7 @@ class RoostUITestCase: XCTestCase {
     revealTab(title, app: app).tap()
   }
 
-  /// Timeline pages use a `UICollectionView` on migrated reading surfaces (post detail) and a
-  /// SwiftUI `ScrollView` on not-yet-migrated pages; both expose `"timeline-page"`.
+  /// All iOS timeline pages use a `UICollectionView` exposing `"timeline-page"`.
   @MainActor
   func timelinePage(_ app: XCUIApplication) -> XCUIElement {
     let collection = app.collectionViews["timeline-page"].firstMatch
@@ -676,18 +675,26 @@ class RoostUITestCase: XCTestCase {
     return text.frame.height
   }
 
-  /// The generated post nearest the top of the visible page, with its distance from the top.
+  /// The generated post nearest the top of the visible page, with its distance from the visible
+  /// top edge (below Home's feed strip or the navigation bar, and above the tab bar).
   @MainActor
   func topGeneratedPost(_ page: XCUIElement, app: XCUIApplication)
     -> (label: String, offset: CGFloat)?
   {
     let generated = NSPredicate(format: "label BEGINSWITH %@", "Generated synthetic post ")
     let bounds = page.frame
+    let strip = app.buttons["home-feed-ranked"].firstMatch
+    let navBar = app.navigationBars.firstMatch
+    let tabBar = app.tabBars.firstMatch
+    let top = max(
+      bounds.minY,
+      strip.exists ? strip.frame.maxY : (navBar.exists ? navBar.frame.maxY : bounds.minY))
+    let bottom = tabBar.exists ? min(bounds.maxY, tabBar.frame.minY) : bounds.maxY
     return page.staticTexts.matching(generated).allElementsBoundByAccessibilityElement
       .map { ($0.label, $0.frame) }
-      .filter { $0.1.minY >= bounds.minY && $0.1.maxY <= bounds.maxY }
+      .filter { $0.1.maxY > top + 12 && $0.1.minY < bottom - 12 }
       .min { $0.1.minY < $1.1.minY }
-      .map { ($0.0, $0.1.minY - bounds.minY) }
+      .map { ($0.0, $0.1.minY - top) }
   }
 
   /// The top generated post once scrolling has settled: it stays put between two looks a second

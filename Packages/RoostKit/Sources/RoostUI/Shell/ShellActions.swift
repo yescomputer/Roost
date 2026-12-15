@@ -11,6 +11,7 @@
   /// shell redraws no page that reads them, and a press always runs what the latest pass described.
   @MainActor final class ShellActions {
     @MainActor final class Handlers {
+      let id = UUID()
       let compose: @MainActor (DraftTarget, ComposeContext) -> Void
       let composeVideo: @MainActor (DraftVideoSource, ComposeContext) -> Void
       let exportPost: @MainActor (PostRowModel, PostImageTranslation?) -> Void
@@ -49,6 +50,10 @@
     }
 
     weak var handlers: Handlers?
+
+    func bind(_ handlers: Handlers) {
+      self.handlers = handlers
+    }
 
     private(set) lazy var composeOpener = ComposeOpener(
       open: { [weak self] in self?.handlers?.compose($0, $1) },
@@ -91,14 +96,18 @@
   }
 
   /// Keeps the latest pass's `ShellActions.Handlers` alive for the view node's lifetime and binds
-  /// the weak slot on `ShellActions` when SwiftUI installs the pass.
+  /// the weak slot on `ShellActions` when SwiftUI installs or updates the pass. Returning `content`
+  /// unmodified lets SwiftUI short-circuit `ViewModifier.body` (`Body == Content`), so the binding
+  /// attaches an `onChange` hook to ensure every installed pass binds its handlers.
   struct ShellActionsAnchor: ViewModifier {
     let actions: ShellActions
     let handlers: ShellActions.Handlers
 
     func body(content: Content) -> some View {
-      actions.handlers = handlers
-      return content
+      let _ = actions.bind(handlers)
+      content.onChange(of: handlers.id, initial: true) {
+        actions.bind(handlers)
+      }
     }
   }
 #endif

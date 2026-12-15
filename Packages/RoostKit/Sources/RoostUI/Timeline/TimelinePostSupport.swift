@@ -114,13 +114,6 @@ extension EnvironmentValues {
   /// Follows and unfollows other accounts; nil where the account cannot.
 }
 
-struct PostBodySelection: ViewModifier {
-  let enabled: Bool
-  func body(content: Content) -> some View {
-    if enabled { content.textSelection(.enabled) } else { content }
-  }
-}
-
 /// Read-only content labels on a post row or detail. Detection is not shown as the author's
 /// declaration, and an unknown declaration never becomes a paid-promotion claim.
 struct PostDisclosureLabels: View {
@@ -293,47 +286,6 @@ nonisolated struct TextScript: Sendable, Equatable {
   init(_ text: AttributedString) {
     rightToLeft = ParagraphDirection.firstStrong(in: text.unicodeScalars) == .rightToLeft
     cjk = ReadingLineHeight.isCJKDominant(String(text.characters.prefix(400)))
-  }
-}
-
-/// A bound on how many lines a text can take, so a collapsible text that is clearly short skips
-/// the hidden full-height copy that would only confirm it fits.
-nonisolated enum TextLineBound {
-  /// Whether `text` might wrap past `lines` lines in a column `width` wide at `size` points.
-  /// Errs towards yes: no glyph is taken as narrower than an ASCII letter's full size, others
-  /// as twice that, and wrapping at word boundaries may leave each line only half used.
-  static func mayExceed(_ text: AttributedString, lines limit: Int, width: CGFloat, size: CGFloat)
-    -> Bool
-  {
-    guard limit > 0, width > 0, size > 0 else { return true }
-    // A full line holds at least this many size-wide units.
-    let capacity = Double(width) / Double(size) / 2
-    var lines = 0
-    var units = 0.0
-    func close() -> Bool {
-      lines += max(1, Int((units / capacity).rounded(.up)))
-      units = 0
-      return lines > limit
-    }
-    for character in text.characters {
-      if character.isNewline {
-        if close() { return true }
-        continue
-      }
-      units += weight(character)
-      // A paragraph that alone fills more lines than allowed decides it.
-      if units > capacity * Double(limit) { return true }
-    }
-    return close()
-  }
-
-  private static func weight(_ character: Character) -> Double {
-    if character.isASCII { return 1 }
-    // Ligatures such as U+FDFD set several letters wide in one glyph.
-    if character.unicodeScalars.contains(where: { (0xFDF0...0xFDFF).contains($0.value) }) {
-      return 8
-    }
-    return 2
   }
 }
 

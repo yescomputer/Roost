@@ -331,14 +331,25 @@ struct ReadingActionButton: View {
       }.buttonStyle(.plain).foregroundStyle(.tint).accessibilityIdentifier(identifier)
     #endif
   }
+  private struct TitleWidthKey: Hashable {
+    let title: String
+    let sizeHalfPoints: Int
+  }
+  private static var titleWidthCache: [TitleWidthKey: CGFloat] = [:]
+
   /// The width one line of this title takes at a text size, to place it against that text.
   static func titleWidth(_ title: String, size: CGFloat) -> CGFloat {
+    let key = TitleWidthKey(title: title, sizeHalfPoints: Int((size * 2).rounded()))
+    if let cached = titleWidthCache[key] { return cached }
     #if canImport(UIKit)
       let font = UIFont.systemFont(ofSize: size)
     #else
       let font = NSFont.systemFont(ofSize: size)
     #endif
-    return ceil((title as NSString).size(withAttributes: [.font: font]).width)
+    let width = ceil((title as NSString).size(withAttributes: [.font: font]).width)
+    if titleWidthCache.count > 64 { titleWidthCache.removeAll(keepingCapacity: true) }
+    titleWidthCache[key] = width
+    return width
   }
 }
 

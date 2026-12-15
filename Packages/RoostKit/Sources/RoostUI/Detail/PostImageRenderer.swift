@@ -42,6 +42,8 @@ struct PostImageCanvas: View {
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.dynamicTypeSize) private var dynamicType
   @Environment(\.locale) private var locale
+  @Environment(\.readingDisplay.lineHeight) private var readingLineHeight
+  @ScaledMetric(relativeTo: .body) private var bodySize: CGFloat = 17
 
   private var resolvedDark: Bool {
     switch options.style {
@@ -142,18 +144,37 @@ struct PostImageCanvas: View {
         if let name = value.fallbackAuthor { Text(name).font(.headline) }
         Text("Author details unavailable").font(.caption)
       }
+      let bodyWidth = max(1, width - 48 - (level > 0 ? 32 : 0))
       if let text = value.text {
-        Text(text).font(.body).readingLineSpacing(text, size: 17).lineLimit(nil)
-          .fixedSize(horizontal: false, vertical: true)
+        PostBodyTextView(
+          text: text,
+          script: TextScript(text),
+          width: bodyWidth,
+          fontSize: bodySize,
+          lineHeight: readingLineHeight,
+          selectable: false,
+          interactive: false,
+          accessibilityIdentifier: level == 0 ? "post-image-body" : "post-image-quote-body",
+          explicitInkColor: ink,
+          explicitLinkColor: ink)
       } else {
         Text("Post text unavailable").font(.caption)
       }
       if options.includesTranslation, let translation = value.translation {
+        let translatedAttr = AttributedString(translation.text)
         VStack(alignment: .leading, spacing: 6) {
           Text(translationHeader(translation)).font(.caption).opacity(0.72)
-          Text(verbatim: translation.text).font(.body)
-            .readingLineSpacing(translation.text, size: 17).lineLimit(nil)
-            .fixedSize(horizontal: false, vertical: true)
+          PostBodyTextView(
+            text: translatedAttr,
+            script: TextScript(translatedAttr),
+            width: max(1, bodyWidth - 12),
+            fontSize: bodySize,
+            lineHeight: readingLineHeight,
+            selectable: false,
+            interactive: false,
+            accessibilityIdentifier: "post-image-translation",
+            explicitInkColor: ink,
+            explicitLinkColor: ink)
         }
         .padding(.leading, 12)
         .overlay(alignment: .leading) {

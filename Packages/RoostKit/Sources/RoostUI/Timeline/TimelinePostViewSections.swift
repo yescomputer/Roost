@@ -457,19 +457,19 @@ extension TimelinePostView {
 
   @ViewBuilder func bilingualTranslationBlock(_ translated: ReadingBody) -> some View {
     let size = expanded ? typography.detailSize : typography.bodySize
-    let isRTL = translated.script.rightToLeft
     HStack(alignment: .top, spacing: 8) {
       RoundedRectangle(cornerRadius: 1.5)
         .fill(Color.accentColor.opacity(0.45))
         .frame(width: 3)
-      Text(translated.text)
-        .font(.system(size: size))
-        .readingLineSpacing(cjk: translated.script.cjk, size: size)
-        .multilineTextAlignment(isRTL ? .trailing : .leading)
-        .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
-        .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
-        .modifier(PostBodySelection(enabled: expanded || post.readOnlyHistory))
-        .accessibilityIdentifier("post-bilingual-translation")
+      PostBodyTextView(
+        text: translated.text,
+        script: translated.script,
+        width: max(1, width - 11),
+        fontSize: size,
+        lineHeight: display.lineHeight,
+        selectable: expanded || post.readOnlyHistory,
+        interactive: !previewOnly,
+        accessibilityIdentifier: "post-bilingual-translation")
     }
     .padding(.top, 2)
   }

@@ -84,8 +84,6 @@ struct TimelinePostView: View {
   @State private var menuStateBox = LazyStateBox<TimelinePostMenuState>()
   var menuState: TimelinePostMenuState { menuStateBox.value }
   @State private var localShowingFullText = false
-  @State var textHeight: CGFloat = 0
-  @State var fullTextHeight: CGFloat = 0
   @State var measuredWidth: CGFloat? = nil
   var activeRowState: TimelineRowStateStore? { previewOnly ? nil : rowState }
   var resolvedRowStateItem: TimelineRowStateKey.Item? {
@@ -280,16 +278,6 @@ struct TimelinePostView: View {
         enabled: usesMeasuredFallbackWidth,
         width: width,
         estimatedWidth: estimatedWidth,
-        needsWidth: { next in
-          !post.readingMedia.isEmpty || post.quote != nil || post.card != nil
-            || post.article != nil
-            || (bodyLayout.canCollapse && !showingFullText
-              && translationSnapshot.shownBody.map {
-                TextLineBound.mayExceed(
-                  $0.text, lines: bodyLayout.lines, width: min(width, next),
-                  size: expanded ? typography.detailSize : typography.bodySize)
-              } == true)
-        },
         measuredWidth: $measuredWidth)
     )
   }
@@ -402,93 +390,42 @@ struct TimelinePostView: View {
   }
 
   @ViewBuilder func postBodyText(_ shown: ReadingBody) -> some View {
-    let text = shown.text
-    let isRTL = shown.script.rightToLeft
     let size = expanded ? typography.detailSize : typography.bodySize
-    // A text too short to reach the line limit needs no hidden full-height copy to say so.
-    let measuresFullText =
-      bodyLayout.canCollapse && !showingFullText
-      && TextLineBound.mayExceed(text, lines: bodyLayout.lines, width: width, size: size)
-    // The link that shows the rest ends the last visible line, so a long post takes no row of
-    // its own for it and the row does not grow once the text has been measured.
-    let cutShort = measuresFullText && fullTextHeight > textHeight + 1
-    let tail =
-      cutShort
+    let spacing = CGFloat(display.lineHeight.spacing(size: Double(size), cjk: shown.script.cjk))
+    let limit = bodyLayout.lineLimit(revealed: showingFullText)
+    let showMoreTitle = String(localized: "Show more")
+    let tailMetrics: PostBodyTail.Metrics? =
+      limit != nil
       ? PostBodyTail.Metrics(
-        link: ReadingActionButton.titleWidth(expansionTitle, size: size),
+        link: ReadingActionButton.titleWidth(showMoreTitle, size: size),
         ellipsis: ReadingActionButton.titleWidth(PostBodyTail.mark, size: size),
         gap: (size / 4).rounded())
       : nil
-    // The visible text and the hidden full-height copy share one font and line spacing, so
-    // the Show more threshold matches what is drawn.
-    postBodyTail(
-      Text(text).font(.system(size: size))
-        .readingLineSpacing(cjk: shown.script.cjk, size: size)
-        .multilineTextAlignment(isRTL ? .trailing : .leading)
-        .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
-        .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
-        .modifier(PostBodySelection(enabled: expanded || post.readOnlyHistory))
-        .accessibilityIdentifier(expanded ? "post-detail" : "timeline-post")
-        .lineLimit(bodyLayout.lineLimit(revealed: showingFullText)),
-      tail: tail, size: size, rightToLeft: isRTL
-    )
-    .onGeometryChange(
-      for: CGFloat.self, of: { measuresFullText ? $0.size.height : 0 }
-    ) { measured in
-      if abs(textHeight - measured) > 0.5 { textHeight = measured }
-    }
-    .background(alignment: .topLeading) {
-      if measuresFullText {
-        Text(text).font(.system(size: size)).readingLineSpacing(cjk: shown.script.cjk, size: size)
-          .multilineTextAlignment(isRTL ? .trailing : .leading)
-          .fixedSize(horizontal: false, vertical: true)
-          .hidden().accessibilityHidden(true)
-          .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { measured in
-            if abs(fullTextHeight - measured) > 0.5 { fullTextHeight = measured }
-          }
-      }
-    }
-    if bodyLayout.canCollapse, showingFullText {
+    let layout = PostTextLayoutCache.shared.layout(
+      attributed: shown.text,
+      width: max(1, width),
+      fontSize: size,
+      lineSpacing: spacing,
+      lineLimit: limit,
+      defaultRightToLeft: shown.script.rightToLeft,
+      tailMetrics: tailMetrics)
+
+    PostBodyTextView(
+      layout: layout,
+      attributed: shown.text,
+      showMoreTitle: limit != nil ? showMoreTitle : nil,
+      showMoreIdentifier: limit != nil ? "post-expand" : nil,
+      onExpand: limit != nil ? { toggleFullText() } : nil,
+      selectable: expanded || post.readOnlyHistory,
+      interactive: !previewOnly,
+      accessibilityIdentifier: expanded ? "post-detail" : "timeline-post")
+    if bodyLayout.canCollapse, showingFullText, layout.lines.count > bodyLayout.lines {
       // Under the whole text the link has a row; its target takes up the spacing above it, and
       // the action bar takes up the spacing below.
       ReadingActionButton(title: expansionTitle, identifier: "post-expand") { toggleFullText() }
         .buttonStyle(.plain)
         .padding(.top, -ReadingLayout(density).componentSpacing)
         .transition(.identity)
-    }
-  }
-
-  /// A post that can collapse draws its own last line and lays the link over its end; the
-  /// link's 44 pt target hangs from that line without taking room in the row. Other posts,
-  /// which may be selected, keep the system's drawing.
-  @ViewBuilder func postBodyTail(
-    _ content: some View, tail: PostBodyTail.Metrics?, size: CGFloat, rightToLeft: Bool
-  ) -> some View {
-    if bodyLayout.canCollapse {
-      content
-        .textRenderer(
-          PostBodyTailRenderer(metrics: tail, width: width, size: size, rightToLeft: rightToLeft)
-        )
-        .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
-          if let tail, let text = layouts.first, let last = text.layout.last,
-            let placed = PostBodyTail.resolve(
-              layout: text.layout, width: width, metrics: tail, rightToLeft: rightToLeft)
-          {
-            GeometryReader { proxy in
-              let origin = proxy[text.origin]
-              ReadingActionButton(
-                title: String(localized: "Show more"), identifier: "post-expand", titleSize: size
-              ) { toggleFullText() }
-              .frame(width: 0, height: 0, alignment: .leading)
-              .position(
-                x: origin.x + placed.link, y: origin.y + last.typographicBounds.rect.midY
-              )
-              .transition(.identity)
-            }
-          }
-        }
-    } else {
-      content
     }
   }
   func toggleFullText() {
@@ -733,7 +670,6 @@ private struct PostPreviewWidthMeasurement: ViewModifier {
   let enabled: Bool
   let width: CGFloat
   let estimatedWidth: CGFloat
-  let needsWidth: (CGFloat) -> Bool
   @Binding var measuredWidth: CGFloat?
 
   func body(content: Content) -> some View {
@@ -743,7 +679,7 @@ private struct PostPreviewWidthMeasurement: ViewModifier {
         of: { $0.size.width },
         action: { measured in
           let next = max(1, measured)
-          guard abs(width - next) > 0.5, needsWidth(next) else { return }
+          guard abs(width - next) > 0.5 else { return }
           measuredWidth = abs(estimatedWidth - next) <= 0.5 ? nil : next
         })
     } else {

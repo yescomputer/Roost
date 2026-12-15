@@ -29,8 +29,6 @@ struct TimelineQuoteCard: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   @State private var localShowingFullText = false
-  @State private var collapsedTextHeight: CGFloat = 0
-  @State private var fullTextHeight: CGFloat = 0
   @State private var quoteTranslationBox = LazyStateBox<PostTranslationModel>()
   private var activeRowState: TimelineRowStateStore? {
     previewOnly || history ? nil : rowState
@@ -179,7 +177,7 @@ struct TimelineQuoteCard: View {
         }
         quoteTextSection(displayed, hasSideThumbnail: hasSideThumbnail)
         if let bilingual = translationSnapshot.bilingualTranslatedBody {
-          bilingualQuoteSection(bilingual)
+          bilingualQuoteSection(bilingual, hasSideThumbnail: hasSideThumbnail)
         }
       }
       if quote.available, access.isMasked, !quote.media.isEmpty {
@@ -276,21 +274,25 @@ struct TimelineQuoteCard: View {
     .zIndex(1)
   }
 
-  @ViewBuilder private func bilingualQuoteSection(_ translated: ReadingBody) -> some View {
-    let isRTL = translated.script.rightToLeft
+  @ViewBuilder private func bilingualQuoteSection(
+    _ translated: ReadingBody, hasSideThumbnail: Bool
+  ) -> some View {
     let size = typography.nameSize
+    let quoteTextWidth = Self.estimatedTextWidth(
+      availableWidth: availableWidth, hasSideThumbnail: hasSideThumbnail)
     HStack(alignment: .top, spacing: 6) {
       RoundedRectangle(cornerRadius: 1.5)
         .fill(Color.accentColor.opacity(0.45))
         .frame(width: 2.5)
-      Text(translated.text)
-        .font(.system(size: size))
-        .readingLineSpacing(cjk: translated.script.cjk, size: size)
-        .multilineTextAlignment(isRTL ? .trailing : .leading)
-        .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
-        .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityIdentifier("quote-bilingual-translation")
+      PostBodyTextView(
+        text: translated.text,
+        script: translated.script,
+        width: max(1, quoteTextWidth - 8.5),
+        fontSize: size,
+        lineHeight: display.lineHeight,
+        selectable: false,
+        interactive: !previewOnly,
+        accessibilityIdentifier: "quote-bilingual-translation")
     }
     .padding(.top, 2)
   }
@@ -298,73 +300,49 @@ struct TimelineQuoteCard: View {
   @ViewBuilder private func quoteTextSection(
     _ body: ReadingBody, hasSideThumbnail: Bool
   ) -> some View {
-    let text = body.text
     let script = body.script
     let isRTL = script.rightToLeft
     let size = typography.nameSize
     let quoteTextWidth = Self.estimatedTextWidth(
       availableWidth: availableWidth, hasSideThumbnail: hasSideThumbnail)
-    // A quote too short to reach its line limit needs no hidden copy to measure the other state.
-    let mayOverflow =
-      quoteLayout.canCollapse
-      && TextLineBound.mayExceed(
-        text, lines: QuoteBodyLayout.defaultLineLimit, width: quoteTextWidth, size: size)
-    let overflows = mayOverflow && fullTextHeight > collapsedTextHeight + 1
-    let cutShort = quoteLayout.canToggleInPlace && !showingFullText && overflows
-    let tail =
-      cutShort
-      ? PostBodyTail.Metrics(
-        link: ReadingActionButton.titleWidth(expansionTitle, size: size),
+    let spacing = CGFloat(display.lineHeight.spacing(size: Double(size), cjk: script.cjk))
+    let limit = quoteLayout.lineLimit(revealed: showingFullText)
+    let showMoreTitle = String(localized: "Show more")
+    let tailMetrics: PostBodyTail.Metrics? = {
+      guard limit != nil else { return nil }
+      if quoteLayout.canToggleInPlace {
+        return PostBodyTail.Metrics(
+          link: ReadingActionButton.titleWidth(showMoreTitle, size: size),
+          ellipsis: ReadingActionButton.titleWidth(PostBodyTail.mark, size: size),
+          gap: (size / 4).rounded())
+      }
+      return PostBodyTail.Metrics(
+        link: 0,
         ellipsis: ReadingActionButton.titleWidth(PostBodyTail.mark, size: size),
-        gap: (size / 4).rounded())
-      : nil
-    let needsHeightMeasurement = mayOverflow
+        gap: 0)
+    }()
+    let layout = PostTextLayoutCache.shared.layout(
+      attributed: body.text,
+      width: max(1, quoteTextWidth),
+      fontSize: size,
+      lineSpacing: spacing,
+      lineLimit: limit,
+      defaultRightToLeft: isRTL,
+      tailMetrics: tailMetrics)
+
     VStack(alignment: isRTL ? .trailing : .leading, spacing: 0) {
-      quoteTextTail(
-        Text(text).font(.system(size: size))
-          .readingLineSpacing(cjk: script.cjk, size: size)
-          .multilineTextAlignment(isRTL ? .trailing : .leading)
-          .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
-          .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
-          .lineLimit(quoteLayout.lineLimit(revealed: showingFullText))
-          .fixedSize(horizontal: false, vertical: true)
-          .accessibilityIdentifier("quote-post-text"),
-        tail: tail, width: quoteTextWidth, size: size, rightToLeft: isRTL
-      )
-      .onGeometryChange(
-        for: CGFloat.self,
-        of: { needsHeightMeasurement ? $0.size.height : 0 }
-      ) { height in
-        guard needsHeightMeasurement else { return }
-        if showingFullText {
-          if abs(fullTextHeight - height) > 0.5 { fullTextHeight = height }
-        } else {
-          if abs(collapsedTextHeight - height) > 0.5 { collapsedTextHeight = height }
-        }
-      }
-      .background(alignment: .topLeading) {
-        if needsHeightMeasurement {
-          // Measure the complementary state (full when collapsed, clamped when expanded) at the
-          // exact same column width and typography so short quotes and width/size changes never
-          // show a redundant expand/collapse control.
-          Text(text).font(.system(size: size))
-            .readingLineSpacing(cjk: script.cjk, size: size)
-            .multilineTextAlignment(isRTL ? .trailing : .leading)
-            .frame(maxWidth: .infinity, alignment: isRTL ? .trailing : .leading)
-            .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
-            .lineLimit(showingFullText ? QuoteBodyLayout.defaultLineLimit : nil)
-            .fixedSize(horizontal: false, vertical: true)
-            .hidden().accessibilityHidden(true)
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
-              if showingFullText {
-                if abs(collapsedTextHeight - height) > 0.5 { collapsedTextHeight = height }
-              } else {
-                if abs(fullTextHeight - height) > 0.5 { fullTextHeight = height }
-              }
-            }
-        }
-      }
-      if quoteLayout.canToggleInPlace, showingFullText, overflows {
+      PostBodyTextView(
+        layout: layout,
+        attributed: body.text,
+        showMoreTitle: (limit != nil && quoteLayout.canToggleInPlace) ? showMoreTitle : nil,
+        showMoreIdentifier: (limit != nil && quoteLayout.canToggleInPlace) ? "quote-expand" : nil,
+        onExpand: (limit != nil && quoteLayout.canToggleInPlace) ? { toggleFullText() } : nil,
+        selectable: false,
+        interactive: !previewOnly,
+        accessibilityIdentifier: "quote-post-text")
+      if quoteLayout.canToggleInPlace, showingFullText,
+        layout.lines.count > QuoteBodyLayout.defaultLineLimit
+      {
         ReadingActionButton(
           title: expansionTitle, identifier: "quote-expand", titleSize: size
         ) { toggleFullText() }
@@ -373,39 +351,6 @@ struct TimelineQuoteCard: View {
       }
     }
     .zIndex(1)
-  }
-
-  @ViewBuilder private func quoteTextTail(
-    _ content: some View, tail: PostBodyTail.Metrics?, width: CGFloat, size: CGFloat,
-    rightToLeft: Bool
-  ) -> some View {
-    if quoteLayout.canToggleInPlace {
-      content
-        .textRenderer(
-          PostBodyTailRenderer(
-            metrics: tail, width: width, size: size, rightToLeft: rightToLeft)
-        )
-        .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
-          if let tail, let text = layouts.first, let last = text.layout.last,
-            let placed = PostBodyTail.resolve(
-              layout: text.layout, width: width, metrics: tail, rightToLeft: rightToLeft)
-          {
-            GeometryReader { proxy in
-              let origin = proxy[text.origin]
-              ReadingActionButton(
-                title: String(localized: "Show more"), identifier: "quote-expand", titleSize: size
-              ) { toggleFullText() }
-              .frame(width: 0, height: 0, alignment: .leading)
-              .position(
-                x: origin.x + placed.link, y: origin.y + last.typographicBounds.rect.midY
-              )
-              .transition(.identity)
-            }
-          }
-        }
-    } else {
-      content
-    }
   }
 
   private func toggleFullText() {

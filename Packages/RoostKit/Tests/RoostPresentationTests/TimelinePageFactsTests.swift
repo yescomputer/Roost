@@ -142,19 +142,31 @@ import Testing
     #expect(fewer.rowsChanged)
   }
 
-  @Test func textBoundSkipsOnlyTextThatCannotReachTheLimit() {
+  @Test @MainActor func textLayoutComputesTruncationWithoutPrescreeningBound() {
+    let cache = PostTextLayoutCache(capacity: 32)
     let short = AttributedString("A short post")
-    #expect(!TextLineBound.mayExceed(short, lines: 3, width: 300, size: 17))
-    #expect(TextLineBound.mayExceed(short, lines: 3, width: 0, size: 17))
-    let lines = AttributedString((1...4).map(String.init).joined(separator: "\n"))
-    #expect(TextLineBound.mayExceed(lines, lines: 3, width: 300, size: 17))
-    #expect(!TextLineBound.mayExceed(lines, lines: 4, width: 300, size: 17))
+    let shortLayout = cache.layout(
+      attributed: short, width: 300, fontSize: 17, lineSpacing: 3.5, lineLimit: 3,
+      defaultRightToLeft: false, tailMetrics: nil)
+    #expect(!shortLayout.isTruncated && shortLayout.lines.count == 1)
+    let fourLines = AttributedString((1...4).map(String.init).joined(separator: "\n"))
+    let clamped = cache.layout(
+      attributed: fourLines, width: 300, fontSize: 17, lineSpacing: 3.5, lineLimit: 3,
+      defaultRightToLeft: false, tailMetrics: nil)
+    #expect(clamped.isTruncated && clamped.lines.count == 3)
+    let fits = cache.layout(
+      attributed: fourLines, width: 300, fontSize: 17, lineSpacing: 3.5, lineLimit: 4,
+      defaultRightToLeft: false, tailMetrics: nil)
+    #expect(!fits.isTruncated && fits.lines.count == 4)
     let long = AttributedString(String(repeating: "word ", count: 200))
-    #expect(TextLineBound.mayExceed(long, lines: 10, width: 300, size: 17))
-    // Wide glyphs count for more than letters.
-    let wide = AttributedString(String(repeating: "\u{FDFD}", count: 6))
-    #expect(TextLineBound.mayExceed(wide, lines: 1, width: 300, size: 17))
-    #expect(!TextLineBound.mayExceed(AttributedString("中文"), lines: 1, width: 300, size: 17))
+    let longLayout = cache.layout(
+      attributed: long, width: 300, fontSize: 17, lineSpacing: 3.5, lineLimit: 10,
+      defaultRightToLeft: false, tailMetrics: nil)
+    #expect(longLayout.isTruncated && longLayout.lines.count == 10)
+    let cjk = cache.layout(
+      attributed: AttributedString("中文"), width: 300, fontSize: 17, lineSpacing: 4.5, lineLimit: 1,
+      defaultRightToLeft: false, tailMetrics: nil)
+    #expect(!cjk.isTruncated && cjk.lines.count == 1)
   }
 
   @Test func textScriptMatchesTheParagraphScan() {

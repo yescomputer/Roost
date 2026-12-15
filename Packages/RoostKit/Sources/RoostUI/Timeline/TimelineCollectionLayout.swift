@@ -120,6 +120,20 @@
       _ = heightCache.invalidateItem(id)
     }
 
+    @discardableResult
+    func recordDirectlyMeasuredHeight(
+      _ height: CGFloat, for itemID: TimelineListItemID, at indexPath: IndexPath
+    ) -> Bool {
+      guard height.isFinite, height > 0 else { return false }
+      let ceiled = max(1, ceil(height))
+      let result = heightCache.recordMeasured(ceiled, for: itemID)
+      guard indexPath.item < engine.count else { return false }
+      let oldFrame = engine.frame(at: indexPath.item)
+      let delta = engine.updateHeight(at: indexPath.item, height: ceiled)
+      return result.changed || abs(delta) > 0.5
+        || (oldFrame.map { abs($0.height - ceiled) > 0.5 } ?? false)
+    }
+
     func pruneCache(
       retaining ids: Set<TimelineListItemID>, preservingOriginalRows: Bool = false
     ) {
@@ -316,7 +330,14 @@
       if engine.mode(at: originalAttributes.indexPath.item) == .gridTile {
         return false
       }
-      return abs(preferredAttributes.size.height - originalAttributes.size.height) > 0.5
+      let changed = abs(preferredAttributes.size.height - originalAttributes.size.height) > 0.5
+      if !changed,
+        let itemID = itemIDForIndexPath?(originalAttributes.indexPath),
+        !heightCache.isMeasured(itemID)
+      {
+        _ = heightCache.recordMeasured(max(1, ceil(preferredAttributes.size.height)), for: itemID)
+      }
+      return changed
     }
 
     override func invalidationContext(

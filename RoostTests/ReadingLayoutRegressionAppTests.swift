@@ -731,6 +731,222 @@ private actor NotificationGridSource: TimelineDataSource {
     #expect(model.currentViewport?.entryID == beforeAnchor?.entryID)
     #expect(abs(afterOffset - beforeOffset) <= 1)
   }
+
+  /// Rotating a detail page from landscape back to portrait at the largest accessibility text
+  /// size must immediately re-measure the visible focal cell to its taller portrait height rather
+  /// than keeping the shorter landscape fallback height until a later overlay or reconfigure pass.
+  @Test(.timeLimit(.minutes(1)))
+  func focalDetailReMeasuresHeightAfterLandscapeToPortraitResize() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let focalID = PostIdentity(postID: "rot-focal")
+    let authorID = UserIdentity(userID: "rot-author")
+    let query = QueryIdentity(account: owner.id, timeline: .post, owner: focalID.postID)
+
+    var author = UserPatch(id: authorID, fetchedAt: Date())
+    author.name = .value("Roost Synthetic")
+    author.username = .value("roost_synthetic")
+
+    var post = PostPatch(id: focalID)
+    post.author = .value(authorID)
+    post.createdAt = .value(Date(timeIntervalSince1970: 1_760_000_000))
+    post.content = .value(
+      .plain(
+        TextDocument(
+          rawText: "A synthetic post with a photo, a GIF and a video.",
+          textRevision: "rot-v1", indexUnit: .utf16)))
+    post.media = .value([
+      Media(
+        id: .remote("rot-photo"), kind: .image,
+        previewURL: URL(string: "https://example.invalid/rot-photo.jpg"),
+        alt: "Synthetic photo", width: 1600, height: 1200, durationMilliseconds: nil, variants: []),
+      Media(
+        id: .remote("rot-gif"), kind: .animatedGIF,
+        previewURL: URL(string: "https://example.invalid/rot-gif.jpg"),
+        alt: "Synthetic GIF", width: 1600, height: 1200, durationMilliseconds: nil, variants: []),
+      Media(
+        id: .remote("rot-video"), kind: .video,
+        previewURL: URL(string: "https://example.invalid/rot-video.jpg"),
+        alt: "Synthetic video", width: 1600, height: 1200, durationMilliseconds: 4_000, variants: []
+      ),
+    ])
+
+    var delta = EntityDelta()
+    delta.users = [author]
+    delta.posts = [post]
+    let entry = TimelineEntry(
+      id: EntryIdentity(query: query, entryID: "entry-rot-focal"),
+      sortIndex: "100",
+      content: .item(.post(.present(focalID), repost: nil)))
+    let source = ControlledDetailSource([.succeed([entry], delta)])
+    let reader = TimelineReader(
+      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let model = TimelinePageModel()
+    let state = RotationDetailHarnessState()
+
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previousKey = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    window.frame = CGRect(x: 0, y: 0, width: 440, height: 956)
+    let host = UIHostingController(
+      rootView: RotationDetailHarnessView(
+        query: query, account: owner, reader: reader, model: model, state: state))
+    host.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+      previousKey?.makeKeyAndVisible()
+    }
+
+    func findController(in vc: UIViewController) -> TimelineCollectionViewController? {
+      if let found = vc as? TimelineCollectionViewController { return found }
+      for child in vc.children {
+        if let found = findController(in: child) { return found }
+      }
+      return nil
+    }
+
+    func focalCell(in controller: TimelineCollectionViewController) -> TimelineHostedCollectionCell?
+    {
+      controller.collectionView.visibleCells
+        .compactMap { $0 as? TimelineHostedCollectionCell }
+        .first { $0.hostedItemID?.renderingIdentity != nil }
+    }
+
+    func settleLayout() async throws {
+      for _ in 0..<4 {
+        try await Task.sleep(for: .milliseconds(30))
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+      }
+    }
+
+    let deadline = ContinuousClock.now + .seconds(10)
+    while ContinuousClock.now < deadline {
+      host.view.layoutIfNeeded()
+      if let controller = findController(in: host),
+        let cell = focalCell(in: controller),
+        let itemID = cell.hostedItemID,
+        controller.layout.heightCache.isMeasured(itemID),
+        abs(controller.collectionView.bounds.width - 440) < 2,
+        cell.frame.height > 400
+      {
+        break
+      }
+      try await Task.sleep(for: .milliseconds(25))
+    }
+
+    let controller = try #require(findController(in: host))
+    let initialCell = try #require(focalCell(in: controller))
+    let focalItemID = try #require(initialCell.hostedItemID)
+    try await settleLayout()
+    let initialPortraitHeight = initialCell.frame.height
+    #expect(controller.layout.heightCache.isMeasured(focalItemID))
+    #expect(initialPortraitHeight > 400)
+
+    // Rotate / resize to landscape via UIKit window bounds change (matching device rotation
+    // without mutating unrelated SwiftUI state).
+    window.frame = CGRect(x: 0, y: 0, width: 956, height: 440)
+    host.traitOverrides.verticalSizeClass = .compact
+    host.view.setNeedsLayout()
+    host.view.layoutIfNeeded()
+    try await settleLayout()
+    #expect(abs(controller.collectionView.bounds.width - 956) < 2)
+    let landscapeHeight = try #require(focalCell(in: controller)?.frame.height)
+    #expect(controller.layout.heightCache.isMeasured(focalItemID))
+
+    // Scroll down in landscape before rotating back, matching user browsing and UI test flow.
+    controller.collectionView.setContentOffset(
+      CGPoint(x: 0, y: max(0, -controller.collectionView.adjustedContentInset.top + 180)),
+      animated: false)
+    try await settleLayout()
+
+    // Rotate / resize back to portrait in two steps matching UIKit rotation: bounds narrow first
+    // while `verticalSizeClass` is still `.compact`, then `verticalSizeClass` updates to
+    // `.regular`. The visible focal cell must re-measure to its full portrait height on the trait
+    // update without waiting for a later overlay/reconfigure pass.
+    window.frame = CGRect(x: 0, y: 0, width: 440, height: 956)
+    host.view.layoutIfNeeded()
+    try await Task.sleep(for: .milliseconds(80))
+    let compactNarrowHeight = try #require(focalCell(in: controller)?.frame.height)
+    #expect(controller.layout.heightCache.isMeasured(focalItemID))
+    #expect(compactNarrowHeight < initialPortraitHeight - 40)
+    #expect(abs(controller.collectionView.bounds.width - 440) < 2)
+
+    host.traitOverrides.verticalSizeClass = .regular
+    try await Task.sleep(for: .milliseconds(120))
+    let restoredPortraitHeight = try #require(focalCell(in: controller)?.frame.height)
+    #expect(controller.layout.heightCache.isMeasured(focalItemID))
+    #expect(
+      abs(restoredPortraitHeight - initialPortraitHeight) < 8,
+      "Expected portrait height \(initialPortraitHeight) after rotating back from landscape (\(landscapeHeight)), got \(restoredPortraitHeight)"
+    )
+
+    // Even if a mid-transition layout pass cached a stale height for the same portrait layout key,
+    // post-transition reconciliation must restore the full measured portrait height immediately.
+    if let indexPath = controller.dataSource.indexPath(for: focalItemID),
+      let original = controller.layout.layoutAttributesForItem(at: indexPath),
+      let stale = original.copy() as? UICollectionViewLayoutAttributes
+    {
+      stale.size.height = landscapeHeight
+      let ctx = controller.layout.invalidationContext(
+        forPreferredLayoutAttributes: stale, withOriginalAttributes: original)
+      controller.layout.invalidateLayout(with: ctx)
+      controller.collectionView.layoutIfNeeded()
+      #expect(abs((focalCell(in: controller)?.frame.height ?? 0) - landscapeHeight) < 8)
+    }
+    controller.reconcileVisibleCellsAfterSizeTransition()
+    try await settleLayout()
+    let reconciledPortraitHeight = try #require(focalCell(in: controller)?.frame.height)
+    #expect(controller.layout.heightCache.isMeasured(focalItemID))
+    #expect(
+      abs(reconciledPortraitHeight - initialPortraitHeight) < 8,
+      "Post-transition reconcile expected \(initialPortraitHeight), got \(reconciledPortraitHeight)"
+    )
+
+    // Triggering a later overlay presentation/dismissal must not cause a delayed height jump.
+    state.overlayPresented = true
+    try await settleLayout()
+    state.overlayPresented = false
+    try await settleLayout()
+    let afterOverlayHeight = try #require(focalCell(in: controller)?.frame.height)
+    #expect(
+      abs(afterOverlayHeight - restoredPortraitHeight) < 4,
+      "Delayed height jump after overlay toggle: \(restoredPortraitHeight) -> \(afterOverlayHeight)"
+    )
+  }
+}
+
+@MainActor @Observable private final class RotationDetailHarnessState {
+  var overlayPresented = false
+}
+
+private struct RotationDetailHarnessView: View {
+  let query: QueryIdentity
+  let account: AccountRef
+  let reader: TimelineReader
+  let model: TimelinePageModel
+  let state: RotationDetailHarnessState
+
+  var body: some View {
+    NavigationStack {
+      TimelinePageView(
+        query: query, account: account, reader: reader, images: RegressionImages(),
+        environment: MediaEnvironment(
+          isExpensive: false, isConstrained: false, isLowPower: false),
+        model: model
+      )
+      .navigationTitle("Post")
+      .navigationBarTitleDisplayMode(.inline)
+    }
+    .environment(\.dynamicTypeSize, .accessibility5)
+    .environment(\.scenePhase, .active)
+    .environment(\.timelinePageVisible, true)
+    .environment(\.timelineOverlayPresented, state.overlayPresented)
+  }
 }
 
 private struct TimelineExposureProbe: View {

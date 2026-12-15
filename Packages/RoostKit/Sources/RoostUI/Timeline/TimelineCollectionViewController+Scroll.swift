@@ -161,6 +161,7 @@
       let invalidated = layout.updateLayoutCacheKey(nextKey)
       guard invalidated else { return }
 
+      environmentGeneration &+= 1
       layout.suppressesAboveTopCompensation = true
       defer { layout.suppressesAboveTopCompensation = false }
 
@@ -172,6 +173,9 @@
       if !existingVisible.isEmpty {
         snapshot.reconfigureItems(existingVisible)
         dataSource.apply(snapshot, animatingDifferences: false)
+        for cell in collectionView.visibleCells {
+          (cell as? TimelineHostedCollectionCell)?.invalidateIntrinsicContentSize()
+        }
       }
       layout.invalidateLayout()
 
@@ -182,12 +186,102 @@
       } else {
         collectionView.layoutIfNeeded()
       }
+      remeasureVisibleFullWidthCellsIfNeeded(preservingAnchor: preAnchor)
       updateShortThreadTrailingInsetIfNeeded()
       reportViewportMetrics()
       updateVisibleCellsAndEntries()
       imagePrefetcher.cancelAll()
       inlinePlaybackCoordinator.requestDeferredEvaluation()
       recordStableVisualAnchorIfReady()
+    }
+
+    /// Re-verifies visible cell self-sizing once a UIKit rotation/size transition completes.
+    /// During `viewWillTransition`, mid-animation bounds/trait layout can cache a stale height for
+    /// a hosted SwiftUI cell (e.g. truncated text after rotating landscape -> portrait) until a
+    /// later reconfigure pass runs.
+    func reconcileVisibleCellsAfterSizeTransition() {
+      guard let input = currentInput, isViewLoaded, collectionView.superview === view,
+        collectionView.bounds.width > 0
+      else { return }
+      let nextKey = makeLayoutCacheKey(for: input)
+      if layout.heightCache.layoutKey.map({ nextKey.invalidatesHeights(relativeTo: $0) }) ?? true {
+        handleContainerWidthOrTraitChange()
+        return
+      }
+      var snapshot = dataSource.snapshot()
+      let existingVisible = collectionView.indexPathsForVisibleItems
+        .compactMap { dataSource.itemIdentifier(for: $0) }
+        .filter { snapshot.indexOfItem($0) != nil }
+      guard !existingVisible.isEmpty else { return }
+
+      let preAnchor: TimelineVisualAnchor? = {
+        if let stable = lastStableVisualAnchor, appliedItems.contains(stable.itemID) {
+          return stable
+        }
+        return captureCurrentVisualAnchor()
+      }()
+
+      environmentGeneration &+= 1
+      layout.suppressesAboveTopCompensation = true
+      defer { layout.suppressesAboveTopCompensation = false }
+
+      for itemID in existingVisible {
+        layout.invalidateItemHeight(itemID)
+      }
+      snapshot.reconfigureItems(existingVisible)
+      dataSource.apply(snapshot, animatingDifferences: false)
+      for cell in collectionView.visibleCells {
+        (cell as? TimelineHostedCollectionCell)?.invalidateIntrinsicContentSize()
+      }
+      layout.invalidateLayout()
+
+      if !restoreStateMachine.isUserInteracting,
+        let anchor = preAnchor, appliedItems.contains(anchor.itemID)
+      {
+        performSynchronousAnchorPreservation(anchor: anchor, useFraction: true)
+      } else {
+        collectionView.layoutIfNeeded()
+      }
+      remeasureVisibleFullWidthCellsIfNeeded(preservingAnchor: preAnchor)
+      updateShortThreadTrailingInsetIfNeeded()
+      reportViewportMetrics()
+      updateVisibleCellsAndEntries()
+      recordStableVisualAnchorIfReady()
+    }
+
+    /// Custom `UICollectionViewLayout` does not always re-invoke `preferredLayoutAttributesFitting`
+    /// on already-visible cells after a bounds/trait invalidation when their fallback height is
+    /// already close or layout runs inside a rotation transition. Explicitly fit any visible
+    /// full-width cell still unmeasured for the current layout key.
+    private func remeasureVisibleFullWidthCellsIfNeeded(
+      preservingAnchor preAnchor: TimelineVisualAnchor?
+    ) {
+      let width = collectionView.bounds.width
+      guard width > 0 else { return }
+      var heightChanged = false
+      for indexPath in collectionView.indexPathsForVisibleItems {
+        guard indexPath.section == 0,
+          layout.engine.mode(at: indexPath.item) != .gridTile,
+          let itemID = dataSource.itemIdentifier(for: indexPath),
+          !layout.heightCache.isMeasured(itemID),
+          let cell = collectionView.cellForItem(at: indexPath) as? TimelineHostedCollectionCell,
+          let currentAttrs = layout.layoutAttributesForItem(at: indexPath)
+        else { continue }
+        cell.contentView.layoutIfNeeded()
+        let fitted = cell.preferredLayoutAttributesFitting(currentAttrs)
+        if layout.recordDirectlyMeasuredHeight(fitted.size.height, for: itemID, at: indexPath) {
+          heightChanged = true
+        }
+      }
+      guard heightChanged else { return }
+      layout.invalidateLayout()
+      if !restoreStateMachine.isUserInteracting,
+        let anchor = preAnchor, appliedItems.contains(anchor.itemID)
+      {
+        performSynchronousAnchorPreservation(anchor: anchor, useFraction: true)
+      } else {
+        collectionView.layoutIfNeeded()
+      }
     }
 
     func handleItemDidSelfSize(_ itemID: TimelineListItemID, oldFrame: CGRect, newFrame: CGRect) {
@@ -677,7 +771,8 @@
         lineHeight: input.environment.readingDisplay.lineHeight,
         density: input.environment.readingDisplay.density,
         mediaSize: input.environment.readingDisplay.mediaSize,
-        dynamicType: dynamicType)
+        dynamicType: dynamicType,
+        verticalSizeClassCompact: traitCollection.verticalSizeClass == .compact)
     }
 
     func visibleViewportHeight() -> CGFloat {

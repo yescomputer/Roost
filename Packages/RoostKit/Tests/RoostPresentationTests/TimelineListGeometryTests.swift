@@ -76,6 +76,10 @@ import Testing
       TimelineLayoutCacheKey(
         width: 390, bodySize: 17, detailSize: 19, lineHeight: .standard,
         density: .comfortable, mediaSize: .standard, dynamicType: .accessibility2),
+      TimelineLayoutCacheKey(
+        width: 390, bodySize: 17, detailSize: 19, lineHeight: .standard,
+        density: .comfortable, mediaSize: .standard, dynamicType: .large,
+        verticalSizeClassCompact: true),
     ]
     for nextKey in changedKeys {
       var probe = cache

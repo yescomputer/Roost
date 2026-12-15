@@ -81,6 +81,7 @@ nonisolated struct TimelineLayoutCacheKey: Equatable, Sendable {
   let density: ReadingDensity
   let mediaSize: MediaSize
   let dynamicType: DynamicTypeSize
+  var verticalSizeClassCompact: Bool = false
 
   func invalidatesHeights(relativeTo other: Self) -> Bool {
     abs(width - other.width) > 0.5
@@ -90,6 +91,7 @@ nonisolated struct TimelineLayoutCacheKey: Equatable, Sendable {
       || density != other.density
       || mediaSize != other.mediaSize
       || dynamicType != other.dynamicType
+      || verticalSizeClassCompact != other.verticalSizeClassCompact
   }
 }
 

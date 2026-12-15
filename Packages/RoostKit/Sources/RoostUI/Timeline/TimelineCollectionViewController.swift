@@ -222,6 +222,15 @@
       captureDisappearState()
     }
 
+    override func viewWillTransition(
+      to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator
+    ) {
+      super.viewWillTransition(to: size, with: coordinator)
+      coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+        self?.reconcileVisibleCellsAfterSizeTransition()
+      }
+    }
+
     override func viewDidDisappear(_ animated: Bool) {
       super.viewDidDisappear(animated)
       inlinePlaybackCoordinator.stopAll()
@@ -364,7 +373,11 @@
 
     private func registerTraitObservers() {
       traitRegistration = registerForTraitChanges(
-        [UITraitPreferredContentSizeCategory.self, UITraitLayoutDirection.self]
+        [
+          UITraitPreferredContentSizeCategory.self,
+          UITraitLayoutDirection.self,
+          UITraitVerticalSizeClass.self,
+        ]
       ) { (controller: TimelineCollectionViewController, _) in
         controller.handleContainerWidthOrTraitChange()
       }

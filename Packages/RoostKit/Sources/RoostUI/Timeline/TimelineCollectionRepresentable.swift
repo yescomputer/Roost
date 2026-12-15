@@ -104,15 +104,6 @@
     let homeStripBridge: HomeStripBridge?
     let scrollRequest: TimelineListScrollRequest?
     let articlePositions: ArticleReadingPositionStore?
-    let onViewportMetricsChanged:
-      @MainActor (
-        _ normalizedOffset: CGFloat,
-        _ rawOffset: CGFloat,
-        _ containerWidth: CGFloat,
-        _ containerHeight: CGFloat,
-        _ visibleHeight: CGFloat,
-        _ contentHeight: CGFloat
-      ) -> Void
     let onViewportSizeChanged: @MainActor (_ width: CGFloat, _ height: CGFloat) -> Void
     let onScrollSettled: @MainActor () -> Void
     let onVisibleEntriesChanged: @MainActor ([EntryIdentity]) -> Void
@@ -171,15 +162,6 @@
     let scrollRequest: TimelineListScrollRequest?
     let articlePositions: ArticleReadingPositionStore?
     let onBindController: @MainActor (TimelineCollectionViewController?) -> Void
-    let onViewportMetricsChanged:
-      @MainActor (
-        _ normalizedOffset: CGFloat,
-        _ rawOffset: CGFloat,
-        _ containerWidth: CGFloat,
-        _ containerHeight: CGFloat,
-        _ visibleHeight: CGFloat,
-        _ contentHeight: CGFloat
-      ) -> Void
     let onViewportSizeChanged: @MainActor (_ width: CGFloat, _ height: CGFloat) -> Void
     let onScrollSettled: @MainActor () -> Void
     let onVisibleEntriesChanged: @MainActor ([EntryIdentity]) -> Void
@@ -260,7 +242,6 @@
         homeStripBridge: homeStripBridge,
         scrollRequest: scrollRequest,
         articlePositions: articlePositions,
-        onViewportMetricsChanged: onViewportMetricsChanged,
         onViewportSizeChanged: onViewportSizeChanged,
         onScrollSettled: onScrollSettled,
         onVisibleEntriesChanged: onVisibleEntriesChanged,

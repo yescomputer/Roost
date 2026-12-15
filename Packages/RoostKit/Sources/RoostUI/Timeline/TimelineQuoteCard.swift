@@ -31,7 +31,6 @@ struct TimelineQuoteCard: View {
   @State private var localShowingFullText = false
   @State private var collapsedTextHeight: CGFloat = 0
   @State private var fullTextHeight: CGFloat = 0
-  @State private var measuredQuoteTextWidth: CGFloat? = nil
   @State private var quoteTranslationBox = LazyStateBox<PostTranslationModel>()
   private var activeRowState: TimelineRowStateStore? {
     previewOnly || history ? nil : rowState
@@ -311,14 +310,13 @@ struct TimelineQuoteCard: View {
     let script = body.script
     let isRTL = script.rightToLeft
     let size = typography.nameSize
-    let estimatedTextWidth = Self.estimatedTextWidth(
+    let quoteTextWidth = Self.estimatedTextWidth(
       availableWidth: availableWidth, hasSideThumbnail: hasSideThumbnail)
-    let activeQuoteTextWidth = measuredQuoteTextWidth ?? estimatedTextWidth
     // A quote too short to reach its line limit needs no hidden copy to measure the other state.
     let mayOverflow =
       quoteLayout.canCollapse
       && TextLineBound.mayExceed(
-        text, lines: QuoteBodyLayout.defaultLineLimit, width: activeQuoteTextWidth, size: size)
+        text, lines: QuoteBodyLayout.defaultLineLimit, width: quoteTextWidth, size: size)
     let overflows = mayOverflow && fullTextHeight > collapsedTextHeight + 1
     let cutShort = quoteLayout.canToggleInPlace && !showingFullText && overflows
     let tail =
@@ -339,30 +337,17 @@ struct TimelineQuoteCard: View {
           .lineLimit(quoteLayout.lineLimit(revealed: showingFullText))
           .fixedSize(horizontal: false, vertical: true)
           .accessibilityIdentifier("quote-post-text"),
-        tail: tail, width: activeQuoteTextWidth, size: size, rightToLeft: isRTL
+        tail: tail, width: quoteTextWidth, size: size, rightToLeft: isRTL
       )
       .onGeometryChange(
-        for: CGSize.self,
-        of: { CGSize(width: $0.size.width, height: needsHeightMeasurement ? $0.size.height : 0) }
-      ) { measured in
-        let nextWidth = max(1, measured.width)
-        let widthMatters =
-          abs(activeQuoteTextWidth - nextWidth) > 0.5
-          && quoteLayout.canCollapse
-          && TextLineBound.mayExceed(
-            text, lines: QuoteBodyLayout.defaultLineLimit,
-            width: min(activeQuoteTextWidth, nextWidth), size: size)
-        if widthMatters {
-          measuredQuoteTextWidth = abs(estimatedTextWidth - nextWidth) <= 0.5 ? nil : nextWidth
-        }
-        if needsHeightMeasurement {
-          if showingFullText {
-            if abs(fullTextHeight - measured.height) > 0.5 { fullTextHeight = measured.height }
-          } else {
-            if abs(collapsedTextHeight - measured.height) > 0.5 {
-              collapsedTextHeight = measured.height
-            }
-          }
+        for: CGFloat.self,
+        of: { needsHeightMeasurement ? $0.size.height : 0 }
+      ) { height in
+        guard needsHeightMeasurement else { return }
+        if showingFullText {
+          if abs(fullTextHeight - height) > 0.5 { fullTextHeight = height }
+        } else {
+          if abs(collapsedTextHeight - height) > 0.5 { collapsedTextHeight = height }
         }
       }
       .background(alignment: .topLeading) {

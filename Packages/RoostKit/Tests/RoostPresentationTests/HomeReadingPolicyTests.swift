@@ -36,17 +36,17 @@ struct HomeReadingPolicyTests {
   }
   @Test func chromeIgnoresProgrammaticChangesAndUsesDirectionalHysteresis() {
     var policy = ReadingChromeState()
-    func scroll(_ offset: Double, user: Bool = true) {
+    func scroll(_ offset: Double, user: Bool = true, layout: Bool = false) {
       policy.observe(
         offset: offset, userScrolling: user, mode: .titleAndTabs, enabled: true,
-        scrollableDistance: 1_000)
+        scrollableDistance: 1_000, layoutChanged: layout)
     }
     scroll(100, user: false)
     scroll(163)
     #expect(!policy.hidden)
     scroll(164)
     #expect(policy.hidden)
-    scroll(210)  // layout change following toolbar visibility
+    scroll(210, layout: true)  // layout change following toolbar visibility
     scroll(195)
     #expect(policy.hidden)
     scroll(185)
@@ -211,29 +211,6 @@ struct HomeReadingPolicyTests {
     scroll(975)
     #expect(!policy.hidden)
     scroll(0)
-    #expect(!policy.hidden)
-  }
-  /// Recorded on iOS 27: while the bars resize, the scroll view reports the drag's offset and
-  /// then the offset where the bars changed, within one frame.
-  @Test func barResizeEchoOfTheToggleOffsetIsNotAReverseGesture() {
-    var policy = ReadingChromeState()
-    func scroll(_ offset: Double, layout: Bool = false) {
-      policy.observe(
-        offset: offset, userScrolling: true, mode: .titleAndTabs, enabled: true,
-        scrollableDistance: 30_000, layoutChanged: layout)
-    }
-    scroll(1_784)
-    scroll(1_848.3)
-    #expect(policy.hidden)
-    scroll(1_848.3, layout: true)
-    scroll(1_884.3, layout: true)
-    scroll(1_848.3)
-    #expect(policy.hidden)
-    scroll(1_867, layout: true)
-    scroll(1_848.3)
-    scroll(1_857.7)
-    #expect(policy.hidden)
-    scroll(1_830)
     #expect(!policy.hidden)
   }
   @Test func chromeKeepsShortFeedsVisibleAndRespectsSavedModes() {

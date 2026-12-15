@@ -117,7 +117,10 @@ struct TimelinePostView: View {
       density: density,
       previewOnly: previewOnly)
   }
-  var width: CGFloat { measuredWidth ?? estimatedWidth }
+  var usesMeasuredFallbackWidth: Bool { previewOnly || containerWidth == nil }
+  var width: CGFloat {
+    usesMeasuredFallbackWidth ? (measuredWidth ?? estimatedWidth) : estimatedWidth
+  }
   @State private var localTranslationBox = LazyStateBox<PostTranslationModel>()
   var sharedTranslation: PostTranslationModel? {
     guard expanded, let focalTranslation,
@@ -272,24 +275,23 @@ struct TimelinePostView: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .onGeometryChange(for: CGFloat.self) {
-      $0.size.width
-    } action: { measured in
-      let next = max(1, measured)
-      guard abs(width - next) > 0.5 else { return }
-      let needsWidth =
-        !post.readingMedia.isEmpty || post.quote != nil || post.card != nil
-        || post.article != nil
-        || (bodyLayout.canCollapse && !showingFullText
-          && translationSnapshot.shownBody.map {
-            TextLineBound.mayExceed(
-              $0.text, lines: bodyLayout.lines, width: min(width, next),
-              size: expanded ? typography.detailSize : typography.bodySize)
-          } == true)
-      if needsWidth {
-        measuredWidth = abs(estimatedWidth - next) <= 0.5 ? nil : next
-      }
-    }
+    .modifier(
+      PostPreviewWidthMeasurement(
+        enabled: usesMeasuredFallbackWidth,
+        width: width,
+        estimatedWidth: estimatedWidth,
+        needsWidth: { next in
+          !post.readingMedia.isEmpty || post.quote != nil || post.card != nil
+            || post.article != nil
+            || (bodyLayout.canCollapse && !showingFullText
+              && translationSnapshot.shownBody.map {
+                TextLineBound.mayExceed(
+                  $0.text, lines: bodyLayout.lines, width: min(width, next),
+                  size: expanded ? typography.detailSize : typography.bodySize)
+              } == true)
+        },
+        measuredWidth: $measuredWidth)
+    )
   }
 
   /// Renders everything following the expanded Article's paragraph blocks: article footer,
@@ -302,15 +304,6 @@ struct TimelinePostView: View {
       postTrailingSections
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .onGeometryChange(for: CGFloat.self) {
-      $0.size.width
-    } action: { measured in
-      let next = max(1, measured)
-      guard abs(width - next) > 0.5 else { return }
-      if !post.media.isEmpty || post.quote != nil {
-        measuredWidth = abs(estimatedWidth - next) <= 0.5 ? nil : next
-      }
-    }
   }
 
   @ViewBuilder private var postTrailingSections: some View {
@@ -705,9 +698,9 @@ struct TimelinePostView: View {
   static let quoteAvatar: CGFloat = 20
   static let quoteThumbnail: CGFloat = 72
   static let quoteMediaHeight: CGFloat = 160
-  /// Estimates the content column width from the enclosing timeline container width, matching
-  /// `TimelineRowView` and `TimelinePageViewPreheat` padding, reading-width cap, and the optional
-  /// avatar gutter. Falls back to `fallbackWidth` outside a timeline container or in previews.
+  /// Computes the content column width from the collection container width, matching
+  /// `TimelineRowView` padding, reading-width cap, and the optional avatar gutter.
+  /// Falls back to `fallbackWidth` in previews or standalone views without a container width.
   static func estimatedContentWidth(
     containerWidth: CGFloat?, hasAvatarColumn: Bool, density: ReadingDensity,
     previewOnly: Bool = false
@@ -730,6 +723,32 @@ struct TimelinePostView: View {
       canTranslate: translationSnapshot.canTranslate,
       translation: translation,
       menuState: menuState)
+  }
+}
+
+/// Measures content width only outside a collection container (long-press preview, appearance
+/// settings preview, or standalone test harnesses); hosted collection cells receive their exact
+/// container width directly from `TimelineCollectionViewController`.
+private struct PostPreviewWidthMeasurement: ViewModifier {
+  let enabled: Bool
+  let width: CGFloat
+  let estimatedWidth: CGFloat
+  let needsWidth: (CGFloat) -> Bool
+  @Binding var measuredWidth: CGFloat?
+
+  func body(content: Content) -> some View {
+    if enabled {
+      content.onGeometryChange(
+        for: CGFloat.self,
+        of: { $0.size.width },
+        action: { measured in
+          let next = max(1, measured)
+          guard abs(width - next) > 0.5, needsWidth(next) else { return }
+          measuredWidth = abs(estimatedWidth - next) <= 0.5 ? nil : next
+        })
+    } else {
+      content
+    }
   }
 }
 

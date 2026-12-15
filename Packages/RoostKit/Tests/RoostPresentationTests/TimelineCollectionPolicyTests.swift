@@ -234,28 +234,6 @@ import Testing
     #expect(cache.cachedHeight(for: search1) == nil)
   }
 
-  @Test func containerPolicyUsesUIKitCollectionContainerForAllReadingTimelines() {
-    let migrated: Set<TimelineKind> = [
-      .home, .post, .notifications, .bookmarks, .search, .topic, .custom, .likes,
-      .user, .userName, .userPosts, .list, .community, .communityMedia,
-      .explore, .exploreSegment, .newsStory, .connectPeople,
-      .userDirectory, .relationshipDirectory, .postInteractions,
-      .lists, .listDiscovery, .listFollowers, .listMembers, .listSuggestions, .userLists,
-      .communities, .communitiesFeed, .communitiesExplore,
-      .communityDiscovery, .communityMembers, .communitySearch,
-      .editHistory, .hiddenReplies,
-    ]
-    for kind in TimelineKind.allCases {
-      let query = QueryIdentity(account: account, timeline: kind)
-      #if canImport(UIKit)
-        #expect(
-          TimelinePageView.usesUIKitCollectionContainer(for: query) == migrated.contains(kind))
-      #else
-        #expect(TimelinePageView.usesUIKitCollectionContainer(for: query) == false)
-      #endif
-    }
-  }
-
   @Test func stickySectionPolicyPinsOnlyPastNaturalTopAndTracksVisibleTop() {
     let naturalY: CGFloat = 240
     let stickyHeight: CGFloat = 56

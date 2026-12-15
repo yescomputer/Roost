@@ -330,7 +330,7 @@ import Testing
       scope: ReadingZoomScope(owner: owner), zoomNamespace: Namespace().wrappedValue,
       revealedPosts: [], loads: [:], readStartedAt: nil, canReadEarlier: false,
       windowLoading: false, showsWindowGaps: false,
-      localSearchControls: nil, reveal: { _ in }, openMedia: { _, _, _, _, _ in })
+      reveal: { _ in }, openMedia: { _, _, _, _, _ in })
     let rowReadsAnyViewEnvironment = Mirror(reflecting: rowView).children.contains {
       type(of: $0.value) == Environment<AnyView?>.self
     }

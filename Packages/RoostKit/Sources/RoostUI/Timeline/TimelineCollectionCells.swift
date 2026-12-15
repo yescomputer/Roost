@@ -374,7 +374,6 @@
           canReadEarlier: payload.canReadEarlier,
           windowLoading: payload.windowLoading,
           showsWindowGaps: payload.showsWindowGaps,
-          localSearchControls: nil,
           mediaGrid: payload.mediaGrid,
           section: payload.section,
           reveal: dependencies.onReveal,
@@ -521,8 +520,7 @@
           retryDisabled: payload.retryDisabled,
           createList: payload.createList,
           listCreationDisabled: payload.listCreationDisabled,
-          fillsAvailableHeight: false,
-          verticalPaddingWhenCompact: !payload.fillsAvailableHeight
+          verticalPadding: !payload.fillsAvailableHeight
         )
         .frame(
           maxWidth: .infinity,

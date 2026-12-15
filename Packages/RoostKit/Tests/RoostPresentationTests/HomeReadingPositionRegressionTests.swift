@@ -9,11 +9,21 @@ import Testing
 
 @testable import RoostUI
 
+@MainActor private final class StubViewportProvider: TimelineViewportProviding {
+  var expectedRenderingID: UUID?
+  var anchor: ViewportAnchor?
+
+  func currentViewportAnchor(for renderingID: UUID) -> ViewportAnchor? {
+    guard expectedRenderingID == nil || expectedRenderingID == renderingID else { return nil }
+    return anchor
+  }
+}
+
 @Suite struct HomeReadingPositionRegressionTests {
   private let account = AccountRef(id: AccountID(userID: "fixture-account"), sessionGeneration: 1)
 
   @Test(.timeLimit(.minutes(1))) @MainActor
-  func rapidHomeSegmentSwitchPreservesEachFeedAnchorAcrossPendingCorrectionAndColdRestart()
+  func rapidHomeSegmentSwitchPreservesEachFeedAnchorAcrossPendingRestoreAndColdRestart()
     async throws
   {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -67,52 +77,42 @@ import Testing
     let reader = TimelineReader(
       store: liveStore, cache: cache, source: UnconfiguredTimelineDataSource())
     let model = TimelinePageModel()
+    let provider = StubViewportProvider()
+    model.viewportProvider = provider
 
     // Scroll For You to fy-entry-8 at offset 37.
     model.start(query: forYouQuery, account: account, reader: reader, refresh: false)
     try await waitForObservation { model.rows.count == 20 }
     let fyTarget = model.rows[8].id
+    provider.expectedRenderingID = model.renderingID
+    provider.anchor = ViewportAnchor(entryID: "fy-entry-8", offset: 37)
     model.visibleEntries([fyTarget, model.rows[9].id], renderingID: model.renderingID)
-    model.recordContentPosition(fyTarget, y: 400, renderingID: model.renderingID)
-    model.recordScrollOffset(437, renderingID: model.renderingID, normalizedOffset: 437)
 
     // Switch to Following and scroll to fl-entry-5 at offset 21.
     model.start(query: followingQuery, account: account, reader: reader, refresh: false)
     try await waitForObservation { model.rows.first?.id.entryID == "fl-entry-0" }
     let flTarget = model.rows[5].id
+    provider.expectedRenderingID = model.renderingID
+    provider.anchor = ViewportAnchor(entryID: "fl-entry-5", offset: 21)
     model.visibleEntries([flTarget, model.rows[6].id], renderingID: model.renderingID)
-    model.recordContentPosition(flTarget, y: 250, renderingID: model.renderingID)
-    model.recordScrollOffset(271, renderingID: model.renderingID, normalizedOffset: 271)
 
-    // Rapid round-trip: switch back to For You, simulate transient row-0 visibility while
-    // pending correction is still in flight, then switch away immediately to Following and back.
+    // Rapid round-trip: switch back to For You while initial restore is still pending (provider
+    // only answers for Following's renderingID, returning nil for For You's new renderingID).
+    // Transient row-0 visibility must not overwrite the restored anchor.
     model.start(query: forYouQuery, account: account, reader: reader, refresh: false)
     try await waitForObservation { model.rows.first?.id.entryID == "fy-entry-0" }
     #expect(model.state?.viewport == ViewportAnchor(entryID: "fy-entry-8", offset: 37))
-    model.setPendingViewportCorrection(
-      ViewportAnchor(entryID: "fy-entry-8", offset: 37), renderingID: model.renderingID)
     model.visibleEntries([model.rows[0].id], renderingID: model.renderingID)
-    model.recordContentPosition(model.rows[0].id, y: 0, renderingID: model.renderingID)
-    model.recordScrollOffset(0, renderingID: model.renderingID, normalizedOffset: 0)
     #expect(model.currentViewport == ViewportAnchor(entryID: "fy-entry-8", offset: 37))
 
-    // The correction lands but the scroll view reports no new visible rows, so row 0 still
-    // reads as visible. The row the correction put in place stays the reading position and
-    // follows small scrolls until the scroll view reports other rows.
-    model.recordContentPosition(fyTarget, y: 400, renderingID: model.renderingID)
-    model.recordScrollOffset(437, renderingID: model.renderingID, normalizedOffset: 437)
-    model.setPendingViewportCorrection(nil, renderingID: model.renderingID)
-    model.settleViewport(
-      ViewportAnchor(entryID: "fy-entry-8", offset: 37), scrollOffset: 437,
-      renderingID: model.renderingID)
+    // Once the controller lands and detaches/tears down, recordViewportAnchor preserves the
+    // settled reading position even after viewportProvider becomes nil.
+    provider.expectedRenderingID = model.renderingID
+    provider.anchor = ViewportAnchor(entryID: "fy-entry-8", offset: 37)
     #expect(model.currentViewport == ViewportAnchor(entryID: "fy-entry-8", offset: 37))
-    model.recordScrollOffset(447, renderingID: model.renderingID, normalizedOffset: 447)
-    #expect(model.currentViewport == ViewportAnchor(entryID: "fy-entry-8", offset: 47))
-    model.recordContentPosition(model.rows[9].id, y: 500, renderingID: model.renderingID)
-    model.visibleEntries([model.rows[9].id], renderingID: model.renderingID)
-    #expect(model.currentViewport == ViewportAnchor(entryID: "fy-entry-9", offset: -53))
-    model.visibleEntries([fyTarget, model.rows[9].id], renderingID: model.renderingID)
-    model.recordScrollOffset(437, renderingID: model.renderingID, normalizedOffset: 437)
+    model.recordViewportAnchor(
+      ViewportAnchor(entryID: "fy-entry-8", offset: 37), renderingID: model.renderingID)
+    model.viewportProvider = nil
     #expect(model.currentViewport == ViewportAnchor(entryID: "fy-entry-8", offset: 37))
 
     // Immediate bounce to Following and back to For You without awaiting stop().
@@ -120,8 +120,6 @@ import Testing
     try await waitForObservation { model.rows.first?.id.entryID == "fl-entry-0" }
     #expect(model.state?.viewport == ViewportAnchor(entryID: "fl-entry-5", offset: 21))
     #expect(model.rows[5..<8].map(\.id.entryID) == ["fl-entry-5", "fl-entry-6", "fl-entry-7"])
-    model.setPendingViewportCorrection(
-      ViewportAnchor(entryID: "fl-entry-5", offset: 21), renderingID: model.renderingID)
     model.start(query: forYouQuery, account: account, reader: reader, refresh: false)
     try await waitForObservation { model.rows.first?.id.entryID == "fy-entry-0" }
     #expect(model.state?.viewport == ViewportAnchor(entryID: "fy-entry-8", offset: 37))

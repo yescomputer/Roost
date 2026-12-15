@@ -44,16 +44,6 @@ public nonisolated struct TimelineRefreshGate: Sendable, Equatable {
 /// refreshes by snapshot age rather than background polling.
 @MainActor @Observable
 public final class TimelinePageModel {
-  #if DEBUG
-    @ObservationIgnored var debugProbeSink = DebugProbeSink()
-
-    func recordScrollEvent(_ fields: @autoclosure () -> [String: String]) {
-      guard let scroll = debugProbeSink.scroll else { return }
-      scroll(fields())
-    }
-  #else
-    func recordScrollEvent(_ fields: @autoclosure () -> [String: String]) {}
-  #endif
   @ObservationIgnored var newPostEntries: Set<EntryIdentity> = []
   public internal(set) var hasNewPosts = false
   public internal(set) var newPostCount = 0
@@ -149,10 +139,8 @@ public final class TimelinePageModel {
     didSet { clearRowMemos() }
   }
   private func clearRowMemos() {
-    mediaSectionsMemo = nil
     notificationSourcesMemo = nil
   }
-  var hasMediaSectionsMemo: Bool { mediaSectionsMemo != nil }
   var hasNotificationSourcesMemo: Bool { notificationSourcesMemo != nil }
   /// Observe the same rows that the page uses, including behind an active local search.
   @ObservationIgnored var displayedFacts = TimelinePageFacts()
@@ -163,27 +151,6 @@ public final class TimelinePageModel {
       access(keyPath: \.rows)
     }
     return displayedFacts
-  }
-  @ObservationIgnored private var mediaSectionsMemo:
-    (key: MediaSectionsKey, sections: [ProfileMediaGridSection])?
-  private struct MediaSectionsKey: Equatable {
-    let rows: UInt64
-    let localRows: UInt64
-    let count: Int
-    let settings: SensitiveMediaSettings?
-  }
-  /// `ProfileMediaGridSection.sections` of rows this page shows, kept until they change.
-  func mediaSections(_ rows: [TimelineEntryRow], settings: SensitiveMediaSettings?)
-    -> [ProfileMediaGridSection]
-  {
-    guard !rows.isEmpty else { return [] }
-    let key = MediaSectionsKey(
-      rows: storedRowsRevision, localRows: storedLocalRowsRevision, count: rows.count,
-      settings: settings)
-    if let memo = mediaSectionsMemo, memo.key == key { return memo.sections }
-    let sections = ProfileMediaGridSection.sections(rows, settings: settings)
-    mediaSectionsMemo = (key, sections)
-    return sections
   }
   @ObservationIgnored private var notificationSourcesMemo:
     (rows: UInt64, localRows: UInt64, count: Int, byEntryID: [String: [String]])?
@@ -290,8 +257,6 @@ public final class TimelinePageModel {
   @ObservationIgnored var installedPresentationInputRevision: UUID?
   @ObservationIgnored var installedRulesRevision: UInt64?
   @ObservationIgnored var noticeDismissedThroughSequence: UInt64 = 0
-  @ObservationIgnored var frames: [EntryIdentity: Double] = [:]
-  @ObservationIgnored var contentPositions: [EntryIdentity: Double] = [:]
   @ObservationIgnored var visible: Set<EntryIdentity> = []
   @ObservationIgnored var rowIndices: [EntryIdentity: Int] = [:]
   @ObservationIgnored var rowIDs: [String: EntryIdentity] = [:]
@@ -302,14 +267,12 @@ public final class TimelinePageModel {
   @ObservationIgnored var localRowVersions: [EntryIdentity: UUID] = [:]
   @ObservationIgnored var firstVisible: EntryIdentity?
   @ObservationIgnored weak var viewportProvider: (any TimelineViewportProviding)?
+  /// Last anchor handed off by the collection controller on detach or teardown, used only after
+  /// `viewportProvider` is cleared so closing or saving still preserves the reader's position.
+  @ObservationIgnored var recordedViewport: ViewportAnchor?
   @ObservationIgnored var viewportObservation: UInt64 = 0
-  @ObservationIgnored public internal(set) var scrollOffset: Double = 0
-  @ObservationIgnored var normalizedScrollOffset: Double?
   @ObservationIgnored var coveredViewport: ViewportAnchor?
   @ObservationIgnored var isViewportRetained = false
-  @ObservationIgnored var pendingViewportCorrection: ViewportAnchor?
-  /// A row a restore or correction put in place, with the scroll offset it was reached at.
-  @ObservationIgnored var settledViewport: (anchor: ViewportAnchor, scrollOffset: Double)?
   @ObservationIgnored var pendingCloses: [QueryIdentity: (id: UUID, task: Task<Void, Never>)] = [:]
   @ObservationIgnored var viewportSaveTask: Task<Void, Never>?
   @ObservationIgnored var viewportSaveID: UUID?
@@ -542,8 +505,6 @@ public final class TimelinePageModel {
     focus = TimelineKeyboardFocus()
     acceptedFilterRevision = nil
     lastSnapshot = nil
-    frames.removeAll()
-    contentPositions.removeAll()
     visible.removeAll()
     rowIDs.removeAll()
     orderedRowIDs.removeAll()
@@ -552,13 +513,10 @@ public final class TimelinePageModel {
     rowVersions.removeAll()
     localRowVersions.removeAll()
     firstVisible = nil
+    recordedViewport = nil
     coveredViewport = nil
     isViewportRetained = false
-    pendingViewportCorrection = nil
-    settledViewport = nil
     viewportObservation = 0
-    scrollOffset = 0
-    normalizedScrollOffset = nil
     return closing
   }
   func finishOpening(

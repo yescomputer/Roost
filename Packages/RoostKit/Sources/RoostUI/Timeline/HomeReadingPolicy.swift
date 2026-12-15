@@ -116,17 +116,11 @@ nonisolated struct ReadingChromeState: Equatable, Sendable {
   private(set) var hidden = false
   private var lastOffset: Double?
   private var distance: Double = 0
-  private var skipsLayoutChange = false
-  /// Where the bars last changed. While they resize, the scroll view can report this offset
-  /// again between moving samples; returning to it is not a reverse gesture.
-  private var toggleOffset: Double?
   private var coastDirection: Double = 0
   mutating func reset() { self = Self() }
   mutating func scrollPhaseChanged(coasting: Bool, velocity: Double? = nil) {
     if !coasting {
       coastDirection = 0
-      skipsLayoutChange = false
-      toggleOffset = nil
     } else if let velocity, velocity.isFinite, velocity != 0 {
       coastDirection = velocity > 0 ? 1 : -1
     }
@@ -140,34 +134,27 @@ nonisolated struct ReadingChromeState: Equatable, Sendable {
       lastOffset = offset
       return
     }
-    // Elastic travel outside the content is not a new reading direction. Bar animations can
-    // deliver several inset changes, so ignore every changed layout, not just the next sample.
+    // Elastic travel outside the content is not a new reading direction. Bar animations deliver
+    // inset changes flagged via `layoutChanged`; ignore every changed layout sample.
     let offset = min(offset, scrollableDistance)
     if layoutChanged {
       lastOffset = offset
       distance = 0
-      skipsLayoutChange = false
       return
     }
     guard userScrolling else {
       lastOffset = offset
       distance = 0
-      skipsLayoutChange = false
       return
     }
-    if skipsLayoutChange || toggleOffset.map({ abs($0 - offset) < 0.5 }) == true {
-      skipsLayoutChange = false
-      lastOffset = offset
-      return
-    }
-    // Lazy rows can revise the estimated bottom while a flick is still decelerating.
-    // Compare both samples inside the current range so a shrinking bottom is not a reversal.
+    // Unmeasured cells self-sizing near the bottom can shrink `scrollableDistance` during a
+    // flick. Compare both samples inside the current range so a shrinking bottom is not a reversal.
     let delta = offset - min(lastOffset ?? offset, scrollableDistance)
     lastOffset = offset
     if delta == 0 { return }
     if coasting {
       if coastDirection == 0 { coastDirection = delta > 0 ? 1 : -1 }
-      // Elastic settling and lazy height corrections can reverse the offset during the
+      // Elastic settling and self-sizing height corrections can reverse the offset during the
       // same flick. Only a new user gesture can reverse its reading direction.
       guard delta * coastDirection > 0 else { return }
     } else {
@@ -178,8 +165,6 @@ nonisolated struct ReadingChromeState: Equatable, Sendable {
     if (!hidden && distance >= 64) || (hidden && distance <= -24) {
       hidden.toggle()
       distance = 0
-      skipsLayoutChange = true
-      toggleOffset = offset
     }
   }
 }

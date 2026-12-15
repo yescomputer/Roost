@@ -8,7 +8,6 @@
   /// SwiftUI environment instead of global mutable state, and completely compiled out of Release.
   @MainActor public struct DebugProbeSink {
     public let gallery: (([String: String]) -> Void)?
-    public let scroll: (([String: String]) -> Void)?
     public let postImage: ((PostImageProbeRecord) -> Void)?
     public let playbackURL: ((URL) -> URL?)?
     public let viewStackDepth: ((String, Int) -> Void)?
@@ -16,14 +15,12 @@
 
     public init(
       gallery: (([String: String]) -> Void)? = nil,
-      scroll: (([String: String]) -> Void)? = nil,
       postImage: ((PostImageProbeRecord) -> Void)? = nil,
       playbackURL: ((URL) -> URL?)? = nil,
       viewStackDepth: ((String, Int) -> Void)? = nil,
       readingTypography: ((Double, Double, Double) -> Void)? = nil
     ) {
       self.gallery = gallery
-      self.scroll = scroll
       self.postImage = postImage
       self.playbackURL = playbackURL
       self.viewStackDepth = viewStackDepth

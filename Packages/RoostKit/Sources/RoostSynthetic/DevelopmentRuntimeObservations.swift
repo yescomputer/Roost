@@ -11,8 +11,6 @@
     static func makeProbeSink(_ launch: LaunchConfiguration) -> DebugProbeSink {
       DebugProbeSink(
         gallery: GalleryRuntimeEvidence.enabled ? { GalleryRuntimeEvidence.record($0) } : nil,
-        scroll: TimelineScrollRuntimeEvidence.isEnabled(arguments: launch.arguments)
-          ? { TimelineScrollRuntimeEvidence.record($0) } : nil,
         postImage: (launch.syntheticTimelines && launch.usesSyntheticLogin
           && PostImageRuntimeEvidence.isEnabled(arguments: launch.arguments))
           ? { PostImageRuntimeEvidence.record($0) } : nil,

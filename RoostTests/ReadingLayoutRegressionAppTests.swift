@@ -336,12 +336,16 @@ private actor NotificationGridSource: TimelineDataSource {
     let pickerMinY = harness.pickerFrame.minY
     let pickerMaxY = harness.pickerFrame.maxY
     #expect(pickerMinY >= navMaxY - 1, "Picker (\(pickerMinY)) overlapped nav bar (\(navMaxY))")
-    let allScroll = try #require(findScrollViews(in: host.view).first { $0.bounds.height > 150 })
-    let allScrollTop = allScroll.convert(allScroll.bounds, to: window).minY
-    let allEffectiveOffset = allScroll.contentOffset.y + allScroll.adjustedContentInset.top
-    let allFirstContentY = try #require(allModel.visibleContentPosition("notif-all-2-0"))
+    let allCollection = try #require(
+      findScrollViews(in: host.view).compactMap { $0 as? UICollectionView }.first {
+        $0.bounds.height > 150
+      })
+    let allScrollTop = allCollection.convert(allCollection.bounds, to: window).minY
+    let allEffectiveOffset = allCollection.contentOffset.y + allCollection.adjustedContentInset.top
+    let allFirstAttr = try #require(
+      allCollection.layoutAttributesForItem(at: IndexPath(item: 0, section: 0)))
     let allFirstVisibleMinY =
-      allScrollTop + allScroll.adjustedContentInset.top + allFirstContentY
+      allScrollTop + allCollection.adjustedContentInset.top + allFirstAttr.frame.minY
       - allEffectiveOffset
     #expect(
       allScrollTop >= pickerMaxY - 1,
@@ -371,15 +375,17 @@ private actor NotificationGridSource: TimelineDataSource {
     #expect(
       harness.pickerFrame.minY >= mentionsNavMaxY - 1,
       "Mentions picker (\(harness.pickerFrame.minY)) overlapped nav bar (\(mentionsNavMaxY))")
-    let mentionsScroll = try #require(
-      findScrollViews(in: host.view).first { $0.bounds.height > 150 })
-    let mentionsScrollTop = mentionsScroll.convert(mentionsScroll.bounds, to: window).minY
+    let mentionsCollection = try #require(
+      findScrollViews(in: host.view).compactMap { $0 as? UICollectionView }.first {
+        $0.bounds.height > 150
+      })
+    let mentionsScrollTop = mentionsCollection.convert(mentionsCollection.bounds, to: window).minY
     let mentionsEffectiveOffset =
-      mentionsScroll.contentOffset.y + mentionsScroll.adjustedContentInset.top
-    let mentionsFirstContentY = try #require(
-      mentionsModel.visibleContentPosition("notif-mentions-2-0"))
+      mentionsCollection.contentOffset.y + mentionsCollection.adjustedContentInset.top
+    let mentionsFirstAttr = try #require(
+      mentionsCollection.layoutAttributesForItem(at: IndexPath(item: 0, section: 0)))
     let mentionsFirstVisibleMinY =
-      mentionsScrollTop + mentionsScroll.adjustedContentInset.top + mentionsFirstContentY
+      mentionsScrollTop + mentionsCollection.adjustedContentInset.top + mentionsFirstAttr.frame.minY
       - mentionsEffectiveOffset
     #expect(
       mentionsScrollTop >= mentionsPickerMaxY - 1,
@@ -429,12 +435,22 @@ private actor NotificationGridSource: TimelineDataSource {
       window.rootViewController = nil
       previousKey?.makeKey()
     }
-    let ids = ["grid-post", "grid-like", "grid-group", "grid-system"]
+    func findCollectionView(in view: UIView) -> UICollectionView? {
+      if let cv = view as? UICollectionView, cv.bounds.height > 150 { return cv }
+      return view.subviews.lazy.compactMap(findCollectionView).first
+    }
     try await waitForNativeFrame {
       host.view.layoutIfNeeded()
-      return model.rows.count == 4 && ids.allSatisfy { model.visibleContentPosition($0) != nil }
+      guard model.rows.count == 4, let cv = findCollectionView(in: host.view) else { return false }
+      return cv.numberOfSections > 0 && cv.numberOfItems(inSection: 0) == 4
+        && (0..<4).allSatisfy {
+          cv.layoutAttributesForItem(at: IndexPath(item: $0, section: 0)) != nil
+        }
     }
-    let positions = try ids.map { try #require(model.visibleContentPosition($0)) }
+    let cv = try #require(findCollectionView(in: host.view))
+    let positions = try (0..<4).map {
+      try #require(cv.layoutAttributesForItem(at: IndexPath(item: $0, section: 0))).frame.minY
+    }
     let like = positions[2] - positions[1]
     let grouped = positions[3] - positions[2]
     // Title, context and date with the row's padding; the 40 pt avatar sits beside them.
@@ -568,13 +584,11 @@ private actor NotificationGridSource: TimelineDataSource {
       afterRetryOffset > 100,
       "Expected ancestors above focal to be scrolled above viewport; offset=\(afterRetryOffset)")
     #expect(model.state?.viewport?.entryID == "tweet-focal")
-    // Verify focal post sits near the top of the visible scroll viewport using both UIKit layout
-    // attributes and model content coordinates (not pushed down by ancestors).
+    // Verify focal post sits near the top of the visible scroll viewport using UIKit layout
+    // attributes (not pushed down by ancestors).
     let focalAttr = try #require(
       collectionBefore.layoutAttributesForItem(at: IndexPath(item: 2, section: 0)))
     #expect(abs(afterRetryOffset - focalAttr.frame.minY) <= 1.0)
-    let focalContentY = try #require(model.visibleContentPosition("tweet-focal"))
-    #expect(abs(afterRetryOffset - focalContentY) <= 5)
   }
 
   @Test(.timeLimit(.minutes(1)))

@@ -43,13 +43,16 @@ private actor TranslationAppSource: PostTranslating {
       UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let previousKey = scene.keyWindow
     let window = UIWindow(windowScene: scene)
+    let visibleCell = TimelineHostedCellVisibility()
+    visibleCell.update(displayed: true, fraction: 1.0)
+    let offscreenCell = TimelineHostedCellVisibility()
+    offscreenCell.endDisplay()
     let host = UIHostingController(
-      rootView: ScrollView {
-        LazyVStack {
-          post("visible")
-          Color.clear.frame(height: 3000)
-          post("offscreen")
-        }
+      rootView: VStack {
+        post("visible")
+          .transformEnvironment(\.postContext) { $0.hostedCellVisibility = visibleCell }
+        post("offscreen")
+          .transformEnvironment(\.postContext) { $0.hostedCellVisibility = offscreenCell }
       }
       .transformEnvironment(\.readingServices) {
         $0.preferences = preferences
@@ -205,6 +208,8 @@ private actor TranslationAppSource: PostTranslating {
       UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let previousKey = scene.keyWindow
     let window = UIWindow(windowScene: scene)
+    let visibleCell = TimelineHostedCellVisibility()
+    visibleCell.update(displayed: true, fraction: 1.0)
     let host = UIHostingController(
       rootView: ScrollView {
         TimelinePostView(
@@ -214,6 +219,7 @@ private actor TranslationAppSource: PostTranslating {
           openMedia: { _, _ in })
       }
       .frame(width: 350)
+      .transformEnvironment(\.postContext) { $0.hostedCellVisibility = visibleCell }
       .transformEnvironment(\.readingServices) {
         $0.preferences = preferences
         $0.postTranslator = source

@@ -219,10 +219,11 @@ extension TimelinePageModel {
     rowVersions = presentation.rowVersions
     localRowVersions = presentation.localRowVersions
     if let previous = focalEntry, let next = presentation.focalEntry, previous != next {
-      // The retained view may not emit new visibility or geometry when only its wire ID changed.
+      // Keep visibility and recorded anchor continuity when only the focal row's wire ID changed.
       if visible.remove(previous) != nil { visible.insert(next) }
-      if let y = frames[previous] { frames[next] = y }
-      if let y = contentPositions[previous] { contentPositions[next] = y }
+      if let recorded = recordedViewport, recorded.entryID == previous.entryID {
+        recordedViewport = ViewportAnchor(entryID: next.entryID, offset: recorded.offset)
+      }
     }
     focalEntry = presentation.focalEntry
     hasFilteredReplies = presentation.hasFilteredReplies
@@ -244,11 +245,6 @@ extension TimelinePageModel {
         (rowIndices[$0] ?? Int.max) < (rowIndices[$1] ?? Int.max)
       }
       if let firstVisible, rowIndices[firstVisible] == nil { self.firstVisible = nil }
-      // Only removed identities invalidate geometry; retained rows may have newer frame callbacks.
-      for id in presentation.removedIDs {
-        frames.removeValue(forKey: id)
-        contentPositions.removeValue(forKey: id)
-      }
     }
     if presentation.localRowsChanged {
       withMutation(keyPath: \.localSearchRows) {
@@ -331,36 +327,19 @@ extension TimelinePageModel {
   }
   public var currentViewport: ViewportAnchor? {
     if isViewportRetained { return coveredViewport }
-    if let pendingViewportCorrection { return pendingViewportCorrection }
     if let provided = viewportProvider?.currentViewportAnchor(for: renderingID) { return provided }
-    if let settled = settledViewport, let normalizedScrollOffset {
-      return ViewportAnchor(
-        entryID: settled.anchor.entryID,
-        offset: settled.anchor.offset + normalizedScrollOffset - settled.scrollOffset)
-    }
-    if let id = firstVisible, let contentY = contentPositions[id],
-      let normalizedScrollOffset
-    {
-      return ViewportAnchor(entryID: id.entryID, offset: normalizedScrollOffset - contentY)
-    }
-    guard let id = firstVisible, let y = frames[id] else {
-      return state?.viewport
-    }
-    return ViewportAnchor(entryID: id.entryID, offset: -y)
+    return recordedViewport ?? state?.viewport
   }
-  func setPendingViewportCorrection(_ anchor: ViewportAnchor?, renderingID: UUID) {
-    guard renderingID == self.renderingID else { return }
-    pendingViewportCorrection = anchor
-  }
-  /// After a programmatic move SwiftUI does not always report the rows now on screen, and the
-  /// rows seen before the move stay "visible". Saving the reading position from them put a
-  /// restored Home timeline back at its top on the next visit. The row the move put in place
-  /// is the position until the scroll view reports a different set of visible rows.
-  func settleViewport(_ anchor: ViewportAnchor, scrollOffset: Double, renderingID: UUID) {
-    guard renderingID == self.renderingID, !isViewportRetained, scrollOffset.isFinite,
-      anchor.offset.isFinite
-    else { return }
-    settledViewport = (anchor, scrollOffset)
+  /// Stores the last known viewport anchor from the collection controller before it detaches or
+  /// tears down, so subsequent saves or `stop()` retain the exact reading position.
+  func recordViewportAnchor(_ anchor: ViewportAnchor?, renderingID: UUID) {
+    guard renderingID == self.renderingID, !isViewportRetained else { return }
+    if let anchor {
+      guard anchor.offset.isFinite else { return }
+      recordedViewport = anchor
+    } else {
+      recordedViewport = nil
+    }
   }
   /// A full-screen viewer may rotate the covered feed. Those layout changes must not
   /// replace the person's reading position or consume new entries as if they were read.
@@ -368,10 +347,6 @@ extension TimelinePageModel {
     guard renderingID == self.renderingID, !isViewportRetained else { return }
     coveredViewport = currentViewport
     isViewportRetained = true
-    recordScrollEvent([
-      "event": "retain", "anchorOffset": String(describing: coveredViewport?.offset),
-      "scrollOffset": String(describing: normalizedScrollOffset),
-    ])
     saveViewport()
   }
   func releaseViewport(renderingID: UUID) -> ViewportAnchor? {
@@ -379,11 +354,6 @@ extension TimelinePageModel {
     let anchor = coveredViewport.flatMap { projectedAnchor($0) }
     coveredViewport = nil
     isViewportRetained = false
-    recordScrollEvent([
-      "event": "release", "anchorOffset": String(describing: anchor?.offset),
-      "scrollOffset": String(describing: normalizedScrollOffset),
-      "rowVisible": String(anchor.map { isVisible($0.entryID) } ?? false),
-    ])
     return anchor
   }
   /// Moves the keyboard reading position and returns the entry to bring on screen.
@@ -543,29 +513,11 @@ extension TimelinePageModel {
   public func exposureActive(_ active: Bool, renderingID: UUID) {
     if renderingID == self.renderingID { exposure?.setActive(active) }
   }
-  public func recordFrame(
-    _ id: EntryIdentity, y: Double, renderingID: UUID, contentY: Double? = nil
-  ) {
-    guard renderingID == self.renderingID, binding != nil, id.query == input,
-      rowIndices[id] != nil
-    else { return }
-    frames[id] = y
-    if let contentY, contentY.isFinite { contentPositions[id] = contentY }
-  }
-  /// Content coordinates change with layout, not with scrolling. The scroll view supplies
-  /// one current offset for all rows, so rows never report their moving visible frames.
-  public func recordContentPosition(_ id: EntryIdentity, y: Double, renderingID: UUID) {
-    guard renderingID == self.renderingID, binding != nil, id.query == input,
-      rowIndices[id] != nil, y.isFinite
-    else { return }
-    contentPositions[id] = y
-  }
   public func visibleEntries(_ ids: [EntryIdentity], renderingID: UUID) {
     guard renderingID == self.renderingID, binding != nil, !isViewportRetained else { return }
     let next = Set(ids)
     guard next != visible else { return }
     visible = next
-    settledViewport = nil
     firstVisible = next.filter { rowIndices[$0] != nil }.min { rowIndices[$0]! < rowIndices[$1]! }
     if updateNewPostNotice() { presentationRevision = UUID() }
   }
@@ -580,22 +532,8 @@ extension TimelinePageModel {
     hasNewPosts = newPostCount > 0
     return previous != newPostEntries
   }
-  /// Whether the entry is on screen now, as the scroll view last reported.
+  /// Whether the entry is on screen now, as the collection controller last reported.
   public func isVisible(_ entryID: String) -> Bool { visible.contains { $0.entryID == entryID } }
-  /// A visible row already at its requested identity may not emit another geometry change.
-  func visibleContentPosition(_ entryID: String) -> Double? {
-    guard let id = rowIDs[entryID], visible.contains(id) else { return nil }
-    return contentPositions[id]
-  }
-  public func recordScrollOffset(
-    _ offset: Double, renderingID: UUID, normalizedOffset: Double? = nil
-  ) {
-    guard renderingID == self.renderingID, offset.isFinite, !isViewportRetained else { return }
-    scrollOffset = offset
-    if let normalizedOffset, normalizedOffset.isFinite {
-      normalizedScrollOffset = normalizedOffset
-    }
-  }
   func viewportUpdate() -> ViewportUpdate? {
     guard !isSearchingLoadedPosts, binding != nil, viewportObservation < UInt64.max else {
       return nil

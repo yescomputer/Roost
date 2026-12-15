@@ -6,33 +6,6 @@ import RoostMedia
 import SwiftUI
 
 extension TimelinePageView {
-  /// Container policy: every iOS reading page (Home, post detail, and all standalone/header
-  /// reading surfaces) runs on the UIKit reading list container.
-  nonisolated static func usesUIKitCollectionContainer(for query: QueryIdentity) -> Bool {
-    #if canImport(UIKit)
-      switch query.timeline {
-      case .home, .post, .notifications, .bookmarks, .search, .topic, .custom, .likes,
-        .user, .userName, .userPosts, .list, .community, .communityMedia,
-        .explore, .exploreSegment, .newsStory, .connectPeople,
-        .userDirectory, .relationshipDirectory, .postInteractions,
-        .lists, .listDiscovery, .listFollowers, .listMembers, .listSuggestions, .userLists,
-        .communities, .communitiesFeed, .communitiesExplore,
-        .communityDiscovery, .communityMembers, .communitySearch,
-        .editHistory, .hiddenReplies:
-        return true
-      case .pinned, .pinnable, .card, .userLookup, .userLookupID,
-        .listHeader, .communityHeader, .communityTopics, .replyCapabilities:
-        return false
-      }
-    #else
-      return false
-    #endif
-  }
-
-  var usesUIKitContainer: Bool {
-    Self.usesUIKitCollectionContainer(for: query)
-  }
-
   /// O(1) lookup of the focal post's expanded Article and its scroll scope so the enclosing page
   /// can host the Article text-size and outline toolbar items in the navigation bar.
   var focalArticleToolbarTarget: (article: ArticlePreview, scope: ArticleScrollScope)? {
@@ -63,16 +36,16 @@ extension TimelinePageView {
     return nil
   }
 
-  func enqueueUIKitScrollRequest(_ kind: TimelineListScrollRequest.Kind) {
-    measurements.nextUIKitScrollSequence &+= 1
-    uiKitScrollRequest = TimelineListScrollRequest(
-      sequence: measurements.nextUIKitScrollSequence, kind: kind)
+  func enqueueScrollRequest(_ kind: TimelineListScrollRequest.Kind) {
+    measurements.nextScrollRequestSequence &+= 1
+    scrollRequest = TimelineListScrollRequest(
+      sequence: measurements.nextScrollRequestSequence, kind: kind)
   }
 }
 
 #if canImport(UIKit)
   extension TimelinePageView {
-    func uiKitTimelineContent(renderingID: UUID) -> some View {
+    func collectionTimelineContent(renderingID: UUID) -> some View {
       let isLocalSearch = supportsLocalSearch && model.isSearchingLoadedPosts
       let currentRows: [TimelineEntryRow] = {
         guard showsRows else { return [] }
@@ -83,7 +56,7 @@ extension TimelinePageView {
         }
         return baseRows
       }()
-      let built = buildUIKitListSnapshot(
+      let built = buildListSnapshot(
         rows: currentRows, renderingID: renderingID, isLocalSearch: isLocalSearch)
       let replyOrderToken =
         "\(query.sort)-\(readingPreferences?.disabledKeys.contains(.replySort) == true)"
@@ -153,7 +126,7 @@ extension TimelinePageView {
       )
 
       let active = onScreen && exposureEnabled && scenePhase == .active
-      let currentArticleNavigation = articleNavigationForUIKit()
+      let currentArticleNavigation = articleNavigation()
       let dismissesKeyboard =
         supportsLocalSearch || query.timeline == .search || query.timeline == .communitySearch
         || query.timeline == .bookmarks
@@ -209,31 +182,14 @@ extension TimelinePageView {
           bottomStatusInsetHeight: extraBottomInsetHeight,
           initialFallbackAnchor: initialFallbackAnchor,
           homeStripBridge: homeStripBridge,
-          scrollRequest: uiKitScrollRequest,
+          scrollRequest: scrollRequest,
           articlePositions: articlePositions,
           onBindController: { controller in
-            measurements.uiKitController = controller
+            measurements.collectionController = controller
           },
-          onViewportMetricsChanged: {
-            normalizedOffset, rawOffset, containerWidth, containerHeight, visibleHeight,
-            contentHeight in
+          onViewportSizeChanged: { _, height in
             guard model.owns(query: query, account: account), model.renderingID == renderingID
             else { return }
-            measurements.containerWidth = containerWidth
-            measurements.containerHeight = containerHeight
-            measurements.scrollContentHeight = contentHeight
-            measurements.scrollRange = ScrollOffsetRange(
-              contentHeight: Double(contentHeight), visibleHeight: Double(visibleHeight))
-            measurements.normalizedScrollOffset = normalizedOffset
-            guard onScreen, exposureEnabled else { return }
-            model.recordScrollOffset(
-              Double(rawOffset), renderingID: renderingID,
-              normalizedOffset: Double(normalizedOffset))
-          },
-          onViewportSizeChanged: { width, height in
-            guard model.owns(query: query, account: account), model.renderingID == renderingID
-            else { return }
-            measurements.containerWidth = width
             measurements.containerHeight = height
           },
           onScrollSettled: {
@@ -270,10 +226,10 @@ extension TimelinePageView {
       }
     }
 
-    func articleNavigationForUIKit() -> ArticleNavigation {
+    func articleNavigation() -> ArticleNavigation {
       let forwarder = measurements.articleNavigationForwarder ?? ArticleNavigation.Forwarder()
       measurements.articleNavigationForwarder = forwarder
-      let controller = measurements.uiKitController
+      let controller = measurements.collectionController
       let reduceMotion = self.reduceMotion
       forwarder.scroll = { [weak controller] target in
         controller?.scrollToArticleAnchor(target, animated: !reduceMotion)
@@ -281,7 +237,7 @@ extension TimelinePageView {
       return ArticleNavigation(forwarder: forwarder)
     }
 
-    func uiKitNavigationLifecycle<Content: View>(_ content: Content) -> some View {
+    func collectionNavigationLifecycle<Content: View>(_ content: Content) -> some View {
       content
         .environment(\.timelinePageVisible, pageVisible)
         .onChange(of: pageVisible) {
@@ -291,7 +247,7 @@ extension TimelinePageView {
           guard topRequest != nil, keyboardDepth == 0, onScreen, exposureEnabled,
             scenePhase == .active, model.owns(query: query, account: account)
           else { return }
-          let controller = measurements.uiKitController
+          let controller = measurements.collectionController
           let command = HomeReselectionCommand.resolve(
             state: &homeReselection,
             mode: readingPreferences?.homeReselection ?? .topThenRefresh,
@@ -306,16 +262,16 @@ extension TimelinePageView {
           case .scrollToTop(let animated, let clearNewPosts, let refreshLatest):
             resetReadingChrome()
             if clearNewPosts { model.clearNewPostNotice() }
-            enqueueUIKitScrollRequest(.top(animated: animated))
+            enqueueScrollRequest(.top(animated: animated))
             if refreshLatest { model.load(.refresh, showLatest: true) }
           case .restoreAnchor(let anchor):
             resetReadingChrome()
-            enqueueUIKitScrollRequest(.anchor(anchor))
+            enqueueScrollRequest(.anchor(anchor))
           }
         }
     }
 
-    private struct BuiltUIKitListSnapshot {
+    private struct BuiltListSnapshot {
       var items: [TimelineListItemID] = []
       var itemModes: [TimelineListItemID: TimelineListItemLayoutMode] = [:]
       var contents: [TimelineListItemID: TimelineListItemContent] = [:]
@@ -347,10 +303,10 @@ extension TimelinePageView {
       return (false, false)
     }
 
-    private func buildUIKitListSnapshot(
+    private func buildListSnapshot(
       rows: [TimelineEntryRow], renderingID: UUID, isLocalSearch: Bool
-    ) -> BuiltUIKitListSnapshot {
-      var result = BuiltUIKitListSnapshot()
+    ) -> BuiltListSnapshot {
+      var result = BuiltListSnapshot()
       let availableHeight = max(200, measurements.containerHeight)
 
       if model.detailDeletedByYou {

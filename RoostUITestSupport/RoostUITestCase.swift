@@ -228,17 +228,7 @@ class RoostUITestCase: XCTestCase {
   /// All iOS timeline pages use a `UICollectionView` exposing `"timeline-page"`.
   @MainActor
   func timelinePage(_ app: XCUIApplication) -> XCUIElement {
-    let collection = app.collectionViews["timeline-page"].firstMatch
-    if collection.exists { return collection }
-    let scroll = app.scrollViews["timeline-page"].firstMatch
-    if scroll.exists { return scroll }
-    return app.descendants(matching: .any).matching(
-      NSPredicate(
-        format: "identifier == %@ AND (elementType == %d OR elementType == %d)",
-        "timeline-page",
-        XCUIElement.ElementType.collectionView.rawValue,
-        XCUIElement.ElementType.scrollView.rawValue)
-    ).firstMatch
+    app.collectionViews["timeline-page"].firstMatch
   }
 
   /// Feed bars hide during reading. Reverse a short distance to bring them back.

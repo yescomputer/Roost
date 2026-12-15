@@ -506,11 +506,6 @@
           seenEntries.insert(entry).inserted
         {
           visibleEntries.append(entry)
-          if !input.isLocalSearch {
-            let contentY = layout.frame(for: .row(renderID))?.minY ?? frame.minY
-            input.model.recordContentPosition(
-              entry, y: Double(contentY), renderingID: input.renderingID)
-          }
         }
       }
 
@@ -552,16 +547,12 @@
       guard isViewLoaded, collectionView.superview === view, let input = currentInput else {
         return
       }
-      let rawOffset = collectionView.contentOffset.y
-      let normalizedOffset = rawOffset + collectionView.adjustedContentInset.top
+      let normalizedOffset =
+        collectionView.contentOffset.y + collectionView.adjustedContentInset.top
       if lastLayoutWidth > 0 {
         lastAdjustedTopInset = collectionView.adjustedContentInset.top
         lastReportedNormalizedOffset = normalizedOffset
       }
-      let visibleHeight = max(
-        0,
-        collectionView.bounds.height - collectionView.adjustedContentInset.top
-          - collectionView.adjustedContentInset.bottom)
       let atTop = normalizedOffset <= 2
       if atTop != lastReportedAtTop {
         lastReportedAtTop = atTop
@@ -569,24 +560,12 @@
       }
       syncStickyPositionForTopInsetChangeIfNeeded()
       updateEntityHeaderVisibilityIfNeeded(normalizedOffset: normalizedOffset)
-      input.onViewportMetricsChanged(
-        normalizedOffset,
-        rawOffset,
-        collectionView.bounds.width,
-        collectionView.bounds.height,
-        visibleHeight,
-        collectionView.contentSize.height)
     }
 
     private func settleViewportAndSave() {
       guard let input = currentInput, !input.isLocalSearch, pendingInitialRestore == nil else {
         return
       }
-      let rawOffset = collectionView.contentOffset.y
-      let normalizedOffset = rawOffset + collectionView.adjustedContentInset.top
-      input.model.recordScrollOffset(
-        Double(rawOffset), renderingID: input.renderingID,
-        normalizedOffset: Double(normalizedOffset))
       if hasRestoredInitialAnchor || input.pageState?.viewport == nil
         || ![TimelineCacheState.fresh, .stale].contains(input.cacheState)
       {

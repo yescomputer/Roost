@@ -28,18 +28,14 @@ struct ProfileMediaGridTests {
       children: [TimelineChildRow(id: id, content: .post(post))], occurrences: [])
   }
 
-  @Test func sectionsPreserveEveryEntryAndDoNotHideWarningsOrGapsInsideTiles() {
+  @Test func tilingRulesExcludeFilteredUnavailableAndWindowGapRows() {
     var gap = row("gap")
     gap.windowGaps = ["gap"]
-    let rows = [
-      row("a"), row("b"), row("warn", filtered: true), row("c"), gap,
-      row("unavailable", available: false), row("d"),
-    ]
-    let sections = ProfileMediaGridSection.sections(rows)
-    #expect(sections.flatMap(\.rows) == rows)
-    #expect(sections.map(\.tiled) == [true, false, true, false, false, true])
-    #expect(sections[0].rows.map(\.id.entryID) == ["a", "b"])
-    #expect(Set(sections.map(\.id)).count == sections.count)
+    #expect(ProfileMediaGridSection.canTile(row("a")))
+    #expect(ProfileMediaGridSection.canTile(row("b")))
+    #expect(!ProfileMediaGridSection.canTile(row("warn", filtered: true)))
+    #expect(!ProfileMediaGridSection.canTile(gap))
+    #expect(!ProfileMediaGridSection.canTile(row("unavailable", available: false)))
   }
 
   @Test func modulesAndNonMediaContentKeepTheirFullWidthPresentation() {
@@ -50,7 +46,6 @@ struct ProfileMediaGridTests {
       occurrences: [])
     #expect(!ProfileMediaGridSection.canTile(module))
     #expect(!ProfileMediaGridSection.canTileContents(module))
-    #expect(ProfileMediaGridSection.sections([]).isEmpty)
   }
 
   @Test func mediaModuleTilesChildrenWithoutReplacingEntryOrOccurrenceIdentities() {
@@ -60,10 +55,7 @@ struct ProfileMediaGridTests {
       occurrences: rows.flatMap(\.occurrences), preservesContext: true)
     #expect(ProfileMediaGridSection.canTileContents(module))
     #expect(!ProfileMediaGridSection.canTile(module))
-    let sections = ProfileMediaGridSection.sections([row("before"), module, row("after")])
-    #expect(sections.map(\.tiled) == [true, false, true])
-    #expect(sections[1].rows == [module])
-    #expect(sections[1].rows[0].children.map(\.id) == ["a", "b", "c", "d"])
+    #expect(module.children.map(\.id) == ["a", "b", "c", "d"])
   }
 
   @Test func mediaModuleKeepsFilterWarningsAndWindowBoundariesFullWidth() {

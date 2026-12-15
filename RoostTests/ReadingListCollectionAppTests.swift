@@ -711,7 +711,6 @@ private final class FrameAnchorSampler: NSObject {
           bottomStatusInsetHeight: 0, initialFallbackAnchor: nil, homeStripBridge: nil,
           scrollRequest: TimelineListScrollRequest(sequence: 99, kind: .top(animated: false)),
           articlePositions: nil,
-          onViewportMetricsChanged: { _, _, _, _, _, _ in },
           onViewportSizeChanged: { _, _ in },
           onScrollSettled: {},
           onVisibleEntriesChanged: { _ in },

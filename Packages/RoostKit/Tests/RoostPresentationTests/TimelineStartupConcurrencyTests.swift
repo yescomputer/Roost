@@ -199,10 +199,9 @@ import Testing
     // Scroll secondQuery to a new anchor, then immediately reopen the same query while blocking
     // the MainActor: pendingCloses must save the new viewport before restore reads it.
     let targetRow = model.rows[0].id
-    model.visibleEntries([targetRow], renderingID: model.renderingID)
-    model.recordContentPosition(targetRow, y: 200, renderingID: model.renderingID)
-    model.recordScrollOffset(277, renderingID: model.renderingID, normalizedOffset: 277)
     let updatedViewport = ViewportAnchor(entryID: "q2-0", offset: 77)
+    model.visibleEntries([targetRow], renderingID: model.renderingID)
+    model.recordViewportAnchor(updatedViewport, renderingID: model.renderingID)
     #expect(model.currentViewport == updatedViewport)
 
     let reopenedPrepared = DispatchSemaphore(value: 0)
@@ -413,7 +412,7 @@ import Testing
   }
 
   @Test(.timeLimit(.minutes(1))) @MainActor
-  func mediaSectionsAndNotificationSourcesFollowRowChangesAndReopening() async throws {
+  func notificationSourcesFollowRowChangesAndReopening() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let cache = try TimelineFileCache(root: root)
@@ -424,29 +423,26 @@ import Testing
     let reader = TimelineReader(
       store: store, cache: cache, source: UnconfiguredTimelineDataSource())
     let model = TimelinePageModel(projector: NotificationRowProjector())
-    func lookups(_ entryID: String) -> (sections: [String], sources: [String]) {
-      (
-        model.mediaSections(model.rows, settings: nil).map(\.id.entryID),
-        model.notificationSourceIDs(for: [entryID], in: model.rows)
-      )
+    func sources(_ entryID: String) -> [String] {
+      model.notificationSourceIDs(for: [entryID], in: model.rows)
     }
 
     model.start(query: query, account: account, reader: reader, refresh: false)
     await expectObservation { model.phase == .ready && model.rows.count == 1 }
-    #expect(lookups("entry-1") == (["entry-1"], ["wire-entry-1"]))
-    #expect(lookups("entry-1") == (["entry-1"], ["wire-entry-1"]))
+    #expect(sources("entry-1") == ["wire-entry-1"])
+    #expect(sources("entry-1") == ["wire-entry-1"])
 
     // The same number of different rows is not answered from the earlier rows.
     let binding = try #require(model.binding)
     try await commitRefresh(
       in: store, binding: binding, entries: [("entry-2", "post-2", "Refreshed post")])
     await expectObservation { model.rows.map(\.id.entryID) == ["entry-2"] }
-    #expect(lookups("entry-2") == (["entry-2"], ["wire-entry-2"]))
+    #expect(sources("entry-2") == ["wire-entry-2"])
     #expect(model.notificationSourceIDs(for: ["entry-1"], in: model.rows).isEmpty)
 
     // After stop the page shows nothing, and reopening on other rows answers for those only.
     await model.stop()?.value
-    #expect(model.rows.isEmpty && lookups("entry-2") == ([], []))
+    #expect(model.rows.isEmpty && sources("entry-2").isEmpty)
     #expect(await store.bindingCount == 0)
 
     let otherCache = try TimelineFileCache(root: root.appendingPathComponent("reopened"))
@@ -456,7 +452,7 @@ import Testing
       store: otherStore, cache: otherCache, source: UnconfiguredTimelineDataSource())
     model.start(query: query, account: account, reader: otherReader, refresh: false)
     await expectObservation { model.phase == .ready && model.rows.map(\.id.entryID) == ["entry-3"] }
-    #expect(lookups("entry-3") == (["entry-3"], ["wire-entry-3"]))
+    #expect(sources("entry-3") == ["wire-entry-3"])
     #expect(model.notificationSourceIDs(for: ["entry-2"], in: model.rows).isEmpty)
     await model.stop()?.value
     #expect(await otherStore.bindingCount == 0)

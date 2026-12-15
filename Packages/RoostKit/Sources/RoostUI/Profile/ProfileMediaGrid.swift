@@ -6,11 +6,7 @@ import SwiftUI
 
 /// Keep gaps, warnings and headers in their original order. A tile represents one post;
 /// its gallery retains every attachment and the original entry identity.
-nonisolated struct ProfileMediaGridSection: Identifiable {
-  let id: EntryIdentity
-  let tiled: Bool
-  var rows: [TimelineEntryRow]
-
+nonisolated enum ProfileMediaGridSection {
   static func canTile(_ row: TimelineEntryRow, settings: SensitiveMediaSettings? = nil) -> Bool {
     row.children.count == 1 && canTileContents(row, settings: settings)
   }
@@ -29,21 +25,6 @@ nonisolated struct ProfileMediaGridSection: Identifiable {
         && post.mediaAccess(settings: settings, revealed: false).isAllowed
         && !post.readingMedia.isEmpty
     }
-  }
-
-  static func sections(_ rows: [TimelineEntryRow], settings: SensitiveMediaSettings? = nil)
-    -> [Self]
-  {
-    var sections: [Self] = []
-    for row in rows {
-      let tiled = canTile(row, settings: settings)
-      if tiled, sections.last?.tiled == true {
-        sections[sections.count - 1].rows.append(row)
-      } else {
-        sections.append(Self(id: row.id, tiled: tiled, rows: [row]))
-      }
-    }
-    return sections
   }
 }
 

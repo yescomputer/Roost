@@ -12,14 +12,14 @@
     "unchecked_sendable": 0,
     "nonisolated_unsafe": 0,
     "force_cast_as_bang": 0,
-    "max_file_lines_ui": 837,
+    "max_file_lines_ui": 825,
     "max_file_lines_live": 602,
-    "max_file_lines_test": 2569,
+    "max_file_lines_test": 2264,
     "bare_endpoint_ids": 0,
     "config_override_slots": 0,
     "ui_mutable_owners": 6,
     "ui_activate_funcs": 1,
     "ui_env_entries": 19,
-    "debug_blocks": 57
+    "debug_blocks": 56
   }
 }

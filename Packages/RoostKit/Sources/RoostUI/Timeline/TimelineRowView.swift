@@ -33,7 +33,6 @@ struct TimelineRowView: View, Equatable {
   let canReadEarlier: Bool
   let windowLoading: Bool
   let showsWindowGaps: Bool
-  let localSearchControls: AnyView?
   var mediaGrid = false
   var section: TimelineRowSection = .full
   let reveal: (String) -> Void
@@ -360,7 +359,6 @@ struct TimelineRowView: View, Equatable {
     where query.timeline == .community && community.id == query.owner:
       CommunityHeaderView(
         community: community, owner: account, readStartedAt: readStartedAt)
-      localSearchControls
     case .community(let community):
       routeLink(.community(community.id)) {
         entityRowLayout(

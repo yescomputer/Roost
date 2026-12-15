@@ -161,7 +161,6 @@ import UIKit
       // Embedded iOS allocates a 1,008 KiB (1,032,192-byte) main-thread stack, unlike the 8 MiB
       // Simulator host stack. Keep peak view evaluation under a quarter of that device budget.
       let budget = 256 * 1024
-      #expect(maxStackBySurface["TimelinePageView.LazyVStack"] == nil)
       #expect(hostedCellBytes < budget)
       #expect(postContentBytes < budget)
 

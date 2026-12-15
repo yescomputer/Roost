@@ -305,7 +305,6 @@ final class RoostSocialMediaUITests: RoostUITestCase {
     defer { XCUIDevice.shared.orientation = .portrait }
     let app = syntheticReader([
       "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
-      "--roost-scroll-restore-evidence",
     ])
     app.open(try XCTUnwrap(URL(string: "roost://post?id=800004")))
     func openAndReturn(_ description: String) {

@@ -204,37 +204,6 @@ struct TimelineReadingTests {
   }
 
   @Test(.timeLimit(.minutes(1))) @MainActor
-  func cachedOffsetCanRestoreFromAnAlreadyVisibleTopRowWithoutAnotherFrameCallback() async throws {
-    let page = try await makePage(live: false)
-    defer { page.remove() }
-    let writer = TimelineStore()
-    let saved = try await seed(writer)
-    let anchor = ViewportAnchor(entryID: "fixture-entry", offset: 367)
-    try await writer.setViewport(anchor, binding: saved)
-    try await write(writer, binding: saved, cache: page.cache)
-    let model = TimelinePageModel()
-    model.start(query: query, account: account, reader: page.reader)
-    try await waitForObservation { model.phase == .ready && !model.rows.isEmpty }
-    #expect(model.state?.viewport == anchor)
-    let entry = try #require(model.rows.first?.id)
-    model.recordFrame(entry, y: 0, renderingID: model.renderingID, contentY: 0)
-    #expect(model.visibleContentPosition(entry.entryID) == nil)
-    model.visibleEntries([entry], renderingID: model.renderingID)
-    let y = try #require(model.visibleContentPosition(entry.entryID))
-    let range = try #require(
-      ScrollOffsetRange(contentHeight: 1080, visibleHeight: 713))
-    #expect(
-      range.restoring(
-        anchorOffset: anchor.offset, contentY: y, measuredContentHeight: 1080)
-        == 367)
-    // Identity scrolling moves the visible frame before its scroll callback may arrive.
-    model.recordFrame(entry, y: -160, renderingID: model.renderingID, contentY: 0)
-    model.recordScrollOffset(-160, renderingID: model.renderingID)
-    #expect(model.visibleContentPosition(entry.entryID) == 0)
-    model.stop()
-    #expect(model.visibleContentPosition(entry.entryID) == nil)
-  }
-  @Test(.timeLimit(.minutes(1))) @MainActor
   func typingLoadedPostSearchCannotOvertakeAnInFlightPrivacyProjection() async throws {
     let bookmarks = QueryIdentity(account: account.id, timeline: .bookmarks)
     let page = try await makePage(cached: bookmarks, live: false)
@@ -286,9 +255,11 @@ struct TimelineReadingTests {
     try await waitForObservation { model.phase == .ready && !model.rows.isEmpty }
     let original = model.rows
     let entry = try #require(original.first?.id)
+    let provider = TestViewportProvider(
+      renderingID: model.renderingID,
+      anchor: ViewportAnchor(entryID: entry.entryID, offset: 120))
+    model.viewportProvider = provider
     model.visibleEntries([entry], renderingID: model.renderingID)
-    model.recordFrame(entry, y: -120, renderingID: model.renderingID)
-    model.recordScrollOffset(432, renderingID: model.renderingID)
     #expect(model.state?.viewport?.offset == 120)
     let cursors = model.state?.cursors
     await model.searchLoadedPosts("CAFE fixture 中文")?.value
@@ -296,12 +267,11 @@ struct TimelineReadingTests {
     #expect(model.rows == original)
     #expect(model.localSearchRows == original)
     await model.searchLoadedPosts("not cached")?.value
-    model.recordScrollOffset(0, renderingID: model.renderingID)
+    provider.anchor = ViewportAnchor(entryID: entry.entryID, offset: 900)
     #expect(
       model.rows.isEmpty && model.matchingLocalPostCount == 0 && model.loadedLocalPostCount == 1)
     #expect(model.localSearchRows == original)
     model.visibleEntries([entry], renderingID: model.renderingID)
-    model.recordFrame(entry, y: -900, renderingID: model.renderingID)
     model.saveViewport()
     model.loadOlderIfAvailable()
     await Task.yield()
@@ -739,22 +709,21 @@ struct TimelineReadingTests {
     let rendering = model.renderingID
     let before = writes.withLock { $0 }
     let submissions = model.viewportSubmissionCount
+    let provider = TestViewportProvider(renderingID: rendering, anchor: nil)
+    model.viewportProvider = provider
     model.visibleEntries([entry], renderingID: rendering)
-    model.recordContentPosition(entry, y: 100, renderingID: rendering)
     for frame in 0..<1200 {
-      model.recordScrollOffset(
-        Double(frame) + 56, renderingID: rendering, normalizedOffset: Double(frame) + 100)
+      provider.anchor = ViewportAnchor(entryID: entry.entryID, offset: Double(frame))
       model.visibleEntries([entry], renderingID: rendering)
     }
-    // The real ownership sequence stays unchanged through 1,200 frame callbacks.
+    // The real ownership sequence stays unchanged through 1,200 frame updates.
     #expect(model.viewportSubmissionCount == submissions)
     #expect(try await store.viewport(first.binding) == nil)
     #expect(writes.withLock { $0 } == before)
     #expect(model.currentViewport == ViewportAnchor(entryID: entry.entryID, offset: 1199))
     var saved: Task<Void, Never>?
     for offset in 1200..<1210 {
-      model.recordScrollOffset(
-        Double(offset) + 56, renderingID: rendering, normalizedOffset: Double(offset) + 100)
+      provider.anchor = ViewportAnchor(entryID: entry.entryID, offset: Double(offset))
       saved = model.saveViewport()
     }
     await saved?.value
@@ -784,9 +753,10 @@ struct TimelineReadingTests {
     try await waitForObservation { model.cacheState == .fresh && !model.rows.isEmpty }
     let entry = try #require(model.rows.first?.id)
     let rendering = model.renderingID
+    let provider = TestViewportProvider(
+      renderingID: rendering, anchor: ViewportAnchor(entryID: entry.entryID, offset: 205))
+    model.viewportProvider = provider
     model.visibleEntries([entry], renderingID: rendering)
-    model.recordContentPosition(entry, y: 420, renderingID: rendering)
-    model.recordScrollOffset(581, renderingID: rendering, normalizedOffset: 625)
     model.load(.append)
     let append = try #require(await reads.next())
     #expect(
@@ -795,12 +765,16 @@ struct TimelineReadingTests {
           entryID: entry.entryID, offset: 205))
     await page.source.complete(append, text: "Updated")
     try await waitForObservation { model.loadingDirections.isEmpty }
-    model.recordScrollOffset(800, renderingID: rendering, normalizedOffset: 844)
-    model.recordContentPosition(entry, y: 444, renderingID: rendering)
-    // Nonfinite or stale geometry cannot displace the current measurement.
-    model.recordScrollOffset(.nan, renderingID: rendering, normalizedOffset: .infinity)
-    model.recordContentPosition(entry, y: .nan, renderingID: rendering)
-    model.recordContentPosition(entry, y: 9999, renderingID: UUID())
+    provider.anchor = nil
+    model.recordViewportAnchor(
+      ViewportAnchor(entryID: entry.entryID, offset: 400), renderingID: rendering)
+    // Nonfinite or stale anchor updates cannot displace the current anchor.
+    model.recordViewportAnchor(
+      ViewportAnchor(entryID: entry.entryID, offset: .nan), renderingID: rendering)
+    model.recordViewportAnchor(
+      ViewportAnchor(entryID: entry.entryID, offset: .infinity), renderingID: rendering)
+    model.recordViewportAnchor(
+      ViewportAnchor(entryID: entry.entryID, offset: 9999), renderingID: UUID())
     #expect(model.currentViewport == ViewportAnchor(entryID: entry.entryID, offset: 400))
     await model.stop()?.value
     await page.cache.close()
@@ -825,14 +799,15 @@ struct TimelineReadingTests {
     try await waitForObservation { model.cacheState == .fresh && !model.rows.isEmpty }
     let entry = try #require(model.rows.first?.id)
     let generation = model.renderingID
-    model.visibleEntries([entry], renderingID: generation)
-    model.recordContentPosition(entry, y: 420, renderingID: generation)
-    model.recordScrollOffset(581, renderingID: generation, normalizedOffset: 625)
     let expected = ViewportAnchor(entryID: entry.entryID, offset: 205)
+    let provider = TestViewportProvider(renderingID: generation, anchor: expected)
+    model.viewportProvider = provider
+    model.visibleEntries([entry], renderingID: generation)
     model.retainViewport(renderingID: generation)
     // The covered feed is laid out in landscape and receives another page.
-    model.recordContentPosition(entry, y: 140, renderingID: generation)
-    model.recordScrollOffset(60, renderingID: generation, normalizedOffset: 80)
+    provider.anchor = ViewportAnchor(entryID: entry.entryID, offset: 80)
+    model.recordViewportAnchor(
+      ViewportAnchor(entryID: entry.entryID, offset: 80), renderingID: generation)
     model.visibleEntries([], renderingID: generation)
     model.retainViewport(renderingID: generation)
     model.load(.append)
@@ -845,8 +820,7 @@ struct TimelineReadingTests {
     #expect(model.releaseViewport(renderingID: UUID()) == nil)
     #expect(model.currentViewport == expected)
     #expect(model.releaseViewport(renderingID: generation) == expected)
-    model.recordContentPosition(entry, y: 420, renderingID: generation)
-    model.recordScrollOffset(581, renderingID: generation, normalizedOffset: 625)
+    provider.anchor = expected
     #expect(model.currentViewport == expected)
     await model.stop()?.value
   }
@@ -864,12 +838,13 @@ struct TimelineReadingTests {
     let entry = try #require(model.rows.first?.id)
     let generation = model.renderingID
     let expected = ViewportAnchor(entryID: entry.entryID, offset: 180)
+    let provider = TestViewportProvider(renderingID: generation, anchor: expected)
+    model.viewportProvider = provider
     model.visibleEntries([entry], renderingID: generation)
-    model.recordContentPosition(entry, y: 200, renderingID: generation)
-    model.recordScrollOffset(380, renderingID: generation, normalizedOffset: 380)
     model.retainViewport(renderingID: generation)
-    model.recordContentPosition(entry, y: 800, renderingID: generation)
-    model.recordScrollOffset(900, renderingID: generation, normalizedOffset: 950)
+    provider.anchor = ViewportAnchor(entryID: entry.entryID, offset: 950)
+    model.recordViewportAnchor(
+      ViewportAnchor(entryID: entry.entryID, offset: 950), renderingID: generation)
     await model.stop()?.value
     guard case .hit(let archive, _) = try await page.cache.read(query: query, owner: account) else {
       Issue.record("Covered page did not save its viewport")
@@ -881,6 +856,17 @@ struct TimelineReadingTests {
     #expect(model.currentViewport == nil)
   }
 
+  @MainActor private final class TestViewportProvider: TimelineViewportProviding {
+    let renderingID: UUID
+    var anchor: ViewportAnchor?
+    init(renderingID: UUID, anchor: ViewportAnchor?) {
+      self.renderingID = renderingID
+      self.anchor = anchor
+    }
+    func currentViewportAnchor(for renderingID: UUID) -> ViewportAnchor? {
+      renderingID == self.renderingID ? anchor : nil
+    }
+  }
   private let account = AccountRef(id: AccountID(userID: "fixture-account"), sessionGeneration: 1)
   private var query: QueryIdentity { QueryIdentity(account: account.id, timeline: .home) }
   private func seed(
@@ -1255,8 +1241,8 @@ struct TimelineReadingTests {
     #expect(model.renderingIdentity(for: initialRow.id) == focalIdentity)
     #expect(model.entryIdentity(for: focalIdentity) == initialRow.id)
     model.visibleEntries([initialRow.id], renderingID: rendering)
-    model.recordContentPosition(initialRow.id, y: 20, renderingID: rendering)
-    model.recordScrollOffset(56, renderingID: rendering, normalizedOffset: 56)
+    model.recordViewportAnchor(
+      ViewportAnchor(entryID: initialRow.id.entryID, offset: 36), renderingID: rendering)
     model.automaticRefresh(false, renderingID: model.renderingID)
     #expect(model.loadingDirections == [.refresh])
     await page.source.complete(first, text: "First actual reply page", entryID: "reply-first")
@@ -1270,7 +1256,6 @@ struct TimelineReadingTests {
     #expect(model.renderingIdentity(for: committedRow.id) == focalIdentity)
     #expect(model.entryIdentity(for: focalIdentity) == committedRow.id)
     #expect(model.isVisible(committedRow.id.entryID) && !model.isVisible(initialRow.id.entryID))
-    #expect(model.visibleContentPosition(committedRow.id.entryID) == 20)
     #expect(model.currentViewport == ViewportAnchor(entryID: committedRow.id.entryID, offset: 36))
     let nextSession = AccountRef(id: account.id, sessionGeneration: account.sessionGeneration + 1)
     #expect(model.entryIdentity(for: .focal(detail, nextSession)) == nil)

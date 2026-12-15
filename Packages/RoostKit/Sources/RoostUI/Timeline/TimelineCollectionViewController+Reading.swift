@@ -36,14 +36,7 @@
         return
       }
       guard let anchor = currentViewportAnchor(for: input.renderingID) else { return }
-      let normalized: CGFloat
-      if collectionView.superview === view {
-        normalized = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
-      } else {
-        normalized = detachedNormalizedOffset ?? lastReportedNormalizedOffset
-      }
-      input.model.settleViewport(
-        anchor, scrollOffset: Double(normalized), renderingID: input.renderingID)
+      input.model.recordViewportAnchor(anchor, renderingID: input.renderingID)
     }
 
     func restoreDetachedScrollPositionIfNeeded() {

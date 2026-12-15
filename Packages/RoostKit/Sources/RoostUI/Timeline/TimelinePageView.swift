@@ -23,19 +23,6 @@ public struct TimelinePageView: View {
     let filtersSettled: Bool
     let initialMedia: MediaRoute?
   }
-  struct ScrollMetrics: Equatable {
-    let offset: CGFloat
-    let normalizedOffset: CGFloat
-    let nearBottom: Bool
-    let range: ScrollOffsetRange?
-    let containerWidth: CGFloat
-    let containerHeight: CGFloat
-    let visibleRectHeight: CGFloat
-    let bottomInset: CGFloat
-  }
-  static func isNearBottom(_ geometry: ScrollGeometry) -> Bool {
-    geometry.visibleRect.maxY >= geometry.contentSize.height - 300
-  }
   /// Stable fallback when a row has not yet been assigned a projection version, preventing
   /// fresh `UUID()` allocations from defeating `TimelineRowView.==` or diffable signature equality.
   nonisolated static let missingRowVersion = UUID(
@@ -85,19 +72,8 @@ public struct TimelinePageView: View {
     func recordTimelineStackDepth(_ label: String) {
       debugProbeSink.recordViewStackDepth(label)
     }
-
-    func recordTimelineScrollEvent(
-      _ fields: @autoclosure () -> [String: String], syncModel: Bool = false
-    ) {
-      if syncModel { model.debugProbeSink = debugProbeSink }
-      guard let scroll = debugProbeSink.scroll else { return }
-      scroll(fields())
-    }
   #else
     func recordTimelineStackDepth(_ label: String) {}
-    func recordTimelineScrollEvent(
-      _ fields: @autoclosure () -> [String: String], syncModel: Bool = false
-    ) {}
   #endif
   var mediaGrid = false
   var profilePostSort = ProfileTimelineSort.latest
@@ -127,11 +103,11 @@ public struct TimelinePageView: View {
   @Environment(\.readingDisplay.typography) var typography
   @Environment(\.readingDisplay.lineHeight) var readingLineHeight
   @State var retainedPreheatedPost: (post: PostRowModel, revision: UInt64)?
-  /// Measured height of the SwiftUI top status bar inset forwarded to the UIKit controller.
+  /// Measured height of the SwiftUI top status bar inset forwarded to the collection controller.
   @State var topStatusBarHeight: CGFloat = 0
-  /// Measured height of the SwiftUI post-type filter banner inset forwarded to the UIKit controller.
+  /// Measured height of the SwiftUI post-type filter banner inset forwarded to the collection controller.
   @State var typeControlsBarHeight: CGFloat = 0
-  @State var uiKitScrollRequest: TimelineListScrollRequest?
+  @State var scrollRequest: TimelineListScrollRequest?
   @State var managementPageRevision = PostManagementPageRevision()
   /// Posts collapsed by a warning rule that the person chose to show on this page.
   @State var refreshFeedback: UInt64 = 0
@@ -161,12 +137,8 @@ public struct TimelinePageView: View {
   private let externalModel: TimelinePageModel?
   @State private var ownedModelBox = OwnedTimelinePageModel()
   var model: TimelinePageModel { externalModel ?? ownedModelBox.model }
-  @State var position = ScrollPosition(idType: TimelineRowRenderingIdentity.self)
-  @State var localResultPosition = ScrollPosition(idType: TimelineRowRenderingIdentity.self)
   @State private var measurementsStorage = TimelineScrollMeasurements()
   var measurements: TimelineScrollMeasurements { measurementsStorage }
-  @Namespace var coordinateSpace
-  @Namespace var contentCoordinateSpace
   @Namespace var zoomNamespace
   @State private var scopesStorage = TimelinePageScopes()
   var zoomScope: ReadingZoomScope { scopesStorage.zoom(for: account) }
@@ -382,7 +354,6 @@ public struct TimelinePageView: View {
           }
         }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
-          guard usesUIKitContainer else { return }
           let next = height.isFinite && height > 0.5 ? height : 0
           if abs(typeControlsBarHeight - next) > 0.5 {
             typeControlsBarHeight = next
@@ -434,11 +405,14 @@ public struct TimelinePageView: View {
   }
   private var articleReading: some View {
     #if canImport(UIKit)
-      let nav: ArticleNavigation? = usesUIKitContainer ? articleNavigationForUIKit() : nil
+      let nav: ArticleNavigation? = articleNavigation()
+      let toolbarTarget = focalArticleToolbarTarget
+      let toolbarNav = toolbarTarget != nil ? nav : nil
     #else
       let nav: ArticleNavigation? = nil
+      let toolbarTarget: (article: ArticlePreview, scope: ArticleScrollScope)? = nil
+      let toolbarNav: ArticleNavigation? = nil
     #endif
-    let toolbarTarget = usesUIKitContainer ? focalArticleToolbarTarget : nil
     return TimelineStage {
       pageBody
     }
@@ -447,11 +421,11 @@ public struct TimelinePageView: View {
       ArticleReadingPageToolbar(
         article: toolbarTarget?.article,
         scrollScope: toolbarTarget?.scope,
-        navigation: toolbarTarget != nil ? nav : nil)
+        navigation: toolbarNav)
     )
   }
   var pageBody: some View {
-    localSearchControls(
+    localSearchKeyboardDismiss(
       timelineTypeControls(
         TimelineStage {
           readingPolicyLifecycle(
@@ -499,19 +473,9 @@ public struct TimelinePageView: View {
     }
   }
 
-  @ViewBuilder func localSearchControls<Content: View>(_ content: Content) -> some View {
+  @ViewBuilder func localSearchKeyboardDismiss<Content: View>(_ content: Content) -> some View {
     if supportsLocalSearch {
-      content
-        .scrollDismissesKeyboard(.interactively)
-        .onChange(of: model.localSearchText) {
-          guard !usesUIKitContainer else { return }
-          clearCorrection()
-          if model.isSearchingLoadedPosts {
-            localResultPosition.scrollTo(edge: .top)
-          } else {
-            model.visibleEntries(localOriginalVisible, renderingID: model.renderingID)
-          }
-        }
+      content.scrollDismissesKeyboard(.interactively)
     } else {
       content
     }
@@ -571,27 +535,15 @@ public struct TimelinePageView: View {
       .onChange(of: keyboardSelection?.owner) { updateKeyboardClaim() }
       .onChange(of: model.focus.entry) {
         if keyboardPageActive, let entry = model.focus.entry {
-          if usesUIKitContainer {
-            let renderID = model.renderingIdentity(for: entry)
-            let itemID: TimelineListItemID =
-              (supportsLocalSearch && model.isSearchingLoadedPosts)
-              ? .localSearchRow(renderID) : .row(renderID)
-            enqueueUIKitScrollRequest(
-              .item(
-                itemID,
-                alignment: .center,
-                animated: !reduceMotion))
-          } else {
-            clearCorrection()
-            withAnimation(reduceMotion ? nil : .default) {
-              if model.isSearchingLoadedPosts {
-                localResultPosition.scrollTo(
-                  id: model.renderingIdentity(for: entry), anchor: .center)
-              } else {
-                position.scrollTo(id: model.renderingIdentity(for: entry), anchor: .center)
-              }
-            }
-          }
+          let renderID = model.renderingIdentity(for: entry)
+          let itemID: TimelineListItemID =
+            (supportsLocalSearch && model.isSearchingLoadedPosts)
+            ? .localSearchRow(renderID) : .row(renderID)
+          enqueueScrollRequest(
+            .item(
+              itemID,
+              alignment: .center,
+              animated: !reduceMotion))
         }
       }
   }
@@ -601,25 +553,48 @@ public struct TimelinePageView: View {
     return pageLifecycle(
       TimelineStage {
         #if canImport(UIKit)
-          if usesUIKitContainer {
-            searchPresentation(
-              uiKitNavigationLifecycle(uiKitTimelineContent(renderingID: renderingID)),
-              renderingID: renderingID)
-          } else {
-            scrollLifecycle(
-              searchPresentation(
-                navigationLifecycle(
-                  timelineContent(renderingID: renderingID), renderingID: renderingID),
-                renderingID: renderingID), renderingID: renderingID)
-          }
+          searchPresentation(
+            collectionNavigationLifecycle(collectionTimelineContent(renderingID: renderingID)),
+            renderingID: renderingID)
         #else
-          scrollLifecycle(
-            searchPresentation(
-              navigationLifecycle(
-                timelineContent(renderingID: renderingID), renderingID: renderingID),
-              renderingID: renderingID), renderingID: renderingID)
+          // Minimal placeholder for macOS host-test compilation; reading pages run only on iOS UIKit.
+          EmptyView()
         #endif
       }, renderingID: renderingID)
+  }
+
+  var preheatedDisplay: PostDetailPreheatDisplay {
+    let candidate: PostRowModel? = {
+      if let retained = retainedPreheatedPost,
+        retained.post.owner == account,
+        retained.post.id?.postID == query.owner,
+        (postDetailPreheat?.invalidationRevision ?? retained.revision) == retained.revision
+      {
+        return retained.post
+      }
+      guard let focalID = query.owner else { return nil }
+      return postDetailPreheat?.snapshot(for: PostIdentity(postID: focalID), owner: account)
+    }()
+    return PostDetailPreheatDisplay.resolve(
+      isPostDetail: query.timeline == .post,
+      focalPostID: query.owner,
+      account: account,
+      hasRows: !rows.isEmpty,
+      detailDeletedByYou: model.detailDeletedByYou,
+      pagePhase: pagePhase,
+      cacheState: model.cacheState,
+      isRefreshing: pageState?.loads[.refresh].isLoading == true || model.awaitingRefresh,
+      refreshFailure: refreshFailure,
+      hasFreshRefresh: pageState?.lastRefresh != nil,
+      preheated: candidate)
+  }
+
+  var showsInlineDetailRecovery: Bool {
+    guard query.timeline == .post, let failure = refreshFailure,
+      PostDetailPreheatDisplay.isRecoverableFailure(failure), Self.canRetry(failure)
+    else { return false }
+    if rows.isEmpty { return preheatedDisplay.post != nil }
+    return model.cacheState == .entityOnly
   }
 
 }

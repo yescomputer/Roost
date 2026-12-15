@@ -264,8 +264,8 @@ struct PostContextScope {
   /// Page-scoped storage for transient row reading state (expansion, sensitive media reveal,
   /// carousel selection, inline translation, bookmark removal notice).
   var rowState: TimelineRowStateStore? = nil
-  /// Controller-driven visibility bridge injected only for cells hosted in a UIKit collection
-  /// view. Nil on the legacy SwiftUI ScrollView path so existing modifiers stay unchanged.
+  /// Controller-driven visibility bridge injected for cells hosted in the collection view;
+  /// `nil` in standalone previews outside a timeline container.
   var hostedCellVisibility: TimelineHostedCellVisibility? = nil
   /// Page dismissal action bridged across the UIHostingConfiguration cell boundary.
   var dismissPage: (@MainActor () -> Void)? = nil

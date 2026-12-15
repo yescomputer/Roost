@@ -6,49 +6,6 @@ import RoostMedia
 import SwiftUI
 
 extension TimelinePageView {
-  func navigationLifecycle<Content: View>(_ content: Content, renderingID: UUID)
-    -> some View
-  {
-    content
-      .accessibilityIdentifier("timeline-page")
-      .opacity(model.isSearchingLoadedPosts ? 0 : 1)
-      .allowsHitTesting(!model.isSearchingLoadedPosts)
-      .accessibilityHidden(model.isSearchingLoadedPosts)
-      .environment(\.timelinePageVisible, pageVisible && !model.isSearchingLoadedPosts)
-      .coordinateSpace(.named(coordinateSpace))
-      .scrollPosition($position)
-      .onChange(of: topRequest) {
-        // Only the tab's root page, while it is the one on screen.
-        guard topRequest != nil, keyboardDepth == 0, onScreen, exposureEnabled,
-          scenePhase == .active, model.owns(query: query, account: account)
-        else { return }
-        resetReadingChrome()
-        guard homeRoot else {
-          clearCorrection()
-          withAnimation(reduceMotion ? nil : .default) {
-            if model.isSearchingLoadedPosts {
-              localResultPosition.scrollTo(edge: .top)
-            } else {
-              position.scrollTo(edge: .top)
-            }
-          }
-          return
-        }
-        switch homeReselection.select(
-          mode: readingPreferences?.homeReselection ?? .topThenRefresh,
-          atTop: atTop, animating: scrollPhase == .animating, anchor: model.currentViewport)
-        {
-        case .none: break
-        case .top(let refresh):
-          clearCorrection()
-          model.clearNewPostNotice()
-          withAnimation(reduceMotion ? nil : .default) { position.scrollTo(edge: .top) }
-          if refresh { model.load(.refresh, showLatest: true) }
-        case .restore(let anchor): scroll(to: anchor)
-        }
-      }
-  }
-
   func searchPresentation<Content: View>(_ content: Content, renderingID: UUID) -> some View {
     readingStatusNavigation(content)
       .overlay(alignment: .top) {
@@ -60,31 +17,8 @@ extension TimelinePageView {
           keyboardDepth: keyboardDepth, reduceMotion: reduceMotion
         ) {
           guard model.consumeNewPosts(renderingID: renderingID) else { return }
-          if usesUIKitContainer {
-            resetReadingChrome()
-            enqueueUIKitScrollRequest(.top(animated: !reduceMotion))
-          } else {
-            clearCorrection()
-            withAnimation(reduceMotion ? nil : .default) { position.scrollTo(edge: .top) }
-          }
-        }
-      }
-      .overlay {
-        if !usesUIKitContainer, model.isSearchingLoadedPosts {
-          TimelineStage {
-            timelineContent(renderingID: renderingID, searchResults: true)
-              .scrollPosition($localResultPosition)
-              .scrollDismissesKeyboard(.interactively)
-              .accessibilityIdentifier("community-search-results")
-              .background(.background)
-              .onScrollTargetVisibilityChange(
-                idType: TimelineRowRenderingIdentity.self, threshold: 0.01
-              ) {
-                guard onScreen, exposureEnabled, model.renderingID == renderingID else { return }
-                model.visibleEntries(
-                  $0.compactMap { model.entryIdentity(for: $0) }, renderingID: renderingID)
-              }
-          }
+          resetReadingChrome()
+          enqueueScrollRequest(.top(animated: !reduceMotion))
         }
       }
       .safeAreaInset(edge: .top, spacing: 0) {
@@ -119,7 +53,6 @@ extension TimelinePageView {
           }
         }
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
-          guard usesUIKitContainer else { return }
           let next = height.isFinite && height > 0.5 ? height : 0
           if abs(topStatusBarHeight - next) > 0.5 {
             topStatusBarHeight = next
@@ -138,77 +71,15 @@ extension TimelinePageView {
       .sensoryFeedback(.success, trigger: refreshFeedback)
   }
 
-  func scrollLifecycle<Content: View>(_ content: Content, renderingID: UUID) -> some View {
-    content
-      .onScrollTargetVisibilityChange(idType: TimelineRowRenderingIdentity.self, threshold: 0.01) {
-        observeVisibleEntries(
-          $0.compactMap { model.entryIdentity(for: $0) }, renderingID: renderingID)
-      }
-      .onScrollGeometryChange(
-        for: ScrollMetrics.self,
-        of: {
-          ScrollMetrics(
-            offset: $0.contentOffset.y,
-            normalizedOffset: $0.contentOffset.y + $0.contentInsets.top,
-            nearBottom: Self.isNearBottom($0),
-            range: ScrollOffsetRange(
-              contentHeight: $0.contentSize.height, visibleHeight: $0.containerSize.height),
-            containerWidth: $0.containerSize.width,
-            containerHeight: $0.containerSize.height,
-            visibleRectHeight: $0.visibleRect.height, bottomInset: $0.contentInsets.bottom
-          )
-        }
-      ) { old, new in
-        observeScrollMetrics(old, new, renderingID: renderingID)
-      }
-      .onScrollPhaseChange { previousPhase, phase, context in
-        guard model.owns(query: query, account: account), model.renderingID == renderingID
-        else { return }
-        scrollPhase = phase
-        measurements.readingChrome.scrollPhaseChanged(
-          coasting: phase == .decelerating, velocity: context.velocity.map { Double($0.dy) })
-        // A fast flick can first arrive as deceleration. Both user-driven phases replace
-        // any pending position correction; programmatic animation keeps its anchor.
-        if phase == .interacting || phase == .decelerating {
-          clearCorrection()
-        }
-        if onScreen, exposureEnabled, scenePhase == .active,
-          measurements.pagination.phaseChanged(
-            from: previousPhase, to: phase,
-            nearBottom: Self.isNearBottom(context.geometry)),
-          model.loadOlderIfAvailable()
-        {
-          measurements.pagination.didRequest()
-        }
-        if phase == .idle {
-          model.recordScrollOffset(
-            context.geometry.contentOffset.y, renderingID: renderingID,
-            normalizedOffset: context.geometry.contentOffset.y + context.geometry.contentInsets.top)
-          if restored || pageState?.viewport == nil
-            || ![TimelineCacheState.fresh, .stale].contains(model.cacheState)
-          {
-            model.saveViewport()
-          }
-        }
-      }
-  }
-
   func pageLifecycle<Content: View>(_ content: Content, renderingID: UUID) -> some View {
     let base =
       content
-      .onChange(of: pageState?.revision) {
-        reconcilePreheatedFocalPost()
-        applyEffect()
-      }
+      .onChange(of: pageState?.revision) { reconcilePreheatedFocalPost() }
       .onChange(of: model.rowsRevision) {
         reconcilePreheatedFocalPost()
-        restoreIfNeeded()
         presentMediaIfNeeded()
       }
-      .onChange(of: model.cacheState) {
-        reconcilePreheatedFocalPost()
-        restoreIfNeeded()
-      }
+      .onChange(of: model.cacheState) { reconcilePreheatedFocalPost() }
       .onChange(of: model.detailDeletedByYou) { reconcilePreheatedFocalPost() }
       .onChange(of: pagePhase) { reconcilePreheatedFocalPost() }
     let started =
@@ -237,7 +108,6 @@ extension TimelinePageView {
           localPlaybackResumeScope.activate()
         }
         synchronizeActivity()
-        applyCorrectionIfMeasured()
       }
       .environment(\.inlinePlaybackEnabled, onScreen && exposureIsActive)
       .onChange(of: pageVisible) {
@@ -256,9 +126,7 @@ extension TimelinePageView {
         // A gallery owns a handoff from this same page. A navigation departure does not.
         if mediaItem == nil {
           #if canImport(UIKit)
-            if usesUIKitContainer {
-              measurements.uiKitController?.persistCurrentArticleAnchor()
-            }
+            measurements.collectionController?.persistCurrentArticleAnchor()
           #endif
           invalidatePlaybackResume()
         }
@@ -285,20 +153,14 @@ extension TimelinePageView {
     }
     mediaItem = item
   }
+
   func restoreGalleryViewport() {
     defer { mediaRenderingID = nil }
     guard let generation = mediaRenderingID,
       model.owns(query: query, account: account),
       let anchor = model.releaseViewport(renderingID: generation)
     else { return }
-    handledEffect = pageState?.revision ?? handledEffect
-    if usesUIKitContainer {
-      enqueueUIKitScrollRequest(.anchor(anchor))
-      return
-    }
-    // A visible row may keep the same content coordinates and emit no geometry change.
-    // Reuse its measurement; only ask for the identity when the lazy row is off screen.
-    scroll(to: anchor, onScreen: model.isVisible(anchor.entryID))
+    enqueueScrollRequest(.anchor(anchor))
   }
 
   func gallery(_ item: GalleryItem) -> some View {
@@ -307,91 +169,11 @@ extension TimelinePageView {
       .accessibilityIdentifier("gallery-container")
   }
 
-  func observeVisibleEntries(_ entries: [EntryIdentity], renderingID: UUID) {
-    guard onScreen, exposureEnabled, model.owns(query: query, account: account),
-      model.renderingID == renderingID
-    else { return }
-    if supportsLocalSearch { localOriginalVisible = entries }
-    if !restored, [TimelineCacheState.fresh, .stale].contains(model.cacheState),
-      let saved = pageState?.viewport,
-      saved.entryID != rows.first?.id.entryID || saved.offset > 0
-    {
-      model.setPendingViewportCorrection(model.projectedAnchor(saved), renderingID: renderingID)
-    }
-    if !model.isSearchingLoadedPosts { model.visibleEntries(entries, renderingID: renderingID) }
-    if let target = correction, let y = model.visibleContentPosition(target.entryID) {
-      correctionContentY = y
-      applyCorrectionIfMeasured()
-    } else if let target = correction, !entries.isEmpty, !model.isSearchingLoadedPosts,
-      measurements.correctionMoves.recover()
-    {
-      // The correction settled where its row is not on screen. Bring the row back by identity
-      // and correct again from the frame it reports once it is laid out.
-      correctionContentY = nil
-      position.scrollTo(
-        id: model.renderingIdentity(for: EntryIdentity(query: query, entryID: target.entryID)),
-        anchor: .top)
-    }
-  }
-
-  func observeScrollMetrics(_ old: ScrollMetrics, _ new: ScrollMetrics, renderingID: UUID) {
-    guard model.owns(query: query, account: account), model.renderingID == renderingID else {
-      return
-    }
-    measurements.containerWidth = new.containerWidth
-    measurements.containerHeight = new.containerHeight
-    measurements.scrollRange = new.range
-    guard onScreen, exposureEnabled else { return }
-    let nextAtTop = new.normalizedOffset <= 2
-    if atTop != nextAtTop { atTop = nextAtTop }
-    measurements.readingChrome.observe(
-      offset: new.normalizedOffset,
-      userScrolling: scrollPhase == .interacting || scrollPhase == .decelerating,
-      mode: chromeMode,
-      enabled: ReadingChromeState.supports(query) && exposureIsActive && !reduceMotion
-        && !model.isSearchingLoadedPosts,
-      scrollableDistance: new.range?.upper ?? 0,
-      layoutChanged: old.containerHeight != new.containerHeight
-        || old.bottomInset != new.bottomInset
-        || abs((old.normalizedOffset - old.offset) - (new.normalizedOffset - new.offset)) > 0.5,
-      coasting: scrollPhase == .decelerating)
-    if measurements.surface.chromeHidden != measurements.readingChrome.hidden {
-      measurements.surface.chromeHidden = measurements.readingChrome.hidden
-      syncReadingChrome(animated: !reduceMotion)
-    }
-    model.recordScrollOffset(
-      new.offset, renderingID: renderingID, normalizedOffset: new.normalizedOffset)
-    measurements.normalizedScrollOffset = new.normalizedOffset
-    measurements.correctionMoves.reported()
-    recordTimelineScrollEvent(
-      [
-        "event": "geometry", "offset": String(describing: new.offset),
-        "normalizedOffset": String(describing: new.normalizedOffset),
-        "topInset": String(describing: new.normalizedOffset - new.offset),
-        "lower": String(describing: new.range?.lower),
-        "upper": String(describing: new.range?.upper),
-        "contentHeight": String(describing: new.range?.contentHeight),
-        "visibleHeight": String(describing: new.range?.visibleHeight),
-        "containerHeight": String(describing: new.containerHeight),
-        "visibleRectHeight": String(describing: new.visibleRectHeight),
-        "bottomInset": String(describing: new.bottomInset),
-        "measuredContentHeight": String(describing: measurements.scrollContentHeight),
-        "pendingAnchorOffset": String(describing: correction?.offset),
-      ], syncModel: true)
-    applyCorrectionIfMeasured()
-    if onScreen, exposureEnabled, scenePhase == .active,
-      measurements.pagination.shouldLoadOlder(nearBottom: new.nearBottom, phase: scrollPhase),
-      model.loadOlderIfAvailable()
-    {
-      measurements.pagination.didRequest()
-    }
-  }
-
   func startPage() {
     let input = Input(
       query: query, account: account, reader: ObjectIdentifier(reader),
       filtersSettled: filters.settled, initialMedia: initialMedia)
-    // A covered page keeps its rows and ScrollPosition: they are also the return zoom
+    // A covered page keeps its rows and collection controller: they are also the return zoom
     // sources. Its model is released when SwiftUI removes this page's state entirely.
     if mediaInput == input, model.owns(query: query, account: account), filters.settled {
       synchronizeActivity()
@@ -401,9 +183,6 @@ extension TimelinePageView {
     // A different account or page still drops the previous presentation immediately.
     replacePageInput(input)
     capturePreheatedFocalPost()
-    restored = false
-    handledEffect = 0
-    clearCorrection()
     revealed = []
     homeReselection.reset()
     resetReadingChrome()
@@ -437,24 +216,11 @@ extension TimelinePageView {
         measurements.surface.sectionControlsPinned = false
         measurements.surface.sectionControlsHeight = 0
         measurements.surface.headerScrolledOut = false
-        // The new query may restore its own saved anchor once its page arrives. Until
-        // then it starts at the top, without carrying the previous query's scroll target.
-        var initialPosition = ScrollPosition(idType: TimelineRowRenderingIdentity.self)
-        initialPosition.scrollTo(edge: .top)
-        position = initialPosition
-        measurements.scrollRange = nil
-        measurements.scrollContentHeight = nil
-        measurements.containerWidth = 0
         measurements.containerHeight = 0
-        measurements.normalizedScrollOffset = 0
-        uiKitScrollRequest = nil
+        scrollRequest = nil
         topStatusBarHeight = 0
         typeControlsBarHeight = 0
-        correctionContentY = nil
         retainedPreheatedPost = nil
-        localOriginalVisible = []
-        localResultPosition = ScrollPosition(idType: TimelineRowRenderingIdentity.self)
-        scrollPhase = .idle
         atTop = true
       }
       let samePost =
@@ -506,6 +272,315 @@ extension TimelinePageView {
     if retainedPreheatedPost == nil { capturePreheatedFocalPost() }
   }
 
+  func resetReadingChrome() {
+    measurements.nextChromeResetSequence &+= 1
+    #if canImport(UIKit)
+      measurements.collectionController?.resetReadingChromeFromPage()
+    #endif
+    if measurements.surface.chromeHidden {
+      measurements.surface.chromeHidden = false
+      syncReadingChrome(animated: false)
+    }
+  }
+
+  @ViewBuilder var readingStatus: some View {
+    let saved = model.cacheState == .stale || model.cacheState == .entityOnly
+    let offline = !networkSatisfied || refreshFailure == .offline
+    let hasPreheatedOffline: Bool = {
+      if case .recoverableFailure(_, .offline) = preheatedDisplay { true } else { false }
+    }()
+    let statusFailure = showsInlineDetailRecovery ? nil : refreshFailure
+    if !rows.isEmpty || model.isSearchingLoadedPosts || hasPreheatedOffline {
+      if let recovery = sessionRecovery, !offline {
+        TimelineAuthRecoveryBar(recovery: recovery)
+      } else if offline || saved || statusFailure != nil {
+        HStack(alignment: .center, spacing: ReadingStyle.columnSpacing) {
+          // At regular sizes the statuses share one line in a compact capsule; at
+          // accessibility sizes each takes its own lines.
+          let statusLayout =
+            dynamicType.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 10))
+          statusLayout {
+            if offline {
+              // Offline is the one status that changes what can be done, so it reads at
+              // primary contrast instead of as a caption.
+              Label {
+                Text("Offline")
+              } icon: {
+                Image(systemName: "wifi.slash").accessibilityHidden(true)
+              }
+              .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+              .accessibilityIdentifier("timeline-offline")
+            } else if let failure = statusFailure {
+              Label(message(failure), systemImage: "exclamationmark.circle")
+                .accessibilityIdentifier("timeline-failure")
+            }
+            if saved {
+              Label {
+                Text("Showing cached content")
+              } icon: {
+                Image(systemName: "clock").accessibilityHidden(true)
+              }
+              .accessibilityIdentifier("timeline-saved-content")
+            }
+          }
+          .labelStyle(.titleAndIcon)
+          .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
+          .padding(.horizontal, dynamicType.isAccessibilitySize ? 0 : 10)
+          .padding(.vertical, dynamicType.isAccessibilitySize ? 0 : 5)
+          .background {
+            if !dynamicType.isAccessibilitySize {
+              Capsule().fill(.quaternary.opacity(0.6))
+            }
+          }
+          Spacer(minLength: 0)
+          if let failure = statusFailure, Self.canRetry(failure) {
+            Button {
+              model.load(.refresh)
+            } label: {
+              Text("Retry").minimumTapTarget()
+            }
+            .disabled(
+              model.hasActiveLoad || model.cooldown.waiting || !networkSatisfied
+            )
+            .accessibilityIdentifier("timeline-status-retry")
+          }
+        }
+        .font(.caption).foregroundStyle(.secondary).padding(.horizontal, ReadingStyle.pageInset)
+        .padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).background(.bar)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("timeline-reading-status")
+      }
+    }
+  }
+
+  var readingStatusInputs: TimelineReadingStatusInputs {
+    let hasPreheatedOffline: Bool = {
+      if case .recoverableFailure(_, .offline) = preheatedDisplay { true } else { false }
+    }()
+    let statusFailure = showsInlineDetailRecovery ? nil : refreshFailure
+    return TimelineReadingStatusInputs(
+      hasContent: !rows.isEmpty || model.isSearchingLoadedPosts || hasPreheatedOffline,
+      offline: !networkSatisfied || refreshFailure == .offline,
+      saved: model.cacheState == .stale || model.cacheState == .entityOnly,
+      failed: sessionRecovery != nil || (statusFailure != nil && statusFailure != .offline))
+  }
+
+  /// One subtitle modifier for every status so toggling "Showing cached content" never changes the
+  /// view identity of the reading page or tears down its collection controller.
+  func readingStatusNavigation<Content: View>(_ content: Content) -> some View {
+    content.modifier(
+      TimelineReadingStatusNavigation(
+        ownsNavigationChrome: ownsNavigationChrome, exposureEnabled: exposureEnabled,
+        surface: measurements.surface, inputs: readingStatusInputs,
+        supportsChrome: ReadingChromeState.supports(query),
+        exposureIsActive: exposureIsActive, reduceMotion: reduceMotion))
+  }
+
+  var localSearchControls: some View {
+    LoadedPostSearchBar(
+      model: model, bookmarks: query.timeline == .bookmarks, placeholder: localSearchPlaceholder,
+      scope: localSearchScope, focus: $localSearchFocused)
+  }
+
+  nonisolated static func firstCommunity(in rows: [TimelineEntryRow]) -> CommunitySummary? {
+    for row in rows {
+      for child in row.children {
+        if case .community(let community) = child.content {
+          return community
+        }
+      }
+    }
+    return nil
+  }
+
+  nonisolated static func containsAvailablePost(
+    _ id: PostIdentity, in rows: [TimelineEntryRow]
+  ) -> Bool {
+    rows.contains { row in
+      row.children.contains { child in
+        if case .post(let post) = child.content {
+          return post.available && post.id == id
+        }
+        return false
+      }
+    }
+  }
+
+  static func appendContinuationTitle(for query: QueryIdentity) -> LocalizedStringKey {
+    if query.timeline == .notifications {
+      return "Load older notifications"
+    }
+    if query.timeline == .bookmarks {
+      return "Load more bookmarks"
+    }
+    if Self.isPeopleContinuation(query) {
+      return "Load more people"
+    }
+    if query.timeline == .userLists || query.timeline == .lists
+      || query.timeline == .listDiscovery
+    {
+      return "Load more lists"
+    }
+    if query.timeline == .communities || query.timeline == .communityDiscovery {
+      return "Load more communities"
+    }
+    return "Load older posts"
+  }
+
+  private nonisolated static func isPeopleContinuation(_ query: QueryIdentity) -> Bool {
+    query.timeline == .userDirectory || query.timeline == .listFollowers
+      || query.timeline == .listMembers || (query.timeline == .search && query.child == "user")
+      || query.timeline == .communityMembers
+      || (query.timeline == .postInteractions && query.child == "reposts")
+  }
+
+  var offersWindowNavigationFallback: Bool {
+    Self.offersWindowNavigationFallback(
+      windowWasTrimmed: pageState?.windowWasTrimmed == true, facts: pageFacts)
+  }
+
+  nonisolated static func offersWindowNavigationFallback(
+    windowWasTrimmed: Bool, facts: TimelinePageFacts
+  ) -> Bool {
+    windowWasTrimmed && !facts.hasVisibleWindowGap
+  }
+
+  var hasRemoteContinuation: Bool {
+    pagePhase != .opening && pageState?.loads[.refresh].isLoading != true
+      && TimelineContinuation.hasMore(in: pageState)
+  }
+
+  var emptySectionTitle: LocalizedStringKey {
+    if query.child == ProfileSection.media.rawValue { return "No media yet" }
+    if query.child == ProfileSection.replies.rawValue { return "No replies yet" }
+    if query.child == ProfileSection.reposts.rawValue { return "No reposts yet" }
+    if query.child == ProfileSection.articles.rawValue { return "No articles yet" }
+    // The header counts posts X did not return here, so the title does not say none exist.
+    if (ownerPostCount ?? 0) > 0 { return "No posts to show" }
+    return "No posts yet"
+  }
+
+  var emptySectionTitleSignatureKey: String {
+    if query.child == ProfileSection.media.rawValue { return "media" }
+    if query.child == ProfileSection.replies.rawValue { return "replies" }
+    if query.child == ProfileSection.reposts.rawValue { return "reposts" }
+    if query.child == ProfileSection.articles.rawValue { return "articles" }
+    return (ownerPostCount ?? 0) > 0 ? "posts-filtered" : "posts-empty"
+  }
+
+  var ownerPostCount: Int? { model.facts.ownerPostCount }
+
+  var keyboardPageActive: Bool {
+    model.owns(query: query, account: account) && onScreen && scenePhase == .active
+      && exposureEnabled && mediaItem == nil && filters.settled
+  }
+
+  func updateKeyboardClaim() {
+    guard let tab = keyboardTab else { return }
+    keyboard?.update(
+      ReadingKeyboardClaim(
+        page: zoomScope.id, owner: account, query: query, tab: tab, depth: keyboardDepth,
+        enabled: keyboardPageActive, filterRevision: filters.revision, revealed: revealed,
+        selectionID: keyboardSelection?.id, selection: keyboardSelection,
+        model: model, scope: zoomScope))
+  }
+
+  /// Lifecycle belongs to this page's current model, whereas geometry and row events keep
+  /// their captured rendering IDs to reject events from old content.
+  func synchronizeActivity() {
+    guard model.owns(query: query, account: account) else { return }
+    let current = model.renderingID
+    model.sceneActivity(readIsActive, renderingID: current)
+    model.exposureActive(exposureIsActive, renderingID: current)
+    updateKeyboardClaim()
+  }
+
+  var readIsActive: Bool {
+    onScreen && scenePhase == .active && pageVisible
+  }
+
+  var exposureIsActive: Bool {
+    onScreen && scenePhase == .active && exposureEnabled && mediaItem == nil
+  }
+
+  var refreshFailure: TimelineFailure? {
+    for direction in [LoadDirection.refresh, .prepend] {
+      if case .failed(let error) = pageState?.loads[direction] { return error }
+    }
+    return nil
+  }
+
+  func presentMediaIfNeeded() {
+    guard !handledMedia, let initialMedia else { return }
+    let index: Int
+    switch initialMedia {
+    case .photo(let value), .video(let value): index = value
+    }
+    guard let focalPostID = Self.routeFocalPostID(query),
+      let selection = Self.mediaDeepLinkSelection(
+        focalPostID: focalPostID, index: index, rows: rows,
+        settings: sensitiveSettings?.settings(for: account))
+    else { return }
+    presentGallery(
+      GalleryItem(
+        media: selection.media, owner: account, collection: selection.collection,
+        post: selection.post, appearance: selection.appearance,
+        playbackContext: selection.playbackPlacement.map { playbackResumeScope.context($0) },
+        access: selection.access ?? MediaAccess(warning: nil, isRevealed: false)))
+    handledMedia = true
+  }
+
+  /// The route names one post; `/photo/N` opens only that post's media.
+  nonisolated static func routeFocalPostID(_ query: QueryIdentity) -> PostIdentity? {
+    guard query.timeline == .post, let owner = query.owner, !owner.isEmpty else { return nil }
+    return PostIdentity(postID: owner)
+  }
+
+  /// Select the focal child before any duplicate occurrence, and never fall back to another
+  /// post when the focal post's media is missing or masked.
+  nonisolated static func mediaDeepLinkSelection(
+    focalPostID: PostIdentity?, index: Int, rows: [TimelineEntryRow],
+    settings: SensitiveMediaSettings? = nil
+  ) -> MediaDeepLinkSelection? {
+    guard let focalPostID, index >= 0 else { return nil }
+    let children = rows.flatMap { row in row.children.map { (row.id, row.focalChildID, $0) } }
+    func post(in child: TimelineChildRow) -> PostRowModel? {
+      guard case .post(let post) = child.content,
+        post.appearance?.post == focalPostID || (post.appearance == nil && post.id == focalPostID)
+      else { return nil }
+      return post
+    }
+    let focalChild = children.first { _, focalID, child in
+      focalID == child.id && post(in: child) != nil
+    }
+    let selected = focalChild ?? children.first { _, _, child in post(in: child) != nil }
+    guard let selected, let post = post(in: selected.2),
+      post.media.indices.contains(index),
+      post.mediaAccess(settings: settings, revealed: false).isAllowed
+    else { return nil }
+    return MediaDeepLinkSelection(
+      post: post.id ?? focalPostID, media: post.media[index], collection: post.media,
+      appearance: post.appearance,
+      playbackPlacement: MediaPlaybackPlacement(
+        entry: selected.0, child: selected.2.id, post: post.id ?? focalPostID),
+      access: post.mediaAccess(settings: settings))
+  }
+
+  /// A page left empty by a failed read can be read again by hand. Unavailable live updates
+  /// stay unavailable, and without a network path the page reads again by itself.
+  static func canRetry(_ failure: TimelineFailure) -> Bool {
+    switch failure {
+    case .transport, .decoding, .cancelled, .superseded, .verification, .localThrottle,
+      .rateLimited:
+      true
+    case .unavailable, .offline, .accountAccess: false
+    }
+  }
+
+  func message(_ failure: TimelineFailure) -> LocalizedStringKey {
+    TimelineFailureLabel.key(failure)
+  }
 }
 
 /// Hosts the floating new-posts notice in its own observation scope, so toggling bar hiding or

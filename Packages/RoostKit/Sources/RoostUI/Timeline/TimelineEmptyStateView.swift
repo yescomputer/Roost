@@ -25,12 +25,9 @@ struct TimelineEmptyStateView: View {
   let retryDisabled: Bool
   let createList: (() -> Void)?
   let listCreationDisabled: Bool
-  var fillsAvailableHeight = true
-  var verticalPaddingWhenCompact = true
+  var verticalPadding = true
   var body: some View {
-    if fillsAvailableHeight {
-      content.containerRelativeFrame(.vertical)
-    } else if verticalPaddingWhenCompact {
+    if verticalPadding {
       content.padding(.vertical, 24)
     } else {
       content
@@ -352,30 +349,17 @@ extension Optional where Wrapped == DirectionLoadState {
 }
 
 @MainActor final class TimelineScrollMeasurements {
-  var pagination = TimelinePaginationTrigger()
-  var readingChrome = ReadingChromeState()
   /// Scroll-driven UI surface flags read only by leaf overlays/modifiers, never `TimelinePageView.body`.
   let surface = TimelineScrollSurfaceState()
-  var scrollRange: ScrollOffsetRange?
-  var scrollContentHeight: CGFloat?
-  var containerWidth: CGFloat = 0
   var containerHeight: CGFloat = 0
-  var normalizedScrollOffset: CGFloat = 0
-  var correctionMoves = ScrollCorrectionMoves()
-  // Scroll and restore bookkeeping that nothing draws. Kept here instead of in view state, a
-  // change of phase or of the visible rows does not redraw the page.
+  // Scroll bookkeeping that nothing draws. Kept here instead of in view state so updates
+  // never redraw the page.
   var atTop = true
-  var scrollPhase = ScrollPhase.idle
   var visibleNotifications: [String] = []
-  var localOriginalVisible: [EntryIdentity] = []
-  var correction: ViewportAnchor?
-  var correctionContentY: CGFloat?
-  var restored = false
-  var handledEffect: UInt64 = 0
-  var nextUIKitScrollSequence: UInt64 = 0
+  var nextScrollRequestSequence: UInt64 = 0
   var nextChromeResetSequence: UInt64 = 0
   #if canImport(UIKit)
-    weak var uiKitController: TimelineCollectionViewController?
+    weak var collectionController: TimelineCollectionViewController?
   #endif
   /// Weak handle to the forwarder owned by the page's `articleNavigation` environment value so
   /// closures capturing the page do not retain `TimelineScrollMeasurements` in a cycle.
@@ -389,33 +373,9 @@ extension TimelinePageView {
     get { measurements.atTop }
     nonmutating set { measurements.atTop = newValue }
   }
-  var scrollPhase: ScrollPhase {
-    get { measurements.scrollPhase }
-    nonmutating set { measurements.scrollPhase = newValue }
-  }
   var visibleNotifications: [String] {
     get { measurements.visibleNotifications }
     nonmutating set { measurements.visibleNotifications = newValue }
-  }
-  var localOriginalVisible: [EntryIdentity] {
-    get { measurements.localOriginalVisible }
-    nonmutating set { measurements.localOriginalVisible = newValue }
-  }
-  var correction: ViewportAnchor? {
-    get { measurements.correction }
-    nonmutating set { measurements.correction = newValue }
-  }
-  var correctionContentY: CGFloat? {
-    get { measurements.correctionContentY }
-    nonmutating set { measurements.correctionContentY = newValue }
-  }
-  var restored: Bool {
-    get { measurements.restored }
-    nonmutating set { measurements.restored = newValue }
-  }
-  var handledEffect: UInt64 {
-    get { measurements.handledEffect }
-    nonmutating set { measurements.handledEffect = newValue }
   }
 }
 

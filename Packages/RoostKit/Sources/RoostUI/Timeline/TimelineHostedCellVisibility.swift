@@ -59,19 +59,12 @@ import SwiftUI
   }
 }
 
-/// Bridges visibility for both the UIKit-hosted cell path (controller-driven with synchronous
-/// offscreen teardown) and the legacy SwiftUI `ScrollView` path (`.onScrollVisibilityChange`).
+/// Bridges controller-driven cell visibility and synchronous offscreen teardown into hosted
+/// collection cells. Outside a collection cell (such as previews), leaves content unchanged.
 struct TimelineCellVisibilityModifier: ViewModifier {
   enum Threshold {
     case tenth
     case half
-
-    var value: Double {
-      switch self {
-      case .tenth: 0.1
-      case .half: 0.5
-      }
-    }
 
     @MainActor func isVisible(in cell: TimelineHostedCellVisibility) -> Bool {
       switch self {
@@ -104,9 +97,7 @@ struct TimelineCellVisibilityModifier: ViewModifier {
           hostedVisibility.unregisterOffscreenCleanup(id: cleanupID)
         }
     } else {
-      content.onScrollVisibilityChange(threshold: threshold.value) { visible in
-        onVisibilityChange(visible)
-      }
+      content
     }
   }
 }

@@ -359,7 +359,7 @@ private struct AppearanceSettingsView: View {
   }
 }
 
-private struct TabBarSettingsView: View {
+struct TabBarSettingsView: View {
   let preferences: PreferencesModel
   let canReadOwnLikes: Bool
   let canUseChat: Bool
@@ -456,7 +456,7 @@ private struct TabBarSettingsView: View {
 
       PreferencesStatus(preferences: preferences)
     }
-    .alwaysEditing(writable)
+    .alwaysEditing(writable, refreshTrigger: Set(configuration.tabs))
     .accessibilityIdentifier("tab-bar-settings")
     .navigationTitle("Bottom tab bar")
   }
@@ -486,18 +486,6 @@ private struct TabBarSettingsView: View {
       }
       .accessibilityIdentifier("tab-bar-remove-" + tab.rawValue)
     }
-  }
-}
-
-extension View {
-  /// A reorderable list that is always in edit mode while it can be changed, so it needs no
-  /// Edit button; read-only, it shows no handles.
-  func alwaysEditing(_ active: Bool) -> some View {
-    #if os(iOS)
-      environment(\.editMode, .constant(active ? .active : .inactive))
-    #else
-      self
-    #endif
   }
 }
 

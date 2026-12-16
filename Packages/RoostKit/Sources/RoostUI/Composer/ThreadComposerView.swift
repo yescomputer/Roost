@@ -373,16 +373,12 @@
       guard wasEditing, editMode.isEditing, model.canEdit, !model.sendDelay.locksEditing else {
         return
       }
-      // SwiftUI List cells inserted while editMode is already active (and briefly non-editable
-      // during save) miss their remove/reorder accessories until editMode cycles once.
       refreshingEditMode = true
       defer { refreshingEditMode = false }
-      var transaction = Transaction()
-      transaction.disablesAnimations = true
-      withTransaction(transaction) { editMode = .inactive }
-      try? await Task.sleep(for: .milliseconds(20))
-      guard model.canEdit, !model.sendDelay.locksEditing else { return }
-      withTransaction(transaction) { editMode = .active }
+      await ListEditModeRefresh.cycle(
+        { editMode = $0 },
+        shouldRestore: { model.canEdit && !model.sendDelay.locksEditing }
+      )
     }
 
     private func scrollPartIfNeeded(

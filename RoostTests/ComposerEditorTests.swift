@@ -541,4 +541,112 @@ private actor ComposerLayoutTestPublisher: PostCreating, ThreadPostVerifying {
       return firstText.maxY <= tools.minY + 1 && firstRemaining.maxY <= tools.minY + 1
     }
   }
+
+  private struct HostedComposerLayoutHarness: View {
+    let model: ComposerModel
+    let box: RenderedFramesBox
+    let size: CGSize
+    var body: some View {
+      ComposerView(model: model)
+        .frame(width: size.width, height: size.height)
+        .environment(\.locale, Locale(identifier: "en_US"))
+        .environment(\.dynamicTypeSize, box.dynamicType)
+        .onPreferenceChange(ComposerRenderedFramesKey.self) { box.frames = $0 }
+    }
+  }
+
+  private func findFirstResponder(in root: UIView) -> UIView? {
+    if root.isFirstResponder { return root }
+    for subview in root.subviews {
+      if let found = findFirstResponder(in: subview) { return found }
+    }
+    return nil
+  }
+
+  @Test(arguments: [false, true])
+  func addingPollChoiceFocusesAndScrollsNewChoiceAboveToolsAndRemovalKeepsKeyboard(
+    imagePoll: Bool
+  ) async throws {
+    let owner = AccountRef(id: AccountID(userID: "poll-layout-user"), sessionGeneration: 1)
+    let database = try await makeAccountDatabase(owner: owner)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    let draft = Draft(owner: owner.id, target: .newPost, text: "Poll question")
+    let model = ComposerModel(
+      owner: owner, draft: draft, drafts: DraftStore(persistence: database),
+      attachments: AttachmentStore(root: root))
+    model.addPoll()
+    if imagePoll { model.usePollImages() }
+    let choicesBefore = try #require(model.poll?.choices)
+    model.setPollChoice("bb", for: choicesBefore[1].id)
+
+    let box = RenderedFramesBox()
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let oldKey = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    let host = UIHostingController(
+      rootView: HostedComposerLayoutHarness(
+        model: model, box: box, size: CGSize(width: 440, height: 540)))
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer {
+      window.endEditing(true)
+      window.isHidden = true
+      window.rootViewController = nil
+      oldKey?.makeKey()
+    }
+
+    try await waitForNativeFrame(timeout: .seconds(5)) {
+      host.view.layoutIfNeeded()
+      return box.frames["composer-poll-choice-2"]?.first != nil
+        && box.frames["composer-add-poll-choice"]?.first != nil
+        && box.frames["composer-insert-tools"]?.first != nil
+    }
+
+    // Focus Choice 2 before tapping "Add choice".
+    let textViewsBefore = findTextViews(in: host.view)
+      .sorted { $0.convert($0.bounds, to: nil).minY < $1.convert($1.bounds, to: nil).minY }
+    let choice2Field = try #require(textViewsBefore.last)
+    _ = choice2Field.becomeFirstResponder()
+    try await waitForNativeFrame(timeout: .seconds(3)) { choice2Field.isFirstResponder }
+
+    // Add Choice 3 while Choice 2 has focus: Choice 3 must take focus and scroll (along with
+    // "Add choice") strictly above composer-insert-tools.
+    let choice3ID = try #require(model.addPollChoice())
+
+    try await waitForNativeFrame(timeout: .seconds(5)) {
+      host.view.layoutIfNeeded()
+      guard model.poll?.choices.count == 3,
+        let choice3Frame = box.frames["composer-poll-choice-3"]?.first,
+        let addChoiceFrame = box.frames["composer-add-poll-choice"]?.first,
+        let toolsFrame = box.frames["composer-insert-tools"]?.first,
+        let responder = self.findFirstResponder(in: host.view)
+      else { return false }
+      let responderFrame = responder.convert(responder.bounds, to: nil)
+      let choice3Focused = abs(responderFrame.minY - choice3Frame.minY) < 20
+      return choice3Focused
+        && choice3Frame.maxY <= toolsFrame.minY + 1
+        && addChoiceFrame.maxY <= toolsFrame.minY + 1
+    }
+    let choice3Frame = try #require(box.frames["composer-poll-choice-3"]?.first)
+    let addChoiceFrame = try #require(box.frames["composer-add-poll-choice"]?.first)
+    let toolsFrame = try #require(box.frames["composer-insert-tools"]?.first)
+    #expect(
+      choice3Frame.maxY <= toolsFrame.minY + 1,
+      "Choice 3 \(choice3Frame) below tools \(toolsFrame)")
+    #expect(
+      addChoiceFrame.maxY <= toolsFrame.minY + 1,
+      "Add choice \(addChoiceFrame) below tools \(toolsFrame)")
+
+    // Removing the focused Choice 3 moves focus to an adjacent choice instead of dropping keyboard.
+    model.removePollChoice(choice3ID)
+    try await waitForNativeFrame(timeout: .seconds(5)) {
+      host.view.layoutIfNeeded()
+      return model.poll?.choices.count == 2 && self.findFirstResponder(in: host.view) != nil
+    }
+    #expect(findFirstResponder(in: host.view) != nil)
+  }
 }

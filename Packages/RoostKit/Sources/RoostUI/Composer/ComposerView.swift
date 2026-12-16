@@ -564,9 +564,16 @@
                 proxy.scrollTo("composer-body", anchor: .top)
               }
             }
+            .onChange(of: focusedPollChoice) {
+              if let focusedPollChoice { scrollToPollChoice(focusedPollChoice, proxy: proxy) }
+            }
+            .onChange(of: model.poll?.choices.map(\.id)) { previous, current in
+              handlePollChoiceIDsChanged(previous: previous, current: current, proxy: proxy)
+            }
             .onChange(of: geometry.size) {
               if let focusedPollChoice {
-                proxy.scrollTo(focusedPollChoice, anchor: .top)
+                proxy.scrollTo(
+                  ComposerPollSection.choiceScrollAnchor(focusedPollChoice), anchor: .top)
               } else if let focusedALT {
                 proxy.scrollTo(ComposerAttachmentRowView.altAnchor(focusedALT))
               } else if editorFocused {
@@ -610,6 +617,7 @@
         }
       }
       .composerToolCapsule(identifier: "composer-insert-tools")
+      .reportComposerFrame("composer-insert-tools")
       .disabled(model.sendDelay.locksEditing)
     }
 

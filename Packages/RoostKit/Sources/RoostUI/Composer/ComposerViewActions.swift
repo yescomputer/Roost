@@ -564,5 +564,43 @@
       default: EmptyView()
       }
     }
+
+    func handlePollChoiceIDsChanged(
+      previous: [UUID]?, current: [UUID]?, proxy: ScrollViewProxy
+    ) {
+      guard let previous, previous.count >= 2, let current, !current.isEmpty else { return }
+      if current.count > previous.count,
+        let added = current.last(where: { !previous.contains($0) })
+      {
+        if focusedPollChoice != added { focusedPollChoice = added }
+        scrollToPollChoice(added, proxy: proxy)
+      } else if current.count < previous.count,
+        let focused = focusedPollChoice, !current.contains(focused),
+        let next = ComposerPollFocusPolicy.nextFocusedChoiceAfterRemoval(
+          removingID: focused, focusedID: focused, choiceIDs: previous)
+      {
+        focusedPollChoice = next
+      }
+    }
+
+    func scrollToPollChoice(_ id: UUID, proxy: ScrollViewProxy) {
+      let anchor = ComposerPollSection.choiceScrollAnchor(id)
+      let scroll = {
+        if reduceMotion {
+          proxy.scrollTo(anchor, anchor: .top)
+        } else {
+          withAnimation(.default) { proxy.scrollTo(anchor, anchor: .top) }
+        }
+      }
+      scroll()
+      Task { @MainActor in
+        await Task.yield()
+        guard focusedPollChoice == id else { return }
+        scroll()
+        try? await Task.sleep(for: .milliseconds(200))
+        guard focusedPollChoice == id else { return }
+        scroll()
+      }
+    }
   }
 #endif

@@ -13,6 +13,23 @@ import RoostText
 /// first and sends it through the account's publish coordinator; only a post X confirmed removes
 /// the draft. HEIF/HEIC photos are prepared as JPEG; unsupported attachments stay drafts.
 
+public nonisolated enum ComposerPollFocusPolicy {
+  /// Keeps keyboard focus on an adjacent choice when removing the currently focused choice;
+  /// removing an unfocused choice leaves focus unchanged.
+  public static func nextFocusedChoiceAfterRemoval(
+    removingID: UUID,
+    focusedID: UUID?,
+    choiceIDs: [UUID]
+  ) -> UUID? {
+    guard focusedID == removingID else { return focusedID }
+    guard let index = choiceIDs.firstIndex(of: removingID) else { return nil }
+    var remaining = choiceIDs
+    remaining.remove(at: index)
+    guard !remaining.isEmpty else { return nil }
+    return remaining[min(index, remaining.count - 1)]
+  }
+}
+
 extension ComposerModel {
   public var canSave: Bool {
     !mediaIntentLocked && !editingMedia && saveState != .saving && !checkingPublication
@@ -173,10 +190,13 @@ extension ComposerModel {
     edited = true
   }
 
-  public func addPollChoice() {
-    guard canAddPollChoice else { return }
-    poll?.choices.append(.init(label: ""))
+  @discardableResult
+  public func addPollChoice() -> UUID? {
+    guard canAddPollChoice else { return nil }
+    let choice = DraftPoll.Choice(label: "")
+    poll?.choices.append(choice)
     edited = true
+    return choice.id
   }
 
   public func removePollChoice(_ id: UUID) {

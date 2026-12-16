@@ -1938,6 +1938,52 @@ import UniformTypeIdentifiers
     #expect(model.url(for: replacement) == nil)
   }
 
+  @Test func addPollChoiceReturnsNewChoiceIDAndFocusPolicyMovesToAdjacentChoiceOnRemoval()
+    async throws
+  {
+    let database = try await PersistenceActor.open(inMemory: true)
+    let owner = try await installOfflineLogin(userID: "poll-focus", in: database)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let model = ComposerModel(
+      owner: owner, draft: Draft(owner: owner.id, target: .newPost, text: ""),
+      drafts: DraftStore(persistence: database),
+      attachments: AttachmentStore(root: root))
+
+    model.addPoll()
+    let third = try #require(model.addPollChoice())
+    #expect(model.poll?.choices.last?.id == third)
+    let fourth = try #require(model.addPollChoice())
+    #expect(model.poll?.choices.last?.id == fourth)
+    #expect(model.addPollChoice() == nil)
+
+    let ids = try #require(model.poll?.choices.map(\.id))
+    // Removing the focused last choice moves focus to the previous choice.
+    #expect(
+      ComposerPollFocusPolicy.nextFocusedChoiceAfterRemoval(
+        removingID: ids[3], focusedID: ids[3], choiceIDs: ids
+      ) == ids[2])
+    // Removing a focused middle choice moves focus to the next adjacent choice.
+    #expect(
+      ComposerPollFocusPolicy.nextFocusedChoiceAfterRemoval(
+        removingID: ids[1], focusedID: ids[1], choiceIDs: ids
+      ) == ids[2])
+    // Removing a focused first choice moves focus to the next adjacent choice.
+    #expect(
+      ComposerPollFocusPolicy.nextFocusedChoiceAfterRemoval(
+        removingID: ids[0], focusedID: ids[0], choiceIDs: ids
+      ) == ids[1])
+    // Removing an unfocused choice preserves the current focus.
+    #expect(
+      ComposerPollFocusPolicy.nextFocusedChoiceAfterRemoval(
+        removingID: ids[2], focusedID: ids[0], choiceIDs: ids
+      ) == ids[0])
+    #expect(
+      ComposerPollFocusPolicy.nextFocusedChoiceAfterRemoval(
+        removingID: ids[2], focusedID: nil, choiceIDs: ids
+      ) == nil)
+  }
+
 }
 
 private final class CountingAttachmentStore: ForwardingAttachmentStoring {

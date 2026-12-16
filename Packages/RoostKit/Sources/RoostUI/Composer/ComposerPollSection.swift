@@ -16,6 +16,12 @@
     @State private var confirmingTextOnly = false
     @Environment(\.dynamicTypeSize) private var dynamicType
 
+    /// Scroll anchor for a poll choice row so its title, field and (for image polls) photo
+    /// controls scroll cleanly above the bottom tools.
+    static func choiceScrollAnchor(_ id: UUID) -> String {
+      "composer-poll-choice-row-" + id.uuidString
+    }
+
     var body: some View {
       if let poll = model.poll {
         Section {
@@ -47,6 +53,13 @@
                 Spacer()
                 if poll.choices.count > 2 {
                   Button(role: .destructive) {
+                    let nextFocus = ComposerPollFocusPolicy.nextFocusedChoiceAfterRemoval(
+                      removingID: choice.id,
+                      focusedID: focusedChoice.wrappedValue,
+                      choiceIDs: poll.choices.map(\.id))
+                    if focusedChoice.wrappedValue == choice.id {
+                      focusedChoice.wrappedValue = nextFocus
+                    }
                     model.removePollChoice(choice.id)
                   } label: {
                     Label("Remove Choice \(index + 1)", systemImage: "minus.circle")
@@ -70,11 +83,11 @@
                 in: RoundedRectangle(cornerRadius: ReadingStyle.controlRadius)
               )
               .focused(focusedChoice, equals: choice.id)
+              .reportComposerFrame("composer-poll-choice-\(index + 1)")
               .accessibilityIdentifier("composer-poll-choice-\(index + 1)")
               // A text size change while the editor is open leaves the native field at its old
               // height, clipping the text; a new field measures at the new size.
               .id(dynamicType)
-              .id(choice.id)
               if poll.isImagePoll {
                 if let image = choice.image, let url = model.url(for: image) {
                   Button {
@@ -128,14 +141,19 @@
                   .accessibilityIdentifier("composer-poll-image-remove-\(index + 1)")
                 }
               }
-            }.padding(.vertical, 4)
+            }
+            .padding(.vertical, 4)
+            .id(Self.choiceScrollAnchor(choice.id))
           }
           Button {
-            model.addPollChoice()
+            if let newID = model.addPollChoice() {
+              focusedChoice.wrappedValue = newID
+            }
           } label: {
             Label("Add choice", systemImage: "plus.circle").minimumTapTarget(alignment: .leading)
           }
           .disabled(!model.canAddPollChoice)
+          .reportComposerFrame("composer-add-poll-choice")
           .accessibilityIdentifier("composer-add-poll-choice")
           if model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             Text("Add post text before publishing a poll.")

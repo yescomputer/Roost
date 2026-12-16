@@ -289,6 +289,67 @@ struct TimelineWindowTests {
     #expect(fresh.state.cursors[.bottom]?.token == "boundary-9030")
   }
 
+  @Test func trimmedReplayedArchiveOmitsTopCursorAndPreservesContentOnCursorOnlyRefresh()
+    async throws
+  {
+    let store = TimelineStore(retention: TimelineEntityRetention(unreferencedPosts: 0))
+    let homeQuery = query(.home)
+    let binding = try await store.bind(slotID: UUID(), query: homeQuery, account: owner)
+    var state = TimelineState(query: homeQuery)
+    state.entries = (0..<400).map { row($0, query: homeQuery) }
+    state.cursors[.top] = TimelineCursor(token: "old-top")
+    state.cursors[.bottom] = TimelineCursor(token: "old-400-tail")
+    state.fetchedAt = Date()
+    let posts = Dictionary(
+      uniqueKeysWithValues: (0..<400).map { index in
+        let id = PostIdentity(postID: "post-\(index)")
+        return (
+          id, PostProjection(post: PostRecord(id: id), viewer: ViewerState(account: owner.id))
+        )
+      })
+    let legacy = TimelineArchive(
+      snapshot: TimelineSnapshot(binding: binding, state: state, posts: posts, users: [:]))
+    try await store.replay(legacy, ticket: store.beginReplay(binding))
+    let replayed = try await store.snapshot(binding).state
+    #expect(replayed.entries.count == 300 && replayed.fetchedAt == nil && replayed.windowWasTrimmed)
+    #expect(replayed.cursors[.top] == TimelineCursor(token: "old-top"))
+
+    // First refresh of a trimmed archive omits the saved Top cursor and preserves the 300 rows if
+    // the response carries only cursors without an explicit clear.
+    let firstRefresh = try await store.begin(.refresh, binding: binding)
+    #expect(firstRefresh.cursor == nil && !firstRefresh.showLatest)
+    let topCursor = TimelineEntry(
+      id: EntryIdentity(query: homeQuery, entryID: "cursor-top"), sortIndex: "999",
+      content: .item(.cursor(.top, TimelineCursor(token: "next-top"))))
+    try await store.commit(
+      NormalizedBatch(
+        entities: EntityDelta(),
+        patch: TimelinePatch(
+          query: homeQuery, direction: .refresh, instructions: [.add([topCursor])],
+          cursors: [
+            .top: .value(TimelineCursor(token: "next-top")),
+            .bottom: .value(TimelineCursor(token: "empty-bottom")),
+          ]),
+        issues: []),
+      ticket: firstRefresh,
+      lease: RequestLease(
+        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
+        queryGeneration: firstRefresh.generation))
+    let preserved = try await store.snapshot(binding).state
+    #expect(preserved.entries.count == 300 && preserved.entries.first?.id.entryID == "row-0")
+    #expect(preserved.cursors[.top] == TimelineCursor(token: "next-top"))
+    #expect(preserved.cursors[.bottom] == nil)
+
+    // A showLatest refresh with a full first page cleanly replaces the trimmed window.
+    let fullRefresh = try await store.begin(.refresh, binding: binding, showLatest: true)
+    #expect(fullRefresh.cursor == nil && fullRefresh.showLatest)
+    try await commit(fullRefresh, rows: 9000..<9030, store: store)
+    let replaced = try await store.snapshot(binding).state
+    #expect(replaced.entries.count == 30 && replaced.entries.first?.id.entryID == "row-9000")
+    #expect(replaced.cursors[.bottom]?.token == "boundary-9030")
+    #expect(!replaced.windowWasTrimmed)
+  }
+
   @Test func oversizedSingleResponseCanMoveForwardAndBackWithoutInventingACursor() async throws {
     let store = TimelineStore()
     let binding = try await store.bind(slotID: UUID(), query: query(), account: owner)

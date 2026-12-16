@@ -80,6 +80,8 @@ extension TimelineLoadTicket {
       direction: .refresh,
       cursor: nil,
       target: nil,
-      windowCheckpoint: nil)
+      windowCheckpoint: nil,
+      showLatest: false,
+      replacesWindow: false)
   }
 }

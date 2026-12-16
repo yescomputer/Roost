@@ -153,9 +153,12 @@ public actor TimelineStore {
   }
 
   public func begin(
-    _ direction: LoadDirection, binding: TimelineBinding, allowExhausted: Bool = false
+    _ direction: LoadDirection, binding: TimelineBinding, allowExhausted: Bool = false,
+    showLatest: Bool = false
   ) throws -> TimelineLoadTicket {
-    try begin(direction, binding: binding, allowExhausted: allowExhausted, checkpoint: nil)
+    try begin(
+      direction, binding: binding, allowExhausted: allowExhausted, showLatest: showLatest,
+      checkpoint: nil)
   }
 
   public func beginWindow(_ binding: TimelineBinding, later: Bool = false) throws
@@ -172,14 +175,18 @@ public actor TimelineStore {
     default: throw TimelineError.wrongQuery
     }
     return try begin(
-      checkpoint.direction, binding: binding, allowExhausted: true, checkpoint: checkpoint)
+      checkpoint.direction, binding: binding, allowExhausted: true, showLatest: false,
+      checkpoint: checkpoint)
   }
 
   private func begin(
     _ direction: LoadDirection, binding: TimelineBinding, allowExhausted: Bool,
-    checkpoint: TimelineWindowCheckpoint?
+    showLatest: Bool, checkpoint: TimelineWindowCheckpoint?
   ) throws -> TimelineLoadTicket {
     try validate(binding)
+    guard !showLatest || (direction == .refresh && checkpoint == nil) else {
+      throw TimelineError.wrongQuery
+    }
     guard var state = states[binding.slotID] else { throw OwnershipError.superseded }
     if state.loads[direction] == .exhausted && !allowExhausted { throw TimelineError.exhausted }
     if direction == .refresh || checkpoint != nil {
@@ -187,7 +194,13 @@ public actor TimelineStore {
       state.generation += 1
       state.loads.removeAll()
     }
-    let cursor = checkpoint == nil ? state.cursors[direction.cursorKey] : checkpoint?.cursor
+    let replacesWindow =
+      direction == .refresh && checkpoint == nil
+      && (showLatest || (state.fetchedAt == nil && state.windowWasTrimmed))
+    let cursor =
+      checkpoint == nil
+      ? (replacesWindow ? nil : state.cursors[direction.cursorKey])
+      : checkpoint?.cursor
     switch direction {
     case .append: guard cursor != nil else { throw TimelineError.missingCursor }
     case .middle(let id):
@@ -212,7 +225,8 @@ public actor TimelineStore {
       binding: binding, requestID: UUID(), startedAt: .now, generation: state.generation,
       order: try nextOrder(),
       conversationMuteObservation: try observations.begin(binding.account),
-      direction: direction, cursor: cursor, target: target, windowCheckpoint: checkpoint)
+      direction: direction, cursor: cursor, target: target, windowCheckpoint: checkpoint,
+      showLatest: showLatest, replacesWindow: replacesWindow)
     state.loads[direction] = .loading(ticket.requestID)
     states[binding.slotID] = state
     publish(binding)
@@ -225,6 +239,10 @@ public actor TimelineStore {
       let state = states[ticket.binding.slotID], state.generation == ticket.generation,
       state.loads[ticket.direction] == .loading(ticket.requestID)
     else { throw OwnershipError.superseded }
+    if ticket.showLatest || ticket.replacesWindow {
+      guard ticket.direction == .refresh, ticket.windowCheckpoint == nil, ticket.cursor == nil
+      else { throw TimelineError.wrongQuery }
+    }
     if let lease {
       guard lease.credential.account == ticket.binding.account,
         lease.queryGeneration == ticket.generation,
@@ -245,9 +263,29 @@ public actor TimelineStore {
     }
   }
 
+  private static func hasNonCursorContent(_ entry: TimelineEntry) -> Bool {
+    switch entry.content {
+    case .item(.cursor): false
+    case .item: true
+    case .module(let children):
+      children.contains {
+        if case .cursor = $0.content { false } else { true }
+      }
+    }
+  }
+
+  private static func hasNonCursorContent(_ patch: TimelinePatch) -> Bool {
+    patch.instructions.contains { instruction in
+      switch instruction {
+      case .add(let entries): entries.contains(where: hasNonCursorContent)
+      case .replace(_, let entry), .pin(let entry): hasNonCursorContent(entry)
+      default: false
+      }
+    }
+  }
+
   public func commit(
-    _ batch: NormalizedBatch, ticket: TimelineLoadTicket, lease: RequestLease, now: Date = Date(),
-    showLatest: Bool = false
+    _ batch: NormalizedBatch, ticket: TimelineLoadTicket, lease: RequestLease, now: Date = Date()
   ) throws {
     try Task.checkCancellation()
     try validate(ticket, lease: lease)
@@ -255,15 +293,19 @@ public actor TimelineStore {
       let old = states[ticket.binding.slotID]
     else { throw TimelineError.wrongQuery }
     var patch = batch.patch
-    if ticket.direction == .refresh,
-      showLatest || (old.fetchedAt == nil && old.windowWasTrimmed)
-    {
-      patch = TimelinePatch(
-        query: patch.query, direction: patch.direction,
-        instructions: [.clear] + patch.instructions, cursors: patch.cursors)
+    let patchClears = patch.instructions.contains {
+      if case .clear = $0 { true } else { false }
+    }
+    if ticket.direction == .refresh, ticket.replacesWindow {
+      let hasExistingContent = old.entries.contains(where: Self.hasNonCursorContent)
+      if !patchClears, !hasExistingContent || Self.hasNonCursorContent(patch) {
+        patch = TimelinePatch(
+          query: patch.query, direction: patch.direction,
+          instructions: [.clear] + patch.instructions, cursors: patch.cursors)
+      }
     } else if ticket.direction == .refresh,
       old.entries.contains(where: { $0.id.entryID == "local-detail" }),
-      !patch.instructions.contains(where: { if case .clear = $0 { true } else { false } })
+      !patchClears
     {
       patch = TimelinePatch(
         query: patch.query, direction: patch.direction,
@@ -306,7 +348,7 @@ public actor TimelineStore {
       next.windowGaps[checkpoint.entryID, default: []].insert(
         checkpoint.childID ?? checkpoint.entryID)
     }
-    if showLatest, ticket.direction == .refresh {
+    if ticket.showLatest, ticket.direction == .refresh {
       next.viewport = nil
       next.effect = .fallback(nil)
     }
@@ -349,7 +391,7 @@ public actor TimelineStore {
     next.issues = Array((next.issues + batch.issues).suffix(Self.retainedIssueLimit))
     next.fetchedAt = now
     next.lastRead = TimelineReadReceipt(
-      startedAt: ticket.startedAt, issues: batch.issues, showLatest: showLatest,
+      startedAt: ticket.startedAt, issues: batch.issues, showLatest: ticket.showLatest,
       windowNavigation: ticket.windowCheckpoint != nil)
     if ticket.direction == .refresh { next.lastRefresh = next.lastRead }
     next.revision = try nextOrder()
@@ -865,7 +907,8 @@ public actor TimelineStore {
       binding: binding, requestID: UUID(), startedAt: .now, generation: 1,
       order: try nextOrder(),
       conversationMuteObservation: try observations.begin(account),
-      direction: .refresh, cursor: nil, target: nil, windowCheckpoint: nil)
+      direction: .refresh, cursor: nil, target: nil, windowCheckpoint: nil,
+      showLatest: false, replacesWindow: false)
     activeLookups[ticket.requestID] = account.id
     return ticket
   }

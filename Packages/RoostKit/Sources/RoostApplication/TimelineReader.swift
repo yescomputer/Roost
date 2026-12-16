@@ -329,7 +329,7 @@ public actor TimelineReader: MentionSuggesting, TimelineExecutionRefreshing, Use
     let notBefore = ContinuousClock.now
     var ticket = try await store.begin(.refresh, binding: binding)
     ticket.readNotBefore = notBefore
-    _ = try await fetchAndCommit(ticket, showLatest: false)
+    _ = try await fetchAndCommit(ticket)
   }
   /// A new focal read uses the ordinary account/credential lease and normalized store commit.
   /// A quoted body or another media identity cannot authorize the requested video.
@@ -343,7 +343,7 @@ public actor TimelineReader: MentionSuggesting, TimelineExecutionRefreshing, Use
     do {
       var ticket = try await store.begin(.refresh, binding: binding)
       ticket.readNotBefore = notBefore
-      _ = try await fetchAndCommit(ticket, showLatest: false, source: permissionSource) { batch in
+      _ = try await fetchAndCommit(ticket, source: permissionSource) { batch in
         let direct = batch.patch.instructions.contains { instruction in
           let entries: [TimelineEntry]
           switch instruction {
@@ -398,7 +398,7 @@ public actor TimelineReader: MentionSuggesting, TimelineExecutionRefreshing, Use
     do {
       var ticket = try await store.begin(.refresh, binding: binding)
       ticket.readNotBefore = notBefore
-      _ = try await fetchAndCommit(ticket, showLatest: false, source: permissionSource) { batch in
+      _ = try await fetchAndCommit(ticket, source: permissionSource) { batch in
         let direct = batch.patch.instructions.contains { instruction in
           let entries: [TimelineEntry]
           switch instruction {
@@ -432,9 +432,9 @@ public actor TimelineReader: MentionSuggesting, TimelineExecutionRefreshing, Use
   )
     async throws -> TimelineCacheSaveResult
   {
-    var ticket = try await store.begin(direction, binding: binding)
+    var ticket = try await store.begin(direction, binding: binding, showLatest: showLatest)
     ticket.readNotBefore = notBefore
-    _ = try await fetchAndCommit(ticket, showLatest: showLatest)
+    _ = try await fetchAndCommit(ticket)
     return try await saveResult(binding)
   }
 
@@ -443,20 +443,20 @@ public actor TimelineReader: MentionSuggesting, TimelineExecutionRefreshing, Use
   )
     async throws -> NormalizedBatch
   {
-    let ticket = try await store.begin(direction, binding: binding)
-    return try await fetchAndCommit(ticket, showLatest: showLatest)
+    let ticket = try await store.begin(direction, binding: binding, showLatest: showLatest)
+    return try await fetchAndCommit(ticket)
   }
 
   public func loadWindow(_ binding: TimelineBinding, later: Bool = false) async throws
     -> TimelineCacheSaveResult
   {
     let ticket = try await store.beginWindow(binding, later: later)
-    _ = try await fetchAndCommit(ticket, showLatest: false)
+    _ = try await fetchAndCommit(ticket)
     return try await saveResult(binding)
   }
 
   private func fetchAndCommit(
-    _ ticket: TimelineLoadTicket, showLatest: Bool,
+    _ ticket: TimelineLoadTicket,
     source override: (any TimelineDataSource)? = nil,
     validateBatch: @Sendable (NormalizedBatch) throws -> Void = { _ in }
   ) async throws
@@ -470,8 +470,7 @@ public actor TimelineReader: MentionSuggesting, TimelineExecutionRefreshing, Use
         try await source.validate(delivery.lease)
         try validateBatch(delivery.batch)
         try await store.commit(
-          delivery.batch, ticket: ticket, lease: delivery.lease, now: delivery.receivedAt,
-          showLatest: showLatest)
+          delivery.batch, ticket: ticket, lease: delivery.lease, now: delivery.receivedAt)
         await source.release(delivery.lease)
         return delivery.batch
       } catch {

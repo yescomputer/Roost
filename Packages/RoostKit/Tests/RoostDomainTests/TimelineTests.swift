@@ -60,9 +60,12 @@ struct TimelineTests {
     let store = TimelineStore()
     let page = try await binding(store)
     let first = try await store.begin(.refresh, binding: page)
-    try await commit(store, first, [.add([entry("old")])])
+    try await commit(
+      store, first, [.add([entry("old")])],
+      cursors: [.top: .value(TimelineCursor(token: "top-1"))])
     try await store.setViewport(ViewportAnchor(entryID: "old", offset: 25), binding: page)
-    let refresh = try await store.begin(.refresh, binding: page)
+    let refresh = try await store.begin(.refresh, binding: page, showLatest: true)
+    #expect(refresh.cursor == nil && refresh.showLatest)
     #expect(try await store.snapshot(page).state.viewport?.offset == 25)
     let lease = RequestLease(
       credential: CredentialRef(account: account, audience: .xWeb, mode: .cookie, revision: 1),
@@ -73,10 +76,126 @@ struct TimelineTests {
         patch: TimelinePatch(
           query: query, direction: .refresh,
           instructions: [.add([entry("new"), entry("old")])], cursors: [:]), issues: []),
-      ticket: refresh, lease: lease, showLatest: true)
+      ticket: refresh, lease: lease)
     let updated = try await store.snapshot(page).state
     #expect(updated.viewport == nil && updated.effect == .fallback(nil))
     #expect(updated.lastRefresh?.showLatest == true)
+  }
+
+  @Test
+  func showLatestRefreshOmitsTopCursorPreservesPostsOnCursorOnlyDeltaAndReplacesOnFullPage()
+    async throws
+  {
+    let store = TimelineStore()
+    let page = try await binding(store)
+    let initial = try await store.begin(.refresh, binding: page)
+    try await commit(
+      store, initial, [.add([entry("old-1"), entry("old-2")])],
+      cursors: [
+        .top: .value(TimelineCursor(token: "top-1")),
+        .bottom: .value(TimelineCursor(token: "bottom-1")),
+      ])
+    try await store.setViewport(ViewportAnchor(entryID: "old-2", offset: 25), binding: page)
+
+    // Non-refresh directions reject showLatest.
+    await #expect(throws: TimelineError.wrongQuery) {
+      _ = try await store.begin(.append, binding: page, showLatest: true)
+    }
+
+    // Normal refresh still attaches the Top cursor.
+    let normal = try await store.begin(.refresh, binding: page)
+    #expect(normal.cursor == TimelineCursor(token: "top-1") && !normal.showLatest)
+
+    // showLatest refresh omits the Top cursor to ask for a full first page.
+    let cursorOnlyAdd = try await store.begin(.refresh, binding: page, showLatest: true)
+    #expect(cursorOnlyAdd.cursor == nil && cursorOnlyAdd.showLatest)
+    let topCursorEntry = TimelineEntry(
+      id: EntryIdentity(query: query, entryID: "cursor-top-2"), sortIndex: "999",
+      content: .item(.cursor(.top, TimelineCursor(token: "top-2"))))
+    let bottomCursorEntry = TimelineEntry(
+      id: EntryIdentity(query: query, entryID: "cursor-bottom-empty"), sortIndex: "0",
+      content: .item(.cursor(.bottom, TimelineCursor(token: "bottom-empty"))))
+    try await commit(
+      store, cursorOnlyAdd, [.add([topCursorEntry, bottomCursorEntry])],
+      cursors: [
+        .top: .value(TimelineCursor(token: "top-2")),
+        .bottom: .value(TimelineCursor(token: "bottom-empty")),
+      ])
+    let afterCursorOnlyAdd = try await store.snapshot(page).state
+    #expect(afterCursorOnlyAdd.entries.map(\.id.entryID) == ["old-1", "old-2"])
+    #expect(afterCursorOnlyAdd.viewport == nil && afterCursorOnlyAdd.effect == .fallback(nil))
+    #expect(afterCursorOnlyAdd.lastRefresh?.showLatest == true)
+    #expect(afterCursorOnlyAdd.cursors[.top] == TimelineCursor(token: "top-2"))
+    #expect(afterCursorOnlyAdd.cursors[.bottom] == TimelineCursor(token: "bottom-1"))
+
+    // Cursor-only TimelineReplaceEntry deltas also preserve existing posts.
+    try await store.setViewport(ViewportAnchor(entryID: "old-1", offset: 12), binding: page)
+    let cursorOnlyReplace = try await store.begin(.refresh, binding: page, showLatest: true)
+    #expect(cursorOnlyReplace.cursor == nil && cursorOnlyReplace.showLatest)
+    try await commit(
+      store, cursorOnlyReplace,
+      [
+        .replace(
+          "cursor-top-2",
+          TimelineEntry(
+            id: EntryIdentity(query: query, entryID: "cursor-top-3"), sortIndex: "999",
+            content: .item(.cursor(.top, TimelineCursor(token: "top-3"))))),
+        .replace(
+          "cursor-bottom-empty",
+          TimelineEntry(
+            id: EntryIdentity(query: query, entryID: "cursor-bottom-empty-2"), sortIndex: "0",
+            content: .item(.cursor(.bottom, TimelineCursor(token: "bottom-empty-2"))))),
+      ],
+      cursors: [
+        .top: .value(TimelineCursor(token: "top-3")),
+        .bottom: .value(TimelineCursor(token: "bottom-empty-2")),
+      ])
+    let afterCursorOnlyReplace = try await store.snapshot(page).state
+    #expect(afterCursorOnlyReplace.entries.map(\.id.entryID) == ["old-1", "old-2"])
+    #expect(
+      afterCursorOnlyReplace.viewport == nil && afterCursorOnlyReplace.effect == .fallback(nil))
+    #expect(afterCursorOnlyReplace.cursors[.top] == TimelineCursor(token: "top-3"))
+    #expect(afterCursorOnlyReplace.cursors[.bottom] == TimelineCursor(token: "bottom-1"))
+
+    // Subsequent showLatest refresh still omits the Top cursor and replaces cleanly on a full page.
+    let fullPage = try await store.begin(.refresh, binding: page, showLatest: true)
+    #expect(fullPage.cursor == nil && fullPage.showLatest)
+    try await commit(
+      store, fullPage, [.add([entry("new-1"), entry("new-2")])],
+      cursors: [
+        .top: .value(TimelineCursor(token: "top-4")),
+        .bottom: .value(TimelineCursor(token: "bottom-4")),
+      ])
+    let replaced = try await store.snapshot(page).state
+    #expect(replaced.entries.map(\.id.entryID) == ["new-1", "new-2"])
+    #expect(replaced.viewport == nil && replaced.effect == .fallback(nil))
+    #expect(replaced.lastRefresh?.showLatest == true)
+    #expect(replaced.cursors[.top] == TimelineCursor(token: "top-4"))
+    #expect(replaced.cursors[.bottom] == TimelineCursor(token: "bottom-4"))
+  }
+
+  @Test func snapshotEmptyResponseWithExplicitClearStillClearsExistingEntries() async throws {
+    let store = TimelineStore()
+    let bookmarksQuery = QueryIdentity(account: account.id, timeline: .bookmarks)
+    let page = try await binding(store, query: bookmarksQuery)
+    let initial = try await store.begin(.refresh, binding: page)
+    try await commit(
+      store, initial, [.clear, .add([entry("saved-1", query: bookmarksQuery)])],
+      cursors: [.bottom: .value(TimelineCursor(token: "b-1"))])
+    #expect(try await store.snapshot(page).state.entries.map(\.id.entryID) == ["saved-1"])
+
+    let emptyCursor = TimelineEntry(
+      id: EntryIdentity(query: bookmarksQuery, entryID: "cursor-bottom-empty"), sortIndex: "0",
+      content: .item(.cursor(.bottom, TimelineCursor(token: "b-empty"))))
+    let showLatestRefresh = try await store.begin(.refresh, binding: page, showLatest: true)
+    #expect(showLatestRefresh.cursor == nil && showLatestRefresh.showLatest)
+    try await commit(
+      store, showLatestRefresh, [.clear, .add([emptyCursor])],
+      cursors: [.bottom: .value(TimelineCursor(token: "b-empty"))])
+    let emptied = try await store.snapshot(page).state
+    #expect(emptied.entries.isEmpty)
+    #expect(emptied.viewport == nil && emptied.effect == .fallback(nil))
+    #expect(emptied.cursors[.bottom] == TimelineCursor(token: "b-empty"))
   }
 
   @Test func confirmedOwnProfileRejectsOlderReadsAndSupersededOwners() async throws {

@@ -175,6 +175,10 @@ public struct TimelineLoadTicket: Sendable, Equatable {
   let target: TimelineEntry?
   /// A requested window jump is committed atomically; failed reads keep the current body.
   public let windowCheckpoint: TimelineWindowCheckpoint?
+  /// Whether this refresh requested the latest full first page and resets the reading anchor.
+  public let showLatest: Bool
+  /// Whether this refresh omitted the Top cursor to request a full first page.
+  let replacesWindow: Bool
 }
 
 /// Evidence of the latest remote read, deliberately absent from persisted snapshots.

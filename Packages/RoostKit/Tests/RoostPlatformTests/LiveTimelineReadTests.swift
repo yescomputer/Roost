@@ -946,6 +946,129 @@ import UniformTypeIdentifiers
     }
     #expect(await transport.sent.isEmpty)
   }
+
+  @Test(arguments: [HomeTimelineSort.latest, .ranked])
+  func showLatestHomeRefreshOmitsTopCursorAndPreservesPostsOnCursorOnlyResponse(
+    sort: HomeTimelineSort
+  ) async throws {
+    let f = try await Fixture.make()
+    try await f.signIn("100001")
+    let owner = try #require(f.service.current?.accounts.first?.reference)
+    let endpointID: EndpointID = sort == .latest ? .rweb001Web1 : .xgql351Web1
+    let record = try #require(EndpointRegistry.bundled.reviewed(endpointID))
+    let endpointURL = try #require(record.baseURL)
+
+    func homePage(posts: [(id: String, sort: String)], top: String, bottom: String) -> Data {
+      var entries: [String] = posts.map { post in
+        """
+        {"entryId":"tweet-\(post.id)","sortIndex":"\(post.sort)","content":{"entryType":"TimelineTimelineItem","__typename":"TimelineTimelineItem","itemContent":{"itemType":"TimelineTweet","__typename":"TimelineTweet","tweet_results":{"result":{"__typename":"Tweet","rest_id":"\(post.id)","core":{"user_results":{"result":{"__typename":"User","rest_id":"1","core":{"name":"Synthetic","screen_name":"synthetic"}}}},"legacy":{"full_text":"Post \(post.id)","created_at":"Wed Oct 10 20:19:24 +0000 2018"}}}}}}
+        """
+      }
+      entries.append(
+        """
+        {"entryId":"cursor-top-\(top)","sortIndex":"9999","content":{"entryType":"TimelineTimelineCursor","__typename":"TimelineTimelineCursor","value":"\(top)","cursorType":"Top"}}
+        """
+      )
+      entries.append(
+        """
+        {"entryId":"cursor-bottom-\(bottom)","sortIndex":"0","content":{"entryType":"TimelineTimelineCursor","__typename":"TimelineTimelineCursor","value":"\(bottom)","cursorType":"Bottom"}}
+        """
+      )
+      return Data(
+        (#"{"data":{"home":{"home_timeline_urt":{"instructions":[{"type":"TimelineAddEntries","entries":["#
+          + entries.joined(separator: ",")
+          + #"]}]}}}}"#).utf8
+      )
+    }
+
+    func requestVariables(_ request: URLRequest) throws -> JSONValue {
+      if let body = request.httpBody {
+        return try JSONDecoder().decode(JSONValue.self, from: body).at(["variables"]) ?? .null
+      }
+      let encoded = try #require(
+        request.url.flatMap {
+          URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems?
+            .first { $0.name == "variables" }?.value
+        })
+      return try JSONDecoder().decode(JSONValue.self, from: Data(encoded.utf8))
+    }
+
+    let transport = ScriptedTransport([
+      NetworkResponse(
+        url: endpointURL, status: 200,
+        body: homePage(
+          posts: [("101", "200"), ("102", "100")], top: "top-1", bottom: "bottom-1")),
+      NetworkResponse(
+        url: endpointURL, status: 200,
+        body: homePage(posts: [("103", "300")], top: "top-2", bottom: "bottom-delta")),
+      NetworkResponse(
+        url: endpointURL, status: 200,
+        body: homePage(posts: [], top: "top-3", bottom: "bottom-empty")),
+      NetworkResponse(
+        url: endpointURL, status: 200,
+        body: homePage(
+          posts: [("104", "500"), ("105", "400")], top: "top-4", bottom: "bottom-4")),
+    ])
+
+    try await withReader(
+      f.service, transport: transport, catalog: ReviewedTimelineCatalog(),
+      webClient: StaticWebClientMaterial()
+    ) { reader, store in
+      await reader.synchronizeAccount(owner)
+      let binding = try await reader.open(
+        slotID: UUID(),
+        query: QueryIdentity(account: owner.id, timeline: .home, sort: sort.rawValue),
+        account: owner)
+
+      // 1. Initial load: no cursor.
+      #expect(try await reader.loadWithCacheResult(.refresh, binding: binding) == .saved)
+      let initial = try await store.snapshot(binding).state
+      #expect(initial.entries.map(\.id.entryID) == ["tweet-101", "tweet-102"])
+      #expect(initial.cursors[.top] == TimelineCursor(token: "top-1"))
+      #expect(initial.cursors[.bottom] == TimelineCursor(token: "bottom-1"))
+
+      // 2. Normal refresh (showLatest: false): sends Top cursor and merges new posts.
+      #expect(
+        try await reader.loadWithCacheResult(.refresh, binding: binding, showLatest: false)
+          == .saved)
+      let merged = try await store.snapshot(binding).state
+      #expect(merged.entries.map(\.id.entryID) == ["tweet-103", "tweet-101", "tweet-102"])
+      #expect(merged.cursors[.top] == TimelineCursor(token: "top-2"))
+      #expect(merged.cursors[.bottom] == TimelineCursor(token: "bottom-1"))
+
+      // 3. Explicit showLatest refresh returning only cursors: omits Top cursor, preserves posts,
+      //    and still resets anchor to top.
+      try await store.setViewport(
+        ViewportAnchor(entryID: "tweet-102", offset: 42), binding: binding)
+      #expect(
+        try await reader.loadWithCacheResult(.refresh, binding: binding, showLatest: true)
+          == .saved)
+      let cursorOnly = try await store.snapshot(binding).state
+      #expect(cursorOnly.entries.map(\.id.entryID) == ["tweet-103", "tweet-101", "tweet-102"])
+      #expect(cursorOnly.viewport == nil && cursorOnly.effect == .fallback(nil))
+      #expect(cursorOnly.lastRefresh?.showLatest == true)
+      #expect(cursorOnly.cursors[.top] == TimelineCursor(token: "top-3"))
+      #expect(cursorOnly.cursors[.bottom] == TimelineCursor(token: "bottom-1"))
+
+      // 4. Next showLatest refresh returning a full first page: omits Top cursor and replaces cleanly.
+      #expect(
+        try await reader.loadWithCacheResult(.refresh, binding: binding, showLatest: true)
+          == .saved)
+      let replaced = try await store.snapshot(binding).state
+      #expect(replaced.entries.map(\.id.entryID) == ["tweet-104", "tweet-105"])
+      #expect(replaced.viewport == nil && replaced.effect == .fallback(nil))
+      #expect(replaced.lastRefresh?.showLatest == true)
+      #expect(replaced.cursors[.top] == TimelineCursor(token: "top-4"))
+      #expect(replaced.cursors[.bottom] == TimelineCursor(token: "bottom-4"))
+    }
+
+    let sent = await transport.sent
+    #expect(sent.count == 4)
+    #expect(try requestVariables(sent[0]).at(["cursor"]) == nil)
+    #expect(try requestVariables(sent[1]).at(["cursor"]) == .string("top-1"))
+    #expect(try requestVariables(sent[2]).at(["cursor"]) == nil)
+    #expect(try requestVariables(sent[3]).at(["cursor"]) == nil)
+  }
 }
 
 @MainActor struct SyntheticTimelineTests {

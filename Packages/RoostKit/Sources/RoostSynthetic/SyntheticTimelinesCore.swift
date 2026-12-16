@@ -40,6 +40,8 @@
     static let reader = User(
       id: "900002", name: "Synthetic Reader", username: "roost_reader",
       bio: "A second synthetic profile.", followers: 42, following: 7, posts: 18)
+    /// The one name and handle of a synthetic person, wherever a synthetic source mentions them.
+    static func person(_ id: String) -> User? { [author, reader].first { $0.id == id } }
     /// The first local test account ("100001"), so one post is the account's own.
     static let account = User(
       id: "100001", name: "Synthetic Account", username: "roost_account",

@@ -121,6 +121,11 @@ import Testing
     #expect(!mention.users.isEmpty)
     #expect(mention.users.allSatisfy { $0.username.utf16.count <= 15 })
     #expect(mention.users.contains { $0.mediaTagging == true })
+    // A person reads the same in a suggestion as in the synthetic timelines.
+    let author = try #require(mention.users.first { $0.id.userID == "900001" })
+    #expect(author.name == "Roost Synthetic" && author.username == "roost_synthetic")
+    let reader = try #require(mention.users.first { $0.id.userID == "900002" })
+    #expect(reader.name == "Synthetic Reader" && reader.username == "roost_reader")
     let tagging = try await source.typeahead(
       context: .photoTagging, text: "@synthetic_x", owner: owner)
     #expect(tagging.users.contains { $0.mediaTagging == false })

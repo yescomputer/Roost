@@ -196,7 +196,8 @@
             ]))
       }
       func person(_ id: String, sort: Int) -> JSONValue {
-        .object([
+        let known = SyntheticTimelines.person(id)
+        return .object([
           "entryId": .string("synthetic-person-" + id), "sortIndex": .string(String(sort)),
           "content": .object([
             "entryType": .string("TimelineTimelineItem"),
@@ -206,8 +207,8 @@
                 "result": .object([
                   "__typename": .string("User"), "rest_id": .string(id),
                   "core": .object([
-                    "name": .string(id == "900002" ? "Synthetic Reader" : "Synthetic Person"),
-                    "screen_name": .string("synthetic_" + id),
+                    "name": .string(known?.name ?? "Synthetic Person"),
+                    "screen_name": .string(known?.username ?? "synthetic_" + id),
                   ]),
                 ])
               ]),

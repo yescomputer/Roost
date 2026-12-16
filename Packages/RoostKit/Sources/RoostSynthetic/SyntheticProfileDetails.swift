@@ -102,15 +102,16 @@
       let lease = try await service.beginRequest(owner: owner, scope: .page)
       do {
         if mode == "error" { throw URLError(.notConnectedToInternet) }
+        let other =
+          target.userID == SyntheticTimelines.author.id
+          ? SyntheticTimelines.reader : SyntheticTimelines.author
         let rows: [JSONValue] =
           mode == "empty"
           ? []
           : [
             .object([
-              "id_str": .string(target.userID == "900001" ? "900002" : "900001"),
-              "screen_name": .string(
-                target.userID == "900001" ? "roost_reader" : "roost_synthetic"),
-              "name": .string(target.userID == "900001" ? "Synthetic Reader" : "Synthetic Author"),
+              "id_str": .string(other.id), "screen_name": .string(other.username),
+              "name": .string(other.name),
             ])
           ]
         var fields: [String: JSONValue] = ["users": .array(rows), "next_cursor_str": .string("0")]

@@ -20,18 +20,21 @@
       let prefix =
         trimmed.first == "@" || trimmed.first == "#"
         ? String(trimmed.dropFirst()).lowercased() : trimmed.lowercased()
-      // Handles stay within X's 15-character limit so the normalizer keeps them.
+      // The two timeline people keep their timeline names, so a person reads the same in a
+      // suggestion as in a post. Handles stay within X's 15-character limit so the normalizer
+      // keeps them. Like X, a prefix matches the handle or any word of the name.
+      let author = SyntheticTimelines.author
+      let reader = SyntheticTimelines.reader
       let people = [
-        ("900001", "Synthetic Reader", "synthetic_r", true),
-        ("900002", "Synthetic Author", "synthetic_a", true),
+        (author.id, author.name, author.username, true),
+        (reader.id, reader.name, reader.username, true),
         ("900003", "Synthetic Refused", "synthetic_x", false),
-      ].compactMap { id, name, username, eligible in
+      ].filter { _, name, username, _ in
+        prefix.isEmpty || username.lowercased().hasPrefix(prefix)
+          || name.lowercased().split(separator: " ").contains { $0.hasPrefix(prefix) }
+      }.compactMap { id, name, username, eligible in
         TypeaheadUser(
-          id: UserIdentity(userID: id),
-          name: context == .searchBox && eligible ? "Synthetic Reader" : name,
-          username: username, mediaTagging: eligible)
-      }.filter { username in
-        prefix.isEmpty || username.username.lowercased().hasPrefix(prefix)
+          id: UserIdentity(userID: id), name: name, username: username, mediaTagging: eligible)
       }
       let topics = ["#synthetic", "#coffee", "#roost"].compactMap { TypeaheadTopic(topic: $0) }
         .filter { topic in

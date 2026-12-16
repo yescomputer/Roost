@@ -13,6 +13,7 @@ struct GalleryMediaPage: View {
   let environment: MediaEnvironment
   let playback: GalleryPlaybackModel
   @Binding var originalQuality: Bool
+  var resetZoomToken: Int = 0
   let retry: () -> Void
   /// A single tap on a photo hides or shows the gallery's bars.
   var toggleChrome: (() -> Void)? = nil
@@ -22,7 +23,6 @@ struct GalleryMediaPage: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var imageLoaded = false
   @State private var isZoomed = false
-  @State private var resetZoomToken = 0
   private var selected: Bool { media.id == selection.selectedID }
   private var pagingNeighbors: GalleryPhotoZoomPolicy.PagingNeighbors {
     guard let index = selection.collection.firstIndex(where: { $0.id == media.id }) else {
@@ -121,7 +121,7 @@ struct GalleryMediaPage: View {
             },
             onZoomedChange: { zoomed in
               isZoomed = zoomed
-              if selected { onSelectedZoomedChange?(zoomed) }
+              if selected { onSelectedZoomedChange?(imageLoaded && zoomed) }
             },
             onSingleTap: { toggleChrome?() }
           )
@@ -169,22 +169,11 @@ struct GalleryMediaPage: View {
         playback.endHoldPlaybackRate()
         isZoomed = false
       } else {
-        onSelectedZoomedChange?(isZoomed)
+        onSelectedZoomedChange?(imageLoaded && isZoomed)
       }
     }
     .onDisappear {
       playback.endHoldPlaybackRate()
-    }
-    .overlay(alignment: .topTrailing) {
-      if selected, imageLoaded, isZoomed {
-        Button {
-          resetZoomToken &+= 1
-        } label: {
-          Label("Reset zoom", systemImage: "arrow.down.right.and.arrow.up.left")
-            .labelStyle(.iconOnly).frame(width: 44, height: 44)
-        }.buttonStyle(.plain).background(.regularMaterial, in: Circle()).padding(8)
-          .accessibilityIdentifier("gallery-reset-zoom")
-      }
     }
   }
 }

@@ -62,6 +62,8 @@ struct MediaGalleryView: View {
   @State private var showsVideoTools = false
   /// Photos only: a single tap hides the bars to look at the image alone.
   @State private var photoChromeHidden = false
+  @State private var currentPhotoZoomed = false
+  @State private var resetZoomToken = 0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.dynamicTypeSize) private var dynamicType
   @State private var handledEnd: UUID?
@@ -146,6 +148,11 @@ struct MediaGalleryView: View {
         }
       #endif
       .toolbar { controls }
+      .overlay(alignment: .topTrailing) {
+        if canView, isPhoto, currentPhotoZoomed, !immersive {
+          photoResetZoomButton
+        }
+      }
       .overlay(alignment: .top) {
         if videoImmersive { videoOverlayControls }
       }
@@ -210,6 +217,7 @@ struct MediaGalleryView: View {
     }
     .onChange(of: canView) {
       if !canView {
+        currentPhotoZoomed = false
         close()
         if item.playbackContext?.accepts(item.owner) == false { requestDismiss() }
       }
@@ -221,6 +229,7 @@ struct MediaGalleryView: View {
       sharing.cancel()
       fullscreen = false
       showsVideoTools = false
+      currentPhotoZoomed = false
       bridge?.notifySelectionChanged(item.selectedID)
     }
     .onChange(of: showsResults) {
@@ -577,6 +586,33 @@ struct MediaGalleryView: View {
     // changing the player's viewport or replacing its system controls.
     .padding(.horizontal, ReadingStyle.pageInset).padding(.top, 52)
   }
+  private var photoResetZoomButton: some View {
+    Button {
+      resetZoomToken &+= 1
+    } label: {
+      Label("Reset zoom", systemImage: "arrow.down.right.and.arrow.up.left")
+        .labelStyle(.iconOnly)
+        .minimumTapTarget()
+        .floatingGlass(in: Circle(), style: .overMedia)
+    }
+    .buttonStyle(.plain)
+    .foregroundStyle(.white)
+    .tint(.white)
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .accessibilityShowsLargeContentViewer()
+    .accessibilityIdentifier("gallery-reset-zoom")
+    .onGeometryChange(for: CGRect.self) {
+      $0.frame(in: .global)
+    } action: { frame in
+      bridge?.resetZoomButtonFrame = frame
+    }
+    .onDisappear {
+      bridge?.resetZoomButtonFrame = nil
+    }
+    .padding(.horizontal, ReadingStyle.pageInset)
+    .padding(.top, 8)
+    .transition(.opacity)
+  }
   private func page(_ media: Media) -> some View {
     GalleryMediaPage(
       media: media, owner: item.owner, selection: item,
@@ -584,6 +620,7 @@ struct MediaGalleryView: View {
       originalQuality: Binding(
         get: { original.contains(media.id) },
         set: { if $0 { original.insert(media.id) } else { original.remove(media.id) } }),
+      resetZoomToken: resetZoomToken,
       retry: { retry = UUID() },
       toggleChrome: {
         if reduceMotion {
@@ -594,6 +631,7 @@ struct MediaGalleryView: View {
       },
       onSelectedZoomedChange: { zoomed in
         if media.id == item.selectedID {
+          currentPhotoZoomed = zoomed
           bridge?.isCurrentPhotoZoomed = zoomed
         }
       })

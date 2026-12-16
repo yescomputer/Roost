@@ -413,4 +413,101 @@ private actor ScriptedGalleryImageLoader: ImageLoading {
       gallery.selectedID == second.id
     }
   }
+
+  private func navigationBars(in view: UIView) -> [UINavigationBar] {
+    ((view as? UINavigationBar).map { [$0] } ?? [])
+      + view.subviews.flatMap { navigationBars(in: $0) }
+  }
+
+  @Test func resetZoomButtonSitsBelowNavigationBarInsideSafeAreaAndHitTests() async throws {
+    let urlString = "https://pbs.twimg.com/media/synthetic-reset-button.png"
+    let media = photoMedia(id: "photo-reset", urlString: urlString, width: 1200, height: 1200)
+    let owner = AccountRef(id: AccountID(userID: "synthetic-reset-button"), sessionGeneration: 1)
+    let loader = ScriptedGalleryImageLoader()
+    await loader.setImmediate(
+      try makeLoadedImage(urlString: urlString, width: 1200, height: 1200),
+      for: try ImageVariantResolver.resolve(try #require(URL(string: urlString))).identity)
+    let gallery = GalleryItem(media: media, owner: owner, collection: [media])
+    let bridge = GalleryPresentationBridge()
+    let (window, host, previousKey) = try mountWindow(
+      rootView: MediaGalleryView(
+        item: gallery, images: loader,
+        environment: MediaEnvironment(isExpensive: false, isConstrained: false, isLowPower: false),
+        bridge: bridge
+      ))
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+      previousKey?.makeKey()
+    }
+
+    try await eventually("zoom scroll view ready") {
+      self.zoomScrollViews(in: window).contains { $0.maximumZoomScale == 6 }
+    }
+    let scrollView = try #require(zoomScrollViews(in: window).first)
+    #expect(bridge.resetZoomButtonFrame == nil)
+
+    let requestCountBeforeZoom = await loader.requests.count
+    scrollView.reduceMotion = true
+    scrollView.performDoubleTap(at: CGPoint(x: 195, y: 195))
+    #expect(abs(scrollView.zoomScale - 3) < 0.01)
+    #expect(bridge.isCurrentPhotoZoomed)
+
+    try await eventually("reset zoom button appears with non-empty frame") {
+      guard let frame = bridge.resetZoomButtonFrame else { return false }
+      return frame.width >= 44 && frame.height >= 44
+    }
+    let navBar = try #require(navigationBars(in: window).first { !$0.isHidden })
+    let navBarFrame = navBar.convert(navBar.bounds, to: window)
+    let topFloor = max(window.safeAreaInsets.top, navBarFrame.maxY)
+    let frame = try #require(bridge.resetZoomButtonFrame)
+    #expect(
+      frame.minY >= topFloor,
+      "reset button frame \(frame) must sit below top safe area / nav bar \(topFloor)")
+    #expect(
+      frame.maxX <= window.bounds.width - window.safeAreaInsets.right,
+      "reset button frame \(frame) must sit inside trailing safe area")
+    #expect(
+      frame.minX >= window.safeAreaInsets.left,
+      "reset button frame \(frame) must sit inside leading safe area")
+    #expect(frame.width >= 44 && frame.height >= 44)
+
+    let center = CGPoint(x: frame.midX, y: frame.midY)
+    let hitView = try #require(window.hitTest(center, with: nil))
+    #expect(!hitView.isDescendant(of: navBar), "hitTest must not be intercepted by navigation bar")
+    #expect(
+      hitView !== scrollView && !hitView.isDescendant(of: scrollView),
+      "hitTest must land on the reset button rather than the photo scroll view")
+
+    // Simulate landscape / Dynamic Island trailing safe area inset.
+    host.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 62)
+    try await eventually("reset zoom button shifts inside trailing safe area") {
+      guard let shifted = bridge.resetZoomButtonFrame else { return false }
+      return shifted.maxX <= window.bounds.width - 62
+    }
+    let shiftedFrame = try #require(bridge.resetZoomButtonFrame)
+    #expect(shiftedFrame.minY >= topFloor)
+    let shiftedHit = try #require(
+      window.hitTest(CGPoint(x: shiftedFrame.midX, y: shiftedFrame.midY), with: nil))
+    #expect(!shiftedHit.isDescendant(of: navBar))
+    #expect(shiftedHit !== scrollView && !shiftedHit.isDescendant(of: scrollView))
+
+    // Single tap hides photo chrome together with the reset button without resizing or unzooming.
+    let scrollBoundsBeforeHide = scrollView.bounds.size
+    scrollView.onSingleTap?()
+    try await eventually("reset zoom button hides with photo chrome") {
+      bridge.resetZoomButtonFrame == nil
+    }
+    #expect(abs(scrollView.zoomScale - 3) < 0.01)
+    #expect(scrollView.bounds.size == scrollBoundsBeforeHide)
+    #expect(await loader.requests.count == requestCountBeforeZoom)
+
+    // Single tap again restores chrome and reset button below the navigation bar.
+    scrollView.onSingleTap?()
+    try await eventually("reset zoom button reappears with photo chrome") {
+      guard let restored = bridge.resetZoomButtonFrame else { return false }
+      return restored.minY >= topFloor
+    }
+    #expect(abs(scrollView.zoomScale - 3) < 0.01)
+  }
 }

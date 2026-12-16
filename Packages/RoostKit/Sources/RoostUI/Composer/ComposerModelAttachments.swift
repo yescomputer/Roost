@@ -32,7 +32,8 @@ public nonisolated enum ComposerPollFocusPolicy {
 
 extension ComposerModel {
   public var canSave: Bool {
-    !mediaIntentLocked && !editingMedia && saveState != .saving && !checkingPublication
+    !mediaIntentLocked && !editingMedia && !handedOffToThread && saveState != .saving
+      && !checkingPublication
       && !importing
       && !selectingAttachments
       && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
@@ -40,7 +41,8 @@ extension ComposerModel {
   }
 
   public var canSwitchDrafts: Bool {
-    !isThreadItem && !sendDelay.locksEditing && !mediaIntentLocked && !editingMedia
+    !isThreadItem && !handedOffToThread && !sendDelay.locksEditing && !mediaIntentLocked
+      && !editingMedia
       && saveState != .saving && !checkingPublication && !importing && !selectingAttachments
       && postState != .posting && publication?.phase.isRunning != true
   }
@@ -51,7 +53,7 @@ extension ComposerModel {
         !$0.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || $0.image != nil
       }) != true
   }
-  public var needsCloseConfirmation: Bool { edited && !emptyNewDraft }
+  public var needsCloseConfirmation: Bool { !handedOffToThread && edited && !emptyNewDraft }
   var canLeaveForDraftSwitch: Bool { canSwitchDrafts && (!edited || emptyNewDraft) }
 
   func draftPicker(readRemote: (@Sendable () async throws -> [UnsentPost])? = nil)
@@ -75,7 +77,7 @@ extension ComposerModel {
 
   public var canAddAttachment: Bool {
     (!isCommunityDraft || mediaPolicy.maximumPhotoVideoAttachmentCount(for: target) > 0)
-      && !mediaIntentLocked && !editingMedia && postState != .posting
+      && !mediaIntentLocked && !editingMedia && !handedOffToThread && postState != .posting
       && saveState != .saving
       && !checkingPublication
       && !importing
@@ -84,7 +86,8 @@ extension ComposerModel {
   }
 
   public var canEditPoll: Bool {
-    !mediaIntentLocked && !editingMedia && !isThreadItem && postState != .posting
+    !mediaIntentLocked && !editingMedia && !handedOffToThread && !isThreadItem
+      && postState != .posting
       && saveState != .saving
       && !checkingPublication
       && !importing
@@ -384,6 +387,7 @@ extension ComposerModel {
 
   func removeUnsavedCopy(_ image: DraftAttachment) {
     invalidateAttachmentURL(for: image)
+    guard !handedOffToThread else { return }
     if !draft.allAttachments.contains(where: {
       $0.id == image.id && $0.relativePath == image.relativePath
     }) {
@@ -446,7 +450,7 @@ extension ComposerModel {
       results = imported.compactMap(\.self)
       guard importTicket == ticket, !Task.isCancelled else { return }
       try await drafts.validateOwner(owner)
-      guard importTicket == ticket, !Task.isCancelled else { return }
+      guard importTicket == ticket, !Task.isCancelled, !handedOffToThread else { return }
       // What imported stays, even when another item of the same pick failed.
       attachments.append(contentsOf: results)
       if !results.isEmpty { edited = true }
@@ -483,7 +487,8 @@ extension ComposerModel {
   }
 
   public func removeAttachment(_ id: UUID) {
-    guard !mediaIntentLocked, !editingMedia, postState != .posting, saveState != .saving,
+    guard !mediaIntentLocked, !editingMedia, !handedOffToThread, postState != .posting,
+      saveState != .saving,
       !importing, !selectingAttachments,
       let attachment = attachments.first(where: { $0.id == id })
     else { return }
@@ -498,7 +503,7 @@ extension ComposerModel {
   }
 
   public func setAltText(_ text: String, for id: UUID) {
-    guard !mediaIntentLocked, !editingMedia, postState != .posting,
+    guard !mediaIntentLocked, !editingMedia, !handedOffToThread, postState != .posting,
       let index = attachments.firstIndex(where: { $0.id == id }),
       PhotoAltText.supports(attachments[index].contentType)
     else { return }
@@ -509,7 +514,7 @@ extension ComposerModel {
   }
 
   public func canMoveAttachment(_ id: UUID, by offset: Int) -> Bool {
-    guard !mediaIntentLocked, !editingMedia, postState != .posting, !importing,
+    guard !mediaIntentLocked, !editingMedia, !handedOffToThread, postState != .posting, !importing,
       !selectingAttachments,
       !checkingPublication, saveState != .saving, offset == 1 || offset == -1,
       let index = attachments.firstIndex(where: { $0.id == id })
@@ -526,7 +531,7 @@ extension ComposerModel {
   }
 
   public func canEditAttachment(_ id: UUID) -> Bool {
-    !mediaIntentLocked && !editingMedia && postState != .posting
+    !mediaIntentLocked && !editingMedia && !handedOffToThread && postState != .posting
       && postState != .failed(.publishing) && !checkingPublication && saveState != .saving
       && !importing && !selectingAttachments
       && attachments.contains {
@@ -687,7 +692,7 @@ extension ComposerModel {
   /// Leaves without saving: attachment copies added since the last save are deleted and the
   /// editor returns to the saved draft.
   public func abandonChanges() {
-    guard postState != .posting else { return }
+    guard postState != .posting, !handedOffToThread else { return }
     cancelAttachmentImport()
     cancelMediaEdit()
     for attachment in attachments + (poll?.choices.compactMap(\.image) ?? []) {
@@ -708,7 +713,7 @@ extension ComposerModel {
 
   /// Deletes the draft (if it was saved) and every attachment file it or the editor holds.
   public func discard() async {
-    guard postState != .posting else { return }
+    guard postState != .posting, !handedOffToThread else { return }
     cancelAttachmentImport()
     cancelMediaEdit()
     // Only files no other draft still references are removed: the store decides that.

@@ -482,7 +482,7 @@
     }
 
     func close() {
-      guard !model.importing, !model.selectingAttachments else { return }
+      guard !model.importing, !model.selectingAttachments, !model.handedOffToThread else { return }
       // Closing during the hold before sending would silently stop the post.
       if model.sendDelay.isWaiting || model.sendDelay.phase == .paused {
         confirmingStopSend = true

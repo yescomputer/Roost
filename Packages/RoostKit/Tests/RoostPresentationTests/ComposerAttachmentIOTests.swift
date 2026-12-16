@@ -604,4 +604,40 @@ import Testing
       byteCount: base.byteCount, remoteGif: try remoteGif())
     #expect(ComposerAttachmentThumbnailIdentity(owner: owner1, attachment: remote) != baseIdentity)
   }
+
+  @Test func continuingAsThreadPreservesFileThroughOldComposerCloseAndCleansOffMainActorOnDiscard()
+    async throws
+  {
+    let f = try await setup()
+    defer { try? FileManager.default.removeItem(at: f.root) }
+    try FileManager.default.createDirectory(at: f.root, withIntermediateDirectories: true)
+    let source = f.root.appendingPathComponent("handoff.png")
+    let bytes = Data("handoff-image-bytes".utf8)
+    try bytes.write(to: source)
+
+    let composer = ComposerModel(
+      owner: f.owner, drafts: f.drafts, attachments: f.blockingAttachments)
+    await composer.addAttachments([
+      ComposerPickedAttachment(url: source, contentType: "image/png")
+    ])
+    let attachment = try #require(composer.attachments.first)
+    let storedURL = try f.baseAttachments.url(for: attachment, owner: f.owner.id)
+    let handed = try #require(composer.continueAsThread())
+
+    // Closing/discarding the original composer must not remove transferred files.
+    composer.abandonChanges()
+    await composer.discard()
+    #expect(f.blockingAttachments.removeCalls.isEmpty)
+    #expect(try Data(contentsOf: storedURL) == bytes)
+
+    let threadModel = ThreadComposerModel(
+      owner: f.owner, group: handed, threads: f.threads, drafts: f.drafts,
+      attachments: f.blockingAttachments, coordinator: f.threadCoordinator,
+      publishingAvailable: true)
+    await threadModel.reload()
+    #expect(await threadModel.discardOnClose() && threadModel.deleted)
+    #expect(f.blockingAttachments.removeCalls.map(\.attachmentID) == [attachment.id])
+    #expect(f.blockingAttachments.removeCalls.allSatisfy { !$0.ranOnMainThread })
+    #expect(!FileManager.default.fileExists(atPath: storedURL.path))
+  }
 }

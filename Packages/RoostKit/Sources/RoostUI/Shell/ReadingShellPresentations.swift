@@ -71,6 +71,7 @@
               gifSource: features.reading.gifs,
               communitySource: features.publishing.community,
               communityReader: features.reading.reader,
+              threadMediaPolicy: features.availability.threadMediaPolicy,
               uploads: features.availability.uploads))
         },
         composeVideo: { source, context in
@@ -87,6 +88,7 @@
               gifSource: features.reading.gifs,
               communitySource: features.publishing.community,
               communityReader: features.reading.reader,
+              threadMediaPolicy: features.availability.threadMediaPolicy,
               uploads: features.availability.uploads))
         },
         exportPost: { post, translation in
@@ -387,16 +389,15 @@
               router.composing = nil
             },
             onDraftSaved: { noteSavedDraft() },
-            onContinueAsThread: { text in
-              guard router.composing === presentation, presentation.model.owner == account,
-                navigation.account == account
+            onContinueAsThread: {
+              guard router.composing === presentation,
+                router.continuingThread == nil,
+                router.composingThread == nil,
+                presentation.model.owner == account,
+                navigation.account == account,
+                let thread = presentation.model.continueAsThread()
               else { return }
-              router.continuingThread = ThreadDraft(
-                owner: account.id,
-                items: [
-                  Draft(owner: account.id, target: .newPost, text: text),
-                  Draft(owner: account.id, target: .newPost, text: ""),
-                ])
+              router.continuingThread = thread
               router.composing = nil
             }
           ) { target, post in
@@ -507,7 +508,13 @@
     func dismissedComposer() {
       if let group = router.continuingThread {
         router.continuingThread = nil
-        if group.owner == account.id, navigation.account == account { openThread(group) }
+        if group.owner == account.id, navigation.account == account, router.composingThread == nil {
+          openThread(group)
+        } else {
+          let files = group.items.flatMap(\.allAttachments)
+          let store = features.drafts.attachments
+          Task { await ComposerAttachmentIO.removeFiles(files, owner: group.owner, from: store) }
+        }
         return
       }
       if let list = router.browsingDrafts { Task { await list.load() } }
@@ -552,7 +559,9 @@
         attachments: features.drafts.attachments, publishing: publishing,
         mentionSource: features.reading.reader, typeaheadSource: features.reading.typeahead,
         gifSource: features.reading.gifs, communitySource: features.publishing.community,
-        communityReader: features.reading.reader, uploads: features.availability.uploads)
+        communityReader: features.reading.reader,
+        threadMediaPolicy: features.availability.threadMediaPolicy,
+        uploads: features.availability.uploads)
     }
   }
 #endif

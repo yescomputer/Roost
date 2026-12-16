@@ -53,6 +53,18 @@ public final class ThreadComposerModel {
   }
   /// Flips only when unsaved text transitions between empty and non-empty.
   public private(set) var hasUnsavedText = false
+  /// True while this thread came from continuing an unsaved post and has not been explicitly
+  /// saved or started yet; closing asks whether to save or discard the whole thread.
+  public private(set) var hasUnsavedContinuation = false {
+    didSet {
+      guard hasUnsavedContinuation != oldValue else { return }
+      refreshDerivedState()
+    }
+  }
+  /// True when closing the editor should ask before saving or discarding unsaved work.
+  public private(set) var needsCloseConfirmation = false
+  /// Whether discarding on close deletes the entire local thread instead of reverting text edits.
+  public var discardsWholeThreadOnClose: Bool { savedIsEmpty || hasUnsavedContinuation }
   /// The first unsent part with nothing in it, which keeps the thread from publishing.
   public private(set) var emptyPart: Int? = nil
   public private(set) var canPublish = false
@@ -277,6 +289,10 @@ public final class ThreadComposerModel {
   private func refreshDerivedState() {
     let nextUnsaved = !storedTextEdits.isEmpty
     if nextUnsaved != hasUnsavedText { hasUnsavedText = nextUnsaved }
+    let nextNeedsCloseConfirmation = !computeIsEmpty() && (nextUnsaved || hasUnsavedContinuation)
+    if nextNeedsCloseConfirmation != needsCloseConfirmation {
+      needsCloseConfirmation = nextNeedsCloseConfirmation
+    }
     let nextEmptyPart = computeEmptyPart()
     if nextEmptyPart != emptyPart { emptyPart = nextEmptyPart }
     let nextCanPublish = computeCanPublish()
@@ -289,11 +305,37 @@ public final class ThreadComposerModel {
       }
   }
   public func finishEditing() async -> Bool {
-    guard await saveTextChanges() else { return false }
+    if group.revision == nil, !isEmpty {
+      do { _ = try await save(group) } catch { return false }
+    } else {
+      guard await saveTextChanges() else { return false }
+    }
     if isEmpty {
       await discardEmptyDraft()
       return deleted
     }
+    hasUnsavedContinuation = false
+    return true
+  }
+  /// Discards unsaved work when leaving the editor: removes the whole local draft (and its
+  /// unreferenced attachment files) when never explicitly saved, or drops only unsaved inline
+  /// text edits when returning to an already-saved thread.
+  @discardableResult
+  public func discardOnClose() async -> Bool {
+    discardTextChanges()
+    if hasUnsavedContinuation && group.confirmed.isEmpty {
+      if group.revision == nil {
+        let files = group.items.flatMap(\.allAttachments)
+        await ComposerAttachmentIO.removeFiles(files, owner: owner.id, from: attachments)
+        cancelLengthWork()
+        hasUnsavedContinuation = false
+        deleted = true
+        return true
+      }
+      await deleteLocalDraft()
+      return deleted
+    }
+    await discardEmptyDraft()
     return true
   }
   public func discardEmptyDraft() async {
@@ -355,6 +397,7 @@ public final class ThreadComposerModel {
         items: (0..<2).map { _ in
           Draft(owner: owner.id, target: .newPost, text: "")
         })
+    hasUnsavedContinuation = group.map { $0.revision == nil && !Self.isBlank($0) } ?? false
     self.threads = threads
     self.drafts = drafts
     self.attachments = attachments
@@ -540,6 +583,7 @@ public final class ThreadComposerModel {
   }
   public func start() async {
     guard await saveTextChanges(), canPublish else { return }
+    hasUnsavedContinuation = false
     let ticket = generation
     busy = true
     defer { if generation == ticket { busy = false } }
@@ -590,6 +634,7 @@ public final class ThreadComposerModel {
       await ComposerAttachmentIO.removeFiles(files, owner: owner.id, from: attachments)
       if generation == ticket {
         cancelLengthWork()
+        hasUnsavedContinuation = false
         deleted = true
       }
     } catch { if generation == ticket { failed = true } }

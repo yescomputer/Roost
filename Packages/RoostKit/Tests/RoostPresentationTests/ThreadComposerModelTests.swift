@@ -636,5 +636,119 @@ import Testing
           previousFocusedID: second, itemIDs: [first, second], confirmedCount: 0, canEdit: false
         ) == nil)
     }
+
+    @Test func continuedThreadWithAttachmentOnlyIsNotDiscardedAsEmptyAndPersistsAllMetadata()
+      async throws
+    {
+      let fixture = try await setup()
+      defer { try? FileManager.default.removeItem(at: fixture.root) }
+      try FileManager.default.createDirectory(at: fixture.root, withIntermediateDirectories: true)
+      let store = AttachmentStore(root: fixture.root)
+      let source = fixture.root.appendingPathComponent("only-photo.png")
+      let bytes = Data("attachment-only-photo".utf8)
+      try bytes.write(to: source)
+
+      let composer = ComposerModel(
+        owner: fixture.owner, drafts: fixture.drafts, attachments: store)
+      await composer.addAttachments([
+        ComposerPickedAttachment(url: source, contentType: "image/png")
+      ])
+      let photoID = try #require(composer.attachments.first?.id)
+      composer.setAltText("Quiet pier at dawn", for: photoID)
+      composer.setWarnings([.adultContent], for: photoID)
+      let expectedAttachment = try #require(composer.attachments.first)
+      let storedURL = try store.url(for: expectedAttachment, owner: fixture.owner.id)
+      #expect(composer.text.isEmpty && composer.canContinueAsThread)
+
+      let handed = try #require(composer.continueAsThread())
+      composer.abandonChanges()
+      await composer.discard()
+      #expect(FileManager.default.fileExists(atPath: storedURL.path))
+
+      let threadModel = ThreadComposerModel(
+        owner: fixture.owner, group: handed, threads: fixture.threads, drafts: fixture.drafts,
+        attachments: store, coordinator: fixture.coordinator, publishingAvailable: true)
+      #expect(
+        threadModel.hasUnsavedContinuation && threadModel.needsCloseConfirmation
+          && threadModel.discardsWholeThreadOnClose && !threadModel.isEmpty
+          && !threadModel.savedIsEmpty)
+      await threadModel.reload()
+      #expect(
+        threadModel.hasUnsavedContinuation && threadModel.needsCloseConfirmation
+          && !threadModel.isEmpty && threadModel.emptyPart == 1)
+      // Background/onDisappear empty-draft cleanup must never drop an attachment-only thread.
+      await threadModel.discardEmptyDraft()
+      #expect(!threadModel.deleted && FileManager.default.fileExists(atPath: storedURL.path))
+      #expect(
+        try await fixture.threads.read(threadModel.group.id, owner: fixture.owner).items[0]
+          .attachments == [expectedAttachment])
+
+      // Writing Part 2 and saving via finishEditing confirms the draft and preserves every field.
+      threadModel.setText("Second part", for: threadModel.group.items[1].id)
+      #expect(await threadModel.finishEditing())
+      #expect(!threadModel.hasUnsavedContinuation && !threadModel.needsCloseConfirmation)
+      let reopened = try await fixture.threads.read(threadModel.group.id, owner: fixture.owner)
+      #expect(reopened.items[0].text.isEmpty)
+      #expect(reopened.items[0].attachments == [expectedAttachment])
+      #expect(reopened.items[1].text == "Second part")
+      #expect(try Data(contentsOf: storedURL) == bytes)
+    }
+
+    @Test func discardingOrRemovingPartFromContinuedThreadReclaimsHandedOffFiles() async throws {
+      let fixture = try await setup()
+      defer { try? FileManager.default.removeItem(at: fixture.root) }
+      try FileManager.default.createDirectory(at: fixture.root, withIntermediateDirectories: true)
+      let store = AttachmentStore(root: fixture.root)
+
+      func makeContinuedThread(name: String) async throws -> (ThreadDraft, URL) {
+        let source = fixture.root.appendingPathComponent(name)
+        try Data("bytes-\(name)".utf8).write(to: source)
+        let composer = ComposerModel(
+          owner: fixture.owner, drafts: fixture.drafts, attachments: store)
+        composer.text = "Text for \(name)"
+        await composer.addAttachments([
+          ComposerPickedAttachment(url: source, contentType: "image/png")
+        ])
+        let first = try #require(composer.attachments.first)
+        let file = try store.url(for: first, owner: fixture.owner.id)
+        let thread = try #require(composer.continueAsThread())
+        composer.abandonChanges()
+        return (thread, file)
+      }
+
+      // Case 1: discard after initial reload removes both the draft and the attachment file.
+      let (discardedAfterReload, file1) = try await makeContinuedThread(name: "discard-1.png")
+      let model1 = ThreadComposerModel(
+        owner: fixture.owner, group: discardedAfterReload, threads: fixture.threads,
+        drafts: fixture.drafts, attachments: store, coordinator: fixture.coordinator,
+        publishingAvailable: true)
+      await model1.reload()
+      #expect(model1.needsCloseConfirmation && model1.discardsWholeThreadOnClose)
+      #expect(await model1.discardOnClose() && model1.deleted)
+      #expect(!FileManager.default.fileExists(atPath: file1.path))
+      #expect(try await fixture.drafts.drafts(owner: fixture.owner).threads.isEmpty)
+
+      // Case 2: discard before reload committed (revision == nil) still cleans up the file.
+      let (discardedBeforeReload, file2) = try await makeContinuedThread(name: "discard-2.png")
+      let model2 = ThreadComposerModel(
+        owner: fixture.owner, group: discardedBeforeReload, threads: fixture.threads,
+        drafts: fixture.drafts, attachments: store, coordinator: fixture.coordinator,
+        publishingAvailable: true)
+      #expect(await model2.discardOnClose() && model2.deleted)
+      #expect(!FileManager.default.fileExists(atPath: file2.path))
+
+      // Case 3: removing Part 1 inside the thread editor reclaims its unreferenced file at once.
+      let (removedPartThread, file3) = try await makeContinuedThread(name: "remove-part.png")
+      let model3 = ThreadComposerModel(
+        owner: fixture.owner, group: removedPartThread, threads: fixture.threads,
+        drafts: fixture.drafts, attachments: store, coordinator: fixture.coordinator,
+        publishingAvailable: true)
+      await model3.reload()
+      await model3.remove(IndexSet(integer: 0))
+      #expect(model3.group.items.count == 1 && !FileManager.default.fileExists(atPath: file3.path))
+      #expect(model3.isEmpty && !model3.needsCloseConfirmation)
+      #expect(await model3.finishEditing() && model3.deleted)
+      #expect(try await fixture.drafts.drafts(owner: fixture.owner).threads.isEmpty)
+    }
   }
 #endif

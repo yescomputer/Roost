@@ -155,8 +155,9 @@
                       "thread-reload")
                 }
               }
-              // A thread with nothing saved is discarded on close; there is nothing to remove yet.
-              if !model.savedIsEmpty {
+              // A thread with nothing saved (or an unconfirmed post continuation) is discarded
+              // on close; there is nothing in Drafts to remove yet.
+              if !model.savedIsEmpty && !model.hasUnsavedContinuation {
                 Section {
                   Button("Remove local thread draft", role: .destructive) {
                     confirmingDelete = true
@@ -261,13 +262,14 @@
               }
             }
             Button(
-              model.savedIsEmpty ? "Discard thread" : "Discard changes", role: .destructive
+              model.discardsWholeThreadOnClose ? "Discard thread" : "Discard changes",
+              role: .destructive
             ) {
-              model.discardTextChanges()
               Task {
-                await model.discardEmptyDraft()
-                openPendingPostedPartIfNeeded()
-                dismiss()
+                if await model.discardOnClose() {
+                  openPendingPostedPartIfNeeded()
+                  dismiss()
+                }
               }
             }
             .accessibilityIdentifier("thread-discard")
@@ -464,8 +466,8 @@
       if model.sendDelay.isWaiting || model.sendDelay.phase == .paused {
         pendingPostedPartURL = url
         confirmingStopSend = true
-      } else if model.textEdits.isEmpty || model.isEmpty {
-        // Unsaved text asks first, as the post editor does; nothing unsaved just closes.
+      } else if !model.needsCloseConfirmation {
+        // Unsaved text or a newly continued post asks first, as the post editor does.
         Task {
           if await model.finishEditing() {
             if let url { openURL(url) }
@@ -642,6 +644,7 @@
                 )
                 .frame(width: 96, height: 96)
                 .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
+                .accessibilityIdentifier("thread-attachment-" + attachment.id.uuidString)
               }
             }
           }.scrollIndicators(.hidden)
@@ -735,7 +738,8 @@
 
     func body(content: Content) -> some View {
       content.interactiveDismissDisabled(
-        model.hasUnsavedText || model.busy || model.isRunning || model.sendDelay.locksEditing
+        model.needsCloseConfirmation || model.busy || model.isRunning
+          || model.sendDelay.locksEditing
       )
     }
   }

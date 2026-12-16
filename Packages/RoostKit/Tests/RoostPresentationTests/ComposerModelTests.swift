@@ -1984,6 +1984,162 @@ import UniformTypeIdentifiers
       ) == nil)
   }
 
+  @Test func threadContinuationPolicyTruthTableCoversSupportedAndUnsupportedShapes() throws {
+    let photo = DraftAttachment(relativePath: "a.png", contentType: "image/png", byteCount: 12)
+    let photo2 = DraftAttachment(relativePath: "b.jpg", contentType: "image/jpeg", byteCount: 16)
+    let localGif = DraftAttachment(relativePath: "c.gif", contentType: "image/gif", byteCount: 24)
+    let video = DraftAttachment(relativePath: "d.mp4", contentType: "video/mp4", byteCount: 64)
+    let video2 = DraftAttachment(
+      relativePath: "e.mov", contentType: "video/quicktime", byteCount: 64)
+    let unknown = DraftAttachment(
+      relativePath: "f.pdf", contentType: "application/pdf", byteCount: 8)
+    var taggedPhoto = photo
+    taggedPhoto.taggedUsers = [
+      try #require(
+        MediaTaggedUser(user: UserIdentity(userID: "42"), name: "Reader", username: "reader"))
+    ]
+    let gifURL = try #require(
+      URL(string: "https://media3.giphy.com/media/v1.synthetic/alpha/giphy.gif"))
+    let remoteGif = DraftAttachment(
+      remoteGif: try #require(
+        DraftRemoteGif(
+          provider: .giphy, assetID: "alpha", sourceURL: gifURL, previewURL: gifURL,
+          thumbnailURL: nil, originalAltText: "Wave", width: 200, height: 200)),
+      altText: "Wave")
+    var videoWithAlt = video
+    videoWithAlt.altText = "Unexpected"
+    var photoWithMeta = photo
+    photoWithMeta.altText = "Blue sky"
+    photoWithMeta.setWarnings([.adultContent, .other])
+    photoWithMeta.edit = DraftMediaEdit(
+      sourceSHA256: String(repeating: "a", count: 64),
+      operation: .photoCrop(
+        MediaPhotoCrop(
+          x: 0.1, y: 0.1, width: 0.5, height: 0.5, sourceWidth: 100, sourceHeight: 100,
+          sourceOrientation: 1)))
+
+    // Baseline empty and whitespace-only drafts cannot continue.
+    #expect(!ComposerThreadContinuationPolicy.canContinue(.init()))
+    #expect(!ComposerThreadContinuationPolicy.canContinue(.init(text: " \n\t ")))
+    // Text-only, photo-only, text+photos with metadata, local GIF, and single video are allowed.
+    #expect(ComposerThreadContinuationPolicy.canContinue(.init(text: "Opening")))
+    #expect(ComposerThreadContinuationPolicy.canContinue(.init(attachments: [photo])))
+    #expect(
+      ComposerThreadContinuationPolicy.canContinue(
+        .init(text: "Look", attachments: [photoWithMeta, photo2])))
+    #expect(ComposerThreadContinuationPolicy.canContinue(.init(attachments: [localGif])))
+    #expect(ComposerThreadContinuationPolicy.canContinue(.init(attachments: [video])))
+    // Upload availability gates local GIF and video.
+    #expect(
+      !ComposerThreadContinuationPolicy.canContinue(
+        .init(attachments: [localGif], uploads: PostUploadAvailability(gif: false, video: true))))
+    #expect(
+      !ComposerThreadContinuationPolicy.canContinue(
+        .init(attachments: [video], uploads: PostUploadAvailability(gif: true, video: false))))
+    // Mixed photo+video depends on threadMediaPolicy and video upload availability.
+    let mixedPolicy = PostMediaPolicy(newPostMaximum: 4, replyMaximum: 4, quoteMaximum: 0)
+    #expect(
+      !ComposerThreadContinuationPolicy.canContinue(
+        .init(attachments: [photo, video], threadMediaPolicy: .ordinary)))
+    #expect(
+      ComposerThreadContinuationPolicy.canContinue(
+        .init(attachments: [photo, video], threadMediaPolicy: mixedPolicy)))
+    #expect(
+      !ComposerThreadContinuationPolicy.canContinue(
+        .init(
+          attachments: [photo, video], threadMediaPolicy: mixedPolicy,
+          uploads: PostUploadAvailability(gif: true, video: false))))
+    // Shapes refused by ThreadPublishCoordinator never show the entry.
+    for unsupported in [
+      [remoteGif], [taggedPhoto], [video, video2], [localGif, photo], [unknown], [videoWithAlt],
+      [photo, photo, photo, photo, photo],
+    ] {
+      #expect(
+        !ComposerThreadContinuationPolicy.canContinue(
+          .init(text: "Text", attachments: unsupported, threadMediaPolicy: mixedPolicy)))
+    }
+    // Non-newPost targets, saved drafts, polls, options, schedule, videoSource, busy/locked states.
+    let blockedInputs: [ComposerThreadContinuationPolicy.Input] = [
+      .init(isThreadItem: true, text: "A"),
+      .init(target: .reply(PostIdentity(postID: "1")), text: "A"),
+      .init(target: .quote(PostIdentity(postID: "1")), text: "A"),
+      .init(
+        target: .community(CommunityDraftTarget(id: "1", name: "C", broadcast: false)), text: "A"),
+      .init(isSavedDraft: true, text: "A"),
+      .init(text: "A", hasPoll: true),
+      .init(text: "A", hasDefaultOptions: false),
+      .init(text: "A", hasScheduleDate: true),
+      .init(text: "A", hasVideoSource: true),
+      .init(text: "A", isPostIdle: false),
+      .init(text: "A", isSaving: true),
+      .init(text: "A", isImporting: true),
+      .init(text: "A", isSelectingAttachments: true),
+      .init(text: "A", isEditingMedia: true),
+      .init(text: "A", isMovingToX: true),
+      .init(text: "A", isCheckingPublication: true),
+      .init(text: "A", isMediaIntentLocked: true),
+      .init(text: "A", isSendDelayLocked: true),
+      .init(text: "A", hasHandedOff: true),
+    ]
+    for input in blockedInputs {
+      #expect(!ComposerThreadContinuationPolicy.canContinue(input))
+    }
+  }
+
+  @Test func continueAsThreadTransfersAttachmentsVerbatimAndPreventsReentryOrCleanupDeletion()
+    async throws
+  {
+    let (owner, drafts, attachments, root) = try await setup()
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let firstSource = root.appendingPathComponent("first.png")
+    let secondSource = root.appendingPathComponent("second.jpg")
+    let firstBytes = Data("first-photo-bytes".utf8)
+    let secondBytes = Data("second-photo-bytes".utf8)
+    try firstBytes.write(to: firstSource)
+    try secondBytes.write(to: secondSource)
+
+    let model = ComposerModel(owner: owner, drafts: drafts, attachments: attachments)
+    #expect(!model.canContinueAsThread)
+    await model.addAttachments([
+      ComposerPickedAttachment(url: firstSource, contentType: "image/png"),
+      ComposerPickedAttachment(url: secondSource, contentType: "image/jpeg"),
+    ])
+    #expect(model.attachments.count == 2 && model.canContinueAsThread)
+    model.text = "Part one with photos"
+    let firstID = model.attachments[0].id
+    let secondID = model.attachments[1].id
+    model.setAltText("Harbor sunrise", for: firstID)
+    model.setWarnings([.graphicViolence, .other], for: firstID)
+    let crop = DraftMediaEdit(
+      sourceSHA256: String(repeating: "c", count: 64),
+      operation: .photoCrop(
+        MediaPhotoCrop(
+          x: 0.0, y: 0.0, width: 0.8, height: 0.8, sourceWidth: 400, sourceHeight: 300,
+          sourceOrientation: 1)))
+    model.attachments[1].edit = crop
+    let expected = model.attachments
+    let firstFile = try attachments.url(for: expected[0], owner: owner.id)
+    let secondFile = try attachments.url(for: expected[1], owner: owner.id)
+
+    let thread = try #require(model.continueAsThread())
+    #expect(thread.owner == owner.id && thread.revision == nil && thread.items.count == 2)
+    #expect(thread.items[0].text == "Part one with photos")
+    #expect(thread.items[0].attachments == expected)
+    #expect(thread.items[1].text.isEmpty && thread.items[1].attachments.isEmpty)
+    // Re-entrancy guard and teardown safety: second call returns nil, and closing/discarding the
+    // old composer cannot delete transferred attachment files.
+    #expect(!model.canContinueAsThread && !model.needsCloseConfirmation)
+    #expect(model.continueAsThread() == nil)
+    model.abandonChanges()
+    await model.discard()
+    #expect(try Data(contentsOf: firstFile) == firstBytes)
+    #expect(try Data(contentsOf: secondFile) == secondBytes)
+    #expect(try attachments.url(for: thread.items[0].attachments[0], owner: owner.id) == firstFile)
+    #expect(try attachments.url(for: thread.items[0].attachments[1], owner: owner.id) == secondFile)
+    #expect(secondID == thread.items[0].attachments[1].id)
+  }
+
 }
 
 private final class CountingAttachmentStore: ForwardingAttachmentStoring {

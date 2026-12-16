@@ -106,42 +106,6 @@
     @Environment(\.accessibilityReduceMotion) var reduceMotion
   }
 
-  /// A new post that only has text can grow into a thread where it is being written. Posts
-  /// with media, a poll, options or a saved draft keep their own editor. Its own view, so only
-  /// it follows the text.
-  struct ComposerContinueAsThreadButton: View {
-    let model: ComposerModel
-    /// Secondary in the folded insert menu, an icon in the regular tools.
-    let inMenu: Bool
-    let action: (String) -> Void
-
-    var body: some View {
-      if canContinue {
-        if inMenu {
-          Button("Continue as Thread", systemImage: "plus.bubble") { action(model.text) }
-            .accessibilityIdentifier("composer-continue-thread")
-        } else {
-          Button {
-            action(model.text)
-          } label: {
-            Label("Continue as Thread", systemImage: "plus.bubble").labelStyle(.iconOnly)
-              .minimumTapTarget()
-          }
-          .accessibilityIdentifier("composer-continue-thread")
-          .accessibilityShowsLargeContentViewer()
-        }
-      }
-    }
-
-    var canContinue: Bool {
-      !model.isThreadItem && model.target == .newPost
-        && model.draft.revision == nil && model.attachments.isEmpty && model.poll == nil
-        && model.options.isDefault && model.scheduleDate == nil && model.videoSource == nil
-        && model.postState == .idle
-        && !model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-  }
-
   /// Save here, move the post to X's drafts, or switch to another draft. Whether a draft can be
   /// saved depends on the text, so the menu reads it instead of the editor.
   struct ComposerDraftMenu: View {
@@ -331,8 +295,9 @@
     /// Called after the close prompt saved the draft, so the tab can confirm it once the editor
     /// is gone.
     let onDraftSaved: (() -> Void)?
-    /// Hands a new, never-saved text post to the thread editor as its first part.
-    let onContinueAsThread: ((String) -> Void)?
+    /// Hands a new, never-saved post (text and/or compatible attachments) to the thread editor as
+    /// its first part.
+    let onContinueAsThread: (() -> Void)?
 
     init(
       model: ComposerModel, gifImages: (any ImageLoading)? = nil, unsent: UnsentPostsModel? = nil,
@@ -341,7 +306,7 @@
       onDraftSelected: ((ComposerDraftSelection) -> Void)? = nil,
       onReviewProfile: (() -> Void)? = nil,
       onDraftSaved: (() -> Void)? = nil,
-      onContinueAsThread: ((String) -> Void)? = nil,
+      onContinueAsThread: (() -> Void)? = nil,
       onConfirmed: @escaping (DraftTarget, PostIdentity) -> Void = { _, _ in }
     ) {
       self.model = model

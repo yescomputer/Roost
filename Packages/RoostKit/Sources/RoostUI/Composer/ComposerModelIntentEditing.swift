@@ -23,7 +23,7 @@ extension ComposerModel {
   /// item, poll or another intent therefore keeps the action closed.
   public var taggingAvailable: Bool {
     guard target == .newPost, poll == nil, videoSource == nil, !isThreadItem,
-      !mediaIntentLocked, !editingMedia, postState != .posting, !importing,
+      !mediaIntentLocked, !editingMedia, !handedOffToThread, postState != .posting, !importing,
       !selectingAttachments, !checkingPublication, saveState != .saving
     else { return false }
     return attachments.contains { $0.canTagPeople }
@@ -65,7 +65,7 @@ extension ComposerModel {
   /// one animation, and no photo, video or poll was observed with it.
   @discardableResult public func attachRemoteGif(_ gif: DraftRemoteGif) -> Bool {
     guard target == .newPost, !isThreadItem, poll == nil, videoSource == nil,
-      !mediaIntentLocked, !editingMedia, postState != .posting, !importing,
+      !mediaIntentLocked, !editingMedia, !handedOffToThread, postState != .posting, !importing,
       !selectingAttachments, !checkingPublication, saveState != .saving,
       attachments.allSatisfy({ !$0.isRemote })
     else { return false }
@@ -78,7 +78,7 @@ extension ComposerModel {
   }
 
   public func removeRemoteGif() {
-    guard !mediaIntentLocked, postState != .posting,
+    guard !mediaIntentLocked, !handedOffToThread, postState != .posting,
       let gif = attachments.first(where: { $0.isRemote })
     else { return }
     attachments.removeAll { $0.id == gif.id }
@@ -97,7 +97,7 @@ extension ComposerModel {
   /// input rather than something to rewrite silently.
   public func setGifAltText(_ text: String) {
     guard let index = attachments.firstIndex(where: { $0.isRemote }),
-      !mediaIntentLocked, postState != .posting
+      !mediaIntentLocked, !handedOffToThread, postState != .posting
     else { return }
     let next = PhotoAltText.normalized(text)
     guard attachments[index].altText != next else { return }
@@ -109,7 +109,8 @@ extension ComposerModel {
   /// tags or GIF, and no declaration the observation did not cover.
   public var canAttachVideoSource: Bool {
     target == .newPost && !isThreadItem && poll == nil && attachments.isEmpty
-      && options.isDefault && !mediaIntentLocked && !editingMedia && postState != .posting
+      && options.isDefault && !mediaIntentLocked && !editingMedia && !handedOffToThread
+      && postState != .posting
       && !importing && !selectingAttachments && !checkingPublication && saveState != .saving
   }
 
@@ -121,7 +122,9 @@ extension ComposerModel {
   }
 
   public func removeVideoSource() {
-    guard !mediaIntentLocked, postState != .posting, videoSource != nil else { return }
+    guard !mediaIntentLocked, !handedOffToThread, postState != .posting, videoSource != nil else {
+      return
+    }
     videoSource = nil
     edited = true
   }

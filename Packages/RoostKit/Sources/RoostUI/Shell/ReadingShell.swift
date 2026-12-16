@@ -259,6 +259,12 @@
             pinned: pinned, collections: features.collections, navigation: navigation)
         )
         .onDisappear {
+          if let group = router.continuingThread {
+            router.continuingThread = nil
+            let files = group.items.flatMap(\.allAttachments)
+            let store = features.drafts.attachments
+            Task { await ComposerAttachmentIO.removeFiles(files, owner: group.owner, from: store) }
+          }
           keyboard.clear()
           pinned.stop()
           ownProfile.stop()

@@ -307,4 +307,131 @@ final class RoostComposerDraftsUITests: RoostUITestCase {
     app.buttons["composer-post"].tap()
     XCTAssertTrue(app.textViews["composer-text"].waitForNonExistence(timeout: 15))
   }
+
+  @MainActor
+  func testContinueAsThreadWithPhotoAndALT() {
+    continueAfterFailure = false
+    let app = syntheticReader()
+    app.buttons["compose"].tap()
+    let editor = app.textViews["composer-text"]
+    XCTAssertTrue(editor.waitForExistence(timeout: 5))
+    editor.tap()
+    editor.typeText("Thread opening with photo")
+    let continueButton = app.buttons["composer-continue-thread"]
+    XCTAssertTrue(continueButton.waitForExistence(timeout: 5))
+    // Pick a built-in photo from the simulator PhotosPicker.
+    let addMedia = app.buttons["composer-add-media"]
+    XCTAssertTrue(addMedia.waitForExistence(timeout: 5))
+    addMedia.tap()
+    let photoCell = app.images.matching(
+      NSPredicate(format: "label CONTAINS[c] %@", "Photo")
+    ).firstMatch
+    XCTAssertTrue(photoCell.waitForExistence(timeout: 10), "PhotosPicker photo cell did not appear")
+    photoCell.tap()
+    let addPickerButton = app.buttons["Add"].firstMatch
+    if addPickerButton.waitForExistence(timeout: 3) {
+      addPickerButton.tap()
+    }
+    let detailsToggle = app.buttons.matching(
+      NSPredicate(format: "identifier BEGINSWITH %@", "composer-attachment-toggle-")
+    ).firstMatch
+    XCTAssertTrue(detailsToggle.waitForExistence(timeout: 10), "Attachment did not import")
+    expandComposerAttachments(app)
+    let altField = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH %@", "composer-alt-")
+    ).firstMatch
+    XCTAssertTrue(altField.waitForExistence(timeout: 5))
+    altField.tap()
+    altField.typeText("Sunset over the bay")
+    // Before the fix, Continue as Thread disappears once a photo is attached.
+    XCTAssertTrue(
+      continueButton.waitForExistence(timeout: 5),
+      "composer-continue-thread vanished after adding photo and ALT")
+    continueButton.tap()
+    let threadEditor = app.descendants(matching: .any)["thread-editor"].firstMatch
+    XCTAssertTrue(threadEditor.waitForExistence(timeout: 10))
+    let partTexts = app.textFields.matching(
+      NSPredicate(format: "identifier BEGINSWITH %@", "thread-text-"))
+    XCTAssertTrue(partTexts.firstMatch.waitForExistence(timeout: 5))
+    XCTAssertEqual(partTexts.count, 2)
+    XCTAssertEqual(partTexts.element(boundBy: 0).value as? String, "Thread opening with photo")
+    // Part 1 should display its attachment thumbnail.
+    let thumbnail = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH %@", "thread-attachment-")
+    ).firstMatch
+    XCTAssertTrue(thumbnail.waitForExistence(timeout: 5))
+    keep(app, "Thread editor after continuing with photo")
+    let firstEditButton = app.buttons.matching(
+      NSPredicate(format: "identifier BEGINSWITH %@", "thread-edit-part-")
+    ).firstMatch
+    XCTAssertTrue(firstEditButton.waitForExistence(timeout: 5))
+    // Open Part 1 details and verify ALT survived verbatim.
+    firstEditButton.tap()
+    expandComposerAttachments(app)
+    let partAltField = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH %@", "composer-alt-")
+    ).firstMatch
+    XCTAssertTrue(partAltField.waitForExistence(timeout: 5))
+    XCTAssertEqual(partAltField.value as? String, "Sunset over the bay")
+    app.buttons["composer-close"].tap()
+    XCTAssertTrue(threadEditor.waitForExistence(timeout: 5))
+    // Write Part 2, close and save as draft, then reopen from Drafts.
+    let part2 = partTexts.element(boundBy: 1)
+    part2.tap()
+    part2.typeText("Second thread part")
+    app.buttons["thread-close"].tap()
+    let saveDraftButton = app.alerts.buttons["Save draft"].firstMatch
+    XCTAssertTrue(saveDraftButton.waitForExistence(timeout: 5))
+    saveDraftButton.tap()
+    XCTAssertTrue(threadEditor.waitForNonExistence(timeout: 10))
+    openHomeMenuItem("open-drafts", title: "Drafts", app: app)
+    let threadRow = app.buttons.matching(
+      NSPredicate(format: "label CONTAINS %@", "Thread opening with photo")
+    ).firstMatch
+    XCTAssertTrue(threadRow.waitForExistence(timeout: 5))
+    threadRow.tap()
+    XCTAssertTrue(threadEditor.waitForExistence(timeout: 10))
+    XCTAssertEqual(partTexts.element(boundBy: 0).value as? String, "Thread opening with photo")
+    XCTAssertEqual(partTexts.element(boundBy: 1).value as? String, "Second thread part")
+    let reopenedEditButton = app.buttons.matching(
+      NSPredicate(format: "identifier BEGINSWITH %@", "thread-edit-part-")
+    ).firstMatch
+    reopenedEditButton.tap()
+    expandComposerAttachments(app)
+    let reopenedAltField = app.descendants(matching: .any).matching(
+      NSPredicate(format: "identifier BEGINSWITH %@", "composer-alt-")
+    ).firstMatch
+    XCTAssertTrue(reopenedAltField.waitForExistence(timeout: 5))
+    XCTAssertEqual(reopenedAltField.value as? String, "Sunset over the bay")
+    app.buttons["composer-close"].tap()
+    app.buttons["thread-close"].tap()
+    XCTAssertTrue(app.buttons["drafts-done"].waitForExistence(timeout: 5))
+    app.buttons["drafts-done"].tap()
+
+    // Second pass: add photo + ALT -> Continue as Thread -> Discard thread -> confirm not saved.
+    app.buttons["compose"].tap()
+    XCTAssertTrue(editor.waitForExistence(timeout: 5))
+    editor.tap()
+    editor.typeText("Will discard after continuing")
+    addMedia.tap()
+    XCTAssertTrue(photoCell.waitForExistence(timeout: 10))
+    photoCell.tap()
+    if addPickerButton.waitForExistence(timeout: 3) {
+      addPickerButton.tap()
+    }
+    XCTAssertTrue(detailsToggle.waitForExistence(timeout: 10))
+    XCTAssertTrue(continueButton.waitForExistence(timeout: 5))
+    continueButton.tap()
+    XCTAssertTrue(threadEditor.waitForExistence(timeout: 10))
+    app.buttons["thread-close"].tap()
+    let discardButton = app.alerts.buttons["thread-discard"].firstMatch
+    XCTAssertTrue(discardButton.waitForExistence(timeout: 5))
+    discardButton.tap()
+    XCTAssertTrue(threadEditor.waitForNonExistence(timeout: 10))
+    openHomeMenuItem("open-drafts", title: "Drafts", app: app)
+    XCTAssertFalse(
+      app.buttons.matching(
+        NSPredicate(format: "label CONTAINS %@", "Will discard after continuing")
+      ).firstMatch.waitForExistence(timeout: 2))
+  }
 }

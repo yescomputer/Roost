@@ -134,6 +134,7 @@
           typeaheadSource: features.reading.typeahead,
           gifSource: features.reading.gifs,
           communitySource: features.publishing.community, communityReader: features.reading.reader,
+          threadMediaPolicy: features.availability.threadMediaPolicy,
           uploads: features.availability.uploads))
     }
     var composeCommands: some View {

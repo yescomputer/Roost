@@ -61,7 +61,9 @@ public final class ComposerModel {
   public var text: String {
     get { editableText }
     set {
-      guard !mediaIntentLocked, !editingMedia, newValue != editableText else { return }
+      guard !mediaIntentLocked, !editingMedia, !handedOffToThread, newValue != editableText else {
+        return
+      }
       editableText = newValue
       if !edited { edited = true }
     }
@@ -81,6 +83,9 @@ public final class ComposerModel {
   public internal(set) var selectingAttachments = false
   public internal(set) var editingMedia = false
   public internal(set) var mediaEditFailed = false
+  /// True once this unsaved post handed its text and attachment files off to a new thread.
+  /// Prevents duplicate continuation and stops teardown from deleting transferred files.
+  public internal(set) var handedOffToThread = false
   /// Unsaved changes since the last successful save or load.
   public internal(set) var edited = false
   public internal(set) var draft: Draft
@@ -139,7 +144,7 @@ public final class ComposerModel {
     typeaheadSource: (any TypeaheadSearching)? = nil,
     gifSource: (any GifSearching)? = nil,
     communitySource: (any PostCreating)? = nil, communityReader: TimelineReader? = nil,
-    threadMediaPolicy: PostMediaPolicy = .ordinary,
+    threadMediaPolicy: PostMediaPolicy? = nil,
     uploads: PostUploadAvailability = PostUploadAvailability(gif: true, video: true),
     allowsThreadRootOptions: Bool = false,
     saveDraft: (@MainActor (Draft) async throws -> Draft)? = nil
@@ -164,7 +169,7 @@ public final class ComposerModel {
     self.drafts = drafts
     store = attachments
     self.publishing = publishing
-    self.threadMediaPolicy = threadMediaPolicy
+    self.threadMediaPolicy = threadMediaPolicy ?? publishing?.threadMediaPolicy ?? .ordinary
     self.uploads = uploads
     self.saveDraft = saveDraft
     checkingPublication = publishing != nil && initial.revision != nil
@@ -212,7 +217,7 @@ public final class ComposerModel {
   }
   /// Content declarations are available in every observed option context, including a reply.
   public var canChangeDisclosures: Bool {
-    creationOptionsSupported && !mediaIntentLocked && !editingMedia
+    creationOptionsSupported && !mediaIntentLocked && !editingMedia && !handedOffToThread
       && !importing && !selectingAttachments && !checkingPublication
       && postState != .posting && !outcomeIsUnknown
       && saveState != .saving && !isCommunityDraft
@@ -273,7 +278,7 @@ public final class ComposerModel {
     edited = true
   }
   public func setWarnings(_ values: [MediaSensitiveWarning], for id: UUID) {
-    guard !mediaIntentLocked, !editingMedia, postState != .posting, !importing,
+    guard !mediaIntentLocked, !editingMedia, !handedOffToThread, postState != .posting, !importing,
       !selectingAttachments, !isCommunityDraft,
       let index = attachments.firstIndex(where: { $0.id == id }),
       Self.warningMediaTypes.contains(attachments[index].contentType ?? "")
@@ -303,6 +308,7 @@ public final class ComposerModel {
     scheduleDate == nil && !isThreadItem && (target == .newPost || isCommunityDraft)
       && options.isDefault
       && !mediaIntentLocked && !checkingPublication && !checkingCommunity && !editingMedia
+      && !handedOffToThread
       && !importing && !selectingAttachments && saveState != .saving && postState != .posting
       && publication?.publicationAttempt == nil
   }
@@ -472,7 +478,7 @@ public final class ComposerModel {
     if case .confirmedEarlier = postState { return false }
     if case .needsVerification = postState { return false }
     return scheduleDate == nil && publishingAvailable && communityCanPost
-      && postState != .posting && !mediaIntentLocked
+      && postState != .posting && !mediaIntentLocked && !handedOffToThread
       && !outcomeIsUnknown
       && !checkingPublication && saveState != .saving && !importing && !selectingAttachments
       && !editingMedia
@@ -497,7 +503,7 @@ public final class ComposerModel {
   }
   public var offersScheduling: Bool { !isThreadItem && target == .newPost }
   public func setScheduling(_ enabled: Bool, now: Date = .now) {
-    guard !mediaIntentLocked, !sendDelay.locksEditing, postState != .posting,
+    guard !mediaIntentLocked, !handedOffToThread, !sendDelay.locksEditing, postState != .posting,
       saveState != .saving, !checkingPublication
     else { return }
     guard !enabled || offersScheduling else { return }
@@ -508,7 +514,7 @@ public final class ComposerModel {
     }
   }
   public func setScheduleDate(_ date: Date) {
-    guard scheduleDate != nil, !mediaIntentLocked, !sendDelay.locksEditing,
+    guard scheduleDate != nil, !mediaIntentLocked, !handedOffToThread, !sendDelay.locksEditing,
       saveState != .saving, postState != .posting
     else { return }
     scheduleDate = date

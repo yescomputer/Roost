@@ -113,6 +113,114 @@ struct LoadedPostSearchTests {
     #expect(LoadedPostSearch.count(rows) == 5)
   }
 
+  @Test func chinesePhrasesWidthFoldingLinksMentionsQuotesAndCardsMatchReliably() {
+    let query = QueryIdentity(account: owner.id, timeline: .bookmarks)
+    let raw = "今天看了一篇ＳｗｉｆｔＵＩ（２０２６）架构总结，非常实用\n详见 https://t.co/doc @roost_dev #中文话题"
+    let linkStart = raw.unicodeScalars.distance(
+      from: raw.unicodeScalars.startIndex,
+      to: raw.range(of: "https://t.co/doc")!.lowerBound.samePosition(in: raw.unicodeScalars)!)
+    let linkEnd = linkStart + "https://t.co/doc".unicodeScalars.count
+    let rendered = TextRenderer.render(
+      TextDocument(
+        rawText: raw,
+        textRevision: "r1",
+        indexUnit: .unicodeScalar,
+        entities: [
+          TextEntity(
+            range: TextOffsets(linkStart, linkEnd), kind: .url, textRevision: "r1",
+            rawURL: "https://t.co/doc", expandedURL: "https://example.com/swiftui-2026",
+            display: "example.com/swiftui-2026")
+        ])
+    ).attributedString()
+
+    let bodyPost = PostRowModel(
+      id: PostIdentity(postID: "zh-body"), owner: owner, revision: 1,
+      author: UserRowModel(
+        id: UserIdentity(userID: "u-zh"), name: "林深", username: "linshen_dev",
+        avatar: nil, bio: nil, followers: nil, following: nil, available: true),
+      text: rendered, createdAt: nil, counts: [:], media: [], quote: nil, repostedBy: nil,
+      article: nil, available: true)
+
+    let availableQuote = QuoteRowModel(
+      id: PostIdentity(postID: "q-1"), author: "引用作者",
+      text: AttributedString("被引用帖子的中文关键短语：并发安全"),
+      available: true, username: "quoted_handle")
+    let quotedPost = PostRowModel(
+      id: PostIdentity(postID: "zh-quote"), owner: owner, revision: 1, author: nil,
+      text: AttributedString("转发一条精选"), createdAt: nil, counts: [:], media: [],
+      quote: availableQuote, repostedBy: nil, article: nil, available: true)
+
+    let unavailableQuote = QuoteRowModel(
+      id: PostIdentity(postID: "q-hidden"), author: "不可见作者",
+      text: AttributedString("隐藏的引用正文"), available: false, username: "hidden_quote")
+    let unavailableQuotePost = PostRowModel(
+      id: PostIdentity(postID: "zh-quote-unavailable"), owner: owner, revision: 1, author: nil,
+      text: AttributedString("普通外壳"), createdAt: nil, counts: [:], media: [],
+      quote: unavailableQuote, repostedBy: nil, article: nil, available: true)
+
+    let articlePreviewPost = PostRowModel(
+      id: PostIdentity(postID: "zh-article"), owner: owner, revision: 1, author: nil,
+      text: AttributedString("长文标题"), createdAt: nil, counts: [:], media: [], quote: nil,
+      repostedBy: nil,
+      article: ArticlePreview(
+        id: "art-zh", title: "长文标题", preview: "这里有文章导语里的中文摘要"),
+      available: true)
+
+    var cardPost = PostRowModel(
+      id: PostIdentity(postID: "zh-card"), owner: owner, revision: 1, author: nil,
+      text: AttributedString("分享链接"), createdAt: nil, counts: [:], media: [], quote: nil,
+      repostedBy: nil, article: nil, available: true,
+      card: PostCard(
+        kind: .summary, url: URL(string: "https://example.com/guide")!,
+        title: "卡片标题：深入理解渲染", summary: "卡片简介说明"))
+
+    let rows = [
+      makeRow(entry: "zh-body", query: query, post: bodyPost),
+      makeRow(entry: "zh-quote", query: query, post: quotedPost),
+      makeRow(entry: "zh-quote-unavailable", query: query, post: unavailableQuotePost),
+      makeRow(entry: "zh-article", query: query, post: articlePreviewPost),
+      makeRow(entry: "zh-card", query: query, post: cardPost),
+    ]
+
+    // Copied Chinese phrase with full-width/half-width ASCII & punctuation, newline, link, mention.
+    #expect(
+      LoadedPostSearch.filter(rows, text: "swiftui(2026)架构总结,非常实用").map(\.id.entryID)
+        == ["zh-body"])
+    #expect(
+      LoadedPostSearch.filter(rows, text: "非常实用\n详见 example.com/swiftui-2026 @ROOST_DEV #中文话题")
+        .map(\.id.entryID) == ["zh-body"])
+    #expect(LoadedPostSearch.filter(rows, text: "林深 linshen_dev").map(\.id.entryID) == ["zh-body"])
+
+    // Available quote body/author/username match; unavailable quote never matches.
+    #expect(
+      LoadedPostSearch.filter(rows, text: "并发安全 引用作者 quoted_handle").map(\.id.entryID)
+        == ["zh-quote"])
+    #expect(LoadedPostSearch.filter(rows, text: "隐藏的引用正文").isEmpty)
+    #expect(LoadedPostSearch.filter(rows, text: "hidden_quote").isEmpty)
+
+    // Article preview snippet and link card title/summary match.
+    #expect(
+      LoadedPostSearch.filter(rows, text: "中文摘要").map(\.id.entryID) == ["zh-article"])
+    #expect(
+      LoadedPostSearch.filter(rows, text: "深入理解渲染 卡片简介说明").map(\.id.entryID)
+        == ["zh-card"])
+
+    // Mutating card invalidates cached search document.
+    cardPost.card = PostCard(
+      kind: .summary, url: URL(string: "https://example.com/guide")!,
+      title: "更新后的卡片标题", summary: "新的简介")
+    let updatedCardRow = makeRow(entry: "zh-card", query: query, post: cardPost)
+    #expect(LoadedPostSearch.filter([updatedCardRow], text: "深入理解渲染").isEmpty)
+    #expect(
+      LoadedPostSearch.filter([updatedCardRow], text: "更新后的卡片标题").map(\.id.entryID)
+        == ["zh-card"])
+
+    // `hasMatch` short-circuit helper agrees with `filter`.
+    #expect(LoadedPostSearch.hasMatch(in: rows, text: "swiftui(2026)架构总结"))
+    #expect(!LoadedPostSearch.hasMatch(in: rows, text: "完全不存在的中文短语"))
+    #expect(!LoadedPostSearch.hasMatch(in: rows, text: "   \n\t "))
+  }
+
   @Test func longPostsRemainSearchableWithoutRetainingAnotherLargeDocument() {
     let query = QueryIdentity(account: owner.id, timeline: .bookmarks)
     for part in ["a", "字"] {

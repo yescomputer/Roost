@@ -1123,6 +1123,154 @@ private final class FrameAnchorSampler: NSObject {
     #expect(!model.rowState.isTextExpanded(for: bm2Key))
   }
 
+  @Test(.timeLimit(.minutes(1)))
+  func bookmarkEmptyServerSearchShowsDistinctLocalBannerAndRestoresReadingPosition() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let baseQuery = QueryIdentity(account: owner.id, timeline: .bookmarks)
+    var entries: [TimelineEntry] = []
+    var delta = EntityDelta()
+    for idx in 0..<20 {
+      let postID = PostIdentity(postID: "bm-post-\(idx)")
+      var patch = PostPatch(id: postID)
+      patch.content = .value(
+        .plain(
+          TextDocument(
+            rawText: "书签中文笔记 \(idx) 内容摘录。",
+            textRevision: "bm-zh-\(idx)", indexUnit: .utf16)))
+      delta.posts.append(patch)
+      entries.append(
+        TimelineEntry(
+          id: EntryIdentity(query: baseQuery, entryID: "bm-\(idx)"),
+          sortIndex: String(20_000 - idx),
+          content: .item(.post(.present(postID), repost: nil))))
+    }
+    let emptyCursors: [CursorPosition: FieldInput<TimelineCursor>] = [
+      .top: .value(TimelineCursor(token: "top-empty", context: nil)),
+      .bottom: .value(TimelineCursor(token: "bottom-empty", context: nil)),
+    ]
+    let source = ScriptedReadingListSource([
+      .succeed(entries, delta),
+      .succeed([], EntityDelta(), cursors: emptyCursors),
+    ])
+    let reader = TimelineReader(
+      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let search = BookmarkSearchModel(owner: owner)
+    let preferences = PreferencesModel(
+      store: PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true)))
+    await preferences.loadDevice()
+
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previousKey = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+
+    struct BookmarkFallbackHost: View {
+      let query: QueryIdentity
+      let owner: AccountRef
+      let reader: TimelineReader
+      let images: any ImageLoading
+      let environment: MediaEnvironment
+      let search: BookmarkSearchModel
+      var body: some View {
+        NavigationStack {
+          VStack(spacing: 0) {
+            BookmarkSearchSourceBanner(
+              source: search.source, cooldownWaiting: search.cooldown.waiting,
+              retry: {}, searchAgain: {})
+            TimelinePageView(
+              query: query, account: owner, reader: reader, images: images,
+              environment: environment, model: search.library, showsLoadedSearch: false
+            )
+            .ownsNavigationChrome(false)
+            .useLoadedContentOnly(search.source != .library)
+          }
+          .navigationTitle("Bookmarks")
+          .navigationBarTitleDisplayMode(.inline)
+        }
+      }
+    }
+
+    let host = UIHostingController(
+      rootView: BookmarkFallbackHost(
+        query: baseQuery, owner: owner, reader: reader, images: ReadingListTestImages(),
+        environment: mediaEnv, search: search
+      )
+      .transformEnvironment(\.readingServices) { $0.preferences = preferences }
+      .environment(\.scenePhase, .active)
+      .environment(\.timelinePageVisible, true))
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer {
+      search.stop()
+      window.isHidden = true
+      window.rootViewController = nil
+      previousKey?.makeKey()
+    }
+
+    try await waitForNativeFrame {
+      host.view.layoutIfNeeded()
+      return search.library.localSearchRows.count == 20
+    }
+    let cv = try #require(findCollectionView(in: host.view, id: "timeline-page"))
+    let controller = try #require(findController(for: cv))
+
+    // Scroll to bm-12 with 24pt intra-row offset before searching.
+    let bm12Item = TimelineListItemID.row(.entry(EntryIdentity(query: baseQuery, entryID: "bm-12")))
+    controller.performSynchronousFarRestore(
+      anchor: TimelineVisualAnchor(itemID: bm12Item, intraRowOffset: 24),
+      useFraction: false, overrideUser: true)
+    controller.reportViewportMetrics()
+    controller.updateVisibleCellsAndEntries()
+    controller.recordStableVisualAnchorIfReady()
+    try await nextNativeFrame()
+    let offsetBeforeSearch = cv.contentOffset.y + cv.adjustedContentInset.top
+
+    // Submit a Chinese phrase: server returns empty with cursors -> switches to .localAfterEmpty.
+    search.submit("书签中文笔记 12", owner: owner)
+    let generation = search.generation
+    search.server.start(
+      query: try #require(search.serverQuery), account: owner, reader: reader,
+      exposureActive: false)
+    try await waitForNativeFrame {
+      host.view.layoutIfNeeded()
+      return search.server.phase == .ready && !search.server.awaitingRefresh
+        && search.server.state?.lastRefresh != nil
+    }
+    search.serverChanged(generation: generation, owner: owner)
+    #expect(search.source == .localAfterEmpty)
+
+    try await waitForNativeFrame {
+      host.view.layoutIfNeeded()
+      return search.library.isSearchingLoadedPosts && search.library.rows.count == 1
+        && cv.accessibilityIdentifier == "bookmark-search-results"
+    }
+    try await nextNativeFrame()
+    if let sourceFrame = findAccessibilityFrame(
+      withID: "bookmark-search-local-empty-fallback-source", in: host.view)
+    {
+      #expect(!sourceFrame.isEmpty)
+      #expect(findAccessibilityElement(withID: "bookmark-search-again", in: host.view) != nil)
+    }
+    #expect(findAccessibilityElement(withID: "bookmark-search-local-source", in: host.view) == nil)
+    #expect(findAccessibilityElement(withID: "bookmark-search-retry", in: host.view) == nil)
+
+    // End search: returns to .library and restores original reading position.
+    search.submit("", owner: owner)
+    #expect(search.source == .library)
+    try await waitForNativeFrame {
+      host.view.layoutIfNeeded()
+      return !search.library.isSearchingLoadedPosts && cv.accessibilityIdentifier == "timeline-page"
+    }
+    for _ in 0..<4 { try await nextNativeFrame() }
+    let offsetAfterSearch = cv.contentOffset.y + cv.adjustedContentInset.top
+    #expect(
+      abs(offsetAfterSearch - offsetBeforeSearch) <= 1.5,
+      "Bookmark position drifted after empty-server local fallback: before=\(offsetBeforeSearch) after=\(offsetAfterSearch)"
+    )
+  }
+
   // MARK: - 6. Auto-Pagination Fires Once Per Gesture & Trimmed Window "Load earlier results"
 
   @Test(.timeLimit(.minutes(1)))

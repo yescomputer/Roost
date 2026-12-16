@@ -19,18 +19,9 @@ struct BookmarksPage: View {
       if search.source != .server {
         LocalRequestCooldownNotice(cooldown: search.cooldown).readingColumn()
       }
-      if search.source == .server {
-        Text("Source: X bookmark search").font(.caption).foregroundStyle(.secondary)
-          .readingColumn().accessibilityIdentifier("bookmark-search-server-source")
-      } else if search.source == .localFallback {
-        VStack(alignment: .leading, spacing: 4) {
-          Text("X search failed. Showing loaded or cached bookmarks on this device.")
-            .accessibilityIdentifier("bookmark-search-local-source")
-          Button(action: submit) {
-            Text("Retry search on X").minimumTapTarget(alignment: .leading)
-          }.accessibilityIdentifier("bookmark-search-retry")
-        }.font(.caption).readingColumn()
-      }
+      BookmarkSearchSourceBanner(
+        source: search.source, cooldownWaiting: search.cooldown.waiting, retry: submit,
+        searchAgain: searchOnXAgain)
       ZStack {
         TimelinePageView(
           query: QueryIdentity(account: account.id, timeline: .bookmarks),
@@ -58,6 +49,12 @@ struct BookmarksPage: View {
           .onChange(of: search.server.state?.loads, initial: true) {
             search.serverChanged(generation: generation, owner: account)
           }
+          .onChange(of: search.server.awaitingRefresh) {
+            search.serverChanged(generation: generation, owner: account)
+          }
+          .onChange(of: search.server.state?.lastRefresh) {
+            search.serverChanged(generation: generation, owner: account)
+          }
           .onChange(of: search.server.cooldown.until) {
             search.serverChanged(generation: generation, owner: account)
           }
@@ -80,6 +77,9 @@ struct BookmarksPage: View {
     .onChange(of: account) {
       text = ""
       search.stop()
+      if search.owner != account {
+        search = BookmarkSearchModel(owner: account)
+      }
     }
 
   }
@@ -91,5 +91,47 @@ struct BookmarksPage: View {
   private func submit() {
     searchFocused = false
     search.submit(text, owner: account)
+  }
+  private func searchOnXAgain() {
+    let query =
+      text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? search.submitted : text
+    text = query
+    searchFocused = false
+    search.submit(query, owner: account)
+  }
+}
+
+struct BookmarkSearchSourceBanner: View {
+  let source: BookmarkSearchSource
+  let cooldownWaiting: Bool
+  let retry: () -> Void
+  let searchAgain: () -> Void
+
+  var body: some View {
+    if source == .server {
+      Text("Source: X bookmark search").font(.caption).foregroundStyle(.secondary)
+        .readingColumn().accessibilityIdentifier("bookmark-search-server-source")
+    } else if source == .localFallback {
+      VStack(alignment: .leading, spacing: 4) {
+        Text("X search failed. Showing loaded or cached bookmarks on this device.")
+          .accessibilityIdentifier("bookmark-search-local-source")
+        Button(action: retry) {
+          Text("Retry search on X").minimumTapTarget(alignment: .leading)
+        }.accessibilityIdentifier("bookmark-search-retry")
+      }.font(.caption).readingColumn()
+    } else if source == .localAfterEmpty {
+      VStack(alignment: .leading, spacing: 4) {
+        Text(
+          "X found no matching bookmarks. Showing matches from loaded bookmarks on this device."
+        )
+        .foregroundStyle(.secondary)
+        .accessibilityIdentifier("bookmark-search-local-empty-fallback-source")
+        Button(action: searchAgain) {
+          Text("Search on X again").minimumTapTarget(alignment: .leading)
+        }
+        .disabled(cooldownWaiting)
+        .accessibilityIdentifier("bookmark-search-again")
+      }.font(.caption).readingColumn()
+    }
   }
 }

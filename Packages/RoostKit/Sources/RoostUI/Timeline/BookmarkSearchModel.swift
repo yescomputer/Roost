@@ -3,7 +3,9 @@ public import Observation
 import RoostDomain
 public import RoostIdentity
 
-public enum BookmarkSearchSource: Sendable, Equatable { case library, server, localFallback }
+public enum BookmarkSearchSource: Sendable, Equatable {
+  case library, server, localFallback, localAfterEmpty
+}
 
 /// A server result and a local filter retain different pages, cursors and cache identities.
 @MainActor @Observable public final class BookmarkSearchModel {
@@ -53,11 +55,46 @@ public enum BookmarkSearchSource: Sendable, Equatable { case library, server, lo
     let recoverable: Set<TimelineFailure> = [.transport, .offline, .decoding, .unavailable]
     if failures.contains(where: { !recoverable.contains($0) }) { return }
     let actionable = !failures.isEmpty
-    // Cancellation leaves the selected source intact. A successful empty result also stays server.
+    // Cancellation leaves the selected source intact.
     if server.phase == .failed || actionable {
       source = .localFallback
       library.useLoadedContentOnly(true)
       library.searchLoadedPosts(submitted)
+      return
+    }
+    guard isConfirmedEmptyServerResult(),
+      LoadedPostSearch.hasMatch(in: library.localSearchRows, text: submitted)
+    else { return }
+    source = .localAfterEmpty
+    library.useLoadedContentOnly(true)
+    library.searchLoadedPosts(submitted)
+  }
+
+  private func isConfirmedEmptyServerResult() -> Bool {
+    guard server.phase == .ready,
+      !server.hasActiveLoad,
+      !server.awaitingRefresh,
+      let state = server.state,
+      state.lastRefresh != nil,
+      state.earlierWindow == nil,
+      state.laterWindow == nil,
+      server.rows.isEmpty,
+      !server.containsPost,
+      !TimelineContinuation.hasMore(in: state)
+    else { return false }
+    return !state.entries.contains { entry in
+      switch entry.content {
+      case .item(let item): Self.isContentItem(item)
+      case .module(let items): items.contains { Self.isContentItem($0.content) }
+      }
+    }
+  }
+
+  private nonisolated static func isContentItem(_ item: TimelineItemContent) -> Bool {
+    switch item {
+    case .cursor(.top, _), .cursor(.bottom, _): false
+    case .label(let text): !text.isEmpty
+    default: true
     }
   }
 }

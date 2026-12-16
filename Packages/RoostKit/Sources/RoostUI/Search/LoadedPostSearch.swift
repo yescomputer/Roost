@@ -56,6 +56,14 @@ public nonisolated enum LoadedPostSearch {
     return filterRows(rows, terms: terms) {}
   }
 
+  public static func hasMatch(in rows: [TimelineEntryRow], text: String) -> Bool {
+    let terms = parseTerms(text)
+    guard !terms.isEmpty else { return false }
+    return rows.contains { row in
+      row.children.contains { matches($0, terms: terms) }
+    }
+  }
+
   static func filter(_ rows: [TimelineEntryRow], terms: [Data]) throws -> [TimelineEntryRow] {
     guard !terms.isEmpty else { return rows }
     return try filterRows(rows, terms: terms) {
@@ -70,8 +78,11 @@ public nonisolated enum LoadedPostSearch {
 
   private static func normalized(_ text: String) -> String {
     if text.utf8.allSatisfy({ $0 < 0x80 }) { return text.lowercased() }
-    return text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: posixLocale)
-      .precomposedStringWithCanonicalMapping
+    return text.folding(
+      options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+      locale: posixLocale
+    )
+    .precomposedStringWithCanonicalMapping
   }
 
   public static func count(_ rows: [TimelineEntryRow]) -> Int {
@@ -142,9 +153,26 @@ public nonisolated enum LoadedPostSearch {
 
   private static func rawDocument(for post: PostRowModel) -> String {
     let text = post.text.map { String($0.characters) }
-    if post.author == nil && post.article?.title == nil { return text ?? "" }
-    return [text, post.author?.name, post.author?.username, post.article?.title]
-      .compactMap { $0 }.joined(separator: " ")
+    let quote = post.quote.flatMap { $0.available ? $0 : nil }
+    let quoteText = quote?.text.map { String($0.characters) }
+    let parts: [String?] = [
+      text,
+      post.author?.name,
+      post.author?.username,
+      post.article?.title,
+      post.article?.preview,
+      quote?.author,
+      quote?.username,
+      quoteText,
+      post.card?.title,
+      post.card?.summary,
+    ]
+    let nonEmpty = parts.compactMap { part -> String? in
+      guard let part, !part.isEmpty else { return nil }
+      return part
+    }
+    if nonEmpty.count == 1 { return nonEmpty[0] }
+    return nonEmpty.joined(separator: " ")
   }
 
   private static func hasDefaultSearchMetadata(_ row: TimelineEntryRow) -> Bool {

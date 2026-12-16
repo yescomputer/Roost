@@ -3105,22 +3105,6 @@
         }
       }
     },
-    "Change or clear your search to see other bookmarks.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Change or clear your search to see other bookmarks."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "修改或清除搜索，以查看其他书签。"
-          }
-        }
-      }
-    },
     "Changing the API address resets authorization. You will be asked to confirm again before translating posts.": {
       "localizations": {
         "en": {
@@ -13201,6 +13185,22 @@
         }
       }
     },
+    "No matches from X or loaded bookmarks on this device. Change or clear your search to see other bookmarks.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matches from X or loaded bookmarks on this device. Change or clear your search to see other bookmarks."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X 和本机已载入的书签中都没有匹配项。更改或清除搜索以查看其他书签。"
+          }
+        }
+      }
+    },
     "No matching bookmarks": {
       "localizations": {
         "en": {
@@ -21417,6 +21417,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "搜索成员"
+          }
+        }
+      }
+    },
+    "Search on X again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search on X again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新在 X 搜索"
           }
         }
       }
@@ -29913,6 +29929,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "X 草稿或定时列表未能读取，现有内容会保留。"
+          }
+        }
+      }
+    },
+    "X found no matching bookmarks. Showing matches from loaded bookmarks on this device.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X found no matching bookmarks. Showing matches from loaded bookmarks on this device."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X 没有找到匹配的书签。以下来自本机已载入的书签。"
           }
         }
       }

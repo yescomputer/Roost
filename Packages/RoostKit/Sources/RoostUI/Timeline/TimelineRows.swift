@@ -325,6 +325,9 @@ public nonisolated struct PostRowModel: Sendable, Equatable, TranslationLanguage
     {
       derived.sourceLanguage = .missing
     }
+    if copy.card != box.value.card {
+      derived.loadedSearchDocument = nil
+    }
     box = Box(copy, derived: derived)
   }
 
@@ -580,8 +583,8 @@ public nonisolated struct PostRowModel: Sendable, Equatable, TranslationLanguage
     box.derived.withLock { $0.sourceLanguage = .resolved(resolved) }
     return resolved
   }
-  /// Normalized searchable text of `text`, `author`, and `article.title`; built lazily only when
-  /// loaded-post search inspects this visible, available post.
+  /// Normalized searchable text of visible post body, author, article preview, available quote,
+  /// and link card text; built lazily only when loaded-post search inspects this available post.
   func loadedSearchDocument(
     build: () -> LoadedPostSearch.Document
   ) -> LoadedPostSearch.Document {

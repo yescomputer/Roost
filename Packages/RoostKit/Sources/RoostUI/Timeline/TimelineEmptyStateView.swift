@@ -219,7 +219,9 @@ struct TimelineEmptyStateView: View {
       if query.child == "search" {
         ContentUnavailableView(
           "No matching bookmarks", systemImage: "magnifyingglass",
-          description: Text("Change or clear your search to see other bookmarks."))
+          description: Text(
+            "No matches from X or loaded bookmarks on this device. Change or clear your search to see other bookmarks."
+          ))
       } else {
         ContentUnavailableView(
           "No bookmarks yet", systemImage: "bookmark",

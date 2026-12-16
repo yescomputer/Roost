@@ -2,6 +2,51 @@ import RoostDomain
 import RoostIdentity
 import SwiftUI
 
+nonisolated enum ListEditorValidationIssue: Hashable, Sendable {
+  case nameStartsWithNumber
+  case nameTooLong(overflow: Int)
+  case descriptionTooLong(overflow: Int)
+}
+
+/// Pure validation state for `ListEditorView`, matching `ListDetails.isValid` UTF-16 limits
+/// while keeping an empty or whitespace-only name quiet until the user enters invalid input.
+nonisolated struct ListEditorValidation: Equatable, Sendable {
+  static let nameLimit = 25
+  static let descriptionLimit = 100
+
+  let nameCount: Int
+  let descriptionCount: Int
+  let nameOverLimit: Bool
+  let descriptionOverLimit: Bool
+  let nameStartsWithNumber: Bool
+  let issues: [ListEditorValidationIssue]
+
+  static func evaluate(_ details: ListDetails) -> Self {
+    let nameCount = details.name.utf16.count
+    let descriptionCount = details.description.utf16.count
+    let nameOverflow = max(0, nameCount - nameLimit)
+    let descriptionOverflow = max(0, descriptionCount - descriptionLimit)
+    let startsWithNumber = details.name.first?.isNumber == true
+    var issues: [ListEditorValidationIssue] = []
+    if startsWithNumber {
+      issues.append(.nameStartsWithNumber)
+    }
+    if nameOverflow > 0 {
+      issues.append(.nameTooLong(overflow: nameOverflow))
+    }
+    if descriptionOverflow > 0 {
+      issues.append(.descriptionTooLong(overflow: descriptionOverflow))
+    }
+    return Self(
+      nameCount: nameCount,
+      descriptionCount: descriptionCount,
+      nameOverLimit: nameOverflow > 0,
+      descriptionOverLimit: descriptionOverflow > 0,
+      nameStartsWithNumber: startsWithNumber,
+      issues: issues)
+  }
+}
+
 #if os(iOS)
 
   struct ListEditorView: View {
@@ -10,6 +55,7 @@ import SwiftUI
     let manager: ListManagementModel
     let completed: (ListSummary) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.socialActions.listAppearance) private var appearance
     @State private var editingBanner = false
     @State private var details: ListDetails
@@ -82,25 +128,66 @@ import SwiftUI
               }.disabled(recoveryID == nil || working || manager.cooldown.waiting)
             }
           }
+          let validation = ListEditorValidation.evaluate(details)
           Section {
-            // Each count trails its own field instead of taking a row of its own.
-            HStack(alignment: .firstTextBaseline) {
-              TextField("Name", text: $details.name)
-                .accessibilityIdentifier("list-edit-name")
-              Text("\(details.name.utf16.count) / 25").font(.caption).foregroundStyle(.secondary)
-                .monospacedDigit()
-            }
-            HStack(alignment: .lastTextBaseline) {
-              TextField("Description", text: $details.description, axis: .vertical)
-                .lineLimit(3...8).accessibilityIdentifier("list-edit-description")
-              Text("\(details.description.utf16.count) / 100").font(.caption)
-                .foregroundStyle(.secondary).monospacedDigit()
+            // Each count trails its own field at ordinary sizes and stacks at accessibility sizes
+            // so neither the field nor the counter truncates.
+            if dynamicType.isAccessibilitySize {
+              VStack(alignment: .leading, spacing: 4) {
+                TextField("Name", text: $details.name)
+                  .accessibilityIdentifier("list-edit-name")
+                fieldCount(
+                  validation.nameCount, limit: ListEditorValidation.nameLimit,
+                  overLimit: validation.nameOverLimit, identifier: "list-edit-name-count")
+              }
+              VStack(alignment: .leading, spacing: 4) {
+                TextField("Description", text: $details.description, axis: .vertical)
+                  .lineLimit(3...8).accessibilityIdentifier("list-edit-description")
+                fieldCount(
+                  validation.descriptionCount, limit: ListEditorValidation.descriptionLimit,
+                  overLimit: validation.descriptionOverLimit,
+                  identifier: "list-edit-description-count")
+              }
+            } else {
+              HStack(alignment: .firstTextBaseline) {
+                TextField("Name", text: $details.name)
+                  .accessibilityIdentifier("list-edit-name")
+                fieldCount(
+                  validation.nameCount, limit: ListEditorValidation.nameLimit,
+                  overLimit: validation.nameOverLimit, identifier: "list-edit-name-count")
+              }
+              HStack(alignment: .lastTextBaseline) {
+                TextField("Description", text: $details.description, axis: .vertical)
+                  .lineLimit(3...8).accessibilityIdentifier("list-edit-description")
+                fieldCount(
+                  validation.descriptionCount, limit: ListEditorValidation.descriptionLimit,
+                  overLimit: validation.descriptionOverLimit,
+                  identifier: "list-edit-description-count")
+              }
             }
             Toggle("Private", isOn: $details.isPrivate).accessibilityIdentifier("list-edit-private")
           } footer: {
-            Text(
-              "Private lists are visible only to you. Public lists can be read by others. Names can’t start with a number."
-            )
+            VStack(alignment: .leading, spacing: 6) {
+              if !validation.issues.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                  ForEach(validation.issues, id: \.self) { issue in
+                    Label {
+                      Text(validationMessage(issue))
+                        .fixedSize(horizontal: false, vertical: true)
+                    } icon: {
+                      Image(systemName: "exclamationmark.circle.fill")
+                    }
+                  }
+                }
+                .foregroundStyle(.red)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("list-edit-validation")
+              }
+              Text(
+                "Private lists are visible only to you. Public lists can be read by others. Names can’t start with a number."
+              )
+              .fixedSize(horizontal: false, vertical: true)
+            }
           }.disabled(!ready || working)
           if let list, let appearance, list.ownerID == owner.id.userID {
             Section {
@@ -185,6 +272,28 @@ import SwiftUI
             ListBannerEditor(listID: list.id, owner: owner, model: appearance)
           }
         }
+      }
+    }
+
+    private func fieldCount(
+      _ count: Int, limit: Int, overLimit: Bool, identifier: String
+    ) -> some View {
+      Text(verbatim: "\(count) / \(limit)")
+        .font(.caption)
+        .foregroundStyle(overLimit ? .red : .secondary)
+        .monospacedDigit()
+        .fixedSize()
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func validationMessage(_ issue: ListEditorValidationIssue) -> LocalizedStringKey {
+      switch issue {
+      case .nameStartsWithNumber:
+        "Names can’t start with a number."
+      case .nameTooLong(let overflow):
+        "Name exceeds the limit by \(overflow) characters."
+      case .descriptionTooLong(let overflow):
+        "Description exceeds the limit by \(overflow) characters."
       }
     }
 

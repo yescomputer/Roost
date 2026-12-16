@@ -6529,6 +6529,34 @@
         }
       }
     },
+    "Description exceeds the limit by %lld characters.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Description exceeds the limit by %lld character."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Description exceeds the limit by %lld characters."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "描述超出 %lld 个字符。"
+          }
+        }
+      }
+    },
     "Description: %lld characters left": {
       "localizations": {
         "en": {
@@ -12533,6 +12561,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "名称"
+          }
+        }
+      }
+    },
+    "Name exceeds the limit by %lld characters.": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Name exceeds the limit by %lld character."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Name exceeds the limit by %lld characters."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名称超出 %lld 个字符。"
+          }
+        }
+      }
+    },
+    "Names can’t start with a number.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names can’t start with a number."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名称不能以数字开头。"
           }
         }
       }

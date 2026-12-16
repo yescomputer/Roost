@@ -9,6 +9,18 @@ import WebKit
 
 /// WebKit's named data stores are shared by the whole process, so these tests run one at a time.
 @Suite(.serialized) struct WebContextTests {
+  /// Calling `WebKitContextStore.remove(_:)` in a fresh process before any `WKWebsiteDataStore`
+  /// has been constructed must not crash inside WebKit's `WebsiteDataStoreIO` completion dispatch,
+  /// and must not add any persistent identifier to `allDataStoreIdentifiers`.
+  @Test @MainActor
+  func removeBeforeAnyOtherWebDataStoreDoesNotCrashAndLeavesNoPersistentStore() async throws {
+    let contextID = UUID()
+    let contexts = WebKitContextStore()
+    try await contexts.remove(contextID)
+    let remaining = await contexts.identifiers()
+    #expect(!remaining.contains(contextID))
+  }
+
   /// Only this test's identifier can ever be removed, including when testing the old policy.
   @MainActor private final class ContextSlice: WebContextStore {
     let allowed: UUID

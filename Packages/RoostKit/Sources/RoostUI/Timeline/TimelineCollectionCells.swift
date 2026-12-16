@@ -15,7 +15,13 @@
     var hostedVisibility: TimelineHostedCellVisibility?
     var configuredEnvironmentGeneration: UInt64 = 0
     var onPrepareForReuseItem: ((TimelineListItemID) -> Void)?
+    var feedbackRestoreObserver: (() -> Void)?
     weak var metricsController: TimelineCollectionViewController?
+
+    override func updateProperties() {
+      super.updateProperties()
+      feedbackRestoreObserver?()
+    }
 
     override func prepareForReuse() {
       super.prepareForReuse()
@@ -27,6 +33,7 @@
       hostedVisibility = nil
       hostedItemID = nil
       onPrepareForReuseItem = nil
+      feedbackRestoreObserver = nil
       configuredEnvironmentGeneration = 0
     }
 
@@ -165,6 +172,31 @@
       var showsWindowGaps: Bool = true
       var mediaGrid: Bool = false
       var section: TimelineRowSection = .full
+
+      func differsOnlyInPostInteractionState(from other: Self) -> Bool {
+        guard focused == other.focused,
+          revealedPosts == other.revealedPosts,
+          loads == other.loads,
+          readStartedAt == other.readStartedAt,
+          canReadEarlier == other.canReadEarlier,
+          windowLoading == other.windowLoading,
+          showsWindowGaps == other.showsWindowGaps,
+          mediaGrid == other.mediaGrid,
+          section == other.section,
+          row.id == other.row.id,
+          row.pinned == other.row.pinned,
+          row.moduleTitle == other.row.moduleTitle,
+          row.children.count == 1,
+          other.row.children.count == 1,
+          let oldChild = row.renderingChildren.first,
+          let newChild = other.row.renderingChildren.first,
+          oldChild.child.id == newChild.child.id,
+          oldChild.occurrence == newChild.occurrence,
+          case .post(let oldPost) = oldChild.child.content,
+          case .post(let newPost) = newChild.child.content
+        else { return false }
+        return oldPost.differsOnlyInInteractionState(from: newPost)
+      }
     }
 
     struct CommunityHeaderPayload {

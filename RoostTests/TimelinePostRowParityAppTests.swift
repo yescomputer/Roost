@@ -790,6 +790,198 @@ private struct NoParityWrites: PostMutationPerforming {
     }
   }
 
+  @Test(.timeLimit(.minutes(2)))
+  func liveNativeCellMatchesSwiftUIHeightSubRectsAndThemesWithinTolerance() async throws {
+    let harness = try await makeHarness()
+    defer { harness.tearDown() }
+
+    let longText = (1...14).map {
+      "Line \($0) of a long post verifying live native cell parity against SwiftUI."
+    }.joined(separator: "\n")
+
+    let cases:
+      [(
+        label: String, post: PostRowModel, textSize: ReadingTextSize, lineHeight: ReadingLineHeight,
+        density: ReadingDensity, isRTL: Bool, appearance: AppAppearance, expanded: Bool
+      )] = [
+        (
+          "plain-medium-light", makePost(id: "nc-1", translatable: false),
+          .medium, .standard, .comfortable, false, .light, false
+        ),
+        (
+          "plain-extraLarge-relaxed-dark", makePost(id: "nc-2", translatable: false),
+          .extraLarge, .relaxed, .comfortable, false, .dark, false
+        ),
+        (
+          "plain-standard-compact-paper", makePost(id: "nc-3", translatable: false),
+          .standard, .compact, .compact, false, .paper, false
+        ),
+        (
+          "repost", makePost(id: "nc-4", repostedBy: "Kenji Sato", translatable: false),
+          .medium, .standard, .comfortable, false, .light, false
+        ),
+        (
+          "reply",
+          makePost(
+            id: "nc-5", replyHandle: "kenji", replyTo: PostIdentity(postID: "p-0"),
+            translatable: false),
+          .medium, .standard, .comfortable, false, .light, false
+        ),
+        (
+          "translatable", makePost(id: "nc-6", translatable: true),
+          .medium, .standard, .comfortable, false, .light, false
+        ),
+        (
+          "long-collapsed", makePost(id: "nc-7", text: longText, translatable: false),
+          .medium, .standard, .comfortable, false, .light, false
+        ),
+        (
+          "long-expanded", makePost(id: "nc-8", text: longText, translatable: false),
+          .medium, .standard, .comfortable, false, .light, true
+        ),
+        (
+          "rtl-arabic",
+          makePost(
+            id: "nc-9",
+            text:
+              "منشور عربي للتحقق من مطابقة الخلية الأصلية مع SwiftUI في الاتجاه من اليمين لليسار.",
+            translatable: false),
+          .medium, .standard, .comfortable, true, .light, false
+        ),
+      ]
+
+    let controller = TimelineCollectionViewController()
+    var failures: [String] = []
+
+    for item in cases {
+      let entryID = "ne-\(item.label)"
+      let row = makeEntryRow(item.post, id: entryID, query: harness.query)
+      if item.expanded {
+        let key = TimelineRowStateKey(
+          item: .entry(row.id, child: entryID), placement: .post(item.post.id))
+        harness.rowState.setTextExpanded(true, for: key)
+      }
+
+      let swiftUI = measureSwiftUIRow(
+        row: row, harness: harness, textSize: item.textSize, lineHeight: item.lineHeight,
+        density: item.density, isRTL: item.isRTL, appearance: item.appearance)
+
+      let typography = ReadingTypography(
+        textSize: item.textSize, body: 17, name: 15, metadata: 13)
+      let display = ReadingDisplayScope(
+        density: item.density, lineHeight: item.lineHeight, typography: typography,
+        accent: Color.blue, pageBackground: item.appearance.pageBackground)
+      let services = ReadingServicesScope(preferences: harness.preferences)
+      let actions = ReadingPostActionsScope(
+        interactions: harness.interactions, compose: ComposeOpener(open: { _, _ in }))
+      let context = PostContextScope(
+        timelineContainerWidth: containerWidth, rowState: harness.rowState)
+      var env = EnvironmentValues()
+      env.readingDisplay = display
+      env.readingServices = services
+      env.postActions = actions
+      env.socialActions = ReadingSocialScope()
+      env.postContext = context
+      env.readingAccount = ReadingAccountScope()
+      env.readingDiagnostics = ReadingDiagnosticsScope()
+      env.openRoute = nil
+      let hostedEnv = TimelineHostedEnvironment(
+        from: env,
+        rowState: harness.rowState,
+        pageVisible: true,
+        inlinePlaybackEnabled: false,
+        managedConversationRoot: nil,
+        replyOrderToken: "",
+        dismissPage: {})
+
+      let namespaceHost = NamespaceHostBox()
+      let deps = TimelineHostedCellDependencies(
+        query: harness.query,
+        account: owner,
+        model: harness.model,
+        renderingID: harness.model.renderingID,
+        images: harness.images,
+        mediaEnvironment: harness.environment,
+        zoomScope: harness.scope,
+        zoomNamespace: namespaceHost.namespace,
+        onReveal: { _ in },
+        onOpenMedia: { _, _, _, _, _ in },
+        onOpenPreheatedMedia: { _, _, _, _ in },
+        onOpenPublishedReply: { _ in },
+        onRetryRefresh: {},
+        onLoadOlder: {},
+        onLoadEarlierWindow: {},
+        onLoadLaterWindow: {},
+        onRecordStackDepth: { _ in })
+
+      let cell = TimelineNativePostCell(
+        frame: CGRect(x: 0, y: 0, width: containerWidth, height: 100))
+      cell.semanticContentAttribute =
+        item.isRTL ? .forceRightToLeft : .forceLeftToRight
+      if let scheme = item.appearance.colorScheme {
+        cell.overrideUserInterfaceStyle = scheme == .dark ? .dark : .light
+      }
+      harness.window.addSubview(cell)
+      defer { cell.removeFromSuperview() }
+
+      let payload = TimelineListItemContent.RowPayload(
+        row: row, version: UUID(), focused: false, revealedPosts: [], loads: [:],
+        readStartedAt: nil, canReadEarlier: false, windowLoading: false, showsWindowGaps: false)
+      cell.configure(
+        itemID: .row(.entry(row.id)), payload: payload, dependencies: deps,
+        environment: hostedEnv, controller: controller)
+
+      let attrs = UICollectionViewLayoutAttributes(forCellWith: IndexPath(item: 0, section: 0))
+      attrs.size = CGSize(width: containerWidth, height: 100)
+      let fitted = cell.preferredLayoutAttributesFitting(attrs)
+      cell.frame = CGRect(x: 0, y: 0, width: containerWidth, height: fitted.size.height)
+      cell.setNeedsLayout()
+      cell.layoutIfNeeded()
+
+      let hDiff = abs(fitted.size.height - swiftUI.height)
+      if hDiff > tolerance {
+        failures.append(
+          "\(item.label) native height: native=\(fmt(fitted.size.height)) swiftUI=\(fmt(swiftUI.height)) diff=\(fmt(hDiff))"
+        )
+      }
+
+      // Compare live BoundedPostControl frames (post-repost, post-like, post-bookmark, post-expand)
+      let swiftUIControls = Dictionary(
+        uniqueKeysWithValues: findViews(BoundedPostControl.self, in: swiftUI.hostView).compactMap {
+          ctrl -> (String, CGRect)? in
+          guard let id = ctrl.accessibilityIdentifier, !ctrl.isHidden else { return nil }
+          return (id, ctrl.convert(ctrl.bounds, to: swiftUI.hostView))
+        })
+      let nativeControls = Dictionary(
+        uniqueKeysWithValues: findViews(BoundedPostControl.self, in: cell).compactMap {
+          ctrl -> (String, CGRect)? in
+          guard let id = ctrl.accessibilityIdentifier, !ctrl.isHidden else { return nil }
+          return (id, ctrl.convert(ctrl.bounds, to: cell))
+        })
+      for (id, sRect) in swiftUIControls {
+        guard let nRect = nativeControls[id] else {
+          failures.append("\(item.label) missing native control \(id)")
+          continue
+        }
+        let dy = abs(nRect.minY - sRect.minY)
+        let dh = abs(nRect.height - sRect.height)
+        if dy > tolerance || dh > tolerance {
+          failures.append(
+            "\(item.label) control \(id): native=\(nRect) swiftUI=\(sRect) dy=\(fmt(dy)) dh=\(fmt(dh))"
+          )
+        }
+      }
+    }
+
+    #expect(
+      failures.isEmpty,
+      "Live native cell vs SwiftUI parity mismatches:\n\(failures.joined(separator: "\n"))")
+  }
+
+  private struct NamespaceHostBox {
+    @Namespace var namespace
+  }
+
   private func findViews<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {
     let own = (view as? T).map { [$0] } ?? []
     return own + view.subviews.flatMap { findViews(type, in: $0) }

@@ -24,6 +24,8 @@
     var dataSource: UICollectionViewDiffableDataSource<Int, TimelineListItemID>!
     private var cellRegistration:
       UICollectionView.CellRegistration<TimelineHostedCollectionCell, TimelineListItemID>!
+    private var nativePostCellRegistration:
+      UICollectionView.CellRegistration<TimelineNativePostCell, TimelineListItemID>!
     var supplementaryRegistration:
       UICollectionView.SupplementaryRegistration<TimelineHostedSupplementaryView>!
 
@@ -33,6 +35,7 @@
     var appliedSignatures: [TimelineListItemID: TimelineListItemSignature] = [:]
     var appliedEnvironment: TimelineHostedEnvironment?
     var appliedContents: [TimelineListItemID: TimelineListItemContent] = [:]
+    var appliedCellKinds: [TimelineListItemID: TimelineCellKind] = [:]
     var appliedSnapshotVersion: UInt64 = 0
     var environmentGeneration: UInt64 = 1
 
@@ -97,6 +100,10 @@
       selfSizingMeasurementCount = 0
       applyInputCount = 0
       applyInputShortCircuitCount = 0
+    }
+
+    func recordCellConfiguration() {
+      cellConfigurationCount += 1
     }
 
     func recordSelfSizingMeasurement() {
@@ -262,8 +269,8 @@
       var seen: Set<TimelineListItemID> = []
       for indexPath in collectionView.indexPathsForVisibleItems {
         guard
-          let cell = collectionView.cellForItem(at: indexPath) as? TimelineHostedCollectionCell,
-          cell.configuredEnvironmentGeneration != environmentGeneration,
+          let cell = collectionView.cellForItem(at: indexPath),
+          isVisibleCellStale(cell),
           let itemID = dataSource.itemIdentifier(for: indexPath),
           seen.insert(itemID).inserted
         else { continue }
@@ -302,6 +309,7 @@
       }
       currentInput = nil
       appliedContents.removeAll()
+      appliedCellKinds.removeAll()
       appliedSignatures.removeAll()
       appliedItems.removeAll()
       appliedSnapshotVersion = 0
@@ -338,10 +346,20 @@
         self?.configureHostedCell(cell, itemID: itemID)
       }
 
+      nativePostCellRegistration = UICollectionView.CellRegistration<
+        TimelineNativePostCell, TimelineListItemID
+      > { [weak self] cell, _, itemID in
+        self?.configureNativePostCell(cell, itemID: itemID)
+      }
+
       dataSource = UICollectionViewDiffableDataSource<Int, TimelineListItemID>(
         collectionView: collectionView
       ) { [weak self] collectionView, indexPath, itemID in
         guard let self else { return UICollectionViewCell() }
+        if self.appliedCellKinds[itemID] == .nativePost {
+          return collectionView.dequeueConfiguredReusableCell(
+            using: self.nativePostCellRegistration, for: indexPath, item: itemID)
+        }
         return collectionView.dequeueConfiguredReusableCell(
           using: self.cellRegistration, for: indexPath, item: itemID)
       }
@@ -368,6 +386,11 @@
       }
       cell.onPrepareForReuseItem = { [weak self] oldID in
         self?.inlinePlaybackCoordinator.endDisplay(for: oldID)
+      }
+      cell.feedbackRestoreObserver = makeHostedFeedbackRestoreObserver(
+        content: content, itemID: itemID, input: input)
+      if cell.feedbackRestoreObserver != nil {
+        cell.setNeedsUpdateProperties()
       }
 
       let containerWidth = collectionView.bounds.width
@@ -588,9 +611,18 @@
       let newSet = Set(newItems)
       let structureChanged = oldItems != newItems
 
-      // Collect items that remain in both snapshots and need in-place cell reconfiguration.
+      // Collect items that remain in both snapshots and need reload (cell kind switch) or
+      // in-place reconfiguration.
+      var newCellKinds: [TimelineListItemID: TimelineCellKind] = [:]
+      newCellKinds.reserveCapacity(newItems.count)
+      for itemID in newItems {
+        newCellKinds[itemID] = cellKind(for: itemID, input: input)
+      }
+
+      var toReload: [TimelineListItemID] = []
       var toReconfigure: [TimelineListItemID] = []
       var reconfigureSet: Set<TimelineListItemID> = []
+      var interactionOnlyNativeUpdates: [TimelineListItemID] = []
       let visibleItemIDs: Set<TimelineListItemID> =
         (envRenderingChanged || layoutKeyInvalidated)
         ? Set(
@@ -599,8 +631,23 @@
         : []
 
       for itemID in newItems where oldSet.contains(itemID) {
+        let oldKind = appliedCellKinds[itemID] ?? .hosted
+        let newKind = newCellKinds[itemID] ?? .hosted
+        if oldKind != newKind {
+          toReload.append(itemID)
+          layout.invalidateItemHeight(itemID)
+          continue
+        }
         let signatureChanged = appliedSignatures[itemID] != input.signatures[itemID]
         let forced = itemRequiresForcedReconfigure(itemID, input: input)
+        if oldKind == .nativePost, signatureChanged, !forced, !visibleItemIDs.contains(itemID),
+          case .row(let oldPayload) = appliedContents[itemID],
+          case .row(let newPayload) = input.contents[itemID],
+          oldPayload.differsOnlyInPostInteractionState(from: newPayload)
+        {
+          interactionOnlyNativeUpdates.append(itemID)
+          continue
+        }
         if signatureChanged || forced || visibleItemIDs.contains(itemID) {
           if reconfigureSet.insert(itemID).inserted {
             toReconfigure.append(itemID)
@@ -612,10 +659,20 @@
       }
 
       appliedContents = input.contents
+      appliedCellKinds = newCellKinds
       appliedSignatures = input.signatures
       appliedItems = newItems
       appliedSnapshotVersion = input.snapshotVersion
       layout.pruneCache(retaining: newSet, preservingOriginalRows: input.isLocalSearch)
+
+      for itemID in interactionOnlyNativeUpdates {
+        if let indexPath = dataSource.indexPath(for: itemID),
+          let native = collectionView.cellForItem(at: indexPath) as? TimelineNativePostCell,
+          case .row(let payload) = appliedContents[itemID]
+        {
+          native.applyInteractionOnlyPayloadUpdate(payload)
+        }
+      }
 
       // Decide positioning action before applying the snapshot.
       let positioningAction = resolvePositioningAction(
@@ -629,10 +686,13 @@
         newItems: newItems,
         preApplyAnchor: preApplyAnchor)
 
-      if structureChanged || !toReconfigure.isEmpty {
+      if structureChanged || !toReload.isEmpty || !toReconfigure.isEmpty {
         var snapshot = NSDiffableDataSourceSnapshot<Int, TimelineListItemID>()
         snapshot.appendSections([0])
         snapshot.appendItems(newItems, toSection: 0)
+        if !toReload.isEmpty {
+          snapshot.reloadItems(toReload)
+        }
         if !toReconfigure.isEmpty {
           snapshot.reconfigureItems(toReconfigure)
         }

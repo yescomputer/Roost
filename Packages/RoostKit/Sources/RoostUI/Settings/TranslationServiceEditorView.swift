@@ -273,7 +273,7 @@ struct TranslationServiceEditorView: View {
   }
 }
 
-func translationErrorMessage(_ error: PostTranslationError) -> LocalizedStringKey {
+nonisolated func translationErrorMessage(_ error: PostTranslationError) -> LocalizedStringResource {
   switch error {
   case .unauthorized:
     "Destination authorization required in Translation settings."
@@ -294,4 +294,8 @@ func translationErrorMessage(_ error: PostTranslationError) -> LocalizedStringKe
   case .failed:
     "The translation could not be loaded."
   }
+}
+
+nonisolated func translationErrorMessageString(_ error: PostTranslationError) -> String {
+  String(localized: translationErrorMessage(error))
 }

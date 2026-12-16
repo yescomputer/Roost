@@ -39,12 +39,12 @@
     init(
       from env: EnvironmentValues,
       rowState: TimelineRowStateStore,
-      playbackResumeScope: MediaPlaybackResumeScope,
-      articleNavigation: ArticleNavigation,
+      playbackResumeScope: MediaPlaybackResumeScope? = nil,
+      articleNavigation: ArticleNavigation? = nil,
       pageVisible: Bool,
       inlinePlaybackEnabled: Bool,
       managedConversationRoot: PostIdentity?,
-      pollPostRefresh: PollPostRefreshAction,
+      pollPostRefresh: PollPostRefreshAction? = nil,
       replyOrderToken: String,
       dismissPage: @escaping @MainActor () -> Void
     ) {

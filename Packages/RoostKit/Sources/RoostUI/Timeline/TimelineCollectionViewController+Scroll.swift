@@ -165,18 +165,7 @@
       layout.suppressesAboveTopCompensation = true
       defer { layout.suppressesAboveTopCompensation = false }
 
-      var snapshot = dataSource.snapshot()
-      let visibleIDs = collectionView.indexPathsForVisibleItems.compactMap {
-        dataSource.itemIdentifier(for: $0)
-      }
-      let existingVisible = visibleIDs.filter { snapshot.indexOfItem($0) != nil }
-      if !existingVisible.isEmpty {
-        snapshot.reconfigureItems(existingVisible)
-        dataSource.apply(snapshot, animatingDifferences: false)
-        for cell in collectionView.visibleCells {
-          (cell as? TimelineHostedCollectionCell)?.invalidateIntrinsicContentSize()
-        }
-      }
+      applyVisibleTraitChangeSnapshot()
       layout.invalidateLayout()
 
       if !restoreStateMachine.isUserInteracting,
@@ -264,7 +253,8 @@
           layout.engine.mode(at: indexPath.item) != .gridTile,
           let itemID = dataSource.itemIdentifier(for: indexPath),
           !layout.heightCache.isMeasured(itemID),
-          let cell = collectionView.cellForItem(at: indexPath) as? TimelineHostedCollectionCell,
+          let cell = collectionView.cellForItem(at: indexPath),
+          cell is TimelineHostedCollectionCell || cell is TimelineNativePostCell,
           let currentAttrs = layout.layoutAttributesForItem(at: indexPath)
         else { continue }
         cell.contentView.layoutIfNeeded()
@@ -423,22 +413,7 @@
       willDisplay cell: UICollectionViewCell,
       forItemAt indexPath: IndexPath
     ) {
-      guard let hosted = cell as? TimelineHostedCollectionCell else { return }
-      if hosted.configuredEnvironmentGeneration != environmentGeneration,
-        let itemID = dataSource.itemIdentifier(for: indexPath)
-      {
-        configureHostedCell(hosted, itemID: itemID)
-      }
-      guard currentInput?.isPageVisible == true else {
-        hosted.hostedVisibility?.endDisplay()
-        if let itemID = hosted.hostedItemID {
-          inlinePlaybackCoordinator.endDisplay(for: itemID)
-        }
-        return
-      }
-      let fraction = visibleFraction(for: cell.frame)
-      hosted.hostedVisibility?.update(displayed: true, fraction: fraction)
-      inlinePlaybackCoordinator.requestDeferredEvaluation()
+      handleWillDisplayCell(cell, at: indexPath)
     }
 
     func collectionView(
@@ -446,18 +421,14 @@
       didEndDisplaying cell: UICollectionViewCell,
       forItemAt indexPath: IndexPath
     ) {
-      guard let hosted = cell as? TimelineHostedCollectionCell else { return }
-      hosted.hostedVisibility?.endDisplay()
-      if let itemID = hosted.hostedItemID {
-        inlinePlaybackCoordinator.endDisplay(for: itemID)
-      }
+      handleDidEndDisplayingCell(cell)
       updateVisibleEntriesListOnly()
     }
 
     func endDisplayForAllVisibleCells() {
       guard isViewLoaded else { return }
       for cell in collectionView.visibleCells {
-        (cell as? TimelineHostedCollectionCell)?.hostedVisibility?.endDisplay()
+        endDisplayForCell(cell)
       }
     }
 
@@ -602,9 +573,7 @@
         let frame = cell?.frame ?? layout.frame(for: itemID) ?? .zero
         let fraction = TimelineVisibilityCalculator.visibleFraction(
           itemFrame: frame, visibleRect: visibleRect)
-        if let hosted = cell as? TimelineHostedCollectionCell {
-          hosted.hostedVisibility?.update(displayed: true, fraction: fraction)
-        }
+        updateCellVisibility(cell, fraction: fraction)
 
         if TimelineVisibilityCalculator.isVisibleForList(fraction: fraction),
           let renderID = itemID.renderingIdentity,
@@ -713,6 +682,7 @@
       appliedItems = []
       appliedSignatures = [:]
       appliedContents = [:]
+      appliedCellKinds = [:]
       appliedSnapshotVersion = 0
       lastReportedVisibleEntries = []
       lastReportedContentHeight = 0

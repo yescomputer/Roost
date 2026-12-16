@@ -15,7 +15,7 @@ import RoostText
 /// the draft. HEIF/HEIC photos are prepared as JPEG; unsupported attachments stay drafts.
 /// What the editor shows about the post being answered or quoted. It is display only and not
 /// stored with the draft, which keeps just the target's identity.
-public struct ComposeContext: Sendable, Equatable {
+public nonisolated struct ComposeContext: Sendable, Equatable {
   public let author: String?
   public let text: String?
   public init(author: String?, text: String?) {

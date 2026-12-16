@@ -157,11 +157,18 @@
           }
         var invalidated = false
         for cell in self.collectionView.visibleCells {
-          guard let hosted = cell as? TimelineHostedCollectionCell,
+          if let hosted = cell as? TimelineHostedCollectionCell,
             hosted.hostedItemID?.renderingIdentity == targetRenderingID
-          else { continue }
-          hosted.invalidateIntrinsicContentSize()
-          invalidated = true
+          {
+            hosted.invalidateIntrinsicContentSize()
+            invalidated = true
+          } else if let native = cell as? TimelineNativePostCell,
+            let itemID = native.boundItemID,
+            itemID.renderingIdentity == targetRenderingID
+          {
+            native.invalidateLayoutAndRequestResize()
+            invalidated = true
+          }
         }
         if invalidated {
           self.collectionView.setNeedsLayout()

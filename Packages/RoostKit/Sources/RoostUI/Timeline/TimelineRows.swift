@@ -255,11 +255,11 @@ public nonisolated struct PostRowModel: Sendable, Equatable, TranslationLanguage
   private nonisolated struct Fields: Sendable, Equatable {
     let id: PostIdentity?
     let owner: AccountRef
-    let revision: UInt64
+    var revision: UInt64
     let author: UserRowModel?
     let text: AttributedString?
     let createdAt: Date?
-    let counts: [PostCount: Int]
+    var counts: [PostCount: Int]
     let media: [Media]
     let quote: QuoteRowModel?
     let repostedBy: String?
@@ -329,6 +329,35 @@ public nonisolated struct PostRowModel: Sendable, Equatable, TranslationLanguage
   }
 
   public var id: PostIdentity? { box.value.id }
+
+  /// Returns `true` when `other` matches `self` in every rendered field except interaction-bar
+  /// state (`counts`, `viewer`, `revision`), allowing a visible native cell to update only its
+  /// action bar without reconfiguring the whole row or restarting media playback.
+  func differsOnlyInInteractionState(from other: PostRowModel) -> Bool {
+    if box === other.box { return true }
+    let lr = box.value.restrictions
+    let rr = other.box.value.restrictions
+    guard (lr == nil) == (rr == nil),
+      lr?.appearance == rr?.appearance,
+      lr?.available == rr?.available,
+      lr?.warning == rr?.warning,
+      lr?.possiblySensitive == rr?.possiblySensitive,
+      lr?.downloads == rr?.downloads
+    else { return false }
+    var lhs = box.value
+    var rhs = other.box.value
+    lhs.revision = 0
+    rhs.revision = 0
+    lhs.counts = [:]
+    rhs.counts = [:]
+    lhs.viewer = [:]
+    rhs.viewer = [:]
+    lhs.conversationMuteReadVersion = nil
+    rhs.conversationMuteReadVersion = nil
+    lhs.restrictions = nil
+    rhs.restrictions = nil
+    return lhs == rhs
+  }
   public var owner: AccountRef { box.value.owner }
   public var revision: UInt64 { box.value.revision }
   public var author: UserRowModel? { box.value.author }

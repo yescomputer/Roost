@@ -103,10 +103,18 @@ import WebKit
       first = nil
       second = nil
       try await contexts.remove(firstID)
+      #expect(await !contexts.identifiers().contains(firstID))
       try await contexts.remove(secondID)
-      let remaining = await contexts.identifiers()
-      #expect(!remaining.contains(firstID))
-      #expect(!remaining.contains(secondID))
+      #expect(await !contexts.identifiers().contains(secondID))
+      // WebKit's network process keeps a named store's session after its directory is deleted
+      // and may later write an empty statistics database there, so the identifier list is only
+      // checked right after each removal. What must hold is that the account's cookies are gone
+      // from that session too: reopening the same identifier finds none.
+      var reopened: WKWebsiteDataStore? = WKWebsiteDataStore(forIdentifier: firstID)
+      let leftover = await reopened?.httpCookieStore.allCookies() ?? []
+      #expect(!leftover.contains { $0.name == "auth_token" })
+      reopened = nil
+      try await contexts.remove(firstID)
     } catch {
       first = nil
       second = nil

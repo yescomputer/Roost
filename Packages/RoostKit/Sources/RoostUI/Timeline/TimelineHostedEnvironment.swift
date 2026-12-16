@@ -80,7 +80,7 @@
 
     func withCellContext(
       containerWidth: CGFloat,
-      visibility: TimelineHostedCellVisibility,
+      visibility: TimelineHostedCellVisibility? = nil,
       inlinePlaybackCoordinator: TimelineInlinePlaybackCoordinator? = nil,
       galleryZoomRegistry: TimelineGalleryZoomRegistry? = nil,
       actionButtonPool: BoundedPostControlPool? = nil,

@@ -468,8 +468,11 @@ nonisolated enum PostMenuBuilder {
     ]
   }
 
-  private static func videoSaveNodes(media: Media) -> [PostMenuNode] {
-    guard MediaAccess(warning: nil, isRevealed: false).canRequestDownload(media) else {
+  static func videoSaveNodes(
+    media: Media,
+    access: MediaAccess = MediaAccess(warning: nil, isRevealed: false)
+  ) -> [PostMenuNode] {
+    guard access.canRequestDownload(media) else {
       return [
         .infoText(
           title: String(localized: "This media is hidden or unavailable."),

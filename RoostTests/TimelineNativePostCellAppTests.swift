@@ -342,8 +342,8 @@ private actor RecordingPostMutations: PostMutationPerforming {
     #expect(expanded, "Tapping Show more in native cell should expand the post in place")
     let mediaEntry = try #require(model.rows.first { $0.id.entryID == "entry-2" })
     #expect(
-      controller.appliedCellKinds[.row(.entry(mediaEntry.id))] == .hosted,
-      "Media row #2 must remain hosted under Stage 2 .textOnly capabilities")
+      controller.appliedCellKinds[.row(.entry(mediaEntry.id))] == .nativePost,
+      "Media row #2 must use native post cell once media capability is enabled")
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -574,5 +574,119 @@ private actor RecordingPostMutations: PostMutationPerforming {
       return cv.visibleCells.compactMap { $0 as? TimelineNativePostCell }.count == 3
     }
     #expect(restoredNative, "Undoing For You feedback must switch the row back to native cell")
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func quoteCardAndLinkCardRowsRenderNativelyAndPrepareForReuseClearsAttachments() async throws {
+    let store = TimelineStore()
+    let query = QueryIdentity(account: owner.id, timeline: .home, sort: "latest")
+    let authorID = UserIdentity(userID: "att-author")
+    var user = UserPatch(id: authorID, fetchedAt: Date())
+    user.name = .value("Attachment Author")
+    user.username = .value("att_author")
+
+    let quotedID = PostIdentity(postID: "quoted-native-target")
+    var quotedPatch = PostPatch(id: quotedID)
+    quotedPatch.author = .value(authorID)
+    quotedPatch.content = .value(
+      .plain(
+        TextDocument(
+          rawText: "Quoted post rendered inside native cell.", textRevision: "rev-q",
+          indexUnit: .utf16)))
+    quotedPatch.translatable = .value(false)
+
+    let quoteHostID = PostIdentity(postID: "host-quote-post")
+    var quoteHostPatch = PostPatch(id: quoteHostID)
+    quoteHostPatch.author = .value(authorID)
+    quoteHostPatch.content = .value(
+      .plain(
+        TextDocument(rawText: "Post with quote.", textRevision: "rev-hq", indexUnit: .utf16)))
+    quoteHostPatch.quote = .value(.present(quotedID))
+    quoteHostPatch.translatable = .value(false)
+
+    let linkHostID = PostIdentity(postID: "host-link-post")
+    var linkHostPatch = PostPatch(id: linkHostID)
+    linkHostPatch.author = .value(authorID)
+    linkHostPatch.content = .value(
+      .plain(
+        TextDocument(rawText: "Post with link card.", textRevision: "rev-hl", indexUnit: .utf16)))
+    linkHostPatch.card = .value(
+      PostCard(
+        kind: .summary,
+        url: URL(string: "https://example.invalid/native-card")!,
+        title: "Native Link Card",
+        summary: "Rendered directly in TimelineNativePostCell.",
+        image: nil))
+    linkHostPatch.translatable = .value(false)
+
+    let entries = [
+      TimelineEntry(
+        id: EntryIdentity(query: query, entryID: "entry-quote"), sortIndex: "200",
+        content: .item(.post(.present(quoteHostID), repost: nil))),
+      TimelineEntry(
+        id: EntryIdentity(query: query, entryID: "entry-link"), sortIndex: "100",
+        content: .item(.post(.present(linkHostID), repost: nil))),
+    ]
+    var delta = EntityDelta()
+    delta.users = [user]
+    delta.posts = [quotedPatch, quoteHostPatch, linkHostPatch]
+
+    let source = NativeCellTestSource(entries: entries, delta: delta)
+    let model = TimelinePageModel()
+    let database = try await PersistenceActor.open(inMemory: true)
+    let preferences = PreferencesModel(store: PreferenceStore(persistence: database))
+    await preferences.loadDevice()
+    preferences.set(.automaticTranslation, value: "off")
+    await preferences.flush()
+
+    let cacheRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: cacheRoot) }
+    let reader = TimelineReader(
+      store: store, cache: try TimelineFileCache(root: cacheRoot), source: source)
+    let page = NavigationStack {
+      TimelinePageView(
+        query: query, account: owner, reader: reader, images: NativeCellTestImages(),
+        environment: MediaEnvironment(isExpensive: false, isConstrained: false, isLowPower: false),
+        model: model
+      )
+      .transformEnvironment(\.readingServices) { $0.preferences = preferences }
+      .environment(\.scenePhase, .active)
+      .environment(\.timelinePageVisible, true)
+    }
+
+    let host = UIHostingController(rootView: page)
+    let (window, previous) = try makeWindow(rootViewController: host)
+    defer {
+      model.stop()
+      tearDown(window, restoring: previous)
+    }
+
+    let ready = await waitUntil {
+      host.view.layoutIfNeeded()
+      guard let cv = findAll(UICollectionView.self, in: host.view).first else { return false }
+      return cv.visibleCells.compactMap { $0 as? TimelineNativePostCell }.count == 2
+    }
+    #expect(ready, "Both quote and link-card rows should render as TimelineNativePostCell")
+
+    let cv = try #require(findAll(UICollectionView.self, in: host.view).first)
+    let cells = cv.visibleCells.compactMap { $0 as? TimelineNativePostCell }
+    let quoteCell = try #require(cells.first { $0.post?.id == quoteHostID })
+    let linkCell = try #require(cells.first { $0.post?.id == linkHostID })
+
+    #expect(quoteCell.quoteCardView?.isHidden == false)
+    #expect(quoteCell.quoteCardView?.accessibilityIdentifier == "view-quoted-post")
+    #expect(quoteCell.linkCardView == nil || quoteCell.linkCardView?.isHidden == true)
+
+    #expect(linkCell.linkCardView?.isHidden == false)
+    #expect(linkCell.linkCardView?.accessibilityIdentifier == "post-link-card")
+    #expect(linkCell.quoteCardView == nil || linkCell.quoteCardView?.isHidden == true)
+
+    // Verify prepareForReuse cleanly hides attachment views and resets bound state.
+    quoteCell.prepareForReuse()
+    #expect(quoteCell.quoteCardView?.isHidden == true)
+    #expect(quoteCell.boundItemID == nil)
+    linkCell.prepareForReuse()
+    #expect(linkCell.linkCardView?.isHidden == true)
+    #expect(linkCell.boundItemID == nil)
   }
 }

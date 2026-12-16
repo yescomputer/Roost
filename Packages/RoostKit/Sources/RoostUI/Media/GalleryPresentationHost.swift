@@ -170,6 +170,8 @@ final class GalleryPresentationBridge {
 
       if let hosted = enclosingCell as? TimelineHostedCollectionCell {
         guard let itemID = hosted.hostedItemID, validItems.contains(itemID) else { return nil }
+      } else if let native = enclosingCell as? TimelineNativePostCell {
+        guard let itemID = native.boundItemID, validItems.contains(itemID) else { return nil }
       }
 
       if syncCarousel, let horizontalScroll = nestedScrollView,

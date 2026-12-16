@@ -19,6 +19,8 @@
         isTenthVisible = false
         endExposureImmediately()
         suspendActiveTranslation()
+        suspendActiveQuoteTranslation()
+        mediaView?.endDisplay()
         return
       }
 
@@ -50,6 +52,16 @@
             translationSettings: environment.readingServices.translationSettings,
             translation: model)
           syncTranslationLifecycle(model: model, snapshot: snapshot)
+        }
+        if let quoteModel = activeQuoteTranslationModel, let post, let quote = post.quote,
+          let environment
+        {
+          let qSnapshot = QuoteTranslationSnapshot.resolve(
+            quote: quote, owner: post.owner, previewOnly: false, history: post.readOnlyHistory,
+            preferences: environment.readingServices.preferences,
+            translationSettings: environment.readingServices.translationSettings,
+            translation: quoteModel)
+          syncQuoteTranslationLifecycle(model: quoteModel, snapshot: qSnapshot)
         }
       }
     }
@@ -162,7 +174,7 @@
       else { return }
       let mediaAllowed = post.mediaAccess(
         settings: environment.readingServices.sensitiveMediaSettings?.settings(for: post.owner),
-        revealed: false
+        revealed: lastObservedMediaWarningRevealed
       ).isAllowed
       let colWidth = cachedLayout?.contentWidth ?? PostRowMetrics.fallbackContentWidth
       environment.readingServices.postDetailPreheat?.preheat(
@@ -362,6 +374,14 @@
       var current: UIView? = touch.view
       while let view = current, view !== contentView {
         if view is UIControl { return false }
+        if let quoteCardView, !quoteCardView.isHidden, view === quoteCardView,
+          post?.quote?.id != nil
+        {
+          return false
+        }
+        if let linkCardView, !linkCardView.isHidden, view === linkCardView {
+          return false
+        }
         current = view.superview
       }
       return true
@@ -423,6 +443,151 @@
       previousBookmarked = currentBookmarked
       return changed
     }
+
+    // MARK: - Native Media Section Wiring
+
+    func ensureMediaView() -> NativePostMediaView {
+      if let existing = mediaView { return existing }
+      let created = NativePostMediaView()
+      created.isHidden = true
+      contentView.insertSubview(created, belowSubview: actionBarView)
+      mediaView = created
+      return created
+    }
+
+    func resolvedMediaAspectRatios(post: PostRowModel, mediaLayout: MediaLayoutModel?) -> [CGFloat?]
+    {
+      post.media.map { media in
+        if let w = media.width, let h = media.height, w > 0, h > 0 {
+          return CGFloat(w) / CGFloat(h)
+        }
+        if let url = media.previewURL, let resource = try? ImageVariantResolver.resolve(url) {
+          return mediaLayout?.aspectRatio(for: resource.identity, account: post.owner.id)
+        }
+        return nil
+      }
+    }
+
+    func syncObservableMediaSection(
+      post: PostRowModel,
+      dependencies: TimelineHostedCellDependencies,
+      environment: TimelineHostedEnvironment,
+      rowStateKey: TimelineRowStateKey
+    ) -> Bool {
+      guard !post.media.isEmpty, let payload, let boundItemID,
+        let child = payload.row.children.first
+      else {
+        mediaView?.prepareForReuse()
+        mediaView?.isHidden = true
+        let had = lastObservedMediaWarningRevealed || !lastObservedMediaRatios.isEmpty
+        lastObservedMediaWarningRevealed = false
+        lastObservedMediaRatios = []
+        return had
+      }
+
+      let rowState = environment.postContext.rowState
+      let revealed = rowState?.isMediaWarningRevealed(for: rowStateKey) ?? false
+      let mediaLayout = environment.readingServices.mediaLayout
+      let ratios = resolvedMediaAspectRatios(post: post, mediaLayout: mediaLayout)
+
+      let revealedChanged = revealed != lastObservedMediaWarningRevealed
+      let ratiosChanged = ratios != lastObservedMediaRatios
+      lastObservedMediaWarningRevealed = revealed
+      lastObservedMediaRatios = ratios
+
+      let access = post.mediaAccess(
+        settings: environment.readingServices.sensitiveMediaSettings?.settings(for: post.owner),
+        revealed: revealed)
+      let display = environment.readingDisplay
+      let isRTL = effectiveUserInterfaceLayoutDirection == .rightToLeft
+      let scale = max(1, traitCollection.displayScale)
+      let hasAvatar = post.available && post.author != nil
+      let containerW =
+        environment.postContext.timelineContainerWidth
+        ?? (bounds.width > 0 ? bounds.width : PostRowMetrics.fallbackContentWidth)
+      let columnW = PostRowMetrics.contentWidth(
+        containerWidth: containerW, hasAvatarColumn: hasAvatar, density: display.density)
+
+      if access.isMasked, let warning = access.warning {
+        let view = ensureMediaView()
+        view.isHidden = false
+        view.configureWarningMask(
+          warning: warning, accent: UIColor(display.accent), isRTL: isRTL
+        ) { [weak self] in
+          guard let self, let key = self.rowStateKey else { return }
+          self.environment?.postContext.rowState?.setMediaWarningRevealed(true, for: key)
+          self.setNeedsUpdateProperties()
+        }
+      } else if access.isAllowed {
+        let view = ensureMediaView()
+        view.isHidden = false
+        let renderedID = payload.row.renderingChildren.first?.id
+        let stateItem: TimelineRowStateKey.Item =
+          renderedID == .focal
+          ? .focal(dependencies.query, dependencies.account)
+          : .entry(payload.row.id, child: child.id)
+        view.configureMedia(
+          post: post,
+          itemID: boundItemID,
+          entry: payload.row.id,
+          childID: child.id,
+          rowStateItem: stateItem,
+          rowStateKey: rowStateKey,
+          columnWidth: columnW,
+          scale: scale,
+          isRTL: isRTL,
+          revealedMediaWarning: revealed,
+          dependencies: dependencies,
+          environment: environment,
+          onOpenAltDescription: { [weak self] text, isImage in
+            guard let self, let env = self.environment else { return }
+            self.controller?.presentMediaDescription(
+              description: text, isImage: isImage, environment: env)
+          },
+          onOpenPost: { [weak self] id in
+            self?.environment?.openRoute?.open(.post(id))
+          },
+          onSaveMedia: { [weak self] media, selection in
+            self?.saveSingleMedia(media, selection: selection)
+          },
+          onDecodedAspectRatioChanged: { [weak self] in
+            self?.invalidateLayoutAndRequestResize()
+          })
+        view.syncExternalCarouselSelection()
+      } else {
+        mediaView?.prepareForReuse()
+        mediaView?.isHidden = true
+      }
+
+      return revealedChanged || ratiosChanged
+    }
+
+    private func saveSingleMedia(_ media: Media, selection: MediaDownloadSelection) {
+      guard let post, let environment, let dependencies else { return }
+      let services = environment.readingServices
+      let owns = services.mediaOperations == nil || services.mediaOperations?.owner == post.owner
+      let access = post.mediaAccess(
+        settings: services.sensitiveMediaSettings?.settings(for: post.owner), revealed: false)
+      guard owns, !post.readOnlyHistory, let saver = services.mediaSaver,
+        access.canRequestDownload(media)
+      else { return }
+      let collection = post.readingMedia
+      let batch =
+        services.mediaOperations?.batch(
+          owner: post.owner, post: post.id, media: collection, appearance: post.appearance)
+        ?? MediaSaveBatch(
+          owner: post.owner, media: collection, post: post.id, appearance: post.appearance)
+      batch.select(selection, for: media.id)
+      batch.save([media.id], using: saver)
+      let presentation = MediaSavePresentation(owner: post.owner, media: [media], batch: batch)
+      if let feedback = environment.postActions.mediaSaveFeedback {
+        feedback.show(presentation)
+      } else {
+        controller?.presentMediaSaveResults(
+          presentation, saver: saver, images: dependencies.images,
+          environment: dependencies.mediaEnvironment)
+      }
+    }
   }
 
   extension TimelineNativePostCell: UIContextMenuInteractionDelegate {
@@ -431,11 +596,16 @@
       configurationForMenuAtLocation location: CGPoint
     ) -> UIContextMenuConfiguration? {
       guard let post, !post.readOnlyHistory, let dependencies, let environment else { return nil }
-      // Let link hit controls or action buttons handle their own context menus.
-      if let hit = contentView.hitTest(location, with: nil),
-        hit is PostTextLinkHitControl || hit is NativePlainActionItem
-      {
-        return nil
+      // Let link hit controls, action buttons, or media tiles handle their own context menus.
+      if let hit = contentView.hitTest(location, with: nil) {
+        if hit is PostTextLinkHitControl || hit is NativePlainActionItem
+          || hit is NativePostTranslationRowView
+        {
+          return nil
+        }
+        if let mediaView, !mediaView.isHidden, hit.isDescendant(of: mediaView) {
+          return nil
+        }
       }
       let contentW = cachedLayout?.contentWidth ?? PostRowMetrics.fallbackContentWidth
       let previewWidth = min(440, contentW + ReadingStyle.avatar + 48)

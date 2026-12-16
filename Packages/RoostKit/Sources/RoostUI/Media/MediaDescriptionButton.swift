@@ -6,8 +6,6 @@ struct MediaDescriptionButton: View {
   /// Photos keep their own title; a GIF's or video's description is named for media.
   var isImage = true
   @State private var showing = false
-  @State private var descriptionHeight: CGFloat = 0
-  @State private var copied = 0
   var body: some View {
     if let description, !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       Button {
@@ -22,36 +20,51 @@ struct MediaDescriptionButton: View {
       }
       .buttonStyle(.plain).accessibilityIdentifier("media-alt-description")
       .sheet(isPresented: $showing) {
-        NavigationStack {
-          ScrollView {
-            Text(description).textSelection(.enabled).frame(
-              maxWidth: .infinity, alignment: .leading
-            ).fixedSize(horizontal: false, vertical: true).padding()
-              .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) {
-                descriptionHeight = $0
-              }
-          }
-          .navigationTitle(isImage ? "Photo description" : "Media description")
-          #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-          #endif
-          .toolbar {
-            // A panel for reading closes, as the other viewing panels do.
-            ToolbarItem(placement: .cancellationAction) { ModalCloseButton { showing = false } }
-            ToolbarItem(placement: .primaryAction) {
-              Button("Copy description", systemImage: "doc.on.doc") {
-                ReadingClipboard.copy(description)
-                copied &+= 1
-              }
-              .accessibilityIdentifier("media-alt-copy")
-            }
-          }
-          .sensoryFeedback(.success, trigger: copied)
-        }
-        .accessibilityIdentifier("media-description-sheet")
-        .presentationDetents([.height(min(420, max(160, descriptionHeight + 100))), .large])
-        .presentationDragIndicator(.visible)
+        MediaDescriptionSheetView(
+          description: description, isImage: isImage, onClose: { showing = false })
       }
     }
+  }
+}
+
+/// Shared ALT description sheet presented by both SwiftUI `MediaDescriptionButton` and native
+/// UIKit media tiles.
+struct MediaDescriptionSheetView: View {
+  let description: String
+  var isImage = true
+  let onClose: () -> Void
+  @State private var descriptionHeight: CGFloat = 0
+  @State private var copied = 0
+
+  var body: some View {
+    NavigationStack {
+      ScrollView {
+        Text(description).textSelection(.enabled).frame(
+          maxWidth: .infinity, alignment: .leading
+        ).fixedSize(horizontal: false, vertical: true).padding()
+          .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) {
+            descriptionHeight = $0
+          }
+      }
+      .navigationTitle(isImage ? "Photo description" : "Media description")
+      #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+      #endif
+      .toolbar {
+        // A panel for reading closes, as the other viewing panels do.
+        ToolbarItem(placement: .cancellationAction) { ModalCloseButton(action: onClose) }
+        ToolbarItem(placement: .primaryAction) {
+          Button("Copy description", systemImage: "doc.on.doc") {
+            ReadingClipboard.copy(description)
+            copied &+= 1
+          }
+          .accessibilityIdentifier("media-alt-copy")
+        }
+      }
+      .sensoryFeedback(.success, trigger: copied)
+    }
+    .accessibilityIdentifier("media-description-sheet")
+    .presentationDetents([.height(min(420, max(160, descriptionHeight + 100))), .large])
+    .presentationDragIndicator(.visible)
   }
 }

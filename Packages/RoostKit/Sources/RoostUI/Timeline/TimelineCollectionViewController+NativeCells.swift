@@ -8,8 +8,8 @@
   import UIKit
 
   extension TimelineCollectionViewController {
-    /// Current native post cell capability gate: `.textOnly` in Stage 2, `.full` in Stage 3.
-    static let activeNativeCapabilities: TimelineNativeRowCapabilities = .textOnly
+    /// Current native post cell capability gate: `.full` enables text, media, quote, and link cards.
+    static let activeNativeCapabilities: TimelineNativeRowCapabilities = .full
 
     func cellKind(for itemID: TimelineListItemID, input: TimelineCollectionInput)
       -> TimelineCellKind
@@ -45,10 +45,16 @@
         case .row(let payload) = appliedContents[itemID]
       else { return }
       recordCellConfiguration()
+      if let previousItemID = cell.boundItemID, previousItemID != itemID {
+        inlinePlaybackCoordinator.endDisplay(for: previousItemID)
+      }
       let containerWidth = collectionView.bounds.width
-      var cellEnv = input.environment
-      cellEnv.postContext.timelineContainerWidth = containerWidth > 0 ? containerWidth : nil
-      cellEnv.postContext.hostedItemID = itemID
+      let cellEnv = input.environment.withCellContext(
+        containerWidth: containerWidth,
+        inlinePlaybackCoordinator: inlinePlaybackCoordinator,
+        galleryZoomRegistry: galleryZoomRegistry,
+        actionButtonPool: actionButtonPool,
+        itemID: itemID)
       cell.configure(
         itemID: itemID,
         payload: payload,
@@ -166,11 +172,15 @@
         }
         guard pageVisible else {
           native.endDisplay()
+          if let itemID = native.boundItemID {
+            inlinePlaybackCoordinator.endDisplay(for: itemID)
+          }
           return
         }
         native.updateDisplayVisibility(
           displayed: true, fraction: visibleFraction(for: cell.frame),
           exposureEnabled: exposureEnabled)
+        inlinePlaybackCoordinator.requestDeferredEvaluation()
       }
     }
 
@@ -282,6 +292,23 @@
         presentation: presentation, saver: saver, images: images, environment: environment)
       let host = UIHostingController(rootView: view)
       topmostPresenter().present(host, animated: true)
+    }
+
+    func presentMediaDescription(
+      description: String,
+      isImage: Bool,
+      environment: TimelineHostedEnvironment
+    ) {
+      let presenter = topmostPresenter()
+      var hostRef: UIHostingController<AnyView>?
+      let sheet = MediaDescriptionSheetView(description: description, isImage: isImage) {
+        hostRef?.dismiss(animated: true)
+      }
+      .environment(\.readingDisplay, environment.readingDisplay)
+      .tint(environment.tint)
+      let host = UIHostingController(rootView: AnyView(sheet))
+      hostRef = host
+      presenter.present(host, animated: true)
     }
 
     private func topmostPresenter() -> UIViewController {

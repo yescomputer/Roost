@@ -19,7 +19,7 @@ nonisolated struct PostRowLayout {
     let cardSize: CGSize
     let hasSideThumbnail: Bool
     let textColumnWidth: CGFloat
-    let headerRect: CGRect
+    let headerRect: CGRect?
     let translationRect: CGRect?
     let bodyRect: CGRect?
     let bodyLayout: PostTextLayout?
@@ -95,10 +95,12 @@ nonisolated struct PostRowLayoutInput {
   let translationLineHeight: CGFloat?
   let bilingualBody: ReadingBody?
   let mediaWarningMasked: Bool
+  let mediaAllowed: Bool
   let mediaWarningHeight: CGFloat?
   let mediaAspectRatios: [CGFloat?]
   let quoteShownBody: ReadingBody?
   let quoteHasTranslationControls: Bool
+  let quoteTranslationHasAction: Bool
   let quoteBilingualBody: ReadingBody?
   let quoteShowFullText: Bool
   let quoteMediaAllowed: Bool
@@ -376,7 +378,7 @@ nonisolated enum PostRowLayoutCalculator {
         let maskH = input.mediaWarningHeight ?? 110
         mediaRect = rect(leadingX: contentLeadingX, y: contentY, width: contentW, height: maskH)
         contentY += maskH
-      } else {
+      } else if input.mediaAllowed {
         advanceContent()
         let compactMedia = PostMediaGeometry.isCompactMedia(
           mediaSize: input.mediaSize, expanded: false)
@@ -545,12 +547,24 @@ nonisolated enum PostRowLayoutCalculator {
     }
 
     var y = inset
+    var hasTextColumnContent = false
+    func advanceTextColumn() {
+      if hasTextColumnContent { y += PostQuoteGeometry.textColumnSpacing }
+      hasTextColumnContent = true
+    }
+
     let nameH = snap(
       PostRowFontMetrics.systemLineHeight(size: input.typography.nameSize, weight: .semibold))
     let hasQuoteAvatar = quote.available && (quote.author != nil || quote.authorAvatar != nil)
-    let headerH = max(hasQuoteAvatar ? PostQuoteGeometry.avatar : 0, nameH)
-    let headerRect = localRect(leadingX: inset, y: y, width: textColW, height: headerH)
-    y += headerH
+    let hasHeader =
+      hasQuoteAvatar || quote.author != nil || quote.username != nil || quote.createdAt != nil
+    var headerRect: CGRect?
+    if hasHeader {
+      advanceTextColumn()
+      let headerH = max(hasQuoteAvatar ? PostQuoteGeometry.avatar : 0, nameH)
+      headerRect = localRect(leadingX: inset, y: y, width: textColW, height: headerH)
+      y += headerH
+    }
 
     var translationRect: CGRect?
     var bodyRect: CGRect?
@@ -562,18 +576,21 @@ nonisolated enum PostRowLayoutCalculator {
     var mediaWarningRect: CGRect?
 
     if bodyKind == .unavailable {
-      y += PostQuoteGeometry.textColumnSpacing
+      advanceTextColumn()
       let h = snap(PostRowFontMetrics.systemLineHeight(size: input.typography.bodySize))
       bodyRect = localRect(leadingX: inset, y: y, width: textColW, height: h)
       y += h
     } else if hasText, let displayed = input.quoteShownBody {
       if input.quoteHasTranslationControls {
-        y += PostQuoteGeometry.textColumnSpacing
-        let tH = PostQuoteGeometry.translationMinHeight
+        advanceTextColumn()
+        let captionH = snap(
+          PostRowFontMetrics.textStyleLineHeight(style: .caption, dynamicType: input.dynamicType))
+        let tH = PostQuoteGeometry.translationRowHeight(
+          hasAction: input.quoteTranslationHasAction, captionHeight: captionH)
         translationRect = localRect(leadingX: inset, y: y, width: textColW, height: tH)
         y += tH
       }
-      y += PostQuoteGeometry.textColumnSpacing
+      advanceTextColumn()
       let size = input.typography.nameSize
       let spacing = CGFloat(
         input.lineHeight.spacing(size: Double(size), cjk: displayed.script.cjk))
@@ -601,7 +618,8 @@ nonisolated enum PostRowLayoutCalculator {
       }
 
       if let bilingual = input.quoteBilingualBody {
-        y += PostQuoteGeometry.textColumnSpacing + PostQuoteGeometry.bilingualTopPadding
+        advanceTextColumn()
+        y += PostQuoteGeometry.bilingualTopPadding
         let bW = PostQuoteGeometry.bilingualTextWidth(quoteTextWidth: textColW)
         let bSpacing = CGFloat(
           input.lineHeight.spacing(size: Double(size), cjk: bilingual.script.cjk))
@@ -619,7 +637,7 @@ nonisolated enum PostRowLayoutCalculator {
     }
 
     if quote.available, input.quoteMediaWarningMasked, !quote.media.isEmpty {
-      y += PostQuoteGeometry.textColumnSpacing
+      advanceTextColumn()
       let h = snap(PostRowFontMetrics.systemLineHeight(size: input.typography.metadataSize))
       mediaWarningRect = localRect(leadingX: inset, y: y, width: textColW, height: h)
       y += h
@@ -633,28 +651,34 @@ nonisolated enum PostRowLayoutCalculator {
           leadingX: availableWidth - inset - thumb, y: inset, width: thumb, height: thumb)
         y = max(y, inset + thumb)
       } else {
-        y += ReadingStyle.columnSpacing
+        if hasTextColumnContent { y += ReadingStyle.columnSpacing }
         let mediaH = PostQuoteGeometry.fullWidthMediaHeight(availableWidth: availableWidth)
         mediaRect = localRect(leadingX: inset, y: y, width: innerW, height: mediaH)
         y += mediaH
       }
     }
 
-    let contentH = max(PostQuoteGeometry.minHeight, y - inset)
+    let rawContentH = max(0, y - inset)
+    let contentH = max(PostQuoteGeometry.minHeight, rawContentH)
+    let centerDY = contentH > rawContentH ? (contentH - rawContentH) / 2 : 0
+    func shifted(_ r: CGRect?) -> CGRect? {
+      guard let r, centerDY > 0 else { return r }
+      return r.offsetBy(dx: 0, dy: centerDY)
+    }
     let totalCardH = contentH + 2 * inset
     return PostRowLayout.QuoteLayout(
       cardSize: CGSize(width: availableWidth, height: totalCardH),
       hasSideThumbnail: hasSideThumbnail,
       textColumnWidth: textColW,
-      headerRect: headerRect,
-      translationRect: translationRect,
-      bodyRect: bodyRect,
+      headerRect: shifted(headerRect),
+      translationRect: shifted(translationRect),
+      bodyRect: shifted(bodyRect),
       bodyLayout: bodyLayout,
-      collapseButtonRect: collapseButtonRect,
-      bilingualBarRect: bilingualBarRect,
-      bilingualTextRect: bilingualTextRect,
+      collapseButtonRect: shifted(collapseButtonRect),
+      bilingualBarRect: shifted(bilingualBarRect),
+      bilingualTextRect: shifted(bilingualTextRect),
       bilingualLayout: bilingualLayout,
-      mediaWarningRect: mediaWarningRect,
-      mediaRect: mediaRect)
+      mediaWarningRect: shifted(mediaWarningRect),
+      mediaRect: shifted(mediaRect))
   }
 }

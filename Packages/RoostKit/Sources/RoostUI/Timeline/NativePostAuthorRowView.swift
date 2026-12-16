@@ -111,11 +111,32 @@
       diameter: CGFloat = ReadingStyle.avatar,
       onTap: @escaping () -> Void
     ) {
+      configure(
+        url: author.avatar,
+        accessibilityLabel: author.name,
+        owner: owner,
+        images: images,
+        environment: environment,
+        scale: scale,
+        diameter: diameter,
+        onTap: onTap)
+    }
+
+    func configure(
+      url: URL?,
+      accessibilityLabel label: String,
+      owner: AccountRef,
+      images: any ImageLoading,
+      environment: MediaEnvironment,
+      scale: CGFloat,
+      diameter: CGFloat = ReadingStyle.avatar,
+      onTap: (() -> Void)?
+    ) {
       self.onTap = onTap
-      accessibilityLabel = author.name
+      accessibilityLabel = label
 
       let request = TimelineImageRequestPlanner.avatarRequest(
-        url: author.avatar, diameter: diameter, owner: owner, environment: environment, scale: scale
+        url: url, diameter: diameter, owner: owner, environment: environment, scale: scale
       )
       guard let request else {
         cancelLoad()

@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import RoostDomain
 import RoostIdentity
+import RoostLinks
 import RoostMedia
 import SwiftUI
 
@@ -194,6 +195,12 @@ nonisolated enum PostQuoteGeometry {
   static func fullWidthMediaHeight(availableWidth: CGFloat) -> CGFloat {
     min(mediaHeight, max(1, availableWidth - 2 * ReadingStyle.cardInset) * 9 / 16)
   }
+
+  static func translationRowHeight(hasAction: Bool, captionHeight: CGFloat) -> CGFloat {
+    let floor =
+      hasAction ? PostActionBarGeometry.boundedMinimumDimension : translationMinHeight
+    return max(floor, captionHeight)
+  }
 }
 
 /// Shared link card geometry formulas used by both `PostCardView` and native link cards.
@@ -205,6 +212,34 @@ nonisolated enum PostCardGeometry {
   static let textSpacing: CGFloat = 5
   static let minHeight: CGFloat = 44
   static let defaultAspect: CGFloat = 1.91
+
+  /// Revalidates a link card's URL and checks whether it has enough information to show a card.
+  static func visibleLinkURL(_ card: PostCard) -> URL? {
+    guard let url = SafeTextURL.parse(card.url.absoluteString) else { return nil }
+    let informative: Bool =
+      if case .unknown = card.kind { false } else { true }
+    guard
+      informative || url.host?.lowercased() != "t.co" || card.title?.isEmpty == false
+        || card.summary?.isEmpty == false
+    else { return nil }
+    return url
+  }
+
+  /// Resolves the rendered card kind (large-image cards step down to summary when sharing a post
+  /// with a quote card).
+  static func shownKind(card: PostCard, compact: Bool) -> PostCard.Kind {
+    compact && card.kind == .summaryLargeImage ? .summary : card.kind
+  }
+
+  static func resolvedAspect(image: PostCard.Image, lockedAspect: CGFloat?) -> CGFloat {
+    if let width = image.width, let height = image.height, width > 0, height > 0 {
+      return CGFloat(width) / CGFloat(height)
+    }
+    if let lockedAspect, lockedAspect > 0 {
+      return lockedAspect
+    }
+    return defaultAspect
+  }
 
   static func coverFills(aspect: CGFloat, width: CGFloat) -> Bool {
     guard aspect > 0, width > 0 else { return true }

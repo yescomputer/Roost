@@ -42,10 +42,6 @@ struct PostCardView: View {
     }
   }
 
-  private var informativePreview: Bool {
-    if case .unknown = card.kind { return false }
-    return true
-  }
   private var canOpenAudioStreamsNatively: Bool {
     audioSpaces?.isAvailable == true
   }
@@ -84,10 +80,7 @@ struct PostCardView: View {
   }
 
   @ViewBuilder private var linkPreview: some View {
-    if let url = Self.destination(card),
-      informativePreview || url.host?.lowercased() != "t.co" || card.title?.isEmpty == false
-        || card.summary?.isEmpty == false
-    {
+    if let url = PostCardGeometry.visibleLinkURL(card) {
       if let route = cardRoute(for: url), let openRoute {
         Button {
           openRoute.open(route)
@@ -108,7 +101,7 @@ struct PostCardView: View {
   }
 
   private var shownKind: PostCard.Kind {
-    compact && card.kind == .summaryLargeImage ? .summary : card.kind
+    PostCardGeometry.shownKind(card: card, compact: compact)
   }
 
   @ViewBuilder private func cardBody(_ url: URL) -> some View {
@@ -255,14 +248,8 @@ struct PostCardView: View {
   }
 
   private func aspect(of image: PostCard.Image, resource: RoostMedia.ImageResource?) -> CGFloat {
-    if let width = image.width, let height = image.height, width > 0, height > 0 {
-      return CGFloat(width) / CGFloat(height)
-    } else if let resource,
-      let locked = mediaLayout?.aspectRatio(for: resource.identity, account: owner.id)
-    {
-      return locked
-    }
-    return 1.91
+    let locked = resource.flatMap { mediaLayout?.aspectRatio(for: $0.identity, account: owner.id) }
+    return PostCardGeometry.resolvedAspect(image: image, lockedAspect: locked)
   }
 
   private func imageHeight(aspect: CGFloat) -> CGFloat {

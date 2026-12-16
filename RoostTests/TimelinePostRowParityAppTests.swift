@@ -157,6 +157,8 @@ private struct NoParityWrites: PostMutationPerforming {
   private func measureSwiftUIRow(
     row: TimelineEntryRow,
     harness: ParityHarness,
+    width: CGFloat? = nil,
+    dynamicType: DynamicTypeSize = .large,
     textSize: ReadingTextSize = .medium,
     lineHeight: ReadingLineHeight = .standard,
     density: ReadingDensity = .comfortable,
@@ -165,7 +167,16 @@ private struct NoParityWrites: PostMutationPerforming {
     appearance: AppAppearance = .light,
     composeAvailable: Bool = true
   ) -> (height: CGFloat, frames: [String: CGRect], hostView: UIView, scale: CGFloat) {
-    let typography = ReadingTypography(textSize: textSize, body: 17, name: 15, metadata: 13)
+    let resolvedWidth = width ?? containerWidth
+    let uiCategory = UIContentSizeCategory(dynamicType)
+    let dtTraits = UITraitCollection(preferredContentSizeCategory: uiCategory)
+    let bodyBase = UIFontMetrics(forTextStyle: .body).scaledValue(for: 17, compatibleWith: dtTraits)
+    let nameBase = UIFontMetrics(forTextStyle: .subheadline).scaledValue(
+      for: 15, compatibleWith: dtTraits)
+    let metaBase = UIFontMetrics(forTextStyle: .footnote).scaledValue(
+      for: 13, compatibleWith: dtTraits)
+    let typography = ReadingTypography(
+      textSize: textSize, body: bodyBase, name: nameBase, metadata: metaBase)
     let display = ReadingDisplayScope(
       density: density,
       lineHeight: lineHeight,
@@ -181,7 +192,7 @@ private struct NoParityWrites: PostMutationPerforming {
       interactions: harness.interactions,
       compose: compose)
     let context = PostContextScope(
-      timelineContainerWidth: containerWidth,
+      timelineContainerWidth: resolvedWidth,
       rowState: harness.rowState)
 
     struct RowHost: View {
@@ -195,6 +206,7 @@ private struct NoParityWrites: PostMutationPerforming {
       let context: PostContextScope
       let isRTL: Bool
       let appearance: AppAppearance
+      let dynamicType: DynamicTypeSize
 
       var body: some View {
         TimelineRowView(
@@ -223,6 +235,7 @@ private struct NoParityWrites: PostMutationPerforming {
         .environment(\.postActions, actions)
         .environment(\.postContext, context)
         .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
+        .environment(\.dynamicTypeSize, dynamicType)
         .environment(\.locale, Locale(identifier: "en_US"))
         .preferredColorScheme(appearance.colorScheme)
         .background(appearance.pageBackground ?? Color(uiColor: .systemBackground))
@@ -231,9 +244,11 @@ private struct NoParityWrites: PostMutationPerforming {
 
     let root = RowHost(
       row: row, owner: owner, harness: harness, display: display, services: services,
-      actions: actions, context: context, isRTL: isRTL, appearance: appearance)
+      actions: actions, context: context, isRTL: isRTL, appearance: appearance,
+      dynamicType: dynamicType)
     let host = UIHostingController(rootView: root)
     host.safeAreaRegions = []
+    host.traitOverrides.preferredContentSizeCategory = uiCategory
     if let scheme = appearance.colorScheme {
       host.overrideUserInterfaceStyle =
         scheme == .dark ? UIUserInterfaceStyle.dark : UIUserInterfaceStyle.light
@@ -252,16 +267,16 @@ private struct NoParityWrites: PostMutationPerforming {
     harness.window.makeKeyAndVisible()
 
     let fitted = host.sizeThatFits(
-      in: CGSize(width: containerWidth, height: .greatestFiniteMagnitude))
-    host.view.frame = CGRect(x: 0, y: 0, width: containerWidth, height: fitted.height)
+      in: CGSize(width: resolvedWidth, height: .greatestFiniteMagnitude))
+    host.view.frame = CGRect(x: 0, y: 0, width: resolvedWidth, height: fitted.height)
     host.view.setNeedsLayout()
     host.view.layoutIfNeeded()
     RunLoop.main.run(until: Date().addingTimeInterval(0.015))
 
     let finalFitted = host.sizeThatFits(
-      in: CGSize(width: containerWidth, height: .greatestFiniteMagnitude))
+      in: CGSize(width: resolvedWidth, height: .greatestFiniteMagnitude))
     if abs(finalFitted.height - fitted.height) > 0.1 {
-      host.view.frame = CGRect(x: 0, y: 0, width: containerWidth, height: finalFitted.height)
+      host.view.frame = CGRect(x: 0, y: 0, width: resolvedWidth, height: finalFitted.height)
       host.view.setNeedsLayout()
       host.view.layoutIfNeeded()
       RunLoop.main.run(until: Date().addingTimeInterval(0.015))
@@ -419,10 +434,12 @@ private struct NoParityWrites: PostMutationPerforming {
       translationLineHeight: nil,
       bilingualBody: translationSnapshot.bilingualTranslatedBody,
       mediaWarningMasked: false,
+      mediaAllowed: true,
       mediaWarningHeight: nil,
       mediaAspectRatios: mediaRatios,
       quoteShownBody: quoteShownBody,
       quoteHasTranslationControls: false,
+      quoteTranslationHasAction: false,
       quoteBilingualBody: nil,
       quoteShowFullText: false,
       quoteMediaAllowed: true,
@@ -799,45 +816,152 @@ private struct NoParityWrites: PostMutationPerforming {
       "Line \($0) of a long post verifying live native cell parity against SwiftUI."
     }.joined(separator: "\n")
 
+    let photo16x9 = Media(
+      id: .remote("nc-p16x9"), kind: .image,
+      previewURL: URL(string: "https://pbs.twimg.com/media/SYNTHETIC_nc16x9.jpg")!,
+      alt: "Landscape photo", width: 1600, height: 900, durationMilliseconds: nil, variants: [])
+    let photo3x4 = Media(
+      id: .remote("nc-p3x4"), kind: .image,
+      previewURL: URL(string: "https://pbs.twimg.com/media/SYNTHETIC_nc3x4.jpg")!,
+      alt: "Portrait photo", width: 900, height: 1200, durationMilliseconds: nil, variants: [])
+    let photo1x1 = Media(
+      id: .remote("nc-p1x1"), kind: .image,
+      previewURL: URL(string: "https://pbs.twimg.com/media/SYNTHETIC_nc1x1.jpg")!,
+      alt: "Square photo", width: 1000, height: 1000, durationMilliseconds: nil, variants: [])
+    let videoItem = Media(
+      id: .remote("nc-vid"), kind: .video,
+      previewURL: URL(string: "https://pbs.twimg.com/media/SYNTHETIC_ncvid.jpg")!,
+      alt: "Video clip", width: 1280, height: 720, durationMilliseconds: 15_000,
+      variants: [
+        MediaVariant(
+          url: URL(string: "https://video.twimg.com/ext_tw_video/SYNTHETIC_ncvid.mp4")!,
+          contentType: "video/mp4", bitrate: 832_000)
+      ])
+    var sensitivePost = makePost(id: "nc-sensitive", media: [photo16x9], translatable: false)
+    sensitivePost.mediaWarning = PostMediaWarning(
+      title: "Content warning", text: "This media may contain sensitive content.")
+    let longQuoteText = (1...8).map {
+      "Quoted line \($0) checking multi-line collapse and expand inside native quote cards."
+    }.joined(separator: "\n")
+    let shortQuote = QuoteRowModel(
+      id: PostIdentity(postID: "nq-short"), author: "Kenji Sato",
+      text: AttributedString("Short quoted text without media."), available: true,
+      username: "kenji", createdAt: Date(timeIntervalSince1970: 1_760_000_000),
+      authorAvatar: nil, media: [])
+    let longQuote = QuoteRowModel(
+      id: PostIdentity(postID: "nq-long"), author: "Kenji Sato",
+      text: AttributedString(longQuoteText), available: true,
+      username: "kenji", createdAt: Date(timeIntervalSince1970: 1_760_000_000),
+      authorAvatar: nil, media: [])
+    let sideThumbQuote = QuoteRowModel(
+      id: PostIdentity(postID: "nq-thumb"), author: "Kenji Sato",
+      text: AttributedString("Quoted post with a side thumbnail preview."), available: true,
+      username: "kenji", createdAt: Date(timeIntervalSince1970: 1_760_000_000),
+      authorAvatar: nil, media: [photo16x9, photo1x1])
+    let mediaOnlyQuote = QuoteRowModel(
+      id: PostIdentity(postID: "nq-media"), author: "Kenji Sato",
+      text: AttributedString(""), available: true,
+      username: "kenji", createdAt: Date(timeIntervalSince1970: 1_760_000_000),
+      authorAvatar: nil, media: [videoItem])
+    let unavailableQuote = QuoteRowModel(
+      id: nil, author: nil, text: AttributedString(""), available: false,
+      username: nil, createdAt: nil, authorAvatar: nil, media: [])
+    let translatableQuote = QuoteRowModel(
+      id: PostIdentity(postID: "nq-tr"), author: "Kenji Sato",
+      text: AttributedString("Bonjour tout le monde."), available: true,
+      username: "kenji", createdAt: Date(timeIntervalSince1970: 1_760_000_000),
+      authorAvatar: nil, media: [], translatable: true,
+      textDocument: TextDocument(
+        rawText: "Bonjour tout le monde.", textRevision: "rev-nq-tr", indexUnit: .utf16))
+    let cardSummaryThumb = PostCard(
+      kind: .summary,
+      url: URL(string: "https://example.invalid/article/summary")!,
+      title: "Designing fast native timeline cells",
+      summary: "Sharing layout calculations between SwiftUI and UIKit keeps row heights exact.",
+      image: PostCard.Image(
+        url: URL(string: "https://pbs.twimg.com/card_img/SYNTHETIC_sum.jpg")!,
+        width: 400, height: 400, alt: nil))
+    let cardSummaryNoThumb = PostCard(
+      kind: .summary,
+      url: URL(string: "https://example.invalid/docs/notes")!,
+      title: "Release notes without preview image",
+      summary: "Concise summary text for cards with no thumbnail.",
+      image: nil)
+    let cardLargeFill = PostCard(
+      kind: .summaryLargeImage,
+      url: URL(string: "https://example.invalid/feature/fill")!,
+      title: "Full-width 16:9 summary large image card",
+      summary: "A cover image whose aspect ratio fits the 100...260 pt range fills the header.",
+      image: PostCard.Image(
+        url: URL(string: "https://pbs.twimg.com/card_img/SYNTHETIC_large.jpg")!,
+        width: 1200, height: 630, alt: nil))
+    let cardLargeFit = PostCard(
+      kind: .summaryLargeImage,
+      url: URL(string: "https://example.invalid/feature/fit")!,
+      title: "Square cover image shown whole",
+      summary: "Tall or square covers letterbox so charts and edge text stay readable.",
+      image: PostCard.Image(
+        url: URL(string: "https://pbs.twimg.com/card_img/SYNTHETIC_sq.jpg")!,
+        width: 800, height: 800, alt: nil))
+    let cardUnknown = PostCard(
+      kind: .unknown("custom"),
+      url: URL(string: "https://example.invalid/link/fallback")!,
+      title: "Fallback link card title",
+      summary: nil,
+      image: nil)
+    var postCardSummaryThumb = makePost(id: "nc-22", translatable: false)
+    postCardSummaryThumb.card = cardSummaryThumb
+    var postCardSummaryNoThumb = makePost(id: "nc-23", translatable: false)
+    postCardSummaryNoThumb.card = cardSummaryNoThumb
+    var postCardLargeFill = makePost(id: "nc-24", translatable: false)
+    postCardLargeFill.card = cardLargeFill
+    var postCardLargeFit = makePost(id: "nc-25", translatable: false)
+    postCardLargeFit.card = cardLargeFit
+    var postCardUnknown = makePost(id: "nc-26", translatable: false)
+    postCardUnknown.card = cardUnknown
+    var postCardCompactWithQuote = makePost(id: "nc-27", quote: shortQuote, translatable: false)
+    postCardCompactWithQuote.card = cardLargeFill
+
     let cases:
       [(
         label: String, post: PostRowModel, textSize: ReadingTextSize, lineHeight: ReadingLineHeight,
-        density: ReadingDensity, isRTL: Bool, appearance: AppAppearance, expanded: Bool
+        density: ReadingDensity, mediaSize: MediaSize, isRTL: Bool, appearance: AppAppearance,
+        expanded: Bool, quoteExpanded: Bool
       )] = [
         (
           "plain-medium-light", makePost(id: "nc-1", translatable: false),
-          .medium, .standard, .comfortable, false, .light, false
+          .medium, .standard, .comfortable, .standard, false, .light, false, false
         ),
         (
           "plain-extraLarge-relaxed-dark", makePost(id: "nc-2", translatable: false),
-          .extraLarge, .relaxed, .comfortable, false, .dark, false
+          .extraLarge, .relaxed, .comfortable, .standard, false, .dark, false, false
         ),
         (
           "plain-standard-compact-paper", makePost(id: "nc-3", translatable: false),
-          .standard, .compact, .compact, false, .paper, false
+          .standard, .compact, .compact, .standard, false, .paper, false, false
         ),
         (
           "repost", makePost(id: "nc-4", repostedBy: "Kenji Sato", translatable: false),
-          .medium, .standard, .comfortable, false, .light, false
+          .medium, .standard, .comfortable, .standard, false, .light, false, false
         ),
         (
           "reply",
           makePost(
             id: "nc-5", replyHandle: "kenji", replyTo: PostIdentity(postID: "p-0"),
             translatable: false),
-          .medium, .standard, .comfortable, false, .light, false
+          .medium, .standard, .comfortable, .standard, false, .light, false, false
         ),
         (
           "translatable", makePost(id: "nc-6", translatable: true),
-          .medium, .standard, .comfortable, false, .light, false
+          .medium, .standard, .comfortable, .standard, false, .light, false, false
         ),
         (
           "long-collapsed", makePost(id: "nc-7", text: longText, translatable: false),
-          .medium, .standard, .comfortable, false, .light, false
+          .medium, .standard, .comfortable, .standard, false, .light, false, false
         ),
         (
           "long-expanded", makePost(id: "nc-8", text: longText, translatable: false),
-          .medium, .standard, .comfortable, false, .light, true
+          .medium, .standard, .comfortable, .standard, false, .light, true, false
         ),
         (
           "rtl-arabic",
@@ -846,7 +970,81 @@ private struct NoParityWrites: PostMutationPerforming {
             text:
               "منشور عربي للتحقق من مطابقة الخلية الأصلية مع SwiftUI في الاتجاه من اليمين لليسار.",
             translatable: false),
-          .medium, .standard, .comfortable, true, .light, false
+          .medium, .standard, .comfortable, .standard, true, .light, false, false
+        ),
+        (
+          "photo-16x9", makePost(id: "nc-10", media: [photo16x9], translatable: false),
+          .medium, .standard, .comfortable, .standard, false, .light, false, false
+        ),
+        (
+          "photo-3x4-compact", makePost(id: "nc-11", media: [photo3x4], translatable: false),
+          .medium, .standard, .comfortable, .compact, false, .dark, false, false
+        ),
+        (
+          "carousel-3",
+          makePost(id: "nc-12", media: [photo16x9, photo3x4, photo1x1], translatable: false),
+          .medium, .standard, .comfortable, .standard, false, .light, false, false
+        ),
+        (
+          "video-16x9", makePost(id: "nc-13", media: [videoItem], translatable: false),
+          .large, .standard, .comfortable, .standard, false, .light, false, false
+        ),
+        (
+          "sensitive-mask", sensitivePost,
+          .medium, .standard, .comfortable, .standard, false, .light, false, false
+        ),
+        (
+          "quote-short", makePost(id: "nc-15", quote: shortQuote, translatable: false),
+          .medium, .standard, .comfortable, .standard, false, .light, false, false
+        ),
+        (
+          "quote-long-collapsed", makePost(id: "nc-16", quote: longQuote, translatable: false),
+          .medium, .standard, .comfortable, .standard, false, .light, false, false
+        ),
+        (
+          "quote-long-expanded", makePost(id: "nc-17", quote: longQuote, translatable: false),
+          .medium, .standard, .comfortable, .standard, false, .light, false, true
+        ),
+        (
+          "quote-side-thumb", makePost(id: "nc-18", quote: sideThumbQuote, translatable: false),
+          .large, .relaxed, .comfortable, .standard, false, .dark, false, false
+        ),
+        (
+          "quote-media-only", makePost(id: "nc-19", quote: mediaOnlyQuote, translatable: false),
+          .medium, .standard, .comfortable, .standard, false, .light, false, false
+        ),
+        (
+          "quote-unavailable", makePost(id: "nc-20", quote: unavailableQuote, translatable: false),
+          .medium, .standard, .compact, .standard, false, .light, false, false
+        ),
+        (
+          "quote-translatable",
+          makePost(id: "nc-21", quote: translatableQuote, translatable: false),
+          .medium, .standard, .comfortable, .standard, false, .light, false, false
+        ),
+        (
+          "card-summary-thumb", postCardSummaryThumb,
+          .medium, .standard, .comfortable, .standard, false, .light, false, false
+        ),
+        (
+          "card-summary-no-thumb", postCardSummaryNoThumb,
+          .large, .relaxed, .compact, .standard, false, .dark, false, false
+        ),
+        (
+          "card-large-fill", postCardLargeFill,
+          .medium, .standard, .comfortable, .standard, false, .light, false, false
+        ),
+        (
+          "card-large-fit", postCardLargeFit,
+          .medium, .standard, .comfortable, .standard, false, .dark, false, false
+        ),
+        (
+          "card-unknown", postCardUnknown,
+          .medium, .standard, .comfortable, .standard, false, .light, false, false
+        ),
+        (
+          "card-compact-with-quote", postCardCompactWithQuote,
+          .medium, .standard, .comfortable, .standard, false, .light, false, false
         ),
       ]
 
@@ -861,16 +1059,23 @@ private struct NoParityWrites: PostMutationPerforming {
           item: .entry(row.id, child: entryID), placement: .post(item.post.id))
         harness.rowState.setTextExpanded(true, for: key)
       }
+      if item.quoteExpanded, let quoteID = item.post.quote?.id {
+        let qKey = TimelineRowStateKey(
+          item: .entry(row.id, child: entryID), placement: .quote(quoteID))
+        harness.rowState.setTextExpanded(true, for: qKey)
+      }
 
       let swiftUI = measureSwiftUIRow(
         row: row, harness: harness, textSize: item.textSize, lineHeight: item.lineHeight,
-        density: item.density, isRTL: item.isRTL, appearance: item.appearance)
+        density: item.density, mediaSize: item.mediaSize, isRTL: item.isRTL,
+        appearance: item.appearance)
 
       let typography = ReadingTypography(
         textSize: item.textSize, body: 17, name: 15, metadata: 13)
       let display = ReadingDisplayScope(
         density: item.density, lineHeight: item.lineHeight, typography: typography,
-        accent: Color.blue, pageBackground: item.appearance.pageBackground)
+        accent: Color.blue, pageBackground: item.appearance.pageBackground,
+        mediaSize: item.mediaSize)
       let services = ReadingServicesScope(preferences: harness.preferences)
       let actions = ReadingPostActionsScope(
         interactions: harness.interactions, compose: ComposeOpener(open: { _, _ in }))
@@ -976,6 +1181,166 @@ private struct NoParityWrites: PostMutationPerforming {
     #expect(
       failures.isEmpty,
       "Live native cell vs SwiftUI parity mismatches:\n\(failures.joined(separator: "\n"))")
+  }
+
+  @Test(.timeLimit(.minutes(2)))
+  func stage3AttachmentsDynamicTypeAndWidthMatrixMatchesSwiftUIWithinTolerance() async throws {
+    let harness = try await makeHarness()
+    defer { harness.tearDown() }
+
+    let photo16x9 = Media(
+      id: .remote("mx-16x9"), kind: .image,
+      previewURL: URL(string: "https://pbs.twimg.com/media/SYNTHETIC_mx16x9.jpg")!,
+      alt: "Wide photo", width: 1600, height: 900, durationMilliseconds: nil, variants: [])
+    let photo3x4 = Media(
+      id: .remote("mx-3x4"), kind: .image,
+      previewURL: URL(string: "https://pbs.twimg.com/media/SYNTHETIC_mx3x4.jpg")!,
+      alt: "Tall photo", width: 900, height: 1200, durationMilliseconds: nil, variants: [])
+    let videoItem = Media(
+      id: .remote("mx-vid"), kind: .video,
+      previewURL: URL(string: "https://pbs.twimg.com/media/SYNTHETIC_mxvid.jpg")!,
+      alt: "Video", width: 1280, height: 720, durationMilliseconds: 15_000,
+      variants: [
+        MediaVariant(
+          url: URL(string: "https://video.twimg.com/ext_tw_video/SYNTHETIC_mxvid.mp4")!,
+          contentType: "video/mp4", bitrate: 832_000)
+      ])
+    let sideThumbQuote = QuoteRowModel(
+      id: PostIdentity(postID: "mx-q-thumb"), author: "Kenji Sato",
+      text: AttributedString("Quoted post with side thumbnail for width and Dynamic Type matrix."),
+      available: true, username: "kenji",
+      createdAt: Date(timeIntervalSince1970: 1_760_000_000), authorAvatar: nil,
+      media: [photo16x9, photo3x4])
+    let summaryCard = PostCard(
+      kind: .summary,
+      url: URL(string: "https://example.invalid/matrix/summary")!,
+      title: "Matrix summary card title",
+      summary: "Summary description checking Dynamic Type scaling across device widths.",
+      image: PostCard.Image(
+        url: URL(string: "https://pbs.twimg.com/card_img/SYNTHETIC_mxsum.jpg")!,
+        width: 400, height: 400, alt: nil))
+    let largeCard = PostCard(
+      kind: .summaryLargeImage,
+      url: URL(string: "https://example.invalid/matrix/large")!,
+      title: "Matrix large image card",
+      summary: "Large card cover scales cleanly from compact phones to iPad reading columns.",
+      image: PostCard.Image(
+        url: URL(string: "https://pbs.twimg.com/card_img/SYNTHETIC_mxlrg.jpg")!,
+        width: 1200, height: 630, alt: nil))
+
+    var summaryPost = makePost(id: "mx-sum", translatable: false)
+    summaryPost.card = summaryCard
+    var largePost = makePost(id: "mx-lrg", translatable: false)
+    largePost.card = largeCard
+
+    let forms: [(label: String, post: PostRowModel)] = [
+      ("photo", makePost(id: "mx-photo", media: [photo16x9], translatable: false)),
+      ("carousel", makePost(id: "mx-carousel", media: [photo16x9, photo3x4], translatable: false)),
+      ("video", makePost(id: "mx-video", media: [videoItem], translatable: false)),
+      ("quote", makePost(id: "mx-quote", quote: sideThumbQuote, translatable: false)),
+      ("card-summary", summaryPost),
+      ("card-large", largePost),
+    ]
+    let widths: [CGFloat] = [320, 390, 430, 744]
+    let dynamicTypes: [DynamicTypeSize] = [.small, .large, .xxLarge]
+
+    let controller = TimelineCollectionViewController()
+    var failures: [String] = []
+
+    for form in forms {
+      let entryID = "mx-e-\(form.label)"
+      let row = makeEntryRow(form.post, id: entryID, query: harness.query)
+      for width in widths {
+        for dt in dynamicTypes {
+          let swiftUI = measureSwiftUIRow(
+            row: row, harness: harness, width: width, dynamicType: dt)
+          let uiCategory = UIContentSizeCategory(dt)
+          let dtTraits = UITraitCollection(preferredContentSizeCategory: uiCategory)
+          let typography = ReadingTypography(
+            textSize: .medium,
+            body: UIFontMetrics(forTextStyle: .body).scaledValue(for: 17, compatibleWith: dtTraits),
+            name: UIFontMetrics(forTextStyle: .subheadline).scaledValue(
+              for: 15, compatibleWith: dtTraits),
+            metadata: UIFontMetrics(forTextStyle: .footnote).scaledValue(
+              for: 13, compatibleWith: dtTraits))
+          let display = ReadingDisplayScope(
+            density: .comfortable, lineHeight: .standard, typography: typography,
+            accent: Color.blue, pageBackground: nil, mediaSize: .standard)
+          let services = ReadingServicesScope(preferences: harness.preferences)
+          let actions = ReadingPostActionsScope(
+            interactions: harness.interactions, compose: ComposeOpener(open: { _, _ in }))
+          let context = PostContextScope(
+            timelineContainerWidth: width, rowState: harness.rowState)
+          var env = EnvironmentValues()
+          env.readingDisplay = display
+          env.readingServices = services
+          env.postActions = actions
+          env.socialActions = ReadingSocialScope()
+          env.postContext = context
+          env.readingAccount = ReadingAccountScope()
+          env.readingDiagnostics = ReadingDiagnosticsScope()
+          let hostedEnv = TimelineHostedEnvironment(
+            from: env, rowState: harness.rowState, pageVisible: true, inlinePlaybackEnabled: false,
+            managedConversationRoot: nil, replyOrderToken: "", dismissPage: {})
+          let namespaceHost = NamespaceHostBox()
+          let deps = TimelineHostedCellDependencies(
+            query: harness.query, account: owner, model: harness.model,
+            renderingID: harness.model.renderingID, images: harness.images,
+            mediaEnvironment: harness.environment, zoomScope: harness.scope,
+            zoomNamespace: namespaceHost.namespace, onReveal: { _ in },
+            onOpenMedia: { _, _, _, _, _ in }, onOpenPreheatedMedia: { _, _, _, _ in },
+            onOpenPublishedReply: { _ in }, onRetryRefresh: {}, onLoadOlder: {},
+            onLoadEarlierWindow: {}, onLoadLaterWindow: {}, onRecordStackDepth: { _ in })
+
+          let cell = TimelineNativePostCell(frame: CGRect(x: 0, y: 0, width: width, height: 100))
+          cell.traitOverrides.preferredContentSizeCategory = uiCategory
+          harness.window.addSubview(cell)
+          defer { cell.removeFromSuperview() }
+
+          let payload = TimelineListItemContent.RowPayload(
+            row: row, version: UUID(), focused: false, revealedPosts: [], loads: [:],
+            readStartedAt: nil, canReadEarlier: false, windowLoading: false, showsWindowGaps: false)
+          cell.configure(
+            itemID: .row(.entry(row.id)), payload: payload, dependencies: deps,
+            environment: hostedEnv, controller: controller)
+
+          let attrs = UICollectionViewLayoutAttributes(forCellWith: IndexPath(item: 0, section: 0))
+          attrs.size = CGSize(width: width, height: 100)
+          let fitted = cell.preferredLayoutAttributesFitting(attrs)
+          cell.frame = CGRect(x: 0, y: 0, width: width, height: fitted.size.height)
+          cell.setNeedsLayout()
+          cell.layoutIfNeeded()
+
+          let diff = abs(fitted.size.height - swiftUI.height)
+          if diff > tolerance {
+            failures.append(
+              "\(form.label) w=\(Int(width)) dt=\(dt): native=\(fmt(fitted.size.height)) swiftUI=\(fmt(swiftUI.height)) diff=\(fmt(diff))"
+            )
+          }
+          if let swiftLike = findViews(BoundedPostControl.self, in: swiftUI.hostView).first(where: {
+            $0.accessibilityIdentifier == "post-like" && !$0.isHidden
+          }),
+            let nativeLike = findViews(BoundedPostControl.self, in: cell).first(where: {
+              $0.accessibilityIdentifier == "post-like" && !$0.isHidden
+            })
+          {
+            let sRect = swiftLike.convert(swiftLike.bounds, to: swiftUI.hostView)
+            let nRect = nativeLike.convert(nativeLike.bounds, to: cell)
+            let dy = abs(nRect.minY - sRect.minY)
+            if dy > tolerance {
+              failures.append(
+                "\(form.label) w=\(Int(width)) dt=\(dt) post-like minY: native=\(fmt(nRect.minY)) swiftUI=\(fmt(sRect.minY)) dy=\(fmt(dy))"
+              )
+            }
+          }
+        }
+      }
+    }
+
+    #expect(
+      failures.isEmpty,
+      "Stage 3 width/DynamicType parity mismatches (> \(tolerance) pt):\n\(failures.joined(separator: "\n"))"
+    )
   }
 
   private struct NamespaceHostBox {

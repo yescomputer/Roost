@@ -112,6 +112,7 @@
         hasShowMore = false
         showMoreControl.isHidden = true
         showMoreControl.onPress = nil
+        showMoreControl.accessibilityIdentifier = nil
       }
 
       if needsRedraw {
@@ -171,10 +172,39 @@
     }
   }
 
-  /// Native UIKit translation status & toggle row matching `TimelinePostView.translationRow`.
-  /// Shares every state branch, localized string, error message, and accessibility identifier with
-  /// SwiftUI `TimelinePostViewSections.translationLine`.
+  /// Native UIKit translation status & toggle row shared by both `TimelineNativePostCell` and
+  /// `NativePostQuoteCardView`. Shares every state branch, localized string, error message, and
+  /// accessibility identifier with SwiftUI `TimelinePostViewSections` and `TimelineQuoteCard`.
   @MainActor final class NativePostTranslationRowView: UIView {
+    struct Style {
+      let textStyle: UIFont.TextStyle
+      let unavailableID: String
+      let failedID: String
+      let settingsID: String
+      let retryID: String
+      let translationID: String
+      let toggleID: String
+
+      static let post = Style(
+        textStyle: .footnote,
+        unavailableID: "post-translation-unavailable",
+        failedID: "post-translation-failed",
+        settingsID: "post-translation-settings",
+        retryID: "post-translation-retry",
+        translationID: "post-translation",
+        toggleID: "preview-translate")
+
+      static let quote = Style(
+        textStyle: .caption1,
+        unavailableID: "quote-translation-unavailable",
+        failedID: "quote-translation-failed",
+        settingsID: "quote-translation-settings",
+        retryID: "quote-translation-retry",
+        translationID: "quote-translation",
+        toggleID: "quote-translate")
+    }
+
+    private let style: Style
     private let statusLabel = UILabel()
     private let dotLabel = UILabel()
     private let actionButton = BoundedPostControl()
@@ -182,19 +212,22 @@
     private var showsStatus = false
     private var showsDot = false
     private var showsAction = false
+    private var onRetranslate: (() -> Void)?
 
-    override init(frame: CGRect) {
-      super.init(frame: frame)
+    init(style: Style = .post) {
+      self.style = style
+      super.init(frame: .zero)
       backgroundColor = .clear
 
-      statusLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
+      let initialFont = UIFont.preferredFont(forTextStyle: style.textStyle)
+      statusLabel.font = initialFont
       statusLabel.textColor = .secondaryLabel
       statusLabel.numberOfLines = 1
       statusLabel.lineBreakMode = .byTruncatingTail
       statusLabel.isHidden = true
       addSubview(statusLabel)
 
-      dotLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
+      dotLabel.font = initialFont
       dotLabel.textColor = .secondaryLabel
       dotLabel.text = "·"
       dotLabel.isAccessibilityElement = false
@@ -204,6 +237,8 @@
       actionButton.contentStyle = .reading
       actionButton.isHidden = true
       addSubview(actionButton)
+
+      addInteraction(UIContextMenuInteraction(delegate: self))
     }
 
     @available(*, unavailable)
@@ -220,11 +255,67 @@
       onRetry: @escaping () -> Void,
       onOpenSettings: @escaping () -> Void
     ) {
+      configure(
+        displayState: snapshot.displayState,
+        isUsingCloudTranslation: snapshot.isUsingCloudTranslation,
+        failureReason: snapshot.failureReason,
+        shownTranslation: snapshot.shownTranslation,
+        canTranslate: snapshot.canTranslate,
+        accent: accent,
+        locale: locale,
+        isRTL: isRTL,
+        onToggle: onToggle,
+        onRetry: onRetry,
+        onOpenSettings: onOpenSettings,
+        onRetranslate: nil)
+    }
+
+    func configure(
+      quoteSnapshot: QuoteTranslationSnapshot,
+      accent: Color,
+      locale: Locale,
+      isRTL: Bool,
+      onToggle: @escaping () -> Void,
+      onRetry: @escaping () -> Void,
+      onOpenSettings: @escaping () -> Void,
+      onRetranslate: @escaping () -> Void
+    ) {
+      configure(
+        displayState: quoteSnapshot.displayState,
+        isUsingCloudTranslation: quoteSnapshot.isUsingCloudTranslation,
+        failureReason: quoteSnapshot.failureReason,
+        shownTranslation: quoteSnapshot.shownTranslation,
+        canTranslate: quoteSnapshot.canTranslate,
+        accent: accent,
+        locale: locale,
+        isRTL: isRTL,
+        onToggle: onToggle,
+        onRetry: onRetry,
+        onOpenSettings: onOpenSettings,
+        onRetranslate: quoteSnapshot.shownTranslation != nil ? onRetranslate : nil)
+    }
+
+    private func configure(
+      displayState: PostTranslationState,
+      isUsingCloudTranslation: Bool,
+      failureReason: PostTranslationError?,
+      shownTranslation: RoostDomain.Translation?,
+      canTranslate: Bool,
+      accent: Color,
+      locale: Locale,
+      isRTL: Bool,
+      onToggle: @escaping () -> Void,
+      onRetry: @escaping () -> Void,
+      onOpenSettings: @escaping () -> Void,
+      onRetranslate: (() -> Void)?
+    ) {
       self.isRTL = isRTL
-      let footnoteFont = UIFont.preferredFont(
-        forTextStyle: .footnote, compatibleWith: traitCollection)
-      statusLabel.font = footnoteFont
-      dotLabel.font = footnoteFont
+      self.onRetranslate = onRetranslate
+      let font = UIFont.preferredFont(
+        forTextStyle: style.textStyle, compatibleWith: traitCollection)
+      statusLabel.font = font
+      dotLabel.font = font
+      let buttonTitleSize: CGFloat? = style.textStyle == .footnote ? nil : font.pointSize
       accessibilityIdentifier = nil
       statusLabel.accessibilityIdentifier = nil
 
@@ -232,53 +323,57 @@
       showsDot = false
       showsAction = false
 
-      switch snapshot.displayState {
+      switch displayState {
       case .translating:
         showsStatus = true
         statusLabel.text = String(localized: "Translating…")
       case .unavailable:
         showsStatus = true
         statusLabel.text =
-          snapshot.isUsingCloudTranslation
+          isUsingCloudTranslation
           ? String(localized: "The selected translation service isn't available.")
           : String(localized: "X translation isn't available for this post right now.")
-        statusLabel.accessibilityIdentifier = "post-translation-unavailable"
+        statusLabel.accessibilityIdentifier = style.unavailableID
       case .failed:
-        let reason = snapshot.failureReason ?? .failed
+        let reason = failureReason ?? .failed
         showsStatus = true
         statusLabel.text = translationErrorMessageString(reason)
-        accessibilityIdentifier = "post-translation-failed"
+        accessibilityIdentifier = style.failedID
         showsAction = true
         if reason == .unauthorized || reason == .missingAPIKey {
           configureButton(
             title: String(localized: "Settings"),
-            identifier: "post-translation-settings",
+            identifier: style.settingsID,
+            titleSize: buttonTitleSize,
             accent: accent,
             onPress: onOpenSettings)
         } else {
           configureButton(
             title: String(localized: "Retry"),
-            identifier: "post-translation-retry",
+            identifier: style.retryID,
+            titleSize: buttonTitleSize,
             accent: accent,
             onPress: onRetry)
         }
       case .idle, .translated:
-        if let result = snapshot.shownTranslation {
+        if let result = shownTranslation {
           showsStatus = true
           showsDot = true
           showsAction = true
           statusLabel.text = TimelinePostView.translatedByString(result, locale: locale)
-          statusLabel.accessibilityIdentifier = "post-translation"
+          statusLabel.accessibilityIdentifier = style.translationID
           configureButton(
             title: String(localized: "Show original"),
-            identifier: "preview-translate",
+            identifier: style.toggleID,
+            titleSize: buttonTitleSize,
             accent: accent,
             onPress: onToggle)
-        } else if snapshot.canTranslate {
+        } else if canTranslate {
           showsAction = true
           configureButton(
             title: String(localized: "Show translation"),
-            identifier: "preview-translate",
+            identifier: style.toggleID,
+            titleSize: buttonTitleSize,
             accent: accent,
             onPress: onToggle)
         }
@@ -287,15 +382,22 @@
       statusLabel.isHidden = !showsStatus
       dotLabel.isHidden = !showsDot
       actionButton.isHidden = !showsAction
-      if !showsAction { actionButton.onPress = nil }
+      if !showsAction {
+        actionButton.onPress = nil
+        actionButton.accessibilityIdentifier = nil
+      }
       setNeedsLayout()
     }
 
     private func configureButton(
-      title: String, identifier: String, accent: Color, onPress: @escaping () -> Void
+      title: String,
+      identifier: String,
+      titleSize: CGFloat?,
+      accent: Color,
+      onPress: @escaping () -> Void
     ) {
       actionButton.onPress = onPress
-      actionButton.titleSize = nil
+      actionButton.titleSize = titleSize
       _ = actionButton.setSymbol(nil, emphasized: false)
       if actionButton.title(for: .normal) != title {
         actionButton.setTitle(title, for: .normal)
@@ -310,6 +412,7 @@
       showsStatus = false
       showsDot = false
       showsAction = false
+      onRetranslate = nil
       statusLabel.text = nil
       statusLabel.isHidden = true
       dotLabel.isHidden = true
@@ -367,7 +470,29 @@
           return actionButton
         }
       }
+      if onRetranslate != nil, bounds.contains(point) {
+        return self
+      }
       return nil
+    }
+  }
+
+  extension NativePostTranslationRowView: UIContextMenuInteractionDelegate {
+    func contextMenuInteraction(
+      _ interaction: UIContextMenuInteraction,
+      configurationForMenuAtLocation location: CGPoint
+    ) -> UIContextMenuConfiguration? {
+      guard let onRetranslate else { return nil }
+      return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in
+        let action = UIAction(
+          title: String(localized: "Retranslate"),
+          image: UIImage(systemName: "arrow.clockwise")
+        ) { _ in
+          onRetranslate()
+        }
+        action.accessibilityIdentifier = "quote-retranslate"
+        return UIMenu(children: [action])
+      }
     }
   }
 #endif

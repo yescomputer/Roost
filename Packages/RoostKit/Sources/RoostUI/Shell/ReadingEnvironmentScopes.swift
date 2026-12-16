@@ -268,6 +268,9 @@ public struct ReadingDiagnosticsScope {
     public var debugProbeSink = DebugProbeSink()
     public var revealsMediaWarningForDebug = false
     public var syntheticListBannerPhoto: Data? = nil
+    var shouldAutoRevealMediaWarning: Bool { revealsMediaWarningForDebug }
+  #else
+    var shouldAutoRevealMediaWarning: Bool { false }
   #endif
 
   public init() {}

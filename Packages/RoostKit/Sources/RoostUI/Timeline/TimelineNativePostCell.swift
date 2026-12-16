@@ -23,6 +23,7 @@
     var dependencies: TimelineHostedCellDependencies?
     var environment: TimelineHostedEnvironment?
     var rowStateKey: TimelineRowStateKey?
+    var quoteStateKey: TimelineRowStateKey?
     var feedbackContext: (position: FeedbackPosition, tree: TimelineFeedback)?
     var previousBookmarked: Bool?
 
@@ -47,6 +48,19 @@
     var lastObservedTranslationState: PostTranslationState = .idle
     var lastObservedBookmarkRemoved = false
     var lastObservedDeleting = false
+    var lastObservedMediaWarningRevealed = false
+    var lastObservedMediaRatios: [CGFloat?] = []
+    var quoteTranslationAutoTask: Task<Void, Never>?
+    var quoteTranslationRunTask: Task<Void, Never>?
+    var lastQuoteTranslationInput: PostTranslationInput?
+    var lastQuoteTranslationAttemptID: UUID?
+    var activeQuoteTranslationModel: PostTranslationModel?
+    var cachedQuoteTranslationSnapshot: QuoteTranslationSnapshot?
+    var lastObservedQuoteExpanded = false
+    var lastObservedQuoteTranslationState: PostTranslationState = .idle
+    var lastObservedQuoteMediaAllowed = true
+    var lastObservedQuoteMediaWarningMasked = false
+    var lastObservedCardAspect: CGFloat?
     var cachedTranslationSnapshot: PostTranslationSnapshot?
     var lastActionMeasurements: [PostRowLayout.ActionMeasurement] = []
     var cachedLayout: PostRowLayout?
@@ -62,10 +76,13 @@
     private let headerMenuButton = UIButton(type: .system)
     private let replyingToLabel = UILabel()
     private let translationRowView = NativePostTranslationRowView()
-    private let bodyTextView = NativePostTextView()
-    private let collapseButton = BoundedPostControl()
-    private let bilingualBarView = UIView()
-    private let bilingualTextView = NativePostTextView()
+    let bodyTextView = NativePostTextView()
+    let collapseButton = BoundedPostControl()
+    let bilingualBarView = UIView()
+    let bilingualTextView = NativePostTextView()
+    var mediaView: NativePostMediaView?
+    var quoteCardView: NativePostQuoteCardView?
+    var linkCardView: NativePostLinkCardView?
     let actionBarView = NativePostActionBarView()
     private let bookmarkRemovedLabel = UILabel()
     private let deletingInlineView = UILabel()
@@ -93,6 +110,8 @@
       feedbackRestoreTask?.cancel()
       translationAutoTask?.cancel()
       translationRunTask?.cancel()
+      quoteTranslationAutoTask?.cancel()
+      quoteTranslationRunTask?.cancel()
       NativeRelativeDateTicker.shared.unsubscribe(self)
       endExposureImmediately()
     }
@@ -246,6 +265,9 @@
         : .entry(payload.row.id, child: child.id)
       let key = TimelineRowStateKey(item: stateItem, placement: .post(post.id))
       self.rowStateKey = key
+      self.quoteStateKey = post.quote.map {
+        TimelineRowStateKey(item: stateItem, placement: .quote($0.id))
+      }
 
       // Track For You recommendation feedback context
       if let feedback = environment.postActions.timelineFeedback, feedback.available,
@@ -268,6 +290,11 @@
         feedbackRestoreTask = nil
       }
 
+      // Auto-reveal media warning under Debug diagnostics if requested
+      if environment.readingDiagnostics.shouldAutoRevealMediaWarning {
+        environment.postContext.rowState?.setMediaWarningRevealed(true, for: key)
+      }
+
       // Track bookmark true -> false confirmation on Bookmarks timeline
       syncBookmarkRemovedState(for: post)
 
@@ -276,6 +303,7 @@
       cachedLayout = nil
       cachedLayoutWidth = 0
       cachedTranslationSnapshot = nil
+      cachedQuoteTranslationSnapshot = nil
 
       // Run initial observable binding synchronously so preferredLayoutAttributesFitting has exact
       // action measurements immediately; iOS 26 updateProperties() tracks subsequent mutations.
@@ -370,9 +398,10 @@
 
       bilingualBarView.backgroundColor = accentUI.withAlphaComponent(0.45)
 
-      if headerView.needsRelativeDateTicks {
+      if headerView.needsRelativeDateTicks || post.quote?.createdAt != nil {
         NativeRelativeDateTicker.shared.subscribe(self) { [weak self] in
           self?.headerView.refreshDateText()
+          self?.quoteCardView?.refreshRelativeDate()
         }
       } else {
         NativeRelativeDateTicker.shared.unsubscribe(self)
@@ -449,11 +478,21 @@
         && environment.postActions.interactions?.isPending(.bookmark, of: post) != true
       bookmarkRemovedLabel.isHidden = !showBookmarkRemoved
 
+      let mediaStateChanged = syncObservableMediaSection(
+        post: post, dependencies: dependencies, environment: environment, rowStateKey: rowStateKey)
+      let quoteStateChanged = syncObservableQuoteSection(
+        post: post, dependencies: dependencies, environment: environment)
+      let cardStateChanged = syncObservableLinkCardSection(
+        post: post, dependencies: dependencies, environment: environment)
+
       let layoutAffectingStateChanged =
         deletingChanged
         || showFullText != lastObservedTextExpanded
         || currentTranslationState != lastObservedTranslationState
         || showBookmarkRemoved != lastObservedBookmarkRemoved
+        || mediaStateChanged
+        || quoteStateChanged
+        || cardStateChanged
 
       lastObservedTextExpanded = showFullText
       lastObservedTranslationState = currentTranslationState
@@ -540,134 +579,7 @@
       }
     }
 
-    // MARK: - Layout & Self-Sizing
-
-    func resolveLayout(forWidth width: CGFloat) -> PostRowLayout? {
-      guard width > 0, let post, let payload, let environment else { return nil }
-      if let cached = cachedLayout, abs(cachedLayoutWidth - width) < 0.25 {
-        return cached
-      }
-
-      let display = environment.readingDisplay
-      let prefs = environment.readingServices.preferences
-      let scale = max(1, traitCollection.displayScale)
-      let isRTL = effectiveUserInterfaceLayoutDirection == .rightToLeft
-      let translationSnapshot =
-        cachedTranslationSnapshot
-        ?? rowStateKey.flatMap { key in
-          environment.postContext.rowState?.translation(for: key)
-        }.map {
-          PostTranslationSnapshot.resolve(
-            post: post, expanded: false, previewOnly: false, focalTranslation: nil,
-            preferences: prefs,
-            translationSettings: environment.readingServices.translationSettings,
-            translation: $0)
-        }
-      let shownBody = translationSnapshot?.shownBody ?? post.readingBody
-      let showFullText = lastObservedTextExpanded
-      let bookmarkRemoved = lastObservedBookmarkRemoved
-      let isDeleting = lastObservedDeleting
-
-      let input = PostRowLayoutInput(
-        post: post,
-        containerWidth: width,
-        displayScale: scale,
-        isRTL: isRTL,
-        density: display.density,
-        typography: display.typography,
-        lineHeight: display.lineHeight,
-        mediaSize: display.mediaSize,
-        dynamicType: DynamicTypeSize(traitCollection.preferredContentSizeCategory) ?? .large,
-        verticalSizeClassCompact: traitCollection.verticalSizeClass == .compact,
-        showAuthorHandle: prefs?.showAuthorHandle != false,
-        showVerificationBadge: prefs?.showVerificationBadge != false,
-        countDisplay: prefs?.countDisplay ?? .compact,
-        isPinned: payload.row.pinned,
-        isDeleting: isDeleting,
-        hasPostMenu: !post.readOnlyHistory,
-        showFullText: showFullText,
-        collapseLongPosts: prefs?.collapseLongPosts ?? true,
-        postLineLimit: prefs?.postLineLimit ?? PostLineLimit.defaultValue,
-        showMoreTitle: String(localized: "Show more"),
-        shownBody: shownBody,
-        hasTranslationControls: translationSnapshot?.hasTranslationControls ?? false,
-        translationLineHeight: nil,
-        bilingualBody: translationSnapshot?.bilingualTranslatedBody,
-        mediaWarningMasked: false,
-        mediaWarningHeight: nil,
-        mediaAspectRatios: [],
-        quoteShownBody: nil,
-        quoteHasTranslationControls: false,
-        quoteBilingualBody: nil,
-        quoteShowFullText: false,
-        quoteMediaAllowed: true,
-        quoteMediaWarningMasked: false,
-        cardHeight: nil,
-        actionMeasurements: lastActionMeasurements,
-        bookmarkRemovedVisible: bookmarkRemoved)
-
-      let computed = PostRowLayoutCalculator.compute(input)
-      cachedLayout = computed
-      cachedLayoutWidth = width
-      applyTextViews(from: computed, environment: environment)
-      return computed
-    }
-
-    private func applyTextViews(from layout: PostRowLayout, environment: TimelineHostedEnvironment)
-    {
-      let accent = environment.readingDisplay.accent
-      let linkColor = UIColor(accent)
-      let openURL = environment.openURL
-
-      if let bodyLayout = layout.bodyLayout {
-        bodyTextView.isHidden = false
-        bodyTextView.configure(
-          layout: bodyLayout,
-          inkColor: .label,
-          linkColor: linkColor,
-          accent: accent,
-          accessibilityIdentifier: "timeline-post",
-          showMoreTitle: bodyLayout.isTruncated ? String(localized: "Show more") : nil,
-          showMoreIdentifier: bodyLayout.isTruncated ? "post-expand" : nil,
-          onExpand: bodyLayout.isTruncated ? { [weak self] in self?.toggleFullText() } : nil,
-          onOpenURL: { url in openURL(url) })
-      } else {
-        bodyTextView.isHidden = true
-      }
-
-      if layout.collapseButtonRect != nil {
-        collapseButton.isHidden = false
-        let title = String(localized: "Show less")
-        collapseButton.titleSize = nil
-        collapseButton.onPress = { [weak self] in self?.toggleFullText() }
-        _ = collapseButton.setSymbol(nil, emphasized: false)
-        if collapseButton.title(for: .normal) != title {
-          collapseButton.setTitle(title, for: .normal)
-          collapseButton.invalidateIntrinsicContentSize()
-        }
-        collapseButton.setTint(accent)
-        collapseButton.accessibilityIdentifier = "post-expand"
-        collapseButton.accessibilityLabel = title
-      } else {
-        collapseButton.isHidden = true
-        collapseButton.onPress = nil
-      }
-
-      if let biLayout = layout.bilingualLayout {
-        bilingualBarView.isHidden = false
-        bilingualTextView.isHidden = false
-        bilingualTextView.configure(
-          layout: biLayout,
-          inkColor: .label,
-          linkColor: linkColor,
-          accent: accent,
-          accessibilityIdentifier: "post-bilingual-translation",
-          onOpenURL: { url in openURL(url) })
-      } else {
-        bilingualBarView.isHidden = true
-        bilingualTextView.isHidden = true
-      }
-    }
+    // MARK: - Self-Sizing & Frame Placement
 
     override func preferredLayoutAttributesFitting(
       _ layoutAttributes: UICollectionViewLayoutAttributes
@@ -704,6 +616,15 @@
       }
       if let rect = layout.bilingualBarRect { bilingualBarView.frame = rect }
       if let rect = layout.bilingualTextRect { bilingualTextView.frame = rect }
+      if let rect = layout.cardRect, let linkCardView { linkCardView.frame = rect }
+      if let rect = layout.mediaRect, let mediaView {
+        mediaView.frame = rect
+        mediaView.applyItemSizes(layout.mediaItemSizes)
+      }
+      if let rect = layout.quoteRect, let quoteLayout = layout.quoteLayout, let quoteCardView {
+        quoteCardView.frame = rect
+        quoteCardView.applyLayout(quoteLayout)
+      }
       if let rect = layout.actionBarFrame {
         actionBarView.frame = rect
         actionBarView.applyLayout(
@@ -742,6 +663,7 @@
       feedbackRestoreTask = nil
       endExposureImmediately()
       suspendActiveTranslation()
+      suspendActiveQuoteTranslation()
       NativeRelativeDateTicker.shared.unsubscribe(self)
 
       boundItemID = nil
@@ -752,14 +674,24 @@
       dependencies = nil
       environment = nil
       rowStateKey = nil
+      quoteStateKey = nil
       feedbackContext = nil
       previousBookmarked = nil
       activeTranslationModel = nil
       cachedTranslationSnapshot = nil
+      activeQuoteTranslationModel = nil
+      cachedQuoteTranslationSnapshot = nil
       lastObservedTextExpanded = false
       lastObservedTranslationState = .idle
       lastObservedBookmarkRemoved = false
       lastObservedDeleting = false
+      lastObservedMediaWarningRevealed = false
+      lastObservedMediaRatios = []
+      lastObservedQuoteExpanded = false
+      lastObservedQuoteTranslationState = .idle
+      lastObservedQuoteMediaAllowed = true
+      lastObservedQuoteMediaWarningMasked = false
+      lastObservedCardAspect = nil
       lastActionMeasurements = []
       cachedLayout = nil
       cachedLayoutWidth = 0
@@ -786,6 +718,12 @@
       bilingualBarView.isHidden = true
       bilingualTextView.prepareForReuse()
       bilingualTextView.isHidden = true
+      mediaView?.prepareForReuse()
+      mediaView?.isHidden = true
+      quoteCardView?.prepareForReuse()
+      quoteCardView?.isHidden = true
+      linkCardView?.prepareForReuse()
+      linkCardView?.isHidden = true
       actionBarView.prepareForReuse()
       actionBarView.isHidden = true
       bookmarkRemovedLabel.isHidden = true

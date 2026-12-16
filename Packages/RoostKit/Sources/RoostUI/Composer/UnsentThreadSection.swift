@@ -72,6 +72,7 @@
         }.disabled(
           !editable || content.replyTo != nil || content.quoteURL != nil || parts.count >= 24
         )
+        .reportComposerFrame("unsent-add-thread")
         .accessibilityIdentifier("unsent-add-thread")
       }
     }

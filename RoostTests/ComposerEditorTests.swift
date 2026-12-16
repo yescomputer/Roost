@@ -36,7 +36,7 @@ private actor ComposerLayoutTestUploadCommands: MediaUploadCommands {
   }
 }
 
-private actor ComposerLayoutTestPublisher: PostCreating, ThreadPostVerifying {
+private actor ComposerLayoutTestPublisher: PostCreating, ThreadPostVerifying, UnsentPostServing {
   nonisolated var capabilities: PostCreationCapabilities { [.standard] }
   func create(
     _ request: PostCreation, owner: AccountRef,
@@ -47,6 +47,14 @@ private actor ComposerLayoutTestPublisher: PostCreating, ThreadPostVerifying {
   }
   func detail(_ post: PostIdentity, owner: AccountRef) async throws -> ThreadPostDetail {
     throw PublishingError.unavailable
+  }
+  func list(_ kind: UnsentKind, owner: AccountRef) async throws -> [UnsentPost] { [] }
+  func write(
+    _ operation: UnsentOperation, content: UnsentContent, expected: [UnsentPost],
+    owner: AccountRef, beforeSend: @escaping @Sendable () async throws -> Void,
+    onDispatched: @escaping @Sendable () -> Void
+  ) async throws -> String? {
+    throw UnsentError.unavailable
   }
 }
 
@@ -648,5 +656,129 @@ private actor ComposerLayoutTestPublisher: PostCreating, ThreadPostVerifying {
       return model.poll?.choices.count == 2 && self.findFirstResponder(in: host.view) != nil
     }
     #expect(findFirstResponder(in: host.view) != nil)
+  }
+
+  private struct HostedUnsentEditorHarness: View {
+    let model: UnsentPostsModel
+    let kind: UnsentKind
+    let box: RenderedFramesBox
+    let size: CGSize
+    var body: some View {
+      UnsentEditorView(model: model, post: nil, local: nil, kind: kind)
+        .frame(width: size.width, height: size.height)
+        .environment(\.locale, Locale(identifier: "en_US"))
+        .environment(\.dynamicTypeSize, box.dynamicType)
+        .onPreferenceChange(ComposerRenderedFramesKey.self) { box.frames = $0 }
+    }
+  }
+
+  @Test func unsentEditorsKeepAddThreadDateAndTimezoneAboveBottomToolsOnFirstScreen() async throws {
+    let owner = AccountRef(id: AccountID(userID: "unsent-layout-user"), sessionGeneration: 1)
+    let database = try await makeAccountDatabase(owner: owner)
+    let drafts = DraftStore(persistence: database)
+    let threads = ThreadDraftStore(persistence: database)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    let attachments = AttachmentStore(root: root)
+    let serviceDouble = ComposerLayoutTestPublisher()
+    let publishing = PublishCoordinator(
+      drafts: drafts, attachments: attachments,
+      uploader: MediaUploader(
+        commands: ComposerLayoutTestUploadCommands(), policy: try ProcessingWaitPolicy(),
+        scratch: root.appendingPathComponent("segments")),
+      publisher: serviceDouble,
+      category: { _, _ in "tweet_image" }, threadDrafts: threads,
+      threadMediaPolicy: .ordinary)
+    let journal = UnsentPublicationStore(persistence: database)
+    let coordinator = UnsentCoordinator(
+      service: serviceDouble, drafts: drafts, journal: journal,
+      attachments: attachments, publisher: publishing, verifier: serviceDouble)
+    let model = UnsentPostsModel(
+      owner: owner, coordinator: coordinator, drafts: drafts, journal: journal,
+      publisher: publishing)
+
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let oldKey = scene.keyWindow
+
+    // 1. New X draft: initial focus kept, Form stops above unsent-tools, "Add a post to the thread"
+    // sits completely above unsent-tools on the first screen above the keyboard (440x530 sheet area).
+    do {
+      let box = RenderedFramesBox()
+      let window = UIWindow(windowScene: scene)
+      let host = UIHostingController(
+        rootView: HostedUnsentEditorHarness(
+          model: model, kind: .draft, box: box, size: CGSize(width: 440, height: 530)))
+      window.rootViewController = host
+      window.makeKeyAndVisible()
+      defer {
+        window.endEditing(true)
+        window.isHidden = true
+        window.rootViewController = nil
+        oldKey?.makeKey()
+      }
+
+      try await waitForNativeFrame(timeout: .seconds(5)) {
+        host.view.layoutIfNeeded()
+        return box.frames["unsent-add-thread"]?.first != nil
+          && box.frames["unsent-tools"]?.first != nil
+          && self.findFirstResponder(in: host.view) != nil
+      }
+      let collectionView = try #require(findFirstCollectionView(in: host.view))
+      let toolsFrame = try #require(box.frames["unsent-tools"]?.first)
+      let addThreadFrame = try #require(box.frames["unsent-add-thread"]?.first)
+      let formFrame = collectionView.convert(collectionView.bounds, to: nil)
+      #expect(
+        formFrame.maxY <= toolsFrame.minY + 1,
+        "X draft form \(formFrame) overlaps unsent-tools \(toolsFrame)")
+      #expect(
+        addThreadFrame.maxY <= toolsFrame.minY + 1,
+        "Add thread \(addThreadFrame) below unsent-tools \(toolsFrame)")
+      #expect(findFirstResponder(in: host.view) != nil)
+    }
+
+    // 2. New scheduled post: initial focus kept, Form stops above unsent-tools, both DatePicker
+    // (at least 44pt high) and timezone sit completely above unsent-tools on the first screen.
+    do {
+      let box = RenderedFramesBox()
+      let window = UIWindow(windowScene: scene)
+      let host = UIHostingController(
+        rootView: HostedUnsentEditorHarness(
+          model: model, kind: .scheduled, box: box, size: CGSize(width: 440, height: 530)))
+      window.rootViewController = host
+      window.makeKeyAndVisible()
+      defer {
+        window.endEditing(true)
+        window.isHidden = true
+        window.rootViewController = nil
+        oldKey?.makeKey()
+      }
+
+      try await waitForNativeFrame(timeout: .seconds(5)) {
+        host.view.layoutIfNeeded()
+        return box.frames["unsent-schedule-date"]?.first != nil
+          && box.frames["unsent-timezone"]?.first != nil
+          && box.frames["unsent-tools"]?.first != nil
+          && self.findFirstResponder(in: host.view) != nil
+      }
+      let collectionView = try #require(findFirstCollectionView(in: host.view))
+      let toolsFrame = try #require(box.frames["unsent-tools"]?.first)
+      let dateFrame = try #require(box.frames["unsent-schedule-date"]?.first)
+      let timezoneFrame = try #require(box.frames["unsent-timezone"]?.first)
+      let formFrame = collectionView.convert(collectionView.bounds, to: nil)
+      #expect(
+        formFrame.maxY <= toolsFrame.minY + 1,
+        "Scheduled form \(formFrame) overlaps unsent-tools \(toolsFrame)")
+      #expect(dateFrame.height >= 44, "Date picker target shrunk: \(dateFrame)")
+      #expect(
+        dateFrame.maxY <= toolsFrame.minY + 1,
+        "Schedule date \(dateFrame) below unsent-tools \(toolsFrame)")
+      #expect(
+        timezoneFrame.maxY <= toolsFrame.minY + 1,
+        "Timezone \(timezoneFrame) below unsent-tools \(toolsFrame)")
+      #expect(findFirstResponder(in: host.view) != nil)
+    }
   }
 }

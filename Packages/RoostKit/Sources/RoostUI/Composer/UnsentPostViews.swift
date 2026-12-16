@@ -437,78 +437,115 @@
     }
     var body: some View {
       NavigationStack {
-        Form {
-          Section {
-            ComposerAccountHeader(account: account, owner: model.owner).listRow()
-          }
-          Section {
-            ZStack(alignment: .topLeading) {
-              if content.text?.isEmpty != false {
-                Text("What would you like to share?").foregroundStyle(.secondary)
-                  .padding(.top, 8).padding(.leading, 5).allowsHitTesting(false)
-              }
-              TextEditor(
-                text: Binding(
-                  get: { content.text ?? "" }, set: { content.fields["status"] = .string($0) })
-              ).font(.body).scrollContentBackground(.hidden).focused($textFocused)
-                .accessibilityIdentifier("unsent-editor-text")
-            }
-            .frame(minHeight: 120).disabled(!editable)
-            if content.hasMedia || content.hasUnknownMedia {
-              Text(
-                "The media is kept on X. Its preview cannot be fully restored here. Check the media on X before posting."
-              )
-              .accessibilityIdentifier("unsent-media-unavailable")
-            }
-            if !content.isRestorable {
-              Text(
-                "Some content cannot be restored, so it cannot be overwritten. You can keep a local copy."
-              )
-            }
-            if content.replyTo != nil { Text("Reply target kept") }
-            if content.quoteURL != nil { Text("Quote target kept") }
-          } footer: {
-            // This editor sends text only; the post editor's schedule switch takes media.
-            if post == nil && kind == .scheduled {
-              Text("To schedule photos or video, turn on Schedule in a new post.")
-                .accessibilityIdentifier("unsent-scheduled-media-hint")
-            }
-          }
-          if kind == .scheduled {
-            // Right under the text, where it is seen first. A TimelineView inside a Form
-            // becomes one cell, so the live check sits in the footer: a valid time leaves no
-            // empty row.
+        VStack(spacing: 0) {
+          Form {
             Section {
-              DatePicker(
-                String(localized: "Date and time"), selection: $date,
-                in: scheduleRange, displayedComponents: [.date, .hourAndMinute]
-              ).disabled(!editable).accessibilityIdentifier("unsent-schedule-date")
-              Text(ScheduleTime.zoneDescription(for: date)).accessibilityIdentifier(
-                "unsent-timezone"
-              )
-              .id(zoneRevision)
-            } header: {
-              Text("Send time")
+              ComposerAccountHeader(account: account, owner: model.owner).listRow()
+            }
+            Section {
+              ZStack(alignment: .topLeading) {
+                if content.text?.isEmpty != false {
+                  Text("What would you like to share?").foregroundStyle(.secondary)
+                    .padding(.top, 8).padding(.leading, 5).allowsHitTesting(false)
+                }
+                TextEditor(
+                  text: Binding(
+                    get: { content.text ?? "" }, set: { content.fields["status"] = .string($0) })
+                ).font(.body).scrollContentBackground(.hidden).focused($textFocused)
+                  .accessibilityIdentifier("unsent-editor-text")
+              }
+              .frame(minHeight: 88).disabled(!editable)
+              if content.hasMedia || content.hasUnknownMedia {
+                Text(
+                  "The media is kept on X. Its preview cannot be fully restored here. Check the media on X before posting."
+                )
+                .accessibilityIdentifier("unsent-media-unavailable")
+              }
+              if !content.isRestorable {
+                Text(
+                  "Some content cannot be restored, so it cannot be overwritten. You can keep a local copy."
+                )
+              }
+              if content.replyTo != nil { Text("Reply target kept") }
+              if content.quoteURL != nil { Text("Quote target kept") }
             } footer: {
-              TimelineView(.periodic(from: .now, by: 1)) { context in
-                if (try? ScheduleTime.seconds(date, now: context.date)) == nil {
-                  Text("Choose a time within the next 18 months.")
-                    .accessibilityIdentifier("unsent-schedule-invalid")
+              // This editor sends text only; the post editor's schedule switch takes media.
+              if post == nil && kind == .scheduled {
+                Text("To schedule photos or video, turn on Schedule in a new post.")
+                  .accessibilityIdentifier("unsent-scheduled-media-hint")
+              }
+            }
+            if kind == .scheduled {
+              // Right under the text, where it is seen first. Keeping the timezone inside the
+              // same row preserves its visibility above the keyboard and bottom tools.
+              Section {
+                VStack(alignment: .leading, spacing: 6) {
+                  DatePicker(
+                    String(localized: "Date and time"), selection: $date,
+                    in: scheduleRange, displayedComponents: [.date, .hourAndMinute]
+                  )
+                  .frame(minHeight: 44)
+                  .disabled(!editable)
+                  .reportComposerFrame("unsent-schedule-date")
+                  .accessibilityIdentifier("unsent-schedule-date")
+                  Text(ScheduleTime.zoneDescription(for: date))
+                    .foregroundStyle(.secondary)
+                    .reportComposerFrame("unsent-timezone")
+                    .accessibilityIdentifier("unsent-timezone")
+                    .id(zoneRevision)
+                }
+              } header: {
+                Text("Send time")
+              } footer: {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                  if (try? ScheduleTime.seconds(date, now: context.date)) == nil {
+                    Text("Choose a time within the next 18 months.")
+                      .accessibilityIdentifier("unsent-schedule-invalid")
+                  }
+                }
+              }
+            }
+            UnsentDisclosureOptions(content: $content, editable: editable)
+            if let parts = content.thread {
+              UnsentThreadSection(
+                content: $content, partIDs: $threadPartIDs, parts: parts, editable: editable,
+                metrics: metrics)
+            }
+            if post != nil, kind == .draft, content.thread?.isEmpty == false {
+              Text("You can save this thread here. Publish it on X.")
+            }
+          }
+          .listSectionSpacing(12)
+          .contentMargins(.top, 8, for: .scrollContent)
+          .scrollDismissesKeyboard(.interactively)
+          .safeAreaInset(edge: .top, spacing: 0) {
+            if model.busy || snapshot != nil || model.actionFailed
+              || model.localCopyResult?.saved == false
+            {
+              ComposerFeedback {
+                if model.busy {
+                  HStack(spacing: 8) {
+                    ProgressView()
+                    Text(operation)
+                  }
+                }
+                if let snapshot { UnsentTaskStatus(model: model, snapshot: snapshot) }
+                if model.localCopyResult?.saved == false {
+                  Text("The local copy could not be saved. Try again.")
+                    .accessibilityIdentifier("unsent-local-copy-error")
+                }
+                if model.actionFailed && !hasDetailedFailure {
+                  Text("The action could not be completed. Your content is kept.")
+                    .accessibilityIdentifier("unsent-operation-error")
                 }
               }
             }
           }
-          UnsentDisclosureOptions(content: $content, editable: editable)
-          if let parts = content.thread {
-            UnsentThreadSection(
-              content: $content, partIDs: $threadPartIDs, parts: parts, editable: editable,
-              metrics: metrics)
-          }
-          if post != nil, kind == .draft, content.thread?.isEmpty == false {
-            Text("You can save this thread here. Publish it on X.")
-          }
+          // A sibling reserves its actual height above the keyboard so Form rows never sit
+          // behind the bottom tools.
+          tools
         }
-        .scrollDismissesKeyboard(.interactively)
+        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
         .background {
           UnsentEditorMetricsObserver(
             metrics: metrics, owner: model.owner, content: content, partIDs: threadPartIDs)
@@ -518,29 +555,6 @@
           didFocus = true
           model.dismissLocalCopyResult()
           if post == nil && local == nil { textFocused = true }
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-          if model.busy || snapshot != nil || model.actionFailed
-            || model.localCopyResult?.saved == false
-          {
-            ComposerFeedback {
-              if model.busy {
-                HStack(spacing: 8) {
-                  ProgressView()
-                  Text(operation)
-                }
-              }
-              if let snapshot { UnsentTaskStatus(model: model, snapshot: snapshot) }
-              if model.localCopyResult?.saved == false {
-                Text("The local copy could not be saved. Try again.")
-                  .accessibilityIdentifier("unsent-local-copy-error")
-              }
-              if model.actionFailed && !hasDetailedFailure {
-                Text("The action could not be completed. Your content is kept.")
-                  .accessibilityIdentifier("unsent-operation-error")
-              }
-            }
-          }
         }
         .navigationTitle(editorTitle)
         .navigationBarTitleDisplayMode(.inline)
@@ -566,7 +580,6 @@
               saveToX: saveToX)
           }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { tools }
         .interactiveDismissDisabled(hasChanges || model.busy)
         .alert(UnsentDeletion.title(count: 1, kind: kind), isPresented: $deleting) {
           Button("Delete", role: .destructive) {
@@ -627,6 +640,7 @@
         .accessibilityIdentifier("unsent-actions")
       }
       .composerToolCapsule(identifier: "unsent-tools")
+      .reportComposerFrame("unsent-tools")
     }
 
     /// One post: new or edited, an X draft or a scheduled post.

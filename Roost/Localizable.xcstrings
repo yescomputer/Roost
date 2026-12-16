@@ -30021,6 +30021,22 @@
         }
       }
     },
+    "X is temporarily limiting posts. Your draft is saved. Wait for the limit to reset.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X is temporarily limiting posts. Your draft is saved. Wait for the limit to reset."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X 暂时限制了发帖。草稿已保存，请等待限制解除。"
+          }
+        }
+      }
+    },
     "X may show the object later, or a scheduled post may already have been sent. Sending again after unlocking may create a duplicate.": {
       "localizations": {
         "en": {

@@ -5,6 +5,13 @@ import RoostMedia
 import RoostPlatform
 import SwiftUI
 
+struct PostingLimitNotice: View {
+  var body: some View {
+    Text("X is temporarily limiting posts. Your draft is saved. Wait for the limit to reset.")
+      .accessibilityIdentifier("composer-post-limited")
+  }
+}
+
 /// A process-owned operation; only observation belongs to this view.
 struct PublishProgressView: View {
   let snapshot: PublishTaskSnapshot
@@ -46,7 +53,11 @@ struct PublishProgressView: View {
         case .interrupted: Text("Upload interrupted. Your draft is kept.")
         case .failed(.publishing) where !snapshot.refusalCodes.isEmpty:
           // X answered and refused: this is a refusal, not an uncertain attempt.
-          Text("X refused this post. Your draft is kept.")
+          if snapshot.failureCause == .rateLimited {
+            PostingLimitNotice()
+          } else {
+            Text("X refused this post. Your draft is kept.")
+          }
           if let codes = Self.codeSummary(snapshot.refusalCodes) {
             Text(codes).font(.caption).foregroundStyle(.secondary)
               .accessibilityIdentifier("composer-refusal-codes")
@@ -60,6 +71,7 @@ struct PublishProgressView: View {
           Text("Posting failed before anything was sent. Your draft is kept.")
         case .failed(.publishing):
           // The request left the device, so it may have been accepted even without an answer.
+          if snapshot.failureCause == .rateLimited { PostingLimitNotice() }
           Text("This post may already be on X. Check your profile.")
         case .failed: Text("Posting failed. Your draft is kept.")
         }
@@ -134,11 +146,14 @@ struct ThreadPublicationSummary: View {
         case .stopped:
           Text("Thread stopped. Confirmed posts are kept; unsent parts remain drafts.")
         case .completed: Text("Thread posted.")
+        case .failed(.publishing) where snapshot.failureCause == .rateLimited:
+          PostingLimitNotice()
         case .failed:
           Text("The next part could not be prepared. Edit it and continue from the saved prefix.")
         case .needsVerification:
           Text("This post was acknowledged. A fresh detail check is required before continuing.")
         case .uncertain:
+          if snapshot.failureCause == .rateLimited { PostingLimitNotice() }
           Text(
             "The next part may already be on X. Later parts have not been sent. Confirm this part before continuing."
           )

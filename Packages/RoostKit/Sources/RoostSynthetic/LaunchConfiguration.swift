@@ -21,6 +21,13 @@
 
     public let pendingRoute: URL?
     public let nativeShareID: UUID?
+    var syntheticCreateMode: SyntheticPostPublisher.CreateMode {
+      guard usesSyntheticLogin, syntheticTimelines else { return .success }
+      if has("--roost-synthetic-publish-unknown") { return .loseAcknowledgement }
+      if has("--roost-synthetic-publish-limit") { return .postingLimit }
+      if has("--roost-synthetic-publish-partial-limit") { return .partialPostingLimit }
+      return .success
+    }
     public var syntheticUnsentMode: String {
       guard usesSyntheticLogin, syntheticTimelines else { return "success" }
       for mode in [

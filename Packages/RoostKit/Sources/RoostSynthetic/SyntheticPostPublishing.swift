@@ -40,17 +40,20 @@
   public nonisolated struct SyntheticPostPublisher: PostCreating, PostDeleting {
     private let writes: SyntheticWrites
     private let threads: SyntheticThreadPosts?
-    private let loseCreateAcknowledgement: Bool
+    public enum CreateMode: Sendable {
+      case success, loseAcknowledgement, postingLimit, partialPostingLimit
+    }
+    private let createMode: CreateMode
     private let onCreated: (@Sendable (PostIdentity, AccountRef) async -> Void)?
     /// Deleted posts are kept in `writes`, which the synthetic pages read back as deleted.
     public init(
       writes: SyntheticWrites, threads: SyntheticThreadPosts? = nil,
-      loseCreateAcknowledgement: Bool = false,
+      createMode: CreateMode = .success,
       onCreated: (@Sendable (PostIdentity, AccountRef) async -> Void)? = nil
     ) {
       self.writes = writes
       self.threads = threads
-      self.loseCreateAcknowledgement = loseCreateAcknowledgement
+      self.createMode = createMode
       self.onCreated = onCreated
     }
     public var communityPublishingAvailable: Bool { threads != nil }
@@ -263,9 +266,16 @@
       guard options.isDefault else { throw PublishingError.unavailable }
       try Task.checkCancellation()
       onDispatched?()
+      if createMode == .postingLimit || createMode == .partialPostingLimit {
+        throw RequestFailure.envelope(
+          ErrorEnvelope(
+            transportStatus: 200, transportFailure: nil,
+            serviceErrors: [ServiceError(code: 344)], decodeIssues: [], authMode: .cookie,
+            credentialRevision: 1, partialData: createMode == .partialPostingLimit))
+      }
       let post = try await createUnobserved(
         text: text, target: target, mediaIDs: mediaIDs, owner: owner)
-      if loseCreateAcknowledgement { throw URLError(.networkConnectionLost) }
+      if createMode == .loseAcknowledgement { throw URLError(.networkConnectionLost) }
       return await confirmed(post, owner: owner)
     }
     public func create(text: String, target: DraftTarget, mediaIDs: [String], owner: AccountRef)

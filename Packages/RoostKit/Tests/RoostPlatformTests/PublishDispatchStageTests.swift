@@ -29,6 +29,7 @@ import Testing
       case challenged
       case transportFailure(TransportFailure)
       case refusal(code: Int)
+      case partialLimit
       case serverError(status: Int)
     }
     var behaviour: Behaviour
@@ -71,6 +72,9 @@ import Testing
           headers["cf-mitigated"] = "challenge"
           body = Data("<html>Just a moment...</html>".utf8)
           status = 403
+        case .partialLimit:
+          body = Data(#"{"data":{"create_tweet":null},"errors":[{"code":344}]}"#.utf8)
+          status = 200
         case .refusal(let code):
           body = Data(
             #"{"errors":[{"code":\#(code),"message":"Synthetic refusal"}]}"#.utf8)
@@ -551,6 +555,41 @@ import Testing
     #expect(reported.cause == .serviceRejection)
     #expect(await f.transport.posts == 1)
     #expect(try await f.drafts.publication(for: item.id, owner: f.owner) == nil)
+  }
+
+  @Test(arguments: [Route.plain, .mixedThread])
+  func postingLimitPreservesRefusalAndNeverAutomaticallyRetries(_ route: Route) async throws {
+    let f = try await makeFixture(route, .refusal(code: 344))
+    defer { f.clean() }
+    let (item, grant) = try await makeItem(route, f)
+    let result = await failure {
+      try await f.coordinator().publish(item, owner: f.owner, threadRun: grant)
+    }
+    let reported = try #require(result)
+    #expect(reported.dispatched)
+    #expect(reported.cause == .rateLimited)
+    #expect(reported.refusalCodes == [344])
+    #expect(await f.transport.posts == 1)
+    #expect(try await f.drafts.publication(for: item.id, owner: f.owner) == nil)
+  }
+
+  @Test func partialPostingLimitKeepsTheAttemptAcrossReopen() async throws {
+    let f = try await makeFixture(.plain, .partialLimit)
+    defer { f.clean() }
+    let (item, _) = try await makeItem(.plain, f)
+    let result = await failure {
+      try await f.coordinator().publish(item, owner: f.owner)
+    }
+    let reported = try #require(result)
+    #expect(reported.dispatched)
+    #expect(reported.cause == .rateLimited)
+    #expect(reported.refusalCodes.isEmpty)
+    let receipt = try #require(try await f.drafts.publication(for: item.id, owner: f.owner))
+    #expect(receipt.post == nil)
+    let reopened = try await f.coordinator().start(item, owner: f.owner)
+    #expect(reopened.phase == .failed(.publishing))
+    #expect(reopened.publicationAttempt == receipt.attempt)
+    #expect(await f.transport.posts == 1)
   }
 
   /// Guards the acknowledgement's ownership: X accepted the post, but the claim disappears

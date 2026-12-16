@@ -55,6 +55,30 @@ final class RoostComposerDraftsUITests: RoostUITestCase {
   }
 
   @MainActor
+  func testSyntheticPostingLimitKeepsDraftAndDistinguishesUnknownOutcome() {
+    for partial in [false, true] {
+      let app = syntheticReader([
+        partial ? "--roost-synthetic-publish-partial-limit" : "--roost-synthetic-publish-limit"
+      ])
+      defer { app.terminate() }
+      app.buttons["compose"].tap()
+      let editor = app.textViews["composer-text"]
+      XCTAssertTrue(editor.waitForExistence(timeout: 5))
+      let text = "An afternoon walk by the river."
+      editor.tap()
+      editor.typeText(text)
+      let post = app.buttons["composer-post"]
+      post.tap()
+      let notice = app.staticTexts["composer-post-limited"].firstMatch
+      XCTAssertTrue(notice.waitForExistence(timeout: 10))
+      XCTAssertEqual(editor.value as? String, text)
+      XCTAssertEqual(post.isEnabled, !partial)
+      XCTAssertEqual(app.buttons["composer-review-profile"].exists, partial)
+      XCTAssertEqual(app.staticTexts["Refusal codes: 344"].exists, !partial)
+    }
+  }
+
+  @MainActor
   func testSyntheticDraftIsSavedReopenedAndDeleted() {
     let app = syntheticReader()
     app.buttons["compose"].tap()

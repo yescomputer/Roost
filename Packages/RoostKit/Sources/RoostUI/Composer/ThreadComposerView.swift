@@ -345,12 +345,15 @@
         }
       case .completed?: Text("Thread posted.").accessibilityIdentifier("thread-completed")
       case .stopped?: Text("Thread stopped. Confirmed posts are kept; unsent parts remain drafts.")
+      case .failed(.publishing)? where model.publication?.failureCause == .rateLimited:
+        PostingLimitNotice()
       case .failed?:
         Text("The next part could not be prepared. Edit it and continue from the saved prefix.")
       case .needsVerification?:
         Text("This post was acknowledged. A fresh detail check is required before continuing.")
           .accessibilityIdentifier("thread-needs-verification")
       case .uncertain?:
+        if model.publication?.failureCause == .rateLimited { PostingLimitNotice() }
         Text(
           "The next part may already be on X. Later parts have not been sent. Confirm this part before continuing."
         )

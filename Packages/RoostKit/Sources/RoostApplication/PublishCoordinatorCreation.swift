@@ -181,17 +181,18 @@ extension PublishCoordinator {
         cause: released.failed ? .storage : PublishFailure.classifyBeforeDispatch(error),
         dispatched: false)
     }
+    let limited = PublicationOutcome.isPostingLimit(error)
     let codes = PublicationOutcome.serviceCodes(error)
     let mayHoldAPost = PublicationOutcome.answerMayHoldAPost(error) || claim.receipt?.post != nil
     guard !codes.isEmpty, !mayHoldAPost else {
       return PublishFailure(
-        stage: .publishing, draft: draft, cause: PublishFailure.classify(error),
-        dispatched: true)
+        stage: .publishing, draft: draft,
+        cause: limited ? .rateLimited : PublishFailure.classify(error), dispatched: true)
     }
     let released = await releasedClaim(
       draft: draft, claim: claim, owner: owner, threadRun: threadRun)
     return PublishFailure(
-      stage: .publishing, draft: released.draft, cause: .serviceRejection,
+      stage: .publishing, draft: released.draft, cause: limited ? .rateLimited : .serviceRejection,
       refusalCodes: codes, dispatched: true)
   }
 

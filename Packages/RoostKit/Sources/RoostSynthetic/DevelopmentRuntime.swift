@@ -94,8 +94,7 @@
             ].first {
               launch.has("--roost-synthetic-explore-" + $0)
             } ?? "success",
-            loseCreateAcknowledgement: launch.usesSyntheticLogin
-              && launch.has("--roost-synthetic-publish-unknown"),
+            createMode: launch.syntheticCreateMode,
             scrollBenchProfile: launch.scrollBenchProfile)
         } else {
           result = launch.usesSyntheticLogin ? .local : .production

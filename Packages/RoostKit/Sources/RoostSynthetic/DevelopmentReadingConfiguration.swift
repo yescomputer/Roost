@@ -42,7 +42,7 @@
     private let profileMode: String
     private let searchListsMode: String
     private let exploreMode: String
-    private let loseCreateAcknowledgement: Bool
+    private let createMode: SyntheticPostPublisher.CreateMode
     private let scrollBenchProfile: Bool
 
     func makeTimelineSource(challenges: ChallengeCoordinator) -> SyntheticTimelineDataSource {
@@ -65,7 +65,7 @@
       photoDenied: Bool = false, unsentMode: String = "success",
       postActionsMode: String = "success", profileMode: String = "success",
       searchListsMode: String = "success", notificationFiltersMode: String = "success",
-      exploreMode: String = "success", loseCreateAcknowledgement: Bool = false,
+      exploreMode: String = "success", createMode: SyntheticPostPublisher.CreateMode = .success,
       scrollBenchProfile: Bool = false
     ) throws {
       self.service = service
@@ -95,7 +95,7 @@
       self.profileMode = profileMode
       self.searchListsMode = searchListsMode
       self.exploreMode = exploreMode
-      self.loseCreateAcknowledgement = loseCreateAcknowledgement
+      self.createMode = createMode
       self.scrollBenchProfile = scrollBenchProfile
     }
 
@@ -201,7 +201,7 @@
       let writes = writes
       let posts = posts
       let publisher = SyntheticPostPublisher(
-        writes: writes, threads: posts, loseCreateAcknowledgement: loseCreateAcknowledgement,
+        writes: writes, threads: posts, createMode: createMode,
         onCreated: { post, owner in
           let query = QueryIdentity(account: owner.id, timeline: .post, owner: post.postID)
           guard
@@ -256,7 +256,7 @@
       photoDenied: Bool = false, unsentMode: String = "success",
       postActionsMode: String = "success", profileMode: String = "success",
       searchListsMode: String = "success", notificationFiltersMode: String = "success",
-      exploreMode: String = "success", loseCreateAcknowledgement: Bool = false,
+      exploreMode: String = "success", createMode: SyntheticPostPublisher.CreateMode = .success,
       scrollBenchProfile: Bool = false
     ) throws -> ReadingConfiguration {
       let backend = try SyntheticServiceBackend(
@@ -266,7 +266,7 @@
         systemPhotosVideoFile: systemPhotosVideoFile, photoDenied: photoDenied,
         unsentMode: unsentMode, postActionsMode: postActionsMode, profileMode: profileMode,
         searchListsMode: searchListsMode, notificationFiltersMode: notificationFiltersMode,
-        exploreMode: exploreMode, loseCreateAcknowledgement: loseCreateAcknowledgement,
+        exploreMode: exploreMode, createMode: createMode,
         scrollBenchProfile: scrollBenchProfile)
       let basePolicy = TimelineCachePolicy.standard
       let cachePolicy =

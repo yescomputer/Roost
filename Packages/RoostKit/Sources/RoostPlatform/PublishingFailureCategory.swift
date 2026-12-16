@@ -45,6 +45,15 @@ public nonisolated struct PublicationOutcome: Sendable, Equatable {
     return codes.compactMap { $0 }
   }
 
+  /// CreateTweet can report a posting limit inside a successful HTTP response.
+  /// The limit describes the cause only. It cannot establish whether the post was created.
+  public static func isPostingLimit(_ error: any Error) -> Bool {
+    guard let failure = error as? RequestFailure, case .envelope(let envelope) = failure,
+      envelope.transportFailure == nil, envelope.transportStatus != nil
+    else { return false }
+    return envelope.serviceErrors.contains { $0.code == 344 }
+  }
+
   /// A response that may still hold a post: it was answered, carried data, or could not be
   /// decoded. Such an attempt stays unknown even when it also lists errors.
   public static func answerMayHoldAPost(_ error: any Error) -> Bool {

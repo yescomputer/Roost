@@ -76,7 +76,7 @@
       let owner = AccountRef(id: AccountID(userID: "100001"), sessionGeneration: 1)
       let publisher = SyntheticPostPublisher(
         writes: SyntheticWrites(), threads: try SyntheticThreadPosts(root: root),
-        loseCreateAcknowledgement: lost,
+        createMode: lost ? .loseAcknowledgement : .success,
         onCreated: { post, captured in
           #expect(captured == owner)
           observed.withLock { $0.append(post) }

@@ -373,8 +373,12 @@
           // Nothing reached X, or X refused with a complete answer: both leave the draft
           // editable again, and only the refusal carries codes.
           if let publication = model.publication, !publication.refusalCodes.isEmpty {
-            Text("X refused this post. Your draft is kept and can be sent again.")
-              .foregroundStyle(.secondary).accessibilityIdentifier("composer-post-refused")
+            if publication.failureCause == .rateLimited {
+              PostingLimitNotice()
+            } else {
+              Text("X refused this post. Your draft is kept and can be sent again.")
+                .foregroundStyle(.secondary).accessibilityIdentifier("composer-post-refused")
+            }
             Text(
               "Refusal codes: \(publication.refusalCodes.map(String.init).joined(separator: ", "))"
             )
@@ -384,6 +388,7 @@
               .foregroundStyle(.secondary).accessibilityIdentifier("composer-post-failed")
           }
         case .failed(.publishing):
+          if model.publication?.failureCause == .rateLimited { PostingLimitNotice() }
           Text("The result is unconfirmed.")
             .foregroundStyle(.secondary).accessibilityIdentifier("composer-post-failed")
           if let onReviewProfile {

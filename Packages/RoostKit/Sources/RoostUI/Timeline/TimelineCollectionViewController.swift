@@ -331,12 +331,6 @@
         else { return }
         surface.sectionControlsPinned = pinned
       }
-      layout.onStickyHeightChanged = { [weak self] height in
-        guard let surface = self?.currentInput?.surface,
-          abs(surface.sectionControlsHeight - height) > 0.5
-        else { return }
-        surface.sectionControlsHeight = height
-      }
     }
 
     private func configureDataSource() {

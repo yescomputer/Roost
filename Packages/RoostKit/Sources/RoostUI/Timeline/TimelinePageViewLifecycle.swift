@@ -8,10 +8,10 @@ import SwiftUI
 extension TimelinePageView {
   func searchPresentation<Content: View>(_ content: Content, renderingID: UUID) -> some View {
     readingStatusNavigation(content)
-      .overlay(alignment: .top) {
-        // Only the overlay's own leaf view observes pinning and bar hiding; the page under it
-        // keeps one identity and does not re-evaluate when scrolling toggles them.
-        TimelineTopOverlay(
+      .overlay(alignment: .bottom) {
+        // Only the overlay's own leaf view observes bar hiding; the page under it
+        // keeps one identity and does not re-evaluate when scrolling toggles it.
+        TimelineNewPostsOverlay(
           surface: measurements.surface, model: model, query: query, onScreen: onScreen,
           exposureEnabled: exposureEnabled, exposureIsActive: exposureIsActive,
           keyboardDepth: keyboardDepth, reduceMotion: reduceMotion
@@ -219,7 +219,6 @@ extension TimelinePageView {
       {
         resetPageScopes()
         measurements.surface.sectionControlsPinned = false
-        measurements.surface.sectionControlsHeight = 0
         measurements.surface.headerScrolledOut = false
         measurements.containerHeight = 0
         #if canImport(UIKit)
@@ -591,9 +590,18 @@ extension TimelinePageView {
   }
 }
 
-/// Hosts the floating new-posts notice in its own observation scope, so toggling bar hiding or
-/// pinned section controls never re-evaluates `TimelinePageView`.
-private struct TimelineTopOverlay: View {
+struct TimelineNewPostsFrameKey: SwiftUI.PreferenceKey {
+  nonisolated static let defaultValue: CGRect? = nil
+  nonisolated static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
+    value = nextValue() ?? value
+  }
+}
+
+/// Hosts the floating new-posts notice at the bottom edge in its own observation scope, so
+/// toggling bar hiding never re-evaluates `TimelinePageView`. Because the parent `ZStack` respects
+/// bottom safe-area insets, the capsule automatically stays above the tab bar, home indicator,
+/// software keyboard, and bottom `SceneNoticeHost` / topic banners without overlapping them.
+private struct TimelineNewPostsOverlay: View {
   let surface: TimelineScrollSurfaceState
   let model: TimelinePageModel
   let query: QueryIdentity
@@ -603,6 +611,8 @@ private struct TimelineTopOverlay: View {
   let keyboardDepth: Int
   let reduceMotion: Bool
   let jumpToNewPosts: () -> Void
+
+  @Environment(\.dynamicTypeSize) private var dynamicType
 
   private var showsNewPostsNotice: Bool {
     guard model.hasNewPosts, onScreen, exposureEnabled, keyboardDepth == 0,
@@ -628,8 +638,10 @@ private struct TimelineTopOverlay: View {
             Image(systemName: "arrow.up")
           }
           .font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
-          .padding(.horizontal, 14).padding(.vertical, 8)
-          // It lies over a post's text, so it is solid in the reader's accent rather than
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.horizontal, dynamicType.isAccessibilitySize ? 18 : 14)
+          .padding(.vertical, 8)
+          // It lies over a post's content, so it is solid in the reader's accent rather than
           // glass: the text under it must not show through its label.
           .background(.tint, in: Capsule())
           .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
@@ -637,10 +649,16 @@ private struct TimelineTopOverlay: View {
         }
         .buttonStyle(.plain).foregroundStyle(.white)
         .accessibilityIdentifier("timeline-new-posts")
+        .background {
+          GeometryReader { proxy in
+            Color.clear.preference(
+              key: TimelineNewPostsFrameKey.self, value: proxy.frame(in: .global))
+          }
+        }
         .padding(.horizontal, ReadingStyle.pageInset)
-        .padding(.top, 4 + (surface.sectionControlsPinned ? surface.sectionControlsHeight : 0))
+        .padding(.bottom, 10)
         // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
-        .transition(unsafe reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+        .transition(unsafe reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
       }
     }
     .animation(reduceMotion ? nil : .default, value: showsNewPostsNotice)

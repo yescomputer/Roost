@@ -275,6 +275,11 @@ private final class FrameAnchorSampler: NSObject {
     return view.subviews.lazy.compactMap(findNavBar).first
   }
 
+  private func findTabBar(in view: UIView) -> UITabBar? {
+    if let bar = view as? UITabBar { return bar }
+    return view.subviews.lazy.compactMap(findTabBar).first
+  }
+
   private func findControls(in view: UIView, id: String) -> [BoundedPostControl] {
     var result: [BoundedPostControl] = []
     if let control = view as? BoundedPostControl, control.accessibilityIdentifier == id {
@@ -606,6 +611,8 @@ private final class FrameAnchorSampler: NSObject {
     let window = UIWindow(windowScene: scene)
     window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
 
+    @MainActor final class FrameBox { var value: CGRect? }
+    let capsuleFrameBox = FrameBox()
     let host = UIHostingController(
       rootView: NavigationStack {
         TimelinePageView(
@@ -615,6 +622,7 @@ private final class FrameAnchorSampler: NSObject {
         .navigationTitle("Topic")
         .navigationBarTitleDisplayMode(.inline)
       }
+      .onPreferenceChange(TimelineNewPostsFrameKey.self) { capsuleFrameBox.value = $0 }
       .environment(\.scenePhase, .active)
       .environment(\.timelinePageVisible, true))
     window.rootViewController = host
@@ -670,15 +678,47 @@ private final class FrameAnchorSampler: NSObject {
     #expect(finalDrift <= 0.5, "Final drift after top insert: \(finalDrift)")
     #expect(model.newPostCount == 3)
 
-    // Verify floating "3 new posts" notice state is active and not hidden by chrome.
+    // Verify floating "3 new posts" notice sits at bottom center above safe area and clear of the
+    // first visible row's author line.
     let navBar = try #require(findNavBar(in: host.view))
     let navMaxY = navBar.convert(navBar.bounds, to: window).maxY
-    if let capsuleFrame = findAccessibilityFrame(withID: "timeline-new-posts", in: host.view) {
-      let capsuleMinY = capsuleFrame.minY
-      #expect(
-        capsuleMinY >= navMaxY - 1.0,
-        "New-posts capsule (\(capsuleMinY)) overlapped nav bar (\(navMaxY))")
-    }
+    let bottomSafeMaxY = window.bounds.maxY - window.safeAreaInsets.bottom
+    let capsuleFrame = try #require(
+      capsuleFrameBox.value ?? findAccessibilityFrame(withID: "timeline-new-posts", in: host.view),
+      "Expected timeline-new-posts overlay to report a non-nil frame")
+    #expect(
+      capsuleFrame.maxY <= bottomSafeMaxY - 7.5,
+      "New-posts capsule (\(capsuleFrame.maxY)) encroached on bottom safe area (\(bottomSafeMaxY))"
+    )
+    #expect(
+      capsuleFrame.maxY >= bottomSafeMaxY - 24.0,
+      "New-posts capsule (\(capsuleFrame.maxY)) should sit near bottom safe area (\(bottomSafeMaxY))"
+    )
+    #expect(
+      capsuleFrame.minY >= navMaxY,
+      "New-posts capsule (\(capsuleFrame.minY)) overlapped nav bar (\(navMaxY))")
+    #expect(
+      abs(capsuleFrame.midX - window.bounds.midX) <= 2.0,
+      "New-posts capsule midX (\(capsuleFrame.midX)) is not centered in window (\(window.bounds.midX))"
+    )
+    #expect(capsuleFrame.height >= 43.5 && capsuleFrame.width >= 43.5)
+    #expect(capsuleFrame.width < window.bounds.width * 0.7)
+
+    let firstVisibleCell = cv.visibleCells
+      .map { ($0, $0.convert($0.bounds, to: window)) }
+      .filter { $0.1.maxY > navMaxY + 1 }
+      .min { $0.1.minY < $1.1.minY }
+    let firstVisibleFrame = try #require(firstVisibleCell?.1)
+    let authorBandHeight = min(44.0, firstVisibleFrame.height)
+    let firstVisibleAuthorBand = CGRect(
+      x: firstVisibleFrame.minX,
+      y: max(firstVisibleFrame.minY, navMaxY),
+      width: firstVisibleFrame.width,
+      height: authorBandHeight)
+    #expect(
+      !capsuleFrame.intersects(firstVisibleAuthorBand),
+      "New-posts capsule (\(capsuleFrame)) intersected first visible author row (\(firstVisibleAuthorBand))"
+    )
 
     // Consume the notice and scroll to top (same path as tapping the capsule): clears notice
     // without triggering another refresh.
@@ -1269,6 +1309,198 @@ private final class FrameAnchorSampler: NSObject {
       abs(offsetAfterSearch - offsetBeforeSearch) <= 1.5,
       "Bookmark position drifted after empty-server local fallback: before=\(offsetBeforeSearch) after=\(offsetAfterSearch)"
     )
+  }
+
+  @MainActor @Observable final class NoticeBannerState {
+    var showingBanner = false
+    var dynamicType: DynamicTypeSize = .large
+    var layoutDirection: LayoutDirection = .leftToRight
+    var capsuleFrame: CGRect?
+    var bannerFrame: CGRect?
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func newPostsOverlayStacksAboveTabBarAndBottomNoticeAndAdaptsToLayoutVariants() async throws {
+    struct NewPostsTabHost: View {
+      let query: QueryIdentity
+      let owner: AccountRef
+      let reader: TimelineReader
+      let images: any ImageLoading
+      let environment: MediaEnvironment
+      let model: TimelinePageModel
+      let bannerState: NoticeBannerState
+
+      var body: some View {
+        TabView {
+          Tab("Home", systemImage: "house") {
+            NavigationStack {
+              TimelinePageView(
+                query: query, account: owner, reader: reader, images: images,
+                environment: environment, model: model
+              )
+              .navigationTitle("Topic")
+              .navigationBarTitleDisplayMode(.inline)
+              .onPreferenceChange(TimelineNewPostsFrameKey.self) { bannerState.capsuleFrame = $0 }
+              .safeAreaInset(edge: .bottom, spacing: 0) {
+                if bannerState.showingBanner {
+                  FeedbackBanner(
+                    message: "The like couldn't be updated.",
+                    action: .init(title: "Retry", perform: {}),
+                    dismiss: { bannerState.showingBanner = false }
+                  )
+                  .accessibilityIdentifier("test-bottom-notice-banner")
+                  .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
+                    bannerState.bannerFrame = $0
+                  }
+                }
+              }
+            }
+          }
+        }
+        .environment(\.dynamicTypeSize, bannerState.dynamicType)
+        .environment(\.layoutDirection, bannerState.layoutDirection)
+      }
+    }
+
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let query = QueryIdentity(account: owner.id, timeline: .topic, owner: "new-posts-bottom-topic")
+    let (initialEntries, initialDelta) = makePostsBatch(
+      query: query, range: 0..<24, prefix: "orig", sortBase: 20_000)
+    let (newEntries, newDelta) = makePostsBatch(
+      query: query, range: 0..<3, prefix: "new", sortBase: 30_000)
+    var refreshedDelta = initialDelta
+    refreshedDelta.posts.insert(contentsOf: newDelta.posts, at: 0)
+    let source = ScriptedReadingListSource([
+      .succeed(initialEntries, initialDelta),
+      .succeed(newEntries + initialEntries, refreshedDelta),
+    ])
+    let reader = TimelineReader(
+      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let model = TimelinePageModel()
+    let bannerState = NoticeBannerState()
+
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previousKey = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+
+    let host = UIHostingController(
+      rootView: NewPostsTabHost(
+        query: query, owner: owner, reader: reader, images: ReadingListTestImages(),
+        environment: mediaEnv, model: model, bannerState: bannerState
+      )
+      .environment(\.scenePhase, .active)
+      .environment(\.timelinePageVisible, true))
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer {
+      model.stop()
+      window.isHidden = true
+      window.rootViewController = nil
+      previousKey?.makeKey()
+    }
+
+    try await waitForNativeFrame {
+      host.view.layoutIfNeeded()
+      return model.rows.count == 24
+    }
+    let cv = try #require(findCollectionView(in: host.view, id: "timeline-page"))
+    let controller = try #require(findController(for: cv))
+
+    // Scroll down and prepend 3 new posts so the floating notice appears.
+    let anchorID = TimelineListItemID.row(.entry(EntryIdentity(query: query, entryID: "orig-10")))
+    controller.performSynchronousFarRestore(
+      anchor: TimelineVisualAnchor(itemID: anchorID, intraRowOffset: 20),
+      useFraction: false, overrideUser: true)
+    controller.reportViewportMetrics()
+    controller.updateVisibleCellsAndEntries()
+    controller.recordStableVisualAnchorIfReady()
+    try await nextNativeFrame()
+
+    model.load(.refresh, showLatest: false)
+    try await waitForNativeFrame {
+      host.view.layoutIfNeeded()
+      return model.rows.count == 27 && model.hasNewPosts && bannerState.capsuleFrame != nil
+    }
+    for _ in 0..<4 { try await nextNativeFrame() }
+
+    // 1. Portrait with TabView: sits above tab bar & safe area, centered, >= 44pt hit area,
+    // hugs text width, and does not overlap the first visible row's author band.
+    let portraitFrame = try #require(bannerState.capsuleFrame)
+    let tabBar = findTabBar(in: host.view)
+    let tabBarTop =
+      tabBar.map { $0.convert($0.bounds, to: window).minY }
+      ?? (window.bounds.maxY - window.safeAreaInsets.bottom)
+    #expect(
+      portraitFrame.maxY <= tabBarTop - 7.5,
+      "Capsule (\(portraitFrame.maxY)) overlapped tab bar (\(tabBarTop))")
+    #expect(abs(portraitFrame.midX - window.bounds.midX) <= 2.0)
+    #expect(portraitFrame.height >= 43.5 && portraitFrame.width >= 43.5)
+    #expect(portraitFrame.width < window.bounds.width * 0.7)
+
+    // 2. Simultaneous bottom notice banner (same `.safeAreaInset(edge: .bottom)` path as
+    // `SceneNoticeHost` / `HomeTimelinePage.topicNotice`): capsule shifts cleanly above banner.
+    bannerState.showingBanner = true
+    try await waitForNativeFrame {
+      host.view.layoutIfNeeded()
+      guard let shifted = bannerState.capsuleFrame, bannerState.bannerFrame != nil else {
+        return false
+      }
+      return shifted.maxY < portraitFrame.maxY - 20.0
+    }
+    for _ in 0..<3 { try await nextNativeFrame() }
+    let shiftedFrame = try #require(bannerState.capsuleFrame)
+    let bannerFrame = try #require(bannerState.bannerFrame)
+    #expect(
+      shiftedFrame.maxY <= bannerFrame.minY - 7.5,
+      "Capsule (\(shiftedFrame.maxY)) overlapped bottom notice banner (\(bannerFrame.minY))")
+
+    bannerState.showingBanner = false
+    bannerState.bannerFrame = nil
+    try await waitForNativeFrame {
+      host.view.layoutIfNeeded()
+      guard let restored = bannerState.capsuleFrame else { return false }
+      return abs(restored.maxY - portraitFrame.maxY) <= 2.0
+    }
+
+    // 3. Reading chrome hidden hides the bottom capsule as well.
+    let surface = try #require(controller.currentInput?.surface)
+    surface.chromeHidden = true
+    try await waitForNativeFrame {
+      host.view.layoutIfNeeded()
+      return bannerState.capsuleFrame == nil
+    }
+    surface.chromeHidden = false
+    try await waitForNativeFrame {
+      host.view.layoutIfNeeded()
+      return bannerState.capsuleFrame != nil
+    }
+
+    // 4. Landscape, iPad wide, AX5 + RTL all keep capsule inside bounds and >= 44pt tall.
+    for (size, dt, dir) in [
+      (CGSize(width: 844, height: 390), DynamicTypeSize.large, LayoutDirection.leftToRight),
+      (CGSize(width: 1024, height: 768), DynamicTypeSize.large, LayoutDirection.leftToRight),
+      (
+        CGSize(width: 390, height: 844), DynamicTypeSize.accessibility5,
+        LayoutDirection.rightToLeft
+      ),
+    ] {
+      window.frame = CGRect(origin: .zero, size: size)
+      bannerState.dynamicType = dt
+      bannerState.layoutDirection = dir
+      for _ in 0..<4 {
+        host.view.setNeedsLayout()
+        host.view.layoutIfNeeded()
+        try await nextNativeFrame()
+      }
+      let frame = try #require(bannerState.capsuleFrame)
+      #expect(frame.minX >= 0 && frame.maxX <= size.width + 0.5)
+      #expect(frame.height >= 43.5 && frame.width >= 43.5)
+      #expect(frame.maxY <= size.height - window.safeAreaInsets.bottom - 7.5)
+      #expect(abs(frame.midX - size.width / 2) <= 2.5)
+    }
   }
 
   // MARK: - 6. Auto-Pagination Fires Once Per Gesture & Trimmed Window "Load earlier results"

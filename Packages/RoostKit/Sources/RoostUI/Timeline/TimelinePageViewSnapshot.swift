@@ -135,8 +135,8 @@ extension TimelinePageView {
       let chromeEnabled = supportsChrome && exposureIsActive && !reduceMotion && !isLocalSearch
 
       // Keep the representable's `.ignoresSafeArea()` inside a safe-area-respecting `ZStack` so
-      // `TimelineTopOverlay` (new-posts capsule / pinned controls) overlays below the navigation
-      // bar and top status insets while the `UICollectionView` still extends behind system bars.
+      // `TimelineNewPostsOverlay` stays above the bottom tab bar, safe area, keyboard, and bottom
+      // notice banners while the `UICollectionView` still extends behind system bars.
       return ZStack {
         TimelineCollectionRepresentable(
           snapshotVersion: snapshotVersion,

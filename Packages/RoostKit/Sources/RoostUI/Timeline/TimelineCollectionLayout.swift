@@ -20,7 +20,6 @@
     var estimatedHeightOverride: ((TimelineListItemID) -> CGFloat?)?
     var onDidSelfSizeItem: ((TimelineListItemID, CGRect, CGRect) -> Void)?
     var onStickyPinnedChanged: ((Bool) -> Void)?
-    var onStickyHeightChanged: ((CGFloat) -> Void)?
 
     /// Set true while the controller is applying an explicit synchronous anchor restore so
     /// above-top self-sizing does not fight the explicit offset calculation.
@@ -88,13 +87,10 @@
       stickyMeasuredHeight = ceiled
       let delta = engine.updateStickyHeight(ceiled)
       if abs(delta) > 0.5 {
-        onStickyHeightChanged?(ceiled)
         let context = TimelineCollectionInvalidationContext()
         context.incrementalSelfSizingUpdate = true
         context.contentSizeAdjustment = CGSize(width: 0, height: delta)
         invalidateLayout(with: context)
-      } else {
-        onStickyHeightChanged?(ceiled)
       }
       return delta
     }
@@ -249,9 +245,6 @@
       }
       lastAppliedStickyTopInset = cv.adjustedContentInset.top
       needsFullRebuild = false
-      if engine.hasStickySectionControls {
-        onStickyHeightChanged?(engine.stickyHeight)
-      }
     }
 
     override func layoutAttributesForElements(in rect: CGRect)
@@ -358,7 +351,6 @@
         if let custom = context as? TimelineCollectionInvalidationContext {
           custom.incrementalSelfSizingUpdate = true
         }
-        onStickyHeightChanged?(newHeight)
         return context
       }
 

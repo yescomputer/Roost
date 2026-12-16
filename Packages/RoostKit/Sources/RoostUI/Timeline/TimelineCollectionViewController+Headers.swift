@@ -59,7 +59,6 @@
 
       guard hasSticky else {
         if input.surface.sectionControlsPinned { input.surface.sectionControlsPinned = false }
-        if input.surface.sectionControlsHeight != 0 { input.surface.sectionControlsHeight = 0 }
         return
       }
 
@@ -103,10 +102,6 @@
       let pinned = layout.isStickyPinned()
       if input.surface.sectionControlsPinned != pinned {
         input.surface.sectionControlsPinned = pinned
-      }
-      let height = layout.hasStickySectionControls ? layout.engine.stickyHeight : 0
-      if abs(input.surface.sectionControlsHeight - height) > 0.5 {
-        input.surface.sectionControlsHeight = height
       }
       if isViewLoaded, collectionView.numberOfSections > 0,
         let supplementary = collectionView.supplementaryView(

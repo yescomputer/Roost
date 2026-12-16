@@ -15,13 +15,16 @@ private actor ModelLists: ListManaging {
   private let holds: Bool
   private var waiting: CheckedContinuation<Void, Never>?
   private var limited: Bool
+  private var failSetMember: Bool
   private let starts = AsyncStream<Void>.makeStream()
   private(set) var creates = 0
-  init(holds: Bool = false, limited: Bool = false) {
+  init(holds: Bool = false, limited: Bool = false, failSetMember: Bool = false) {
     self.holds = holds
     self.limited = limited
+    self.failSetMember = failSetMember
   }
   func setLimited(_ limited: Bool) { self.limited = limited }
+  func setFailSetMember(_ fail: Bool) { self.failSetMember = fail }
   func started() -> AsyncStream<Void> { starts.stream }
   func finish() {
     waiting?.resume()
@@ -51,9 +54,10 @@ private actor ModelLists: ListManaging {
   func delete(_ list: String, owner: AccountRef) {}
   func resumeDeletion(_ list: String, owner: AccountRef) -> Bool { false }
   func setMember(_ desired: Bool, user: UserIdentity, list: String, owner: AccountRef)
-    -> ListSummary
+    async throws -> ListSummary
   {
-    read(list, owner: owner)
+    if failSetMember { throw ListManagementError.rejected }
+    return read(list, owner: owner)
   }
 }
 private struct UnusedListSource: TimelineDataSource {
@@ -106,17 +110,152 @@ private struct UnusedListSource: TimelineDataSource {
     _ = await model.create(details, owner: owner)
     let created = try #require(model.readBarrier(for: directory))
     #expect(model.readBarrier(for: feed) == nil && model.pinningReadAfter == nil)
-    // A confirmed member change updates the loaded rows; it forces no feed or directory read.
-    await model.changeMember(true, user: UserIdentity(userID: "person"), list: "list", owner: owner)
-    #expect(model.membership["list"]?[UserIdentity(userID: "person")] == true)
-    #expect(model.readBarrier(for: feed) == nil && model.readBarrier(for: members) == nil)
+    // A confirmed member addition records a barrier for that list's member directory only.
+    let person = UserRowModel(
+      id: UserIdentity(userID: "person"), name: "Person", username: "person",
+      avatar: nil, bio: nil, followers: nil, following: nil, available: true)
+    let otherMembers = QueryIdentity(account: owner.id, timeline: .listMembers, owner: "other-list")
+    await model.changeMember(true, user: person.id, list: "list", owner: owner, profile: person)
+    #expect(model.membership["list"]?[person.id] == true)
+    #expect(model.addedMembers["list"] == [person])
+    let memberBarrier = try #require(model.readBarrier(for: members))
+    #expect(model.readBarrier(for: feed) == nil && model.readBarrier(for: otherMembers) == nil)
     #expect(model.readBarrier(for: other) == nil)
     #expect(model.readBarrier(for: directory) == created && model.pinningReadAfter == nil)
+    // Removing a member clears the projected addition without advancing the member read barrier.
+    await model.changeMember(false, user: person.id, list: "list", owner: owner)
+    #expect(model.membership["list"]?[person.id] == false)
+    #expect(model.addedMembers["list"] == nil)
+    #expect(model.readBarrier(for: members) == memberBarrier)
     #expect(await model.delete("list", owner: owner))
+    #expect(model.readBarrier(for: members) == nil)
     #expect(model.pinningReadAfter != nil && model.pinningNeedsCheck == nil)
     model.invalidate()
     #expect(model.readBarrier(for: feed) == nil && model.readBarrier(for: directory) == nil)
+    #expect(model.readBarrier(for: members) == nil && model.addedMembers.isEmpty)
     #expect(model.pinningReadAfter == nil)
+  }
+
+  @Test func confirmedMemberAdditionTriggersSingleMemberDirectoryReadWhenVisible() async throws {
+    actor CountingMembersSource: TimelineDataSource {
+      private(set) var fetchCount = 0
+      private var memberIDs: [String] = []
+      func setMembers(_ ids: [String]) { memberIDs = ids }
+      func fetch(_ ticket: TimelineLoadTicket) async throws -> TimelineReadDelivery {
+        fetchCount += 1
+        var delta = EntityDelta()
+        var entries: [TimelineEntry] = []
+        for (index, id) in memberIDs.enumerated() {
+          let userID = UserIdentity(userID: id)
+          var patch = UserPatch(id: userID, fetchedAt: .now)
+          patch.name = .value("User \(id)")
+          patch.username = .value("user_\(id)")
+          patch.visibility = .value(.visible)
+          delta.users.append(patch)
+          entries.append(
+            TimelineEntry(
+              id: EntryIdentity(query: ticket.binding.query, entryID: "member-\(id)"),
+              sortIndex: "\(100 - index)", content: .item(.user(userID))))
+        }
+        let batch = NormalizedBatch(
+          entities: delta,
+          patch: TimelinePatch(
+            query: ticket.binding.query, direction: ticket.direction,
+            instructions: [.clear, .add(entries), .terminate(.append)]),
+          issues: [])
+        let lease = RequestLease(
+          credential: CredentialRef(
+            account: ticket.binding.account, audience: .xWeb, mode: .cookie, revision: 1),
+          queryGeneration: ticket.generation)
+        return TimelineReadDelivery(batch: batch, lease: lease, receivedAt: .now)
+      }
+      func validate(_ lease: RequestLease) {}
+      func release(_ lease: RequestLease) {}
+    }
+
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let timelineSource = CountingMembersSource()
+    let reader = TimelineReader(
+      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: timelineSource)
+    await reader.synchronizeAccount(owner)
+    let listSource = ModelLists()
+    let listManager = ListManagementModel(manager: listSource, reader: reader, owner: owner)
+
+    let membersQuery = QueryIdentity(account: owner.id, timeline: .listMembers, owner: "list")
+    let page = TimelinePageModel()
+    page.start(
+      query: membersQuery, account: owner, reader: reader,
+      exposureActive: false, sceneActive: true,
+      path: NetworkPathState(generation: 1, isSatisfied: true))
+
+    // Wait for initial empty read.
+    for _ in 0..<80 {
+      if page.phase == .ready, await timelineSource.fetchCount == 1, !page.awaitingRefresh {
+        break
+      }
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(await timelineSource.fetchCount == 1)
+    #expect(page.rows.isEmpty)
+
+    // Hide the member directory (e.g. user switched to Find people).
+    page.sceneActivity(false, renderingID: page.renderingID)
+
+    // Failed write rolls back, adds no projected row, and queues no read.
+    await listSource.setFailSetMember(true)
+    let failedUser = UserRowModel(
+      id: UserIdentity(userID: "u-fail"), name: "Fail", username: "fail",
+      avatar: nil, bio: nil, followers: nil, following: nil, available: true)
+    await listManager.changeMember(
+      true, user: failedUser.id, list: "list", owner: owner, profile: failedUser)
+    #expect(listManager.membership["list"]?[failedUser.id] == nil)
+    #expect(listManager.addedMembers["list"] == nil)
+    #expect(listManager.readBarrier(for: membersQuery) == nil)
+    #expect(await timelineSource.fetchCount == 1)
+
+    // Confirmed additions while hidden record local rows and defer one refresh until visible.
+    await listSource.setFailSetMember(false)
+    let addedOne = UserRowModel(
+      id: UserIdentity(userID: "u-1"), name: "Alice", username: "alice",
+      avatar: nil, bio: nil, followers: nil, following: nil, available: true)
+    let addedTwo = UserRowModel(
+      id: UserIdentity(userID: "u-2"), name: "Bob", username: "bob",
+      avatar: nil, bio: nil, followers: nil, following: nil, available: true)
+    await timelineSource.setMembers(["u-1", "u-2"])
+    await listManager.changeMember(
+      true, user: addedOne.id, list: "list", owner: owner, profile: addedOne)
+    if let barrier = listManager.readBarrier(for: membersQuery) {
+      page.reload(notBefore: barrier)
+    }
+    await listManager.changeMember(
+      true, user: addedTwo.id, list: "list", owner: owner, profile: addedTwo)
+    if let barrier = listManager.readBarrier(for: membersQuery) {
+      page.reload(notBefore: barrier)
+    }
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(await timelineSource.fetchCount == 1)
+    #expect(listManager.addedMembers["list"] == [addedTwo, addedOne])
+
+    // Returning to Members performs exactly one confirmation read.
+    page.sceneActivity(true, renderingID: page.renderingID)
+    for _ in 0..<80 {
+      if await timelineSource.fetchCount == 2, page.rows.count == 2, !page.awaitingRefresh {
+        break
+      }
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(await timelineSource.fetchCount == 2)
+    #expect(page.rows.count == 2)
+
+    // Switching away and back without new mutations sends no additional request.
+    page.sceneActivity(false, renderingID: page.renderingID)
+    page.sceneActivity(true, renderingID: page.renderingID)
+    if let barrier = listManager.readBarrier(for: membersQuery) {
+      page.reload(notBefore: barrier)
+    }
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(await timelineSource.fetchCount == 2)
   }
 
   @Test func accountSwitchRejectsLateCreationAndRepeatedTapDoesNotWriteAgain() async throws {

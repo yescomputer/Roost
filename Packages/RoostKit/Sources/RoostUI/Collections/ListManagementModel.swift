@@ -24,22 +24,26 @@ public final class ListManagementModel {
   public private(set) var summaries: [String: ListSummary] = [:]
   public private(set) var deleted: Set<String> = []
   public private(set) var membership: [String: [UserIdentity: Bool]] = [:]
+  public private(set) var addedMembers: [String: [UserRowModel]] = [:]
   public private(set) var error: ListManagementError?
   public private(set) var cacheFailed = false
   private var directoryReadAfter: ContinuousClock.Instant?
+  private var memberDirectoryReadAfter: [String: ContinuousClock.Instant] = [:]
   private(set) var pinningReadAfter: ContinuousClock.Instant?
   private(set) var pinningNeedsCheck: ContinuousClock.Instant?
   private enum Change { case creation, details }
   static let creationKey = ""
   public var available: Bool { manager != nil }
 
-  /// Metadata is already projected by confirmList, and membership changes are applied to the
-  /// loaded rows. Only creation changes the directory; deletion can change pinned order.
+  /// Metadata is already projected by confirmList, and removals are filtered from loaded rows.
+  /// Creation refreshes owned list directories; confirmed member additions schedule one
+  /// confirmation read of that list's member directory once visible.
   func readBarrier(for query: QueryIdentity) -> ContinuousClock.Instant? {
     guard query.account == owner?.id else { return nil }
     switch query.timeline {
     case .lists: return directoryReadAfter
     case .userLists: return query.owner == owner?.id.userID ? directoryReadAfter : nil
+    case .listMembers: return query.owner.flatMap { memberDirectoryReadAfter[$0] }
     default: return nil
     }
   }
@@ -63,9 +67,11 @@ public final class ListManagementModel {
     summaries = [:]
     deleted = []
     membership = [:]
+    addedMembers = [:]
     error = nil
     cacheFailed = false
     directoryReadAfter = nil
+    memberDirectoryReadAfter = [:]
     pinningReadAfter = nil
     pinningNeedsCheck = nil
   }
@@ -130,9 +136,12 @@ public final class ListManagementModel {
       try await manager.update(list, details: details, owner: owner)
     }
   }
-  /// The mark moves at once and returns if X refuses; X's response supplies the list's new
-  /// member count without reading the member directory again.
-  func changeMember(_ desired: Bool, user: UserIdentity, list: String, owner: AccountRef) async {
+  /// The mark moves at once and returns if X refuses; confirmed additions record the known user
+  /// row for immediate member-directory projection and schedule one confirmation read when visible.
+  func changeMember(
+    _ desired: Bool, user: UserIdentity, list: String, owner: AccountRef,
+    profile: UserRowModel? = nil
+  ) async {
     let key = ListMemberKey(list: list, user: user)
     guard let manager, !isInvalidated, self.owner == owner, !cooldown.waiting,
       !busyMembers.contains(key), !busyLists.contains(list), !deleted.contains(list)
@@ -146,6 +155,18 @@ public final class ListManagementModel {
       let result = try await manager.setMember(desired, user: user, list: list, owner: owner)
       guard current(owner, token) else { return }
       busyMembers.remove(key)
+      if desired {
+        if let profile, profile.id == user {
+          var listAdded = addedMembers[list] ?? []
+          listAdded.removeAll { $0.id == user }
+          listAdded.insert(profile, at: 0)
+          addedMembers[list] = listAdded
+        }
+        memberDirectoryReadAfter[list] = .now
+      } else {
+        addedMembers[list]?.removeAll { $0.id == user }
+        if addedMembers[list]?.isEmpty == true { addedMembers[list] = nil }
+      }
       summaries[result.id] =
         summaries[result.id].map { result.keepingMembership(of: $0) }
         ?? result
@@ -189,6 +210,8 @@ public final class ListManagementModel {
       deleted.insert(list)
       summaries[list] = nil
       membership[list] = nil
+      addedMembers[list] = nil
+      memberDirectoryReadAfter[list] = nil
       do { try await reader.confirmListDeletion(list, owner: owner) } catch {
         guard current(owner, token) else { return false }
         cacheFailed = true

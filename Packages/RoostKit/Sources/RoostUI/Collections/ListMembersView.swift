@@ -88,6 +88,7 @@ import SwiftUI
           )
           .equatable()
           .opacity(mode == .members ? 1 : 0).allowsHitTesting(mode == .members)
+          .accessibilityHidden(mode != .members)
           if mode == .suggested {
             ListPeopleResults(
               query: QueryIdentity(account: owner.id, timeline: .listSuggestions, owner: list),
@@ -202,7 +203,6 @@ import SwiftUI
     @State private var model = TimelinePageModel()
     @State private var projection = ProjectionMemo()
     @State private var shown = false
-    @State private var scroll = ScrollPosition(idType: UserIdentity.self)
 
     static func == (lhs: Self, rhs: Self) -> Bool {
       lhs.query == rhs.query
@@ -223,6 +223,10 @@ import SwiftUI
     }
 
     private var manager: ListManagementModel { collections.listManagement }
+    private var memberReadBarrier: ContinuousClock.Instant? {
+      guard memberDirectory, manager.owner == owner else { return nil }
+      return manager.readBarrier(for: query)
+    }
 
     var body: some View {
       let owns = model.owns(query: query, account: owner)
@@ -234,9 +238,16 @@ import SwiftUI
         ? ListPeopleProjection.overrides(
           for: list, owner: owner, managerOwner: manager.owner, membership: manager.membership)
         : nil
+      let added =
+        memberDirectory
+        ? ListPeopleProjection.addedMembers(
+          for: list, owner: owner, managerOwner: manager.owner, added: manager.addedMembers,
+          overrides: overrides)
+        : []
       let knownSnapshot = memberDirectory || !canManage ? nil : knownMembers.snapshot
       let projected = projection.projection.resolve(
-        baseKey: baseKey, localSearch: localSearch, overrides: overrides, rows: { model.rows })
+        baseKey: baseKey, localSearch: localSearch, overrides: overrides, addedMembers: added,
+        rows: { model.rows })
       let visible = projected.visible
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0) {
@@ -250,22 +261,35 @@ import SwiftUI
             personRow(user, overrides: overrides, knownSnapshot: knownSnapshot)
             Divider()
           }
-          pageControls
+          if !visible.isEmpty { pageControls }
         }
       }
+      .scrollBounceBehavior(.always, axes: .vertical)
       .accessibilityIdentifier(memberDirectory ? "list-members-results" : "list-people-results")
-      .scrollPosition($scroll)
-      .refreshable { await model.refresh() }
+      .refreshable { await refreshDirectory() }
       .task(id: TaskKey(query: query, owner: owner)) {
         if model.owns(query: query, account: owner) {
-          model.refreshIfOlder(than: TimelineRefreshGate())
+          if let barrier = memberReadBarrier {
+            model.reload(notBefore: barrier)
+          } else {
+            model.refreshIfOlder(than: TimelineRefreshGate())
+          }
         } else {
           model.start(
             query: query, account: owner, reader: reading.reader,
             exposureActive: false,
             sceneActive: active && shown && scenePhase == .active && pageVisible,
             path: reading.network.path)
+          if let barrier = memberReadBarrier {
+            model.reload(notBefore: barrier)
+          }
         }
+      }
+      .onChange(of: memberReadBarrier) {
+        guard let barrier = memberReadBarrier, model.owns(query: query, account: owner) else {
+          return
+        }
+        model.reload(notBefore: barrier)
       }
       .onAppear {
         shown = true
@@ -290,9 +314,18 @@ import SwiftUI
       if model.phase == .opening || model.state?.loads[.refresh].isLoading == true {
         ProgressView("Loading…").padding(.vertical).readingColumn()
       } else if failedRead || model.phase == .failed {
-        ContentUnavailableView(
-          "People could not be read", systemImage: "exclamationmark.circle",
-          description: Text("Try again. Any loaded results are kept."))
+        ContentUnavailableView {
+          Label("People could not be read", systemImage: "exclamationmark.circle")
+        } description: {
+          Text("Try again. Any loaded results are kept.")
+        } actions: {
+          if filteredIsEmpty {
+            Button(readLatestTitle) { reloadDirectory() }
+              .buttonStyle(.bordered)
+              .disabled(model.cooldown.waiting)
+              .accessibilityIdentifier("list-read-latest-members")
+          }
+        }
       } else if filteredIsEmpty, suggestions {
         ContentUnavailableView(
           "No suggestions right now", systemImage: "person.2",
@@ -302,6 +335,7 @@ import SwiftUI
           memberDirectory: memberDirectory, searched: !localSearch.isEmpty,
           state: model.state,
           knownEmptyMembers: knownEmptyMembers)
+        let hasMore = TimelineContinuation.hasMore(in: model.state)
         ContentUnavailableView {
           switch empty {
           case .noMembers: Label("No members yet", systemImage: "person.2")
@@ -313,11 +347,31 @@ import SwiftUI
         } description: {
           switch empty {
           case .noMembers: Text("Find people to add members to this list.")
-          case .noMatchingMembers: Text("Try another name or username.")
+          case .noMatchingMembers:
+            if hasMore {
+              Text("Load more members to include them in this search.")
+            } else {
+              Text("Try another name or username.")
+            }
           case .notLoaded: Text("Read or load more members to check this list.")
           case .noPeople: Text("Try another name or username.")
           }
         } actions: {
+          if empty == .notLoaded {
+            Button("Read latest members") { reloadDirectory() }
+              .buttonStyle(.bordered)
+              .disabled(model.cooldown.waiting)
+              .accessibilityIdentifier("list-read-latest-members")
+            if hasMore {
+              Button(loadMoreTitle) { model.load(.append) }
+                .buttonStyle(.bordered)
+                .disabled(model.cooldown.waiting || model.state?.loads[.append].isLoading == true)
+            }
+          } else if empty == .noMatchingMembers, hasMore {
+            Button(loadMoreTitle) { model.load(.append) }
+              .buttonStyle(.bordered)
+              .disabled(model.cooldown.waiting || model.state?.loads[.append].isLoading == true)
+          }
           if memberDirectory, localSearch.isEmpty, canManage, let findPeople {
             Button("Find people", action: findPeople).accessibilityIdentifier(
               "list-empty-find-people")
@@ -327,8 +381,9 @@ import SwiftUI
     }
     @ViewBuilder private var pageControls: some View {
       if failedRead || model.phase == .failed {
-        Button("Read latest members") { model.reload() }.buttonStyle(.bordered).padding(.vertical)
+        Button(readLatestTitle) { reloadDirectory() }.buttonStyle(.bordered).padding(.vertical)
           .readingColumn().disabled(model.cooldown.waiting)
+          .accessibilityIdentifier("list-read-latest-members")
       }
       if TimelineContinuation.hasMore(in: model.state) {
         Button(loadMoreTitle) { model.load(.append) }
@@ -340,6 +395,9 @@ import SwiftUI
           .font(.footnote).foregroundStyle(.secondary).padding(.vertical).readingColumn()
       }
     }
+    private var readLatestTitle: LocalizedStringKey {
+      memberDirectory ? "Read latest members" : "Retry"
+    }
     private var loadMoreTitle: LocalizedStringKey {
       memberDirectory
         ? "Load more members" : suggestions ? "Load more suggestions" : "Load more people"
@@ -348,6 +406,30 @@ import SwiftUI
       if case .failed = model.state?.loads[.refresh] { return true }
       if case .failed = model.state?.loads[.append] { return true }
       return false
+    }
+    private func refreshDirectory() async {
+      if !model.owns(query: query, account: owner) || model.phase == .failed {
+        model.start(
+          query: query, account: owner, reader: reading.reader,
+          exposureActive: false,
+          sceneActive: active && shown && scenePhase == .active && pageVisible,
+          path: reading.network.path)
+        model.reload(notBefore: .now)
+      } else {
+        await model.refresh()
+      }
+    }
+    private func reloadDirectory() {
+      if !model.owns(query: query, account: owner) || model.phase == .failed {
+        model.start(
+          query: query, account: owner, reader: reading.reader,
+          exposureActive: false,
+          sceneActive: active && shown && scenePhase == .active && pageVisible,
+          path: reading.network.path)
+        model.reload(notBefore: .now)
+      } else {
+        model.reload()
+      }
     }
     private func activity() {
       model.sceneActivity(
@@ -394,7 +476,11 @@ import SwiftUI
             // A member is added back from the same page, so removing one needs no question.
             action: {
               let desired = !memberDirectory
-              Task { await manager.changeMember(desired, user: user.id, list: list, owner: owner) }
+              Task {
+                await manager.changeMember(
+                  desired, user: user.id, list: list, owner: owner,
+                  profile: desired ? user : nil)
+              }
             }
           )
           .fixedSize().frame(minHeight: 44)

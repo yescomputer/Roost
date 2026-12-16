@@ -135,7 +135,10 @@ struct ListMembershipRequest: Identifiable {
       let member = isMember(list)
       return Button {
         guard let member else { return }
-        Task { await manager.changeMember(!member, user: user.id, list: list.id, owner: owner) }
+        Task {
+          await manager.changeMember(
+            !member, user: user.id, list: list.id, owner: owner, profile: !member ? user : nil)
+        }
       } label: {
         HStack(spacing: ReadingStyle.columnSpacing) {
           VStack(alignment: .leading, spacing: 2) {

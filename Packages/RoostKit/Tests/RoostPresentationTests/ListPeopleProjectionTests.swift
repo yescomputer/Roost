@@ -137,6 +137,95 @@ struct ListPeopleProjectionTests {
         addedElsewhere, list: "list-1", owner: owner, overrides: added, knownMembers: known))
   }
 
+  @Test func confirmedAdditionsProjectImmediatelyDeduplicateServerRowsSurviveLagAndSearchLocally()
+    throws
+  {
+    let query = QueryIdentity(account: owner.id, timeline: .listMembers, owner: "list-1")
+    let renderingID = UUID()
+    let addedUser = makeUser(99, name: "Café Newcomer", username: "new_member_handle")
+    let existingUser = makeUser(1, name: "Existing", username: "existing_handle")
+    var projection = ListPeopleProjection()
+
+    // 1. Empty directory + confirmed addition projects immediately at the top.
+    let overrides = ListPeopleProjection.overrides(
+      for: "list-1", owner: owner, managerOwner: owner,
+      membership: ["list-1": [addedUser.id: true]])
+    let scopedAdded = ListPeopleProjection.addedMembers(
+      for: "list-1", owner: owner, managerOwner: owner,
+      added: ["list-1": [addedUser]], overrides: overrides)
+    let afterAdd = projection.resolve(
+      baseKey: baseKey(query: query, rowsRevision: 1, renderingID: renderingID),
+      localSearch: "", overrides: overrides, addedMembers: scopedAdded, rows: { [] })
+    #expect(afterAdd.visible == [addedUser])
+
+    // 2. Local search finds the newly added member by name and username.
+    let searchByName = projection.resolve(
+      baseKey: baseKey(query: query, rowsRevision: 1, renderingID: renderingID),
+      localSearch: "cafe", overrides: overrides, addedMembers: scopedAdded, rows: { [] })
+    #expect(searchByName.visible == [addedUser])
+    let searchByHandle = projection.resolve(
+      baseKey: baseKey(query: query, rowsRevision: 1, renderingID: renderingID),
+      localSearch: "NEW_MEMBER", overrides: overrides, addedMembers: scopedAdded, rows: { [] })
+    #expect(searchByHandle.visible == [addedUser])
+    let searchMiss = projection.resolve(
+      baseKey: baseKey(query: query, rowsRevision: 1, renderingID: renderingID),
+      localSearch: "nomatch", overrides: overrides, addedMembers: scopedAdded, rows: { [] })
+    #expect(searchMiss.visible.isEmpty)
+
+    // 3. Lagging server refresh (still missing addedUser) keeps the confirmed member visible.
+    let lagRows = makeUserRows(query: query, users: [existingUser])
+    let afterLagRefresh = projection.resolve(
+      baseKey: baseKey(query: query, rowsRevision: 2, renderingID: renderingID),
+      localSearch: "", overrides: overrides, addedMembers: scopedAdded, rows: { lagRows })
+    #expect(afterLagRefresh.visible == [addedUser, existingUser])
+
+    // 4. Authoritative server refresh containing addedUser replaces local copy with no duplicates.
+    let serverVersion = makeUser(99, name: "Server Name", username: "server_handle")
+    let authoritativeRows = makeUserRows(query: query, users: [existingUser, serverVersion])
+    let afterServerSync = projection.resolve(
+      baseKey: baseKey(query: query, rowsRevision: 3, renderingID: renderingID),
+      localSearch: "", overrides: overrides, addedMembers: scopedAdded, rows: { authoritativeRows })
+    #expect(afterServerSync.visible == [existingUser, serverVersion])
+    #expect(afterServerSync.visible.filter { $0.id == addedUser.id }.count == 1)
+
+    // 5. Removing the added member hides it immediately from both lag and authoritative states.
+    let removedOverrides = ListPeopleProjection.overrides(
+      for: "list-1", owner: owner, managerOwner: owner,
+      membership: ["list-1": [addedUser.id: false]])
+    let addedAfterRemove = ListPeopleProjection.addedMembers(
+      for: "list-1", owner: owner, managerOwner: owner,
+      added: ["list-1": [addedUser]], overrides: removedOverrides)
+    #expect(addedAfterRemove.isEmpty)
+    let afterRemove = projection.resolve(
+      baseKey: baseKey(query: query, rowsRevision: 2, renderingID: renderingID),
+      localSearch: "", overrides: removedOverrides, addedMembers: addedAfterRemove,
+      rows: { lagRows })
+    #expect(afterRemove.visible == [existingUser])
+
+    // 6. Rolled-back add (override == nil) never projects even if stale added rows exist.
+    let rolledBack = ListPeopleProjection.addedMembers(
+      for: "list-1", owner: owner, managerOwner: owner,
+      added: ["list-1": [addedUser]], overrides: [:])
+    #expect(rolledBack.isEmpty)
+
+    // 7. Cross-list, cross-account, and cross-session scoping never leaks addedMembers.
+    #expect(
+      ListPeopleProjection.addedMembers(
+        for: "list-2", owner: owner, managerOwner: owner,
+        added: ["list-1": [addedUser]], overrides: overrides
+      ).isEmpty)
+    #expect(
+      ListPeopleProjection.addedMembers(
+        for: "list-1", owner: otherAccount, managerOwner: owner,
+        added: ["list-1": [addedUser]], overrides: overrides
+      ).isEmpty)
+    #expect(
+      ListPeopleProjection.addedMembers(
+        for: "list-1", owner: otherSession, managerOwner: owner,
+        added: ["list-1": [addedUser]], overrides: overrides
+      ).isEmpty)
+  }
+
   @MainActor
   @Test func crossListAccountAndSessionChangesNeverLeak() throws {
     let query1 = QueryIdentity(account: owner.id, timeline: .listMembers, owner: "list-1")

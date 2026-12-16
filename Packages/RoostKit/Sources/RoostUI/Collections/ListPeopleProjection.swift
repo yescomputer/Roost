@@ -60,6 +60,7 @@ nonisolated struct ListPeopleProjection: Sendable {
     let base: BaseKey
     let localSearch: String
     let removedMembers: Set<UserIdentity>
+    let addedMembers: [UserRowModel]
   }
 
   private var baseMemo: (key: BaseKey, users: [UserRowModel], knownMembers: ListKnownMembers?)?
@@ -73,6 +74,27 @@ nonisolated struct ListPeopleProjection: Sendable {
     membership: [String: [UserIdentity: Bool]]
   ) -> [UserIdentity: Bool]? {
     managerOwner == owner ? membership[list] : nil
+  }
+
+  /// Returns confirmed added member rows for `list` only when `managerOwner` matches `owner`
+  /// and each user's current override is still `true` (excluding removals and rollbacks).
+  static func addedMembers(
+    for list: String,
+    owner: AccountRef,
+    managerOwner: AccountRef?,
+    added: [String: [UserRowModel]],
+    overrides: [UserIdentity: Bool]?
+  ) -> [UserRowModel] {
+    guard managerOwner == owner, let users = added[list], !users.isEmpty, let overrides else {
+      return []
+    }
+    var result: [UserRowModel] = []
+    result.reserveCapacity(users.count)
+    var seen: Set<UserIdentity> = []
+    for user in users where overrides[user.id] == true && seen.insert(user.id).inserted {
+      result.append(user)
+    }
+    return result
   }
 
   /// Resolves membership for Suggested / Find rows. Explicit overrides win over loaded directory
@@ -94,13 +116,14 @@ nonisolated struct ListPeopleProjection: Sendable {
 
   /// Resolves visible users and (for `.listMembers`) unfiltered base member IDs:
   /// - Level 1 caches extracted `.user` rows and `knownMembers` by `baseKey`.
-  /// - Level 2 caches filtered display rows by `localSearch` and explicit `false` removals,
-  ///   keeping `.listMembers` rows visible when unoverridden and preserving base IDs while
-  ///   locally filtered.
+  /// - Level 2 caches filtered display rows by `localSearch`, explicit `false` removals, and
+  ///   confirmed local additions (deduplicated against server rows so server data wins once
+  ///   present while read lag never flashes confirmed members away).
   mutating func resolve(
     baseKey: BaseKey,
     localSearch: String,
     overrides: [UserIdentity: Bool]?,
+    addedMembers: [UserRowModel] = [],
     rows: () -> [TimelineEntryRow],
     matches: (UserRowModel, String) -> Bool = Self.matches
   ) -> Result {
@@ -144,17 +167,37 @@ nonisolated struct ListPeopleProjection: Sendable {
         removedMembers.insert(id)
       }
     }
+    var projectedAdded: [UserRowModel] = []
+    if baseKey.memberDirectory, !addedMembers.isEmpty, let overrides {
+      var seenAdded: Set<UserIdentity> = []
+      for user in addedMembers
+      where overrides[user.id] == true && !removedMembers.contains(user.id)
+        && seenAdded.insert(user.id).inserted
+      {
+        projectedAdded.append(user)
+      }
+    }
     let visibleKey = VisibleKey(
-      base: baseKey, localSearch: localSearch, removedMembers: removedMembers)
+      base: baseKey, localSearch: localSearch, removedMembers: removedMembers,
+      addedMembers: projectedAdded)
     let visible: [UserRowModel]
     if let cached = visibleMemo, cached.key == visibleKey {
       visible = cached.visible
-    } else if removedMembers.isEmpty, localSearch.isEmpty {
+    } else if projectedAdded.isEmpty, removedMembers.isEmpty, localSearch.isEmpty {
       visible = baseUsers
       visibleMemo = (visibleKey, visible)
     } else {
+      let baseIDs = knownMembers?.members ?? []
       var filtered: [UserRowModel] = []
-      filtered.reserveCapacity(localSearch.isEmpty ? baseUsers.count : min(baseUsers.count, 32))
+      filtered.reserveCapacity(
+        localSearch.isEmpty
+          ? baseUsers.count + projectedAdded.count
+          : min(baseUsers.count + projectedAdded.count, 32))
+      for user in projectedAdded {
+        if baseIDs.contains(user.id) { continue }
+        if !localSearch.isEmpty, !matches(user, localSearch) { continue }
+        filtered.append(user)
+      }
       for user in baseUsers {
         if !removedMembers.isEmpty, removedMembers.contains(user.id) { continue }
         if !localSearch.isEmpty, !matches(user, localSearch) { continue }

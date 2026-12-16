@@ -206,4 +206,52 @@ struct TransactionGeneratorTests {
         in: hostileEntry, base: URL(string: entryURL)!)
     }
   }
+
+  @Test func splitEntryResolvesOnlyTheLocalMiddlewareModule() async throws {
+    actor Pages: WebClientPageLoading {
+      let html: String
+      let scripts: [URL: String]
+      private(set) var loaded: [URL] = []
+      init(html: String, scripts: [URL: String]) {
+        self.html = html
+        self.scripts = scripts
+      }
+      func homePage(owner: AccountRef, profile: BrowserProfile) -> String { html }
+      func script(_ url: URL, profile: BrowserProfile) throws -> String {
+        loaded.append(url)
+        guard let source = scripts[url] else { throw WebClientMaterialError.missingScript }
+        return source
+      }
+    }
+    let base = try #require(URL(string: "https://abs.twimg.com/x-web/x-web/"))
+    let entry = base.appendingPathComponent("entry-client-synthetic.js")
+    let dynamic = base.appendingPathComponent("assets/startup-dynamic-abcdef.js")
+    let chunk = base.appendingPathComponent("assets/01234abc.js")
+    let middleware = """
+      const load=()=>import(`./01234abc.js`).then(e=>e.default());
+      function apply(h,v){h.set(`x-client-transaction-id`,v)}
+      """
+    let pages = Pages(
+      html: Self.home(ondemand: false) + "<script src=\"\(entry.absoluteString)\"></script>",
+      scripts: [
+        entry: #"import{x}from"./assets/startup-dynamic-abcdef.js";"#,
+        dynamic: middleware, chunk: Self.indicesScript,
+      ])
+    let material = try await LiveTransactionGenerator(pages: pages).material(
+      for: owner, profile: profile())
+    #expect(material.animationKey == Self.goldenAnimation)
+    #expect(await pages.loaded == [entry, dynamic, chunk])
+    for invalid in ["../01234abc.js", "https://other.invalid/01234abc.js", "./01234abc.js?q"] {
+      #expect(throws: WebClientMaterialError.missingScript) {
+        try WebClientDocument.middlewareScript(
+          in: middleware.replacingOccurrences(of: "./01234abc.js", with: invalid), base: dynamic)
+      }
+    }
+    #expect(throws: WebClientMaterialError.ambiguousScript) {
+      try WebClientDocument.middlewareScript(
+        in: middleware + middleware.replacingOccurrences(of: "01234abc", with: "abcdef12"),
+        base: dynamic)
+    }
+  }
+
 }

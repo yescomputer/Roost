@@ -48,6 +48,12 @@ public struct LiveTransactionGenerator: TransactionIDGenerating {
       in: primaryScript, base: scriptURL)
     {
       indicesScript = try await pages.script(moduleURL, profile: profile)
+    } else if let dynamic = try WebClientDocument.startupScript(
+      .dynamic, in: primaryScript, base: scriptURL)
+    {
+      let source = try await pages.script(dynamic, profile: profile)
+      let module = try WebClientDocument.middlewareScript(in: source, base: dynamic)
+      indicesScript = try await pages.script(module, profile: profile)
     } else {
       indicesScript = primaryScript
     }

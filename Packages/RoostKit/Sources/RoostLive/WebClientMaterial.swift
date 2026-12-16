@@ -22,7 +22,7 @@ public struct WebClientMaterial: Sendable, CustomStringConvertible {
   public var description: String { "WebClientMaterial([redacted])" }
 }
 
-/// Loads the two web client resources material is read from.
+/// Loads the web client resources material is read from.
 public protocol WebClientPageLoading: Sendable {
   /// The account's home page, requested with its own Cookie and browser profile.
   func homePage(owner: AccountRef, profile: BrowserProfile) async throws -> String
@@ -154,8 +154,7 @@ public actor WebClientMaterialCache: WebClientMaterialProviding, WebClientPageLo
         if matches == false { throw WebClientMaterialError.accountMismatch }
         let url = try WebClientDocument.mainScript(in: page)
         scriptFound = true
-        let bearer = try WebClientDocument.bearer(
-          in: try await pages.script(url, profile: profile))
+        let bearer = try await readBearer(from: url, profile: profile)
         record(.ready, bearer: bearer.utf8.count)
         return Contents(
           page: page,
@@ -210,14 +209,27 @@ public actor WebClientMaterialCache: WebClientMaterialProviding, WebClientPageLo
       let session = identity?.userID
       if let session, session != owner.id.userID { throw WebClientMaterialError.accountMismatch }
       let url = try WebClientDocument.mainScript(in: page)
-      let bearer = try WebClientDocument.bearer(
-        in: try await pages.script(url, profile: profile))
+      let bearer = try await readBearer(from: url, profile: profile)
       return Contents(
         page: page,
         material: WebClientMaterial(bearer: bearer, sessionUserID: session, scriptURL: url),
         identity: identity)
     }
   #endif
+
+  private nonisolated func readBearer(from url: URL, profile: BrowserProfile) async throws -> String
+  {
+    let entry = try await pages.script(url, profile: profile)
+    do {
+      return try WebClientDocument.bearer(in: entry)
+    } catch .missingBearer {
+      guard let startup = try WebClientDocument.startupScript(.main, in: entry, base: url) else {
+        throw WebClientMaterialError.missingBearer
+      }
+      let script = try await pages.script(startup, profile: profile)
+      return try WebClientDocument.bearer(in: script)
+    }
+  }
 
   private nonisolated func startReadTask(id: UUID, owner: AccountRef, profile: BrowserProfile)
     -> Task<Void, Never>

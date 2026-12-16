@@ -24,7 +24,7 @@ public enum WebClientDocument {
     #"https://abs\.twimg\.com/x-web/x-web/entry-client[A-Za-z0-9_-]*\.js"#
   static let ondemandPattern =
     #"https://abs\.twimg\.com/responsive-web/client-web(?:-legacy)?/ondemand\.s\.[0-9a-f]{6,}a\.js"#
-  static let bearerPattern = #""Bearer (AAAAAAAAAAAAAAAAAAAAA[A-Za-z0-9%]{20,200})""#
+  static let bearerPattern = #"(["`])Bearer (AAAAAAAAAAAAAAAAAAAAA[A-Za-z0-9%]{20,200})\1"#
 
   /// The `x-web` client entry script (`entry-client*.js`), when served instead of `responsive-web`.
   public static func entryClientScript(in page: String) throws(WebClientMaterialError) -> URL {
@@ -101,9 +101,40 @@ public enum WebClientDocument {
     return resolved
   }
 
+  enum StartupBundle: String {
+    case main = "startup"
+    case dynamic = "startup-dynamic"
+  }
+
+  /// A split x-web entry imports its startup bundle alongside vendor and dynamic chunks.
+  /// Only the single, direct sibling module is eligible. Never traverse arbitrary imports.
+  static func startupScript(_ bundle: StartupBundle, in entry: String, base: URL)
+    throws(WebClientMaterialError) -> URL?
+  {
+    guard matches("^" + entryClientPattern + "$", in: base.absoluteString, group: 0).first != nil
+    else { return nil }
+    let pattern =
+      #"\bimport\s*\{[^{};]*\}\s*from\s*(["'])\./(assets/\#(bundle.rawValue)-[a-f0-9]{6,64}\.js)\1"#
+    let paths = Set(matches(pattern, in: entry, group: 2))
+    guard paths.count <= 1 else { throw .ambiguousScript }
+    return paths.first.map { base.deletingLastPathComponent().appendingPathComponent($0) }
+  }
+
+  /// In split bundles the header middleware and its lazy default import live together.
+  /// Limit selection to the middleware's own import, never arbitrary scripts elsewhere.
+  static func middlewareScript(in source: String, base: URL) throws(WebClientMaterialError) -> URL {
+    let pattern =
+      #"import\((["'`])\./([a-f0-9]{6,64}\.js)\1\)\.then\((\w+)=>\3\.default\(\)\)"#
+      + #"(?=(?:(?!import\()[\s\S]){0,1500}\.set\(["'`]x-client-transaction-id["'`],)"#
+    let paths = Set(matches(pattern, in: source, group: 2))
+    guard paths.count <= 1 else { throw .ambiguousScript }
+    guard let path = paths.first else { throw .missingScript }
+    return base.deletingLastPathComponent().appendingPathComponent(path)
+  }
+
   /// The token the web client's script sends; its value never leaves memory.
   public static func bearer(in script: String) throws(WebClientMaterialError) -> String {
-    let found = Set(matches(bearerPattern, in: script, group: 1))
+    let found = Set(matches(bearerPattern, in: script, group: 2))
     guard found.count <= 1 else { throw .ambiguousBearer }
     guard let token = found.first else { throw .missingBearer }
     return token

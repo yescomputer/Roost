@@ -11,6 +11,8 @@ import Testing
 private actor SyntheticPages: WebClientPageLoading {
   var page: String
   var scriptText = syntheticBearerScript
+  private var modules: [URL: String] = [:]
+  func set(module: URL, source: String) { modules[module] = source }
   private(set) var pageLoads = 0
   private(set) var cancelledPageLoads = 0
   private(set) var scriptLoads: [URL] = []
@@ -47,7 +49,7 @@ private actor SyntheticPages: WebClientPageLoading {
   }
   func script(_ url: URL, profile: BrowserProfile) async throws -> String {
     scriptLoads.append(url)
-    return scriptText
+    return modules[url] ?? scriptText
   }
 }
 
@@ -175,6 +177,92 @@ struct WebClientMaterialTests {
     #expect(throws: WebClientMaterialError.ambiguousBearer) {
       try WebClientDocument.bearer(
         in: #"a="Bearer "# + syntheticBearer + #"";b="Bearer "# + syntheticBearer + "X" + #"";"#)
+    }
+  }
+
+  @Test func splitEntryLoadsOneStartupModuleAndCachesIt() async throws {
+    let entry = try #require(
+      URL(string: "https://abs.twimg.com/x-web/x-web/entry-client-abc123.js"))
+    let module = entry.deletingLastPathComponent().appendingPathComponent(
+      "assets/startup-abc123.js")
+    let pages = SyntheticPages(page: syntheticHomePage(scripts: [entry]))
+    await pages.set(
+      script: """
+        import{a}from"./assets/startup-vendor-aaa111.js";
+        import{b}from"./assets/startup-abc123.js";
+        import {c} from './assets/startup-abc123.js';
+        """)
+    await pages.set(module: module, source: "const a=`Bearer ${x}`,b=`Bearer \(syntheticBearer)`")
+    let cache = WebClientMaterialCache(pages: pages)
+    let material = try await cache.material(for: owner, profile: profile())
+    #expect(material.bearer == syntheticBearer)
+    #expect(material.scriptURL == entry)
+    _ = try await cache.material(for: owner, profile: profile())
+    #expect(await pages.scriptLoads == [entry, module])
+  }
+
+  @Test func splitEntryRejectsUntrustedAndAmbiguousImports() async throws {
+    let entry = try #require(
+      URL(string: "https://abs.twimg.com/x-web/x-web/entry-client-abc123.js"))
+    for path in [
+      "https://other.invalid/assets/startup-abc123.js", "../assets/startup-abc123.js",
+      "./assets/startup-abc123.js?next", "./assets/startup-dynamic-abc123.js",
+    ] {
+      let pages = SyntheticPages(page: syntheticHomePage(scripts: [entry]))
+      await pages.set(script: "import{x}from\"\(path)\"")
+      let cache = WebClientMaterialCache(pages: pages)
+      await #expect(throws: WebClientMaterialError.missingBearer) {
+        try await cache.material(for: owner, profile: profile())
+      }
+      #expect(await pages.scriptLoads == [entry])
+    }
+    let pages = SyntheticPages(page: syntheticHomePage(scripts: [entry]))
+    await pages.set(
+      script: """
+        import{x}from"./assets/startup-abc123.js";import{y}from"./assets/startup-123abc.js";
+        """)
+    let cache = WebClientMaterialCache(pages: pages)
+    await #expect(throws: WebClientMaterialError.ambiguousScript) {
+      try await cache.material(for: owner, profile: profile())
+    }
+    #expect(await pages.scriptLoads == [entry])
+  }
+
+  @Test func startupImportNeverOverridesAnEntryOrChainsToAnotherModule() async throws {
+    let entry = try #require(
+      URL(string: "https://abs.twimg.com/x-web/x-web/entry-client-abc123.js"))
+    let module = entry.deletingLastPathComponent().appendingPathComponent(
+      "assets/startup-abc123.js")
+    let load = #"import{x}from"./assets/startup-abc123.js";"#
+    let pages = SyntheticPages(page: syntheticHomePage(scripts: [entry]))
+    await pages.set(script: load + syntheticBearerScript)
+    let cache = WebClientMaterialCache(pages: pages)
+    _ = try await cache.material(for: owner, profile: profile())
+    #expect(await pages.scriptLoads == [entry])
+    await cache.discard(owner.id)
+    await pages.set(script: load + syntheticBearerScript + "b=`Bearer \(syntheticBearer)X`")
+    await #expect(throws: WebClientMaterialError.ambiguousBearer) {
+      try await cache.material(for: owner, profile: profile())
+    }
+    #expect(await pages.scriptLoads == [entry, entry])
+    await pages.set(script: load)
+    await pages.set(module: module, source: load)
+    await #expect(throws: WebClientMaterialError.missingBearer) {
+      try await cache.material(for: owner, profile: profile())
+    }
+    #expect(await pages.scriptLoads == [entry, entry, entry, module])
+    #expect(try WebClientDocument.startupScript(.main, in: load, base: syntheticScriptURL) == nil)
+  }
+
+  @Test func staticBearerRequiresMatchingDelimitersAndOneValue() throws {
+    for script in ["`Bearer ${x}`", "`Bearer \(syntheticBearer)\"", "\"Bearer \(syntheticBearer)`"]
+    {
+      #expect(throws: WebClientMaterialError.missingBearer) {
+        try WebClientDocument.bearer(in: script)
+      }
+    }
+    #expect(throws: WebClientMaterialError.ambiguousBearer) {
+      try WebClientDocument.bearer(in: syntheticBearerScript + "b=`Bearer \(syntheticBearer)X`")
     }
   }
 

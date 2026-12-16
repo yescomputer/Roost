@@ -228,12 +228,18 @@ final class RoostComposerDraftsUITests: RoostUITestCase {
     let popover = app.descendants(matching: .any)["composer-suggestions-popover"].firstMatch
     XCTAssertTrue(popover.waitForExistence(timeout: 5))
     XCTAssertFalse(app.descendants(matching: .any)["composer-suggestions-inline"].exists)
+    XCTAssertEqual(
+      app.descendants(matching: .any).matching(identifier: "composer-scroll").count, 1)
+    XCTAssertTrue(popover.staticTexts["Suggestions"].exists)
     if app.keyboards.firstMatch.exists {
       XCTAssertLessThanOrEqual(popover.frame.maxY, app.keyboards.firstMatch.frame.minY + 2)
     }
 
     let candidate = app.buttons["composer-suggestion-mention-900001"].firstMatch
     XCTAssertTrue(candidate.waitForExistence(timeout: 5))
+    XCTAssertTrue(popover.buttons["composer-suggestion-mention-900001"].exists)
+    XCTAssertTrue(candidate.label.contains("Roost Synthetic"))
+    XCTAssertTrue(candidate.label.contains("@roost_synthetic"))
     XCTAssertGreaterThanOrEqual(candidate.frame.height, 44)
     candidate.tap()
     editor.typeText("#ro")
@@ -241,7 +247,7 @@ final class RoostComposerDraftsUITests: RoostUITestCase {
     XCTAssertTrue(topic.waitForExistence(timeout: 5))
     topic.tap()
     let value = editor.value as? String ?? ""
-    XCTAssertTrue(value.contains("@synthetic_r"))
+    XCTAssertTrue(value.contains("@roost_synthetic"))
     XCTAssertTrue(value.contains("#roost"))
   }
 

@@ -186,6 +186,7 @@
             Text("Suggestions")
               .font(.caption)
               .foregroundStyle(.secondary)
+              .accessibilityAddTraits(.isHeader)
               .padding(.horizontal, 12)
               .padding(.top, 8)
             ScrollView {
@@ -210,6 +211,7 @@
         } else {
           VStack(alignment: .leading, spacing: 4) {
             Text("Suggestions").font(.caption).foregroundStyle(.secondary)
+              .accessibilityAddTraits(.isHeader)
             rows
           }
           .reportComposerFrame("composer-suggestions-inline")

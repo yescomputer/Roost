@@ -520,6 +520,15 @@
                 caretTrackingToken: caretToken)
             }
             .coordinateSpace(name: composerViewportSpace)
+            .accessibilityIdentifier("composer-scroll")
+            .scrollDismissesKeyboard(.immediately)
+            .onScrollGeometryChange(for: Bool.self) {
+              $0.contentOffset.y + $0.contentInsets.top > 1
+            } action: { _, scrolled in
+              if scrollEdge.scrolledUnderHeader != scrolled {
+                scrollEdge.scrolledUnderHeader = scrolled
+              }
+            }
             .overlay(alignment: .topLeading) {
               if case .anchored(let frame, _) = suggestionPlacement {
                 ComposerSuggestionsList(
@@ -529,15 +538,6 @@
                 .frame(width: frame.width, height: frame.height, alignment: .topLeading)
                 .offset(x: frame.minX, y: frame.minY)
                 .zIndex(2)
-              }
-            }
-            .accessibilityIdentifier("composer-scroll")
-            .scrollDismissesKeyboard(.immediately)
-            .onScrollGeometryChange(for: Bool.self) {
-              $0.contentOffset.y + $0.contentInsets.top > 1
-            } action: { _, scrolled in
-              if scrollEdge.scrolledUnderHeader != scrolled {
-                scrollEdge.scrolledUnderHeader = scrolled
               }
             }
             .onChange(of: editorFocused) {

@@ -595,3 +595,62 @@ public final class ThreadComposerModel {
     } catch { if generation == ticket { failed = true } }
   }
 }
+
+nonisolated enum ThreadComposerScrollAnchor: Equatable, Sendable {
+  case top
+  case center
+  case bottom
+}
+
+nonisolated struct ThreadComposerVerticalSpan: Equatable, Sendable {
+  let minY: Double
+  let maxY: Double
+  var height: Double { max(0, maxY - minY) }
+}
+
+nonisolated enum ThreadComposerScrollPolicy {
+  /// Decides whether and how to scroll the thread list so the focused part's text field and
+  /// remaining count stay visible above the bottom tools without fighting caret tracking on
+  /// tall multi-line drafts.
+  static func anchor(
+    editorSpan: ThreadComposerVerticalSpan?,
+    rowSpan: ThreadComposerVerticalSpan?,
+    visibleRange: ClosedRange<Double>
+  ) -> ThreadComposerScrollAnchor? {
+    let viewportHeight = visibleRange.upperBound - visibleRange.lowerBound
+    guard viewportHeight > 0 else { return nil }
+    guard let editor = editorSpan else { return .center }
+    let tolerance = 1.0
+    if editor.minY >= visibleRange.lowerBound - tolerance
+      && editor.maxY <= visibleRange.upperBound + tolerance
+    {
+      return nil
+    }
+    if editor.height > viewportHeight {
+      if editor.maxY > visibleRange.lowerBound && editor.minY < visibleRange.upperBound {
+        return nil
+      }
+      return editor.maxY <= visibleRange.lowerBound ? .top : .bottom
+    }
+    let rowHeight = rowSpan?.height ?? editor.height
+    if rowHeight <= viewportHeight {
+      return editor.minY < visibleRange.lowerBound ? .top : .bottom
+    }
+    return .top
+  }
+
+  /// Returns the part ID whose focus/position should be restored after closing the detail sheet,
+  /// only if the part still exists and remains editable.
+  static func resumedPartID(
+    previousFocusedID: UUID?,
+    itemIDs: [UUID],
+    confirmedCount: Int,
+    canEdit: Bool
+  ) -> UUID? {
+    guard canEdit, let previousFocusedID,
+      let index = itemIDs.firstIndex(of: previousFocusedID),
+      index >= confirmedCount
+    else { return nil }
+    return previousFocusedID
+  }
+}

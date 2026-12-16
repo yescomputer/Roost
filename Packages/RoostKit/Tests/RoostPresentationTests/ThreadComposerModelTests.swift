@@ -552,5 +552,89 @@ import Testing
       #expect(!model.canPublish && model.emptyPart == 24)
       #expect(ThreadPublishCoordinator.unsupportedItem(in: editedGroupSnapshot()) == lastID)
     }
+
+    @Test func scrollPolicyKeepsEditorVisibleWithoutFightingTallCaretTracking() {
+      let viewport = 54.0...482.0  // 428pt visible height above bottom tools
+
+      // Already visible -> no jump.
+      #expect(
+        ThreadComposerScrollPolicy.anchor(
+          editorSpan: ThreadComposerVerticalSpan(minY: 120, maxY: 220),
+          rowSpan: ThreadComposerVerticalSpan(minY: 120, maxY: 280),
+          visibleRange: viewport
+        ) == nil)
+
+      // Bottom-clipped short part -> scroll bottom into view.
+      #expect(
+        ThreadComposerScrollPolicy.anchor(
+          editorSpan: ThreadComposerVerticalSpan(minY: 430, maxY: 530),
+          rowSpan: ThreadComposerVerticalSpan(minY: 430, maxY: 590),
+          visibleRange: viewport
+        ) == .bottom)
+
+      // Top-clipped short part -> scroll top into view.
+      #expect(
+        ThreadComposerScrollPolicy.anchor(
+          editorSpan: ThreadComposerVerticalSpan(minY: -20, maxY: 80),
+          rowSpan: ThreadComposerVerticalSpan(minY: -20, maxY: 140),
+          visibleRange: viewport
+        ) == .top)
+
+      // Row taller than viewport (e.g. attachments or AX5) while editor fits -> anchor top so
+      // text field and remaining count stay completely visible.
+      #expect(
+        ThreadComposerScrollPolicy.anchor(
+          editorSpan: ThreadComposerVerticalSpan(minY: 260, maxY: 520),
+          rowSpan: ThreadComposerVerticalSpan(minY: 260, maxY: 740),
+          visibleRange: viewport
+        ) == .top)
+
+      // 12-line tall editor taller than compact viewport and already intersecting -> do not
+      // yank away from the caret.
+      #expect(
+        ThreadComposerScrollPolicy.anchor(
+          editorSpan: ThreadComposerVerticalSpan(minY: 40, maxY: 360),
+          rowSpan: ThreadComposerVerticalSpan(minY: 40, maxY: 440),
+          visibleRange: 54.0...210.0
+        ) == nil)
+
+      // Tall editor scrolled completely off below -> bring back on screen.
+      #expect(
+        ThreadComposerScrollPolicy.anchor(
+          editorSpan: ThreadComposerVerticalSpan(minY: 300, maxY: 620),
+          rowSpan: ThreadComposerVerticalSpan(minY: 300, maxY: 700),
+          visibleRange: 54.0...210.0
+        ) == .bottom)
+
+      // Off-screen / unmeasured cell -> center it first.
+      #expect(
+        ThreadComposerScrollPolicy.anchor(
+          editorSpan: nil,
+          rowSpan: nil,
+          visibleRange: viewport
+        ) == .center)
+    }
+
+    @Test func resumedPartIDOnlyRestoresEditableUnconfirmedParts() {
+      let first = UUID()
+      let second = UUID()
+      let missing = UUID()
+      #expect(
+        ThreadComposerScrollPolicy.resumedPartID(
+          previousFocusedID: second, itemIDs: [first, second], confirmedCount: 1, canEdit: true
+        ) == second)
+      #expect(
+        ThreadComposerScrollPolicy.resumedPartID(
+          previousFocusedID: first, itemIDs: [first, second], confirmedCount: 1, canEdit: true
+        ) == nil)
+      #expect(
+        ThreadComposerScrollPolicy.resumedPartID(
+          previousFocusedID: missing, itemIDs: [first, second], confirmedCount: 0, canEdit: true
+        ) == nil)
+      #expect(
+        ThreadComposerScrollPolicy.resumedPartID(
+          previousFocusedID: second, itemIDs: [first, second], confirmedCount: 0, canEdit: false
+        ) == nil)
+    }
   }
 #endif

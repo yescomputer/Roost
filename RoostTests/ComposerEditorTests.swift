@@ -1,6 +1,11 @@
 import Foundation
 import Observation
+import RoostApplication
 import RoostDomain
+import RoostIdentity
+import RoostMedia
+import RoostPersistence
+import RoostPlatform
 import RoostProtocol
 import RoostText
 import SwiftUI
@@ -8,6 +13,42 @@ import Testing
 import UIKit
 
 @testable import RoostUI
+
+private actor ComposerLayoutTestUploadCommands: MediaUploadCommands {
+  func initialize(totalBytes: Int, mediaType: String, category: String, owner: AccountRef)
+    async throws -> String
+  {
+    throw PublishingError.unavailable
+  }
+  func append(
+    mediaID: String, segmentIndex: Int, segment: URL, owner: AccountRef,
+    progress: (@Sendable (Int) -> Void)?
+  ) async throws {
+    throw PublishingError.unavailable
+  }
+  func finalize(mediaID: String, originalMD5: String, owner: AccountRef) async throws
+    -> ProcessingState
+  {
+    throw PublishingError.unavailable
+  }
+  func status(mediaID: String, owner: AccountRef) async throws -> ProcessingState {
+    throw PublishingError.unavailable
+  }
+}
+
+private actor ComposerLayoutTestPublisher: PostCreating, ThreadPostVerifying {
+  nonisolated var capabilities: PostCreationCapabilities { [.standard] }
+  func create(
+    _ request: PostCreation, owner: AccountRef,
+    beforeSend: @escaping @Sendable () async throws -> Void,
+    onDispatched: @escaping @Sendable () -> Void
+  ) async throws -> PostIdentity {
+    throw PublishingError.unavailable
+  }
+  func detail(_ post: PostIdentity, owner: AccountRef) async throws -> ThreadPostDetail {
+    throw PublishingError.unavailable
+  }
+}
 
 @Suite(.serialized) @MainActor struct ComposerEditorTests {
   @Test func schedulingExplanationsNameSchedulingInsteadOfSavingToDrafts() {
@@ -336,5 +377,168 @@ import UIKit
     #expect(
       composing.height == expectedComposing.height
         && composing.isScrollEnabled == expectedComposing.isScrollEnabled)
+  }
+
+  private func makeAccountDatabase(owner: AccountRef) async throws -> PersistenceActor {
+    let database = try await PersistenceActor.open(inMemory: true)
+    let context = UUID()
+    try await database.beginLogin(account: owner.id, contextID: context)
+    try await database.installLogin(
+      AccountMetadata(
+        registration: AccountRegistration(id: owner.id, loginContextID: context),
+        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
+        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
+    try await database.commitLogin(contextID: context)
+    try await database.finishLoginCleanup(contextID: context)
+    return database
+  }
+
+  private func makeThreadModel(owner: AccountRef, texts: [String] = ["First part", ""]) async throws
+    -> (ThreadComposerModel, URL)
+  {
+    let database = try await makeAccountDatabase(owner: owner)
+    let drafts = DraftStore(persistence: database)
+    let threads = ThreadDraftStore(persistence: database)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let attachments = AttachmentStore(root: root)
+    let publisherDouble = ComposerLayoutTestPublisher()
+    let publishing = PublishCoordinator(
+      drafts: drafts, attachments: attachments,
+      uploader: MediaUploader(
+        commands: ComposerLayoutTestUploadCommands(), policy: try ProcessingWaitPolicy(),
+        scratch: root.appendingPathComponent("segments")),
+      publisher: publisherDouble,
+      category: { _, _ in "tweet_image" }, threadDrafts: threads,
+      threadMediaPolicy: .ordinary)
+    let coordinator = ThreadPublishCoordinator(
+      threads: threads, drafts: drafts, publishing: publishing, verifier: publisherDouble,
+      mediaPolicy: .ordinary)
+    let group = ThreadDraft(
+      owner: owner.id,
+      items: texts.map { Draft(owner: owner.id, target: .newPost, text: $0) })
+    let model = ThreadComposerModel(
+      owner: owner, group: group, threads: threads, drafts: drafts, attachments: attachments,
+      coordinator: coordinator, publishingAvailable: true)
+    await model.reload()
+    return (model, root)
+  }
+
+  @MainActor @Observable final class RenderedFramesBox {
+    var frames: [String: [CGRect]] = [:]
+    var dynamicType: DynamicTypeSize = .large
+  }
+
+  private struct HostedThreadComposerHarness: View {
+    let model: ThreadComposerModel
+    let box: RenderedFramesBox
+    let size: CGSize
+    var body: some View {
+      ThreadComposerView(model: model)
+        .frame(width: size.width, height: size.height)
+        .environment(\.locale, Locale(identifier: "en_US"))
+        .environment(\.dynamicTypeSize, box.dynamicType)
+        .onPreferenceChange(ComposerRenderedFramesKey.self) { box.frames = $0 }
+    }
+  }
+
+  private func findTextViews(in root: UIView) -> [UITextView] {
+    var result: [UITextView] = []
+    if let textView = root as? UITextView { result.append(textView) }
+    for subview in root.subviews { result.append(contentsOf: findTextViews(in: subview)) }
+    return result
+  }
+
+  private func findFirstCollectionView(in root: UIView) -> UICollectionView? {
+    if let collection = root as? UICollectionView { return collection }
+    for subview in root.subviews {
+      if let found = findFirstCollectionView(in: subview) { return found }
+    }
+    return nil
+  }
+
+  @Test func threadComposerKeepsFocusedPartAndRemainingCountAboveBottomTools() async throws {
+    let owner = AccountRef(id: AccountID(userID: "thread-layout-user"), sessionGeneration: 1)
+    let (model, root) = try await makeThreadModel(owner: owner, texts: ["First part", ""])
+    defer { try? FileManager.default.removeItem(at: root) }
+    let firstID = try #require(model.group.items.first?.id)
+    let secondID = try #require(model.group.items.last?.id)
+
+    let box = RenderedFramesBox()
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let oldKey = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    // Match the 440x956 simulator sheet space above keyboard+predictions (y 62..602 -> height 540).
+    let host = UIHostingController(
+      rootView: HostedThreadComposerHarness(
+        model: model, box: box, size: CGSize(width: 440, height: 540)))
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer {
+      window.endEditing(true)
+      window.isHidden = true
+      window.rootViewController = nil
+      oldKey?.makeKey()
+    }
+
+    let secondTextKey = "thread-text-" + secondID.uuidString
+    let secondRemainingKey = "thread-remaining-" + secondID.uuidString
+    try await waitForNativeFrame(timeout: .seconds(5)) {
+      host.view.layoutIfNeeded()
+      return box.frames[secondTextKey]?.first != nil
+        && box.frames["thread-tools"]?.first != nil
+        && self.findTextViews(in: host.view).count >= 2
+    }
+
+    // Focus Part 2 and assert List stops above thread-tools and Part 2 input + count stay above it.
+    let textViews = findTextViews(in: host.view)
+      .sorted { $0.convert($0.bounds, to: nil).minY < $1.convert($1.bounds, to: nil).minY }
+    let secondTextView = try #require(textViews.last)
+    _ = secondTextView.becomeFirstResponder()
+
+    let collectionView = try #require(findFirstCollectionView(in: host.view))
+    let toolsFrame = try #require(box.frames["thread-tools"]?.first)
+    let listFrame = collectionView.convert(collectionView.bounds, to: nil)
+    #expect(
+      listFrame.maxY <= toolsFrame.minY + 1,
+      "List \(listFrame) overlaps thread-tools \(toolsFrame)")
+
+    try await waitForNativeFrame(timeout: .seconds(5)) {
+      host.view.layoutIfNeeded()
+      guard let textFrame = box.frames[secondTextKey]?.first,
+        let remainingFrame = box.frames[secondRemainingKey]?.first,
+        let tools = box.frames["thread-tools"]?.first
+      else { return false }
+      return textFrame.maxY <= tools.minY + 1 && remainingFrame.maxY <= tools.minY + 1
+    }
+    let textFrame = try #require(box.frames[secondTextKey]?.first)
+    let remainingFrame = try #require(box.frames[secondRemainingKey]?.first)
+    let finalToolsFrame = try #require(box.frames["thread-tools"]?.first)
+    #expect(
+      textFrame.maxY <= finalToolsFrame.minY + 1,
+      "Part 2 text \(textFrame) overlapped thread-tools \(finalToolsFrame)")
+    #expect(
+      remainingFrame.maxY <= finalToolsFrame.minY + 1,
+      "Part 2 remaining \(remainingFrame) overlapped thread-tools \(finalToolsFrame)")
+
+    // Largest accessibility size: Part 1 input + remaining count stay above thread-tools.
+    box.dynamicType = .accessibility5
+    let firstTextKey = "thread-text-" + firstID.uuidString
+    let firstRemainingKey = "thread-remaining-" + firstID.uuidString
+    if let firstTextView = findTextViews(in: host.view)
+      .sorted(by: { $0.convert($0.bounds, to: nil).minY < $1.convert($1.bounds, to: nil).minY })
+      .first
+    {
+      _ = firstTextView.becomeFirstResponder()
+    }
+    try await waitForNativeFrame(timeout: .seconds(5)) {
+      host.view.layoutIfNeeded()
+      guard let firstText = box.frames[firstTextKey]?.first,
+        let firstRemaining = box.frames[firstRemainingKey]?.first,
+        let tools = box.frames["thread-tools"]?.first
+      else { return false }
+      return firstText.maxY <= tools.minY + 1 && firstRemaining.maxY <= tools.minY + 1
+    }
   }
 }

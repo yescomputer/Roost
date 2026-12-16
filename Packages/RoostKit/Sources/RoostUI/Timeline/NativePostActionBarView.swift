@@ -10,7 +10,7 @@
   @MainActor final class NativePlainActionItem: UIControl {
     private let iconView = UIImageView()
     private let countLabel = UILabel()
-    private static let symbolConfig = UIImage.SymbolConfiguration(textStyle: .body)
+    private static let symbolConfig = UIImage.SymbolConfiguration(textStyle: .subheadline)
     private static let countFont: UIFont = {
       let base = UIFont.preferredFont(
         forTextStyle: .footnote,

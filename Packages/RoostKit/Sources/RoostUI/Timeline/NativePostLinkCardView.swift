@@ -110,10 +110,11 @@
 
     private func updateColors() {
       let quat = UIColor.quaternaryLabel.resolvedColor(with: traitCollection)
-      backgroundColor = quat.withAlphaComponent(0.3)
+      let baseAlpha = quat.cgColor.alpha
+      backgroundColor = quat.withAlphaComponent(baseAlpha * 0.3)
       layer.borderColor = quat.cgColor
       coverBackgroundView.backgroundColor =
-        coverFillsMode ? .clear : quat.withAlphaComponent(0.5)
+        coverFillsMode ? .clear : quat.withAlphaComponent(baseAlpha * 0.5)
     }
 
     @objc private func handleTap() {

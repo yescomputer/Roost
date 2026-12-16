@@ -135,8 +135,12 @@
       headerView.isHidden = true
       contentView.addSubview(headerView)
 
-      headerMenuButton.tintColor = UIColor(PostActionBar.iconColor)
-      headerMenuButton.setImage(PostMenuUIKitBuilder.symbolImage("ellipsis"), for: .normal)
+      var menuConfig = UIButton.Configuration.plain()
+      menuConfig.image = PostMenuUIKitBuilder.symbolImage("ellipsis")?
+        .withConfiguration(UIImage.SymbolConfiguration(textStyle: .subheadline))
+      menuConfig.baseForegroundColor = UIColor(PostActionBar.iconColor)
+      menuConfig.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 0, trailing: 0)
+      headerMenuButton.configuration = menuConfig
       headerMenuButton.showsMenuAsPrimaryAction = true
       headerMenuButton.accessibilityIdentifier = "feedback-menu"
       headerMenuButton.accessibilityLabel = String(localized: "More post actions")

@@ -328,7 +328,7 @@
       if playControl.isEnabled != enabled { playControl.isEnabled = enabled }
       if playControl.isSelected != running { playControl.setSelectedState(running) }
       let symChanged = playControl.setSymbol(
-        running ? "pause.fill" : "play.fill", emphasized: false)
+        running ? "pause.fill" : "play.fill", emphasized: true)
       let titleChanged = playControl.title(for: .normal) != title
       if titleChanged { playControl.setTitle(title, for: .normal) }
       playControl.setTint(.white)

@@ -369,7 +369,7 @@
 
     private func updateCardColors() {
       let quat = UIColor.quaternaryLabel.resolvedColor(with: traitCollection)
-      backgroundColor = quat.withAlphaComponent(0.3)
+      backgroundColor = quat.withAlphaComponent(quat.cgColor.alpha * 0.3)
       layer.borderColor = quat.cgColor
     }
 

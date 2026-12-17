@@ -59,7 +59,6 @@
     @Namespace private var threadListSpace
 
     private var isEditingParts: Bool { editMode.isEditing || refreshingEditMode }
-    private static let addPartRowID = "thread-add-part-row"
 
     var body: some View {
       NavigationStack {
@@ -140,7 +139,7 @@
                     ? readingAccent : Color.secondary
                 )
                 .disabled(!model.canAdd || refreshingEditMode)
-                .id(Self.addPartRowID)
+                .id(ThreadComposerScrollPolicy.addPartRowID)
                 .accessibilityIdentifier("thread-add-part")
               } header: {
                 Text("Thread parts")
@@ -342,7 +341,12 @@
           }
           .onChange(of: listViewport) {
             if let partID = focusedPart {
-              scrollPartIfNeeded(partID, proxy: proxy, animated: false)
+              if pendingAddedPartID == partID {
+                scheduleScrollToPart(
+                  partID, proxy: proxy, settleAfterKeyboard: false, includeFooter: true)
+              } else {
+                scrollPartIfNeeded(partID, proxy: proxy, animated: false)
+              }
             }
           }
           .onChange(of: model.group.items.map(\.attachments.count)) {
@@ -503,10 +507,24 @@
     ) async {
       scrollPartIfNeeded(partID, proxy: proxy, animated: animated)
       guard includeFooter, shouldRevealFooter(for: partID) else { return }
-      // Scroll the trailing "Add part" row slightly above bottom; List ignores off-screen footers.
+      // Scroll "Add part" high enough to mount the section footer, then scroll the footer itself
+      // to the bottom edge so it stays visible above the bottom tools and keyboard.
+      let anchorY = ThreadComposerScrollPolicy.footerRevealAnchorY(
+        footerSpan: geometryStore.footerSpan, visibleRange: geometryStore.visibleRange)
       performScroll(
-        proxy: proxy, id: Self.addPartRowID, anchor: UnitPoint(x: 0.5, y: 0.85), animated: animated)
+        proxy: proxy, id: ThreadComposerScrollPolicy.addPartRowID,
+        anchor: UnitPoint(x: 0.5, y: anchorY), animated: animated)
       await Task.yield()
+      guard !Task.isCancelled else { return }
+      if shouldRevealFooter(for: partID),
+        ThreadComposerScrollPolicy.needsFooterReveal(
+          footerSpan: geometryStore.footerSpan, visibleRange: geometryStore.visibleRange)
+      {
+        performScroll(
+          proxy: proxy, id: ThreadComposerScrollPolicy.emptyPartFooterID,
+          anchor: .bottom, animated: false)
+        await Task.yield()
+      }
       if !Task.isCancelled { scrollPartIfNeeded(partID, proxy: proxy, animated: false) }
     }
 
@@ -753,30 +771,6 @@
       ComposerRemainingCount(
         remaining: model.displayRemaining(for: itemID),
         identifier: "thread-remaining-" + itemID.uuidString)
-    }
-  }
-
-  private struct ThreadPartsFooter: View {
-    let model: ThreadComposerModel
-    let itemCount: Int
-    let listSpace: Namespace.ID
-    let geometryStore: ThreadComposerGeometryStore
-
-    var body: some View {
-      if itemCount < 2 {
-        Text("Add at least two parts to publish.")
-      } else if let index = model.emptyPart {
-        Text("Part \(index + 1) is empty. Write it or remove it to publish.")
-          .reportComposerFrame("thread-empty-part")
-          .accessibilityIdentifier("thread-empty-part")
-          .onGeometryChange(for: ThreadComposerVerticalSpan.self) { proxy in
-            let frame = proxy.frame(in: .named(listSpace))
-            return ThreadComposerVerticalSpan(minY: frame.minY, maxY: frame.maxY)
-          } action: { span in
-            geometryStore.footerSpan = span
-          }
-          .onDisappear { geometryStore.footerSpan = nil }
-      }
     }
   }
 

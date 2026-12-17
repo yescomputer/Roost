@@ -142,6 +142,25 @@ private actor ToggleFailThreadStore: ThreadDraftStoring {
       ThreadComposerScrollPolicy.canRevealFooterWithEditor(
         editorSpan: ThreadComposerVerticalSpan(minY: 0, maxY: 120),
         footerSpan: nil, visibleRange: 0...300))
+
+    // In a tight keyboard viewport (~380 pt), the "Add part" row must scroll above 0.85 so the
+    // 30 pt empty-part footer + section spacing clears the bottom tools; at AX sizes it climbs higher.
+    let regularFooter = ThreadComposerVerticalSpan(minY: 540, maxY: 570)
+    let largeFooter = ThreadComposerVerticalSpan(minY: 540, maxY: 620)
+    let regularAnchor = ThreadComposerScrollPolicy.footerRevealAnchorY(
+      footerSpan: regularFooter, visibleRange: 170...550)
+    let largeAnchor = ThreadComposerScrollPolicy.footerRevealAnchorY(
+      footerSpan: largeFooter, visibleRange: 170...550)
+    #expect(regularAnchor < 0.85)
+    #expect(largeAnchor < regularAnchor)
+    #expect(largeAnchor >= 0.0)
+    #expect(
+      ThreadComposerScrollPolicy.needsFooterReveal(
+        footerSpan: regularFooter, visibleRange: 170...550))
+    #expect(
+      !ThreadComposerScrollPolicy.needsFooterReveal(
+        footerSpan: ThreadComposerVerticalSpan(minY: 514, maxY: 544), visibleRange: 170...550))
+    #expect(ThreadComposerScrollPolicy.needsFooterReveal(footerSpan: nil, visibleRange: 170...550))
   }
 
   @Test @MainActor func threadModelAddReturnsNewIDAndNilOnConflictOrLimit() async throws {
@@ -247,5 +266,28 @@ private actor ToggleFailThreadStore: ThreadDraftStoring {
     let tools = try #require(box.frames["composer-insert-tools"]?.first)
     #expect(hint.maxY <= tools.minY + 0.5)
     #expect(add.maxY <= tools.minY + 0.5)
+  }
+
+  @Test func threadFooterRevealAnchorHandlesTightKeyboardTallEditAndAccessibilitySizes() {
+    let keyboardViewport = 170.0...550.0
+    let editViewport = 120.0...870.0
+    let regularFooter = ThreadComposerVerticalSpan(minY: 540, maxY: 570)
+    let largeFooter = ThreadComposerVerticalSpan(minY: 540, maxY: 620)
+
+    let kbAnchor = ThreadComposerScrollPolicy.footerRevealAnchorY(
+      footerSpan: regularFooter, visibleRange: keyboardViewport)
+    let axAnchor = ThreadComposerScrollPolicy.footerRevealAnchorY(
+      footerSpan: largeFooter, visibleRange: keyboardViewport)
+    let editAnchor = ThreadComposerScrollPolicy.footerRevealAnchorY(
+      footerSpan: regularFooter, visibleRange: editViewport)
+    let tinyAnchor = ThreadComposerScrollPolicy.footerRevealAnchorY(
+      footerSpan: largeFooter, visibleRange: 0...40)
+
+    #expect(kbAnchor < 0.85 && kbAnchor > 0.5)
+    #expect(axAnchor < kbAnchor && axAnchor >= 0.0)
+    #expect(editAnchor == 0.85)
+    #expect(tinyAnchor == 0.0)
+    #expect(
+      ThreadComposerScrollPolicy.footerRevealAnchorY(footerSpan: nil, visibleRange: 0...0) == 0.85)
   }
 }

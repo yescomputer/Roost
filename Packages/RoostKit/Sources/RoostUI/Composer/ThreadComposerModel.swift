@@ -745,6 +745,32 @@ nonisolated enum ThreadComposerScrollPolicy {
     return editorSpan.height < viewportHeight * 0.75
   }
 
+  static let addPartRowID = "thread-add-part-row"
+  static let emptyPartFooterID = "thread-empty-part-footer"
+
+  /// Computes the `UnitPoint.y` for scrolling the trailing "Add part" row so the section footer
+  /// below it clears `visibleRange.upperBound` (above the bottom tools and keyboard).
+  static func footerRevealAnchorY(
+    footerSpan: ThreadComposerVerticalSpan?,
+    visibleRange: ClosedRange<Double>
+  ) -> Double {
+    let viewportHeight = visibleRange.upperBound - visibleRange.lowerBound
+    guard viewportHeight > 0 else { return 0.85 }
+    let rowHeight = 44.0
+    let neededBelow = (footerSpan?.height ?? 44.0) + 28.0
+    let raw = 1.0 - neededBelow / max(1.0, viewportHeight - rowHeight)
+    return min(0.85, max(0.0, raw))
+  }
+
+  /// Returns whether the empty-part footer is still unmeasured or clipped below `visibleRange`.
+  static func needsFooterReveal(
+    footerSpan: ThreadComposerVerticalSpan?,
+    visibleRange: ClosedRange<Double>
+  ) -> Bool {
+    guard let footerSpan else { return true }
+    return footerSpan.maxY > visibleRange.upperBound + 0.5
+  }
+
   /// Returns the part ID to focus after adding a part, or `nil` in edit mode or when editing
   /// is currently unavailable.
   static func postAddFocusID(

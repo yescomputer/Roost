@@ -99,4 +99,29 @@
         .fixedSize(horizontal: false, vertical: true).background(.bar)
     }
   }
+
+  struct ThreadPartsFooter: View {
+    let model: ThreadComposerModel
+    let itemCount: Int
+    let listSpace: Namespace.ID
+    let geometryStore: ThreadComposerGeometryStore
+
+    var body: some View {
+      if itemCount < 2 {
+        Text("Add at least two parts to publish.")
+      } else if let index = model.emptyPart {
+        Text("Part \(index + 1) is empty. Write it or remove it to publish.")
+          .reportComposerFrame("thread-empty-part")
+          .accessibilityIdentifier("thread-empty-part")
+          .id(ThreadComposerScrollPolicy.emptyPartFooterID)
+          .onGeometryChange(for: ThreadComposerVerticalSpan.self) { proxy in
+            let frame = proxy.frame(in: .named(listSpace))
+            return ThreadComposerVerticalSpan(minY: frame.minY, maxY: frame.maxY)
+          } action: { span in
+            geometryStore.footerSpan = span
+          }
+          .onDisappear { geometryStore.footerSpan = nil }
+      }
+    }
+  }
 #endif

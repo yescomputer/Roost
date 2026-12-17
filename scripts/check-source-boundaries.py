@@ -686,8 +686,6 @@ def check_preference_persistence_boundaries(root: Path) -> None:
     test_dirs = [
         root / 'Packages/RoostKit/Tests',
         root / 'RoostTests',
-        root / 'RoostUITests',
-        root / 'RoostUITestSupport',
     ]
     all_files = [
         (path, False) for d in source_dirs if d.is_dir() for path in sorted(d.rglob('*.swift'))

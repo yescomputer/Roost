@@ -13,7 +13,6 @@ from verification import (
     timestamp,
 )
 
-from ui_test_plan import SMOKE_TESTS, selected_methods
 
 
 def test_runner_environment(environment):
@@ -48,24 +47,16 @@ def app_selection(plan, only_tests=None, root=ROOT):
         requested = [name.removesuffix('()') for name in only_tests]
         if len(requested) != len(set(requested)) or any(not name for name in requested):
             raise ValueError('Select unique non-empty test identifiers')
-        if plan == 'Roost-Unit':
-            allowed_targets = {'RoostTests', *declared_package_targets(root)}
-            for name in requested:
-                parts = name.split('/')
-                if not (1 <= len(parts) <= 3) or any(not part for part in parts) or parts[0] not in allowed_targets:
-                    raise ValueError('Select valid unit test targets, suites or methods from Roost-Unit')
-        elif plan in {'Roost-UI', 'Roost-Perf'}:
-            allowed = {'RoostUITests/' + name.removesuffix('()') for name in selected_methods(root, plan)}
-            if not set(requested) <= allowed:
-                raise ValueError('Select unique complete case names from the requested ordinary plan')
-        else:
-            raise ValueError('Selected ordinary cases require Unit, UI or Perf, not Smoke')
-    selection = ['-workspace', 'Roost.xcworkspace', '-scheme', 'Roost', '-testPlan',
-                 'Roost-UI' if plan == 'Roost-Smoke' else plan]
+        if plan != 'Roost-Unit':
+            raise ValueError('Only Roost-Unit is supported')
+        allowed_targets = {'RoostTests', *declared_package_targets(root)}
+        for name in requested:
+            parts = name.split('/')
+            if not (1 <= len(parts) <= 3) or any(not part for part in parts) or parts[0] not in allowed_targets:
+                raise ValueError('Select valid unit test targets, suites or methods from Roost-Unit')
+    selection = ['-workspace', 'Roost.xcworkspace', '-scheme', 'Roost', '-testPlan', plan]
     if only_tests:
         selection += ['-only-testing:' + name.removesuffix('()') for name in only_tests]
-    if plan == 'Roost-Smoke':
-        selection += ['-only-testing:' + test for test in SMOKE_TESTS]
     return selection
 
 
@@ -98,7 +89,7 @@ def verify_target_scope(row, expected):
 
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('plan', choices=['Roost-Unit', 'Roost-UI', 'Roost-Perf', 'Roost-Smoke'])
+    parser.add_argument('plan', choices=['Roost-Unit'])
     parser.add_argument('--only-testing', action='append', metavar='TARGET[/SUITE[/METHOD]]')
     parser.add_argument('--result-root', type=Path,
                         help='Directory for result bundles and logs; defaults to .build/results; each purpose replaces its previous output')
@@ -137,18 +128,15 @@ def run(args, selection, environment, destination):
         purpose, root=ROOT, output_root=args.result_root.expanduser() if args.result_root else None,
         before_replace=invalidate)
     shared_derived = ROOT / '.build/DerivedData'
-    if args.plan == 'Roost-Unit':
-        if args.only_testing:
-            expected_targets = sorted({name.split('/', 1)[0] for name in args.only_testing})
-        else:
-            manifest = json.loads(capture([
-                'xcrun', 'swift', 'package', '--package-path', 'Packages/RoostKit', 'dump-package']))
-            expected_targets = ['RoostTests', *package_test_targets(manifest)]
+    if args.only_testing:
+        expected_targets = sorted({name.split('/', 1)[0] for name in args.only_testing})
     else:
-        expected_targets = ['RoostUITests']
+        manifest = json.loads(capture([
+            'xcrun', 'swift', 'package', '--package-path', 'Packages/RoostKit', 'dump-package']))
+        expected_targets = ['RoostTests', *package_test_targets(manifest)]
     runs = [('app', ROOT, selection, shared_derived,
              ['CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-'], expected_targets)]
-    kinds = ['summary', 'tests'] + (['metrics'] if args.plan == 'Roost-Perf' else [])
+    kinds = ['summary', 'tests']
     for name, cwd, run_selection, derived, signing, targets in runs:
         result = directory / f'{name}.xcresult'
         command = ['xcodebuild', 'test', *run_selection, '-configuration', 'Debug',
@@ -187,30 +175,22 @@ def run(args, selection, environment, destination):
     evidence['state'] = 'finished'
     evidence['inputsUnchanged'] = inputs == input_digests() and actual_environment == execution_environment('iOS Simulator')
     evidence['passed'] = evidence['inputsUnchanged'] and all(r['scopeVerified'] for r in evidence['runs'])
-    if args.plan == 'Roost-Smoke':
-        observed = {t['id'].removesuffix('()'): t['result'] for r in evidence['runs'] for t in r['tests']}
-        evidence['passed'] &= (set(observed) == set(SMOKE_TESTS)
-                               and all(value == 'Passed' for value in observed.values()))
     if args.only_testing:
         requested = {name.removesuffix('()') for name in args.only_testing}
         evidence['requestedCases'] = sorted(requested)
-        if args.plan in {'Roost-UI', 'Roost-Perf'}:
-            observed = {t['id'].removesuffix('()'): t['result'] for r in evidence['runs'] for t in r['tests']}
-            evidence['passed'] &= set(observed) == requested and all(v == 'Passed' for v in observed.values())
-        else:
-            observed = {}
-            for r in evidence['runs']:
-                for t in r['tests']:
-                    observed.setdefault(t['id'].removesuffix('()'), []).append(t['result'])
-            for item in requested:
-                parts = item.split('/')
-                if len(parts) == 3:
-                    outcomes = observed.get(item, [])
-                    evidence['passed'] &= bool(outcomes) and all(v == 'Passed' for v in outcomes)
-                elif len(parts) == 2:
-                    prefix = item + '/'
-                    matched = [v for k, vs in observed.items() if k.startswith(prefix) for v in vs]
-                    evidence['passed'] &= bool(matched) and all(v == 'Passed' for v in matched)
+        observed = {}
+        for r in evidence['runs']:
+            for t in r['tests']:
+                observed.setdefault(t['id'].removesuffix('()'), []).append(t['result'])
+        for item in requested:
+            parts = item.split('/')
+            if len(parts) == 3:
+                outcomes = observed.get(item, [])
+                evidence['passed'] &= bool(outcomes) and all(v == 'Passed' for v in outcomes)
+            elif len(parts) == 2:
+                prefix = item + '/'
+                matched = [v for k, vs in observed.items() if k.startswith(prefix) for v in vs]
+                evidence['passed'] &= bool(matched) and all(v == 'Passed' for v in matched)
     # Selected cases retain their own current scope and never overwrite the full-plan summary.
     atomic_json(EVIDENCE / f'{purpose}.json', evidence)
     if not evidence['passed']:

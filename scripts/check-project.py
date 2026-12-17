@@ -9,8 +9,6 @@ from pathlib import Path
 
 
 from apple_environment import valid_destination_spec
-from ui_test_plan import declared_methods, resolve_target_methods
-from verification import docs_root
 from xcode_project import parse_project
 
 
@@ -77,21 +75,6 @@ def auxiliary_workflows(root):
                 raise ValueError(f'Workflow {path.name} contains an unpinned action reference: {line.strip()}')
         if 'persist-credentials: false' not in text:
             raise ValueError(f'Workflow {path.name} must disable checkout credential persistence')
-
-
-def mapped_ui_tests(mappings, plans, declared=None):
-    required = {test.split('/', 1)[1] for row in mappings.values() for test in row['tests']
-                if test.startswith('RoostUITests/')}
-    selected = set()
-    for plan in plans:
-        for target in plan['testTargets']:
-            if 'selectedTests' in target:
-                selected.update(target.get('selectedTests', []))
-            elif declared is not None:
-                selected.update(resolve_target_methods(target, declared))
-    missing = required - selected
-    if missing:
-        raise ValueError('Mapped UI cases missing from UI / Perf plans: ' + ', '.join(sorted(missing)))
 
 
 def parse_files(root):
@@ -171,8 +154,9 @@ def destination(value):
 def synthetic_concurrency_parity(root):
     pbx = (root / 'Roost.xcodeproj/project.pbxproj').read_text(encoding='utf-8')
     pkg = (root / 'Packages/RoostKit/Package.swift').read_text(encoding='utf-8')
-    if 'RoostDevelopment' in pbx:
-        raise ValueError('Xcode project still references legacy RoostDevelopment target name')
+    for legacy in ('RoostDevelopment', 'RoostSynthetic'):
+        if legacy in pbx:
+            raise ValueError(f'Xcode project still references removed {legacy} target name')
     required_pkg = [
         'MemberImportVisibility',
         'ExistentialAny',
@@ -183,47 +167,6 @@ def synthetic_concurrency_parity(root):
     for flag in required_pkg:
         if f'.enableUpcomingFeature("{flag}")' not in pkg:
             raise ValueError(f'Package.swift missing required Swift 6 feature {flag}')
-    for cfg in ('Debug', 'Release'):
-        m = re.search(
-            rf'/\* {cfg} configuration for PBXNativeTarget "RoostSynthetic" \*/ = \{{(.*?)\n\t\t\}};',
-            pbx,
-            re.DOTALL,
-        )
-        if not m:
-            raise ValueError(f'Missing {cfg} configuration for Xcode target RoostSynthetic')
-        block = m.group(1)
-        for setting in (
-            'SWIFT_APPROACHABLE_CONCURRENCY = YES;',
-            'SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;',
-            'SWIFT_STRICT_CONCURRENCY = complete;',
-            'SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;',
-            'SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY = YES;',
-            'SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT = YES;',
-            'SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;',
-        ):
-            if setting not in block:
-                raise ValueError(f'RoostSynthetic {cfg} config missing {setting}')
-    # Verify RoostSyntheticStatic is linked only in Roost Debug and absent from Release & extensions.
-    roost_debug = re.search(
-        r'/\* Debug configuration for PBXNativeTarget "Roost" \*/ = \{(.*?)\n\t\t\};',
-        pbx, re.DOTALL,
-    )
-    roost_release = re.search(
-        r'/\* Release configuration for PBXNativeTarget "Roost" \*/ = \{(.*?)\n\t\t\};',
-        pbx, re.DOTALL,
-    )
-    if not roost_debug or 'RoostSyntheticStatic/libRoostSynthetic.a' not in roost_debug.group(1):
-        raise ValueError('Roost Debug config must link RoostSyntheticStatic/libRoostSynthetic.a')
-    if not roost_release or 'RoostSynthetic' in roost_release.group(1):
-        raise ValueError('Roost Release config must not reference RoostSynthetic')
-    for ext in ('RoostShareExtension', 'RoostActionExtension'):
-        for cfg in ('Debug', 'Release'):
-            em = re.search(
-                rf'/\* {cfg} configuration for PBXNativeTarget "{ext}" \*/ = \{{(.*?)\n\t\t\}};',
-                pbx, re.DOTALL,
-            )
-            if em and 'RoostSynthetic' in em.group(1):
-                raise ValueError(f'{ext} {cfg} config must not reference RoostSynthetic')
 
 
 def strict_memory_safety(project, package):
@@ -256,13 +199,6 @@ def validate(root=ROOT):
     strict_memory_safety(
         parse_project((root / 'Roost.xcodeproj/project.pbxproj').read_text(encoding='utf-8')),
         (root / 'Packages/RoostKit/Package.swift').read_text(encoding='utf-8'))
-    docs = docs_root(root)
-    if docs is not None:
-        declared, _ = declared_methods(root)
-        mapped_ui_tests(json.loads((docs / 'status/acceptance-map.json').read_text())['scenarios'],
-                        [json.loads((root / f'TestPlans/{name}.xctestplan').read_text())
-                         for name in ['Roost-UI', 'Roost-Perf']],
-                        declared=declared)
     signing_path = root / 'Config/Signing.xcconfig'
     signing = signing_settings(signing_path) if signing_path.is_file() else None
     app_groups(plistlib.loads((root / 'Roost/Roost.entitlements').read_bytes()),

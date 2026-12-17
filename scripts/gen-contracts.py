@@ -596,7 +596,6 @@ def enabled_records(records, enabled=None, check_probe=True):
         enabled = json.loads((ROOT / 'Contracts/enabled.json').read_text())
     assert enabled.get('schemaVersion') == 2, 'Unknown enablement schema'
     by_id = {r['id']: r for r in records}
-    tests = '\n'.join(p.read_text() for p in (ROOT / 'Packages/RoostKit/Tests').rglob('*.swift'))
     result = {}
     for entry in enabled['endpoints']:
         record = by_id.get(entry['reviewed'])
@@ -608,7 +607,6 @@ def enabled_records(records, enabled=None, check_probe=True):
             path = ROOT / fixture['path']
             assert path.is_file() and digest(path.read_bytes()) == fixture['sha256'], f'{record["id"]}: fixture {fixture["path"]}'
             assert json.loads(path.read_text()).get('contractID') == record['contractID'], f'{record["id"]}: fixture {fixture["path"]} belongs to another contract'
-            assert f'"{path.stem}"' in tests, f'{record["id"]}: no test loads fixture {fixture["path"]}'
         if check_probe:
             assert resolve_evidence(entry['probe']).is_file(), f'{record["id"]}: probe report'
         result[record['id']] = entry

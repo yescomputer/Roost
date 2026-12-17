@@ -5,7 +5,6 @@ import json
 import re
 import subprocess
 from verification import EVIDENCE, ROOT, docs_root, execution_environment, input_digests, matching_inputs
-from ui_test_plan import selected_methods
 
 
 def mask_swift(source):
@@ -73,14 +72,13 @@ def declared_tests(root):
     manifest = (root / 'Packages/RoostKit/Package.swift').read_text()
     targets = re.findall(r'\.testTarget\(\s*name:\s*"(\w+)"', manifest)
     locations = [(name, root / 'Packages/RoostKit/Tests' / name) for name in targets]
-    locations += [(name, root / name) for name in ['RoostTests', 'RoostUITests']]
+    locations += [(name, root / name) for name in ['RoostTests']]
     declaration = re.compile(r'\b(?:struct|class|enum|actor|extension)\s+(?P<type>\w+(?:\.\w+)*)[^{};]*\{'
                              r'|(?P<brace>[{}])|\bfunc\s+(?P<method>\w+)\s*\(')
     tests = set()
     for target, directory in locations:
         sources = [mask_swift(path.read_text()) for path in directory.rglob('*.swift')]
-        support = [mask_swift(p.read_text()) for p in (root / 'RoostUITestSupport').rglob('*.swift')]
-        parents = {match[1]: set(re.findall(r'\w+', match[2])) for source in sources + support
+        parents = {match[1]: set(re.findall(r'\w+', match[2])) for source in sources
                    for match in re.finditer(r'\bclass\s+(\w+)\s*:\s*([^{}]+)\{', source)}
         xctest_suites = {'XCTestCase'}
         while inherited := {name for name, bases in parents.items() if bases & xctest_suites} - xctest_suites:
@@ -113,8 +111,6 @@ def declared_tests(root):
 def validate_mapping(scenarios, mappings, root):
     assert set(mappings) <= {r['id'] for r in scenarios}, 'unknown acceptance ID'
     declared = declared_tests(root)
-    ui = {'RoostUITests/' + name for plan in ['Roost-UI', 'Roost-Perf']
-          for name in selected_methods(root, plan)}
     unit = json.loads((root / 'TestPlans/Roost-Unit.xctestplan').read_text())['testTargets']
     assert any(row['target']['name'] == 'RoostTests' and not row.get('skippedTests')
                and not row.get('selectedTests') and not row.get('skipped') for row in unit), 'App unit target excluded'
@@ -131,7 +127,6 @@ def validate_mapping(scenarios, mappings, root):
             assert mapping['remaining'], f'{key}: partial coverage needs a declared gap'
         for test in tests:
             assert test in declared, f'{key}: test target, suite or method missing: {test}'
-            assert not test.startswith('RoostUITests/') or test in ui, f'{key}: UI test is absent from its plan: {test}'
 
 
 def state(mapping, evidence, inputs):
@@ -198,7 +193,7 @@ def main():
     mappings = json.loads((docs / 'status/acceptance-map.json').read_text())['scenarios']
     validate_mapping(scenarios, mappings, ROOT)
     if args.check:
-        print(f'PASS: acceptance map; {len(mappings)} scenarios; exact targets, suites, methods and UI plan membership')
+        print(f'PASS: acceptance map; {len(mappings)} scenarios; exact targets, suites and methods')
         return
     evidence = [json.loads(p.read_text()) for p in sorted(EVIDENCE.glob('Roost-*.json'))]
     inputs = input_digests()

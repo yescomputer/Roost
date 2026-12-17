@@ -23,7 +23,6 @@ def module(name):
 
 coverage = module('acceptance-coverage')
 redactor = module('fixtures-redact')
-performance = module('perf-report')
 ios_tests = module('run-ios-tests')
 import verification
 from verification import test_cases
@@ -79,18 +78,13 @@ class VerificationTests(unittest.TestCase):
             with self.subTest(changes=changes):
                 self.assertFalse(ios_tests.verify_target_scope(dict(row, **changes), targets)['scopeVerified'])
 
-    def test_selected_unit_and_ui_cases_are_validated_and_do_not_expand_scope(self):
-        case = ios_tests.SMOKE_TESTS[0]
-        selected = ios_tests.app_selection('Roost-UI', [case])
-        self.assertEqual([x for x in selected if x.startswith('-only-testing:')],
-                         ['-only-testing:' + case])
+    def test_selected_unit_cases_are_validated_and_do_not_expand_scope(self):
         unit_selected = ios_tests.app_selection('Roost-Unit', ['RoostTests', 'RoostDomainTests/Suite/testCase()'])
         self.assertEqual([x for x in unit_selected if x.startswith('-only-testing:')],
                          ['-only-testing:RoostTests', '-only-testing:RoostDomainTests/Suite/testCase'])
-        for plan, names in [('Roost-UI', [case, case]), ('Roost-Smoke', [case]),
-                            ('Roost-UI', ['RoostUITests']),
-                            ('Roost-Perf', [case]),
-                            ('Roost-UI', ['RoostUITests/RoostUITests/testMissing']),
+        for plan, names in [('Roost-UI', ['RoostTests']), ('Roost-Smoke', ['RoostTests']),
+                            ('Roost-Perf', ['RoostTests']),
+                            ('Roost-Unit', ['RoostTests', 'RoostTests']),
                             ('Roost-Unit', ['UnknownTarget/Suite']),
                             ('Roost-Unit', ['RoostTests/Suite/Method/Extra'])]:
             with self.subTest(plan=plan, names=names), self.assertRaises(ValueError):
@@ -103,17 +97,6 @@ class VerificationTests(unittest.TestCase):
         test = self.evidence([{'id': 'Suite/test()', 'result': 'Passed'}])
         self.assertEqual(coverage.state(mapping, [build, test], self.inputs)[0], 'passed')
 
-    def test_smoke_selection_cannot_expand_to_the_full_ui_or_live_suite(self):
-        selected = ios_tests.app_selection('Roost-Smoke')
-        only = [value.removeprefix('-only-testing:') for value in selected
-                if value.startswith('-only-testing:')]
-        self.assertEqual(set(only), set(ios_tests.SMOKE_TESTS))
-        self.assertEqual(len(only), 3)
-        self.assertTrue(all('Live' not in value for value in only))
-        self.assertEqual(selected[selected.index('-testPlan') + 1], 'Roost-UI')
-        self.assertFalse(any(value.startswith('-only-testing:')
-                             for value in ios_tests.app_selection('Roost-UI')))
-
     def test_excluded_scope_never_becomes_passed_or_a_missing_test(self):
         mapping = {'scope': 'excluded', 'coverage': 'partial', 'tests': [],
                    'remaining': '该功能不在当前产品范围'}
@@ -121,17 +104,6 @@ class VerificationTests(unittest.TestCase):
         for runs, digest in [([], 'current'), ([evidence], 'current'), ([evidence], 'changed')]:
             self.assertEqual(coverage.state(mapping, runs, digest),
                              ('out_of_scope', mapping['remaining']))
-
-    def test_performance_baseline_requires_matching_metrics_and_finite_samples(self):
-        row = {'test': 'launch', 'device': 'fixed-device', 'metric': 'duration', 'unit': 's', 'mean': 1}
-        self.assertTrue(performance.compare([dict(row, mean=1.05)], [row], 10))
-        self.assertFalse(performance.compare([dict(row, mean=1.2)], [row], 10))
-        self.assertFalse(performance.compare([dict(row, device='other')], [row], 10))
-        self.assertFalse(performance.compare([], [row], 10))
-        bad = [{'testIdentifier': 'launch', 'testRuns': [{'device': {'deviceId': 'fixed-device'},
-                'metrics': [{'displayName': 'duration', 'unitOfMeasurement': 's', 'measurements': [float('nan')]}]}]}]
-        with self.assertRaises(ValueError):
-            performance.measurements(bad)
 
     def test_names_alone_and_stale_or_skipped_results_do_not_pass(self):
         mapping = {'coverage': 'full', 'tests': ['Suite/test()'], 'remaining': ''}
@@ -370,13 +342,6 @@ class CurrentIOSResultsTests(unittest.TestCase):
         self.assertEqual(unit_summary.read_bytes(), unit_before)
         unit_selected = self.root / '.build/evidence/Roost-Unit-selected.json'
         self.assertTrue(json.loads(unit_selected.read_text())['passed'])
-        self.invoke('Roost-UI')
-        summary = self.root / '.build/evidence/Roost-UI.json'
-        before = summary.read_bytes()
-        self.invoke('Roost-UI', ['RoostUITests/Suite/selected'])
-        self.assertEqual(summary.read_bytes(), before)
-        selected = self.root / '.build/evidence/Roost-UI-selected.json'
-        self.assertTrue(json.loads(selected.read_text())['passed'])
 
 
 class CurrentHostResultsTests(unittest.TestCase):
@@ -465,10 +430,6 @@ class AcceptanceInputsTests(unittest.TestCase):
         self.write('docs/spec/data/acceptance-scenarios.json', '[{"id":"CASE","requirement":"first"}]')
         self.write('docs/status/acceptance-map.json', json.dumps({'scenarios': {
             'CASE': {'coverage': 'full', 'tests': ['SampleTests/Correct/check()'], 'remaining': ''}}}))
-        for plan in ['Roost-UI', 'Roost-Perf']:
-            self.write(f'TestPlans/{plan}.xctestplan', json.dumps({'testTargets': [
-                {'target': {'name': 'RoostUITests'}, 'parallelizable': False,
-                 'selectedTests': ['Screen/' + ('testCheck()' if plan == 'Roost-UI' else 'testPerf()')]}]}))
         self.write('TestPlans/Roost-Unit.xctestplan', '{"testTargets":[{"target":{"name":"RoostTests"}}]}')
         self.write('Packages/RoostKit/Tests/SampleTests/Cases.swift', '''
 // struct Fake { @Test func fake() {} }
@@ -481,8 +442,6 @@ struct Correct {
 struct Other { @Test func check() {} }
 extension Correct { @Test func extended() {} }
 ''')
-        self.write('RoostUITestSupport/Base.swift', 'class Base: XCTestCase {}')
-        self.write('RoostUITests/Screen.swift', 'class Screen: Base { func testCheck() {} }')
 
     def write(self, name, content):
         path = self.root / name
@@ -524,7 +483,6 @@ extension Correct { @Test func extended() {} }
         self.assertIn('SampleTests/Other/check()', declared)
         self.assertIn('SampleTests/Correct/parameter(_:named:)', declared)
         self.assertIn('SampleTests/Correct/extended()', declared)
-        self.assertIn('RoostUITests/Screen/testCheck()', declared)
         for identifier in ['SampleTests/Correct/helper()', 'SampleTests/Fake/fake()',
                            'WrongTests/Correct/check()', 'SampleTests/Missing/check()']:
             with self.subTest(identifier=identifier):
@@ -533,13 +491,9 @@ extension Correct { @Test func extended() {} }
                 with self.assertRaisesRegex(AssertionError, 'test target, suite or method missing'):
                     coverage.validate_mapping([{'id': 'CASE'}], mapping, self.root)
 
-    def test_ui_method_must_belong_to_a_plan_and_app_target_must_be_enabled(self):
-        mapping = {'CASE': {'coverage': 'full', 'tests': ['RoostUITests/Screen/testCheck()'], 'remaining': ''}}
+    def test_app_target_must_be_enabled(self):
+        mapping = {'CASE': {'coverage': 'full', 'tests': ['SampleTests/Correct/check()'], 'remaining': ''}}
         coverage.validate_mapping([{'id': 'CASE'}], mapping, self.root)
-        self.write('RoostUITests/Screen.swift', 'class Screen: Base { func testUnplanned() {} }')
-        mapping['CASE']['tests'] = ['RoostUITests/Screen/testUnplanned()']
-        with self.assertRaisesRegex(AssertionError, 'absent from its plan'):
-            coverage.validate_mapping([{'id': 'CASE'}], mapping, self.root)
         self.write('TestPlans/Roost-Unit.xctestplan', '{"testTargets":[]}')
         with self.assertRaisesRegex(AssertionError, 'App unit target excluded'):
             coverage.validate_mapping([{'id': 'CASE'}], mapping, self.root)

@@ -70,7 +70,7 @@ jobs:
         shell: bash
         run: ./scripts/test-core.sh --timeout 900
 
-      - name: Build iOS Simulator target and UI tests
+      - name: Build iOS Simulator target and unit tests
         timeout-minutes: 12
         shell: bash
         run: ./scripts/build.sh

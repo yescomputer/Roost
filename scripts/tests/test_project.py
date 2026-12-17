@@ -99,23 +99,6 @@ class ProjectChecksTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             project.workflow(modified)
 
-    def test_mapped_ui_case_cannot_be_omitted_from_the_selected_plans(self):
-        mappings = {'ACTION-06': {'tests': [
-            'RoostUITests/RoostUITests/nativeUndo()', 'RoostPresentationTests/Model/core()']}}
-        empty = {'testTargets': [{'selectedTests': []}]}
-        with self.assertRaisesRegex(ValueError, 'nativeUndo'):
-            project.mapped_ui_tests(mappings, [empty])
-        ui = {'testTargets': [{'selectedTests': ['RoostUITests/nativeUndo()']}]}
-        project.mapped_ui_tests(mappings, [ui])
-        # Performance mappings may be covered by their separate plan.
-        mappings['PERF'] = {'tests': ['RoostUITests/RoostPerfTests/measuredLaunch()']}
-        perf = {'testTargets': [{'selectedTests': ['RoostPerfTests/measuredLaunch()']}]}
-        project.mapped_ui_tests(mappings, [ui, perf])
-        # Exclusion-based UI plans resolve against declared UI methods.
-        exclusion_ui = {'testTargets': [{'skippedTests': ['RoostPerfTests']}]}
-        declared = {'RoostUITests/nativeUndo()', 'RoostPerfTests/measuredLaunch()'}
-        project.mapped_ui_tests(mappings, [exclusion_ui, perf], declared=declared)
-
     def test_app_groups_must_match_and_be_present(self):
         key = 'com.apple.security.application-groups'
         project.app_groups({key: ['group.test']}, {key: ['group.test']})

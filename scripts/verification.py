@@ -54,8 +54,7 @@ def digest_files(paths, root):
 def fingerprint(root=None):
     root = root or ROOT
     paths = []
-    for directory in ['Roost', 'RoostShareExtension', 'RoostActionExtension', 'RoostTests', 'RoostUITests',
-                      'RoostUITestSupport', 'TestPlans',
+    for directory in ['Roost', 'RoostShareExtension', 'RoostActionExtension', 'RoostTests', 'TestPlans',
                       'Packages/RoostKit/Sources', 'Packages/RoostKit/Tests',
                       'Roost.xcodeproj/xcshareddata']:
         for path in (root / directory).rglob('*'):

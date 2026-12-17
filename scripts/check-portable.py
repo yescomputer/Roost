@@ -136,7 +136,6 @@ def build_checks(baseline: str | None = None):
         [PYTHON, 'scripts/check-docs.py'],
         [PYTHON, 'scripts/gen-contract-inventory.py', '--check'],
         [PYTHON, 'scripts/check-project.py'],
-        [PYTHON, 'scripts/check-ui-test-isolation.py'],
         [PYTHON, 'scripts/acceptance-coverage.py', '--check'],
         [PYTHON, 'scripts/gen-contracts.py', '--check-inputs'],
         *script_test_checks,

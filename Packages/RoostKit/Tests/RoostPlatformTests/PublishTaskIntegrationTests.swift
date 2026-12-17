@@ -9,6 +9,18 @@ import Testing
 @testable import RoostLive
 @testable import RoostPlatform
 
+private func installOfflineLogin(_ owner: AccountRef, in database: PersistenceActor) async throws {
+  let login = UUID()
+  try await database.beginLogin(account: owner.id, contextID: login)
+  try await database.installLogin(
+    AccountMetadata(
+      registration: AccountRegistration(id: owner.id, loginContextID: login),
+      credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
+      vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
+  try await database.commitLogin(contextID: login)
+  try await database.finishLoginCleanup(contextID: login)
+}
+
 private actor PublicationPause {
   private var waiting: CheckedContinuation<Void, Never>?
   private var arrivals: [CheckedContinuation<Void, Never>] = []

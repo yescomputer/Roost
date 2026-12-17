@@ -155,21 +155,6 @@
           .disabled(!model.canAddPollChoice)
           .reportComposerFrame("composer-add-poll-choice")
           .accessibilityIdentifier("composer-add-poll-choice")
-          if model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Text("Add post text before publishing a poll.")
-              .font(.footnote).foregroundStyle(.secondary)
-              .accessibilityIdentifier("composer-poll-needs-text")
-          }
-          // An empty choice keeps Post disabled; say so rather than leave it unexplained.
-          if !poll.isImagePoll,
-            poll.choices.contains(where: {
-              $0.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            })
-          {
-            Text("Fill in every choice before posting the poll.")
-              .font(.footnote).foregroundStyle(.secondary)
-              .accessibilityIdentifier("composer-poll-empty-choice")
-          }
           ComposerPollDurationFields(model: model)
           Button(role: .destructive) {
             model.removePoll()
@@ -187,8 +172,12 @@
           }
         } header: {
           // Outside a List the header and footer are plain views, so they take the editor's own
-          // title and note styles.
-          Text(pollSectionTitle).font(ReadingStyle.name)
+          // title and note styles. Keeping the blocking notice here puts it above the choices and
+          // clear of the bottom tools when the keyboard is open.
+          VStack(alignment: .leading, spacing: 4) {
+            Text(pollSectionTitle).font(ReadingStyle.name)
+            ComposerPollRequirementNotice(model: model, poll: poll)
+          }
         } footer: {
           Group {
             if poll.isImagePoll {
@@ -228,6 +217,51 @@
     private var pollSectionTitle: LocalizedStringKey {
       if model.poll?.isImagePoll == true { return "Poll images" }
       return "Poll"
+    }
+  }
+
+  private struct ComposerPollRequirementNotice: View {
+    let model: ComposerModel
+    let poll: DraftPoll
+
+    var body: some View {
+      switch ComposerPollRequirement.primary(text: model.text, poll: poll) {
+      case .needsText:
+        Text("Add post text before publishing a poll.")
+          .font(.footnote).foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+          .reportComposerFrame("composer-poll-needs-text")
+          .accessibilityIdentifier("composer-poll-needs-text")
+      case .emptyChoice:
+        Text("Fill in every choice before posting the poll.")
+          .font(.footnote).foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+          .reportComposerFrame("composer-poll-empty-choice")
+          .accessibilityIdentifier("composer-poll-empty-choice")
+      case nil:
+        EmptyView()
+      }
+    }
+  }
+
+  /// Keeps the focused poll choice inside the viewport when the header requirement notice appears
+  /// or clears above it. Reading `model.text` here avoids invalidating `ComposerView.body` on
+  /// every keystroke, and is skipped unless a poll choice is focused.
+  struct ComposerPollRequirementScroll: ViewModifier {
+    let model: ComposerModel
+    let focusedChoice: UUID?
+    let proxy: ScrollViewProxy
+
+    private var requirement: ComposerPollRequirement? {
+      guard focusedChoice != nil, let poll = model.poll else { return nil }
+      return ComposerPollRequirement.primary(text: model.text, poll: poll)
+    }
+
+    func body(content: Content) -> some View {
+      content.onChange(of: requirement) { previous, current in
+        guard previous != nil, current == nil, let focusedChoice else { return }
+        proxy.scrollTo(ComposerPollSection.choiceScrollAnchor(focusedChoice))
+      }
     }
   }
 

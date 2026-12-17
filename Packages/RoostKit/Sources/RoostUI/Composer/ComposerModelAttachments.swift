@@ -13,6 +13,27 @@ import RoostText
 /// first and sends it through the account's publish coordinator; only a post X confirmed removes
 /// the draft. HEIF/HEIC photos are prepared as JPEG; unsupported attachments stay drafts.
 
+public nonisolated enum ComposerPollRequirement: Equatable, Sendable {
+  case needsText
+  case emptyChoice
+
+  /// Returns the highest-priority requirement blocking a poll from posting so the section header
+  /// explains why Post is disabled without stacking two notices on the first screen.
+  public static func primary(text: String, poll: DraftPoll) -> Self? {
+    if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      return .needsText
+    }
+    if !poll.isImagePoll,
+      poll.choices.contains(where: {
+        $0.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      })
+    {
+      return .emptyChoice
+    }
+    return nil
+  }
+}
+
 public nonisolated enum ComposerPollFocusPolicy {
   /// Keeps keyboard focus on an adjacent choice when removing the currently focused choice;
   /// removing an unfocused choice leaves focus unchanged.

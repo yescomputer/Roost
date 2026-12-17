@@ -551,6 +551,9 @@
             .onChange(of: model.poll != nil) {
               if model.poll != nil { proxy.scrollTo("composer-body", anchor: .top) }
             }
+            .modifier(
+              ComposerPollRequirementScroll(
+                model: model, focusedChoice: focusedPollChoice, proxy: proxy))
           }
         }
         if model.sendDelay.showsFeedback {

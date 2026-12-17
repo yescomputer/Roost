@@ -218,7 +218,11 @@ struct ReadingHistoryView: View {
       }
     } label: {
       if typeSize.isAccessibilitySize {
-        MenuPickerLabel { title } value: { value }
+        MenuPickerLabel {
+          title
+        } value: {
+          value
+        }
       } else {
         MenuValueLabel { value.lineLimit(1) }
       }
@@ -270,8 +274,8 @@ private struct HistoryEntryLabel: View {
         }
       } else {
         Text(status).font(typography.name)
-        Text("Open the post to check its current availability.").font(typography.metadata).foregroundStyle(
-          .secondary)
+        Text("Open the post to check its current availability.")
+          .font(typography.metadata).foregroundStyle(.secondary)
         // The same row rule as posts and drafts: relative this week, then the date.
         ReadingDate(date: entry.lastObservedAt)
           .font(typography.metadata).foregroundStyle(.secondary)

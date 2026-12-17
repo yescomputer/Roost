@@ -52,7 +52,8 @@ struct ExplorePage: View {
           environment: reading.network.environment, seen: reading.seen, model: timeline
         )
         .sectionControls(
-          id: SectionsToken(segments: value.segments.map { [$0.id, $0.label] }, selected: selected.id)
+          id: SectionsToken(
+            segments: value.segments.map { [$0.id, $0.label] }, selected: selected.id)
         ) {
           ExploreSegmentControl(
             segments: value.segments, selected: selected, select: model.select)

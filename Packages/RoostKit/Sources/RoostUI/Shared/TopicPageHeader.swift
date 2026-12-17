@@ -18,10 +18,14 @@ struct TopicPageHeader<Details: View>: View {
   var body: some View {
     VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
       HStack(alignment: .firstTextBaseline, spacing: ReadingStyle.inlineGap) {
-        Label { status } icon: { Image(systemName: systemImage) }
-          .labelStyle(.readingInline)
-          .fontWeight(.semibold)
-          .foregroundStyle(live ? Color.primary : Color.secondary)
+        Label {
+          status
+        } icon: {
+          Image(systemName: systemImage)
+        }
+        .labelStyle(.readingInline)
+        .fontWeight(.semibold)
+        .foregroundStyle(live ? Color.primary : Color.secondary)
         if let detail {
           Text(verbatim: "·").accessibilityHidden(true)
           detail

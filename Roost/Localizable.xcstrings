@@ -17922,13 +17922,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your reading history wasn't saved. Some posts may appear again next time."
+            "value": "Reading history could not be saved."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "本次浏览历史暂未保存，下次打开时部分帖子可能再次出现。"
+            "value": "无法保存本次浏览历史。"
           }
         }
       }
@@ -24558,13 +24558,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This page's offline copy could not be updated. You can keep reading online."
+            "value": "The offline copy could not be updated."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此页的离线副本未能更新，仍可继续在线阅读。"
+            "value": "无法更新此页的离线副本。"
           }
         }
       }

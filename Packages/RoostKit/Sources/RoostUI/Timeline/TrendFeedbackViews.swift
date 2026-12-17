@@ -183,7 +183,8 @@ struct TrendFeedbackNotice: View {
     let busy = model.busy.contains(state.identity) || model.reading.contains(state.identity)
     if state.result?.outcome == .unknown {
       FeedbackBanner(
-        message: String(localized: "Result unknown. This feedback will not be resent automatically."),
+        message: String(
+          localized: "Result unknown. This feedback will not be resent automatically."),
         busy: busy,
         action: .init(title: "Retry feedback") { Task { await model.retry(state.identity) } },
         tone: .unknown, dismiss: dismiss

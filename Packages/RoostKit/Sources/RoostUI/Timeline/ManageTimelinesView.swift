@@ -399,7 +399,8 @@
             Image(systemName: pinned ? "minus.circle.fill" : "plus.circle.fill")
               .font(.title2)
               .foregroundStyle(
-                changeable ? (pinned ? Color.red : Color.green) : Color(uiColor: .tertiaryLabel))
+                changeable ? (pinned ? Color.red : Color.green) : Color(uiColor: .tertiaryLabel)
+              )
               .minimumTapTarget()
           }
           .buttonStyle(.borderless)

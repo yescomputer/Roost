@@ -651,4 +651,119 @@ struct PipelineTests {
     #expect(sent[1].value(forHTTPHeaderField: "x-csrf-token") == "csrf-b")
     #expect(await owner.committed.first??.credential.revision == nextLease.credential.revision)
   }
+
+  private static func sslError(
+    _ code: Int, domain: Int? = 3, nested: Bool = false
+  ) -> URLError {
+    var streamInfo: [String: Any] = ["_kCFStreamErrorCodeKey": NSNumber(value: code)]
+    if let domain { streamInfo["_kCFStreamErrorDomainKey"] = NSNumber(value: domain) }
+    if nested {
+      let underlying = NSError(
+        domain: "kCFErrorDomainCFNetwork", code: URLError.secureConnectionFailed.rawValue,
+        userInfo: streamInfo)
+      return URLError(.secureConnectionFailed, userInfo: [NSUnderlyingErrorKey: underlying])
+    }
+    return URLError(.secureConnectionFailed, userInfo: streamInfo)
+  }
+
+  @Test func tlsHandshakeCloseRetriesIdempotentReadAtMostOnce() async throws {
+    let url = try #require(URL(string: "https://fixture.invalid/tls-close"))
+    let response = NetworkResponse(
+      url: url, status: 200, body: Data(#"{"data":{"items":[]}}"#.utf8))
+    for (code, nested) in [(-9805, false), (-9806, false), (-9816, false), (-9816, true)] {
+      let error = Self.sslError(code, nested: nested)
+      #expect(ResponseDecoder.transportFailure(error) == .tlsClosed)
+      #expect(!ResponseDecoder.transportFailure(error).awaitsNetworkPath)
+      #expect(FailureCategory.classify(error) == .tlsClosed)
+      let transport = ScriptedTransport([.failure(error), .success(response)])
+      let owner = PipelineOwner()
+      let observations = Mutex<[DiagnosticObservation]>([])
+      let diagnostics = Diagnostics(category: .networking) { observation in
+        observations.withLock { $0.append(observation) }
+      }
+      _ = try await pipeline(transport, diagnostics: diagnostics).execute(
+        endpoint: endpoint(url: url), context: context(owner),
+        buildRequest: { URLRequest(url: url) }, decode: { try Self.data($0) },
+        commit: { try await owner.commit($0, lease: $1) })
+      #expect(await transport.sent.count == 2)
+      #expect(observations.withLock { $0.isEmpty })
+    }
+
+    // Even when endpoint allows 3 attempts, tlsClosed caps at 1 retry (2 total attempts) and
+    // reports .tlsClosed at the transport stage.
+    let failing = ScriptedTransport([
+      .failure(Self.sslError(-9816)), .failure(Self.sslError(-9816)), .success(response),
+    ])
+    let owner = PipelineOwner()
+    let observations = Mutex<[DiagnosticObservation]>([])
+    let diagnostics = Diagnostics(category: .networking) { observation in
+      observations.withLock { $0.append(observation) }
+    }
+    let failure = await #expect(throws: RequestFailure.self) {
+      _ = try await pipeline(failing, diagnostics: diagnostics).execute(
+        endpoint: endpoint(url: url), context: context(owner),
+        buildRequest: { URLRequest(url: url) }, decode: { try Self.data($0) }, commit: { _, _ in })
+    }
+    #expect(failure?.category == .tlsClosed)
+    #expect(await failing.sent.count == 2)
+    #expect(
+      observations.withLock { $0 } == [
+        .event(
+          DiagnosticRecord(
+            event: .requestFailed, cause: .tlsClosed, stage: .transport, status: nil))
+      ])
+  }
+
+  @Test func certificateAndUnknownTLSErrorsNeverRetry() async throws {
+    let url = try #require(URL(string: "https://fixture.invalid/tls-cert"))
+    let response = NetworkResponse(
+      url: url, status: 200, body: Data(#"{"data":{"items":[]}}"#.utf8))
+    let cases: [URLError] = [
+      URLError(.secureConnectionFailed),
+      URLError(.serverCertificateUntrusted),
+      URLError(.serverCertificateHasBadDate),
+      URLError(.serverCertificateHasUnknownRoot),
+      URLError(.serverCertificateNotYetValid),
+      URLError(.clientCertificateRejected),
+      Self.sslError(-9807),  // errSSLXCertChainInvalid
+      Self.sslError(-9800),  // errSSLProtocol
+      Self.sslError(-9843),  // errSSLHostNameMismatch
+      Self.sslError(-9816, domain: 1),  // wrong stream error domain (POSIX)
+      Self.sslError(-9816, domain: nil),  // missing stream error domain
+    ]
+    for error in cases {
+      #expect(ResponseDecoder.transportFailure(error) == .tls)
+      #expect(FailureCategory.classify(error) == .tls)
+      let transport = ScriptedTransport([.failure(error), .success(response)])
+      let owner = PipelineOwner()
+      let failure = await #expect(throws: RequestFailure.self) {
+        _ = try await pipeline(transport).execute(
+          endpoint: endpoint(url: url), context: context(owner),
+          buildRequest: { URLRequest(url: url) }, decode: { try Self.data($0) }, commit: { _, _ in }
+        )
+      }
+      #expect(failure?.category == .tls)
+      #expect(await transport.sent.count == 1)
+    }
+  }
+
+  @Test func writesNeverRetryOnTLSHandshakeClose() async throws {
+    let url = try #require(URL(string: "https://fixture.invalid/tls-write"))
+    let response = NetworkResponse(
+      url: url, status: 200, body: Data(#"{"data":{"items":[]}}"#.utf8))
+    let transport = ScriptedTransport([.failure(Self.sslError(-9816)), .success(response)])
+    let owner = PipelineOwner()
+    let failure = await #expect(throws: RequestFailure.self) {
+      _ = try await pipeline(transport).execute(
+        endpoint: endpoint(url: url, action: .write), context: context(owner),
+        buildRequest: {
+          var request = URLRequest(url: url)
+          request.httpMethod = "POST"
+          return request
+        },
+        decode: { try Self.data($0) }, commit: { _, _ in })
+    }
+    #expect(failure?.category == .tlsClosed)
+    #expect(await transport.sent.count == 1)
+  }
 }

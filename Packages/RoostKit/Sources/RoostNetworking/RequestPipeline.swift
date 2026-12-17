@@ -363,7 +363,7 @@ public struct RequestPipeline: Sendable {
         stage = .decoding
       } else {
         switch envelope.transportFailure {
-        case .connection, .offline, .nameResolution, .tls: stage = .transport
+        case .connection, .offline, .nameResolution, .tls, .tlsClosed: stage = .transport
         default: stage = nil
         }
       }
@@ -421,9 +421,12 @@ public struct RequestPipeline: Sendable {
       } catch {
         let failure = ResponseDecoder.transportFailure(error)
         if failure == .cancelled { throw CancellationError() }
+        let maximumAttempts =
+          failure == .tlsClosed
+          ? min(endpoint.retry.maximumAttempts, 2) : endpoint.retry.maximumAttempts
         if endpoint.action == .read && endpoint.idempotent
-          && attempts < endpoint.retry.maximumAttempts,
-          [.connection, .offline, .nameResolution, .timeout].contains(failure)
+          && attempts < maximumAttempts,
+          [.connection, .offline, .nameResolution, .timeout, .tlsClosed].contains(failure)
         {
           try await check(.beforeAuthentication, context: context, lease: lease)
           try await clock.sleep(for: endpoint.retry.delay(after: attempts, random: random()))

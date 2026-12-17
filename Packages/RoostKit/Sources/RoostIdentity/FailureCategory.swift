@@ -1,9 +1,9 @@
-import Foundation
+public import Foundation
 
 /// A bounded diagnostic vocabulary. It never retains an error, URL, path, message or userInfo.
 public enum FailureCategory: String, Sendable, Codable, Equatable {
   case cancelled, superseded, changed, invalidInput, invalidState, unavailable
-  case timeout, tls, offline, nameResolution, connection, invalidResponse, tooLarge
+  case timeout, tls, tlsClosed, offline, nameResolution, connection, invalidResponse, tooLarge
   case storage, decoding, preparation, authentication, challenged, rateLimited, busy
   case responseEffects, commit, serviceRejection, uncertain, unconfirmed, unknown
 
@@ -18,7 +18,9 @@ public enum FailureCategory: String, Sendable, Codable, Equatable {
       case .timedOut: .timeout
       case .notConnectedToInternet, .dataNotAllowed: .offline
       case .cannotFindHost, .dnsLookupFailed: .nameResolution
-      case .secureConnectionFailed, .serverCertificateHasBadDate,
+      case .secureConnectionFailed:
+        isTLSHandshakeClosed(error) ? .tlsClosed : .tls
+      case .serverCertificateHasBadDate,
         .serverCertificateUntrusted, .serverCertificateHasUnknownRoot,
         .serverCertificateNotYetValid, .clientCertificateRejected,
         .clientCertificateRequired:
@@ -32,5 +34,36 @@ public enum FailureCategory: String, Sendable, Codable, Equatable {
       return bridged.code == CocoaError.userCancelled.rawValue ? .cancelled : .storage
     }
     return .unknown
+  }
+
+  /// Returns `true` only when `error` is `URLError.secureConnectionFailed` (-1200) and its
+  /// underlying stream error explicitly reports that the peer closed the connection during the
+  /// TLS handshake (`errSSLClosedGraceful` -9805, `errSSLClosedAbort` -9806, or
+  /// `errSSLClosedNoNotify` -9816). Certificate, trust, protocol, and unknown errors stay `.tls`.
+  public static func isTLSHandshakeClosed(_ error: URLError) -> Bool {
+    guard error.code == .secureConnectionFailed else { return false }
+    // Verified against MacOSX27.3.sdk and iPhoneOS27.3.sdk:
+    // CoreFoundation/CFStream.h: kCFStreamErrorDomainSSL = 3
+    // Security/SecBase.h: errSSLClosedGraceful (-9805), errSSLClosedAbort (-9806),
+    //   errSSLClosedNoNotify (-9816)
+    let sslDomain = 3
+    let closedCodes: Set<Int> = [-9805, -9806, -9816]
+    func matchesSSLStreamClose(_ userInfo: [String: Any]) -> Bool {
+      guard let domain = (userInfo["_kCFStreamErrorDomainKey"] as? NSNumber)?.intValue,
+        domain == sslDomain,
+        let code = (userInfo["_kCFStreamErrorCodeKey"] as? NSNumber)?.intValue
+      else { return false }
+      return closedCodes.contains(code)
+    }
+    var current: NSError? = error as NSError
+    for _ in 0..<4 {
+      guard let nsError = current else { break }
+      if matchesSSLStreamClose(nsError.userInfo) { return true }
+      if nsError.domain == NSOSStatusErrorDomain, closedCodes.contains(nsError.code) {
+        return true
+      }
+      current = nsError.userInfo[NSUnderlyingErrorKey] as? NSError
+    }
+    return false
   }
 }

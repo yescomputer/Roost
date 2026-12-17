@@ -435,7 +435,7 @@ enum ExploreSettingsFailure {
         localized:
           "This change was not sent because the saved settings are incomplete. Read from X again before making a change."
       )
-    case .offline, .timeout, .nameResolution, .connection:
+    case .offline, .timeout, .nameResolution, .connection, .tlsClosed:
       String(
         localized:
           "This change was not sent because the connection failed. Check your connection, then try again."

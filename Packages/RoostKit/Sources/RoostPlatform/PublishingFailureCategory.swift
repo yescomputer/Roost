@@ -96,7 +96,8 @@ public nonisolated struct PublishFailure: Error, Sendable, Equatable {
   public static func classifyBeforeDispatch(_ error: any Error) -> FailureCategory {
     let category = classify(error)
     return switch category {
-    case .timeout, .tls, .offline, .nameResolution, .connection, .cancelled, .superseded,
+    case .timeout, .tls, .tlsClosed, .offline, .nameResolution, .connection, .cancelled,
+      .superseded,
       .storage, .preparation, .invalidInput:
       category
     default:

@@ -2,7 +2,8 @@ public import Foundation
 public import RoostIdentity
 
 public enum TransportFailure: String, Sendable {
-  case timeout, tls, offline, nameResolution, connection, invalidResponse, tooLarge, cancelled
+  case timeout, tls, tlsClosed, offline, nameResolution, connection, invalidResponse, tooLarge,
+    cancelled
   /// No usable network path, or no name resolution on it. The device's path has to change
   /// before the same read can succeed; the account, its Cookies and its material are not at fault.
   public var awaitsNetworkPath: Bool { self == .offline || self == .nameResolution }
@@ -248,7 +249,9 @@ public enum ResponseDecoder {
       case .timedOut: return .timeout
       case .notConnectedToInternet, .networkConnectionLost: return .offline
       case .cannotFindHost, .dnsLookupFailed: return .nameResolution
-      case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
+      case .secureConnectionFailed:
+        return FailureCategory.isTLSHandshakeClosed(error) ? .tlsClosed : .tls
+      case .serverCertificateHasBadDate, .serverCertificateUntrusted,
         .serverCertificateHasUnknownRoot,
         .serverCertificateNotYetValid, .clientCertificateRejected, .clientCertificateRequired:
         return .tls

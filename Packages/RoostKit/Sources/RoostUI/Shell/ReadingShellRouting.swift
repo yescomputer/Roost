@@ -86,7 +86,17 @@
     @ViewBuilder func publicationNotice(_ tab: AppTab, fallback: HomeTopicFallbackNotice?)
       -> some View
     {
-      if let failure = notices.failedDeletion, failure.owner == account, failure.tab == tab,
+      if let removal = notices.draftRemoval, removal.list.canUndoDeletion,
+        navigation.account == account
+      {
+        // Drafts' removal stays until Undo or until Drafts closes and commits it.
+        FeedbackBanner(
+          message: String(localized: "Draft deleted. You can undo until you close Drafts."),
+          action: .init(title: "Undo", perform: { removal.list.undoDeletion() }),
+          tone: .success, dismiss: nil
+        )
+        .accessibilityIdentifier("draft-delete-undo-notice")
+      } else if let failure = notices.failedDeletion, failure.owner == account, failure.tab == tab,
         navigation.account == account, navigation.selectedTab == tab
       {
         FeedbackBanner(
@@ -290,7 +300,7 @@
     var draftsRootView: some View {
       DraftsTabRootView(
         owner: account, drafts: features.drafts, publishing: publishing,
-        publishingServices: features.publishing,
+        publishingServices: features.publishing, notices: notices,
         editorPresented: router.composing != nil || router.composingThread != nil,
         open: { router.composing = ComposerPresentation(model: makeComposer($0, owner: account)) },
         openThread: { openThread($0) },
@@ -552,6 +562,7 @@
   struct DraftsTabRootView: View {
     let owner: AccountRef
     let attachments: any AttachmentStoring
+    let notices: NoticeHost
     let editorPresented: Bool
     let open: (Draft) -> Void
     let openThread: (ThreadDraft?) -> Void
@@ -560,12 +571,13 @@
 
     init(
       owner: AccountRef, drafts: DraftResources, publishing: PublishCoordinator?,
-      publishingServices: PublishingServices, editorPresented: Bool,
+      publishingServices: PublishingServices, notices: NoticeHost, editorPresented: Bool,
       open: @escaping (Draft) -> Void, openThread: @escaping (ThreadDraft?) -> Void,
       newPost: @escaping () -> Void
     ) {
       self.owner = owner
       self.attachments = drafts.attachments
+      self.notices = notices
       self.editorPresented = editorPresented
       self.open = open
       self.openThread = openThread
@@ -579,7 +591,8 @@
 
     var body: some View {
       DraftsView(
-        list: list, attachments: attachments, editorPresented: editorPresented, modal: false,
+        list: list, attachments: attachments, notices: notices, editorPresented: editorPresented,
+        modal: false,
         open: open, openThread: openThread, newPost: newPost
       )
       .onChange(of: editorPresented) {

@@ -14,19 +14,24 @@
   import UIKit
   import UniformTypeIdentifiers
 
+  /// Drafts: on-device drafts, threads, X drafts and scheduled posts, and post activity. Every
+  /// draft is a `DraftRow`; a row is deleted by swiping it or from its context menu, and X drafts
+  /// are selected for deleting together with the system's Edit.
   struct DraftsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.readingAccount.composerAccount) private var account
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let list: DraftListModel
     let attachments: any AttachmentStoring
+    /// The scene's bottom notices, where a deletion offers Undo; one notice shows at a time.
+    var notices: NoticeHost? = nil
     var editorPresented = false
     var modal = true
     let open: (Draft) -> Void
     var openThread: ((ThreadDraft?) -> Void)? = nil
     var newPost: (() -> Void)? = nil
     @State private var unsentPresentation = UnsentDraftPresentation()
+    @State private var editMode = EditMode.inactive
+    @State private var selection: Set<String> = []
 
     var body: some View {
       Group {
@@ -35,12 +40,12 @@
             draftsList
               .interactiveDismissDisabled(list.committingDeletions)
               .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                  ModalDoneButton {
+                ToolbarItem(placement: .cancellationAction) {
+                  ModalCloseButton {
                     Task { if await list.commitDeletions(attachments: attachments) { dismiss() } }
                   }.accessibilityIdentifier("drafts-done")
                 }
-                ToolbarItem(placement: .topBarLeading) { newMenu }
+                ToolbarItem(placement: .primaryAction) { newMenu }
               }
           }
         } else {
@@ -57,7 +62,7 @@
     }
 
     private var draftsList: some View {
-      List {
+      List(selection: $selection) {
         // Sections keep one order and say when they are empty; a list that could not be read
         // says so instead of claiming there are no drafts.
         activitySection(
@@ -71,48 +76,28 @@
               InlineState(empty: Text("No threads yet"))
             }
             ForEach(list.currentThreads) { thread in
-              HStack(alignment: .firstTextBaseline, spacing: 8) {
-                VStack(alignment: .leading, spacing: 8) {
-                  Button {
-                    openThread(thread)
-                  } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                      Text(
-                        thread.items.first?.text.isEmpty == false
-                          ? thread.items[0].text : String(localized: "Untitled thread")
-                      )
-                      .lineLimit(5).readingLineSpacing(thread.items.first?.text ?? "", size: 17)
-                      .foregroundStyle(Color.primary)
-                      // One quiet line: how much is posted, then when it was saved.
-                      HStack(spacing: 4) {
-                        if !thread.confirmed.isEmpty {
-                          Text("\(thread.confirmed.count) of \(thread.items.count) posted")
-                          Text(verbatim: "·").accessibilityHidden(true)
-                        }
-                        ReadingDate(date: thread.updatedAt)
-                      }
-                      .font(.caption).foregroundStyle(Color.secondary).lineLimit(1)
-                    }.multilineTextAlignment(.leading)
-                      .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                  }.buttonStyle(.plain)
-                    .accessibilityIdentifier("draft-thread-" + thread.id.uuidString)
+              Button {
+                openThread(thread)
+              } label: {
+                DraftRow(thread: thread) {
                   if let snapshot = list.threadPublication(for: thread.id) {
                     ThreadPublicationSummary(snapshot: snapshot) {
                       Task { await list.stopThread(thread.id) }
-                    }.foregroundStyle(.secondary)
+                    }.font(ReadingStyle.metadata).foregroundStyle(.secondary)
                   }
                 }
-                if list.canDelete(thread) {
-                  // The Undo bar takes a deletion back, so it needs no confirmation.
-                  rowMenu(id: thread.id) { list.stageDeletion(thread) }
-                }
+                .contentShape(Rectangle())
               }
+              .buttonStyle(.plain)
+              .accessibilityIdentifier("draft-thread-" + thread.id.uuidString)
+              .deletable(list.canDelete(thread), id: thread.id) { list.stageDeletion(thread) }
             }
           }
         }
         if let unsent = list.unsent {
           UnsentDraftSections(
-            model: unsent, attachments: attachments, presentation: unsentPresentation
+            model: unsent, attachments: attachments, editing: editMode.isEditing,
+            presentation: unsentPresentation
           ).disabled(unsent.busy)
         }
         activitySection(
@@ -142,23 +127,42 @@
             tone: .failure, Text("The draft couldn't be deleted. Reopen it and try again."))
         }
       }
+      .environment(\.editMode, $editMode)
       .buttonStyle(.borderless)
       .accessibilityIdentifier("local-drafts-list")
       .disabled(list.committingDeletions)
-      .safeAreaInset(edge: .bottom, spacing: 0) {
-        // The scene's bottom notice card: it stays until Undo or until Drafts closes, when the
-        // removal is committed.
-        if list.canUndoDeletion {
-          FeedbackBanner(
-            message: String(localized: "Local draft removed. You can undo until you close Drafts."),
-            action: .init(title: "Undo", perform: { list.undoDeletion() }),
-            tone: .success, dismiss: nil
-          )
-          .accessibilityIdentifier("draft-delete-undo-notice")
-          .transition(.move(edge: .bottom).combined(with: .opacity))
+      .toolbar {
+        if list.unsent?.xDrafts.isEmpty == false {
+          ToolbarItem(placement: .topBarTrailing) {
+            EditButton().environment(\.editMode, $editMode)
+              .accessibilityIdentifier("x-drafts-select")
+          }
+        }
+        if editMode.isEditing, let unsent = list.unsent {
+          ToolbarItem(placement: .bottomBar) {
+            Button("Delete selected X drafts", role: .destructive) {
+              unsentPresentation.deletion = UnsentDeletion(
+                owner: unsent.owner, targets: unsent.xDrafts.filter { selection.contains($0.id) })
+            }
+            .disabled(selection.isEmpty || unsent.busy)
+            .accessibilityIdentifier("x-drafts-delete-selected")
+          }
         }
       }
-      .animation(ReadingStyle.motion(reduced: reduceMotion), value: list.canUndoDeletion)
+      .onChange(of: list.unsent?.xDrafts.map(\.id)) {
+        let ids = Set(list.unsent?.xDrafts.map(\.id) ?? [])
+        selection.formIntersection(ids)
+        if ids.isEmpty { editMode = .inactive }
+      }
+      .onChange(of: list.pendingDeletionCount) { previous, count in
+        // Each new removal brings the Undo notice back, even after another notice replaced it.
+        if count > previous { notices?.draftRemoval = DraftRemovalNotice(list: list) }
+      }
+      .onChange(of: list.canUndoDeletion) {
+        if !list.canUndoDeletion, notices?.draftRemoval?.list === list {
+          notices?.draftRemoval = nil
+        }
+      }
       .navigationTitle("Drafts")
       .navigationBarTitleDisplayMode(.inline)
       .task { await list.load() }
@@ -207,24 +211,12 @@
           .disabled(unsent.busy).accessibilityIdentifier("scheduled-posts-new")
         }
       } label: {
-        Label("Create", systemImage: "plus").frame(
-          minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap)
+        Label("Create", systemImage: "plus")
       }
       .accessibilityIdentifier("drafts-new")
     }
     /// Loaded and readable, so an empty section really is empty.
     private var settled: Bool { !list.loading && !list.failed }
-    /// Local rows use the same "More" menu as X drafts and scheduled posts.
-    private func rowMenu(id: UUID, delete: @escaping () -> Void) -> some View {
-      Menu {
-        Button("Delete draft", systemImage: "trash", role: .destructive, action: delete)
-          .accessibilityIdentifier("draft-delete-action-" + id.uuidString)
-      } label: {
-        Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
-          .minimumTapTarget()
-      }
-      .accessibilityIdentifier("draft-actions-" + id.uuidString)
-    }
 
     @ViewBuilder private func activitySection(
       _ title: LocalizedStringKey, activities: [DraftActivity], empty: LocalizedStringKey? = nil
@@ -234,63 +226,56 @@
       } else if !activities.isEmpty {
         Section(title) {
           ForEach(activities) { activity in
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-              VStack(alignment: .leading, spacing: 8) {
-                if activity.canOpen {
-                  Button {
-                    open(activity.draft)
-                  } label: {
-                    draftSummary(activity.draft).frame(maxWidth: .infinity, alignment: .leading)
-                      .contentShape(Rectangle())
-                  }.buttonStyle(.plain)
-                    .accessibilityIdentifier("draft-open-" + activity.id.uuidString)
-                } else {
-                  draftSummary(activity.draft)
+            Group {
+              if activity.canOpen {
+                Button {
+                  open(activity.draft)
+                } label: {
+                  row(activity).contentShape(Rectangle())
                 }
-                if let snapshot = activity.publication {
-                  PublishProgressView(snapshot: snapshot) {
-                    Task { await list.cancelPublication(snapshot.id) }
-                  }.font(.footnote).foregroundStyle(Color.secondary)
-                }
-              }
-              if activity.canDelete {
-                rowMenu(id: activity.id) { requestDeletion(activity.draft) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("draft-open-" + activity.id.uuidString)
+              } else {
+                row(activity)
               }
             }
-            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-              if activity.canDelete {
-                Button("Delete", role: .destructive) { requestDeletion(activity.draft) }
-                  .buttonStyle(.automatic)
-                  .accessibilityIdentifier("draft-swipe-delete-" + activity.id.uuidString)
-              }
+            // A deletion waits for Undo in the scene's notice, so it needs no confirmation.
+            .deletable(activity.canDelete, id: activity.id) {
+              list.stageDeletion(activity.draft)
             }
           }
         }
       }
     }
-    /// The Undo bar takes a deletion back, so it needs no confirmation.
-    private func requestDeletion(_ draft: Draft) { list.stageDeletion(draft) }
 
-    private func draftSummary(_ draft: Draft) -> some View {
-      VStack(alignment: .leading, spacing: 4) {
-        DraftContentSummary(draft: draft)
-        // What the draft answers and when it was saved share one quiet line.
-        HStack(spacing: 4) {
-          if case .reply = draft.target {
-            Label("Reply", systemImage: "bubble.left")
-            Text(verbatim: "·").accessibilityHidden(true)
-          } else if case .quote = draft.target {
-            Label("Quote", systemImage: "quote.bubble")
-            Text(verbatim: "·").accessibilityHidden(true)
+    private func row(_ activity: DraftActivity) -> some View {
+      DraftRow(draft: activity.draft) {
+        if let snapshot = activity.publication {
+          PublishProgressView(snapshot: snapshot) {
+            Task { await list.cancelPublication(snapshot.id) }
           }
-          ReadingDate(date: draft.updatedAt)
-        }.font(.caption).foregroundStyle(Color.secondary).lineLimit(1)
-      }.multilineTextAlignment(.leading)
+        }
+      }
     }
-
   }
-/// The creation choices that change the CreateTweet body. Only contexts with an observed shape
-/// are enabled; a community post, a poll, a later thread item and mixed media keep the default.
-/// They fold under one row so the post itself leads; the row names any choice already made,
-/// and turning on scheduling is here too.
+
+  extension View {
+    /// A draft's one way to delete, the same on every row: a swipe and the context menu.
+    fileprivate func deletable(
+      _ allowed: Bool, id: UUID, delete: @escaping () -> Void
+    ) -> some View {
+      swipeActions(edge: .trailing, allowsFullSwipe: false) {
+        if allowed {
+          Button("Delete", role: .destructive, action: delete)
+            .accessibilityIdentifier("draft-swipe-delete-" + id.uuidString)
+        }
+      }
+      .contextMenu {
+        if allowed {
+          Button("Delete draft", systemImage: "trash", role: .destructive, action: delete)
+            .accessibilityIdentifier("draft-delete-action-" + id.uuidString)
+        }
+      }
+    }
+  }
 #endif

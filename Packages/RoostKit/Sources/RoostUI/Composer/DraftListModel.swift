@@ -70,6 +70,8 @@ public final class DraftListModel: Identifiable {
     }
   }
   public var canUndoDeletion: Bool { !pendingDeletions.isEmpty && !committingDeletions }
+  /// Rises with each removal staged for Undo.
+  public var pendingDeletionCount: Int { pendingDeletions.count }
   @ObservationIgnored private var pendingIDs: Set<UUID> = []
   @ObservationIgnored private let store: any DraftStoring
   @ObservationIgnored private let publishing: PublishCoordinator?

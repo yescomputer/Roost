@@ -77,7 +77,7 @@
                 Task { await model.reconcile(snapshot, choosing: candidate.id) }
               } label: {
                 VStack(alignment: .leading, spacing: 5) {
-                  UnsentRow(post: candidate).font(.body)
+                  DraftRow(unsent: candidate)
                   if candidates.contains(where: {
                     $0.id != candidate.id && $0.content == candidate.content
                       && $0.executeAt == candidate.executeAt && $0.state == candidate.state

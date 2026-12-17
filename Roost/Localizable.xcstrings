@@ -6941,22 +6941,6 @@
         }
       }
     },
-    "Done selecting": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Done selecting"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "完成选择"
-          }
-        }
-      }
-    },
     "Draft cleanup has not been sent.": {
       "localizations": {
         "en": {
@@ -6985,6 +6969,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "草稿清理结果未知。"
+          }
+        }
+      }
+    },
+    "Draft deleted. You can undo until you close Drafts.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draft deleted. You can undo until you close Drafts."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已删除草稿，关闭草稿页前可以撤销。"
           }
         }
       }
@@ -11333,22 +11333,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已保存本机副本"
-          }
-        }
-      }
-    },
-    "Local draft removed. You can undo until you close Drafts.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local draft removed. You can undo until you close Drafts."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "本机草稿已移除，关闭草稿页前可以撤销。"
           }
         }
       }
@@ -21345,22 +21329,6 @@
         }
       }
     },
-    "Select drafts": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Select drafts"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选择草稿"
-          }
-        }
-      }
-    },
     "Select up to 140 seconds from a local video of up to 10 minutes.": {
       "localizations": {
         "en": {
@@ -28004,7 +27972,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未命名连续帖"
+            "value": "无标题连续帖"
           }
         }
       }

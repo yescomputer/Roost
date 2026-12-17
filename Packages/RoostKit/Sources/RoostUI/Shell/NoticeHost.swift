@@ -17,6 +17,13 @@ struct ShellFailedDeletion {
   let tab: AppTab
 }
 
+/// On-device drafts removed from Drafts and not yet deleted: the notice offers Undo until
+/// Drafts closes, when the removal is committed.
+struct DraftRemovalNotice {
+  let id = UUID()
+  let list: DraftListModel
+}
+
 /// Per-scene coordinator for bottom notices. Only one notice can be active at a time;
 /// presenting a new notice replaces any earlier one automatically.
 @MainActor @Observable final class NoticeHost {
@@ -24,6 +31,7 @@ struct ShellFailedDeletion {
     case result(PostResultNotice)
     case failedDeletion(ShellFailedDeletion)
     case mediaSave(ShellMediaSaveNotice)
+    case draftRemoval(DraftRemovalNotice)
   }
 
   private(set) var active: ActiveNotice? { didSet { revision &+= 1 } }
@@ -68,6 +76,20 @@ struct ShellFailedDeletion {
       if let newValue {
         active = .mediaSave(newValue)
       } else if case .mediaSave = active {
+        active = nil
+      }
+    }
+  }
+
+  var draftRemoval: DraftRemovalNotice? {
+    get {
+      if case .draftRemoval(let notice) = active { return notice }
+      return nil
+    }
+    set {
+      if let newValue {
+        active = .draftRemoval(newValue)
+      } else if case .draftRemoval = active {
         active = nil
       }
     }

@@ -72,51 +72,28 @@
   struct UnsentDraftSections: View {
     let model: UnsentPostsModel
     var attachments: (any AttachmentStoring)? = nil
+    /// Drafts' Edit is on: X drafts are selected (by the list) instead of opened.
+    var editing = false
     @State private var removingCopy: Draft?
-    @State private var selected: Set<String> = []
-    @State private var selecting = false
     @Bindable var presentation: UnsentDraftPresentation
-    /// The copy's text, or a summary of what it carries when it has none.
-    private func copyTitle(_ draft: Draft) -> String {
-      let text = draft.unsent?.content.text ?? draft.text
-      if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return text }
-      return draft.attachments.isEmpty
-        ? String(localized: "Empty copy")
-        : String(localized: "Attachments: \(draft.attachments.count)")
+    /// What a copy without text carries.
+    private func copyPlaceholder(_ draft: Draft) -> Text {
+      draft.attachments.isEmpty
+        ? Text("Empty copy") : Text("Attachments: \(draft.attachments.count)")
     }
     var body: some View {
       Section("X drafts") {
-        // New X drafts start from the Drafts "New" menu; this row only manages the list.
-        if !model.xDrafts.isEmpty {
-          Button {
-            selecting.toggle()
-            selected = []
-          } label: {
-            Text(selecting ? "Done selecting" : "Select drafts").fullWidthTapTarget()
-          }
-          .accessibilityIdentifier("x-drafts-select")
-        }
+        // New X drafts start from the Drafts "New" menu.
         ForEach(model.xDrafts) { post in row(post) }
-        if selecting, !selected.isEmpty {
-          Button(role: .destructive) {
-            presentation.deletion = UnsentDeletion(
-              owner: model.owner, targets: model.xDrafts.filter { selected.contains($0.id) })
-          } label: {
-            Text("Delete selected X drafts").fullWidthTapTarget()
-          }
-          .accessibilityIdentifier("x-drafts-delete-selected")
-        }
-        if model.loaded && model.xDrafts.isEmpty && !model.loading && !model.failed {
+        if model.loading {
+          InlineState(loading: Text("Loading…")).accessibilityIdentifier("unsent-loading")
+        } else if model.loaded && model.xDrafts.isEmpty && !model.failed {
           InlineState(empty: Text("No X drafts yet"))
         }
       }
-      .onChange(of: model.xDrafts.map(\.id)) {
-        selected.formIntersection(model.xDrafts.map(\.id))
-        if model.xDrafts.isEmpty { selecting = false }
-      }
-      // The drafts list uses borderless buttons, so single-action rows widen their own target.
       Section("Scheduled posts") {
-        ForEach(model.scheduled) { post in row(post) }
+        // Only X drafts are deleted together.
+        ForEach(model.scheduled) { post in row(post).selectionDisabled() }
         if model.loaded && model.scheduled.isEmpty && !model.loading && !model.failed {
           InlineState(empty: Text("No scheduled posts yet"))
         }
@@ -130,9 +107,13 @@
                 owner: model.owner, post: receipt.targets.first, local: draft,
                 kind: receipt.operation.kind)
             } label: {
-              Text(copyTitle(draft)).lineLimit(3).fullWidthTapTarget()
+              DraftRow(
+                text: draft.unsent?.content.text ?? draft.text,
+                placeholder: copyPlaceholder(draft), details: [], date: draft.updatedAt
+              )
+              .contentShape(Rectangle())
             }
-            .foregroundStyle(.primary).accessibilityIdentifier(
+            .buttonStyle(.plain).accessibilityIdentifier(
               "unsent-local-" + draft.id.uuidString
             )
             // A copy is only a local record, so it can be removed like a local draft.
@@ -166,9 +147,6 @@
           Text("Only the copy on this device is removed. Nothing changes on X.")
         }
       }
-      if model.loading {
-        InlineState(loading: Text("Loading…")).accessibilityIdentifier("unsent-loading")
-      }
       if model.failed {
         Section {
           StatusRow(
@@ -196,79 +174,46 @@
 
     }
     private func row(_ post: UnsentPost) -> some View {
-      HStack {
-        Button {
-          if selecting && post.kind == .draft {
-            if !selected.insert(post.id).inserted { selected.remove(post.id) }
-          } else {
-            presentation.editor = UnsentEditorSelection(
-              owner: model.owner, post: post, kind: post.kind)
+      let scheduledLocked =
+        post.kind == .scheduled
+        && (post.state != .scheduled || post.executeAt.map { $0 <= Date() } != false)
+      return Button {
+        presentation.editor = UnsentEditorSelection(
+          owner: model.owner, post: post, kind: post.kind)
+      } label: {
+        DraftRow(unsent: post) {
+          if model.deletingIDs.contains(post.id) { StatusRow(working: Text("Deleting…")) }
+        }
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      // While Drafts' Edit is on, a tap selects the row instead of opening it.
+      .allowsHitTesting(!editing)
+      .accessibilityIdentifier((post.kind == .draft ? "x-draft-" : "scheduled-post-") + post.id)
+      .tag(post.id)
+      .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+        if !scheduledLocked {
+          Button("Delete", role: .destructive) {
+            presentation.deletion = UnsentDeletion(owner: model.owner, targets: [post])
           }
-        } label: {
-          HStack {
-            if selecting && post.kind == .draft {
-              Image(systemName: selected.contains(post.id) ? "checkmark.circle.fill" : "circle")
-            }
-            UnsentRow(post: post).frame(maxWidth: .infinity, alignment: .leading)
-            if model.deletingIDs.contains(post.id) {
-              StatusRow(working: Text("Deleting…")).fixedSize()
-            }
-          }.padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
-            .contentShape(Rectangle())
-        }.foregroundStyle(.primary)
-          .accessibilityIdentifier((post.kind == .draft ? "x-draft-" : "scheduled-post-") + post.id)
-        if !selecting || post.kind == .scheduled {
-          Menu {
-            Button("Save a local copy", systemImage: "square.and.arrow.down") {
-              Task {
-                _ = await model.saveLocalCopy(
-                  content: post.content, source: post, kind: post.kind,
-                  date: post.executeAt ?? .now)
-              }
-            }.disabled(model.busy)
-              .accessibilityIdentifier("unsent-row-copy-" + post.id)
-            Button("Delete", systemImage: "trash", role: .destructive) {
-              presentation.deletion = UnsentDeletion(owner: model.owner, targets: [post])
-            }.disabled(
-              post.kind == .scheduled
-                && (post.state != .scheduled || post.executeAt.map { $0 <= Date() } != false)
-            )
-            .accessibilityIdentifier("unsent-row-delete-" + post.id)
-          } label: {
-            Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
-              .minimumTapTarget()
-          }.accessibilityIdentifier("unsent-row-actions-" + post.id)
+          .accessibilityIdentifier("unsent-swipe-delete-" + post.id)
         }
-      }.buttonStyle(.borderless)
-        .listRowInsets(
-          EdgeInsets(
-            top: 0, leading: ReadingStyle.pageInset, bottom: 0, trailing: ReadingStyle.pageInset))
-    }
-  }
-
-  struct UnsentRow: View {
-    let post: UnsentPost
-    var body: some View {
-      VStack(alignment: .leading, spacing: 5) {
-        Text(post.content.text ?? String(localized: "Post text unavailable")).lineLimit(3)
-        if post.content.hasMedia || post.content.hasUnknownMedia {
-          Label("Contains X media", systemImage: "photo")
+      }
+      .contextMenu {
+        Button("Save a local copy", systemImage: "square.and.arrow.down") {
+          Task {
+            _ = await model.saveLocalCopy(
+              content: post.content, source: post, kind: post.kind,
+              date: post.executeAt ?? .now)
+          }
+        }.disabled(model.busy)
+          .accessibilityIdentifier("unsent-row-copy-" + post.id)
+        Button("Delete", systemImage: "trash", role: .destructive) {
+          presentation.deletion = UnsentDeletion(owner: model.owner, targets: [post])
         }
-        if let parts = post.content.thread, !parts.isEmpty {
-          Text("Thread with \(parts.count + 1) posts")
-        }
-        if let date = post.executeAt {
-          ReadingDate(date: date, exact: true, includesTime: true)
-          Text(ScheduleTime.zoneDescription(for: date)).font(.caption)
-        } else if let date = post.savedAt {
-          ReadingDate(date: date, exact: true, includesTime: true)
-            .font(.caption).foregroundStyle(.secondary)
-        }
-        if post.kind == .scheduled && post.state != .scheduled {
-          Text("Unknown schedule state").foregroundStyle(.secondary)
-        }
-      }.multilineTextAlignment(.leading)
+        .disabled(scheduledLocked)
+        .accessibilityIdentifier("unsent-row-delete-" + post.id)
+      }
     }
   }
 

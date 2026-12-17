@@ -7,12 +7,17 @@ import SwiftUI
 
 struct PostingLimitNotice: View {
   var body: some View {
-    Text("X is temporarily limiting posts. Your draft is saved. Wait for the limit to reset.")
-      .accessibilityIdentifier("composer-post-limited")
+    StatusRow(
+      tone: .unknown,
+      Text("X is temporarily limiting posts. Your draft is saved. Wait for the limit to reset.")
+    )
+    .accessibilityIdentifier("composer-post-limited")
   }
 }
 
-/// A process-owned operation; only observation belongs to this view.
+/// A process-owned operation; only observation belongs to this view. Each state reads as a
+/// status row with its symbol (work under way with a spinner), in the footnote size, so a
+/// publication looks the same in the editor, in Drafts and for each part of a thread.
 struct PublishProgressView: View {
   let snapshot: PublishTaskSnapshot
   let cancel: () -> Void
@@ -31,56 +36,63 @@ struct PublishProgressView: View {
       : "Posted media still need a fresh check. Your draft is kept."
   }
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
       if snapshot.stopping {
-        ProgressView("Stopping…")
+        StatusRow(working: Text("Stopping…"))
       } else {
         switch snapshot.phase {
-        case .preparing: ProgressView("Preparing post…")
+        case .preparing: StatusRow(working: Text("Preparing post…"))
         case .uploading:
           AttachmentUploadProgressView(
             progress: snapshot.upload,
             index: min(snapshot.totalAttachments, snapshot.completedAttachments + 1),
             total: snapshot.totalAttachments)
-        case .metadata: ProgressView("Saving photo descriptions…")
+        case .metadata: StatusRow(working: Text("Saving photo descriptions…"))
         case .publishing:
-          ProgressView("Waiting for X to confirm the post…")
-        case .verifying: ProgressView(verificationTitle)
-        case .needsVerification: Text(verificationMessage)
-        case .completed: Label("Post confirmed", systemImage: "checkmark.circle")
-        case .confirmedEarlier: Text("Earlier post confirmed; edited draft kept.")
-        case .cancelled: Text("Posting stopped. Your draft is kept.")
-        case .interrupted: Text("Upload interrupted. Your draft is kept.")
+          StatusRow(working: Text("Waiting for X to confirm the post…"))
+        case .verifying: StatusRow(working: Text(verificationTitle))
+        case .needsVerification: StatusRow(tone: .unknown, Text(verificationMessage))
+        case .completed: StatusRow(tone: .success, Text("Post confirmed"))
+        case .confirmedEarlier:
+          StatusRow(tone: .success, Text("Earlier post confirmed; edited draft kept."))
+        case .cancelled:
+          Text("Posting stopped. Your draft is kept.").foregroundStyle(.secondary)
+        case .interrupted:
+          StatusRow(tone: .failure, Text("Upload interrupted. Your draft is kept."))
         case .failed(.publishing) where !snapshot.refusalCodes.isEmpty:
           // X answered and refused: this is a refusal, not an uncertain attempt.
           if snapshot.failureCause == .rateLimited {
             PostingLimitNotice()
           } else {
-            Text("X refused this post. Your draft is kept.")
+            StatusRow(tone: .failure, Text("X refused this post. Your draft is kept."))
           }
           if let codes = Self.codeSummary(snapshot.refusalCodes) {
-            Text(codes).font(.caption).foregroundStyle(.secondary)
+            Text(codes).foregroundStyle(.secondary)
               .accessibilityIdentifier("composer-refusal-codes")
           }
         case .failed(let stage)
         where snapshot.refusalCodes.isEmpty && !snapshot.dispatched
           && stage != .publishing && stage != .verifying:
           // Nothing was handed to the transport, so the draft is simply unsent.
-          Text("Posting failed before anything was sent. Your draft is kept.")
+          StatusRow(
+            tone: .failure, Text("Posting failed before anything was sent. Your draft is kept."))
         case .failed(.publishing) where !snapshot.dispatched:
-          Text("Posting failed before anything was sent. Your draft is kept.")
+          StatusRow(
+            tone: .failure, Text("Posting failed before anything was sent. Your draft is kept."))
         case .failed(.publishing):
           // The request left the device, so it may have been accepted even without an answer.
           if snapshot.failureCause == .rateLimited { PostingLimitNotice() }
-          Text("This post may already be on X. Check your profile.")
-        case .failed: Text("Posting failed. Your draft is kept.")
+          StatusRow(tone: .unknown, Text("This post may already be on X. Check your profile."))
+        case .failed: StatusRow(tone: .failure, Text("Posting failed. Your draft is kept."))
         }
       }
       if snapshot.canCancel {
         Button("Stop before posting", role: .destructive, action: cancel)
+          .buttonStyle(.borderless).overhangingTarget()
           .accessibilityIdentifier("composer-stop-upload")
       }
     }
+    .font(.footnote)
     .accessibilityIdentifier("publication-progress")
   }
 }
@@ -123,9 +135,9 @@ struct ThreadPublicationSummary: View {
   var stopIdentifier = "draft-thread-stop"
   let stop: () -> Void
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
       if snapshot.stopping {
-        ProgressView("Stopping…")
+        StatusRow(working: Text("Stopping…"))
       } else {
         switch snapshot.phase {
         case .idle: EmptyView()
@@ -136,31 +148,38 @@ struct ThreadPublicationSummary: View {
               snapshot.group.nextItem?.allAttachments.count ?? 0,
               (snapshot.group.nextItem?.allAttachments.filter { $0.upload != nil }.count ?? 0) + 1),
             total: snapshot.group.nextItem?.allAttachments.count ?? 0)
-        case .preparing(.publishing): ProgressView("Waiting for X to confirm the post…")
-        case .preparing: ProgressView("Publishing the next part…")
-        case .verifying:
-          HStack(spacing: 8) {
-            ProgressView()
-            Text("Confirming the author and reply chain…")
-          }
+        case .preparing(.publishing): StatusRow(working: Text("Waiting for X to confirm the post…"))
+        case .preparing: StatusRow(working: Text("Publishing the next part…"))
+        case .verifying: StatusRow(working: Text("Confirming the author and reply chain…"))
         case .stopped:
-          Text("Thread stopped. Confirmed posts are kept; unsent parts remain drafts.")
-        case .completed: Text("Thread posted.")
+          StatusRow(
+            tone: .unknown,
+            Text("Thread stopped. Confirmed posts are kept; unsent parts remain drafts."))
+        case .completed: StatusRow(tone: .success, Text("Thread posted."))
         case .failed(.publishing) where snapshot.failureCause == .rateLimited:
           PostingLimitNotice()
         case .failed:
-          Text("The next part could not be prepared. Edit it and continue from the saved prefix.")
+          StatusRow(
+            tone: .failure,
+            Text(
+              "The next part could not be prepared. Edit it and continue from the saved prefix."))
         case .needsVerification:
-          Text("This post was acknowledged. A fresh detail check is required before continuing.")
+          StatusRow(
+            tone: .unknown,
+            Text("This post was acknowledged. A fresh detail check is required before continuing.")
+          )
         case .uncertain:
           if snapshot.failureCause == .rateLimited { PostingLimitNotice() }
-          Text(
-            "The next part may already be on X. Later parts have not been sent. Confirm this part before continuing."
-          )
+          StatusRow(
+            tone: .unknown,
+            Text(
+              "The next part may already be on X. Later parts have not been sent. Confirm this part before continuing."
+            ))
         }
       }
       if snapshot.phase.isRunning {
         Button("Stop after current part", action: stop).disabled(snapshot.stopping)
+          .buttonStyle(.borderless).overhangingTarget()
           .accessibilityIdentifier(stopIdentifier)
       }
     }.font(.footnote).accessibilityElement(children: .contain)

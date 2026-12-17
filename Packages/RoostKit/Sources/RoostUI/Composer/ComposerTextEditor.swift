@@ -107,11 +107,6 @@
     /// The editor writes at the post text size (`ReadingTypography.bodySize`), so a draft reads
     /// as large as the post it becomes.
     static func font(_ size: CGFloat) -> UIFont { .systemFont(ofSize: size) }
-    /// The height at which an editor among others (a thread's part, an X draft) stops growing
-    /// and scrolls inside itself: about `lines` lines of post text.
-    static func maximumHeight(lines: Int = 12, bodySize: CGFloat) -> CGFloat {
-      font(bodySize).lineHeight * CGFloat(lines) + ComposerEditorPlaceholder.textInset * 2
-    }
     static func dismantleUIView(_ view: UITextView, coordinator: Coordinator) {
       coordinator.tearDown()
       view.delegate = nil
@@ -254,7 +249,11 @@
           view.window != nil
         {
           handledFocusRequest = parent.focusRequest
-          if !view.isFirstResponder { _ = view.becomeFirstResponder() }
+          // Not inside SwiftUI's update: taking focus reports it back to the view's state.
+          Task { @MainActor [weak view] in
+            guard let view, !view.isFirstResponder, view.window != nil else { return }
+            _ = view.becomeFirstResponder()
+          }
         }
         if !styleIsCurrent(in: view),
           ComposerTextStyling.sameCodeUnits(view.text ?? "", parent.text)
@@ -285,7 +284,11 @@
         guard parent.enabled, view.window != nil else { return }
         if parent.focusRequest != 0, parent.focusRequest != handledFocusRequest {
           handledFocusRequest = parent.focusRequest
-          focusedOnce = view.becomeFirstResponder()
+          focusedOnce = true
+          Task { @MainActor [weak view] in
+            guard let view, !view.isFirstResponder, view.window != nil else { return }
+            _ = view.becomeFirstResponder()
+          }
           return
         }
         guard parent.focusesOnAppear, !focusedOnce,

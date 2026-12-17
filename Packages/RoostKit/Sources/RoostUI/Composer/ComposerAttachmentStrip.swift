@@ -71,15 +71,14 @@
       }
     }
 
+    /// The red mark on a thumbnail says which attachment failed; this row says so in words, with
+    /// the symbol, and retries.
     private var retryButton: some View {
-      Button {
-        retryUpload?()
-      } label: {
-        Label("Retry upload", systemImage: "arrow.clockwise")
-          .minimumTapTarget(alignment: .leading)
-      }
-      .buttonStyle(.borderless)
-      .accessibilityIdentifier("composer-attachment-retry")
+      StatusRow(
+        tone: .failure, Text("An attachment couldn't be uploaded."),
+        retry: RetryAction(title: "Retry upload", identifier: "composer-attachment-retry") {
+          retryUpload?()
+        })
     }
   }
 

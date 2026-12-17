@@ -391,7 +391,8 @@ private actor ToggleFailThreadStore: ThreadDraftStoring {
     // footer stay above the bottom tools.
     let added = try #require(await model.add())
     #expect(model.group.items.last?.id == added)
-    try await waitForNativeFrame {
+    // The keyboard moves into the new part, then the list settles above the tools.
+    try await waitForNativeFrame(timeout: .seconds(10)) {
       guard let editor = box.frames["thread-text-" + added.uuidString]?.first,
         let footer = box.frames["thread-empty-part"]?.first,
         let tools = box.frames["thread-tools"]?.first

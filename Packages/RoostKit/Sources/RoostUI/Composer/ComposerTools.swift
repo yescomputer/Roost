@@ -74,6 +74,14 @@
     }
   }
 
+  extension ComposerTextEditor {
+    /// The height at which an editor among others (a thread's part, an X draft) stops growing
+    /// and scrolls inside itself: about `lines` lines of post text.
+    static func maximumHeight(lines: Int = 12, bodySize: CGFloat) -> CGFloat {
+      font(bodySize).lineHeight * CGFloat(lines) + ComposerEditorPlaceholder.textInset * 2
+    }
+  }
+
   /// The account's picture in an editor: the timeline's avatar size and hairline by default, or
   /// smaller where it only marks a place, such as "Add to thread…".
   struct ComposerAccountAvatar: View {

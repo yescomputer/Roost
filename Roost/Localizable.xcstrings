@@ -1649,6 +1649,22 @@
         }
       }
     },
+    "An attachment couldn't be uploaded.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An attachment couldn't be uploaded."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法上传附件。"
+          }
+        }
+      }
+    },
     "An earlier version was posted. Your edited draft is kept; copy it into a new draft to post it.": {
       "localizations": {
         "en": {

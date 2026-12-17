@@ -59,15 +59,12 @@ import SwiftUI
         submittedState?.scope == currentSearchScope ? submittedState?.query ?? "" : ""
       let canManage = currentHeader.map { manager.canManage($0, owner: owner) } ?? false
       VStack(spacing: 0) {
-        if let currentHeader {
-          Text(currentHeader.name).font(.headline).padding(.top, 8).readingColumn()
-        }
         if currentHeader?.ownerID == owner.id.userID, manager.available {
           Picker("Directory", selection: $mode) {
             Text("Members").tag(Mode.members)
             Text("Suggested").tag(Mode.suggested)
             Text("Find people").tag(Mode.find)
-          }.categoryPickerStyle().padding(.vertical, 8).readingColumn()
+          }.categoryPickerStyle().padding(.vertical, 4).readingColumn()
             .accessibilityIdentifier("list-members-mode")
         }
         if mode != .suggested {
@@ -120,6 +117,8 @@ import SwiftUI
         ListManagementNotice(manager: manager).readingColumn()
       }
       .navigationTitle("Members").navigationBarTitleDisplayMode(.inline)
+      // The list's name rides under the title instead of taking a row above the controls.
+      .navigationSubtitle(Text(verbatim: currentHeader?.name ?? ""))
       .task(id: currentScope) {
         let refreshed = await manager.refresh(currentScope.list, owner: currentScope.owner)
         guard !Task.isCancelled, scope == currentScope else { return }
@@ -447,9 +446,10 @@ import SwiftUI
               url: user.avatar, owner: owner, images: reading.images,
               environment: reading.network.environment)
             VStack(alignment: .leading, spacing: 4) {
-              Text(user.name).font(ReadingStyle.name)
+              Text(user.name).font(ReadingStyle.name).lineLimit(1)
               if let username = user.username {
                 Text("@\(username)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
+                  .lineLimit(1)
               }
               if let bio = user.bio { Text(bio).font(ReadingStyle.metadata).lineLimit(2) }
             }.frame(maxWidth: .infinity, alignment: .leading)

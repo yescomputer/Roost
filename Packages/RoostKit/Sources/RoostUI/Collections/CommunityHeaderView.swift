@@ -63,7 +63,7 @@ struct CommunityHeaderView: View {
             ReadingCount(value: members).bold()
             Text(verbatim: ReadingCountNoun.members.title(for: members)).foregroundStyle(.secondary)
             Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-          }.font(.subheadline).minimumTapTarget(alignment: .leading)
+          }.font(.subheadline).overhangingTarget()
         }
         .buttonStyle(.plain).accessibilityIdentifier("community-members-link")
       }
@@ -144,7 +144,7 @@ struct CommunityHeaderView: View {
               } icon: {
                 Image(systemName: "calendar")
               }
-              .minimumTapTarget(alignment: .leading)
+              .overhangingTarget()
             }
             .buttonStyle(.plain).accessibilityIdentifier("community-creator")
           } else {

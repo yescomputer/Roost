@@ -490,6 +490,10 @@ extension View {
       .frame(maxWidth: ReadingStyle.readingWidth, alignment: .leading).frame(maxWidth: .infinity)
   }
 
+  /// A tap target that reaches 13 pt above and below small text (44 pt around a footnote line)
+  /// without adding to the layout, so the line keeps its own height.
+  func overhangingTarget() -> some View { modifier(OverhangingTarget()) }
+
   /// A small text control keeps its look but answers taps across at least 44×44 pt.
   /// Apply it to a button's label, where the button measures its tappable area.
   func minimumTapTarget(alignment: Alignment = .center) -> some View {
@@ -607,5 +611,16 @@ extension View {
   ) -> some View {
     modifier(
       FloatingGlassModifier(shape: shape, style: style, tint: tint, interactive: interactive))
+  }
+}
+
+private struct OverhangingTarget: ViewModifier {
+  @Environment(\.dynamicTypeSize) private var dynamicType
+  func body(content: Content) -> some View {
+    // The target is the text plus 13 pt above and below (44 pt for a footnote line); the
+    // layout keeps only the text, so wrapped lines never overlap their neighbours.
+    let inset: CGFloat = dynamicType.isAccessibilitySize ? 0 : 13
+    content.frame(minWidth: 44, alignment: .leading)
+      .padding(.vertical, inset).contentShape(Rectangle()).padding(.vertical, -inset)
   }
 }

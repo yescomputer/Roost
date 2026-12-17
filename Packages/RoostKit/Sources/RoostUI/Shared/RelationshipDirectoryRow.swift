@@ -20,47 +20,29 @@ struct RelationshipDirectoryRow: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Group {
-        if let openRoute {
-          Button(action: { openRoute.open(.user(.id(user.id))) }) { userContent }
-        } else {
-          NavigationLink(value: AppRoute.user(.id(user.id))) { userContent }
+      // As on X, Unblock or Unmute ends the account's own row instead of a row below it.
+      HStack(alignment: .top, spacing: ReadingStyle.columnSpacing) {
+        Group {
+          if let openRoute {
+            Button(action: { openRoute.open(.user(.id(user.id))) }) { userContent }
+          } else {
+            NavigationLink(value: AppRoute.user(.id(user.id))) { userContent }
+          }
         }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("relationship-directory-user")
+        trailingControl
       }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("relationship-directory-user")
-      if pending {
-        ProgressView()
-      } else if failed {
+      if failed {
         Text("Couldn't confirm account status.")
           .font(.callout).foregroundStyle(.secondary)
-      } else if value == false {
+      } else if value == false, !pending {
         Text(
           directory == .blocked
             ? String(localized: "No longer blocked")
             : String(localized: "No longer muted")
         )
         .font(.callout).foregroundStyle(.secondary)
-      }
-      if let actions, actions.available, user.id.userID != owner.id.userID {
-        if value == true, !failed {
-          // Undone from the account's own menu, so it applies without a second question.
-          Button {
-            actions.change(directory == .blocked ? .unblock : .unmute, user: user, owner: owner)
-          } label: {
-            Text(directory == .blocked ? "Unblock" : "Unmute")
-              .minimumTapTarget()
-          }.disabled(pending)
-            .accessibilityIdentifier("relationship-directory-remove")
-        }
-        if failed {
-          Button {
-            actions.refresh(user: user, owner: owner)
-          } label: {
-            Text("Retry").minimumTapTarget()
-          }.disabled(pending)
-            .accessibilityIdentifier("relationship-directory-check")
-        }
       }
       if actions?.unsaved.contains(target) == true {
         Text("The account status was confirmed, but could not be saved on this device.")
@@ -69,13 +51,38 @@ struct RelationshipDirectoryRow: View {
     }
   }
 
+  @ViewBuilder private var trailingControl: some View {
+    if pending {
+      ProgressView().frame(minWidth: 44, minHeight: 44)
+    } else if let actions, actions.available, user.id.userID != owner.id.userID {
+      if failed {
+        Button {
+          actions.refresh(user: user, owner: owner)
+        } label: {
+          Text("Retry").minimumTapTarget()
+        }
+        .fixedSize()
+        .accessibilityIdentifier("relationship-directory-check")
+      } else if value == true {
+        // Undone from the account's own menu, so it applies without a second question.
+        Button {
+          actions.change(directory == .blocked ? .unblock : .unmute, user: user, owner: owner)
+        } label: {
+          Text(directory == .blocked ? "Unblock" : "Unmute").minimumTapTarget()
+        }
+        .fixedSize()
+        .accessibilityIdentifier("relationship-directory-remove")
+      }
+    }
+  }
+
   private var userContent: some View {
     HStack(alignment: .top, spacing: ReadingStyle.columnSpacing) {
       ReadingAvatar(url: user.avatar, owner: owner, images: images, environment: environment)
       VStack(alignment: .leading, spacing: 2) {
-        Text(user.name).font(ReadingStyle.name)
+        Text(user.name).font(ReadingStyle.name).lineLimit(1)
         if let name = user.username {
-          Text("@\(name)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
+          Text("@\(name)").font(ReadingStyle.metadata).foregroundStyle(.secondary).lineLimit(1)
         }
         if let bio = user.bio { Text(bio).font(ReadingStyle.metadata).lineLimit(2) }
       }

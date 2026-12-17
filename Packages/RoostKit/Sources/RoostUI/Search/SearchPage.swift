@@ -56,6 +56,13 @@ struct SearchPage: View {
       .primaryAction
     #endif
   }
+  private static var endSearchPlacement: ToolbarItemPlacement {
+    #if os(iOS)
+      .topBarLeading
+    #else
+      .navigation
+    #endif
+  }
   /// The six result types belong to a search: they show once the field opens or a search
   /// exists, so the idle page's Explore is not read as filtered by them.
   private var showsFilters: Bool {
@@ -71,28 +78,7 @@ struct SearchPage: View {
           filterMenu
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(minHeight: 44).padding(.vertical, 6).readingColumn()
-      }
-      if let selection = model.selection, !unsupportedFilter {
-        // The submitted query stays named above its results, even while the field is edited.
-        // At accessibility sizes it reads in full, with End Search on its own line.
-        let accessible = dynamicType.isAccessibilitySize
-        let layout =
-          accessible
-          ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-          : AnyLayout(HStackLayout(spacing: 8))
-        layout {
-          Text("Results for “\(selection.query.filter)”")
-            .font(.subheadline).foregroundStyle(.secondary).lineLimit(accessible ? nil : 1)
-            .truncationMode(.middle).fixedSize(horizontal: false, vertical: accessible)
-            .accessibilityIdentifier("search-results-query")
-          if !accessible { Spacer(minLength: 8) }
-          if initialQuery == nil {
-            Button(action: endSearch) {
-              Text("End search").minimumTapTarget(alignment: accessible ? .leading : .center)
-            }.accessibilityIdentifier("search-end")
-          }
-        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).readingColumn()
+        .frame(minHeight: 44).padding(.bottom, 4).readingColumn()
       }
       Group {
         if unsupportedFilter {
@@ -135,6 +121,13 @@ struct SearchPage: View {
     )
     .searchable(text: $text, isPresented: $searchPresented, prompt: "Search")
     .toolbar {
+      // The field names the submitted query, so ending the search sits in the bar instead of
+      // a row of its own above the results.
+      if model.selection != nil, !unsupportedFilter, initialQuery == nil {
+        ToolbarItem(placement: Self.endSearchPlacement) {
+          Button("End search", action: endSearch).accessibilityIdentifier("search-end")
+        }
+      }
       // Advanced search is a page action, in the bar where it stays reachable from the
       // idle page too.
       ToolbarItem(placement: Self.refinementPlacement) {

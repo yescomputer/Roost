@@ -662,7 +662,8 @@ private struct TimelineNewPostsOverlay: View {
           }
         }
         .padding(.horizontal, ReadingStyle.pageInset)
-        .padding(.vertical, 6)
+        // The capsule's 44 pt target already leaves room around it.
+        .padding(.vertical, 2)
         .frame(maxWidth: .infinity)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }

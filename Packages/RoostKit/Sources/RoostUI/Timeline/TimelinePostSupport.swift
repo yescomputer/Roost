@@ -174,17 +174,13 @@ struct MediaAttributionLine: View {
 
   var body: some View {
     if (media.taggedUsers?.isEmpty == false) || media.sourceVideo != nil {
-      VStack(alignment: .leading, spacing: 2) {
+      // Small lines whose 44 pt targets hang above and below them instead of setting their
+      // height; tagged names wrap as a flow rather than one name per row.
+      VStack(alignment: .leading, spacing: 6) {
         if let people = media.taggedUsers, !people.isEmpty {
-          ViewThatFits(in: .horizontal) {
-            HStack(spacing: ReadingStyle.columnSpacing) {
-              tagTitle
-              taggedPeople(people)
-            }
-            VStack(alignment: .leading, spacing: 0) {
-              tagTitle
-              taggedPeople(people)
-            }
+          FlowLayout(spacing: ReadingStyle.columnSpacing, lineSpacing: 6) {
+            tagTitle
+            taggedPeople(people)
           }.font(.caption).foregroundStyle(.secondary)
         }
         if let source = media.sourceVideo {
@@ -199,14 +195,17 @@ struct MediaAttributionLine: View {
               } else {
                 Text("Video from another post")
               }
-            }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-              .contentShape(Rectangle())
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overhangingTarget()
           }
           .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
           .accessibilityIdentifier("post-media-source-" + source.post.postID)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
+      // With the 4 pt above it, the first line's target stops at the media's edge.
+      .padding(.top, 9)
     }
   }
 
@@ -223,7 +222,7 @@ struct MediaAttributionLine: View {
       Button {
         openRoute?.open(.user(.id(person.user)))
       } label: {
-        Text("@" + person.username).fixedSize().minimumTapTarget()
+        Text("@" + person.username).fixedSize().overhangingTarget()
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("post-media-tagged-" + person.user.userID)

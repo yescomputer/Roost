@@ -243,7 +243,7 @@ struct ConnectPeopleView: View {
       Picker("People", selection: $creators) {
         Text("Suggested for you").tag(false)
         Text("Creators for you").tag(true)
-      }.categoryPickerStyle().frame(minHeight: 44).padding(.vertical, 8).readingColumn()
+      }.categoryPickerStyle().frame(minHeight: 44).padding(.bottom, 4).readingColumn()
         .accessibilityIdentifier("connect-people-tabs")
       TimelinePageView(
         query: QueryIdentity(

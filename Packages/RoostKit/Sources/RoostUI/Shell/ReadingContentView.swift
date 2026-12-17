@@ -12,7 +12,7 @@ struct ArticleReadingView: View {
   let expanded: Bool
 
   var body: some View {
-    VStack(alignment: .leading, spacing: expanded ? 16 : 4) {
+    VStack(alignment: .leading, spacing: expanded ? 10 : 4) {
       Label("Article", systemImage: "doc.richtext").font(.caption).foregroundStyle(.secondary)
       if let title = article.title {
         Text(title).font(expanded ? .title2.bold() : .headline)
@@ -23,12 +23,14 @@ struct ArticleReadingView: View {
       if expanded {
         Text(bodyStatus)
           .font(.callout).foregroundStyle(.secondary)
-        if let date = article.fetchedAt { ReadingTimestamp(date: date) }
-        if let url = Self.articleURL(for: article.id) {
-          Link(destination: url) {
-            Text("Read article on X").minimumTapTarget(alignment: .leading)
+        FlowLayout(spacing: 12, lineSpacing: 4) {
+          if let date = article.fetchedAt { ReadingTimestamp(date: date) }
+          if let url = Self.articleURL(for: article.id) {
+            Link(destination: url) {
+              Text("Read article on X").font(.caption).overhangingTarget()
+            }
+            .accessibilityIdentifier("article-official-link")
           }
-          .accessibilityIdentifier("article-official-link")
         }
       }
     }
@@ -64,7 +66,7 @@ struct ArticleHeaderView<MediaView: View>: View {
   @ViewBuilder let mediaView: (Media) -> MediaView
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
+    VStack(alignment: .leading, spacing: 10) {
       Label("Article", systemImage: "doc.richtext").font(.caption).foregroundStyle(.secondary)
       if let title = article.title {
         Text(title).font(.title2.bold())
@@ -128,16 +130,19 @@ struct ArticleFooterView: View {
 
   var body: some View {
     if Self.hasContent(for: article) {
-      VStack(alignment: .leading, spacing: 16) {
+      VStack(alignment: .leading, spacing: 8) {
         if article.readingStatus == .incomplete {
           Text("Some article content is unavailable.").foregroundStyle(.secondary)
         }
-        if let date = article.fetchedAt { ReadingTimestamp(date: date) }
-        if let url = ArticleReadingView.articleURL(for: article.id) {
-          Link(destination: url) {
-            Text("Read article on X").minimumTapTarget(alignment: .leading)
+        // When it was read and where to read it on X share one line, wrapping if they must.
+        FlowLayout(spacing: 12, lineSpacing: 4) {
+          if let date = article.fetchedAt { ReadingTimestamp(date: date) }
+          if let url = ArticleReadingView.articleURL(for: article.id) {
+            Link(destination: url) {
+              Text("Read article on X").font(.caption).overhangingTarget()
+            }
+            .accessibilityIdentifier("article-official-link")
           }
-          .accessibilityIdentifier("article-official-link")
         }
       }
       .textSelection(.enabled)
@@ -326,27 +331,59 @@ private struct ArticleBlockText: View, Equatable {
 struct CommunityNoteReadingView: View {
   let reading: CommunityNoteReading
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Label("Community Notes", systemImage: "checkmark.bubble").font(.headline)
-
+    VStack(alignment: .leading, spacing: 6) {
       switch reading {
       case .provided(let context):
-        Text(context.title).font(.subheadline.bold())
-        Text(context.text).textSelection(.enabled)
-        ReadingSourcesView(sources: context.sources)
+        // The note's own title is the card's heading, as on X; its sources are links in the
+        // text they were cited from.
+        Label(context.title, systemImage: "checkmark.bubble").font(.subheadline.bold())
+        let linked = Self.linkedText(context)
+        Text(linked.text).textSelection(.enabled)
+        if !linked.unmatched.isEmpty {
+          ReadingSourcesView(sources: linked.unmatched)
+        }
         if let explanation = context.explanation {
           Text(explanation).font(.caption).foregroundStyle(.secondary)
         }
-        ReadingTimestamp(date: context.fetchedAt)
-        Text("Notes can change. Refresh this post to read the latest available context.")
-          .font(.caption).foregroundStyle(.secondary)
+        Text(
+          verbatim: String(
+            localized:
+              "Last read: \(ReadingDateFormat.absolute(context.fetchedAt, includesTime: true))")
+            + " · "
+            + String(
+              localized: "Notes can change. Refresh this post to read the latest available context."
+            )
+        )
+        .font(.caption).foregroundStyle(.secondary)
       case .unavailable:
+        Label("Community Notes", systemImage: "checkmark.bubble").font(.subheadline.bold())
         Text("Community Notes context could not be read.").foregroundStyle(.secondary)
       }
     }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
       .background(.quaternary, in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius))
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier("community-note-reading")
+  }
+
+  /// The note's text with each source linked where the text cites it. A source whose words
+  /// cannot be found in the text is returned to be listed below it.
+  static func linkedText(_ context: CommunityNoteContext) -> (
+    text: AttributedString, unmatched: [ReadingSource]
+  ) {
+    var text = AttributedString(context.text)
+    var unmatched: [ReadingSource] = []
+    var searchFrom = text.startIndex
+    for source in context.sources {
+      guard !source.label.isEmpty,
+        let range = text[searchFrom...].range(of: source.label)
+      else {
+        unmatched.append(source)
+        continue
+      }
+      text[range].link = source.url
+      searchFrom = range.upperBound
+    }
+    return (text, unmatched)
   }
 }
 

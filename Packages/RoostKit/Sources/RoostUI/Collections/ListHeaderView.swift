@@ -88,20 +88,20 @@ struct ListHeaderView: View {
       {
         Text(description).textSelection(.enabled)
       }
-      if let owner = list.ownerUsername {
-        routeLink(.user(.username(owner))) {
-          Text("@\(owner)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
-            .minimumTapTarget(alignment: .leading)
-        }
-        .buttonStyle(.plain).pointerHighlight()
-      }
-      if list.memberCount != nil || list.subscriberCount != nil {
-        HStack(spacing: 16) {
+      if list.ownerUsername != nil || list.memberCount != nil || list.subscriberCount != nil {
+        // "@owner  12 Members  3 Followers" on one line, wrapping when it must. Each 44 pt
+        // target hangs above and below the line instead of setting its height.
+        FlowLayout(spacing: 16, lineSpacing: 8) {
+          if let owner = list.ownerUsername {
+            routeLink(.user(.username(owner))) {
+              Text("@\(owner)").foregroundStyle(.secondary).overhangingTarget()
+            }
+            .buttonStyle(.plain).pointerHighlight()
+          }
           if let members = list.memberCount {
             if management?.available == true {
               routeLink(.listMembers(list.id)) {
-                count(members, noun: .members)
-                  .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                count(members, noun: .members).overhangingTarget()
               }
               .buttonStyle(.plain).accessibilityIdentifier("list-members-link")
             } else {
@@ -110,8 +110,7 @@ struct ListHeaderView: View {
           }
           if let followers = list.subscriberCount {
             routeLink(.listFollowers(list.id)) {
-              count(followers, noun: .followers)
-                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+              count(followers, noun: .followers).overhangingTarget()
             }
             .buttonStyle(.plain).accessibilityIdentifier("list-followers-link")
           }

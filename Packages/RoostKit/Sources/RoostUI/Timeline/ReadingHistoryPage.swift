@@ -293,21 +293,37 @@ private struct HistoryEntryLabel: View {
   var body: some View {
     VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
       if let content = entry.content {
-        if let name = content.authorName { Text(name).font(ReadingStyle.name) }
-        if let handle = content.authorHandle {
-          Text("@\(handle)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
+        if content.authorName != nil || content.authorHandle != nil {
+          // "Name @handle · 2h" on one line, as a timeline row reads.
+          HStack(alignment: .firstTextBaseline, spacing: 4) {
+            if let name = content.authorName {
+              Text(name).font(ReadingStyle.name).lineLimit(1).layoutPriority(1)
+            }
+            if let handle = content.authorHandle {
+              Text("@\(handle)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+            Group {
+              Text(verbatim: "·").accessibilityHidden(true)
+              ReadingDate(date: entry.lastObservedAt)
+            }
+            .font(ReadingStyle.metadata).foregroundStyle(.secondary).fixedSize()
+          }
         }
         if let text = content.text, !text.isEmpty {
           Text(text).readingLineSpacing(text, size: 17).lineLimit(4)
+        }
+        if content.authorName == nil, content.authorHandle == nil {
+          ReadingDate(date: entry.lastObservedAt).font(.caption).foregroundStyle(.secondary)
         }
       } else {
         Text(status).font(.headline)
         Text("Open the post to check its current availability.").font(.caption).foregroundStyle(
           .secondary)
+        // The same row rule as posts and drafts: relative this week, then the date.
+        ReadingDate(date: entry.lastObservedAt)
+          .font(.caption).foregroundStyle(.secondary)
       }
-      // The same row rule as posts and drafts: relative this week, then the date.
-      ReadingDate(date: entry.lastObservedAt)
-        .font(.caption).foregroundStyle(.secondary)
     }
     .padding(.vertical, 4)
 

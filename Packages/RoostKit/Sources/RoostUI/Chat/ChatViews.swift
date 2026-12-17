@@ -9,6 +9,7 @@ struct ChatInboxView: View {
   @Environment(\.openURL) private var openURL
   @State private var pinInput = ""
   @State private var rememberPIN = true
+  @State private var showsRequests = false
 
   var body: some View {
     Group {
@@ -70,39 +71,53 @@ struct ChatInboxView: View {
               }
             }
             if !model.requests.isEmpty {
-              Section("Message requests") {
-                ForEach(model.requests) { request in
-                  VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 6) {
-                      Text(verbatim: request.sender.name).font(ReadingStyle.name)
-                      if let username = request.sender.username {
-                        Text(verbatim: "@" + username)
-                          .font(ReadingStyle.metadata).foregroundStyle(.secondary)
+              // One row opens the requests in place, so they do not push the conversations
+              // down the page.
+              Section {
+                DisclosureGroup(isExpanded: $showsRequests) {
+                  ForEach(model.requests) { request in
+                    VStack(alignment: .leading, spacing: 6) {
+                      HStack(spacing: 6) {
+                        Text(verbatim: request.sender.name).font(ReadingStyle.name).lineLimit(1)
+                        if let username = request.sender.username {
+                          Text(verbatim: "@" + username)
+                            .font(ReadingStyle.metadata).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                      }
+                      Text(verbatim: request.preview).font(.subheadline)
+                        .foregroundStyle(.secondary).lineLimit(2)
+                      HStack(spacing: 12) {
+                        Button("Accept") {
+                          Task { await model.decideRequest(request.id, decision: .accept) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("chat-request-accept-" + request.id)
+                        Button("Delete", role: .destructive) {
+                          Task { await model.decideRequest(request.id, decision: .delete) }
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("chat-request-delete-" + request.id)
                       }
                     }
-                    Text(verbatim: request.preview).font(.subheadline).foregroundStyle(.secondary)
-                    HStack(spacing: 12) {
-                      Button("Accept") {
-                        Task { await model.decideRequest(request.id, decision: .accept) }
-                      }
-                      .buttonStyle(.borderedProminent)
-                      .accessibilityIdentifier("chat-request-accept-" + request.id)
-                      Button("Delete", role: .destructive) {
-                        Task { await model.decideRequest(request.id, decision: .delete) }
-                      }
-                      .buttonStyle(.bordered)
-                      .accessibilityIdentifier("chat-request-delete-" + request.id)
+                    .padding(.vertical, 4)
+                    .accessibilityIdentifier("chat-request-" + request.id)
+                  }
+                  if model.requestsNextCursor != nil {
+                    Button("Load more requests") {
+                      Task { await model.loadMoreRequests() }
                     }
+                    .accessibilityIdentifier("chat-requests-more")
                   }
-                  .padding(.vertical, 4)
-                  .accessibilityIdentifier("chat-request-" + request.id)
-                }
-                if model.requestsNextCursor != nil {
-                  Button("Load more requests") {
-                    Task { await model.loadMoreRequests() }
+                } label: {
+                  LabeledContent {
+                    Text(
+                      verbatim: model.requestsNextCursor == nil
+                        ? "\(model.requests.count)" : "\(model.requests.count)+")
+                  } label: {
+                    Text("Message requests")
                   }
-                  .accessibilityIdentifier("chat-requests-more")
                 }
+                .accessibilityIdentifier("chat-requests-toggle")
               }
               .accessibilityIdentifier("chat-requests-section")
             }
@@ -120,7 +135,7 @@ struct ChatInboxView: View {
                   NavigationLink(value: AppRoute.conversation(conversation.id)) {
                     VStack(alignment: .leading, spacing: 4) {
                       HStack {
-                        Text(verbatim: conversation.title).font(ReadingStyle.name)
+                        Text(verbatim: conversation.title).font(ReadingStyle.name).lineLimit(1)
                         Spacer()
                         if conversation.isEncrypted {
                           Image(systemName: "lock.fill")
@@ -134,7 +149,7 @@ struct ChatInboxView: View {
                       }
                       if let preview = conversation.lastMessagePreview {
                         Text(verbatim: preview)
-                          .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                          .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                       }
                     }
                     .padding(.vertical, 2)
@@ -270,6 +285,7 @@ struct ChatConversationView: View {
                 )
                 .accessibilityIdentifier("chat-conversation-empty")
               } else {
+                let timed = ChatMessageRuns.timedIDs(messages)
                 ForEach(messages) { message in
                   if let systemKind = message.systemKind {
                     VStack(spacing: 4) {
@@ -300,8 +316,10 @@ struct ChatConversationView: View {
                             ? readingAccent.opacity(0.18) : Color.secondary.opacity(0.14),
                           in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius)
                         )
-                      ReadingDate(date: message.createdAt, includesTime: true)
-                        .font(.caption2).foregroundStyle(.secondary)
+                      if timed.contains(message.id) {
+                        ReadingDate(date: message.createdAt, includesTime: true)
+                          .font(.caption2).foregroundStyle(.secondary)
+                      }
                     }
                     .frame(
                       maxWidth: .infinity,
@@ -509,5 +527,29 @@ private enum ChatErrorMessage {
     case .unavailable, .locked, .emptyMessage, .duplicateInFlight:
       "Messages could not be loaded right now."
     }
+  }
+}
+
+/// A run is one person's messages sent within a few minutes of each other; only its last
+/// message shows the time, as on X.
+nonisolated enum ChatMessageRuns {
+  static let gap: TimeInterval = 5 * 60
+
+  /// The messages that end a run and so show their time, in whatever order they are listed.
+  static func timedIDs(_ messages: [ChatMessage]) -> Set<String> {
+    let ordered = messages.enumerated().sorted {
+      ($0.element.createdAt, $0.offset) < ($1.element.createdAt, $1.offset)
+    }.map(\.element)
+    var timed = Set<String>()
+    for (index, message) in ordered.enumerated() where message.systemKind == nil {
+      let next = ordered.indices.contains(index + 1) ? ordered[index + 1] : nil
+      let continues =
+        next.map {
+          $0.systemKind == nil && $0.sender == message.sender
+            && $0.createdAt.timeIntervalSince(message.createdAt) < gap
+        } ?? false
+      if !continues { timed.insert(message.id) }
+    }
+    return timed
   }
 }

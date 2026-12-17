@@ -17,40 +17,44 @@ struct SpaceListeningView: View {
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 16) {
+      VStack(alignment: .leading, spacing: 12) {
         if model.loading {
           ProgressView("Loading Space…")
             .frame(maxWidth: .infinity).padding(.vertical, 40)
         } else if let summary = model.space {
+          // One card: the state, the count or start time on the same line, the title, and the
+          // player under it.
           VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
-            Label(statusTitle(summary.state), systemImage: "waveform")
-              .font(.subheadline.weight(.semibold))
-              // A state, not a link: no accent. Live reads in the primary colour.
-              .foregroundStyle(summary.state == .live ? Color.primary : .secondary)
-              .accessibilityIdentifier("space-lifecycle")
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+              Label(statusTitle(summary.state), systemImage: "waveform")
+                .font(.subheadline.weight(.semibold))
+                // A state, not a link: no accent. Live reads in the primary colour.
+                .foregroundStyle(summary.state == .live ? Color.primary : .secondary)
+                .accessibilityIdentifier("space-lifecycle")
+              if let listeners = summary.listenerCount {
+                Text(verbatim: "·").foregroundStyle(.secondary).accessibilityHidden(true)
+                Text("\(listeners) listening")
+                  .font(.footnote).foregroundStyle(.secondary)
+              } else if let scheduled = summary.scheduledStart, summary.state == .scheduled {
+                Text(verbatim: "·").foregroundStyle(.secondary).accessibilityHidden(true)
+                HStack(spacing: 4) {
+                  Text("Scheduled:")
+                  ReadingDate(date: scheduled, exact: true, includesTime: true)
+                }
+                .font(.footnote).foregroundStyle(.secondary)
+              }
+            }
             Text(verbatim: summary.title)
               .font(.title3.weight(.semibold))
               .accessibilityIdentifier("space-title")
-            if let listeners = summary.listenerCount {
-              Text("\(listeners) listening")
-                .font(.footnote).foregroundStyle(.secondary)
-            }
-            if let scheduled = summary.scheduledStart, summary.state == .scheduled {
-              HStack(spacing: 4) {
-                Text("Scheduled:")
-                ReadingDate(date: scheduled, exact: true, includesTime: true)
-              }
-              .font(.footnote).foregroundStyle(.secondary)
+            if summary.streamURL != nil {
+              SpaceTransportControls(
+                model: model, pool: pool, environment: environment
+              )
             }
           }
           .frame(maxWidth: .infinity, alignment: .leading)
           .readingCard()
-
-          if summary.streamURL != nil {
-            SpaceTransportControls(
-              model: model, pool: pool, environment: environment
-            )
-          }
 
           if !summary.speakers.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
@@ -184,6 +188,7 @@ struct BroadcastListeningView: View {
             SpaceTransportControls(
               model: model.player, pool: pool, environment: environment
             )
+            .readingCard()
           }
         } else if coordinator?.isAvailable != true {
           ContentUnavailableView {
@@ -290,6 +295,5 @@ private struct SpaceTransportControls: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .readingCard()
   }
 }

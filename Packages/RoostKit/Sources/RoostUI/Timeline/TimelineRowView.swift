@@ -296,9 +296,10 @@ struct TimelineRowView: View, Equatable {
             ReadingAvatar(
               url: user.avatar, owner: account, images: images, environment: environment)
             VStack(alignment: .leading, spacing: 2) {
-              Text(user.name).font(ReadingStyle.name)
+              Text(user.name).font(ReadingStyle.name).lineLimit(1)
               if let username = user.username {
                 Text("@\(username)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
+                  .lineLimit(1)
               }
               if let bio = user.bio { Text(bio).font(ReadingStyle.metadata).lineLimit(2) }
             }
@@ -320,7 +321,7 @@ struct TimelineRowView: View, Equatable {
             entityIcon("list.bullet")
             VStack(alignment: .leading, spacing: 4) {
               HStack(spacing: ReadingStyle.componentSpacing) {
-                Text(list.name).font(ReadingStyle.name)
+                Text(list.name).font(ReadingStyle.name).lineLimit(1)
                 if list.isPrivate == true {
                   Image(systemName: "lock.fill").font(.caption)
                 }

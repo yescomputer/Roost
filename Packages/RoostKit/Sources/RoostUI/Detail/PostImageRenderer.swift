@@ -315,7 +315,8 @@ struct PostImageCanvas: View {
         if let title = card.title { Text(title).font(.headline) }
         if let summary = card.summary { Text(summary).font(.body) }
         if card.image != nil { bitmap(.card(level), maximumHeight: 300) }
-        Text(card.url.absoluteString).font(.caption).fixedSize(horizontal: false, vertical: true)
+        Text(verbatim: PostCardGeometry.displayHost(card, url: card.url)).font(.caption)
+          .fixedSize(horizontal: false, vertical: true)
       }
     }
   }

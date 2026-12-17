@@ -111,20 +111,21 @@ struct PostPollView: View {
     showingResults ? "Back to choices" : "View current results"
   }
 
+  private func previewToggle(showingResults: Bool) -> some View {
+    Button {
+      previewResults.toggle()
+    } label: {
+      Text(previewTitle(showingResults)).minimumTapTarget(alignment: .trailing)
+    }
+    .font(.subheadline).fixedSize()
+    .accessibilityIdentifier("poll-preview-results")
+  }
+
   private func pollContent(at now: Date) -> some View {
     let canChoose = canChoose(at: now)
     let showingResults = previewResults && canChoose && poll.canPreviewResults
     return
       VStack(alignment: .leading, spacing: 8) {
-        if canChoose, poll.canPreviewResults {
-          Button {
-            previewResults.toggle()
-          } label: {
-            Text(previewTitle(showingResults)).minimumTapTarget(alignment: .leading)
-          }
-          .font(.subheadline)
-          .accessibilityIdentifier("poll-preview-results")
-        }
         // The reader's own open poll says so before its choices, which read as results.
         if showsOwnPollNotice(at: now) {
           Text("You cannot vote in your own poll.")
@@ -163,8 +164,12 @@ struct PostPollView: View {
           }
         }
         if showingResults {
-          Text("These counts are from the loaded post and are not final.")
-            .font(.footnote).foregroundStyle(.secondary)
+          HStack(alignment: .center, spacing: 8) {
+            Text("These counts are from the loaded post and are not final.")
+              .font(.footnote).foregroundStyle(.secondary)
+              .frame(maxWidth: .infinity, alignment: .leading)
+            previewToggle(showingResults: true)
+          }
         } else {
           votingStatus(at: now)
         }
@@ -241,11 +246,18 @@ struct PostPollView: View {
           .font(.footnote).accessibilityIdentifier("poll-vote-unsent")
       }
       if let target, let voting, canChoose(at: now) {
-        Button("Vote") {
-          if let selection { voting.submit(selection, poll: poll, target: target, author: author) }
+        // Peeking at the results sits beside the vote, not on a line of its own.
+        HStack(alignment: .center, spacing: 8) {
+          Button("Vote") {
+            if let selection {
+              voting.submit(selection, poll: poll, target: target, author: author)
+            }
+          }
+          .buttonStyle(.borderedProminent).disabled(selection == nil)
+          .accessibilityIdentifier("poll-submit")
+          Spacer(minLength: 0)
+          if poll.canPreviewResults { previewToggle(showingResults: false) }
         }
-        .buttonStyle(.borderedProminent).disabled(selection == nil)
-        .accessibilityIdentifier("poll-submit")
       } else if author?.userID == owner.id.userID {
         // Said above the choices.
       } else if let target, let voting, voting.available, voting.state(target) == nil,

@@ -19677,22 +19677,6 @@
         }
       }
     },
-    "Results for “%@”": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Results for “%@”"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“%@”的结果"
-          }
-        }
-      }
-    },
     "Resume P95 upper bound (s)": {
       "localizations": {
         "en": {

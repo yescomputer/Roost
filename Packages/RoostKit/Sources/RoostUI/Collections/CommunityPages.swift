@@ -89,21 +89,32 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
 
     var body: some View {
       VStack(spacing: 0) {
-        Picker("Communities", selection: $section) {
-          Text("Joined").tag(Section.joined)
-          Text("Posts").tag(Section.posts)
-          Text("Explore").tag(Section.explore)
-        }
-        .categoryPickerStyle().padding(.top, 6).readingColumn()
-        .accessibilityIdentifier("communities-section")
-        if section == .posts {
-          Picker("Sort posts", selection: $feedSort) {
-            Text("Most recent").tag("recent")
-            Text("Trending").tag("trending")
+        // The posts' order is a menu at the end of the sections' row, not a second row of
+        // segments; its slot keeps one width so the segments stay put between sections.
+        HStack(alignment: .center, spacing: 12) {
+          Picker("Communities", selection: $section) {
+            Text("Joined").tag(Section.joined)
+            Text("Posts").tag(Section.posts)
+            Text("Explore").tag(Section.explore)
           }
-          .categoryPickerStyle().padding(.top, 6).readingColumn()
+          .categoryPickerStyle()
+          .accessibilityIdentifier("communities-section")
+          Menu {
+            Picker("Sort posts", selection: $feedSort) {
+              Text("Most recent").tag("recent")
+              Text("Trending").tag("trending")
+            }
+          } label: {
+            MenuValueLabel { Text(feedSort == "trending" ? "Trending" : "Most recent") }
+              .font(.subheadline)
+          }
+          .fixedSize()
+          .opacity(section == .posts ? 1 : 0).allowsHitTesting(section == .posts)
+          .accessibilityHidden(section != .posts)
+          .accessibilityLabel(Text("Sort posts"))
           .accessibilityIdentifier("communities-feed-sort")
         }
+        .padding(.top, 6).readingColumn()
         if section == .explore { topicChips.padding(.top, 6) }
         ZStack {
           ForEach(visited.order.sorted { key($0) < key($1) }, id: \.self) { query in

@@ -194,6 +194,8 @@
     let model: ComposerModel
     let request: ComposerAttachmentDetailRequest
     let tagModel: PhotoTagModel
+    var images: (any ImageLoading)? = nil
+    var environment = MediaEnvironment(isExpensive: false, isConstrained: false, isLowPower: false)
     @FocusState private var describing: Bool
     @State private var tagging = false
     @State private var mediaEditRequest: ComposerMediaEditRequest?
@@ -220,7 +222,9 @@
           || model.sendDelay.locksEditing
       )
       .sheet(isPresented: $tagging) {
-        ComposerTagPicker(composer: model, attachmentID: request.id, model: tagModel)
+        ComposerTagPicker(
+          composer: model, attachmentID: request.id, model: tagModel, images: images,
+          environment: environment)
       }
       .sheet(item: $mediaEditRequest, onDismiss: { model.cancelMediaEdit() }) { edit in
         MediaEditorView(model: model, request: edit)

@@ -15,43 +15,50 @@ import SwiftUI
     let environment: MediaEnvironment
     let choose: (GifCandidate) -> Void
 
-    private let columns = [GridItem(.adaptive(minimum: 104), spacing: 6)]
+    /// Edge to edge, as a photo grid: square cells at least this wide, `inlineGap` apart.
+    private let columns = [
+      GridItem(.adaptive(minimum: 104), spacing: ReadingStyle.inlineGap)
+    ]
 
     var body: some View {
       NavigationStack {
         VStack(spacing: 0) {
           ScrollView {
-            LazyVGrid(columns: columns, spacing: 6) {
+            LazyVGrid(columns: columns, spacing: ReadingStyle.inlineGap) {
               ForEach(model.items) { item in
                 Button {
                   choose(item)
                 } label: {
-                  GiphyPreview(
-                    url: item.thumbnailURL ?? item.previewURL, images: images,
-                    environment: environment
-                  )
-                  .frame(width: 104, height: 104)
-                  .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.controlRadius))
+                  // Each cell fills its column as a square, so the grid has no uneven gaps.
+                  Color.clear.aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+                    .overlay {
+                      GiphyPreview(
+                        url: item.thumbnailURL ?? item.previewURL, images: images,
+                        environment: environment)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
+                    .hairline(cornerRadius: ReadingStyle.mediaRadius)
+                    .contentShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.altText ?? String(localized: "GIF"))
                 .accessibilityIdentifier("composer-gif-" + item.assetID)
+                // Reaching the end reads the next page, as the timelines do.
+                .onAppear {
+                  if item.id == model.items.last?.id, model.canLoadMore, !model.failed,
+                    !model.loadingMore
+                  {
+                    Task { await model.loadMore() }
+                  }
+                }
               }
-            }.padding(6)
+            }.padding(ReadingStyle.inlineGap)
             if model.loadingMore { InlineState(loading: Text("Loading…")) }
             if model.failed && !model.items.isEmpty {
               InlineState(
                 failure: Text("GIFs could not be read."),
                 retry: RetryAction { Task { await model.retry() } })
-            }
-            if model.canLoadMore && !model.failed {
-              Button {
-                Task { await model.loadMore() }
-              } label: {
-                Text("Load more").frame(minHeight: ReadingStyle.minimumTap)
-              }
-              .disabled(model.loadingMore)
-              .accessibilityIdentifier("composer-gif-more")
             }
           }
         }
@@ -102,7 +109,7 @@ import SwiftUI
             .resizable()
             .scaledToFill()
         } else {
-          Rectangle().fill(.quaternary)
+          Rectangle().fill(ReadingStyle.placeholderFill)
             .overlay {
               if presentation.phase == .failed {
                 Image(systemName: "photo").foregroundStyle(.secondary)
@@ -134,7 +141,8 @@ import SwiftUI
     let composer: ComposerModel
     let attachmentID: UUID
     let model: PhotoTagModel
-    @FocusState private var searchFocused: Bool
+    var images: (any ImageLoading)? = nil
+    var environment = MediaEnvironment(isExpensive: false, isConstrained: false, isLowPower: false)
 
     var body: some View {
       NavigationStack {
@@ -143,51 +151,54 @@ import SwiftUI
           if !tags.isEmpty {
             Section("Tagged") {
               ForEach(tags) { tag in
-                HStack {
-                  Text(tag.name ?? tag.username)
-                  Text("@\(tag.username)").foregroundStyle(.secondary)
-                  Spacer()
-                  Button("Remove", role: .destructive) {
+                UserRow(
+                  name: tag.name ?? tag.username, username: tag.username, avatar: nil,
+                  owner: composer.owner, images: images, environment: environment
+                ) {
+                  EmptyView()
+                } trailing: {
+                  Button {
                     composer.removeTag(tag.user, from: attachmentID)
+                  } label: {
+                    Label("Remove", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
+                      .symbolRenderingMode(.hierarchical).foregroundStyle(.secondary)
+                      .minimumTapTarget()
                   }
+                  .buttonStyle(.plain)
                   .accessibilityIdentifier("composer-tag-remove-" + tag.user.userID)
                 }
               }
             }
           }
           Section {
-            CapsuleSearchField(
-              Text("Search people"),
-              text: Binding(get: { model.text }, set: { model.update($0) }),
-              focus: $searchFocused, fieldIdentifier: "composer-tag-search",
-              clearIdentifier: "composer-tag-search-clear", submit: { searchFocused = false })
             ForEach(model.people) { user in
               let eligible = user.mediaTagging == true
               let already = tags.contains { $0.user == user.id }
               Button {
                 composer.addTag(user, to: attachmentID)
               } label: {
-                HStack {
-                  VStack(alignment: .leading) {
-                    Text(user.name)
-                    Text("@\(user.username)").font(.footnote).foregroundStyle(.secondary)
-                  }
-                  Spacer()
-                  if already {
-                    Image(systemName: "checkmark")
-                  } else if !eligible {
+                UserRow(
+                  name: user.name, username: user.username, avatar: user.avatarURL,
+                  owner: composer.owner, images: images, environment: environment
+                ) {
+                  if !eligible {
                     Text(
                       user.mediaTagging == false
                         ? "Can't be tagged in media" : "Tagging not stated"
                     )
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .foregroundStyle(.secondary)
+                  }
+                } trailing: {
+                  if already {
+                    Image(systemName: "checkmark").foregroundStyle(.tint)
+                      .accessibilityLabel(Text("Tagged"))
                   }
                 }
               }
+              .buttonStyle(.plain)
               .disabled(!eligible || already)
               .accessibilityIdentifier("composer-tag-person-" + user.id.userID)
             }
-          } footer: {
             if model.loading {
               InlineState(loading: Text("Loading…"))
             } else if model.failed {
@@ -200,6 +211,12 @@ import SwiftUI
             }
           }
         }
+        // The same search field as the GIF picker: the system's, always in view.
+        .searchable(
+          text: Binding(get: { model.text }, set: { model.update($0) }),
+          placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search people")
+        )
+        .autocorrectionDisabled().textInputAutocapitalization(.never)
         .navigationTitle("Tag people")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

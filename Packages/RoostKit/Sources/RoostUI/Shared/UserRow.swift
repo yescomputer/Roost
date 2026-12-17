@@ -14,7 +14,9 @@ struct UserRow<Detail: View, Trailing: View>: View {
   let username: String?
   let avatar: URL?
   let owner: AccountRef
-  let images: any ImageLoading
+  /// Nil where no image loader is at hand (an editor's preview); the avatar is then its
+  /// placeholder.
+  let images: (any ImageLoading)?
   let environment: MediaEnvironment
   /// Where the avatar and text lead; nil when the caller wraps the row in a link of its own.
   var route: AppRoute? = nil
@@ -59,7 +61,13 @@ struct UserRow<Detail: View, Trailing: View>: View {
       ? AnyLayout(VStackLayout(alignment: .leading, spacing: ReadingStyle.columnSpacing))
       : AnyLayout(HStackLayout(alignment: .top, spacing: ReadingStyle.columnSpacing))
     return layout {
-      ReadingAvatar(url: avatar, owner: owner, images: images, environment: environment)
+      if let images {
+        ReadingAvatar(url: avatar, owner: owner, images: images, environment: environment)
+      } else {
+        Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary)
+          .frame(width: ReadingStyle.avatar, height: ReadingStyle.avatar)
+          .hairline(in: Circle())
+      }
       VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
         Text(verbatim: name).font(typography.name).lineLimit(1)
         if let username {

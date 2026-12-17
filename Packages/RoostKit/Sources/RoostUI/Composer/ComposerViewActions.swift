@@ -55,7 +55,9 @@
           }
         }
         .sheet(item: $attachmentDetail) { request in
-          ComposerAttachmentDetail(model: model, request: request, tagModel: tagModel)
+          ComposerAttachmentDetail(
+            model: model, request: request, tagModel: tagModel, images: images,
+            environment: mediaEnvironment)
         }
         // Present from the stable composer host, outside Form's recycled sections.
         .sheet(item: $choicePhotoPreview) { item in

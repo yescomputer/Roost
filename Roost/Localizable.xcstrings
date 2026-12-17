@@ -11033,22 +11033,6 @@
         }
       }
     },
-    "Loading communities…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Loading communities…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在载入社区…"
-          }
-        }
-      }
-    },
     "Loading conversation…": {
       "localizations": {
         "en": {
@@ -17805,6 +17789,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "请先读取列表，再选择如何处理此修改。Roost 不会重新发送。"
+          }
+        }
+      }
+    },
+    "Reading communities…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading communities…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取社区…"
           }
         }
       }

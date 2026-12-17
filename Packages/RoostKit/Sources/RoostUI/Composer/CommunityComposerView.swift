@@ -119,18 +119,22 @@ struct CommunityDestinationPicker: View {
           Button {
             choose(.newPost)
           } label: {
-            HStack {
-              Text("Everyone")
+            HStack(spacing: ReadingStyle.columnSpacing) {
+              EntityIcon(symbol: "globe", size: ReadingStyle.smallAvatar)
+              Text("Everyone").foregroundStyle(Color.primary)
               Spacer()
-              if model.target == .newPost { Image(systemName: "checkmark") }
+              if model.target == .newPost {
+                Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true)
+              }
             }
           }
+          .accessibilityAddTraits(model.target == .newPost ? .isSelected : [])
           .accessibilityIdentifier("composer-destination-everyone")
 
         }
         Section("Joined communities") {
           Text(model.communityMediaHelp).font(.footnote).foregroundStyle(.secondary)
-          if page.phase == .opening { InlineState(loading: Text("Loading communities…")) }
+          if page.phase == .opening { InlineState(loading: Text("Reading communities…")) }
           ForEach(communities, id: \.id) { community in
             Button {
               choose(
@@ -138,14 +142,18 @@ struct CommunityDestinationPicker: View {
                   CommunityDraftTarget(id: community.id, name: community.name, broadcast: true)),
                 joined: community)
             } label: {
-              HStack {
-                Text(community.name)
+              HStack(spacing: ReadingStyle.columnSpacing) {
+                EntityIcon(symbol: "person.3", size: ReadingStyle.smallAvatar)
+                Text(community.name).foregroundStyle(Color.primary)
                 Spacer()
                 if model.target.communityDestination?.id == community.id {
-                  Image(systemName: "checkmark")
+                  Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true)
                 }
               }
             }
+            .accessibilityAddTraits(
+              model.target.communityDestination?.id == community.id ? .isSelected : []
+            )
             .disabled(
               !model.mediaPolicy.permits(
                 model.attachments,

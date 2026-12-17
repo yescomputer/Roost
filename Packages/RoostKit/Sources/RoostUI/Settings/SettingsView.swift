@@ -152,11 +152,10 @@ struct SettingsPage: View {
       if let metricArchive { DiagnosticReportsView(archive: metricArchive) }
     case .about: AboutRoostView(preferences: preferences, updates: settings.updates)
     case .mutedWords, .notificationFilters, .diagnostics, .translation:
-      ContentUnavailableView {
-        Label("Setting unavailable", systemImage: "gearshape")
-      } description: {
-        Text("This account can’t use this setting in Roost.")
-      }
+      PageState(
+        failure: Text("Setting unavailable"), systemImage: "gearshape",
+        description: Text("This account can’t use this setting in Roost.")
+      )
       .accessibilityIdentifier("setting-unavailable")
     }
   }

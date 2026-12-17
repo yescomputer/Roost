@@ -41,8 +41,12 @@
             draftChoice = picker.selected
             draftPicker = nil
           }
+          // Short choices open half high, as the other light sheets do.
+          .presentationDetents([.medium, .large])
         }
-        .sheet(isPresented: $choosingDestination) { CommunityDestinationPicker(model: model) }
+        .sheet(isPresented: $choosingDestination) {
+          CommunityDestinationPicker(model: model).presentationDetents([.medium, .large])
+        }
         .sheet(isPresented: $showingGifPicker) {
           if let gifImages {
             ComposerGifPicker(
@@ -337,7 +341,7 @@
         if let publication = model.publication {
           PublishProgressView(snapshot: publication) { Task { await model.cancelPost() } }
         } else {
-          ProgressView("Posting…")
+          StatusRow(working: Text("Posting…"))
         }
       } else {
         if model.postState == .idle || model.saveState == .failed || model.saveState == .conflict {

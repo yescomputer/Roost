@@ -299,7 +299,7 @@ struct MediaGalleryView: View {
           page(item.media)
         #endif
       } else {
-        ContentUnavailableView("Media unavailable", systemImage: "photo")
+        PageState(failure: Text("Media unavailable"), systemImage: "photo")
       }
     }
   }

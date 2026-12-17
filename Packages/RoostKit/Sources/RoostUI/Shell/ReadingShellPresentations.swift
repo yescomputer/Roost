@@ -281,7 +281,9 @@
           if request.owner == account, navigation.account == account {
             ListMembershipSheet(
               user: request.user, owner: account, reading: features.reading,
-              collections: features.collections)
+              collections: features.collections
+            )
+            .presentationDetents([.medium, .large])
           }
         }
         .sheet(item: $router.exportingPost) { request in

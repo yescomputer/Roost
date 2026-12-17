@@ -111,10 +111,10 @@ struct AttachmentUploadProgressView: View {
             Text("Processing attachment \(index) of \(total)…")
           }
         } else {
-          ProgressView("Processing attachment \(index) of \(total)…")
+          StatusRow(working: Text("Processing attachment \(index) of \(total)…"))
         }
       case .finalizing:
-        ProgressView("Confirming attachment \(index) of \(total)…")
+        StatusRow(working: Text("Confirming attachment \(index) of \(total)…"))
       case .appending:
         ProgressView(
           value: progress.map { Double($0.transferredBytes) / Double(max(1, $0.totalBytes)) }
@@ -122,7 +122,7 @@ struct AttachmentUploadProgressView: View {
           Text("Uploading attachment \(index) of \(total)…")
         }
       default:
-        ProgressView("Preparing attachment \(index) of \(total)…")
+        StatusRow(working: Text("Preparing attachment \(index) of \(total)…"))
       }
     }.accessibilityIdentifier("attachment-upload-progress")
   }

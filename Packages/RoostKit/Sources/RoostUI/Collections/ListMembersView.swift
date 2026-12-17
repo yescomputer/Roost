@@ -83,8 +83,8 @@ import SwiftUI
           }
           if mode == .find {
             if activeSubmitted.isEmpty {
-              ContentUnavailableView(
-                "Find people", systemImage: "person.crop.circle.badge.plus",
+              PageState(
+                empty: Text("Find people"), systemImage: "person.crop.circle.badge.plus",
                 description: Text("Submit a name or username to find people to add."))
             } else {
               ListPeopleResults(
@@ -322,8 +322,8 @@ import SwiftUI
             .readingColumn()
         }
       } else if filteredIsEmpty, suggestions {
-        ContentUnavailableView(
-          "No suggestions right now", systemImage: "person.2",
+        PageState(
+          empty: Text("No suggestions right now"), systemImage: "person.2",
           description: Text("X hasn’t suggested anyone for this list. Find people to add instead."))
       } else if filteredIsEmpty {
         let empty = ListPeopleEmptyState.resolve(

@@ -50,7 +50,7 @@ struct MediaDescriptionSheetView: View {
       ScrollView {
         Text(description).textSelection(.enabled).frame(
           maxWidth: .infinity, alignment: .leading
-        ).fixedSize(horizontal: false, vertical: true).padding()
+        ).fixedSize(horizontal: false, vertical: true).padding(ReadingStyle.pageInset)
           .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) {
             descriptionHeight = $0
           }

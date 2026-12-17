@@ -40,8 +40,8 @@ struct TimelineEmptyStateView: View {
       } else if query.timeline == .list,
         listDeleted
       {
-        ContentUnavailableView(
-          "List deleted", systemImage: "list.bullet",
+        PageState(
+          empty: Text("List deleted"), systemImage: "list.bullet",
           description: Text("This list was deleted from X.")
         )
         .accessibilityIdentifier("list-deleted")
@@ -53,14 +53,14 @@ struct TimelineEmptyStateView: View {
         }
       } else if searching {
         if query.timeline == .bookmarks {
-          ContentUnavailableView(
-            "No matching loaded bookmarks", systemImage: "magnifyingglass",
+          PageState(
+            empty: Text("No matching loaded bookmarks"), systemImage: "magnifyingglass",
             description: Text(
               "Try another search or load more bookmarks. This does not search all bookmarks on X."
             ))
         } else {
-          ContentUnavailableView(
-            "No matching loaded community posts", systemImage: "magnifyingglass",
+          PageState(
+            empty: Text("No matching loaded community posts"), systemImage: "magnifyingglass",
             description: Text("Try another search or load more posts from this community."))
         }
       } else if let recovery = sessionRecovery,
@@ -69,8 +69,8 @@ struct TimelineEmptyStateView: View {
       {
         TimelineAuthRecoveryView(recovery: recovery)
       } else if refreshFailure == .offline {
-        ContentUnavailableView(
-          "No network connection", systemImage: "wifi.slash",
+        PageState(
+          empty: Text("No network connection"), systemImage: "wifi.slash",
           description: Text("This page loads by itself when the network is back.")
         )
         .accessibilityIdentifier("timeline-offline")
@@ -82,8 +82,8 @@ struct TimelineEmptyStateView: View {
       } else if pagePhase == .failed || refreshFailure != nil {
         failureContent
       } else if query.timeline == .notifications {
-        ContentUnavailableView(
-          "No notifications yet", systemImage: "bell",
+        PageState(
+          empty: Text("No notifications yet"), systemImage: "bell",
           description: Text("Replies, mentions and other activity will appear here."))
       } else {
         emptyContent
@@ -124,109 +124,113 @@ struct TimelineEmptyStateView: View {
         }
       }
     } else if query.timeline == .postInteractions {
-      ContentUnavailableView(
-        query.child == "quotes"
-          ? String(localized: "No visible quote posts")
-          : query.child == "likes"
-            ? String(localized: "No visible likes") : String(localized: "No visible reposts"),
+      PageState(
+        empty: Text(
+          query.child == "quotes"
+            ? String(localized: "No visible quote posts")
+            : query.child == "likes"
+              ? String(localized: "No visible likes") : String(localized: "No visible reposts")),
         systemImage: query.child == "quotes" ? "quote.bubble" : "person.2",
         description: Text("Only interactions you can view appear here."))
     } else if query.timeline == .search && query.child == "user" {
-      ContentUnavailableView(
-        "No people found", systemImage: "person.2",
+      PageState(
+        empty: Text("No people found"), systemImage: "person.2",
         description: Text("Try a different word or another search filter."))
     } else if query.timeline == .userDirectory || query.timeline == .listFollowers
       || query.timeline == .listMembers
     {
-      ContentUnavailableView("No people to show", systemImage: "person.2")
+      PageState(empty: Text("No people to show"), systemImage: "person.2")
     } else if query.timeline == .communityMembers {
-      ContentUnavailableView(
-        query.child == "moderators"
-          ? String(localized: "No moderators to show") : String(localized: "No people to show"),
+      PageState(
+        empty: Text(
+          query.child == "moderators"
+            ? String(localized: "No moderators to show") : String(localized: "No people to show")),
         systemImage: "person.2")
     } else if query.timeline == .communityDiscovery {
-      ContentUnavailableView(
-        "No suggested communities", systemImage: "person.3",
+      PageState(
+        empty: Text("No suggested communities"), systemImage: "person.3",
         description: Text("X hasn’t suggested any communities right now."))
     } else if query.timeline == .communitiesFeed || query.timeline == .communitiesExplore {
-      ContentUnavailableView(
-        "No community posts to show", systemImage: "person.3",
+      PageState(
+        empty: Text("No community posts to show"), systemImage: "person.3",
         description: Text(
           query.sort == "trending"
             ? String(localized: "X has no trending posts from your communities right now.")
             : String(localized: "Posts from communities you join appear here.")))
     } else if query.timeline == .communitySearch {
-      ContentUnavailableView(
-        "No results", systemImage: "magnifyingglass",
+      PageState(
+        empty: Text("No results"), systemImage: "magnifyingglass",
         description: Text("X found no posts in this community for that search."))
     } else if query.timeline == .listDiscovery {
-      ContentUnavailableView(
-        "No suggested lists", systemImage: "list.bullet",
+      PageState(
+        empty: Text("No suggested lists"), systemImage: "list.bullet",
         description: Text("X hasn’t suggested any lists right now."))
     } else if query.timeline == .userLists {
-      ContentUnavailableView(
-        query.child == "memberships"
-          ? String(localized: "Not on any lists") : String(localized: "No lists to show"),
+      PageState(
+        empty: Text(
+          query.child == "memberships"
+            ? String(localized: "Not on any lists") : String(localized: "No lists to show")),
         systemImage: "list.bullet",
         description: Text(
           query.child == "memberships"
             ? String(localized: "Lists that include this account appear here.")
             : String(localized: "Lists this account made or follows appear here.")))
     } else if query.timeline == .relationshipDirectory {
-      ContentUnavailableView(
-        query.child == "blocked"
-          ? String(localized: "No blocked accounts to show")
-          : String(localized: "No muted accounts to show"),
+      PageState(
+        empty: Text(
+          query.child == "blocked"
+            ? String(localized: "No blocked accounts to show")
+            : String(localized: "No muted accounts to show")),
         systemImage: query.child == "blocked" ? "hand.raised" : "speaker.slash",
         description: Text(
           query.child == "blocked"
             ? String(localized: "Accounts you block on X appear here.")
             : String(localized: "Accounts you mute on X appear here.")))
     } else if query.timeline == .hiddenReplies {
-      ContentUnavailableView(
-        "No hidden replies to show", systemImage: "bubble.left",
+      PageState(
+        empty: Text("No hidden replies to show"), systemImage: "bubble.left",
         description: Text(
           hasFilteredReplies
             ? String(localized: "Your filters hide the loaded replies.")
             : String(localized: "Replies you hide from this post will appear here.")))
     } else if query.timeline == .explore || query.timeline == .exploreSegment {
-      ContentUnavailableView(
-        "Nothing to show", systemImage: "binoculars",
+      PageState(
+        empty: Text("Nothing to show"), systemImage: "binoculars",
         description: Text("Try another section or check again later.")
       )
       .accessibilityIdentifier("explore-empty-section")
     } else if entriesRemain {
-      ContentUnavailableView(
-        "Nothing to show", systemImage: "line.3.horizontal.decrease",
+      PageState(
+        empty: Text("Nothing to show"), systemImage: "line.3.horizontal.decrease",
         description: Text("Try refreshing or adjusting your filters."))
     } else if query.timeline == .home, query.sort == "latest", followingCount == 0 {
-      ContentUnavailableView(
-        "Follow people to start reading", systemImage: "person.badge.plus",
+      PageState(
+        empty: Text("Follow people to start reading"), systemImage: "person.badge.plus",
         description: Text("Posts from accounts you follow will appear here. Find people in Search.")
       )
     } else if query.timeline == .bookmarks {
       if query.child == "search" {
-        ContentUnavailableView(
-          "No matching bookmarks", systemImage: "magnifyingglass",
+        PageState(
+          empty: Text("No matching bookmarks"), systemImage: "magnifyingglass",
           description: Text(
             "No matches from X or loaded bookmarks on this device. Change or clear your search to see other bookmarks."
           ))
       } else {
-        ContentUnavailableView(
-          "No bookmarks yet", systemImage: "bookmark",
+        PageState(
+          empty: Text("No bookmarks yet"), systemImage: "bookmark",
           description: Text("Tap the bookmark under a post to keep it here for later."))
       }
     } else if query.timeline == .likes {
-      ContentUnavailableView(
-        "No liked posts yet", systemImage: "heart",
+      PageState(
+        empty: Text("No liked posts yet"), systemImage: "heart",
         description: Text("Posts you like on X appear here."))
     } else if query.timeline == .search {
-      ContentUnavailableView(
-        "No results", systemImage: "magnifyingglass",
+      PageState(
+        empty: Text("No results"), systemImage: "magnifyingglass",
         description: Text("Try a different word or another search filter."))
     } else {
-      ContentUnavailableView(
-        "No posts yet", systemImage: "text.alignleft",
+      PageState(
+        empty: Text("No posts yet"), systemImage: "text.alignleft",
         description: Text("New posts will appear here. Pull down to refresh."))
     }
   }

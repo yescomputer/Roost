@@ -297,7 +297,7 @@ private struct DiagnosticSummaryList: View {
       VStack {
         ShareLink("Share diagnostics", item: url)
         Button("Done", action: finished)
-      }.padding()
+      }.padding(ReadingStyle.pageInset)
     }
   }
 #endif

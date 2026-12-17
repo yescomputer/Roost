@@ -262,8 +262,8 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
     var body: some View {
       Group {
         if submitted.isEmpty {
-          ContentUnavailableView(
-            "Search this community", systemImage: "magnifyingglass",
+          PageState(
+            empty: Text("Search this community"), systemImage: "magnifyingglass",
             description: Text("X searches this community’s posts.")
           )
           .frame(maxHeight: .infinity)

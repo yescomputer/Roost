@@ -63,8 +63,8 @@ struct SpaceListeningView: View {
           }
           .accessibilityIdentifier("space-unavailable")
         } else {
-          ContentUnavailableView(
-            "Space unavailable", systemImage: "waveform",
+          PageState(
+            failure: Text("Space unavailable"), systemImage: "waveform",
             description: Text("This Space has ended or cannot be played right now.")
           )
           .accessibilityIdentifier("space-unavailable")
@@ -169,8 +169,8 @@ struct BroadcastListeningView: View {
           }
           .accessibilityIdentifier("broadcast-unavailable")
         } else {
-          ContentUnavailableView(
-            "Broadcast unavailable", systemImage: "dot.radiowaves.left.and.right",
+          PageState(
+            failure: Text("Broadcast unavailable"), systemImage: "dot.radiowaves.left.and.right",
             description: Text("This broadcast has ended or cannot be played right now.")
           )
           .accessibilityIdentifier("broadcast-unavailable")

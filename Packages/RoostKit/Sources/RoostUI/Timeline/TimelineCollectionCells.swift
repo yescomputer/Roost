@@ -556,7 +556,7 @@
         TimelineHostedListEmptyPostsView(listID: payload.listID, empty: payload.empty)
 
       case .profileEmptySection(let payload):
-        ContentUnavailableView(payload.title, systemImage: payload.systemImage)
+        PageState(empty: Text(payload.title), systemImage: payload.systemImage)
           .accessibilityIdentifier("profile-empty-section")
 
       case .emptyState(let payload):

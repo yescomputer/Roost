@@ -147,7 +147,7 @@ struct GalleryMediaPage: View {
           .accessibilityIdentifier("gallery-photo")
         #endif
       } else {
-        ContentUnavailableView("Media unavailable", systemImage: "photo")
+        PageState(failure: Text("Media unavailable"), systemImage: "photo")
       }
     }
     .sensoryFeedback(.selection, trigger: playback.activeHoldPlaybackRate)

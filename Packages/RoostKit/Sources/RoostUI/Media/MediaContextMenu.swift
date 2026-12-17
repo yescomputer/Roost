@@ -123,7 +123,7 @@ struct MediaContextPreview: View {
         }
         .overlay(alignment: .topLeading) { VideoDurationBadge(media: media) }
       } else {
-        ContentUnavailableView("Media unavailable", systemImage: "photo")
+        PageState(failure: Text("Media unavailable"), systemImage: "photo")
           .frame(width: Self.width, height: Self.fallbackHeight)
       }
     }

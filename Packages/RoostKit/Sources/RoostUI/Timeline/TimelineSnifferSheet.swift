@@ -148,9 +148,8 @@
             }
         }
       } else if prepared {
-        ContentUnavailableView(
-          "Browser session unavailable",
-          systemImage: "globe.badge.chevron.backward",
+        PageState(
+          failure: Text("Browser session unavailable"), systemImage: "globe.badge.chevron.backward",
           description: Text(
             "This account’s isolated browser session is not available on this device.")
         )

@@ -277,12 +277,14 @@
       fatalError("init(coder:) has not been implemented")
     }
 
+    /// The author line, "Name ✓ @handle · 2h", with `PostAuthorNameLine`'s rules. Without
+    /// `onTapAuthor` it is only read: a quoted post's header leaves the tap to its card.
     func configure(
-      author: UserRowModel?,
+      name: String?,
+      verified: Bool,
+      handle: String?,
       createdAt: Date?,
       typography: ReadingTypography,
-      showAuthorHandle: Bool,
-      showVerificationBadge: Bool,
       hasHeaderMenu: Bool,
       isRTL: Bool,
       locale: Locale,
@@ -294,16 +296,18 @@
       self.hasHeaderMenu = hasHeaderMenu
       self.isRTL = isRTL
       self.onTapAuthor = onTapAuthor
+      isUserInteractionEnabled = onTapAuthor != nil
+      authorButton.accessibilityTraits = onTapAuthor != nil ? .button : .staticText
 
-      guard let author else {
+      guard let name else {
         authorButton.isHidden = true
         dateLabel.isHidden = true
         return
       }
       authorButton.isHidden = false
       nameLabel.font = UIFont.systemFont(ofSize: typography.nameSize, weight: .semibold)
-      nameLabel.text = author.name
-      showsBadge = author.verified == true && showVerificationBadge
+      nameLabel.text = name
+      showsBadge = verified
       verifiedBadgeView.isHidden = !showsBadge
       if showsBadge {
         // The symbol at the caption step, as SwiftUI's `Text(Image)` draws it.
@@ -311,11 +315,10 @@
           .withConfiguration(
             UIImage.SymbolConfiguration(font: .systemFont(ofSize: typography.captionSize)))
       }
-      let handle = showAuthorHandle ? author.username : nil
       hasHandle = handle != nil
       handleLabel.font = UIFont.systemFont(ofSize: typography.metadataSize)
       handleLabel.text = handle.map { "@" + $0 }
-      authorButton.accessibilityLabel = handle.map { "\(author.name), @\($0)" } ?? author.name
+      authorButton.accessibilityLabel = handle.map { "\(name), @\($0)" } ?? name
 
       dateLabel.font = UIFont.systemFont(ofSize: typography.metadataSize)
       refreshDateText()

@@ -134,11 +134,7 @@ struct TimelineQuoteCard: View {
   }
 
   private func cardContent(_ translationSnapshot: QuoteTranslationSnapshot) -> some View {
-    // At accessibility sizes the name, handle and date stack, as the post's own header does.
-    let header =
-      dynamicType.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-      : AnyLayout(HStackLayout(alignment: .center, spacing: 6))
+    let layout = ReadingLayout(display.density)
     let access = quote.mediaAccess(settings: sensitiveSettings?.settings(for: owner))
     // A quote that has neither text nor media still opens; only an unavailable one says so.
     let previewMedia = quote.available && access.isAllowed ? quote.media.first : nil
@@ -146,28 +142,8 @@ struct TimelineQuoteCard: View {
     let hasText = bodyKind == .text
     let hasSideThumbnail = previewMedia != nil && hasText && !dynamicType.isAccessibilitySize
 
-    let textColumn = VStack(alignment: .leading, spacing: 5) {
-      header {
-        if quote.available, quote.author != nil || quote.authorAvatar != nil {
-          ReadingAvatar(
-            url: quote.authorAvatar, owner: owner, images: images,
-            environment: environment, diameter: TimelinePostView.quoteAvatar
-          ).accessibilityHidden(true)
-        }
-        if let author = quote.author {
-          // The name keeps one line beside the avatar; the handle and date give way first.
-          Text(author).font(typography.name)
-            .lineLimit(dynamicType.isAccessibilitySize ? 2 : 1).layoutPriority(1)
-        }
-        if let username = quote.username {
-          Text("@" + username).font(typography.metadata).foregroundStyle(.secondary)
-            .lineLimit(1)
-        }
-        if let date = quote.createdAt {
-          ReadingDate(date: date).font(typography.metadata).foregroundStyle(.secondary)
-            .lineLimit(1)
-        }
-      }
+    let textColumn = VStack(alignment: .leading, spacing: layout.componentSpacing) {
+      quoteHeader
       if bodyKind == .unavailable {
         Text("Quoted post unavailable").foregroundStyle(.secondary)
       } else if hasText, let displayed = translationSnapshot.displayedBody {
@@ -186,7 +162,7 @@ struct TimelineQuoteCard: View {
       }
     }
 
-    return VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+    return VStack(alignment: .leading, spacing: layout.columnSpacing) {
       if let media = previewMedia, hasSideThumbnail {
         HStack(alignment: .top, spacing: Self.sideThumbnailSpacing) {
           textColumn.frame(maxWidth: .infinity, alignment: .leading)
@@ -206,6 +182,49 @@ struct TimelineQuoteCard: View {
     .readingCard()
   }
 
+  /// The post header's line, "Name ✓ @handle · 2h", after a small avatar. At accessibility
+  /// sizes the name, handle and date stack, as the post's own header does.
+  @ViewBuilder private var quoteHeader: some View {
+    let hasAvatar = quote.available && (quote.author != nil || quote.authorAvatar != nil)
+    let verified =
+      quote.authorVerified == true && preferences?.showVerificationBadge != false
+    let handle = preferences?.showAuthorHandle != false ? quote.username : nil
+    if dynamicType.isAccessibilitySize {
+      VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+        if hasAvatar { quoteAvatar }
+        if let author = quote.author {
+          Text(author).font(typography.name).lineLimit(2)
+        }
+        if let username = quote.username {
+          Text("@" + username).font(typography.metadata).foregroundStyle(.secondary)
+        }
+        if let date = quote.createdAt {
+          ReadingDate(date: date).font(typography.metadata).foregroundStyle(.secondary)
+        }
+      }
+    } else if hasAvatar || quote.author != nil || quote.username != nil || quote.createdAt != nil {
+      HStack(alignment: .center, spacing: PostQuoteGeometry.headerSpacing) {
+        if hasAvatar { quoteAvatar }
+        HStack(alignment: .firstTextBaseline, spacing: PostRowMetrics.headerNameBadgeSpacing) {
+          if let author = quote.author {
+            PostAuthorNameLine(name: author, verified: verified, handle: handle)
+          } else if let handle {
+            Text(verbatim: "@\(handle)").font(typography.metadata).foregroundStyle(.secondary)
+              .lineLimit(1)
+          }
+          if let date = quote.createdAt { PostTimeSuffix(date: date) }
+        }
+      }
+    }
+  }
+
+  private var quoteAvatar: some View {
+    ReadingAvatar(
+      url: quote.authorAvatar, owner: owner, images: images,
+      environment: environment, diameter: TimelinePostView.quoteAvatar
+    ).accessibilityHidden(true)
+  }
+
   @ViewBuilder private func quoteTranslationRow(
     _ translationSnapshot: QuoteTranslationSnapshot
   ) -> some View {
@@ -223,7 +242,9 @@ struct TimelineQuoteCard: View {
         .accessibilityIdentifier("quote-translation-unavailable")
       case .failed:
         let reason = translationSnapshot.failureReason ?? .failed
-        HStack(alignment: .firstTextBaseline, spacing: ReadingStyle.componentSpacing) {
+        HStack(
+          alignment: .firstTextBaseline, spacing: ReadingLayout(display.density).componentSpacing
+        ) {
           Text(translationErrorMessage(reason)).foregroundStyle(.secondary)
           if reason == .unauthorized || reason == .missingAPIKey {
             ReadingActionButton(
@@ -283,9 +304,8 @@ struct TimelineQuoteCard: View {
     let quoteTextWidth = Self.estimatedTextWidth(
       availableWidth: availableWidth, hasSideThumbnail: hasSideThumbnail)
     HStack(alignment: .top, spacing: PostQuoteGeometry.bilingualBarSpacing) {
-      RoundedRectangle(cornerRadius: 1.5)
-        .fill(display.accent.opacity(0.45))
-        .frame(width: PostQuoteGeometry.bilingualBarWidth)
+      Capsule().fill(display.accent.opacity(0.45))
+        .frame(width: PostRowMetrics.bilingualBarWidth)
       PostBodyTextView(
         text: translated.text,
         script: translated.script,

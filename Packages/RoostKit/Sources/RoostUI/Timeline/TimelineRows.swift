@@ -47,6 +47,7 @@ public nonisolated struct QuoteRowModel: Sendable, Equatable, TranslationLanguag
     var possiblySensitive: Bool?
     var restrictions: EffectivePostRestrictions?
     var authorAvatar: URL?
+    var authorVerified: Bool?
     var media: [Media]
     var translatable: Bool?
     var translation: PostTranslation?
@@ -130,6 +131,11 @@ public nonisolated struct QuoteRowModel: Sendable, Equatable, TranslationLanguag
     get { box.value.authorAvatar }
     set { mutate { $0.authorAvatar = newValue } }
   }
+  /// Whether X marks the quoted author as verified; the card's header shows the badge.
+  public var authorVerified: Bool? {
+    get { box.value.authorVerified }
+    set { mutate { $0.authorVerified = newValue } }
+  }
   /// The quoted post's media; a card shows a compact preview only where access allows it.
   public var media: [Media] {
     get { box.value.media }
@@ -212,6 +218,7 @@ public nonisolated struct QuoteRowModel: Sendable, Equatable, TranslationLanguag
     possiblySensitive: Bool? = nil,
     restrictions: EffectivePostRestrictions? = nil,
     authorAvatar: URL? = nil,
+    authorVerified: Bool? = nil,
     media: [Media] = [],
     translatable: Bool? = nil,
     translation: PostTranslation? = nil,
@@ -225,7 +232,8 @@ public nonisolated struct QuoteRowModel: Sendable, Equatable, TranslationLanguag
         createdAt: createdAt, revision: revision, counts: counts, viewer: viewer,
         exportContent: exportContent, mediaWarning: mediaWarning,
         possiblySensitive: possiblySensitive, restrictions: restrictions,
-        authorAvatar: authorAvatar, media: media, translatable: translatable,
+        authorAvatar: authorAvatar, authorVerified: authorVerified, media: media,
+        translatable: translatable,
         translation: translation, textDocument: textDocument, language: language))
   }
 

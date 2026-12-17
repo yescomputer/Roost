@@ -246,9 +246,8 @@
     }
 
     private let avatarView = NativeAvatarButton()
-    private let authorLabel = UILabel()
-    private let usernameLabel = UILabel()
-    private let dateLabel = UILabel()
+    /// The post header's own line, "Name ✓ @handle · 2h", read-only inside the card.
+    private let headerLine = NativePostHeaderView()
     private let unavailableLabel = UILabel()
     private let translationRowView = NativePostTranslationRowView(style: .quote)
     private let bodyTextView = NativePostTextView()
@@ -259,7 +258,7 @@
     private let mediaPreviewView = NativeQuoteMediaPreviewView()
 
     private var quoteID: PostIdentity?
-    private var createdAt: Date?
+    private var headerLineNameSize = ReadingTypography().nameSize
     private var currentLocale: Locale = .current
     private var hasAvatar = false
     private var isRTL = false
@@ -277,23 +276,8 @@
       avatarView.isHidden = true
       addSubview(avatarView)
 
-      authorLabel.textColor = .label
-      authorLabel.numberOfLines = 1
-      authorLabel.lineBreakMode = .byTruncatingTail
-      authorLabel.isHidden = true
-      addSubview(authorLabel)
-
-      usernameLabel.textColor = .secondaryLabel
-      usernameLabel.numberOfLines = 1
-      usernameLabel.lineBreakMode = .byTruncatingTail
-      usernameLabel.isHidden = true
-      addSubview(usernameLabel)
-
-      dateLabel.textColor = .secondaryLabel
-      dateLabel.numberOfLines = 1
-      dateLabel.lineBreakMode = .byTruncatingTail
-      dateLabel.isHidden = true
-      addSubview(dateLabel)
+      headerLine.isHidden = true
+      addSubview(headerLine)
 
       unavailableLabel.text = String(localized: "Quoted post unavailable")
       unavailableLabel.textColor = .secondaryLabel
@@ -311,7 +295,7 @@
       collapseButton.isHidden = true
       addSubview(collapseButton)
 
-      bilingualBarView.layer.cornerRadius = 1.5
+      bilingualBarView.layer.cornerRadius = PostRowMetrics.bilingualBarWidth / 2
       bilingualBarView.isUserInteractionEnabled = false
       bilingualBarView.isHidden = true
       addSubview(bilingualBarView)
@@ -358,20 +342,8 @@
     }
 
     func refreshRelativeDate() {
-      guard let createdAt, !dateLabel.isHidden else { return }
-      let now = Date.now
-      let next: String
-      if ReadingDateFormat.style(for: createdAt, now: now) == .relative {
-        next = ReadingDateFormat.narrowRelative(min(createdAt, now), locale: currentLocale)
-          .format(now)
-      } else {
-        next = ReadingDateFormat.absolute(
-          createdAt, now: now, includesTime: false, alwaysYear: false, locale: currentLocale)
-      }
-      if dateLabel.text != next {
-        dateLabel.text = next
-        setNeedsLayout()
-      }
+      guard !headerLine.isHidden else { return }
+      headerLine.refreshDateText()
     }
 
     func configure(
@@ -390,7 +362,6 @@
       callbacks: Callbacks
     ) {
       self.quoteID = quote.id
-      self.createdAt = quote.createdAt
       self.currentLocale = locale
       self.isRTL = isRTL
       self.callbacks = callbacks
@@ -421,32 +392,22 @@
         avatarView.isHidden = true
       }
 
-      if let author = quote.author {
-        authorLabel.isHidden = false
-        authorLabel.font = UIFont.systemFont(ofSize: typography.nameSize, weight: .semibold)
-        authorLabel.text = author
-      } else {
-        authorLabel.isHidden = true
-        authorLabel.text = nil
-      }
-
-      if let username = quote.username {
-        usernameLabel.isHidden = false
-        usernameLabel.font = UIFont.systemFont(ofSize: typography.metadataSize, weight: .regular)
-        usernameLabel.text = "@" + username
-      } else {
-        usernameLabel.isHidden = true
-        usernameLabel.text = nil
-      }
-
-      if quote.createdAt != nil {
-        dateLabel.isHidden = false
-        dateLabel.font = UIFont.systemFont(ofSize: typography.metadataSize, weight: .regular)
-        refreshRelativeDate()
-      } else {
-        dateLabel.isHidden = true
-        dateLabel.text = nil
-      }
+      headerLineNameSize = typography.nameSize
+      let prefs = environment.readingServices.preferences
+      let handle = prefs?.showAuthorHandle != false ? quote.username : nil
+      let shownName = quote.author ?? handle.map { "@" + $0 }
+      headerLine.isHidden = shownName == nil && quote.createdAt == nil
+      headerLine.configure(
+        name: shownName ?? "",
+        verified: quote.author != nil && quote.authorVerified == true
+          && prefs?.showVerificationBadge != false,
+        handle: quote.author != nil ? handle : nil,
+        createdAt: quote.createdAt,
+        typography: typography,
+        hasHeaderMenu: false,
+        isRTL: isRTL,
+        locale: locale,
+        onTapAuthor: nil)
 
       // 2. Body / Unavailable / Translation / Bilingual
       let bodyKind = TimelinePostView.quoteBody(available: quote.available, text: quote.text)
@@ -585,19 +546,14 @@
 
     func prepareForReuse() {
       quoteID = nil
-      createdAt = nil
       hasAvatar = false
       currentQuoteLayout = nil
       callbacks = nil
       accessibilityIdentifier = nil
       avatarView.prepareForReuse()
       avatarView.isHidden = true
-      authorLabel.text = nil
-      authorLabel.isHidden = true
-      usernameLabel.text = nil
-      usernameLabel.isHidden = true
-      dateLabel.text = nil
-      dateLabel.isHidden = true
+      headerLine.prepareForReuse()
+      headerLine.isHidden = true
       unavailableLabel.isHidden = true
       translationRowView.prepareForReuse()
       translationRowView.isHidden = true
@@ -650,63 +606,28 @@
       }
     }
 
+    /// The small avatar, then the author line, both centred on the header's height.
     private func layoutHeader(in headerRect: CGRect) {
-      let spacing: CGFloat = 6
-      let w = headerRect.width
       let h = headerRect.height
-      let originX = headerRect.minX
-      let originY = headerRect.minY
-
       func place(leadingX: CGFloat, width: CGFloat, height: CGFloat) -> CGRect {
-        let y = originY + (h - height) / 2
+        let y = headerRect.minY + (h - height) / 2
         if isRTL {
           return CGRect(x: headerRect.maxX - leadingX - width, y: y, width: width, height: height)
         }
-        return CGRect(x: originX + leadingX, y: y, width: width, height: height)
+        return CGRect(x: headerRect.minX + leadingX, y: y, width: width, height: height)
       }
-
       var cursorX: CGFloat = 0
       if hasAvatar, !avatarView.isHidden {
         let d = PostQuoteGeometry.avatar
         avatarView.frame = place(leadingX: cursorX, width: d, height: d)
-        cursorX += d + spacing
+        cursorX += d + PostQuoteGeometry.headerSpacing
       }
-
-      let hasAuthor = !authorLabel.isHidden
-      let hasUser = !usernameLabel.isHidden
-      let hasDate = !dateLabel.isHidden
-
-      let authorNatural =
-        hasAuthor ? ceil(authorLabel.sizeThatFits(CGSize(width: w, height: h)).width) : 0
-      let userNatural =
-        hasUser ? ceil(usernameLabel.sizeThatFits(CGSize(width: w, height: h)).width) : 0
-      let dateNatural =
-        hasDate ? ceil(dateLabel.sizeThatFits(CGSize(width: w, height: h)).width) : 0
-
-      let remaining = max(0, w - cursorX)
-      let gapsAfterAuthor = (hasAuthor && (hasUser || hasDate) ? spacing : 0)
-      let gapUserDate = (hasUser && hasDate ? spacing : 0)
-
-      // Name keeps layoutPriority(1); handle & date give way first.
-      let authorW = min(authorNatural, remaining)
-      let afterAuthor = max(0, remaining - authorW - gapsAfterAuthor)
-      let dateW = hasDate ? min(dateNatural, afterAuthor) : 0
-      let afterDate = max(0, afterAuthor - dateW - gapUserDate)
-      let userW = hasUser ? min(userNatural, afterDate) : 0
-
-      if hasAuthor {
-        let lh = ceil(authorLabel.font.lineHeight)
-        authorLabel.frame = place(leadingX: cursorX, width: authorW, height: lh)
-        cursorX += authorW + spacing
-      }
-      if hasUser {
-        let lh = ceil(usernameLabel.font.lineHeight)
-        usernameLabel.frame = place(leadingX: cursorX, width: userW, height: lh)
-        cursorX += userW + spacing
-      }
-      if hasDate {
-        let lh = ceil(dateLabel.font.lineHeight)
-        dateLabel.frame = place(leadingX: cursorX, width: dateW, height: lh)
+      if !headerLine.isHidden {
+        let lineH = PostRowMetrics.pixelCeil(
+          PostRowFontMetrics.systemLineHeight(size: headerLineNameSize, weight: .semibold),
+          displayScale: max(1, traitCollection.displayScale))
+        headerLine.frame = place(
+          leadingX: cursorX, width: max(1, headerRect.width - cursorX), height: lineH)
       }
     }
   }

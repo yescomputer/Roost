@@ -167,7 +167,7 @@
       collapseButton.isHidden = true
       contentView.addSubview(collapseButton)
 
-      bilingualBarView.layer.cornerRadius = 1.5
+      bilingualBarView.layer.cornerRadius = PostRowMetrics.bilingualBarWidth / 2
       bilingualBarView.isUserInteractionEnabled = false
       bilingualBarView.isHidden = true
       contentView.addSubview(bilingualBarView)
@@ -371,11 +371,11 @@
       let hasPostMenu = !post.readOnlyHistory
       headerView.isHidden = post.author == nil
       headerView.configure(
-        author: post.author,
+        name: post.author?.name,
+        verified: post.author?.verified == true && prefs?.showVerificationBadge != false,
+        handle: prefs?.showAuthorHandle != false ? post.author?.username : nil,
         createdAt: post.readOnlyHistory ? nil : post.createdAt,
         typography: display.typography,
-        showAuthorHandle: prefs?.showAuthorHandle != false,
-        showVerificationBadge: prefs?.showVerificationBadge != false,
         hasHeaderMenu: hasPostMenu,
         isRTL: isRTL,
         locale: locale,

@@ -114,6 +114,54 @@ extension EnvironmentValues {
   /// Follows and unfollows other accounts; nil where the account cannot.
 }
 
+/// The name, its badge and the handle on one line, as X heads a post and a quoted post. The
+/// badge always shows and the name keeps its room before the handle, which shows whole or not at
+/// all: a sliver of a handle reads as noise. The native header draws the same rules.
+struct PostAuthorNameLine: View {
+  let name: String
+  let verified: Bool
+  let handle: String?
+  @Environment(\.readingDisplay.typography) private var typography
+
+  var body: some View {
+    // Each part carries its own leading gap, so a handle left out leaves no gap behind.
+    let gap = PostRowMetrics.headerNameBadgeSpacing
+    HStack(alignment: .firstTextBaseline, spacing: 0) {
+      Text(verbatim: name).font(typography.name).foregroundStyle(.primary)
+        .lineLimit(1).layoutPriority(1)
+      if verified {
+        Text(Image(systemName: "checkmark.seal.fill")).font(typography.caption)
+          .foregroundStyle(ReadingStyle.verifiedBadge)
+          .fixedSize().padding(.leading, gap).accessibilityIdentifier("author-verified-badge")
+      }
+      if let handle {
+        ViewThatFits(in: .horizontal) {
+          Text(verbatim: "@\(handle)").font(typography.metadata).foregroundStyle(.secondary)
+            .lineLimit(1).fixedSize().padding(.leading, gap)
+          Color.clear.frame(width: 0, height: 0)
+        }
+      }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text(verbatim: handle.map { "\(name), @\($0)" } ?? name))
+  }
+}
+
+/// " · 2h" after an author line: it never truncates, so the handle gives way first.
+struct PostTimeSuffix: View {
+  let date: Date
+  @Environment(\.readingDisplay.typography) private var typography
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: PostRowMetrics.headerNameBadgeSpacing) {
+      Text(verbatim: "·").accessibilityHidden(true)
+      ReadingDate(date: date)
+    }
+    .font(typography.metadata).foregroundStyle(.secondary)
+    .lineLimit(1).fixedSize()
+  }
+}
+
 /// What puts a post in this list, above its header, as X writes it ("Pinned", "Name reposted"):
 /// the symbol right-aligned in the avatar column and the text on the name's leading edge, at the
 /// metadata step. Its line reaches `PostRowMetrics.socialContextMinHeight` by hanging into the

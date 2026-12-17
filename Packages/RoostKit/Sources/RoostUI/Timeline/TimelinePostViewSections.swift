@@ -237,8 +237,7 @@ extension TimelinePostView {
   @ViewBuilder func bilingualTranslationBlock(_ translated: ReadingBody) -> some View {
     let size = expanded ? typography.detailSize : typography.bodySize
     HStack(alignment: .top, spacing: PostRowMetrics.bilingualBarSpacing) {
-      RoundedRectangle(cornerRadius: 1.5)
-        .fill(display.accent.opacity(0.45))
+      Capsule().fill(display.accent.opacity(0.45))
         .frame(width: PostRowMetrics.bilingualBarWidth)
       PostBodyTextView(
         text: translated.text,

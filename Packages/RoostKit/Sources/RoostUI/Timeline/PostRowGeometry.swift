@@ -26,6 +26,8 @@ nonisolated enum PostRowMetrics {
   static let socialContextMinHeight: CGFloat = 32
   static let translationMinHeight = PostActionBarGeometry.boundedMinimumDimension
   static let translationOverhang: CGFloat = 6
+  /// The bar beside a bilingual translation, in a post and a quoted post alike; its ends are
+  /// round (half its width).
   static let bilingualBarWidth: CGFloat = 3
   static let bilingualBarSpacing: CGFloat = 8
   static let bilingualTopPadding: CGFloat = 2
@@ -199,9 +201,9 @@ nonisolated enum PostQuoteGeometry {
   static let sideThumbnailSpacing: CGFloat = 10
   static let mediaHeight: CGFloat = 160
   static let minHeight: CGFloat = 44
+  /// Between the small avatar and the author line.
   static let headerSpacing: CGFloat = 6
-  static let textColumnSpacing: CGFloat = 5
-  static let bilingualBarWidth: CGFloat = 2.5
+  static let bilingualBarWidth = PostRowMetrics.bilingualBarWidth
   static let bilingualBarSpacing: CGFloat = 6
   static let bilingualTopPadding: CGFloat = 2
   static let translationMinHeight: CGFloat = 36

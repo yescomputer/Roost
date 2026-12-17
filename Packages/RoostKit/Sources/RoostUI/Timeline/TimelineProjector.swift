@@ -713,6 +713,7 @@ public actor TimelineProjector {
         mediaWarning: effective.warning, possiblySensitive: effective.possiblySensitive,
         restrictions: effective,
         authorAvatar: quoted.post.author.flatMap { user($0, records: snapshot.users).avatar },
+        authorVerified: quoted.post.author.flatMap { user($0, records: snapshot.users).verified },
         media: quoted.post.media ?? [],
         translatable: quoted.post.translatable,
         translation: quoted.post.translation,

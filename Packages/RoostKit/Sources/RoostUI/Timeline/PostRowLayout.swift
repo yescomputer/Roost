@@ -517,7 +517,7 @@ nonisolated enum PostRowLayoutCalculator {
     var y = inset
     var hasTextColumnContent = false
     func advanceTextColumn() {
-      if hasTextColumnContent { y += PostQuoteGeometry.textColumnSpacing }
+      if hasTextColumnContent { y += ReadingLayout(input.density).componentSpacing }
       hasTextColumnContent = true
     }
 
@@ -618,7 +618,7 @@ nonisolated enum PostRowLayoutCalculator {
           leadingX: availableWidth - inset - thumb, y: inset, width: thumb, height: thumb)
         y = max(y, inset + thumb)
       } else {
-        if hasTextColumnContent { y += ReadingStyle.columnSpacing }
+        if hasTextColumnContent { y += ReadingLayout(input.density).columnSpacing }
         let mediaH = PostQuoteGeometry.fullWidthMediaHeight(availableWidth: availableWidth)
         mediaRect = localRect(leadingX: inset, y: y, width: innerW, height: mediaH)
         y += mediaH

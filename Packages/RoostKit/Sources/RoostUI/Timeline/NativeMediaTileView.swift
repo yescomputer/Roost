@@ -281,6 +281,8 @@
           if let model = playbackModel {
             model.resetTileForOffscreen()
             registeredPlaybackCoordinator?.tileDidReset(id: model.id)
+            // The tile stays on screen with new media, so nothing else asks for an evaluation.
+            registeredPlaybackCoordinator?.requestDeferredEvaluation()
           }
           playerView.detach()
         }

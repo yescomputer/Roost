@@ -721,9 +721,10 @@ nonisolated enum ThreadComposerScrollPolicy {
     previousFocusedID: UUID?,
     itemIDs: [UUID],
     confirmedCount: Int,
-    canEdit: Bool
+    canEdit: Bool,
+    isEditingParts: Bool = false
   ) -> UUID? {
-    guard canEdit, let previousFocusedID,
+    guard canEdit, !isEditingParts, let previousFocusedID,
       let index = itemIDs.firstIndex(of: previousFocusedID),
       index >= confirmedCount
     else { return nil }

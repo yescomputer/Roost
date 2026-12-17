@@ -68,6 +68,24 @@ private actor ToggleFailThreadStore: ThreadDraftStoring {
   var frames: [String: [CGRect]] = [:]
 }
 
+@MainActor @Observable private final class ThreadEditModeHostState {
+  var editMode: EditMode = .inactive
+}
+
+@MainActor private struct ThreadEditModeHostView: View {
+  @Bindable var state: ThreadEditModeHostState
+  let model: ThreadComposerModel
+  let onFrames: ([String: [CGRect]]) -> Void
+
+  var body: some View {
+    ThreadComposerView(model: model, editMode: $state.editMode)
+      .frame(width: 440, height: 800)
+      .fixedSize()
+      .environment(\.locale, Locale(identifier: "zh-Hans"))
+      .onPreferenceChange(ComposerRenderedFramesKey.self, perform: onFrames)
+  }
+}
+
 @Suite(.serialized) struct ComposerVisibilityTests {
   @Test func pollRequirementPrioritizesNeedsTextOverEmptyChoiceAndClearsWhenComplete() {
     let emptyPoll = DraftPoll(
@@ -119,6 +137,14 @@ private actor ToggleFailThreadStore: ThreadDraftStoring {
       ThreadComposerScrollPolicy.postAddFocusID(
         addedID: UUID(), isEditingParts: false, canEdit: true, locksEditing: false,
         itemIDs: [p1, p2, p3], confirmedCount: 0) == nil)
+    #expect(
+      ThreadComposerScrollPolicy.resumedPartID(
+        previousFocusedID: p3, itemIDs: [p1, p2, p3], confirmedCount: 0, canEdit: true,
+        isEditingParts: false) == p3)
+    #expect(
+      ThreadComposerScrollPolicy.resumedPartID(
+        previousFocusedID: p3, itemIDs: [p1, p2, p3], confirmedCount: 0, canEdit: true,
+        isEditingParts: true) == nil)
   }
 
   @Test func threadFooterRevealPrioritizesEditorWhenViewportIsTight() {
@@ -289,5 +315,153 @@ private actor ToggleFailThreadStore: ThreadDraftStoring {
     #expect(tinyAnchor == 0.0)
     #expect(
       ThreadComposerScrollPolicy.footerRevealAnchorY(footerSpan: nil, visibleRange: 0...0) == 0.85)
+  }
+
+  @MainActor private func findFirstResponder(in view: UIView) -> UIView? {
+    if view.isFirstResponder { return view }
+    for subview in view.subviews {
+      if let found = findFirstResponder(in: subview) { return found }
+    }
+    return nil
+  }
+
+  @MainActor private func findTextViews(in view: UIView) -> [UITextView] {
+    var result: [UITextView] = []
+    if let tv = view as? UITextView { result.append(tv) }
+    for subview in view.subviews {
+      result.append(contentsOf: findTextViews(in: subview))
+    }
+    return result
+  }
+
+  @MainActor private func findCollectionView(in view: UIView) -> UICollectionView? {
+    if let cv = view as? UICollectionView { return cv }
+    for subview in view.subviews {
+      if let found = findCollectionView(in: subview) { return found }
+    }
+    return nil
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func threadEnteringEditModeResignsFocusPreventsRefocusAndRestoresEditingOnExit() async throws {
+    let owner = AccountRef(id: AccountID(userID: "thread-edit-focus-test"), sessionGeneration: 1)
+    let database = try await PersistenceActor.open(inMemory: true)
+    let context = UUID()
+    try await database.beginLogin(account: owner.id, contextID: context)
+    try await database.installLogin(
+      AccountMetadata(
+        registration: AccountRegistration(id: owner.id, loginContextID: context),
+        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
+        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
+    try await database.commitLogin(contextID: context)
+    try await database.finishLoginCleanup(contextID: context)
+    let drafts = DraftStore(persistence: database)
+    let rawThreads = ThreadDraftStore(persistence: database)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let attachments = AttachmentStore(root: root)
+    let publisher = StubPublisher()
+    let publishing = PublishCoordinator(
+      drafts: drafts, attachments: attachments,
+      uploader: MediaUploader(
+        commands: StubUploadCommands(), policy: try ProcessingWaitPolicy(),
+        scratch: root.appendingPathComponent("segments")),
+      publisher: publisher,
+      category: { _, _ in "tweet_image" }, threadDrafts: rawThreads,
+      threadMediaPolicy: .ordinary)
+    let coordinator = ThreadPublishCoordinator(
+      threads: rawThreads, drafts: drafts, publishing: publishing, verifier: publisher,
+      mediaPolicy: .ordinary)
+    let p1 = Draft(owner: owner.id, target: .newPost, text: "第一条正文")
+    let p2 = Draft(owner: owner.id, target: .newPost, text: "第二条正文")
+    let p3 = Draft(owner: owner.id, target: .newPost, text: "")
+    let model = ThreadComposerModel(
+      owner: owner, group: ThreadDraft(owner: owner.id, items: [p1, p2, p3]),
+      threads: rawThreads, drafts: drafts, attachments: attachments,
+      coordinator: coordinator, publishingAvailable: true)
+
+    let box = FrameCaptureBox()
+    let editState = ThreadEditModeHostState()
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previous = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    let host = UIHostingController(
+      rootView: ThreadEditModeHostView(state: editState, model: model) { box.frames = $0 }
+    )
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+      previous?.makeKey()
+    }
+
+    try await waitForNativeFrame {
+      findTextViews(in: window).count >= 3 && findCollectionView(in: window) != nil
+    }
+    let collectionView = try #require(findCollectionView(in: window))
+    let targetField = try #require(findTextViews(in: window).last)
+    #expect(targetField.becomeFirstResponder())
+    try await waitForNativeFrame { findFirstResponder(in: window) === targetField }
+
+    // Enter edit/reorder mode: existing focus must resign immediately and keyboard dismiss.
+    editState.editMode = .active
+    try await waitForNativeFrame { collectionView.isEditing }
+    try await Task.sleep(for: .milliseconds(80))
+    for _ in 0..<5 { try await nextNativeFrame() }
+
+    #expect(findFirstResponder(in: window) == nil)
+    #expect(!targetField.isFirstResponder)
+
+    // Editors must reject focus while in edit/reorder mode (including after adding part 4 and
+    // scrolling part 3 off-screen so part 4 and the empty-part footer come into view).
+    _ = targetField.becomeFirstResponder()
+    for _ in 0..<3 { try await nextNativeFrame() }
+    #expect(findFirstResponder(in: window) == nil)
+    let p4 = try #require(await model.add())
+    #expect(model.group.items.last?.id == p4)
+    for _ in 0..<5 { try await nextNativeFrame() }
+    try await waitForNativeFrame {
+      collectionView.layoutIfNeeded()
+      let bottomOffsetY = max(
+        -collectionView.adjustedContentInset.top,
+        collectionView.contentSize.height - collectionView.bounds.height
+          + collectionView.adjustedContentInset.bottom)
+      if abs(collectionView.contentOffset.y - bottomOffsetY) > 1.0 {
+        collectionView.setContentOffset(CGPoint(x: 0, y: bottomOffsetY), animated: false)
+        return false
+      }
+      return box.frames["thread-text-" + p4.uuidString]?.first != nil
+        && box.frames["thread-empty-part"]?.first != nil
+    }
+    for _ in 0..<5 { try await nextNativeFrame() }
+    collectionView.layoutIfNeeded()
+    let settledBottomY = max(
+      -collectionView.adjustedContentInset.top,
+      collectionView.contentSize.height - collectionView.bounds.height
+        + collectionView.adjustedContentInset.bottom)
+    if abs(collectionView.contentOffset.y - settledBottomY) > 1.0 {
+      collectionView.setContentOffset(CGPoint(x: 0, y: settledBottomY), animated: false)
+      for _ in 0..<3 { try await nextNativeFrame() }
+    }
+    let p4Frame = try #require(box.frames["thread-text-" + p4.uuidString]?.first)
+    let footerFrame = try #require(box.frames["thread-empty-part"]?.first)
+    let toolsFrame = try #require(box.frames["thread-tools"]?.first)
+    #expect(p4Frame.maxY <= toolsFrame.minY + 1.0)
+    #expect(footerFrame.maxY <= toolsFrame.minY + 1.0)
+    #expect(findFirstResponder(in: window) == nil)
+
+    // Exit edit/reorder mode: editors become editable and focusable again.
+    editState.editMode = .inactive
+    try await waitForNativeFrame { !collectionView.isEditing }
+    try await Task.sleep(for: .milliseconds(80))
+    for _ in 0..<5 { try await nextNativeFrame() }
+
+    let editableField = try #require(findTextViews(in: window).last)
+    #expect(editableField.isEditable)
+    #expect(editableField.becomeFirstResponder())
+    try await waitForNativeFrame { findFirstResponder(in: window) === editableField }
   }
 }

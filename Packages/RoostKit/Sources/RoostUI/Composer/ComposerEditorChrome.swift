@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+  import Foundation
   import RoostDomain
   import RoostIdentity
   import SwiftUI
@@ -122,6 +123,57 @@
           }
           .onDisappear { geometryStore.footerSpan = nil }
       }
+    }
+  }
+
+  struct ThreadPartRemainingCount: View {
+    let model: ThreadComposerModel
+    let itemID: UUID
+
+    var body: some View {
+      ComposerRemainingCount(
+        remaining: model.displayRemaining(for: itemID),
+        identifier: "thread-remaining-" + itemID.uuidString)
+    }
+  }
+
+  struct ThreadPublishToolbarButton: View {
+    let model: ThreadComposerModel
+    let title: LocalizedStringKey
+    let action: () -> Void
+
+    var body: some View {
+      Button(action: action) {
+        ComposerPrimaryActionLabel(title: title)
+      }
+      .disabled(!model.canPublish || model.sendDelay.locksEditing)
+      .primaryConfirmation()
+      .accessibilityIdentifier("thread-post")
+    }
+  }
+
+  struct ThreadOptionsBlockedNotice: View {
+    let model: ThreadComposerModel
+
+    var body: some View {
+      if let blocked = model.optionsBlockedPart {
+        Text(
+          "Part \(blocked.index + 1) has post options that only the first part can carry. Open that part and remove its post options before publishing."
+        )
+        .font(.footnote).foregroundStyle(.orange)
+        .accessibilityIdentifier("thread-options-blocked")
+      }
+    }
+  }
+
+  struct ThreadDismissLock: ViewModifier {
+    let model: ThreadComposerModel
+
+    func body(content: Content) -> some View {
+      content.interactiveDismissDisabled(
+        model.needsCloseConfirmation || model.busy || model.isRunning
+          || model.sendDelay.locksEditing
+      )
     }
   }
 #endif

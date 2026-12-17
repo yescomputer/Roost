@@ -26,14 +26,17 @@
     /// Called after the close prompt saved the thread, so the tab can confirm it once the editor
     /// is gone.
     var onDraftSaved: () -> Void = {}
+    private let externalEditMode: Binding<EditMode>?
     init(
       model: ThreadComposerModel,
       onConfirmed: @escaping (PostIdentity) -> Void = { _ in },
-      onDraftSaved: @escaping () -> Void = {}
+      onDraftSaved: @escaping () -> Void = {},
+      editMode: Binding<EditMode>? = nil
     ) {
       self.model = model
       self.onConfirmed = onConfirmed
       self.onDraftSaved = onDraftSaved
+      self.externalEditMode = editMode
       _postConfirmation = State(initialValue: ActionConfirmation(owner: model.owner))
     }
     @State private var editing: ComposerPresentation?
@@ -46,7 +49,17 @@
     @State private var removalGroup: ThreadDraft?
     @State private var removalIDs: [UUID] = []
     @State private var confirmingPartRemoval = false
-    @State private var editMode = EditMode.inactive
+    @State private var ownedEditMode = EditMode.inactive
+    private var editMode: EditMode {
+      get { externalEditMode?.wrappedValue ?? ownedEditMode }
+      nonmutating set {
+        if let externalEditMode {
+          externalEditMode.wrappedValue = newValue
+        } else {
+          ownedEditMode = newValue
+        }
+      }
+    }
     @State private var refreshingEditMode = false
     @State private var addingPart = false
     @State private var addPartGeneration: UInt64 = 0
@@ -83,6 +96,7 @@
                       ? model.group.confirmed[index] : nil,
                     partStatus: partStatus(index: index),
                     canEdit: model.canEdit,
+                    isEditingParts: isEditingParts,
                     keepFieldEnabled: addingPart,
                     closeDisabled: model.busy || model.sendDelay.phase == .saving,
                     showsRecoveryStatus: recoversCurrentPart
@@ -188,7 +202,7 @@
               listViewport = viewport
               geometryStore.visibleRange = viewport.visibleRange
             }
-            .environment(\.editMode, $editMode)
+            .environment(\.editMode, externalEditMode ?? $ownedEditMode)
             .scrollDismissesKeyboard(.interactively)
             // A sibling reserves its actual height above the keyboard so List cells never sit
             // behind the bottom tools.
@@ -331,22 +345,47 @@
             model.invalidate()
             if editing == nil { Task { await model.discardEmptyDraft() } }
           }
+          .onChange(of: editMode) { _, next in
+            guard !refreshingEditMode else { return }
+            if next.isEditing {
+              dismissFocusForEditMode()
+            } else {
+              pendingAddedPartID = nil
+            }
+          }
           .onChange(of: focusedPart) { _, partID in
             if let partID {
+              if isEditingParts {
+                focusedPart = nil
+                resignActiveResponder()
+                return
+              }
               let includeFooter = pendingAddedPartID == partID
               if !includeFooter { pendingAddedPartID = nil }
               scheduleScrollToPart(
                 partID, proxy: proxy, settleAfterKeyboard: true, includeFooter: includeFooter)
             }
           }
+          .onReceive(
+            NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification)
+          ) { _ in
+            if isEditingParts, editing == nil {
+              focusedPart = nil
+              resignActiveResponder()
+            }
+          }
           .onChange(of: listViewport) {
-            if let partID = focusedPart {
+            if let partID = focusedPart, !isEditingParts {
               if pendingAddedPartID == partID {
                 scheduleScrollToPart(
                   partID, proxy: proxy, settleAfterKeyboard: false, includeFooter: true)
               } else {
                 scrollPartIfNeeded(partID, proxy: proxy, animated: false)
               }
+            } else if isEditingParts, let addedID = pendingAddedPartID {
+              scheduleScrollToPart(
+                addedID, proxy: proxy, settleAfterKeyboard: false, requiresFocus: false,
+                includeFooter: true)
             }
           }
           .onChange(of: model.group.items.map(\.attachments.count)) {
@@ -371,7 +410,9 @@
     /// its own count under its text.
     private var tools: some View {
       Button {
-        withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+        let entering = !editMode.isEditing
+        if entering { dismissFocusForEditMode() }
+        withAnimation { editMode = entering ? .active : .inactive }
       } label: {
         HStack {
           Spacer(minLength: 0)
@@ -386,6 +427,21 @@
       .reportComposerFrame("thread-reorder")
       .composerToolCapsule(identifier: "thread-tools")
       .reportComposerFrame("thread-tools")
+    }
+
+    private func resignActiveResponder() {
+      UIApplication.shared.sendAction(
+        #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    private func dismissFocusForEditMode() {
+      focusedPart = nil
+      pendingAddedPartID = nil
+      sheetReturnFocusPartID = nil
+      scrollTask?.cancel()
+      scrollTask = nil
+      addPartGeneration &+= 1
+      resignActiveResponder()
     }
 
     private func addPartPreservingEditControls(proxy: ScrollViewProxy) async {
@@ -536,7 +592,8 @@
           previousFocusedID: previous,
           itemIDs: model.group.items.map(\.id),
           confirmedCount: model.group.confirmed.count,
-          canEdit: model.canEdit
+          canEdit: model.canEdit,
+          isEditingParts: isEditingParts
         )
       else { return }
       scrollTask?.cancel()
@@ -545,12 +602,13 @@
         // restore focus once the sheet presentation finishes tearing down.
         scrollPartIfNeeded(targetID, proxy: proxy, animated: false)
         try? await Task.sleep(for: .milliseconds(120))
-        guard !Task.isCancelled, editing == nil,
+        guard !Task.isCancelled, editing == nil, !isEditingParts,
           ThreadComposerScrollPolicy.resumedPartID(
             previousFocusedID: targetID,
             itemIDs: model.group.items.map(\.id),
             confirmedCount: model.group.confirmed.count,
-            canEdit: model.canEdit
+            canEdit: model.canEdit,
+            isEditingParts: isEditingParts
           ) == targetID
         else { return }
         focusedPart = targetID
@@ -563,8 +621,7 @@
 
     private func requestClose(opening url: URL? = nil) {
       // Commit an active text field's marked text before classifying an empty group.
-      UIApplication.shared.sendAction(
-        #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+      resignActiveResponder()
       // Closing during the hold before sending would silently stop the thread.
       if model.sendDelay.isWaiting || model.sendDelay.phase == .paused {
         pendingPostedPartURL = url
@@ -662,6 +719,7 @@
     let confirmed: ThreadPostConfirmation?
     let partStatus: LocalizedStringKey?
     let canEdit: Bool
+    let isEditingParts: Bool
     let keepFieldEnabled: Bool
     let closeDisabled: Bool
     let showsRecoveryStatus: Bool
@@ -698,7 +756,8 @@
               axis: .vertical
             )
             .font(.body)
-            .lineLimit(3...12).disabled(!canEdit && !keepFieldEnabled)
+            .lineLimit(3...12).disabled((!canEdit && !keepFieldEnabled) || isEditingParts)
+            .allowsHitTesting(!isEditingParts)
             .focused(focusedPart, equals: item.id)
             .reportComposerFrame("thread-text-" + item.id.uuidString)
             .accessibilityIdentifier("thread-text-" + item.id.uuidString)
@@ -760,57 +819,6 @@
       .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier("thread-part-" + item.id.uuidString)
-    }
-  }
-
-  private struct ThreadPartRemainingCount: View {
-    let model: ThreadComposerModel
-    let itemID: UUID
-
-    var body: some View {
-      ComposerRemainingCount(
-        remaining: model.displayRemaining(for: itemID),
-        identifier: "thread-remaining-" + itemID.uuidString)
-    }
-  }
-
-  private struct ThreadPublishToolbarButton: View {
-    let model: ThreadComposerModel
-    let title: LocalizedStringKey
-    let action: () -> Void
-
-    var body: some View {
-      Button(action: action) {
-        ComposerPrimaryActionLabel(title: title)
-      }
-      .disabled(!model.canPublish || model.sendDelay.locksEditing)
-      .primaryConfirmation()
-      .accessibilityIdentifier("thread-post")
-    }
-  }
-
-  private struct ThreadOptionsBlockedNotice: View {
-    let model: ThreadComposerModel
-
-    var body: some View {
-      if let blocked = model.optionsBlockedPart {
-        Text(
-          "Part \(blocked.index + 1) has post options that only the first part can carry. Open that part and remove its post options before publishing."
-        )
-        .font(.footnote).foregroundStyle(.orange)
-        .accessibilityIdentifier("thread-options-blocked")
-      }
-    }
-  }
-
-  private struct ThreadDismissLock: ViewModifier {
-    let model: ThreadComposerModel
-
-    func body(content: Content) -> some View {
-      content.interactiveDismissDisabled(
-        model.needsCloseConfirmation || model.busy || model.isRunning
-          || model.sendDelay.locksEditing
-      )
     }
   }
 #endif

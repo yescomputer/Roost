@@ -12,25 +12,18 @@ struct RelationshipDirectoryRow: View {
   let images: any ImageLoading
   let environment: MediaEnvironment
   @Environment(\.socialActions.userActions) private var actions
-  @Environment(\.openRoute) private var openRoute
   private var target: FollowTarget { FollowTarget(owner: owner, user: user.id) }
   private var value: Bool? { directory == .blocked ? user.blocked : user.muted }
   private var pending: Bool { actions?.pending.contains(target) == true }
   private var failed: Bool { actions?.uncertain.contains(target) == true }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
       // As on X, Unblock or Unmute ends the account's own row instead of a row below it.
-      HStack(alignment: .top, spacing: ReadingStyle.columnSpacing) {
-        Group {
-          if let openRoute {
-            Button(action: { openRoute.open(.user(.id(user.id))) }) { userContent }
-          } else {
-            NavigationLink(value: AppRoute.user(.id(user.id))) { userContent }
-          }
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("relationship-directory-user")
+      UserRow(
+        user: user, owner: owner, images: images, environment: environment,
+        route: .user(.id(user.id)), identifier: "relationship-directory-user"
+      ) {
         trailingControl
       }
       if failed {
@@ -58,36 +51,20 @@ struct RelationshipDirectoryRow: View {
     }
   }
 
+  /// Unblock or Unmute in the follow button's family, with its spinner while X is asked. A
+  /// failed check retries from its message under the account instead.
   @ViewBuilder private var trailingControl: some View {
-    if pending {
-      ProgressView().frame(minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap)
-    } else if let actions, actions.available, user.id.userID != owner.id.userID {
-      // A failed check retries from its message under the account instead.
-      if !failed, value == true {
-        // Undone from the account's own menu, so it applies without a second question.
-        Button {
-          actions.change(directory == .blocked ? .unblock : .unmute, user: user, owner: owner)
-        } label: {
-          Text(directory == .blocked ? "Unblock" : "Unmute").minimumTapTarget()
-        }
-        .fixedSize()
-        .accessibilityIdentifier("relationship-directory-remove")
+    if let actions, actions.available, user.id.userID != owner.id.userID, !failed,
+      value == true || pending
+    {
+      // Undone from the account's own menu, so it applies without a second question.
+      StatefulFollowButton(
+        title: directory == .blocked ? "Unblock" : "Unmute", prominent: false, pending: pending,
+        identifier: "relationship-directory-remove"
+      ) {
+        actions.change(directory == .blocked ? .unblock : .unmute, user: user, owner: owner)
       }
+      .disabled(pending)
     }
-  }
-
-  private var userContent: some View {
-    HStack(alignment: .top, spacing: ReadingStyle.columnSpacing) {
-      ReadingAvatar(url: user.avatar, owner: owner, images: images, environment: environment)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(user.name).font(ReadingStyle.name).lineLimit(1)
-        if let name = user.username {
-          Text("@\(name)").font(ReadingStyle.metadata).foregroundStyle(.secondary).lineLimit(1)
-        }
-        if let bio = user.bio { Text(bio).font(ReadingStyle.metadata).lineLimit(2) }
-      }
-    }
-    .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
-    .contentShape(Rectangle())
   }
 }

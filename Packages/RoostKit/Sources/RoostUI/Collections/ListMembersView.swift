@@ -183,7 +183,6 @@ import SwiftUI
       var projection = ListPeopleProjection()
     }
 
-    @Environment(\.readingDisplay.accent) private var readingAccent
     let query: QueryIdentity
     let list: String
     let owner: AccountRef
@@ -258,7 +257,9 @@ import SwiftUI
           }
           ForEach(visible, id: \.id) { user in
             personRow(user, overrides: overrides, knownSnapshot: knownSnapshot)
-            Divider()
+            // The separator starts under the text, as a list row's does, within the column.
+            Divider().padding(.leading, ReadingStyle.avatar + ReadingStyle.columnSpacing)
+              .readingColumn()
           }
           if !visible.isEmpty { pageControls }
         }
@@ -435,55 +436,40 @@ import SwiftUI
       overrides: [UserIdentity: Bool]?,
       knownSnapshot: ListKnownMembers?
     ) -> some View {
-      HStack(alignment: .top, spacing: ReadingStyle.columnSpacing) {
-        NavigationLink(value: AppRoute.user(.id(user.id))) {
-          HStack(alignment: .top, spacing: ReadingStyle.columnSpacing) {
-            ReadingAvatar(
-              url: user.avatar, owner: owner, images: reading.images,
-              environment: reading.network.environment)
-            VStack(alignment: .leading, spacing: 4) {
-              Text(user.name).font(ReadingStyle.name).lineLimit(1)
-              if let username = user.username {
-                Text("@\(username)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
-                  .lineLimit(1)
-              }
-              if let bio = user.bio { Text(bio).font(ReadingStyle.metadata).lineLimit(2) }
-            }.frame(maxWidth: .infinity, alignment: .leading)
-          }
-        }.buttonStyle(.plain).frame(minHeight: ReadingStyle.minimumTap)
+      UserRow(
+        user: user, owner: owner, images: reading.images,
+        environment: reading.network.environment, route: .user(.id(user.id)),
+        identifier: "list-person"
+      ) {
         if canManage, user.available {
           let member =
             memberDirectory
             ? true
             : ListPeopleProjection.isMember(
               user.id, list: list, owner: owner, overrides: overrides, knownMembers: knownSnapshot)
-          let title =
-            memberDirectory
-            ? String(localized: "Remove")
-            : member ? String(localized: "Added") : String(localized: "Add")
           let pending = manager.isBusy(list, user: user.id)
-          BoundedPostButton(
-            count: title,
-            image: memberDirectory ? "minus" : member ? "checkmark" : "plus",
-            tint: readingAccent,
-            pending: pending, selected: false,
+          // Adding and removing are the follow button's family: Add is the call to act, Added
+          // and Remove are bordered. A member is added back from the same page, so removing
+          // one needs no question.
+          StatefulFollowButton(
+            title: memberDirectory ? "Remove" : member ? "Added" : "Add",
+            prominent: !memberDirectory && !member, pending: pending,
             identifier: memberDirectory
-              ? "list-member-remove" : member ? "list-member-added" : "list-member-add",
-            // A member is added back from the same page, so removing one needs no question.
-            action: {
-              let desired = !memberDirectory
-              Task {
-                await manager.changeMember(
-                  desired, user: user.id, list: list, owner: owner,
-                  profile: desired ? user : nil)
-              }
+              ? "list-member-remove" : member ? "list-member-added" : "list-member-add"
+          ) {
+            let desired = !memberDirectory
+            Task {
+              await manager.changeMember(
+                desired, user: user.id, list: list, owner: owner,
+                profile: desired ? user : nil)
             }
-          )
-          .fixedSize().frame(minHeight: ReadingStyle.minimumTap)
+          }
           .disabled(pending || (!memberDirectory && member))
         }
-      }.padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, ReadingStyle.rowTop)
-        .frame(maxWidth: ReadingStyle.readingWidth).frame(maxWidth: .infinity).id(user.id)
+      }
+      .padding(.vertical, ReadingStyle.rowTop)
+      .readingColumn()
+      .id(user.id)
     }
   }
 #endif

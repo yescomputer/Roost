@@ -187,7 +187,8 @@
         }
       } label: {
         AccountPanelAvatar(
-          owner: account, url: ownAvatarURL, reading: features.reading, diameter: 34,
+          owner: account, url: ownAvatarURL, reading: features.reading,
+          diameter: ReadingStyle.smallAvatar,
           loaded: avatar.picture
         )
         .overlay(alignment: .topTrailing) {

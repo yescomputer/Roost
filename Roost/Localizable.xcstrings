@@ -10581,22 +10581,6 @@
         }
       }
     },
-    "List settings are unavailable.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "List settings are unavailable."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "列表设置暂不可用。"
-          }
-        }
-      }
-    },
     "Listen": {
       "localizations": {
         "en": {
@@ -12557,6 +12541,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "名称不能以数字开头。"
+          }
+        }
+      }
+    },
+    "Needs attention": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs attention"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "需要处理"
           }
         }
       }
@@ -28205,22 +28205,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已更新到该分支的最新提交。"
-          }
-        }
-      }
-    },
-    "Updating membership…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Updating membership…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在更新成员状态…"
           }
         }
       }

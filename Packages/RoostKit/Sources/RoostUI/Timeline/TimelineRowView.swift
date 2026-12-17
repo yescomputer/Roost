@@ -300,24 +300,13 @@ struct TimelineRowView: View, Equatable {
         )
       }
     case .user(let user):
-      HStack {
-        routeLink(.user(.id(user.id))) {
-          entityRowLayout(centered: false).callAsFunction {
-            ReadingAvatar(
-              url: user.avatar, owner: account, images: images, environment: environment)
-            VStack(alignment: .leading, spacing: 2) {
-              Text(user.name).font(ReadingStyle.name).lineLimit(1)
-              if let username = user.username {
-                Text("@\(username)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
-                  .lineLimit(1)
-              }
-              if let bio = user.bio { Text(bio).font(ReadingStyle.metadata).lineLimit(2) }
-            }
-          }.fullWidthTapTarget()
-        }.buttonStyle(.plain).pointerHighlight()
-          .accessibilityIdentifier("timeline-user")
-        if [.explore, .exploreSegment, .connectPeople].contains(query.timeline) {
-          ProfileFollowButton(user: user, owner: account, identifier: "recommendation-follow")
+      UserRow(
+        user: user, owner: account, images: images, environment: environment,
+        route: .user(.id(user.id)), identifier: "timeline-user"
+      ) {
+        // Recommendations and the followers and following directories follow in place, as on X.
+        if [.explore, .exploreSegment, .connectPeople, .userDirectory].contains(query.timeline) {
+          UserFollowButton(user: user, owner: account, identifier: "recommendation-follow")
         }
       }
     case .list(let list) where query.timeline == .list && list.id == query.owner:
@@ -329,20 +318,20 @@ struct TimelineRowView: View, Equatable {
         routeLink(.list(list.id)) {
           entityRowLayout(centered: list.description == nil).callAsFunction {
             entityIcon("list.bullet")
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
               HStack(spacing: ReadingStyle.componentSpacing) {
-                Text(list.name).font(ReadingStyle.name).lineLimit(1)
+                Text(list.name).font(typography.name).lineLimit(1)
                 if list.isPrivate == true {
-                  Image(systemName: "lock.fill").font(.caption)
+                  Image(systemName: "lock.fill").font(typography.caption).foregroundStyle(.secondary)
                 }
               }
               if let description = list.description {
-                Text(description).font(ReadingStyle.metadata).lineLimit(2)
+                Text(description).font(typography.metadata).lineLimit(2)
               }
               let metadataLayout =
                 dynamicType.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                : AnyLayout(HStackLayout(spacing: 8))
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: ReadingStyle.lineGap))
+                : AnyLayout(HStackLayout(spacing: ReadingStyle.columnSpacing))
               metadataLayout {
                 if let owner = list.ownerUsername { Text("@\(owner)") }
                 if let members = list.memberCount {
@@ -351,13 +340,15 @@ struct TimelineRowView: View, Equatable {
                 if query.timeline != .lists, let followers = list.subscriberCount {
                   ReadingCount(value: followers, noun: .followers)
                 }
-              }.font(.caption).foregroundStyle(.secondary)
+              }.font(typography.metadata).foregroundStyle(.secondary)
             }
           }.fullWidthTapTarget()
         }.buttonStyle(.plain).pointerHighlight()
         // Suggested lists can be followed in place, as on X.
         if query.timeline == .listDiscovery {
-          ListRowFollowButton(list: list, owner: account, readStartedAt: readStartedAt)
+          ListFollowButton(
+            list: list, owner: account, readStartedAt: readStartedAt,
+            identifier: "list-row-follow")
         }
       }
     case .community(let community)
@@ -370,15 +361,15 @@ struct TimelineRowView: View, Equatable {
           centered: query.timeline == .communities || community.description == nil
         ).callAsFunction {
           entityIcon("person.3.fill")
-          VStack(alignment: .leading, spacing: 4) {
-            Text(community.name).font(ReadingStyle.name)
+          VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+            Text(community.name).font(typography.name)
             if let members = community.memberCount {
               ReadingCount(value: members, noun: .members)
-                .font(.caption).foregroundStyle(.secondary)
+                .font(typography.metadata).foregroundStyle(.secondary)
             }
             // Suggested communities say what they are about; joined ones are already known.
             if query.timeline != .communities, let description = community.description {
-              Text(description).font(ReadingStyle.metadata).lineLimit(2)
+              Text(description).font(typography.metadata).lineLimit(2)
             }
           }
         }.fullWidthTapTarget()
@@ -589,13 +580,9 @@ struct TimelineRowView: View, Equatable {
         HStackLayout(alignment: centered ? .center : .top, spacing: ReadingStyle.columnSpacing))
   }
 
-  /// The symbol keeps its proportion to the circle, so it never pokes out of it.
+  /// A list's or community's symbol, as round as an avatar and growing with the text.
   private func entityIcon(_ symbol: String) -> some View {
-    let size = min(entityIconSize, 64)
-    return Image(systemName: symbol)
-      .font(.system(size: size * 0.42, weight: .medium))
-      .frame(width: size, height: size).foregroundStyle(.secondary)
-      .background(.quaternary, in: Circle()).accessibilityHidden(true)
+    EntityIcon(symbol: symbol, size: min(entityIconSize, 64))
   }
 
   /// The visible avatar keeps its size in the grid; its link answers taps across 44 pt.

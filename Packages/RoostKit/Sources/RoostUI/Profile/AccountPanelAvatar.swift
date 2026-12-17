@@ -42,7 +42,7 @@
         if let picture = picture ?? loaded {
           Image(decorative: picture, scale: scale).resizable()
         } else if let initial {
-          Circle().fill(.quaternary)
+          Circle().fill(ReadingStyle.placeholderFill)
             .overlay {
               Text(verbatim: initial).font(.system(size: diameter * 0.45, weight: .semibold))
                 .foregroundStyle(.primary)
@@ -51,6 +51,8 @@
           Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary)
         }
       }.frame(width: diameter, height: diameter).clipShape(Circle())
+        // The same edge as every other account picture, so a white picture keeps its outline.
+        .hairline(in: Circle())
         .task(id: Input(owner: owner, url: url, scale: scale, diameter: diameter)) {
           picture = nil
           guard let reading, let url, let resource = try? ImageVariantResolver.resolve(url) else {

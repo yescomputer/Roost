@@ -14,84 +14,29 @@ struct CommunityHeaderView: View {
   let readStartedAt: ContinuousClock.Instant?
   @Environment(\.postActions.compose) private var compose
   @Environment(\.socialActions.memberships) private var memberships
-  @Environment(\.socialActions.pinning) private var pinning
   @Environment(\.openRoute) private var openRoute
-  @Environment(\.dynamicTypeSize) private var dynamicType
+  @Environment(\.readingDisplay.typography) private var typography
   @State private var confirmingLeave = false
   @State private var showingRules = false
 
   var body: some View {
-    VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
-      Text(community.name).font(.headline)
-      let layout =
-        dynamicType.isAccessibilitySize
-        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-        : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
-      layout {
-        membershipControl
-        if let compose {
-          Button {
-            compose.open(
-              .community(
-                CommunityDraftTarget(id: community.id, name: community.name, broadcast: true)),
-              ComposeContext(author: nil, text: nil))
-          } label: {
-            // A symbol drawn as text keeps the line's height, so this capsule matches the
-            // membership button's.
-            Label {
-              Text("Post to community")
-            } icon: {
-              Text(Image(systemName: "square.and.pencil"))
-            }
-          }
-          .disabled(membershipStatus != .member || membershipBusy)
-          .buttonStyle(.bordered).minimumTapTarget(alignment: .leading)
-          .accessibilityIdentifier("community-compose")
-        }
-      }
+    EntityHeader(pictureSize: EntityHeaderMetrics.iconSize) {
+      EntityIcon(symbol: "person.3.fill")
+    } actions: { trailing in
       // Membership and posting are sibling actions: one capsule family and one height, with at
-      // most the join call prominent.
-      .controlSize(.regular).buttonBorderShape(.capsule)
-      membershipNote
-      pinStatus
-      if let description = community.description {
-        Text(description).readingLineSpacing(description, size: 17).textSelection(.enabled)
+      // most the join call prominent. Posting is offered only to members.
+      if trailing {
+        composeControl
+        membershipControl
+      } else {
+        membershipControl
+        composeControl
       }
-      if let members = community.memberCount {
-        routeLink(.communityMembers(community.id)) {
-          HStack(spacing: 4) {
-            ReadingCount(value: members).bold()
-            Text(verbatim: ReadingCountNoun.members.title(for: members)).foregroundStyle(.secondary)
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-          }.font(.subheadline).overhangingTarget()
-        }
-        .buttonStyle(.plain).accessibilityIdentifier("community-members-link")
-      }
-      about
-      if let rules = community.rules, !rules.isEmpty {
-        DisclosureGroup {
-          VStack(alignment: .leading, spacing: 8) {
-            ForEach(rules.enumerated(), id: \.offset) { index, rule in
-              VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: "\(index + 1). \(rule.name)").font(.subheadline.bold())
-                  .foregroundStyle(.primary)
-                if let detail = rule.description {
-                  Text(detail).font(.subheadline).foregroundStyle(.secondary)
-                }
-              }
-            }
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(.top, 6)
-        } label: {
-          Text("Rules")
-        }
-        // The rules expand in place: a disclosure row, not an action, so nothing takes the accent.
-        .disclosureGroupStyle(.row)
-        .accessibilityIdentifier("community-rules")
-      }
+    } identity: {
+      EntityName(name: community.name, identifier: "community-name")
+    } details: {
+      details
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("community-header")
     .sheet(isPresented: $showingRules) { rulesSheet }
@@ -99,17 +44,57 @@ struct CommunityHeaderView: View {
     .onChange(of: community.id) { closeConfirmations() }
   }
 
-  /// Pinning from the page menu confirms here, as a list header does.
-  @ViewBuilder private var pinStatus: some View {
-    if let pinning, pinning.available, pinning.owner == owner {
-      if let confirmation = pinning.confirmation,
-        confirmation.target == .community(community.id)
-      {
-        StatusRow(
-          tone: .success, Text(confirmation.pinned ? "Pinned to Home" : "Unpinned from Home")
-        )
-        .accessibilityIdentifier("community-pin-confirmed")
+  @ViewBuilder private var details: some View {
+    membershipNote
+    if let description = community.description {
+      Text(description).font(typography.body)
+        .readingLineSpacing(description, size: typography.bodySize).textSelection(.enabled)
+    }
+    if let members = community.memberCount {
+      CountRow {
+        CountLink(
+          value: members, noun: CountLink.members(members),
+          route: .communityMembers(community.id), identifier: "community-members-link")
       }
+    }
+    about
+    if let rules = community.rules, !rules.isEmpty {
+      DisclosureGroup {
+        VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+          ForEach(rules.enumerated(), id: \.offset) { index, rule in
+            VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+              Text(verbatim: "\(index + 1). \(rule.name)").font(.subheadline.bold())
+                .foregroundStyle(.primary)
+              if let detail = rule.description {
+                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+              }
+            }
+          }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, ReadingStyle.componentSpacing)
+      } label: {
+        Text("Rules")
+      }
+      // The rules expand in place: a disclosure row, not an action, so nothing takes the accent.
+      .disclosureGroupStyle(.row)
+      .accessibilityIdentifier("community-rules")
+    }
+  }
+
+  @ViewBuilder private var composeControl: some View {
+    if let compose, membershipStatus == .member {
+      Button {
+        compose.open(
+          .community(
+            CommunityDraftTarget(id: community.id, name: community.name, broadcast: true)),
+          ComposeContext(author: nil, text: nil))
+      } label: {
+        EntityActionIcon(title: "Post to community", systemImage: "square.and.pencil")
+      }
+      .disabled(membershipBusy)
+      .buttonStyle(.bordered)
+      .accessibilityIdentifier("community-compose")
     }
   }
 
@@ -117,7 +102,7 @@ struct CommunityHeaderView: View {
   @ViewBuilder private var about: some View {
     let policies = ["Open", "RestrictedJoinRequestsRequireModeratorApproval"]
     if policies.contains(community.joinPolicy ?? "") || community.createdAt != nil {
-      VStack(alignment: .leading, spacing: 4) {
+      VStack(alignment: .leading, spacing: ReadingStyle.inlineGap) {
         switch community.joinPolicy {
         case "Open":
           Label {
@@ -166,60 +151,52 @@ struct CommunityHeaderView: View {
     memberships?.isPending(community.id, owner: owner) == true
   }
 
-  /// Membership remains the state action; posting is directly available beside it.
+  /// Membership remains the state action; posting is directly available beside it. While X is
+  /// asked, the button keeps its place with a spinner inside.
   @ViewBuilder private var membershipControl: some View {
-    if membershipBusy {
-      StatusRow(working: Text("Updating membership…")).fixedSize()
-        .accessibilityIdentifier("community-membership-busy")
-    } else {
-      switch membershipStatus {
-      case .member:
-        if let memberships, memberships.available {
-          Button {
-            confirmingLeave = true
-          } label: {
-            Text("Joined")
-          }
-          .accessibilityIdentifier("community-membership")
-          .buttonStyle(.bordered).minimumTapTarget(alignment: .leading)
-          .disabled(
-            !memberships.canChange(community, owner: owner, readStartedAt: readStartedAt)
-          )
-          .alert(
-            "Leave this community?", isPresented: $confirmingLeave
-          ) {
-            Button("Leave", role: .destructive) { change(false) }
-          }
-        } else {
-          Label("Joined", systemImage: "checkmark").foregroundStyle(.secondary)
+    switch membershipStatus {
+    case .member:
+      if let memberships, memberships.available {
+        StatefulFollowButton(
+          title: "Joined", prominent: false, pending: membershipBusy,
+          identifier: "community-membership"
+        ) { confirmingLeave = true }
+        .disabled(
+          membershipBusy
+            || !memberships.canChange(community, owner: owner, readStartedAt: readStartedAt)
+        )
+        .alert("Leave this community?", isPresented: $confirmingLeave) {
+          Button("Leave", role: .destructive) { change(false) }
         }
-      case .nonMember where community.joinPolicy == "Open":
-        if let memberships, memberships.available {
-          Button {
-            if community.rules?.isEmpty == false { showingRules = true } else { change(true) }
-          } label: {
-            Text("Join")
-          }
-          .buttonStyle(.borderedProminent).minimumTapTarget(alignment: .leading)
-          .accessibilityIdentifier("community-membership")
-          .disabled(!memberships.canChange(community, owner: owner, readStartedAt: readStartedAt))
-        }
-      case .requestRequired:
-        if let memberships, memberships.requestsAvailable {
-          Button {
-            showingRules = true
-          } label: {
-            Text("Ask to join")
-          }
-          .buttonStyle(.borderedProminent).minimumTapTarget(alignment: .leading)
-          .disabled(!memberships.canChange(community, owner: owner, readStartedAt: readStartedAt))
-          .accessibilityIdentifier("community-request-join")
-        }
-      case .requestPending:
-        Label("Pending approval", systemImage: "clock")
-          .accessibilityIdentifier("community-request-pending")
-      default: EmptyView()
+      } else {
+        StatusChip(title: "Joined", systemImage: "checkmark")
       }
+    case .nonMember where community.joinPolicy == "Open":
+      if let memberships, memberships.available {
+        StatefulFollowButton(
+          title: "Join", prominent: true, pending: membershipBusy,
+          identifier: "community-membership"
+        ) {
+          if community.rules?.isEmpty == false { showingRules = true } else { change(true) }
+        }
+        .disabled(
+          membershipBusy
+            || !memberships.canChange(community, owner: owner, readStartedAt: readStartedAt))
+      }
+    case .requestRequired:
+      if let memberships, memberships.requestsAvailable {
+        StatefulFollowButton(
+          title: "Ask to join", prominent: true, pending: membershipBusy,
+          identifier: "community-request-join"
+        ) { showingRules = true }
+        .disabled(
+          membershipBusy
+            || !memberships.canChange(community, owner: owner, readStartedAt: readStartedAt))
+      }
+    case .requestPending:
+      StatusChip(title: "Pending approval", systemImage: "clock")
+        .accessibilityIdentifier("community-request-pending")
+    default: EmptyView()
     }
   }
 

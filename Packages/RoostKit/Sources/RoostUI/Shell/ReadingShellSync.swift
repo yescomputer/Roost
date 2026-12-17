@@ -244,6 +244,16 @@
             Group {
               if hasWriteFailure {
                 writeFailureNotice
+              } else if let pinned = pinConfirmation {
+                // A pin or unpin X confirmed, from a list's or community's menu or Home's.
+                FeedbackBanner(
+                  message: pinned
+                    ? String(localized: "Pinned to Home")
+                    : String(localized: "Unpinned from Home"),
+                  tone: .success,
+                  dismiss: { collections.pinning.confirmation = nil }
+                )
+                .accessibilityIdentifier("pin-confirmed")
               } else if let trendFeedback, let state = trendNotice {
                 TrendFeedbackNotice(state: state, model: trendFeedback) {
                   dismissedTrendNotices.insert(state.id)
@@ -264,17 +274,30 @@
               value: [
                 Self.hasWriteNotice(actions: actions, collections: collections, account: account)
                   ? 1 : 0, notices?.revision ?? 0, topicFallback ? 1 : 0,
-                trendNotice?.id.hashValue ?? 0,
+                trendNotice?.id.hashValue ?? 0, pinConfirmation.map { $0 ? 2 : 1 } ?? 0,
               ])
           }
         }
         .onPreferenceChange(HomeTopicFallbackNoticeKey.self) { topicFallback = $0 }
+        // A pin confirmation is a passing notice: it leaves after a few seconds.
+        .task(id: collections.pinning.revision) {
+          guard collections.pinning.confirmation != nil else { return }
+          let revision = collections.pinning.revision
+          try? await Task.sleep(for: .seconds(5))
+          guard !Task.isCancelled, collections.pinning.revision == revision else { return }
+          collections.pinning.confirmation = nil
+        }
         .onAppear { if !scope.valid { scope = FeedbackScope() } }
         .onDisappear {
           scope.valid = false
           retryTask?.cancel()
           retryTask = nil
         }
+    }
+    /// Whether X confirmed a pin (true) or an unpin (false) for this account just now.
+    private var pinConfirmation: Bool? {
+      guard current, includeWriteFailures, collections.pinning.owner == account else { return nil }
+      return collections.pinning.confirmation?.pinned
     }
     /// A hidden trend or an unknown feedback result of this account that is still open.
     private var trendNotice: TrendFeedbackState? {

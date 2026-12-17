@@ -141,6 +141,8 @@ package enum ReadingStyle {
   nonisolated package static let rowBottom: CGFloat = 6
   nonisolated package static let avatar: CGFloat = 40
   nonisolated package static let profileAvatar: CGFloat = 80
+  /// An account picture beside a control rather than a row: the bar's own account, a switcher.
+  nonisolated package static let smallAvatar: CGFloat = 32
   /// The smallest square any control answers taps across, whatever its visible size.
   nonisolated package static let minimumTap: CGFloat = 44
   /// Gaps beyond the row's own spacing: between two lines of one item (a title over its

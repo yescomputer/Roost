@@ -18,9 +18,6 @@ struct ProfileHeaderView: View {
   let owner: AccountRef
   @Environment(\.readingServices) private var readingServices
   @Environment(\.socialActions) private var socialActions
-  @Environment(\.displayScale) private var scale
-  @Environment(\.dynamicTypeSize) private var dynamicType
-  @Environment(\.verticalSizeClass) private var verticalSizeClass
   @Environment(\.timelinePageVisible) private var active
   @Environment(\.openRoute) private var openRoute
   @State private var editing = false
@@ -38,90 +35,21 @@ struct ProfileHeaderView: View {
     socialActions.listMembershipPresentation
   }
   var body: some View {
-    let bannerResource = user.bannerURL.flatMap { try? ImageVariantResolver.resolve($0) }
-    let hasBanner = bannerResource != nil
-    VStack(alignment: .leading, spacing: 8) {
-      if let resource = bannerResource {
-        GeometryReader { geometry in
-          RemoteImage(
-            request: ImageRequest(
-              resource: resource, access: .account(owner), environment: environment,
-              maximumDimension: ImageRequest.displayDimension(geometry.size.width * scale)),
-            loader: images,
-            contentMode: .fill
-          ).frame(width: geometry.size.width, height: geometry.size.height).clipped()
-        }
-        .frame(height: 200)
-        .padding(.horizontal, -ReadingStyle.pageInset)
-      }
-      if wideAndShort {
-        // A landscape phone has little height: the name and the main action sit beside the
-        // picture, so the first screen ends with them in view above the tab bar.
-        HStack(alignment: .center, spacing: 12) {
-          avatar
-          VStack(alignment: .leading, spacing: 4) {
-            identity
-            profileActions
-          }
-          if !dynamicType.isAccessibilitySize {
-            Spacer(minLength: 8)
-            statistics
-          }
-        }
-        .padding(.top, hasBanner ? -40 : 0)
-      } else if dynamicType.isAccessibilitySize {
-        avatar.padding(.top, hasBanner ? -40 : 0)
-        identity
-        profileActions
-      } else {
-        // As on X, the actions end the avatar's row instead of taking a row of their own.
-        HStack(alignment: .bottom, spacing: 8) {
-          avatar
-          Spacer(minLength: 8)
-          avatarRowActions
-        }
-        .padding(.top, hasBanner ? -40 : 0)
-        identity
-      }
-      if let bio = user.bio, !bio.isEmpty {
-        ProfileBioText(bio: bio).equatable()
-      }
-      if hasFacts { profileFacts }
-      if dynamicType.isAccessibilitySize {
-        statistics
-      } else if !wideAndShort {
-        inlineStatistics
-      }
-      if user.id.userID != owner.id.userID {
-        ProfileFollowingContextView(owner: owner, user: user.id).id(target)
-      }
-      if !user.available {
-        Label("This account is unavailable", systemImage: "person.crop.circle.badge.xmark")
-          .foregroundStyle(.secondary)
-      }
-      actionStatus
-      // Only a write the person made reports back here; the preference read stays quiet.
-      if let relations, let result = relations.results[target], result.outcome != .confirmed(.ack) {
-        let retry =
-          result.outcome == .unknown
-          ? RetryAction(
-            disabled: relations.busy.contains(target), identifier: "profile-reposts-retry"
-          ) { Task { await relations.refresh(target) } } : nil
-        Group {
-          if !result.dispatched {
-            StatusRow(tone: .failure, Text("Preference was not sent."), retry: retry)
-          } else if case .refused(let codes) = result.outcome {
-            let reason = codes.map(String.init).joined(separator: ", ")
-            StatusRow(
-              tone: .failure, Text("X refused the preference change (\(reason))."), retry: retry)
-          } else if result.outcome == .unknown {
-            StatusRow(
-              tone: .unknown,
-              Text("Repost preference could not be confirmed. Check before trying again."),
-              retry: retry)
-          }
-        }.accessibilityIdentifier("profile-reposts-status")
-      }
+    let banner = user.bannerURL.flatMap { try? ImageVariantResolver.resolve($0) }.map {
+      EntityBanner(
+        resource: $0, owner: owner, images: images, environment: environment,
+        identifier: "profile-banner")
+    }
+    EntityHeader(banner: banner, pictureSize: ReadingStyle.profileAvatar) {
+      ReadingAvatar(
+        url: user.avatar, owner: owner, images: images, environment: environment,
+        diameter: ReadingStyle.profileAvatar)
+    } actions: { trailing in
+      actionControls(trailing: trailing)
+    } identity: {
+      identity
+    } details: {
+      headerDetails
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .contain).accessibilityIdentifier("profile-header")
@@ -171,6 +99,45 @@ struct ProfileHeaderView: View {
     }
   }
 
+  /// The bio, facts, counts and the relationship's state under the name.
+  @ViewBuilder private var headerDetails: some View {
+    if let bio = user.bio, !bio.isEmpty {
+      ProfileBioText(bio: bio).equatable()
+    }
+    if hasFacts { profileFacts }
+    statistics
+    if user.id.userID != owner.id.userID {
+      ProfileFollowingContextView(owner: owner, user: user.id).id(target)
+    }
+    if !user.available {
+      Label("This account is unavailable", systemImage: "person.crop.circle.badge.xmark")
+        .font(.footnote).foregroundStyle(.secondary)
+    }
+    actionStatus
+    // Only a write the person made reports back here; the preference read stays quiet.
+    if let relations, let result = relations.results[target], result.outcome != .confirmed(.ack) {
+      let retry =
+        result.outcome == .unknown
+        ? RetryAction(
+          disabled: relations.busy.contains(target), identifier: "profile-reposts-retry"
+        ) { Task { await relations.refresh(target) } } : nil
+      Group {
+        if !result.dispatched {
+          StatusRow(tone: .failure, Text("Preference was not sent."), retry: retry)
+        } else if case .refused(let codes) = result.outcome {
+          let reason = codes.map(String.init).joined(separator: ", ")
+          StatusRow(
+            tone: .failure, Text("X refused the preference change (\(reason))."), retry: retry)
+        } else if result.outcome == .unknown {
+          StatusRow(
+            tone: .unknown,
+            Text("Repost preference could not be confirmed. Check before trying again."),
+            retry: retry)
+        }
+      }.accessibilityIdentifier("profile-reposts-status")
+    }
+  }
+
   private var hasFacts: Bool {
     user.location?.isEmpty == false || !user.workExperience.isEmpty || user.website != nil
       || user.joinedAt != nil || user.protected == true
@@ -213,9 +180,9 @@ struct ProfileHeaderView: View {
         // The target hangs above and below the line, so the line keeps the text's height.
         Link(destination: website) {
           Label(ProfileWebsite.displayText(website), systemImage: "link").lineLimit(1)
-            .frame(minHeight: ReadingStyle.minimumTap).contentShape(Rectangle())
+            .overhangingTarget()
         }
-        .foregroundStyle(.tint).padding(.vertical, dynamicType.isAccessibilitySize ? 0 : -13)
+        .foregroundStyle(.tint)
         .accessibilityIdentifier("profile-website")
       }
       if let joined = user.joinedAt {
@@ -230,86 +197,35 @@ struct ProfileHeaderView: View {
     .font(ReadingStyle.metadata).foregroundStyle(.secondary)
   }
 
-  /// "300 Following  50K Followers  1.2K Posts" as on X. The counts keep 44 pt targets that
-  /// hang above and below the line.
-  private var inlineStatistics: some View {
-    HStack(spacing: 16) {
-      if let following = user.following {
-        RelationshipCount(value: following, user: user.id, directory: .following, inline: true)
-      }
-      if let followers = user.followers {
-        RelationshipCount(value: followers, user: user.id, directory: .followers, inline: true)
-      }
-      if let posts = user.posts {
-        ProfileCount(value: posts, label: ProfileCount.postsLabel(posts), inline: true)
-      }
-    }
-    .padding(.vertical, -12)
-  }
-
-  private var statistics: some View {
-    let layout =
-      dynamicType.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-      : AnyLayout(HStackLayout(spacing: 12))
-    return layout {
-      if let posts = user.posts {
-        ProfileCount(value: posts, label: ProfileCount.postsLabel(posts))
-      }
-      if let following = user.following {
-        RelationshipCount(value: following, user: user.id, directory: .following)
-      }
-      if let followers = user.followers {
-        RelationshipCount(value: followers, user: user.id, directory: .followers)
+  /// "300 Following  50K Followers  1.2K Posts" as on X, in that order at every size and in
+  /// either orientation.
+  @ViewBuilder private var statistics: some View {
+    if user.following != nil || user.followers != nil || user.posts != nil {
+      CountRow {
+        if let following = user.following {
+          CountLink(
+            value: following, noun: Text("Following"),
+            route: .userDirectory(user.id, .following), identifier: "profile-following")
+        }
+        if let followers = user.followers {
+          CountLink(
+            value: followers, noun: CountLink.followers(followers),
+            route: .userDirectory(user.id, .followers), identifier: "profile-followers")
+        }
+        if let posts = user.posts {
+          CountLink(value: posts, noun: CountLink.posts(posts))
+        }
       }
     }
   }
 
-  private var wideAndShort: Bool { verticalSizeClass == .compact }
-  private var avatar: some View {
-    ReadingAvatar(
-      url: user.avatar, owner: owner, images: images, environment: environment,
-      diameter: ReadingStyle.profileAvatar
-    )
-    .background(.background, in: Circle()).padding(3)
-    .background(.background, in: Circle())
-  }
   private var identity: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text(user.name).font(.headline).accessibilityIdentifier("profile-name")
+    VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+      EntityName(name: user.name, identifier: "profile-name")
       if let username = user.username {
-        Text("@\(username)").font(.callout).foregroundStyle(.secondary)
+        Text("@\(username)").font(.subheadline).foregroundStyle(.secondary)
       }
     }
-  }
-
-  /// The actions at the trailing end of the avatar's row.
-  private var avatarRowActions: some View {
-    HStack(spacing: 8) { actionControls(trailing: true) }
-      .controlSize(.regular).buttonBorderShape(.capsule)
-  }
-
-  /// One row of capsules as tall as Follow's: text labels and icons sit on the same line of body
-  /// text, so the bordered styles draw equal heights at every text size. Each control's 44 pt
-  /// target grows around its capsule without changing it; the capsules keep the row's leading
-  /// edge, so a narrow one leaves the same gap as the others.
-  private var profileActions: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: 8) { actionControls() }
-      VStack(alignment: .leading, spacing: 0) { actionControls() }
-    }
-    .controlSize(.regular).buttonBorderShape(.capsule)
-  }
-
-  /// A symbol drawn as text keeps the line's height; a bare image is only as tall as its glyph,
-  /// which made the envelope and the ellipsis buttons shorter than Follow.
-  private func lineIcon(_ title: LocalizedStringKey, systemImage: String) -> some View {
-    Label {
-      Text(title)
-    } icon: {
-      Text(Image(systemName: systemImage))
-    }
-    .labelStyle(.iconOnly)
   }
 
   /// The leading row reads Follow first; on the avatar's row the main action sits at the
@@ -340,7 +256,7 @@ struct ProfileHeaderView: View {
           }
         }
       } label: {
-        lineIcon("Message", systemImage: "envelope")
+        EntityActionIcon(title: "Message", systemImage: "envelope")
       }
       .buttonStyle(.bordered).minimumTapTarget(alignment: edge)
       .accessibilityIdentifier("profile-message")
@@ -367,7 +283,7 @@ struct ProfileHeaderView: View {
   @ViewBuilder private func moreControl(_ edge: Alignment) -> some View {
     if hasMoreActions {
       // Groups are split by dividers: a menu section would drop its items' identifiers.
-      Menu {
+      EntityMoreMenu(alignment: edge, identifier: "profile-more-actions") {
         if details != nil, user.username != nil {
           Button("About this account", systemImage: "info.circle") { showingAbout = true }
             .accessibilityIdentifier("profile-about-open")
@@ -385,18 +301,7 @@ struct ProfileHeaderView: View {
           userActions
             .disabled(actionPending || follows?.isPending(user, owner: owner) == true)
         }
-      } label: {
-        // A menu takes taps only inside its own frame, so the 44 pt target is the label and the
-        // capsule within it is a system bordered button shown for its look, not tapped.
-        Button {
-        } label: {
-          lineIcon("More", systemImage: "ellipsis")
-        }
-        .buttonStyle(.bordered).allowsHitTesting(false).accessibilityHidden(true)
-        .minimumTapTarget(alignment: edge)
       }
-      .buttonStyle(.plain).accessibilityLabel(Text("More"))
-      .accessibilityIdentifier("profile-more-actions")
     }
   }
 
@@ -433,7 +338,7 @@ struct ProfileHeaderView: View {
     return identity + "\n\n" + explanation
   }
 
-  private var followButton: some View { ProfileFollowButton(user: user, owner: owner) }
+  private var followButton: some View { UserFollowButton(user: user, owner: owner) }
 
   private var target: FollowTarget { FollowTarget(owner: owner, user: user.id) }
   private var actionPending: Bool { actions?.pending.contains(target) == true }
@@ -534,13 +439,13 @@ struct ProfileHeaderView: View {
         StatusRow(
           tone: .failure, Text("Status confirmed on X, but couldn't be saved for offline use."))
       }
-      if user.muted == true { Label("Muted", systemImage: "speaker.slash") }
-      if user.blocked == true { Label("Blocked", systemImage: "hand.raised") }
+      if user.muted == true || user.blocked == true {
+        HStack(spacing: ReadingStyle.columnSpacing) {
+          if user.muted == true { StatusChip(title: "Muted", systemImage: "speaker.slash") }
+          if user.blocked == true { StatusChip(title: "Blocked", systemImage: "hand.raised") }
+        }
+      }
     }
-  }
-
-  private var unfollowTitle: Text {
-    if let username = user.username { Text("Unfollow @\(username)?") } else { Text("Unfollow?") }
   }
 }
 
@@ -548,13 +453,17 @@ struct ProfileHeaderView: View {
 /// the header around it.
 private struct ProfileBioText: View, Equatable {
   let bio: String
+  @Environment(\.readingDisplay.typography) private var typography
+
+  static func == (lhs: Self, rhs: Self) -> Bool { lhs.bio == rhs.bio }
 
   var body: some View {
     Text(
       TextRenderer.render(
         TextDocument(rawText: bio, textRevision: "profile-bio", indexUnit: .utf16)
       ).attributedString()
-    ).font(.body).readingLineSpacing(bio, size: 17).textSelection(.enabled)
+    ).font(typography.body).readingLineSpacing(bio, size: typography.bodySize)
+      .textSelection(.enabled)
   }
 }
 

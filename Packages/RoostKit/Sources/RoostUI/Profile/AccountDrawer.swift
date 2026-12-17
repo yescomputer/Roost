@@ -52,18 +52,18 @@
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
           header
-            .padding(.bottom, 20)
+            .padding(.bottom, DrawerMetrics.headerBottom)
           primaryRow("Profile", systemImage: "person") { open(ownProfile) }
             .accessibilityIdentifier("me-profile")
           ForEach(entries, id: \.self) { entry($0) }
-          Divider().padding(.vertical, 12)
+          Divider().padding(.vertical, ReadingStyle.rowTop)
           secondaryRow("Settings", systemImage: "gearshape") { open(.settings) }
             .accessibilityIdentifier("me-settings")
           secondaryRow("About Roost", systemImage: "info.circle") { open(.setting(.about)) }
             .accessibilityIdentifier("open-about")
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .padding(.horizontal, ReadingStyle.pageInset)
+        .padding(.vertical, ReadingStyle.rowTop)
       }
       .refreshable { await refresh() }
       // The counts open their lists through the same route as the rows.
@@ -93,11 +93,11 @@
     /// At accessibility sizes the account buttons go under the picture, where the name has
     /// the drawer's whole width.
     private var header: some View {
-      VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
         let top =
           typeSize.isAccessibilitySize
-          ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-          : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
+          ? AnyLayout(VStackLayout(alignment: .leading, spacing: ReadingStyle.columnSpacing))
+          : AnyLayout(HStackLayout(alignment: .top, spacing: ReadingStyle.columnSpacing))
         top {
           Button {
             open(ownProfile)
@@ -107,13 +107,13 @@
           .buttonStyle(.plain)
           .accessibilityLabel(Text("Profile"))
           .accessibilityIdentifier("drawer-avatar")
-          if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+          if !typeSize.isAccessibilitySize { Spacer(minLength: ReadingStyle.columnSpacing) }
           accountButtons
         }
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
           Text(name).font(.title3.weight(.bold))
           if let username {
-            Text("@\(username)").font(.callout).foregroundStyle(.secondary)
+            Text("@\(username)").font(.subheadline).foregroundStyle(.secondary)
               .lineLimit(1).truncationMode(.middle)
           }
         }
@@ -127,12 +127,15 @@
     /// Up to two other accounts, one tap from switching, then the account panel, where
     /// accounts are added, signed in again and removed.
     private var accountButtons: some View {
-      HStack(spacing: 4) {
+      HStack(spacing: ReadingStyle.inlineGap) {
         ForEach(shortcuts) { shortcut in
           shortcutButton(shortcut)
         }
+        // "More" is the ellipsis everywhere; here in a circle as round as the pictures beside it.
         Button(action: openAccounts) {
-          Image(systemName: "ellipsis.circle").font(.title2)
+          Image(systemName: "ellipsis").font(.body.weight(.semibold))
+            .frame(width: ReadingStyle.smallAvatar, height: ReadingStyle.smallAvatar)
+            .background(.fill.tertiary, in: Circle())
             .minimumTapTarget()
         }
         .buttonStyle(.plain).foregroundStyle(.primary)
@@ -152,15 +155,28 @@
       } label: {
         AccountPanelAvatar(
           owner: shortcut.account.reference, url: profile?.avatarURL, reading: reading,
-          diameter: 34,
+          diameter: ReadingStyle.smallAvatar,
           initial: DrawerAccountShortcut.initial(username: username, name: name)
         )
-        .opacity(shortcut.action == .switchAccount ? 1 : 0.5)
+        // An account that needs signing in again still opens (the panel says what to do), so
+        // it is marked in its corner rather than dimmed, which would read as disabled.
+        .overlay(alignment: .bottomTrailing) {
+          if shortcut.action == .openPanel {
+            Image(systemName: NoticeTone.unknown.symbol)
+              .symbolRenderingMode(.palette)
+              .foregroundStyle(.white, NoticeTone.unknown.color)
+              .font(.caption)
+              .padding(DrawerMetrics.badgeRing).background(.background, in: Circle())
+              .offset(x: DrawerMetrics.badgeRing * 2, y: DrawerMetrics.badgeRing * 2)
+          }
+        }
         .minimumTapTarget()
       }
       .buttonStyle(.plain)
       .disabled(!switchingEnabled)
       .accessibilityLabel(Text("Switch to \(label)"))
+      .accessibilityValue(
+        shortcut.action == .openPanel ? Text("Needs attention") : Text(verbatim: ""))
       .accessibilityIdentifier("drawer-account-\(shortcut.id.userID)")
     }
 
@@ -180,39 +196,34 @@
             maximumDimension: max(1, Int(avatarSize * scale))), loader: reading.images,
           contentMode: .fill, avatarDiameter: avatarSize
         )
+        .frame(width: avatarSize, height: avatarSize).clipShape(Circle())
+        .hairline(in: Circle())
       } else {
         Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary)
           .frame(width: avatarSize, height: avatarSize)
+          .hairline(in: Circle())
       }
     }
 
-    /// Side by side; one under another at accessibility sizes, where three would not fit.
+    /// The profile header's counts, in its order and size; the posts count opens the profile,
+    /// whose posts come first, as the other two open their lists.
     private var counts: some View {
-      let layout =
-        typeSize.isAccessibilitySize
-        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-        : AnyLayout(HStackLayout(spacing: 0))
-      return layout {
-        // The posts count opens the profile, whose posts come first, as the other two
-        // counts open their lists.
-        if let posts = user?.posts {
-          Button {
-            open(ownProfile)
-          } label: {
-            ProfileCount(value: posts, label: ProfileCount.postsLabel(posts))
-          }
-          .buttonStyle(.plain).foregroundStyle(.primary)
-          .accessibilityIdentifier("me-posts-count")
-        }
+      let me = UserIdentity(userID: account.id.userID)
+      return CountRow {
         if let following = user?.following {
-          RelationshipCount(
-            value: following, user: UserIdentity(userID: account.id.userID),
-            directory: .following)
+          CountLink(
+            value: following, noun: Text("Following"), route: .userDirectory(me, .following),
+            identifier: "profile-following")
         }
         if let followers = user?.followers {
-          RelationshipCount(
-            value: followers, user: UserIdentity(userID: account.id.userID),
-            directory: .followers)
+          CountLink(
+            value: followers, noun: CountLink.followers(followers),
+            route: .userDirectory(me, .followers), identifier: "profile-followers")
+        }
+        if let posts = user?.posts {
+          CountLink(
+            value: posts, noun: CountLink.posts(posts), action: { open(ownProfile) },
+            identifier: "me-posts-count")
         }
       }
       .accessibilityElement(children: .contain)
@@ -283,20 +294,25 @@
       @ViewBuilder trailing: () -> Trailing
     ) -> some View {
       Button(action: action) {
-        HStack(spacing: primary ? 18 : 14) {
+        HStack(spacing: primary ? DrawerMetrics.primarySpacing : DrawerMetrics.secondarySpacing) {
           Label {
             title.font(primary ? .title3.weight(.semibold) : .body)
               .multilineTextAlignment(.leading)
           } icon: {
             Image(systemName: systemImage).font(primary ? .title3 : .body)
           }
-          .labelStyle(DrawerRowLabelStyle(spacing: primary ? 18 : 14))
-          Spacer(minLength: 8)
+          .labelStyle(
+            DrawerRowLabelStyle(
+              spacing: primary ? DrawerMetrics.primarySpacing : DrawerMetrics.secondarySpacing))
+          Spacer(minLength: ReadingStyle.columnSpacing)
           trailing()
         }
         // Wrapped titles at large sizes keep a gap between rows.
-        .padding(.vertical, 4)
-        .frame(maxWidth: .infinity, minHeight: primary ? 52 : 44, alignment: .leading)
+        .padding(.vertical, ReadingStyle.inlineGap)
+        .frame(
+          maxWidth: .infinity,
+          minHeight: primary ? DrawerMetrics.primaryRowHeight : ReadingStyle.minimumTap,
+          alignment: .leading)
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain).foregroundStyle(.primary)
@@ -307,6 +323,16 @@
       let browsing: Bool
       let presented: Bool
     }
+  }
+
+  /// The drawer's own sizes: its place rows read larger than Settings and About below them.
+  private nonisolated enum DrawerMetrics {
+    static let primarySpacing: CGFloat = 18
+    static let secondarySpacing: CGFloat = 14
+    static let primaryRowHeight: CGFloat = 52
+    static let headerBottom: CGFloat = ReadingStyle.pageInset
+    /// The ring of page colour around the corner mark on an account that needs attention.
+    static let badgeRing: CGFloat = 1.5
   }
 
   /// Icons in one column, so the titles line up whatever each symbol's width.

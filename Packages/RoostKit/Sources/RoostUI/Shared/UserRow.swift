@@ -1,0 +1,232 @@
+import Foundation
+import RoostDomain
+import RoostIdentity
+import RoostMedia
+import SwiftUI
+
+/// One account as a row, wherever accounts are listed (recommendations, followers and blocked
+/// directories, list members, conversations): the 40 pt avatar, the name, the handle and one
+/// optional detail in the reading type, and an action at the row's end. The avatar and text open
+/// `route` when one is given, across the whole width up to the action; the action keeps its own
+/// target. At accessibility sizes the text goes under the avatar, and the action under the text.
+struct UserRow<Detail: View, Trailing: View>: View {
+  let name: String
+  let username: String?
+  let avatar: URL?
+  let owner: AccountRef
+  let images: any ImageLoading
+  let environment: MediaEnvironment
+  /// Where the avatar and text lead; nil when the caller wraps the row in a link of its own.
+  var route: AppRoute? = nil
+  var identifier = "user-row"
+  @ViewBuilder let detail: Detail
+  @ViewBuilder let trailing: Trailing
+  @Environment(\.openRoute) private var openRoute
+  @Environment(\.readingDisplay.typography) private var typography
+  @Environment(\.dynamicTypeSize) private var dynamicType
+
+  var body: some View {
+    let layout =
+      dynamicType.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: ReadingStyle.columnSpacing))
+      : AnyLayout(HStackLayout(alignment: .top, spacing: ReadingStyle.columnSpacing))
+    layout {
+      if let route {
+        link(route)
+      } else {
+        identity
+      }
+      // The action centres on the avatar, level with the name and handle beside it.
+      trailing.frame(minHeight: ReadingStyle.avatar)
+    }
+  }
+
+  @ViewBuilder private func link(_ route: AppRoute) -> some View {
+    Group {
+      if let openRoute {
+        Button(action: { openRoute.open(route) }) { identity }
+      } else {
+        NavigationLink(value: route) { identity }
+      }
+    }
+    .buttonStyle(.plain).pointerHighlight()
+    .accessibilityIdentifier(identifier)
+  }
+
+  private var identity: some View {
+    let layout =
+      dynamicType.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: ReadingStyle.columnSpacing))
+      : AnyLayout(HStackLayout(alignment: .top, spacing: ReadingStyle.columnSpacing))
+    return layout {
+      ReadingAvatar(url: avatar, owner: owner, images: images, environment: environment)
+      VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+        Text(verbatim: name).font(typography.name).lineLimit(1)
+        if let username {
+          Text("@\(username)").font(typography.metadata).foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+        detail.font(typography.metadata).lineLimit(2)
+      }
+      .multilineTextAlignment(.leading)
+    }
+    .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
+    .contentShape(Rectangle())
+  }
+}
+
+/// A user's bio under the handle, when the account has one.
+struct UserRowBio: View {
+  let bio: String?
+  var body: some View {
+    if let bio, !bio.isEmpty { Text(verbatim: bio) }
+  }
+}
+
+extension UserRow where Detail == UserRowBio {
+  /// An account read from X, with its bio as the row's detail.
+  init(
+    user: UserRowModel, owner: AccountRef, images: any ImageLoading,
+    environment: MediaEnvironment, route: AppRoute? = nil, identifier: String = "user-row",
+    @ViewBuilder trailing: () -> Trailing
+  ) {
+    self.init(
+      name: user.name, username: user.username, avatar: user.avatar, owner: owner,
+      images: images, environment: environment, route: route, identifier: identifier,
+      detail: { UserRowBio(bio: user.bio) }, trailing: trailing)
+  }
+}
+
+/// The one look for a button that changes a relationship in place: Follow and Following, Join
+/// and Joined, adding and removing a list member, Unblock and Unmute. Every one is the same
+/// regular capsule, so they read as one family wherever they end a row or a header. The call to
+/// act (Follow, Join, Add) is prominent; a relationship already held, or undoing one, is bordered.
+/// While X is asked, a spinner takes the title's place inside the capsule, which keeps its size;
+/// the change of state moves with `ReadingStyle.motion` and taps once (when haptics are on).
+struct StatefulFollowButton: View {
+  let title: LocalizedStringKey
+  let prominent: Bool
+  var pending = false
+  let identifier: String
+  let action: () -> Void
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.readingServices.preferences) private var preferences
+
+  var body: some View {
+    Group {
+      if prominent {
+        Button(action: action) { label }.buttonStyle(.borderedProminent)
+      } else {
+        Button(action: action) { label }.buttonStyle(.bordered)
+      }
+    }
+    .controlSize(.regular).buttonBorderShape(.capsule).fixedSize()
+    .animation(ReadingStyle.motion(reduced: reduceMotion), value: prominent)
+    .animation(ReadingStyle.motion(reduced: reduceMotion), value: pending)
+    .sensoryFeedback(trigger: prominent) { _, _ in
+      preferences?.haptics == false ? nil : .selection
+    }
+    .accessibilityIdentifier(identifier)
+  }
+
+  private var label: some View {
+    Text(title).opacity(pending ? 0 : 1)
+      .overlay {
+        if pending { ProgressView().controlSize(.small).accessibilityHidden(true) }
+      }
+      .accessibilityLabel(Text(title))
+  }
+}
+
+/// Follow or Following for an account, once X has said which it is. Unfollowing asks first.
+struct UserFollowButton: View {
+  let user: UserRowModel
+  let owner: AccountRef
+  var identifier = "profile-follow"
+  @Environment(\.socialActions.follows) private var follows
+  @Environment(\.socialActions.userActions) private var actions
+  @Environment(\.readingServices.preferences) private var preferences
+  @Environment(\.readingServices.actionConfirmation) private var confirmation
+  @State private var confirmingUnfollow = false
+  private var target: FollowTarget { FollowTarget(owner: owner, user: user.id) }
+  /// Only a block or unblock under way, or unknown, holds back following; a mute does not.
+  private var blockChanging: Bool { actions?.blocking.contains(target) == true }
+  private var unfollowTitle: Text {
+    if let username = user.username { Text("Unfollow @\(username)?") } else { Text("Unfollow?") }
+  }
+
+  var body: some View {
+    if let follows, follows.canDisplayControl(for: user, owner: owner),
+      let following = follows.isFollowing(user, owner: owner)
+    {
+      let pending = follows.isPending(user, owner: owner)
+      StatefulFollowButton(
+        title: following ? "Following" : "Follow", prominent: !following, pending: pending,
+        identifier: identifier
+      ) {
+        if following {
+          confirmingUnfollow = true
+        } else {
+          follows.requestFollow(
+            user, owner: owner, confirmation: confirmation,
+            required: preferences?.confirmFollow == true)
+        }
+      }
+      .disabled(pending || blockChanging)
+      .alert(unfollowTitle, isPresented: $confirmingUnfollow) {
+        Button("Unfollow", role: .destructive) { follows.toggle(user, owner: owner) }
+      }
+      .onChange(of: target) { confirmingUnfollow = false }
+    }
+  }
+}
+
+/// Follow or Following for a list, on its page or beside it in a directory, once X has said
+/// which it is. Unfollowing asks first, since X also unpins the list from Home.
+struct ListFollowButton: View {
+  let list: ListSummary
+  let owner: AccountRef
+  let readStartedAt: ContinuousClock.Instant?
+  var identifier = "list-follow"
+  @Environment(\.socialActions.listFollows) private var listFollows
+  @Environment(\.socialActions.pinning) private var pinning
+  @State private var confirmingUnfollow = false
+  /// A pin write under way holds back only this list, and only while it is pinned.
+  private var pinWriting: Bool {
+    pinning?.busy == true && pinning?.isPinned(.list(list.id)) == true
+  }
+
+  var body: some View {
+    if let listFollows, listFollows.available, let listOwner = list.ownerID,
+      listOwner != owner.id.userID,
+      let following = listFollows.isFollowing(list, owner: owner, readStartedAt: readStartedAt)
+    {
+      StatefulFollowButton(
+        title: following ? "Following" : "Follow", prominent: !following,
+        pending: listFollows.isPending(list.id, owner: owner), identifier: identifier
+      ) {
+        if following { confirmingUnfollow = true } else { change(true) }
+      }
+      .disabled(
+        pinWriting || !listFollows.canChange(list, owner: owner, readStartedAt: readStartedAt)
+      )
+      .alert("Unfollow this list?", isPresented: $confirmingUnfollow) {
+        Button("Unfollow", role: .destructive) { change(false) }
+      } message: {
+        Text("X also unpins it from Home.")
+      }
+      .onChange(of: list.id) { confirmingUnfollow = false }
+      .onChange(of: owner) { confirmingUnfollow = false }
+    }
+  }
+
+  private func change(_ desired: Bool) {
+    guard let listFollows else { return }
+    Task {
+      // Only a pinned list's unfollow touches the pins being written; any other proceeds.
+      guard desired || !pinWriting else { return }
+      await listFollows.setFollowing(
+        desired, list: list, owner: owner, readStartedAt: readStartedAt)
+    }
+  }
+}

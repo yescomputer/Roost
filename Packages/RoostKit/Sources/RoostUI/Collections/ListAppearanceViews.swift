@@ -25,7 +25,8 @@ struct ListAppearanceActions: View {
     value == true ? "Show in For you" : "Do not show in For you"
   }
 }
-/// Result feedback survives menu dismissal and has a normal readable surface.
+/// Result feedback survives menu dismissal and has a normal readable surface. Without the
+/// settings model the menu simply leaves its item out; nothing is said in the header.
 struct ListAppearanceNotice: View {
   let listID: String
   let owner: AccountRef
@@ -33,15 +34,16 @@ struct ListAppearanceNotice: View {
   var body: some View {
     if let model, model.available, model.owner == owner {
       let state = model.states[listID]
-      // A confirmed change already shows in the menu; only reads and failures speak here.
-      let reading = state == nil || (model.busy.contains(listID) && state?.value == nil)
+      let reading = state == nil || model.busy.contains(listID)
       let reported =
         state?.muteResult.map { result in
           if case .confirmed = result.outcome { return false }
           return true
         } ?? false
-      // A refresh keeps the shown setting quietly; only a missing or failed one says so.
-      if state?.value?.muting == nil || reported || state?.failed == true {
+      // A confirmed change already shows in the menu, and reading stays quiet: only a failure,
+      // an unknown result, or a setting X did not state once read speaks here.
+      let unknownSetting = !reading && state?.value?.muting == nil
+      if unknownSetting || reported || state?.failed == true {
         let retry =
           state.map { state in
             state.failed || state.value?.muting == nil || state.muteResult?.outcome == .unknown
@@ -50,26 +52,21 @@ struct ListAppearanceNotice: View {
               ) { Task { await model.load(listID, owner: owner) } } : nil
           } ?? nil
         let failed = state?.failed == true
-        VStack(alignment: .leading, spacing: 6) {
-          if reading {
-            StatusRow(working: Text("Loading…"))
-          } else if state?.value?.muting == nil {
-            StatusRow(
-              tone: .unknown, Text("List display setting unknown"), retry: failed ? nil : retry
-            )
-            .accessibilityIdentifier("list-muting-unknown")
+        VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
+          if unknownSetting, !failed {
+            StatusRow(tone: .unknown, Text("List display setting unknown"), retry: retry)
+              .accessibilityIdentifier("list-muting-unknown")
           }
           PostActionStatus(outcome: state?.muteResult?.outcome)
           if failed {
             StatusRow(tone: .failure, Text("Could not read list settings from X."), retry: retry)
-          } else if let retry, state?.value?.muting != nil {
-            Button(retry.title, action: retry.perform)
+          } else if let retry, !unknownSetting {
+            // An unknown result above is checked by reading the setting again.
+            Button(retry.title, action: retry.perform).font(.footnote)
               .disabled(retry.disabled).accessibilityIdentifier("list-appearance-recheck")
           }
-        }.font(.callout)
+        }
       }
-    } else {
-      StatusRow(tone: .failure, Text("List settings are unavailable."))
     }
   }
 }

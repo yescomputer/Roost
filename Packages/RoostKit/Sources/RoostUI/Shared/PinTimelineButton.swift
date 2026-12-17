@@ -85,32 +85,31 @@ extension PinTimelineButton {
   }
 }
 
-/// A disabled pin action must explain which account-owned read is still needed.
+/// A disabled pin action must explain which account-owned read is still needed. Reading the pins
+/// stays quiet: only a wait, a save under way, or a read that failed speaks.
 struct PinDirectoryStatus: View {
   let model: PinningModel
   var body: some View {
-    if model.cooldown.waiting || model.busy || !model.current || !model.complete {
-      VStack(alignment: .leading, spacing: 6) {
+    if model.cooldown.waiting || model.busy || (!model.current && model.readFailure != nil)
+      || (model.current && !model.complete)
+    {
+      VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
         LocalRequestCooldownNotice(cooldown: model.cooldown)
         if model.busy {
           StatusRow(working: Text("Saving order…"))
-        } else if !model.current {
-          if model.readFailure != nil {
-            StatusRow(
-              tone: .failure, Text("Couldn't read the latest pinned timelines."),
-              retry: RetryAction(
-                disabled: model.cooldown.waiting, identifier: "pin-directory-retry"
-              ) { model.requestFresh() })
-          } else {
-            StatusRow(working: Text("Reading pinned timelines…"))
-          }
-        } else if !model.complete {
+        } else if !model.current, model.readFailure != nil {
+          StatusRow(
+            tone: .failure, Text("Couldn't read the latest pinned timelines."),
+            retry: RetryAction(
+              disabled: model.cooldown.waiting, identifier: "pin-directory-retry"
+            ) { model.requestFresh() })
+        } else if model.current, !model.complete {
           StatusRow(
             tone: .failure,
             Text("Some pinned timelines could not be read. Refresh before changing their order."),
             retry: RetryAction(identifier: "pin-directory-retry") { model.requestFresh() })
         }
-      }.font(.callout)
+      }
     }
   }
 }

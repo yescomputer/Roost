@@ -20,7 +20,7 @@
     /// The places not in the bottom bar, in the order the drawer lists them.
     let entries: [AppTab]
     /// Shown on the Notifications row while there are unread notifications.
-    var notificationBadge: Text? = nil
+    var unreadNotifications = false
     /// Whether the drawer is open; opening it counts the drafts again.
     var presented = false
     let refresh: () async -> Void
@@ -240,12 +240,11 @@
           verbatim: appTabTitleString(tab), systemImage: appTabSystemImage(tab),
           action: { open(tab.fallbackRoute) }
         ) {
-          if tab == .notifications, let notificationBadge {
-            notificationBadge.font(.caption.weight(.semibold)).foregroundStyle(.white)
-              .padding(.horizontal, 8).padding(.vertical, 2)
-              .background(.red, in: Capsule())
-          }
+          if tab == .notifications, unreadNotifications { UnreadDot() }
         }
+        .accessibilityValue(
+          tab == .notifications && unreadNotifications ? Text("New") : Text(verbatim: "")
+        )
         .accessibilityIdentifier(Self.entryIdentifier(tab))
       }
     }

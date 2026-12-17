@@ -25,10 +25,12 @@
             }
           )
           .navigationTitle(title(tab))
-          .navigationBarTitleDisplayMode(inlineTitle(tab) ? .inline : .automatic)
+          .navigationBarTitleDisplayMode(.inline)
           .toolbar {
             // The account picture opens the drawer with accounts, places and settings.
+            // The picture is the control, so it sits on the bar without a glass circle around it.
             ToolbarItem(placement: .topBarLeading) { Isolated { drawerButton } }
+              .sharedBackgroundVisibility(.hidden)
             // Search and Bookmarks keep that corner for their field's close button; directory
             // and drafts tabs supply their own primary actions.
             if (tab == .home && !features.settings.preferences.hideHomeComposer)
@@ -42,7 +44,6 @@
                   .accessibilityIdentifier("compose-thread")
                 } label: {
                   Label("New post", systemImage: "square.and.pencil")
-                    .frame(minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap)
                 } primaryAction: {
                   openNewPost()
                 }
@@ -73,9 +74,7 @@
           .onChange(of: path.path) { zoomNavigation.reconcile(path.path, tab: tab) }
       }
       .modifier(
-        TabSelectionScope(
-          navigation: navigation, tab: tab, owner: account, depth: path.path.count,
-          uncovered: readingUncovered)
+        TabSelectionScope(navigation: navigation, tab: tab, uncovered: readingUncovered)
       )
       .environment(\.readingKeyboardTab, tab)
       .environment(
@@ -191,13 +190,12 @@
         )
         .overlay(alignment: .topTrailing) {
           if marked {
-            Circle().fill(.red).frame(width: 10, height: 10)
-              .overlay { Circle().strokeBorder(.background, lineWidth: 1.5) }
+            // A ring of the page's colour parts the dot from the picture under it.
+            UnreadDot(diameter: 10)
+              .padding(1.5).background(.background, in: Circle())
               .offset(x: 2, y: -2)
-              .accessibilityIdentifier("toolbar-unread")
           }
         }
-        .minimumTapTarget()
       }
       .buttonStyle(.plain).accessibilityLabel(Text("Profile and settings"))
       .accessibilityValue(marked ? Text("New") : Text(verbatim: ""))
@@ -239,7 +237,7 @@
         entries: AppTab.meEntries(
           excluding: effectiveTabs, canReadOwnLikes: features.availability.canReadOwnLikes,
           canUseChat: features.availability.canUseChat),
-        notificationBadge: unreadBadge,
+        unreadNotifications: hasUnreadNotifications,
         presented: navigation.drawerPresented,
         refresh: { await ownProfile.refresh() },
         open: { openFromDrawer($0) },
@@ -427,8 +425,7 @@
                 PinTimelineButton(
                   target: .community(id), owner: account, pinning: features.collections.pinning)
               } label: {
-                Label("More", systemImage: "ellipsis")
-                  .labelStyle(.iconOnly).minimumTapTarget()
+                Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
               }.accessibilityIdentifier("community-more-actions")
             }
           }
@@ -527,11 +524,6 @@
           publishingAvailable: features.availability.canPublish, mentions: features.reading.reader,
           mediaPolicy: features.availability.threadMediaPolicy,
           uploads: features.availability.uploads))
-    }
-    /// Pages with a strip or picker above their timeline keep an inline title: a large one has no
-    /// scroll view directly below it to follow, so it would never collapse.
-    func inlineTitle(_ tab: AppTab) -> Bool {
-      true
     }
     func title(_ tab: AppTab) -> LocalizedStringKey {
       switch tab {

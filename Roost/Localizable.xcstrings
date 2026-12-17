@@ -9141,22 +9141,6 @@
         }
       }
     },
-    "Hide title and tab bars": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hide title and tab bars"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "隐藏标题栏和底栏"
-          }
-        }
-      }
-    },
     "Hide title bar": {
       "localizations": {
         "en": {
@@ -9169,6 +9153,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "隐藏标题栏"
+          }
+        }
+      }
+    },
+    "Hide title bar, shrink tab bar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide title bar, shrink tab bar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏标题栏，收起底栏"
           }
         }
       }

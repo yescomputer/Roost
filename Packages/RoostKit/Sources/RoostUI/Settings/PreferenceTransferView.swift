@@ -532,7 +532,7 @@ func preferenceValue(_ key: RoostDomain.PreferenceKey, _ value: String) -> Strin
   case "topAndRefresh": String(localized: "Every tap: top and refresh")
   case "topThenReturn": String(localized: "First tap: top; next tap: return")
   case "title": String(localized: "Hide title bar")
-  case "titleAndTabs": String(localized: "Hide title and tab bars")
+  case "titleAndTabs": String(localized: "Hide title bar, shrink tab bar")
   default: String(localized: "Unavailable")
   }
 }

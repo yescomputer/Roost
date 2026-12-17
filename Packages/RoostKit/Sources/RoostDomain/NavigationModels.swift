@@ -50,7 +50,11 @@ public enum AppTab: String, Sendable, CaseIterable, Hashable, Codable {
 /// Validated order and membership of Roost's bottom tab bar.
 public struct TabBarConfiguration: Sendable, Hashable, Codable {
   public static let minimumCount = 2
-  public static let maximumCount = 5
+  /// A compact tab bar shows five tabs before it folds the rest into More, and iOS 27 turns a
+  /// search-role tab that lands in More into an empty item that crashes when tapped. The bar
+  /// therefore never holds more tabs than fit; `searchRoleFits` guards the role all the same.
+  public static let maximumCount = compactVisibleCount
+  public static let compactVisibleCount = 5
   public static let defaultTabs: [AppTab] = [.home, .search, .notifications, .bookmarks]
   public static let defaultValue = TabBarConfiguration(unchecked: defaultTabs)
 
@@ -109,6 +113,12 @@ public struct TabBarConfiguration: Sendable, Hashable, Codable {
       }
     }
     return TabBarConfiguration(visible) ?? Self.defaultValue
+  }
+
+  /// Whether the Search tab may take the system's search role in a bar of these tabs: only
+  /// while none of them overflows into More.
+  public static func searchRoleFits(_ tabs: [AppTab]) -> Bool {
+    tabs.count <= compactVisibleCount
   }
 
   public func effectiveTabs(canReadOwnLikes: Bool = true, canUseChat: Bool = true) -> [AppTab] {

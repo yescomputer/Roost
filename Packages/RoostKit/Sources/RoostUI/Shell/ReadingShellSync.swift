@@ -16,13 +16,17 @@
   /// redraws each post in every tab before the new tab can appear.
   struct ReadingTabView<Tabs: TabContent<AppTab>>: View {
     let navigation: SceneNavigation
+    /// "Hide bars while reading" with tabs: the bar shrinks to the selected tab while scrolling
+    /// down and returns on scrolling up (iPhone only).
+    let minimizesTabBar: Bool
     /// Built by the shell; a new selection reuses these tabs as they are.
     let tabs: Tabs
     init(
-      navigation: SceneNavigation,
+      navigation: SceneNavigation, minimizesTabBar: Bool,
       @TabContentBuilder<AppTab> tabs: () -> Tabs
     ) {
       self.navigation = navigation
+      self.minimizesTabBar = minimizesTabBar
       self.tabs = tabs()
     }
     var body: some View {
@@ -32,23 +36,20 @@
         tabs
       }
       .tabViewStyle(.sidebarAdaptable)
+      .tabBarMinimizeBehavior(minimizesTabBar ? .onScrollDown : .never)
     }
   }
   /// The parts of a tab that follow the selection, read here for the same reason.
   struct TabSelectionScope: ViewModifier {
     let navigation: SceneNavigation
     let tab: AppTab
-    let owner: AccountRef
-    let depth: Int
     let uncovered: Bool
     func body(content: Content) -> some View {
       let shown = navigation.selectedTab == tab
-      let selected = uncovered && shown
       // The drawer, a sheet, an alert or the browser pauses exposure and playback while the
       // same tab stays active for reads, so closing one never refreshes the page.
       let covered = shown && (!uncovered || navigation.drawerPresented)
       content
-        .modifier(ReadingTabBarVisibility(owner: owner, tab: tab, depth: depth, enabled: selected))
         .environment(\.timelinePageVisible, shown)
         .environment(\.timelineOverlayPresented, covered)
         .environment(

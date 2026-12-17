@@ -319,6 +319,14 @@ struct NavigationTests {
     #expect(TabBarConfiguration([.home, .home]) == nil)
     #expect(
       TabBarConfiguration([.home, .search, .notifications, .bookmarks, .messages, .lists]) == nil)
+    // A sixth tab would fold into More, where a search-role tab crashes on iOS 27.
+    #expect(TabBarConfiguration.maximumCount <= TabBarConfiguration.compactVisibleCount)
+    #expect(
+      TabBarConfiguration.searchRoleFits([.home, .search, .notifications, .bookmarks, .messages]))
+    #expect(
+      !TabBarConfiguration.searchRoleFits([
+        .home, .search, .notifications, .bookmarks, .messages, .lists,
+      ]))
 
     var config = TabBarConfiguration.defaultValue
     #expect(config.isDefault && config.canAddMore && config.canRemove)

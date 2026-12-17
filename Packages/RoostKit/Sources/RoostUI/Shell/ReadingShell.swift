@@ -118,7 +118,6 @@
         username: ownUser?.username ?? registration?.username, picture: avatar.picture)
     }
     var ownAvatarURL: URL? { ownUser?.avatar }
-    var unreadBadge: Text? { hasUnreadNotifications ? Text("New") : nil }
     var effectiveTabs: [AppTab] {
       features.settings.preferences.tabBarConfiguration.effectiveTabs(
         canReadOwnLikes: features.availability.canReadOwnLikes,
@@ -141,14 +140,23 @@
             && navigation.account == account
             && navigation.stack(navigation.selectedTab).path.isEmpty
         },
-        content: ReadingTabView(navigation: navigation) {
-          ForEach(effectiveTabs, id: \.self) { tab in
-            Tab(value: tab) {
+        content: ReadingTabView(
+          navigation: navigation,
+          // The bars stay put with Reduce Motion, as the hidden title bar does.
+          minimizesTabBar: features.settings.preferences.homeChrome == .titleAndTabs
+            && !reduceMotion
+        ) {
+          let tabs = effectiveTabs
+          let searchRole = TabBarConfiguration.searchRoleFits(tabs)
+          ForEach(tabs, id: \.self) { tab in
+            // Search sits apart at the bar's end, as the system's search tab.
+            Tab(value: tab, role: searchRole && tab == .search ? .search : nil) {
               stack(tab)
             } label: {
               Label(title(tab), systemImage: appTabSystemImage(tab))
             }
-            .badge(tab == .notifications ? unreadBadge : nil)
+            // Unread notifications are a dot, as on the account picture and drawer row.
+            .badge(tab == .notifications && hasUnreadNotifications ? Text(verbatim: "") : nil)
           }
         },
         drawer: Isolated { accountDrawer })

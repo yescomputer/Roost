@@ -183,7 +183,6 @@ struct ReadingChromeVisibility: ViewModifier {
   let owner: AccountRef
   let surface: TimelineScrollSurfaceState
   let supportsChrome: Bool
-  let hidesTabs: Bool
   let active: Bool
   @Environment(\.readingServices.readingChromeCoordinator) private var coordinator
   @Environment(\.readingKeyboardTab) private var tab
@@ -192,8 +191,7 @@ struct ReadingChromeVisibility: ViewModifier {
   private var request: ReadingChromeRequest {
     ReadingChromeRequest(
       page: page, owner: owner, tab: tab, depth: depth,
-      hidden: supportsChrome && surface.chromeHidden && active && !reduceMotion,
-      hidesTabs: hidesTabs, active: active)
+      hidden: supportsChrome && surface.chromeHidden && active && !reduceMotion, active: active)
   }
   func body(content: Content) -> some View {
     content
@@ -216,7 +214,6 @@ nonisolated struct ReadingChromeRequest: Equatable {
   let tab: AppTab?
   let depth: Int
   let hidden: Bool
-  let hidesTabs: Bool
   let active: Bool
 }
 
@@ -231,7 +228,6 @@ nonisolated struct ReadingChromeRequest: Equatable {
   }
   @MainActor @Observable final class Slot {
     var hidden = false
-    var hidesTabs = false
   }
   let owner: AccountRef
   @ObservationIgnored private var requests: [UUID: ReadingChromeRequest] = [:]
@@ -261,10 +257,9 @@ nonisolated struct ReadingChromeRequest: Equatable {
     guard owner == self.owner, let removed = requests.removeValue(forKey: page) else { return }
     refreshSlot(for: removed)
   }
-  func hides(owner: AccountRef, tab: AppTab, depth: Int, tabs: Bool = false) -> Bool {
+  func hides(owner: AccountRef, tab: AppTab, depth: Int) -> Bool {
     guard owner == self.owner else { return false }
-    let target = slot(for: SlotKey(tab: tab, depth: depth))
-    return tabs ? target.hidesTabs : target.hidden
+    return slot(for: SlotKey(tab: tab, depth: depth)).hidden
   }
   private func slot(for key: SlotKey) -> Slot {
     if let existing = slots[key] { return existing }
@@ -275,15 +270,8 @@ nonisolated struct ReadingChromeRequest: Equatable {
   private func refreshSlot(for request: ReadingChromeRequest?) {
     guard let tab = request?.tab, let depth = request?.depth else { return }
     let target = slot(for: SlotKey(tab: tab, depth: depth))
-    var nextHidden = false
-    var nextHidesTabs = false
-    for active in requests.values where active.tab == tab && active.depth == depth {
-      nextHidden = true
-      if active.hidesTabs { nextHidesTabs = true }
-      if nextHidden && nextHidesTabs { break }
-    }
+    let nextHidden = requests.values.contains { $0.tab == tab && $0.depth == depth }
     if target.hidden != nextHidden { target.hidden = nextHidden }
-    if target.hidesTabs != nextHidesTabs { target.hidesTabs = nextHidesTabs }
   }
 }
 
@@ -302,72 +290,3 @@ struct ReadingNavigationBarVisibility: ViewModifier {
     #endif
   }
 }
-
-struct ReadingTabBarVisibility: ViewModifier {
-  let owner: AccountRef
-  let tab: AppTab
-  let depth: Int
-  let enabled: Bool
-  func body(content: Content) -> some View {
-    #if os(iOS)
-      content.background {
-        // Only the selected tab drives the shared bar; the others would always show it.
-        if enabled {
-          TabBarVisibilityReader(owner: owner, tab: tab, depth: depth)
-            .frame(width: 0, height: 0)
-        }
-      }
-    #else
-      content
-    #endif
-  }
-}
-
-#if os(iOS)
-  /// Reads the tab-bar slot inside the 0x0 background leaf so toggling it never re-evaluates
-  /// `ReadingTabBarVisibility`'s modifier body around the `NavigationStack`.
-  private struct TabBarVisibilityReader: View {
-    let owner: AccountRef
-    let tab: AppTab
-    let depth: Int
-    @Environment(\.readingServices.readingChromeCoordinator) private var coordinator
-    var body: some View {
-      TabBarVisibility(
-        hidden: coordinator?.hides(owner: owner, tab: tab, depth: depth, tabs: true) == true
-      )
-    }
-  }
-
-  /// SwiftUI's tab bar visibility switches without animation, so the bar jumped away while
-  /// reading. UIKit animates the bar and the content's safe area together.
-  private struct TabBarVisibility: UIViewControllerRepresentable {
-    let hidden: Bool
-    func makeUIViewController(context: Context) -> Anchor { Anchor() }
-    func updateUIViewController(_ anchor: Anchor, context: Context) {
-      anchor.hidden = hidden
-      anchor.animated = context.transaction.animation != nil
-      anchor.apply()
-    }
-    static func dismantleUIViewController(_ anchor: Anchor, coordinator: ()) {
-      anchor.hidden = false
-      anchor.apply()
-    }
-    final class Anchor: UIViewController {
-      var hidden = false
-      var animated = false
-      /// By the time the anchor is dismantled it may have left the hierarchy, so the bar it
-      /// hid is remembered to show it again.
-      private weak var host: UITabBarController?
-      override func didMove(toParent parent: UIViewController?) {
-        super.didMove(toParent: parent)
-        if let tabs = tabBarController { host = tabs }
-        animated = false
-        apply()
-      }
-      func apply() {
-        guard let tabs = tabBarController ?? host, tabs.isTabBarHidden != hidden else { return }
-        tabs.setTabBarHidden(hidden, animated: animated)
-      }
-    }
-  }
-#endif

@@ -84,7 +84,6 @@ public struct TimelinePageView: View {
   @Environment(\.readingServices) var readingServices
   @Environment(\.postActions) var postActions
   @Environment(\.socialActions) var socialActions
-  @Environment(\.horizontalSizeClass) var sizeClass
   @FocusState var localSearchFocused: Bool
   @State var homeReselection = HomeReselectionState()
   @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -264,7 +263,6 @@ public struct TimelinePageView: View {
         ReadingChromeVisibility(
           page: zoomScope.id, owner: account, surface: measurements.surface,
           supportsChrome: ReadingChromeState.supports(query),
-          hidesTabs: sizeClass != .regular && chromeMode == .titleAndTabs,
           active: exposureIsActive)
       )
       .modifier(
@@ -290,7 +288,6 @@ public struct TimelinePageView: View {
       page: zoomScope.id, owner: account, tab: keyboardTab, depth: keyboardDepth,
       hidden: ReadingChromeState.supports(query) && measurements.surface.chromeHidden
         && exposureIsActive && !reduceMotion,
-      hidesTabs: sizeClass != .regular && chromeMode == .titleAndTabs,
       active: exposureIsActive)
     if animated {
       withAnimation(ReadingStyle.fade) {

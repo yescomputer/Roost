@@ -60,6 +60,11 @@ package struct PageState: View {
   }
 
   package var body: some View {
+    // An identifier set on the state names it as a whole; its retry keeps its own.
+    Group { content }.accessibilityElement(children: .contain)
+  }
+
+  @ViewBuilder private var content: some View {
     switch phase {
     case .loading:
       ProgressView { title }
@@ -217,6 +222,16 @@ private struct InlineRetryButton: View {
     .buttonStyle(.borderless)
     .disabled(retry.disabled)
     .accessibilityIdentifier(retry.identifier ?? "inline-retry")
+  }
+}
+
+/// Something new since it was last seen, such as unread notifications: a small red dot beside
+/// the tab, row or picture it marks, the one unread mark in the app. VoiceOver reads "New" as
+/// the marked control's value, so the dot itself stays hidden.
+struct UnreadDot: View {
+  var diameter: CGFloat = 8
+  var body: some View {
+    Circle().fill(.red).frame(width: diameter, height: diameter).accessibilityHidden(true)
   }
 }
 

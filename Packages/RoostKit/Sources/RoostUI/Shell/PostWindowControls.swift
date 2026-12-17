@@ -36,20 +36,3 @@ struct PostWindowLauncher: ViewModifier {
     return PostWindowOpener(handler: handler)
   }
 }
-
-struct PostWindowButton: View {
-  let post: PostIdentity
-  let owner: AccountRef
-  @Environment(\.postActions.postWindowOpener) private var opener
-  var body: some View {
-    if let opener {
-      Button {
-        opener.open(post, owner)
-      } label: {
-        Label("Open in New Window", systemImage: "rectangle.on.rectangle")
-          .labelStyle(.iconOnly)
-          .minimumTapTarget()
-      }.accessibilityIdentifier("open-post-window")
-    }
-  }
-}

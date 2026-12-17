@@ -17,7 +17,13 @@ import SwiftUI
 /// `TimelineQuoteCard` / `MediaPreviewTile` / `PostCardView` / `PostActionBar`) and the native
 /// `UICollectionViewCell` implementation.
 nonisolated enum PostRowMetrics {
+  /// The header's "…" sits centred in a `headerMenuGlyph` square at the top trailing corner of
+  /// its 44 pt target (on the name's line), at this text style, in SwiftUI and UIKit alike.
   static let headerMenuGlyph: CGFloat = 20
+  static let headerMenuSymbolStyle = Font.TextStyle.subheadline
+  #if canImport(UIKit)
+    static let headerMenuSymbolUIStyle = UIFont.TextStyle.subheadline
+  #endif
   static let headerMenuGap: CGFloat = 6
   static let headerMenuHitSize = ReadingStyle.minimumTap
   static let headerNameBadgeSpacing: CGFloat = 4

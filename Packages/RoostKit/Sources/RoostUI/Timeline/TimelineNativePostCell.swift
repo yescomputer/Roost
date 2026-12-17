@@ -134,15 +134,19 @@
 
       var menuConfig = UIButton.Configuration.plain()
       menuConfig.image = PostMenuUIKitBuilder.symbolImage("ellipsis")?
-        .withConfiguration(UIImage.SymbolConfiguration(textStyle: .subheadline))
+        .withConfiguration(
+          UIImage.SymbolConfiguration(textStyle: PostRowMetrics.headerMenuSymbolUIStyle))
       menuConfig.baseForegroundColor = UIColor(PostActionBar.iconColor)
-      menuConfig.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 0, trailing: 0)
+      // Centred in the target's top `headerMenuGlyph` points, as the SwiftUI menu's glyph is.
+      menuConfig.contentInsets = NSDirectionalEdgeInsets(
+        top: 0, leading: 0,
+        bottom: PostRowMetrics.headerMenuHitSize - PostRowMetrics.headerMenuGlyph, trailing: 0)
       headerMenuButton.configuration = menuConfig
       headerMenuButton.showsMenuAsPrimaryAction = true
       headerMenuButton.accessibilityIdentifier = "feedback-menu"
       headerMenuButton.accessibilityLabel = String(localized: "More post actions")
       headerMenuButton.contentHorizontalAlignment = .trailing
-      headerMenuButton.contentVerticalAlignment = .top
+      headerMenuButton.contentVerticalAlignment = .center
       headerMenuButton.isHidden = true
       // Attach deferred menu once at cell creation; zero menu allocation during scrolling.
       headerMenuButton.menu = PostMenuUIKitBuilder.makeDeferredMenu { [weak self] in

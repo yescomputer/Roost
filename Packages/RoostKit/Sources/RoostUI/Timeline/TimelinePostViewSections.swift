@@ -21,7 +21,7 @@ extension TimelinePostView {
       postMenuContent(translationSnapshot)
     } label: {
       Label("More post actions", systemImage: "ellipsis")
-        .labelStyle(.iconOnly)
+        .labelStyle(.iconOnly).font(.system(PostRowMetrics.headerMenuSymbolStyle))
         .frame(width: Self.headerMenuGlyph, height: Self.headerMenuGlyph, alignment: .trailing)
         .frame(
           width: PostRowMetrics.headerMenuHitSize,
@@ -557,8 +557,9 @@ extension TimelinePostView {
                 owner: post.owner)
             } : nil)
       } else {
-        Rectangle().fill(.quaternary).overlay {
-          Image(systemName: "photo").foregroundStyle(.secondary)
+        Rectangle().fill(ReadingStyle.placeholderFill).overlay {
+          Image(systemName: "photo").font(.system(ReadingStyle.placeholderSymbolStyle))
+            .foregroundStyle(.secondary)
         }
       }
     }

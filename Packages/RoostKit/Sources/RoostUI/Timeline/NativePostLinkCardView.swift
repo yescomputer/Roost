@@ -98,8 +98,7 @@
       let baseAlpha = quat.cgColor.alpha
       backgroundColor = quat.withAlphaComponent(baseAlpha * 0.3)
       layer.applyHairline(traitCollection)
-      coverBackgroundView.backgroundColor =
-        coverFillsMode ? .clear : quat.withAlphaComponent(baseAlpha * 0.5)
+      coverBackgroundView.backgroundColor = coverFillsMode ? .clear : .quaternarySystemFill
     }
 
     @objc private func handleTap() {

@@ -156,7 +156,7 @@ struct TimelineQuoteCard: View {
         }
       }
       if quote.available, access.isMasked, !quote.media.isEmpty {
-        Label("Content warning", systemImage: "eye.slash")
+        Label("Content warning", systemImage: "eye.slash").labelStyle(.readingInline)
           .font(typography.metadata).foregroundStyle(.secondary)
           .accessibilityIdentifier("quote-media-warning")
       }
@@ -393,7 +393,7 @@ struct TimelineQuoteCard: View {
           request: request,
           loader: images, contentMode: .fill, showsRetryControl: false)
       } else {
-        Rectangle().fill(.quaternary)
+        Rectangle().fill(ReadingStyle.placeholderFill)
       }
     }
     .overlay {

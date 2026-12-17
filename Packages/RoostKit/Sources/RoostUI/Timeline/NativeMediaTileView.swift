@@ -130,8 +130,10 @@
       openControl.addSubview(imageView)
 
       placeholderIcon.image = PostMenuUIKitBuilder.symbolImage("photo")
+      placeholderIcon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(
+        textStyle: .title2)
       placeholderIcon.tintColor = .secondaryLabel
-      placeholderIcon.contentMode = .scaleAspectFit
+      placeholderIcon.contentMode = .center
       placeholderIcon.isUserInteractionEnabled = false
       placeholderIcon.isHidden = true
       openControl.addSubview(placeholderIcon)
@@ -548,9 +550,10 @@
       imageView.frame = openControl.bounds
       playerView.frame = mediaContainerView.bounds
 
-      let iconSize: CGFloat = 28
+      let icon = placeholderIcon.intrinsicContentSize
       placeholderIcon.frame = CGRect(
-        x: (w - iconSize) / 2, y: (mediaH - iconSize) / 2, width: iconSize, height: iconSize)
+        x: (w - icon.width) / 2, y: (mediaH - icon.height) / 2, width: icon.width,
+        height: icon.height)
 
       bufferingIndicator.center = CGPoint(x: w / 2, y: mediaH / 2)
 

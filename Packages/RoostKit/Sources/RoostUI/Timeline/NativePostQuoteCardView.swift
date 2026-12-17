@@ -413,17 +413,9 @@
       if bodyKind == .unavailable {
         unavailableLabel.isHidden = false
         // As `PostUnavailableLabel`: the symbol, then the text, at the name's size.
-        let font = UIFont.systemFont(ofSize: typography.nameSize)
-        let attachment = NSTextAttachment()
-        attachment.image = PostMenuUIKitBuilder.symbolImage("text.badge.xmark")?
-          .withConfiguration(UIImage.SymbolConfiguration(font: font))
-          .withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal)
-        let unavailable = NSMutableAttributedString(attachment: attachment)
-        unavailable.append(
-          NSAttributedString(
-            string: " " + String(localized: "Quoted post unavailable"),
-            attributes: [.font: font, .foregroundColor: UIColor.secondaryLabel]))
-        unavailableLabel.attributedText = unavailable
+        unavailableLabel.attributedText = .readingLabel(
+          symbol: "text.badge.xmark", text: String(localized: "Quoted post unavailable"),
+          font: .systemFont(ofSize: typography.nameSize), color: .secondaryLabel)
         translationRowView.isHidden = true
         bodyTextView.isHidden = true
         collapseButton.isHidden = true
@@ -509,17 +501,9 @@
         quoteLayout.mediaWarningRect != nil
       {
         mediaWarningLabel.isHidden = false
-        let font = UIFont.systemFont(ofSize: typography.metadataSize, weight: .regular)
-        let attachment = NSTextAttachment()
-        attachment.image = PostMenuUIKitBuilder.symbolImage("eye.slash")?
-          .withConfiguration(UIImage.SymbolConfiguration(font: font))
-          .withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal)
-        let attributed = NSMutableAttributedString(attachment: attachment)
-        attributed.append(
-          NSAttributedString(
-            string: " " + String(localized: "Content warning"),
-            attributes: [.font: font, .foregroundColor: UIColor.secondaryLabel]))
-        mediaWarningLabel.attributedText = attributed
+        mediaWarningLabel.attributedText = .readingLabel(
+          symbol: "eye.slash", text: String(localized: "Content warning"),
+          font: .systemFont(ofSize: typography.metadataSize), color: .secondaryLabel)
       } else {
         mediaWarningLabel.isHidden = true
         mediaWarningLabel.attributedText = nil

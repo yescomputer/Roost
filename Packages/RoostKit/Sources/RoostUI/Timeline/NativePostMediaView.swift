@@ -63,18 +63,9 @@
       self.isRTL = isRTL
       self.onReveal = onReveal
 
-      let titleFont = UIFont.systemFont(ofSize: typography.nameSize, weight: .semibold)
-      let attachment = NSTextAttachment()
-      attachment.image = PostMenuUIKitBuilder.symbolImage("eye.slash")?
-        .withConfiguration(UIImage.SymbolConfiguration(font: titleFont))
-        .withTintColor(.label, renderingMode: .alwaysOriginal)
-      let titleText = warning.title ?? String(localized: "Content warning")
-      let attributed = NSMutableAttributedString(attachment: attachment)
-      attributed.append(
-        NSAttributedString(
-          string: " " + titleText,
-          attributes: [.font: titleFont, .foregroundColor: UIColor.label]))
-      titleLabel.attributedText = attributed
+      titleLabel.attributedText = .readingLabel(
+        symbol: "eye.slash", text: warning.title ?? String(localized: "Content warning"),
+        font: .systemFont(ofSize: typography.nameSize, weight: .semibold), color: .label)
       titleLabel.textAlignment = isRTL ? .right : .left
 
       if let text = warning.text, !text.isEmpty {

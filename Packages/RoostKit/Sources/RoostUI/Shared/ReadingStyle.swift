@@ -174,6 +174,11 @@ package enum ReadingStyle {
   }
   nonisolated package static let mediaMaximumHeight: CGFloat = 450
   nonisolated package static let readingWidth: CGFloat = 680
+  /// What stands in for an image, a card's cover or an avatar that has not loaded: the system's
+  /// quaternary fill (UIKit `.quaternarySystemFill`), with a `photo` symbol at
+  /// `placeholderSymbolStyle` in the secondary colour where media failed or has no preview.
+  package static var placeholderFill: some ShapeStyle { .fill.quaternary }
+  nonisolated static let placeholderSymbolStyle = Font.TextStyle.title2
   /// The verified badge is the system blue whatever the accent, as on X: it says who an account
   /// is, not that something can be tapped. UIKit cells draw `.systemBlue`.
   package static let verifiedBadge = Color.blue
@@ -187,7 +192,43 @@ package enum ReadingStyle {
   package static func motion(reduced: Bool) -> Animation { reduced ? fade : motion }
 }
 
+/// A symbol beside short text in a post row (a warning, an unavailable post, a disclosure): the
+/// symbol on the text's baseline, `inlineGap` before the text. UIKit labels draw the same with
+/// `NSAttributedString.readingLabel`.
+struct ReadingInlineLabelStyle: LabelStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: ReadingStyle.inlineGap) {
+      configuration.icon
+      configuration.title
+    }
+  }
+}
+
+extension LabelStyle where Self == ReadingInlineLabelStyle {
+  static var readingInline: ReadingInlineLabelStyle { ReadingInlineLabelStyle() }
+}
+
 #if canImport(UIKit)
+  extension NSAttributedString {
+    /// The UIKit twin of `.labelStyle(.readingInline)`: the symbol at the text's font, then
+    /// `inlineGap` (an empty attachment of that width, not a space), then the text.
+    static func readingLabel(symbol: String, text: String, font: UIFont, color: UIColor)
+      -> NSAttributedString
+    {
+      let attachment = NSTextAttachment()
+      attachment.image = PostMenuUIKitBuilder.symbolImage(symbol)?
+        .withConfiguration(UIImage.SymbolConfiguration(font: font))
+        .withTintColor(color, renderingMode: .alwaysOriginal)
+      let gap = NSTextAttachment()
+      gap.bounds = CGRect(x: 0, y: 0, width: ReadingStyle.inlineGap, height: 0)
+      let label = NSMutableAttributedString(attachment: attachment)
+      label.append(NSAttributedString(attachment: gap))
+      label.append(
+        NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color]))
+      return label
+    }
+  }
+
   extension UIColor {
     /// The hairline's colour for these traits: the separator with its own alpha scaled by
     /// `hairlineOpacity`, as SwiftUI's `.separator.opacity(_:)` draws it.

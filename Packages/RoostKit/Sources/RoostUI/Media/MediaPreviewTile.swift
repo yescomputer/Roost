@@ -9,7 +9,7 @@ struct MediaPreviewTile<Content: View>: View {
 
   var body: some View {
     MediaPreviewLayout(aspectRatio: aspectRatio, maximumHeight: maximumHeight) {
-      Rectangle().fill(.quaternary)
+      Rectangle().fill(ReadingStyle.placeholderFill)
         .overlay {
           GeometryReader { geometry in
             content().frame(width: geometry.size.width, height: geometry.size.height)

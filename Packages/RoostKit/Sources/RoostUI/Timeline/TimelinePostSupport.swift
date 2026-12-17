@@ -206,14 +206,14 @@ struct PostDisclosureLabels: View {
           ? String(localized: "Made with AI") : String(localized: "AI-generated content"),
         systemImage: "sparkles"
       )
-      .font(typography.metadata).foregroundStyle(.secondary)
+      .labelStyle(.readingInline).font(typography.metadata).foregroundStyle(.secondary)
       .accessibilityIdentifier(
         ai == .declaredByAuthor
           ? "post-disclosure-ai"
           : ai == .detected ? "post-disclosure-ai-detected" : "post-disclosure-ai-unspecified")
     }
     if disclosure.paidPromotion {
-      Label("Paid partnership", systemImage: "dollarsign.circle")
+      Label("Paid partnership", systemImage: "dollarsign.circle").labelStyle(.readingInline)
         .font(typography.metadata).foregroundStyle(.secondary)
         .accessibilityIdentifier("post-disclosure-paid")
     }
@@ -233,7 +233,8 @@ struct PostMediaWarningMask: View {
       Label(
         warning.title ?? String(localized: "Content warning"),
         systemImage: "eye.slash"
-      ).font(typography.name).accessibilityIdentifier("post-media-warning")
+      ).labelStyle(.readingInline).font(typography.name)
+        .accessibilityIdentifier("post-media-warning")
       if let text = warning.text {
         Text(text).font(typography.secondary).foregroundStyle(.secondary)
       }
@@ -267,7 +268,7 @@ struct PostUnavailableLabel: View {
   @Environment(\.readingDisplay.typography) private var typography
 
   var body: some View {
-    Label(title, systemImage: "text.badge.xmark")
+    Label(title, systemImage: "text.badge.xmark").labelStyle(.readingInline)
       .font(typography.secondary).foregroundStyle(.secondary)
   }
 }
@@ -283,9 +284,11 @@ struct MediaAttributionLine: View {
     if (media.taggedUsers?.isEmpty == false) || media.sourceVideo != nil {
       // Small lines whose 44 pt targets hang above and below them instead of setting their
       // height; tagged names wrap as a flow rather than one name per row.
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
         if let people = media.taggedUsers, !people.isEmpty {
-          FlowLayout(spacing: ReadingStyle.columnSpacing, lineSpacing: 6) {
+          FlowLayout(
+            spacing: ReadingStyle.columnSpacing, lineSpacing: ReadingStyle.componentSpacing
+          ) {
             tagTitle
             taggedPeople(people)
           }.font(typography.caption).foregroundStyle(.secondary)
@@ -294,7 +297,7 @@ struct MediaAttributionLine: View {
           Button {
             openRoute?.open(.post(source.post))
           } label: {
-            HStack(spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: ReadingStyle.inlineGap) {
               Image(systemName: "video")
               if let username = source.username {
                 Text("Video from")
@@ -323,6 +326,7 @@ struct MediaAttributionLine: View {
     } icon: {
       Image(systemName: "person.crop.circle")
     }
+    .labelStyle(.readingInline)
   }
 
   private func taggedPeople(_ people: [MediaTaggedUser]) -> some View {

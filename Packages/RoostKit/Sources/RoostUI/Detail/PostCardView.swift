@@ -237,7 +237,8 @@ struct PostCardView: View {
     )
     .frame(maxWidth: .infinity)
     .frame(height: imageHeight(aspect: imageAspect))
-    .background(.quaternary.opacity(fits ? 0 : 0.5))
+    // A cover shown whole sits on the placeholder fill where it leaves the frame empty.
+    .background(fits ? AnyShapeStyle(.clear) : AnyShapeStyle(ReadingStyle.placeholderFill))
     .clipped()
   }
 

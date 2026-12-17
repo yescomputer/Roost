@@ -66,10 +66,11 @@ public struct RemoteImage: View {
         }.aspectRatio(contentMode: mode)
           .transition(.opacity)
       } else {
-        Rectangle().fill(.quaternary)
+        Rectangle().fill(ReadingStyle.placeholderFill)
           .overlay {
             if phase == .failed {
-              Image(systemName: "photo").foregroundStyle(.secondary)
+              Image(systemName: "photo").font(.system(ReadingStyle.placeholderSymbolStyle))
+                .foregroundStyle(.secondary)
             }
           }
           .frame(minHeight: 80)

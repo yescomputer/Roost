@@ -263,7 +263,7 @@
       verifiedBadgeView.isUserInteractionEnabled = false
       verifiedBadgeView.isAccessibilityElement = false
       verifiedBadgeView.accessibilityIdentifier = "author-verified-badge"
-      verifiedBadgeView.image = PostMenuUIKitBuilder.symbolImage("checkmark.seal.fill")
+      verifiedBadgeView.tintColor = .systemBlue
       authorButton.addSubview(verifiedBadgeView)
 
       dateLabel.numberOfLines = 1
@@ -281,7 +281,6 @@
       author: UserRowModel?,
       createdAt: Date?,
       typography: ReadingTypography,
-      accent: UIColor,
       showAuthorHandle: Bool,
       showVerificationBadge: Bool,
       hasHeaderMenu: Bool,
@@ -307,9 +306,10 @@
       showsBadge = author.verified == true && showVerificationBadge
       verifiedBadgeView.isHidden = !showsBadge
       if showsBadge {
-        verifiedBadgeView.tintColor = accent
-        verifiedBadgeView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(
-          textStyle: .caption1)
+        // The symbol at the caption step, as SwiftUI's `Text(Image)` draws it.
+        verifiedBadgeView.image = PostMenuUIKitBuilder.symbolImage("checkmark.seal.fill")?
+          .withConfiguration(
+            UIImage.SymbolConfiguration(font: .systemFont(ofSize: typography.captionSize)))
       }
       let handle = showAuthorHandle ? author.username : nil
       hasHandle = handle != nil
@@ -401,9 +401,11 @@
       }
       place(nameLabel, leadingX: 0, y: 0, size: CGSize(width: nameW, height: lineH))
       if showsBadge {
+        // On the name's baseline, as a symbol set in text sits.
+        let badgeBaseline = verifiedBadgeView.image?.baselineOffsetFromBottom ?? 0
         place(
-          verifiedBadgeView, leadingX: nameW + gap, y: (lineH - badgeSize.height) / 2,
-          size: badgeSize)
+          verifiedBadgeView, leadingX: nameW + gap,
+          y: nameFont.ascender - badgeSize.height + badgeBaseline, size: badgeSize)
       }
       handleLabel.isHidden = handleW == 0
       if handleW > 0 {

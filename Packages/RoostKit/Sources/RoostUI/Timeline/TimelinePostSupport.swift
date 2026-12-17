@@ -118,6 +118,7 @@ extension EnvironmentValues {
 /// declaration, and an unknown declaration never becomes a paid-promotion claim.
 struct PostDisclosureLabels: View {
   let disclosure: ContentDisclosure
+  @Environment(\.readingDisplay.typography) private var typography
 
   var body: some View {
     if let ai = disclosure.aiLabel {
@@ -126,7 +127,7 @@ struct PostDisclosureLabels: View {
           ? String(localized: "Made with AI") : String(localized: "AI-generated content"),
         systemImage: "sparkles"
       )
-      .font(.footnote).foregroundStyle(.secondary)
+      .font(typography.metadata).foregroundStyle(.secondary)
       .accessibilityIdentifier(
         ai == .declaredByAuthor
           ? "post-disclosure-ai"
@@ -134,7 +135,7 @@ struct PostDisclosureLabels: View {
     }
     if disclosure.paidPromotion {
       Label("Paid partnership", systemImage: "dollarsign.circle")
-        .font(.footnote).foregroundStyle(.secondary)
+        .font(typography.metadata).foregroundStyle(.secondary)
         .accessibilityIdentifier("post-disclosure-paid")
     }
   }
@@ -171,6 +172,7 @@ struct PostMediaWarningMask: View {
 struct MediaAttributionLine: View {
   let media: Media
   @Environment(\.openRoute) private var openRoute
+  @Environment(\.readingDisplay.typography) private var typography
 
   var body: some View {
     if (media.taggedUsers?.isEmpty == false) || media.sourceVideo != nil {
@@ -181,7 +183,7 @@ struct MediaAttributionLine: View {
           FlowLayout(spacing: ReadingStyle.columnSpacing, lineSpacing: 6) {
             tagTitle
             taggedPeople(people)
-          }.font(.caption).foregroundStyle(.secondary)
+          }.font(typography.caption).foregroundStyle(.secondary)
         }
         if let source = media.sourceVideo {
           Button {
@@ -199,12 +201,13 @@ struct MediaAttributionLine: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .overhangingTarget()
           }
-          .buttonStyle(.plain).font(.caption).foregroundStyle(.secondary)
+          .buttonStyle(.plain).font(typography.caption).foregroundStyle(.secondary)
           .accessibilityIdentifier("post-media-source-" + source.post.postID)
         }
       }
-      .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
-      // With the 4 pt above it, the first line's target stops at the media's edge.
+      // Flush with the post text. With the 4 pt above it, the first line's target stops at the
+      // media's edge.
+      .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.top, 9)
     }
   }

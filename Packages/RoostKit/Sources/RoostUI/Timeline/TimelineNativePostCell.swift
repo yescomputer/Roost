@@ -180,7 +180,6 @@
       actionBarView.isHidden = true
       contentView.addSubview(actionBarView)
 
-      bookmarkRemovedLabel.font = UIFont.preferredFont(forTextStyle: .footnote)
       bookmarkRemovedLabel.textColor = .secondaryLabel
       bookmarkRemovedLabel.text = String(
         localized: "Bookmark removed. Refresh to update this list.")
@@ -380,7 +379,6 @@
         author: post.author,
         createdAt: post.readOnlyHistory ? nil : post.createdAt,
         typography: display.typography,
-        accent: accentUI,
         showAuthorHandle: prefs?.showAuthorHandle != false,
         showVerificationBadge: prefs?.showVerificationBadge != false,
         hasHeaderMenu: hasPostMenu,
@@ -481,6 +479,8 @@
         && post.viewer[.bookmarked] != true
         && environment.postActions.interactions?.isPending(.bookmark, of: post) != true
       bookmarkRemovedLabel.isHidden = !showBookmarkRemoved
+      bookmarkRemovedLabel.font = .systemFont(
+        ofSize: environment.readingDisplay.typography.metadataSize)
 
       let mediaStateChanged = syncObservableMediaSection(
         post: post, dependencies: dependencies, environment: environment, rowStateKey: rowStateKey)
@@ -511,6 +511,7 @@
           translationRowView.isHidden = false
           translationRowView.configure(
             snapshot: translationSnapshot,
+            typography: display.typography,
             accent: display.accent,
             locale: locale,
             isRTL: isRTL,
@@ -537,6 +538,7 @@
           confirmation: environment.readingServices.actionConfirmation,
           compose: environment.postActions.compose,
           canExportImage: environment.postActions.exportPostImage != nil,
+          countSize: display.typography.metadataSize,
           locale: locale,
           isRTL: isRTL,
           callbacks: NativePostActionBarView.Callbacks(

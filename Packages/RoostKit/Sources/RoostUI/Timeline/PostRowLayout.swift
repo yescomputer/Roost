@@ -271,9 +271,7 @@ nonisolated enum PostRowLayoutCalculator {
       let rawH = max(
         PostRowMetrics.translationMinHeight,
         input.translationLineHeight
-          ?? snap(
-            PostRowFontMetrics.textStyleLineHeight(
-              style: .footnote, dynamicType: input.dynamicType))
+          ?? snap(PostRowFontMetrics.systemLineHeight(size: input.typography.metadataSize))
       )
       let netH = max(0, rawH - 2 * overlap)
       translationLayoutRect = rect(
@@ -454,8 +452,7 @@ nonisolated enum PostRowLayoutCalculator {
     var bookmarkRemovedRect: CGRect?
     if input.bookmarkRemovedVisible {
       finalY += readingLayout.moduleSpacing
-      let h = snap(
-        PostRowFontMetrics.textStyleLineHeight(style: .footnote, dynamicType: input.dynamicType))
+      let h = snap(PostRowFontMetrics.systemLineHeight(size: input.typography.metadataSize))
       bookmarkRemovedRect = rect(leadingX: innerX, y: finalY, width: innerW, height: h)
       finalY += h
     }
@@ -572,8 +569,7 @@ nonisolated enum PostRowLayoutCalculator {
     } else if hasText, let displayed = input.quoteShownBody {
       if input.quoteHasTranslationControls {
         advanceTextColumn()
-        let captionH = snap(
-          PostRowFontMetrics.textStyleLineHeight(style: .caption, dynamicType: input.dynamicType))
+        let captionH = snap(PostRowFontMetrics.systemLineHeight(size: input.typography.captionSize))
         let tH = PostQuoteGeometry.translationRowHeight(
           hasAction: input.quoteTranslationHasAction, captionHeight: captionH)
         translationRect = localRect(leadingX: inset, y: y, width: textColW, height: tH)

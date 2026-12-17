@@ -40,7 +40,7 @@ extension TimelinePostView {
       if inline {
         ReadingActionButton(
           title: String(localized: "Edit history"), image: "clock.arrow.circlepath",
-          identifier: "post-edit-history"
+          identifier: "post-edit-history", titleSize: typography.metadataSize
         ) { openRoute?.open(.editHistory(latest)) }
       } else {
         Button("Edit history", systemImage: "clock.arrow.circlepath") {
@@ -106,7 +106,7 @@ extension TimelinePostView {
         } else {
           VStack(alignment: .leading, spacing: 0) {
             // Over a line of 44 pt targets the time keeps the room it has on its own.
-            timeAndViews(views).padding(.top, 12)
+            timeAndViews(views).padding(.top, ReadingLayout(density).moduleSpacing)
             HStack(spacing: 4) {
               ForEach(Array(counts.enumerated()), id: \.element.id) { index, count in
                 if index > 0 { separatorDot }
@@ -116,7 +116,7 @@ extension TimelinePostView {
           }
         }
       }
-      .font(.footnote).foregroundStyle(.secondary)
+      .font(typography.metadata).foregroundStyle(.secondary)
       .textSelection(.disabled)
     }
   }
@@ -140,7 +140,8 @@ extension TimelinePostView {
         (ReadingCountFormat.string(count.value, style: style, locale: locale), count.title))
     }
     // A couple of points spare for rounding, so a line that only just fits never truncates.
-    return PostRowMetrics.footnoteSegmentsWidth(segments, dynamicType: dynamicType) + 2 <= width
+    return PostRowMetrics.metadataSegmentsWidth(segments, size: typography.metadataSize) + 2
+      <= width
   }
 
   @ViewBuilder func timeAndViews(_ views: Int?) -> some View {
@@ -214,7 +215,7 @@ extension TimelinePostView {
 
   /// The number reads in the primary colour and the noun stays quiet, as on X.
   func countLabel(_ value: Int, title: String) -> some View {
-    HStack(spacing: PostRowMetrics.footnoteCountSpacing) {
+    HStack(spacing: PostRowMetrics.metadataCountSpacing) {
       ReadingCount(value: value).fontWeight(.semibold).foregroundStyle(.primary)
       Text(verbatim: title)
     }
@@ -264,7 +265,7 @@ extension TimelinePostView {
   func translationRow(_ translationSnapshot: PostTranslationSnapshot) -> some View {
     let overlap = PostRowMetrics.translationVerticalOverlap(
       density: density, isAccessibilitySize: dynamicType.isAccessibilitySize)
-    return translationLine(translationSnapshot).font(.footnote)
+    return translationLine(translationSnapshot).font(typography.metadata)
       .frame(minHeight: PostRowMetrics.translationMinHeight, alignment: .leading)
       .padding(.vertical, -overlap)
   }
@@ -273,7 +274,7 @@ extension TimelinePostView {
   /// on the translation's own line instead.
   @ViewBuilder var readingActions: some View {
     if canOpenEditHistory {
-      editHistoryButton(inline: true).buttonStyle(.plain).font(.footnote)
+      editHistoryButton(inline: true).buttonStyle(.plain)
     }
   }
   var canOpenEditHistory: Bool {
@@ -300,13 +301,15 @@ extension TimelinePostView {
         Text(translationErrorMessage(reason)).foregroundStyle(.secondary)
         if reason == .unauthorized || reason == .missingAPIKey {
           ReadingActionButton(
-            title: String(localized: "Settings"), identifier: "post-translation-settings"
+            title: String(localized: "Settings"), identifier: "post-translation-settings",
+            titleSize: typography.metadataSize
           ) {
             openRoute?.open(.setting(.translation))
           }
         } else {
           ReadingActionButton(
-            title: String(localized: "Retry"), identifier: "post-translation-retry"
+            title: String(localized: "Retry"), identifier: "post-translation-retry",
+            titleSize: typography.metadataSize
           ) {
             translation.retry(askedTranslationInput())
           }
@@ -326,11 +329,11 @@ extension TimelinePostView {
         if let translated = translationSnapshot.copyableFocalTranslation {
           let sourceTitle = String(localized: Self.translatedBy(result, locale: locale))
           if !dynamicType.isAccessibilitySize,
-            PostRowMetrics.footnoteSegmentsWidth(
+            PostRowMetrics.metadataSegmentsWidth(
               [
                 (nil, sourceTitle), (nil, String(localized: "Show original")),
                 (nil, String(localized: "Copy translation")),
-              ], dynamicType: dynamicType) + 2 <= width
+              ], size: typography.metadataSize) + 2 <= width
           {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
               source
@@ -356,14 +359,18 @@ extension TimelinePostView {
   }
   func copyTranslationButton(_ translated: String) -> some View {
     ReadingActionButton(
-      title: String(localized: "Copy translation"), identifier: "post-translation-copy"
+      title: String(localized: "Copy translation"), identifier: "post-translation-copy",
+      titleSize: typography.metadataSize
     ) {
       ReadingClipboard.copy(translated)
     }
     .buttonStyle(.plain)
   }
   func translationToggle(_ title: String) -> some View {
-    ReadingActionButton(title: title, identifier: expanded ? "translate" : "preview-translate") {
+    ReadingActionButton(
+      title: title, identifier: expanded ? "translate" : "preview-translate",
+      titleSize: typography.metadataSize
+    ) {
       toggleTranslation()
     }
   }

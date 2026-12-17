@@ -227,13 +227,15 @@ struct TimelineQuoteCard: View {
           Text(translationErrorMessage(reason)).foregroundStyle(.secondary)
           if reason == .unauthorized || reason == .missingAPIKey {
             ReadingActionButton(
-              title: String(localized: "Settings"), identifier: "quote-translation-settings"
+              title: String(localized: "Settings"), identifier: "quote-translation-settings",
+              titleSize: typography.captionSize
             ) {
               openRoute?.open(.setting(.translation))
             }
           } else {
             ReadingActionButton(
-              title: String(localized: "Retry"), identifier: "quote-translation-retry"
+              title: String(localized: "Retry"), identifier: "quote-translation-retry",
+              titleSize: typography.captionSize
             ) {
               quoteTranslation.retry(askedQuoteTranslationInput())
             }
@@ -247,7 +249,8 @@ struct TimelineQuoteCard: View {
               .accessibilityIdentifier("quote-translation")
             Text(verbatim: "·").foregroundStyle(.secondary).accessibilityHidden(true)
             ReadingActionButton(
-              title: String(localized: "Show original"), identifier: "quote-translate"
+              title: String(localized: "Show original"), identifier: "quote-translate",
+              titleSize: typography.captionSize
             ) {
               quoteTranslation.toggle(askedQuoteTranslationInput())
             }
@@ -260,14 +263,15 @@ struct TimelineQuoteCard: View {
           }
         } else if translationSnapshot.canTranslate {
           ReadingActionButton(
-            title: String(localized: "Show translation"), identifier: "quote-translate"
+            title: String(localized: "Show translation"), identifier: "quote-translate",
+            titleSize: typography.captionSize
           ) {
             quoteTranslation.toggle(askedQuoteTranslationInput())
           }
         }
       }
     }
-    .font(.caption)
+    .font(typography.caption)
     .frame(minHeight: PostQuoteGeometry.translationMinHeight, alignment: .leading)
     .zIndex(1)
   }

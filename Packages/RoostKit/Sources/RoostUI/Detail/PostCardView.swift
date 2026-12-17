@@ -21,6 +21,7 @@ struct PostCardView: View {
   @Environment(\.displayScale) private var scale
   @Environment(\.dynamicTypeSize) private var dynamicType
   @Environment(\.readingDisplay.imageQuality) private var imageQuality
+  @Environment(\.readingDisplay.typography) private var typography
   @Environment(\.openRoute) private var openRoute
   @Environment(\.readingServices.mediaLayout) private var mediaLayout
   @Environment(\.readingServices.audioSpaceCoordinator) private var audioSpaces
@@ -112,12 +113,12 @@ struct PostCardView: View {
           Text(verbatim: card.title ?? card.summary ?? PostCardGeometry.displayHost(card, url: url))
         } icon: {
           Image(systemName: "link")
-        }.font(.subheadline).padding(12)
+        }.font(typography.secondary).padding(ReadingStyle.cardInset)
       case .summary:
         let layout =
           dynamicType.isAccessibilitySize
-          ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-          : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
+          ? AnyLayout(VStackLayout(alignment: .leading, spacing: PostCardGeometry.summarySpacing))
+          : AnyLayout(HStackLayout(alignment: .center, spacing: PostCardGeometry.summarySpacing))
         layout {
           if let image = card.image {
             let thumbnail = PostCardGeometry.thumbnailSize
@@ -129,58 +130,59 @@ struct PostCardView: View {
             .hairline(cornerRadius: ReadingStyle.concentric())
           }
           if dynamicType.isAccessibilitySize { text(url) } else { headline(url) }
-        }.padding(12)
+        }.padding(ReadingStyle.cardInset)
       case .summaryLargeImage:
         VStack(alignment: .leading, spacing: 0) {
           if let image = card.image {
             coverImage(image)
           }
           if dynamicType.isAccessibilitySize {
-            text(url).padding(12)
+            text(url).padding(ReadingStyle.cardInset)
           } else {
-            headline(url).padding(12)
+            headline(url).padding(ReadingStyle.cardInset)
           }
         }
       case .audioSpace:
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
+          // A kind, not a link: the whole card is what opens.
           Label("Audio Space", systemImage: "waveform")
-            .font(.caption.weight(.semibold)).foregroundStyle(.tint)
+            .font(typography.caption.weight(.semibold)).foregroundStyle(.secondary)
           if let title = card.title, !title.isEmpty {
-            Text(verbatim: title).font(ReadingStyle.name)
+            Text(verbatim: title).font(typography.name)
               .lineLimit(expanded || dynamicType.isAccessibilitySize ? nil : 2)
           }
           if let summary = card.summary, !summary.isEmpty {
-            Text(verbatim: summary).font(.subheadline).foregroundStyle(.secondary)
+            Text(verbatim: summary).font(typography.secondary).foregroundStyle(.secondary)
               .lineLimit(expanded || dynamicType.isAccessibilitySize ? nil : 2)
           }
           Label(
             canOpenAudioStreamsNatively ? "Listen in Roost" : "Open on X",
             systemImage: canOpenAudioStreamsNatively ? "headphones" : "arrow.up.right.square"
           )
-          .font(ReadingStyle.metadata).foregroundStyle(.secondary)
-        }.padding(12)
+          .font(typography.metadata).foregroundStyle(.secondary)
+        }.padding(ReadingStyle.cardInset)
       case .broadcast:
         VStack(alignment: .leading, spacing: 0) {
           if let image = card.image {
             coverImage(image)
           }
-          VStack(alignment: .leading, spacing: 6) {
+          VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
             Label("Live broadcast", systemImage: "dot.radiowaves.left.and.right")
-              .font(.caption.weight(.semibold)).foregroundStyle(.tint)
+              .font(typography.caption.weight(.semibold)).foregroundStyle(.secondary)
             if let title = card.title, !title.isEmpty {
-              Text(verbatim: title).font(ReadingStyle.name)
+              Text(verbatim: title).font(typography.name)
                 .lineLimit(expanded || dynamicType.isAccessibilitySize ? nil : 2)
             }
             if let summary = card.summary, !summary.isEmpty {
-              Text(verbatim: summary).font(.subheadline).foregroundStyle(.secondary)
+              Text(verbatim: summary).font(typography.secondary).foregroundStyle(.secondary)
                 .lineLimit(expanded || dynamicType.isAccessibilitySize ? nil : 2)
             }
             Label(
               canOpenAudioStreamsNatively ? "Watch in Roost" : "Open on X",
               systemImage: canOpenAudioStreamsNatively ? "play.tv" : "arrow.up.right.square"
             )
-            .font(ReadingStyle.metadata).foregroundStyle(.secondary)
-          }.padding(12)
+            .font(typography.metadata).foregroundStyle(.secondary)
+          }.padding(ReadingStyle.cardInset)
         }
       }
     }
@@ -192,32 +194,32 @@ struct PostCardView: View {
   }
 
   private func text(_ url: URL) -> some View {
-    VStack(alignment: .leading, spacing: 5) {
+    VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
       if let title = card.title {
-        Text(verbatim: title).font(ReadingStyle.name)
+        Text(verbatim: title).font(typography.name)
           .lineLimit(dynamicType.isAccessibilitySize ? nil : 2)
       }
       if let summary = card.summary {
-        Text(verbatim: summary).font(.subheadline).foregroundStyle(.secondary)
-          .readingLineSpacing(summary, size: 15)
+        Text(verbatim: summary).font(typography.secondary).foregroundStyle(.secondary)
+          .readingLineSpacing(summary, size: typography.nameSize)
           .lineLimit(dynamicType.isAccessibilitySize ? nil : 3)
       }
       Label {
         Text(verbatim: PostCardGeometry.displayHost(card, url: url)).lineLimit(1)
       } icon: {
         Image(systemName: "link")
-      }.font(ReadingStyle.metadata).foregroundStyle(.tint)
+      }.font(typography.metadata).foregroundStyle(.secondary)
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
 
   /// A card reads as X's: the site above a two-line title. The summary is left to the page it
   /// links to; accessibility sizes keep the full text block.
   private func headline(_ url: URL) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
+    VStack(alignment: .leading, spacing: PostCardGeometry.headlineSpacing) {
       Text(verbatim: PostCardGeometry.displayHost(card, url: url))
-        .font(ReadingStyle.metadata).foregroundStyle(.secondary).lineLimit(1)
+        .font(typography.metadata).foregroundStyle(.secondary).lineLimit(1)
       if let title = card.title ?? card.summary {
-        Text(verbatim: title).font(ReadingStyle.name).lineLimit(2)
+        Text(verbatim: title).font(typography.name).lineLimit(2)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)

@@ -155,7 +155,8 @@
       if layout.collapseButtonRect != nil {
         collapseButton.isHidden = false
         let title = String(localized: "Show less")
-        collapseButton.titleSize = nil
+        // "Show less" reads at the text's size, as "Show more" at its end does.
+        collapseButton.titleSize = environment.readingDisplay.typography.bodySize
         collapseButton.onPress = { [weak self] in self?.toggleFullText() }
         _ = collapseButton.setSymbol(nil, emphasized: false)
         if collapseButton.title(for: .normal) != title {

@@ -244,6 +244,7 @@
         // Reading links (translation, edit history) sit beside text that grows at accessibility
         // sizes; their symbol grows with it. Action bar symbols keep the bar on one line.
         adjustsImageSizeForAccessibilityContentSizeCategory = contentStyle == .reading
+        updateTitleFont()
         invalidateIntrinsicContentSize()
         setNeedsLayout()
       }
@@ -253,13 +254,27 @@
         if horizontalPadding != oldValue { invalidateIntrinsicContentSize() }
       }
     }
+    /// The size of the post text beside the control (`ReadingTypography`): a count keeps digits
+    /// of one width at that size, and a reading link and its symbol take it as they are.
     var titleSize: CGFloat? {
       didSet {
         guard titleSize != oldValue else { return }
-        titleLabel?.font = titleSize.map { UIFont.systemFont(ofSize: $0) } ?? Self.countFont
+        updateTitleFont()
+        if contentStyle == .reading, let symbol {
+          self.symbol = nil
+          _ = setSymbol(symbol, emphasized: emphasized)
+        }
         invalidateIntrinsicContentSize()
         setNeedsLayout()
       }
+    }
+    private func updateTitleFont() {
+      titleLabel?.font =
+        titleSize.map {
+          contentStyle == .action
+            ? UIFont.monospacedDigitSystemFont(ofSize: $0, weight: .regular)
+            : UIFont.systemFont(ofSize: $0)
+        } ?? Self.countFont
     }
     override init(frame: CGRect) {
       super.init(frame: frame)
@@ -384,7 +399,8 @@
       symbolContentStyle = contentStyle
       setPreferredSymbolConfiguration(
         contentStyle == .reading
-          ? Self.readingConfiguration
+          ? titleSize.map { UIImage.SymbolConfiguration(font: .systemFont(ofSize: $0)) }
+            ?? Self.readingConfiguration
           : emphasized ? Self.emphasizedConfiguration : Self.symbolConfiguration,
         forImageIn: .normal)
       setImage(name.flatMap { Self.cachedSymbolImage($0) }, for: .normal)

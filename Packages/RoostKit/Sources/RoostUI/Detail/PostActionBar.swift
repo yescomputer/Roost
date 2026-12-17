@@ -19,6 +19,7 @@ struct PostActionBar: View {
   @Environment(\.postActions.interactions) private var interactions
   @Environment(\.postActions.exportPostImage) private var exportPostImage
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.readingDisplay.typography) private var typography
   private func displayCount(_ count: Int) -> String {
     ReadingCountFormat.string(
       count, style: preferences?.countDisplay ?? .compact, locale: locale)
@@ -132,7 +133,7 @@ struct PostActionBar: View {
         }
       }
     }
-    .font(ReadingStyle.metadata).foregroundStyle(Self.actionColor)
+    .font(typography.metadata).foregroundStyle(Self.actionColor)
     .disabled(mode == .preview && dimsPreview)
     .allowsHitTesting(mode != .preview)
   }
@@ -340,6 +341,7 @@ struct PostActionBar: View {
           identifier: identifierPrefix + "post-" + action.rawValue,
           name: actionName(action, selected: selected),
           contentAlignment: alignment,
+          titleSize: typography.metadataSize,
           spokenCount: count.map(displayCount),
           status: status,
           // A repost opens its choice and a confirmed like waits for the answer; neither

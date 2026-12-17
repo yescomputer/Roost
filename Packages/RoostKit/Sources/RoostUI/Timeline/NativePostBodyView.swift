@@ -177,7 +177,8 @@
   /// accessibility identifier with SwiftUI `TimelinePostViewSections` and `TimelineQuoteCard`.
   @MainActor final class NativePostTranslationRowView: UIView {
     struct Style {
-      let textStyle: UIFont.TextStyle
+      /// The row's text size: a post's metadata step, a quote's caption step.
+      let size: KeyPath<ReadingTypography, CGFloat>
       let unavailableID: String
       let failedID: String
       let settingsID: String
@@ -186,7 +187,7 @@
       let toggleID: String
 
       static let post = Style(
-        textStyle: .footnote,
+        size: \.metadataSize,
         unavailableID: "post-translation-unavailable",
         failedID: "post-translation-failed",
         settingsID: "post-translation-settings",
@@ -195,7 +196,7 @@
         toggleID: "preview-translate")
 
       static let quote = Style(
-        textStyle: .caption1,
+        size: \.captionSize,
         unavailableID: "quote-translation-unavailable",
         failedID: "quote-translation-failed",
         settingsID: "quote-translation-settings",
@@ -219,7 +220,7 @@
       super.init(frame: .zero)
       backgroundColor = .clear
 
-      let initialFont = UIFont.preferredFont(forTextStyle: style.textStyle)
+      let initialFont = UIFont.systemFont(ofSize: ReadingTypography()[keyPath: style.size])
       statusLabel.font = initialFont
       statusLabel.textColor = .secondaryLabel
       statusLabel.numberOfLines = 1
@@ -248,6 +249,7 @@
 
     func configure(
       snapshot: PostTranslationSnapshot,
+      typography: ReadingTypography,
       accent: Color,
       locale: Locale,
       isRTL: Bool,
@@ -261,6 +263,7 @@
         failureReason: snapshot.failureReason,
         shownTranslation: snapshot.shownTranslation,
         canTranslate: snapshot.canTranslate,
+        typography: typography,
         accent: accent,
         locale: locale,
         isRTL: isRTL,
@@ -272,6 +275,7 @@
 
     func configure(
       quoteSnapshot: QuoteTranslationSnapshot,
+      typography: ReadingTypography,
       accent: Color,
       locale: Locale,
       isRTL: Bool,
@@ -286,6 +290,7 @@
         failureReason: quoteSnapshot.failureReason,
         shownTranslation: quoteSnapshot.shownTranslation,
         canTranslate: quoteSnapshot.canTranslate,
+        typography: typography,
         accent: accent,
         locale: locale,
         isRTL: isRTL,
@@ -301,6 +306,7 @@
       failureReason: PostTranslationError?,
       shownTranslation: RoostDomain.Translation?,
       canTranslate: Bool,
+      typography: ReadingTypography,
       accent: Color,
       locale: Locale,
       isRTL: Bool,
@@ -311,11 +317,10 @@
     ) {
       self.isRTL = isRTL
       self.onRetranslate = onRetranslate
-      let font = UIFont.preferredFont(
-        forTextStyle: style.textStyle, compatibleWith: traitCollection)
+      let buttonTitleSize = typography[keyPath: style.size]
+      let font = UIFont.systemFont(ofSize: buttonTitleSize)
       statusLabel.font = font
       dotLabel.font = font
-      let buttonTitleSize: CGFloat? = style.textStyle == .footnote ? nil : font.pointSize
       accessibilityIdentifier = nil
       statusLabel.accessibilityIdentifier = nil
 
@@ -392,7 +397,7 @@
     private func configureButton(
       title: String,
       identifier: String,
-      titleSize: CGFloat?,
+      titleSize: CGFloat,
       accent: Color,
       onPress: @escaping () -> Void
     ) {

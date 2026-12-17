@@ -469,6 +469,7 @@
           translationRowView.isHidden = false
           translationRowView.configure(
             quoteSnapshot: translationSnapshot,
+            typography: typography,
             accent: display.accent,
             locale: locale,
             isRTL: isRTL,

@@ -70,38 +70,25 @@ nonisolated enum PostRowMetrics {
     isAccessibilitySize ? 0 : ReadingStyle.avatar + ReadingLayout(density).columnSpacing
   }
 
-  static let footnoteCountSpacing: CGFloat = 3
-  static let footnoteSeparatorSpacing: CGFloat = 4
+  static let metadataCountSpacing: CGFloat = 3
+  static let metadataSeparatorSpacing = ReadingStyle.inlineGap
 
-  /// The width of footnote segments ("12K Views") joined by spaced dots, as the focused post's
-  /// time line draws them, with each number semibold.
-  @MainActor static func footnoteSegmentsWidth(
-    _ segments: [(number: String?, text: String)], dynamicType: DynamicTypeSize
+  /// The width of metadata segments ("12K Views") at the post's metadata size, joined by spaced
+  /// dots as the focused post's time line draws them, with each number semibold.
+  static func metadataSegmentsWidth(
+    _ segments: [(number: String?, text: String)], size: CGFloat
   ) -> CGFloat {
-    #if canImport(UIKit)
-      let size = UIFont.preferredFont(
-        forTextStyle: .footnote,
-        compatibleWith: UITraitCollection(
-          preferredContentSizeCategory: UIContentSizeCategory(dynamicType))
-      ).pointSize
-      let regular = UIFont.systemFont(ofSize: size)
-      let semibold = UIFont.systemFont(ofSize: size, weight: .semibold)
-    #else
-      let size = NSFont.preferredFont(forTextStyle: .footnote).pointSize
-      let regular = NSFont.systemFont(ofSize: size)
-      let semibold = NSFont.systemFont(ofSize: size, weight: .semibold)
-    #endif
-    func measure(_ text: String, _ font: Any) -> CGFloat {
-      ceil((text as NSString).size(withAttributes: [.font: font]).width)
-    }
-    let separator = measure("·", regular) + 2 * footnoteSeparatorSpacing
+    let separator =
+      PostRowFontMetrics.singleLineWidth("·", size: size) + 2 * metadataSeparatorSpacing
     var total: CGFloat = 0
     for (index, segment) in segments.enumerated() {
       if index > 0 { total += separator }
       if let number = segment.number {
-        total += measure(number, semibold) + footnoteCountSpacing
+        total +=
+          PostRowFontMetrics.singleLineWidth(number, size: size, weight: .semibold)
+          + metadataCountSpacing
       }
-      total += measure(segment.text, regular)
+      total += PostRowFontMetrics.singleLineWidth(segment.text, size: size)
     }
     return total
   }

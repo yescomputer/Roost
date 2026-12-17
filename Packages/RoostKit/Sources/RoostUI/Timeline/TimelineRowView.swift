@@ -736,6 +736,7 @@ private struct BookmarkRemovalNotice: View {
   @State private var localRemoved = false
   @Environment(\.postActions.interactions) private var interactions
   @Environment(\.postContext.rowState) private var rowState
+  @Environment(\.readingDisplay.typography) private var typography
 
   private var stateKey: TimelineRowStateKey? {
     rowStateItem.map { TimelineRowStateKey(item: $0, placement: .post(post.id)) }
@@ -762,7 +763,7 @@ private struct BookmarkRemovalNotice: View {
         interactions?.isPending(.bookmark, of: post) != true
       {
         Text("Bookmark removed. Refresh to update this list.")
-          .font(ReadingStyle.metadata).foregroundStyle(.secondary)
+          .font(typography.metadata).foregroundStyle(.secondary)
           .accessibilityIdentifier("bookmark-removed-notice")
       }
     }.onChange(of: post.viewer[.bookmarked], initial: true) { old, current in

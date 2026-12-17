@@ -319,7 +319,7 @@ struct TimelinePostView: View {
     if post.readOnlyHistory {
       if let date = post.createdAt {
         ReadingDate(date: date, exact: true, includesTime: true)
-          .font(.footnote).foregroundStyle(.secondary)
+          .font(typography.metadata).foregroundStyle(.secondary)
           .accessibilityIdentifier("post-version-time")
       }
     } else if expanded {
@@ -448,10 +448,12 @@ struct TimelinePostView: View {
     if bodyLayout.canCollapse, showingFullText, layout.lines.count > bodyLayout.lines {
       // Under the whole text the link has a row; its target takes up the spacing above it, and
       // the action bar takes up the spacing below.
-      ReadingActionButton(title: expansionTitle, identifier: "post-expand") { toggleFullText() }
-        .buttonStyle(.plain)
-        .padding(.top, -ReadingLayout(density).componentSpacing)
-        .transition(.identity)
+      ReadingActionButton(title: expansionTitle, identifier: "post-expand", titleSize: size) {
+        toggleFullText()
+      }
+      .buttonStyle(.plain)
+      .padding(.top, -ReadingLayout(density).componentSpacing)
+      .transition(.identity)
     }
   }
   func toggleFullText() {
@@ -623,8 +625,8 @@ struct TimelinePostView: View {
           .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
         if author.verified == true, preferences?.showVerificationBadge != false {
           Image(systemName: "checkmark.seal.fill")
-            .font(.caption)
-            .foregroundStyle(.tint)
+            .font(typography.caption)
+            .foregroundStyle(ReadingStyle.verifiedBadge)
             .accessibilityHidden(true)
             .accessibilityIdentifier("author-verified-badge")
         }
@@ -646,7 +648,8 @@ struct TimelinePostView: View {
       Text(verbatim: author.name).font(typography.name).foregroundStyle(.primary)
         .lineLimit(1).layoutPriority(1)
       if author.verified == true, preferences?.showVerificationBadge != false {
-        Text(Image(systemName: "checkmark.seal.fill")).font(.caption).foregroundStyle(.tint)
+        Text(Image(systemName: "checkmark.seal.fill")).font(typography.caption)
+          .foregroundStyle(ReadingStyle.verifiedBadge)
           .fixedSize().accessibilityIdentifier("author-verified-badge")
       }
       if let handle {

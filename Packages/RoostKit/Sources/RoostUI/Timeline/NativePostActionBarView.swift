@@ -12,24 +12,17 @@
     private let countLabel = UILabel()
     private static let symbolConfig = UIImage.SymbolConfiguration(
       textStyle: PostActionBarGeometry.iconUIStyle)
-    private static let countFont: UIFont = {
-      let base = UIFont.preferredFont(
-        forTextStyle: .footnote,
-        compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
-      let descriptor = base.fontDescriptor.addingAttributes([
-        .featureSettings: [
-          [
-            UIFontDescriptor.FeatureKey.type: kNumberSpacingType,
-            UIFontDescriptor.FeatureKey.selector: kMonospacedNumbersSelector,
-          ]
-        ]
-      ])
-      return UIFontMetrics(forTextStyle: .footnote).scaledFont(
-        for: UIFont(descriptor: descriptor, size: base.pointSize))
-    }()
-
     var contentAlignment: PostActionAlignment = .leading {
       didSet { if contentAlignment != oldValue { setNeedsLayout() } }
+    }
+    /// The post's metadata size (`ReadingTypography`); digits keep one width.
+    var countSize = ReadingTypography().metadataSize {
+      didSet {
+        guard countSize != oldValue else { return }
+        countLabel.font = .monospacedDigitSystemFont(ofSize: countSize, weight: .regular)
+        cachedSize = nil
+        setNeedsLayout()
+      }
     }
     var onTap: (() -> Void)?
     var shareContextMenuProvider: (@MainActor () -> UIMenu?)?
@@ -47,8 +40,7 @@
       iconView.isUserInteractionEnabled = false
       addSubview(iconView)
 
-      countLabel.font = Self.countFont
-      countLabel.adjustsFontForContentSizeCategory = true
+      countLabel.font = .monospacedDigitSystemFont(ofSize: countSize, weight: .regular)
       countLabel.textColor = UIColor(PostActionBar.actionColor)
       countLabel.isUserInteractionEnabled = false
       addSubview(countLabel)
@@ -207,6 +199,7 @@
     private var lastTrailingWidth: CGFloat = 0
     private var overflowsHorizontally = false
     private var resolvedActions: [PostActionBar.ResolvedAction] = []
+    private var countSize = ReadingTypography().metadataSize
     private(set) var lastMeasurements: [PostRowLayout.ActionMeasurement] = []
 
     override init(frame: CGRect) {
@@ -246,10 +239,15 @@
       confirmation: ActionConfirmation?,
       compose: ComposeOpener?,
       canExportImage: Bool,
+      countSize: CGFloat,
       locale: Locale,
       isRTL: Bool,
       callbacks: Callbacks
     ) -> [PostRowLayout.ActionMeasurement] {
+      self.countSize = countSize
+      for item in [replyItem, repostCountOnlyItem, likeCountOnlyItem, viewsItem, shareItem] {
+        item.countSize = countSize
+      }
       let arrangement =
         preferences?.effectiveTimelineActionArrangement ?? TimelineActionArrangement.defaultValue
       let canInteract = post.id != nil && interactions?.available == true
@@ -631,7 +629,7 @@
       control.contentStyle = .action
       control.horizontalPadding = 0
       control.contentAlignment = alignment
-      control.titleSize = nil
+      control.titleSize = countSize
       control.pressFeedback =
         preferences?.haptics != false && action != .repost && !unknown
         && !(action == .like && preferences?.confirmLike == true)

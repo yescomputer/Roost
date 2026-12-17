@@ -174,6 +174,9 @@ package enum ReadingStyle {
   }
   nonisolated package static let mediaMaximumHeight: CGFloat = 450
   nonisolated package static let readingWidth: CGFloat = 680
+  /// The verified badge is the system blue whatever the accent, as on X: it says who an account
+  /// is, not that something can be tapped. UIKit cells draw `.systemBlue`.
+  package static let verifiedBadge = Color.blue
   package static let name = Font.subheadline.weight(.semibold)
   package static let metadata = Font.footnote
   /// The app's two motions. `motion` moves, resizes or swaps a control and settles without a

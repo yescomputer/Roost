@@ -126,13 +126,11 @@
       self.shownKind = PostCardGeometry.shownKind(card: card, compact: compact)
 
       let display = environment.readingDisplay
-      let subheadline = UIFont.preferredFont(
-        forTextStyle: .subheadline, compatibleWith: traitCollection)
-      let titleDesc = subheadline.fontDescriptor.addingAttributes([
-        .traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.semibold]
-      ])
-      let titleFont = UIFont(descriptor: titleDesc, size: 0)
-      let footnote = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traitCollection)
+      // The card's text keeps the post's sizes: the title as the author's name, the site as
+      // the post's metadata.
+      let subheadline = UIFont.systemFont(ofSize: display.typography.nameSize)
+      let titleFont = UIFont.systemFont(ofSize: display.typography.nameSize, weight: .semibold)
+      let footnote = UIFont.systemFont(ofSize: display.typography.metadataSize)
 
       let hostText = PostCardGeometry.displayHost(card, url: destination)
       let a11yParts = [card.title, card.summary, hostText].compactMap { value -> String? in

@@ -278,7 +278,10 @@
           playbackTask = nil
           lastPlaybackTaskInput = nil
           stopCountdownTimer()
-          playbackModel?.resetTileForOffscreen()
+          if let model = playbackModel {
+            model.resetTileForOffscreen()
+            registeredPlaybackCoordinator?.tileDidReset(id: model.id)
+          }
           playerView.detach()
         }
         let model = playbackModel ?? InlinePlaybackModel()
@@ -324,7 +327,10 @@
       playbackTask?.cancel()
       playbackTask = nil
       lastPlaybackTaskInput = nil
-      playbackModel?.resetTileForOffscreen()
+      if let model = playbackModel {
+        model.resetTileForOffscreen()
+        registeredPlaybackCoordinator?.tileDidReset(id: model.id)
+      }
       playerView.detach()
       playerView.isHidden = true
       bufferingIndicator.stopAnimating()

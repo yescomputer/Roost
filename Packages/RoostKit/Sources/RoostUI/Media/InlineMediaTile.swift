@@ -186,6 +186,7 @@ struct InlineMediaTile<Preview: View>: View {
       // resume selection immediately on pop. Actual removal unregisters in `dismantleUIView`.
       if let playback = playbackBox.existing {
         playback.resetTileForOffscreen()
+        coordinator?.tileDidReset(id: playback.id)
       }
     }
   }

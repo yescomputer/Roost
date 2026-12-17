@@ -426,6 +426,26 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
     evaluateNow(forceImmediate: false)
   }
 
+  /// Clears coordinator tracking for a tile whose local state was reset offscreen without
+  /// unregistering its anchor, so the next evaluation restores visibility and selection.
+  func tileDidReset(id: UUID) {
+    visibleIDs.remove(id)
+    if var record = records[id] {
+      record.isManual = false
+      record.isPaused = false
+      records[id] = record
+    }
+    if pendingDeferredID == id {
+      pendingDeferredID = nil
+      dwellTask?.cancel()
+      dwellTask = nil
+    }
+    if selectedID == id {
+      selectedID = nil
+      pool?.setSelected(nil, owner: ownerID)
+    }
+  }
+
   func tileWasEvictedByPool(id: UUID) {
     guard var target = records[id] else { return }
     target.isManual = false
@@ -582,8 +602,9 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
         record.applyOffscreen()
       }
     }
-    let enteredVisible = result.visibleIDs.subtracting(visibleIDs)
-    for id in enteredVisible {
+    // Re-assert visibility for every visible tile (setters guard on equality) so a tile reset
+    // independently recovers without notifying unchanged siblings.
+    for id in result.visibleIDs {
       records[id]?.applyVisibility(true)
     }
     visibleIDs = result.visibleIDs
@@ -601,12 +622,14 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
       return
     }
 
-    // Already selected: nothing to change and no dwell needed.
+    // Already selected: nothing to change and no dwell needed; re-assert selection in case the
+    // tile reset its local flag independently (the setter guards on equality).
     if selectedID == desiredID {
       dwellTask?.cancel()
       dwellTask = nil
       pendingDeferredID = nil
       pool?.setSelected(desiredID, owner: ownerID)
+      records[desiredID]?.applySelected(true)
       return
     }
 

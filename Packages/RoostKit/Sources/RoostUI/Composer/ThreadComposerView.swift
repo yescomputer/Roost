@@ -357,21 +357,12 @@
             if let partID {
               if isEditingParts {
                 focusedPart = nil
-                resignActiveResponder()
                 return
               }
               let includeFooter = pendingAddedPartID == partID
               if !includeFooter { pendingAddedPartID = nil }
               scheduleScrollToPart(
                 partID, proxy: proxy, settleAfterKeyboard: true, includeFooter: includeFooter)
-            }
-          }
-          .onReceive(
-            NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification)
-          ) { _ in
-            if isEditingParts, editing == nil {
-              focusedPart = nil
-              resignActiveResponder()
             }
           }
           .onChange(of: listViewport) {
@@ -441,7 +432,6 @@
       scrollTask?.cancel()
       scrollTask = nil
       addPartGeneration &+= 1
-      resignActiveResponder()
     }
 
     private func addPartPreservingEditControls(proxy: ScrollViewProxy) async {
@@ -758,6 +748,7 @@
             .font(.body)
             .lineLimit(3...12).disabled((!canEdit && !keepFieldEnabled) || isEditingParts)
             .allowsHitTesting(!isEditingParts)
+            .background { if isEditingParts { ThreadPartFocusGuard() } }
             .focused(focusedPart, equals: item.id)
             .reportComposerFrame("thread-text-" + item.id.uuidString)
             .accessibilityIdentifier("thread-text-" + item.id.uuidString)

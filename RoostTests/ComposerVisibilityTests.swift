@@ -415,6 +415,15 @@ private actor ToggleFailThreadStore: ThreadDraftStoring {
     #expect(findFirstResponder(in: window) == nil)
     #expect(!targetField.isFirstResponder)
 
+    // Reordering must not dismiss an unrelated editor elsewhere in the app.
+    let otherEditor = UITextView(frame: CGRect(x: 0, y: 0, width: 160, height: 60))
+    window.addSubview(otherEditor)
+    #expect(otherEditor.becomeFirstResponder())
+    for _ in 0..<3 { try await nextNativeFrame() }
+    #expect(otherEditor.isFirstResponder)
+    otherEditor.resignFirstResponder()
+    otherEditor.removeFromSuperview()
+
     // Editors must reject focus while in edit/reorder mode (including after adding part 4 and
     // scrolling part 3 off-screen so part 4 and the empty-part footer come into view).
     _ = targetField.becomeFirstResponder()

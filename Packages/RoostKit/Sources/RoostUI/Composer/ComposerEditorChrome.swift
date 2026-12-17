@@ -4,6 +4,48 @@
   import RoostIdentity
   import SwiftUI
 
+  /// A disabled multiline field can still accept UIKit focus without updating FocusState.
+  /// Reject that focus only inside the thread part being reordered.
+  struct ThreadPartFocusGuard: UIViewRepresentable {
+    final class Marker: UIView {
+      override func didMoveToWindow() {
+        super.didMoveToWindow()
+        let notifications = NotificationCenter.default
+        notifications.removeObserver(
+          self, name: UITextView.textDidBeginEditingNotification, object: nil)
+        guard window != nil else { return }
+        notifications.addObserver(
+          self, selector: #selector(editingBegan(_:)),
+          name: UITextView.textDidBeginEditingNotification, object: nil)
+        row?.endEditing(true)
+      }
+
+      private var row: UICollectionViewCell? {
+        var ancestor = superview
+        while let current = ancestor {
+          if let cell = current as? UICollectionViewCell { return cell }
+          ancestor = current.superview
+        }
+        return nil
+      }
+
+      @objc private func editingBegan(_ notification: Notification) {
+        guard let editor = notification.object as? UITextView, let row,
+          editor.isDescendant(of: row)
+        else { return }
+        editor.resignFirstResponder()
+      }
+    }
+
+    func makeUIView(context: Context) -> Marker {
+      let marker = Marker()
+      marker.isUserInteractionEnabled = false
+      return marker
+    }
+
+    func updateUIView(_ uiView: Marker, context: Context) {}
+  }
+
   /// Who is posting, as every editor shows it above the text: the post composer, the thread
   /// editor and the editor for X drafts and scheduled posts share this header, so moving between
   /// them reads as one editor.

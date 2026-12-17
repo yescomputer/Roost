@@ -88,7 +88,7 @@ struct CommunityHeaderView: View {
         compose.open(
           .community(
             CommunityDraftTarget(id: community.id, name: community.name, broadcast: true)),
-          ComposeContext(author: nil, text: nil))
+          ComposeContext())
       } label: {
         EntityActionIcon(title: "Post to community", systemImage: "square.and.pencil")
       }

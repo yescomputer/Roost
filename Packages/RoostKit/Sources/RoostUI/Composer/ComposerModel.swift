@@ -16,11 +16,27 @@ import RoostText
 /// What the editor shows about the post being answered or quoted. It is display only and not
 /// stored with the draft, which keeps just the target's identity.
 public nonisolated struct ComposeContext: Sendable, Equatable {
-  public let author: String?
-  public let text: String?
-  public init(author: String?, text: String?) {
-    self.author = author
-    self.text = text
+  /// The post as its quote card shows it: a reply's target above the account that answers it,
+  /// a quote's card under the text. Nil when the editor opens without one, such as a saved draft.
+  public let post: QuoteRowModel?
+  public init(post: QuoteRowModel? = nil) { self.post = post }
+  /// The author's handle, without the @.
+  public var author: String? { post?.username }
+  public var text: String? { post?.text.map { String($0.characters) } }
+}
+
+extension ComposeContext {
+  /// The post a row shows, carried into the editor so the reply's target and the quote's card
+  /// read as they do in the timeline.
+  nonisolated init(_ post: PostRowModel) {
+    self.init(
+      post: QuoteRowModel(
+        id: post.id, author: post.author?.name, text: post.text, available: post.available,
+        username: post.author?.username, createdAt: post.createdAt, revision: post.revision,
+        mediaWarning: post.mediaWarning, possiblySensitive: post.possiblySensitive,
+        restrictions: post.restrictions, authorAvatar: post.author?.avatar,
+        authorVerified: post.author?.verified, media: post.media,
+        textDocument: post.textDocument, language: post.language))
   }
 }
 

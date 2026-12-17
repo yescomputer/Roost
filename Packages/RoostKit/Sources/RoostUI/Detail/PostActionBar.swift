@@ -171,8 +171,7 @@ struct PostActionBar: View {
         BoundedPostMenuItem(title: String(localized: "Quote"), image: "quote.bubble") {
           compose.open(
             .quote(id),
-            ComposeContext(
-              author: post.author?.username, text: post.text.map { String($0.characters) }))
+            ComposeContext(post))
         })
     }
     return items
@@ -247,9 +246,7 @@ struct PostActionBar: View {
       guard mode == .interactive else { return }
       compose?.open(
         .reply(id),
-        ComposeContext(
-          author: post.author?.username,
-          text: post.text.map { String($0.characters) }))
+        ComposeContext(post))
     } label: {
       actionLabel(count, systemImage: "bubble.left", alignment: alignment)
     }

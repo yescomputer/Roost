@@ -109,9 +109,7 @@ nonisolated enum PostMenuBuilder {
   static func build(context: PostMenuContext) -> [PostMenuNode] {
     let post = context.post
     let isOwnPost = post.author?.id.userID == post.owner.id.userID
-    let composeContext = ComposeContext(
-      author: post.author?.username,
-      text: post.text.map { String($0.characters) })
+    let composeContext = ComposeContext(post)
 
     let exportTranslation: PostImageTranslation? = {
       guard let shown = context.shownTranslation, !shown.text.isEmpty else { return nil }

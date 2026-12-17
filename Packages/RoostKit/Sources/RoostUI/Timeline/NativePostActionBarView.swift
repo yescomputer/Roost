@@ -285,8 +285,7 @@
         switch resolved {
         case .replyInteractive(let id, let count):
           let visibleCount = count.flatMap { $0 == 0 ? nil : formatCount($0) }
-          let context = ComposeContext(
-            author: post.author?.username, text: post.text.map { String($0.characters) })
+          let context = ComposeContext(post)
           replyItem.configure(
             symbol: "bubble.left",
             visibleCount: visibleCount,

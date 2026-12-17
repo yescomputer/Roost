@@ -443,7 +443,9 @@ actor MediaIndexActor {
       let deleted: Int = try db.write { conn in
         let existing = try String.fetchAll(
           conn,
-          sql: "SELECT DISTINCT namespace FROM media_entry UNION SELECT DISTINCT namespace FROM media_blob")
+          sql:
+            "SELECT DISTINCT namespace FROM media_entry UNION SELECT DISTINCT namespace FROM media_blob"
+        )
         var count = 0
         for ns in existing where !namespaces.contains(ns) {
           try conn.execute(sql: "DELETE FROM media_entry WHERE namespace = ?", arguments: [ns])

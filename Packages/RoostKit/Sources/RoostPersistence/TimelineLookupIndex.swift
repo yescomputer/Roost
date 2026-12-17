@@ -70,7 +70,8 @@ extension TimelineFileCache {
   {
     try Task.checkCancellation()
     try validate(owner, query: query)
-    guard [TimelineKind.post, .user, .userName].contains(query.timeline), let rawTarget = query.owner
+    guard [TimelineKind.post, .user, .userName].contains(query.timeline),
+      let rawTarget = query.owner
     else { return nil }
     let account = owner.id
     let target = EntityTarget(timeline: query.timeline, target: rawTarget)

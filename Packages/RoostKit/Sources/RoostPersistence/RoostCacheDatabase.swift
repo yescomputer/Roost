@@ -141,7 +141,7 @@ package final class RoostCacheDatabase: Sendable {
     let pool = try currentPool()
     do {
       return try pool.read(block)
-    } catch where Self.isCorruptionError(error) {
+    } catch  where Self.isCorruptionError(error) {
       let fresh = try rebuildAfterCorruption()
       return try fresh.read(block)
     }
@@ -152,7 +152,7 @@ package final class RoostCacheDatabase: Sendable {
     let pool = try currentPool()
     do {
       return try pool.write(block)
-    } catch where Self.isCorruptionError(error) {
+    } catch  where Self.isCorruptionError(error) {
       let fresh = try rebuildAfterCorruption()
       return try fresh.write(block)
     }
@@ -164,7 +164,7 @@ package final class RoostCacheDatabase: Sendable {
     let pool = try currentPool()
     do {
       return try Self.executeDurable(on: pool, block)
-    } catch where Self.isCorruptionError(error) {
+    } catch  where Self.isCorruptionError(error) {
       let fresh = try rebuildAfterCorruption()
       return try Self.executeDurable(on: fresh, block)
     }
@@ -231,17 +231,22 @@ package final class RoostCacheDatabase: Sendable {
               retired_generation = MAX(account_fence.retired_generation, excluded.retired_generation)
             """,
           arguments: [accountKey, Int64(bitPattern: retiredGeneration)])
-        try conn.execute(sql: "DELETE FROM translation WHERE account_key = ?", arguments: [accountKey])
-        try conn.execute(sql: "DELETE FROM media_layout WHERE scope_key = ?", arguments: [accountKey])
+        try conn.execute(
+          sql: "DELETE FROM translation WHERE account_key = ?", arguments: [accountKey])
+        try conn.execute(
+          sql: "DELETE FROM media_layout WHERE scope_key = ?", arguments: [accountKey])
         try conn.execute(sql: "DELETE FROM media_entry WHERE namespace = ?", arguments: [mediaNS])
         try conn.execute(sql: "DELETE FROM media_blob WHERE namespace = ?", arguments: [mediaNS])
-        try conn.execute(sql: "DELETE FROM timeline_fact WHERE account_key = ?", arguments: [accountKey])
-        try conn.execute(sql: "DELETE FROM timeline_page WHERE account_key = ?", arguments: [accountKey])
-        try conn.execute(sql: "DELETE FROM timeline_page_entity WHERE account_key = ?", arguments: [accountKey])
+        try conn.execute(
+          sql: "DELETE FROM timeline_fact WHERE account_key = ?", arguments: [accountKey])
+        try conn.execute(
+          sql: "DELETE FROM timeline_page WHERE account_key = ?", arguments: [accountKey])
+        try conn.execute(
+          sql: "DELETE FROM timeline_page_entity WHERE account_key = ?", arguments: [accountKey])
       }
       db.incrementalVacuum()
       try db.checkpointTruncate()
-    } catch where isCorruptionError(error) {
+    } catch  where isCorruptionError(error) {
       close(root: standardized)
       try removeDatabaseFiles(databaseURL: dbURL)
     }
@@ -281,18 +286,23 @@ package final class RoostCacheDatabase: Sendable {
       .union([mediaNamespace(.publicResource)])
     var deletedAny = false
     try db.writeDurable { conn in
-      let translationKeys = try String.fetchAll(conn, sql: "SELECT DISTINCT account_key FROM translation")
+      let translationKeys = try String.fetchAll(
+        conn, sql: "SELECT DISTINCT account_key FROM translation")
       for key in translationKeys where !keptKeys.contains(key) {
         try conn.execute(sql: "DELETE FROM translation WHERE account_key = ?", arguments: [key])
         deletedAny = true
       }
-      let layoutScopes = try String.fetchAll(conn, sql: "SELECT DISTINCT scope_key FROM media_layout")
+      let layoutScopes = try String.fetchAll(
+        conn, sql: "SELECT DISTINCT scope_key FROM media_layout")
       for scope in layoutScopes where scope != "public" && !keptKeys.contains(scope) {
         try conn.execute(sql: "DELETE FROM media_layout WHERE scope_key = ?", arguments: [scope])
         deletedAny = true
       }
       let mediaNamespaces = try String.fetchAll(
-        conn, sql: "SELECT DISTINCT namespace FROM media_entry UNION SELECT DISTINCT namespace FROM media_blob")
+        conn,
+        sql:
+          "SELECT DISTINCT namespace FROM media_entry UNION SELECT DISTINCT namespace FROM media_blob"
+      )
       for ns in mediaNamespaces where !keptNamespaces.contains(ns) {
         try conn.execute(sql: "DELETE FROM media_entry WHERE namespace = ?", arguments: [ns])
         try conn.execute(sql: "DELETE FROM media_blob WHERE namespace = ?", arguments: [ns])
@@ -308,7 +318,8 @@ package final class RoostCacheDatabase: Sendable {
       for key in timelineKeys where !keptKeys.contains(key) {
         try conn.execute(sql: "DELETE FROM timeline_fact WHERE account_key = ?", arguments: [key])
         try conn.execute(sql: "DELETE FROM timeline_page WHERE account_key = ?", arguments: [key])
-        try conn.execute(sql: "DELETE FROM timeline_page_entity WHERE account_key = ?", arguments: [key])
+        try conn.execute(
+          sql: "DELETE FROM timeline_page_entity WHERE account_key = ?", arguments: [key])
         deletedAny = true
       }
       let fenceKeys = try String.fetchAll(conn, sql: "SELECT account_key FROM account_fence")
@@ -343,7 +354,7 @@ package final class RoostCacheDatabase: Sendable {
         db.incrementalVacuum()
         try db.checkpointTruncate()
       }
-    } catch where isCorruptionError(error) {
+    } catch  where isCorruptionError(error) {
       close(root: standardized)
       try removeDatabaseFiles(databaseURL: dbURL)
     }
@@ -436,7 +447,7 @@ package final class RoostCacheDatabase: Sendable {
   private static func openOrRebuildPool(root: URL, databaseURL: URL) throws -> DatabasePool {
     do {
       return try openPool(root: root, databaseURL: databaseURL)
-    } catch where isCorruptionError(error) {
+    } catch  where isCorruptionError(error) {
       try removeDatabaseFiles(databaseURL: databaseURL)
       return try openPool(root: root, databaseURL: databaseURL)
     }

@@ -151,7 +151,7 @@ struct ConfirmedFactsStore {
         let decoded = try Self.decodeOverlay(account: owner.id, rows: rawRows)
         overlays[owner.id] = decoded
         return false
-      } catch where Self.isCorruption(error) {
+      } catch  where Self.isCorruption(error) {
         diagnostics.record(
           .cacheReadFailed, cause: classifyPersistenceFailure(error), stage: .cacheOverlay)
         try resetPartition(owner: owner, db: db, credentialRevision: credentialRevision)
@@ -317,7 +317,8 @@ struct ConfirmedFactsStore {
     case .relationship(let value):
       let data = try overlay.relationships[value.user].map { try encoder.encode($0) }
       return [
-        EncodedFactWrite(category: Category.relationship, objectID: value.user.userID, payload: data)
+        EncodedFactWrite(
+          category: Category.relationship, objectID: value.user.userID, payload: data)
       ]
     case .interaction(let value):
       let id = value.projection.post.id
@@ -333,11 +334,14 @@ struct ConfirmedFactsStore {
       }
       for outer in value.outerPosts {
         rows.append(
-          EncodedFactWrite(category: Category.removedRepost, objectID: outer.postID, payload: Data()))
+          EncodedFactWrite(
+            category: Category.removedRepost, objectID: outer.postID, payload: Data()))
       }
       return rows
     case .deletion(let post):
-      return [EncodedFactWrite(category: Category.deletedPost, objectID: post.postID, payload: Data())]
+      return [
+        EncodedFactWrite(category: Category.deletedPost, objectID: post.postID, payload: Data())
+      ]
     case .listUpdate(let value):
       let data = try overlay.listUpdates[value.summary.id].map { try encoder.encode($0) }
       return [
@@ -410,8 +414,10 @@ struct ConfirmedFactsStore {
       try names.account(owner.id), isDirectory: true)
     try authorizePublish(owner: owner, credentialRevision: credentialRevision) {
       try db.writeDurable { conn in
-        try conn.execute(sql: "DELETE FROM timeline_fact WHERE account_key = ?", arguments: [accountKey])
-        try conn.execute(sql: "DELETE FROM timeline_page WHERE account_key = ?", arguments: [accountKey])
+        try conn.execute(
+          sql: "DELETE FROM timeline_fact WHERE account_key = ?", arguments: [accountKey])
+        try conn.execute(
+          sql: "DELETE FROM timeline_page WHERE account_key = ?", arguments: [accountKey])
         try conn.execute(
           sql: "DELETE FROM timeline_page_entity WHERE account_key = ?", arguments: [accountKey])
       }

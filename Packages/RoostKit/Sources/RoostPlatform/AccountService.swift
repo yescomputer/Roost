@@ -699,7 +699,8 @@ public final class AccountService {
         account: metadata.registration.id,
         installedGeneration: metadata.credential.account.sessionGeneration)
       for cacheRoot in registeredCacheRoots {
-        try? RoostCacheDatabase.clearAccountFence(root: cacheRoot, account: metadata.registration.id)
+        try? RoostCacheDatabase.clearAccountFence(
+          root: cacheRoot, account: metadata.registration.id)
       }
       try Task.checkCancellation()
       try await registry.validateLogin(lease)

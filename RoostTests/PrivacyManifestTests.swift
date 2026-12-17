@@ -31,7 +31,8 @@ struct PrivacyManifestTests {
 
   @Test func embeddedResourceBundleManifestsDeclareNoTrackingAndValidReasons() throws {
     let appURL = Bundle.main.bundleURL
-    let enumerator = try #require(FileManager.default.enumerator(at: appURL, includingPropertiesForKeys: nil))
+    let enumerator = try #require(
+      FileManager.default.enumerator(at: appURL, includingPropertiesForKeys: nil))
     var bundles: [URL] = []
     while let item = enumerator.nextObject() as? URL {
       if item.pathExtension == "bundle" {
@@ -45,7 +46,8 @@ struct PrivacyManifestTests {
       checkedManifests.insert(bundleURL.lastPathComponent)
       let plist = try unsafe PropertyListSerialization.propertyList(
         from: Data(contentsOf: manifestURL), format: nil)
-      let manifest = try #require(plist as? [String: Any], "Invalid manifest in \(bundleURL.lastPathComponent)")
+      let manifest = try #require(
+        plist as? [String: Any], "Invalid manifest in \(bundleURL.lastPathComponent)")
       #expect(
         (manifest["NSPrivacyTracking"] as? Bool) == false,
         "\(bundleURL.lastPathComponent) must declare NSPrivacyTracking = false")

@@ -34,7 +34,8 @@ extension ReadingPersistenceActor {
     var existed: Bool
   }
 
-  private func fetchOrInitSequence(_ account: AccountID, in conn: Database) throws -> SeenSequenceRow
+  private func fetchOrInitSequence(_ account: AccountID, in conn: Database) throws
+    -> SeenSequenceRow
   {
     let key = account.storageKey
     if let row = try Row.fetchOne(
@@ -49,11 +50,14 @@ extension ReadingPersistenceActor {
     }
     let maxOcc: Int64 =
       try Int64.fetchOne(
-        conn, sql: "SELECT COALESCE(MAX(observation_order), 0) FROM seen_occurrence WHERE account_key = ?",
+        conn,
+        sql:
+          "SELECT COALESCE(MAX(observation_order), 0) FROM seen_occurrence WHERE account_key = ?",
         arguments: [key]) ?? 0
     let maxEvt: Int64 =
       try Int64.fetchOne(
-        conn, sql: "SELECT COALESCE(MAX(observation_order), 0) FROM seen_event WHERE account_key = ?",
+        conn,
+        sql: "SELECT COALESCE(MAX(observation_order), 0) FROM seen_event WHERE account_key = ?",
         arguments: [key]) ?? 0
     return SeenSequenceRow(value: max(maxOcc, maxEvt), lastCleanup: nil, existed: false)
   }
@@ -177,7 +181,8 @@ extension ReadingPersistenceActor {
 
     if let existingEvent = try Row.fetchOne(
       conn,
-      sql: "SELECT account_key, occurrence_key, observation_order FROM seen_event WHERE event_id = ?",
+      sql:
+        "SELECT account_key, occurrence_key, observation_order FROM seen_event WHERE event_id = ?",
       arguments: [eventIDStr])
     {
       let evAcct: String = existingEvent["account_key"]
@@ -195,7 +200,8 @@ extension ReadingPersistenceActor {
 
     let existingOcc = try Row.fetchOne(
       conn,
-      sql: "SELECT account_key, last_observed_at, observation_order, exposures FROM seen_occurrence WHERE key = ?",
+      sql:
+        "SELECT account_key, last_observed_at, observation_order, exposures FROM seen_occurrence WHERE key = ?",
       arguments: [key])
     if existingOcc == nil {
       guard counts.occurrences < policy.maximumOccurrences else { throw SeenError.capacity }

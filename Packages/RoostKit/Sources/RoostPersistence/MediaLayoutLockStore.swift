@@ -209,7 +209,9 @@ public actor MediaLayoutLockStore: MediaLayoutLockStoring {
                 INSERT INTO media_layout (scope_key, resource_digest, width, height, updated_at)
                 VALUES (?, ?, ?, ?, ?)
                 """,
-              arguments: [scope, digest, dims.width, dims.height, dims.updatedAt.timeIntervalSince1970])
+              arguments: [
+                scope, digest, dims.width, dims.height, dims.updatedAt.timeIntervalSince1970,
+              ])
           }
         }
       }
@@ -272,7 +274,8 @@ public actor MediaLayoutLockStore: MediaLayoutLockStoring {
       if let authority = credentialAuthority, let account = AccountID(storageKey: scope) {
         _ = try authority.withInactiveAccountDiskCleanup(account: account) {
           try db.write { conn in
-            try conn.execute(sql: "DELETE FROM media_layout WHERE scope_key = ?", arguments: [scope])
+            try conn.execute(
+              sql: "DELETE FROM media_layout WHERE scope_key = ?", arguments: [scope])
           }
           return true
         }
@@ -307,7 +310,8 @@ public actor MediaLayoutLockStore: MediaLayoutLockStoring {
       let rows = try? db.read({ conn in
         try Row.fetchAll(
           conn,
-          sql: "SELECT resource_digest, width, height, updated_at FROM media_layout WHERE scope_key = ?",
+          sql:
+            "SELECT resource_digest, width, height, updated_at FROM media_layout WHERE scope_key = ?",
           arguments: [scope])
       })
     else {

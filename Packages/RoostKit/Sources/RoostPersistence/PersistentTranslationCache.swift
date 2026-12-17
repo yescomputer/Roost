@@ -249,21 +249,22 @@ public actor PersistentTranslationCache: TranslationCaching {
     guard let db = openExisting() else { return 0 }
     let nowTs = Date().timeIntervalSince1970
     let cutoff = nowTs - policy.retention
-    return (try? db.read { conn in
-      if let providerKey {
+    return
+      (try? db.read { conn in
+        if let providerKey {
+          return try Int.fetchOne(
+            conn,
+            sql: """
+              SELECT COUNT(*) FROM translation
+              WHERE provider_key = ? AND stored_at >= ? AND stored_at <= ?
+              """,
+            arguments: [providerKey, cutoff, nowTs]) ?? 0
+        }
         return try Int.fetchOne(
           conn,
-          sql: """
-            SELECT COUNT(*) FROM translation
-            WHERE provider_key = ? AND stored_at >= ? AND stored_at <= ?
-            """,
-          arguments: [providerKey, cutoff, nowTs]) ?? 0
-      }
-      return try Int.fetchOne(
-        conn,
-        sql: "SELECT COUNT(*) FROM translation WHERE stored_at >= ? AND stored_at <= ?",
-        arguments: [cutoff, nowTs]) ?? 0
-    }) ?? 0
+          sql: "SELECT COUNT(*) FROM translation WHERE stored_at >= ? AND stored_at <= ?",
+          arguments: [cutoff, nowTs]) ?? 0
+      }) ?? 0
   }
 
   private static func nextAccessOrder(_ conn: Database) throws -> Int64 {

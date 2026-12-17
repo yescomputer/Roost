@@ -485,7 +485,9 @@ public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInt
     try rejectSymlink(directory)
     try names.createDirectory(directory, root: directory)
     if FileManager.default.fileExists(atPath: target.path),
-      let values = try? target.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+      let values = try? target.resourceValues(forKeys: [
+        .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey,
+      ]),
       values.isSymbolicLink != true, values.isRegularFile == true, values.fileSize == data.count
     {
       return try withPublishLock(owner: owner, credentialRevision: credentialRevision) {
@@ -949,7 +951,8 @@ public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInt
       guard
         let row = try Row.fetchOne(
           conn,
-          sql: "SELECT viewport_payload FROM timeline_page WHERE account_key = ? AND query_digest = ?",
+          sql:
+            "SELECT viewport_payload FROM timeline_page WHERE account_key = ? AND query_digest = ?",
           arguments: [accountKey, queryDigest])
       else { return nil }
       let payload: Data? = row["viewport_payload"]
@@ -1114,7 +1117,8 @@ public actor TimelineFileCache: RepostRemovalSaving, PostDeletionSaving, PostInt
       let viewportData = try Self.encodeViewport(applied.viewport)
       let meta = PageMeta(
         query: bodyArchive.query, fetchedAt: bodyArchive.fetchedAt,
-        listMembersOwner: bodyArchive.query.timeline == .listMembers ? bodyArchive.query.owner : nil,
+        listMembersOwner: bodyArchive.query.timeline == .listMembers
+          ? bodyArchive.query.owner : nil,
         users: bodyArchive.users.map(ValidatedMentionUser.init))
       let metaData = try JSONEncoder().encode(meta)
       let entityKeys = Self.extractEntityKeys(from: bodyArchive)

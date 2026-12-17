@@ -35,7 +35,9 @@ actor ReadingPersistenceActor {
     self.persistence = persistence
   }
 
-  func registeredActiveAccounts() async -> (accounts: Set<AccountID>, generations: [AccountID: UInt64]) {
+  func registeredActiveAccounts() async -> (
+    accounts: Set<AccountID>, generations: [AccountID: UInt64]
+  ) {
     guard let persistence else { return ([], [:]) }
     return (try? await persistence.activeAccountSnapshot()) ?? ([], [:])
   }

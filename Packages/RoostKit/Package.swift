@@ -29,7 +29,7 @@ let package = Package(
     .library(name: "RoostLinks", targets: ["RoostLinks"]),
   ],
   dependencies: [
-    .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1"),
+    .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1")
   ],
   targets: [
     // Test-only helpers: no product and no production target depends on this module.

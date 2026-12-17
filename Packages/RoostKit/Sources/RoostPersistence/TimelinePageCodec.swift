@@ -221,7 +221,8 @@ extension TimelineFileCache {
       let meta = PageMeta(
         query: bodyArchive.query,
         fetchedAt: bodyArchive.fetchedAt,
-        listMembersOwner: bodyArchive.query.timeline == .listMembers ? bodyArchive.query.owner : nil,
+        listMembersOwner: bodyArchive.query.timeline == .listMembers
+          ? bodyArchive.query.owner : nil,
         users: bodyArchive.users.map(ValidatedMentionUser.init))
       let metaData = try JSONEncoder().encode(meta)
       let entityKeys = extractEntityKeys(from: bodyArchive)

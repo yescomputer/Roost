@@ -18,7 +18,8 @@ struct TimelineCacheTests {
     let query = QueryIdentity(account: owner.id, timeline: .home)
     let seed = try await archive(query: query)
     try await cache.write(seed, ticket: cache.prepareWrite(query: query, owner: owner))
-    try RoostCacheDatabase.executeSQL(root: root, "UPDATE timeline_page SET format_version = \(version);")
+    try RoostCacheDatabase.executeSQL(
+      root: root, "UPDATE timeline_page SET format_version = \(version);")
     await cache.close()
     let reopened = try TimelineFileCache(root: root)
     guard case .miss(.incompatible) = try await reopened.read(query: query, owner: owner) else {
@@ -291,7 +292,8 @@ struct TimelineCacheTests {
       JSONSerialization.jsonObject(with: Data(contentsOf: path)) as? [String: Any])
     #expect(old["formatVersion"] as? Int == 10)
     old["formatVersion"] = previousFormat
-    try RoostCacheDatabase.executeSQL(root: root, "UPDATE timeline_page SET format_version = \(previousFormat);")
+    try RoostCacheDatabase.executeSQL(
+      root: root, "UPDATE timeline_page SET format_version = \(previousFormat);")
     await cache.close()
     let reopened = try TimelineFileCache(root: root, policy: policy)
     guard
@@ -404,7 +406,8 @@ struct TimelineCacheTests {
     defer { try? FileManager.default.removeItem(at: root) }
     let cache = try TimelineFileCache(root: root, policy: policy)
     let seed = try await archive()
-    try await cache.write(seed, ticket: cache.prepareWrite(query: query, owner: owner), now: instant)
+    try await cache.write(
+      seed, ticket: cache.prepareWrite(query: query, owner: owner), now: instant)
     let path = try await cache.location(query)
     func sql(_ stmt: String) throws {
       try RoostCacheDatabase.executeSQL(root: root, stmt)
@@ -419,7 +422,8 @@ struct TimelineCacheTests {
       Issue.record("Expected .corrupt miss")
     }
     // 2. Incompatible format_version -> .incompatible.
-    try await reopened0.write(seed, ticket: reopened0.prepareWrite(query: query, owner: owner), now: instant)
+    try await reopened0.write(
+      seed, ticket: reopened0.prepareWrite(query: query, owner: owner), now: instant)
     try sql("UPDATE timeline_page SET format_version = 999;")
     await reopened0.close()
     let reopened1 = try TimelineFileCache(root: root, policy: policy)
@@ -429,7 +433,8 @@ struct TimelineCacheTests {
       Issue.record("Expected .incompatible miss")
     }
     // 3. Oversized byte_count -> .oversized.
-    try await reopened1.write(seed, ticket: reopened1.prepareWrite(query: query, owner: owner), now: instant)
+    try await reopened1.write(
+      seed, ticket: reopened1.prepareWrite(query: query, owner: owner), now: instant)
     try sql("UPDATE timeline_page SET byte_count = \(policy.maximumEntryBytes + 1);")
     await reopened1.close()
     let reopened2 = try TimelineFileCache(root: root, policy: policy)
@@ -439,7 +444,8 @@ struct TimelineCacheTests {
       Issue.record("Expected .oversized miss")
     }
     // 4. Symlink body -> .unreadable without touching target.
-    try await reopened2.write(seed, ticket: reopened2.prepareWrite(query: query, owner: owner), now: instant)
+    try await reopened2.write(
+      seed, ticket: reopened2.prepareWrite(query: query, owner: owner), now: instant)
     let path2 = try await reopened2.location(query)
     try FileManager.default.removeItem(at: path2)
     let external = root.appendingPathComponent("draft-record")

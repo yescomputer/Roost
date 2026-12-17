@@ -106,7 +106,8 @@ extension ReadingPersistenceActor {
     let key = account.storageKey
     if let row = try Row.fetchOne(
       conn,
-      sql: "SELECT retention_days, revision, changed_at FROM reading_history_policy WHERE account_key = ?",
+      sql:
+        "SELECT retention_days, revision, changed_at FROM reading_history_policy WHERE account_key = ?",
       arguments: [key])
     {
       let revStr: String = row["revision"]
@@ -548,7 +549,8 @@ extension ReadingPersistenceActor {
         if try RoostReadingDatabase.isFenced(conn, accountKey: accountKey, generation: generation) {
           throw ReadingHistoryError.superseded
         }
-        let policy = try loadPolicy(owner.id, in: conn, local: &local, createIfMissing: false).policy
+        let policy = try loadPolicy(owner.id, in: conn, local: &local, createIfMissing: false)
+          .policy
         let cutoffTs = now.addingTimeInterval(-Double(policy.retentionDays) * 86_400)
           .timeIntervalSince1970
         try Task.checkCancellation()

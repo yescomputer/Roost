@@ -102,8 +102,9 @@ public actor PersistenceActor {
     return value
   }
 
-  func activeAccountSnapshot() throws -> (accounts: Set<AccountID>, generations: [AccountID: UInt64])
-  {
+  func activeAccountSnapshot() throws -> (
+    accounts: Set<AccountID>, generations: [AccountID: UInt64]
+  ) {
     var accounts: Set<AccountID> = []
     var generations: [AccountID: UInt64] = [:]
     for row in try modelContext.fetch(FetchDescriptor<AccountRecord>()) where !row.pendingRemoval {

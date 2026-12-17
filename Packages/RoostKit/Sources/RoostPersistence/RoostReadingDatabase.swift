@@ -70,7 +70,8 @@ package final class RoostReadingDatabase: Sendable {
       }
       let dbURL = standardized.appendingPathComponent(fileName, isDirectory: false)
       let pool = try openPool(root: standardized, databaseURL: dbURL)
-      let instance = RoostReadingDatabase(root: standardized, databaseURL: dbURL, storage: .pool(pool))
+      let instance = RoostReadingDatabase(
+        root: standardized, databaseURL: dbURL, storage: .pool(pool))
       map[key] = instance
       return instance
     }
@@ -356,22 +357,43 @@ package final class RoostReadingDatabase: Sendable {
       ).uuidString
     }
 
-    struct SeqRow { let accountKey: String; let value: Int64; let lastCleanup: Double? }
+    struct SeqRow {
+      let accountKey: String
+      let value: Int64
+      let lastCleanup: Double?
+    }
     struct OccRow {
-      let key: String; let accountKey: String; let postKey: String
-      let data: Data; let lastObservedAt: Double; let order: Int64; let exposures: Int64
+      let key: String
+      let accountKey: String
+      let postKey: String
+      let data: Data
+      let lastObservedAt: Double
+      let order: Int64
+      let exposures: Int64
     }
     struct EvtRow {
-      let eventID: String; let accountKey: String; let occurrenceKey: String
-      let observedAt: Double; let order: Int64
+      let eventID: String
+      let accountKey: String
+      let occurrenceKey: String
+      let observedAt: Double
+      let order: Int64
     }
     struct HistRow {
-      let accountKey: String; let postKey: String; let identity: Data; let content: Data?
-      let searchText: String; let kinds: String; let status: String
-      let observedAt: Double; let order: Int64
+      let accountKey: String
+      let postKey: String
+      let identity: Data
+      let content: Data?
+      let searchText: String
+      let kinds: String
+      let status: String
+      let observedAt: Double
+      let order: Int64
     }
     struct PolRow {
-      let accountKey: String; let retentionDays: Int; let revision: String; let changedAt: Double
+      let accountKey: String
+      let retentionDays: Int
+      let revision: String
+      let changedAt: Double
     }
 
     var seqs: [SeqRow] = []
@@ -449,7 +471,8 @@ package final class RoostReadingDatabase: Sendable {
       if tables.contains("ZREADINGHISTORYPOLICYRECORD") {
         for r in try Row.fetchAll(
           conn,
-          sql: "SELECT ZACCOUNTKEY, ZRETENTIONDAYS, ZREVISION, ZCHANGEDAT FROM ZREADINGHISTORYPOLICYRECORD"
+          sql:
+            "SELECT ZACCOUNTKEY, ZRETENTIONDAYS, ZREVISION, ZCHANGEDAT FROM ZREADINGHISTORYPOLICYRECORD"
         ) {
           guard let ak: String = r["ZACCOUNTKEY"] else { continue }
           let rev = toUUIDString(r["ZREVISION"]) ?? UUID().uuidString
@@ -483,7 +506,9 @@ package final class RoostReadingDatabase: Sendable {
               (key, account_key, post_key, occurrence_data, last_observed_at, observation_order, exposures)
             VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-          arguments: [o.key, o.accountKey, o.postKey, o.data, o.lastObservedAt, o.order, o.exposures])
+          arguments: [
+            o.key, o.accountKey, o.postKey, o.data, o.lastObservedAt, o.order, o.exposures,
+          ])
       }
       for e in evts {
         try conn.execute(
@@ -734,7 +759,8 @@ package final class RoostReadingDatabase: Sendable {
     try read { conn in
       let rows = try Row.fetchAll(
         conn,
-        sql: "SELECT post_key, status, content, search_text, kinds FROM reading_history WHERE account_key = ?",
+        sql:
+          "SELECT post_key, status, content, search_text, kinds FROM reading_history WHERE account_key = ?",
         arguments: [accountKey])
       var result: [String: RawHistorySnapshot] = [:]
       for r in rows {
@@ -762,7 +788,8 @@ package final class RoostReadingDatabase: Sendable {
 
   func deleteReadingMetadata(accountKey: String) throws {
     try write { conn in
-      try conn.execute(sql: "DELETE FROM seen_sequence WHERE account_key = ?", arguments: [accountKey])
+      try conn.execute(
+        sql: "DELETE FROM seen_sequence WHERE account_key = ?", arguments: [accountKey])
       try conn.execute(
         sql: "DELETE FROM reading_history_policy WHERE account_key = ?", arguments: [accountKey])
     }

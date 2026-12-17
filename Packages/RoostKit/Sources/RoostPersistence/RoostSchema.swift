@@ -85,8 +85,6 @@ final class LoginJournalRecord {
   }
 }
 
-
-
 @Model
 final class PreferenceRecord {
   #Unique<PreferenceRecord>([\.key])
@@ -250,8 +248,6 @@ struct AccountRowData: Codable {
       revision: revision, pendingRemoval: pendingRemoval)
   }
 }
-
-
 
 @Model
 final class CustomTimelineSourceRecord {

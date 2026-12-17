@@ -427,7 +427,9 @@
           features.actions.updates.published(post, target: .newPost, owner: account)
           notices.resultNotice = PostResultNotice(
             owner: account, tab: navigation.selectedTab, kind: .thread, post: post)
-          ownProfile.reload()
+          let barrier = ContinuousClock.now
+          router.ownProfileReadAfter = barrier
+          ownProfile.reload(notBefore: barrier)
         },
         onDraftSaved: { noteSavedDraft() }
       )

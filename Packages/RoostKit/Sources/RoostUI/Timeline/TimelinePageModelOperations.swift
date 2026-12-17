@@ -258,6 +258,25 @@ extension TimelinePageModel {
     matchingLocalPostCount = presentation.matchingPostCount
     anchorAliases = presentation.aliases
     newPostEntries = presentation.newPostEntries
+    if !suppressedNewPosts.isEmpty {
+      if !newPostEntries.isEmpty {
+        let suppressed = suppressedNewPosts
+        newPostEntries = newPostEntries.filter { entryID in
+          guard let index = presentation.indices[entryID] else { return true }
+          return !presentation.rows[index].children.contains { child in
+            if case .post(let post) = child.content, let id = post.id {
+              return suppressed.contains(id)
+            }
+            return false
+          }
+        }
+      }
+      if presentation.rowsChanged {
+        suppressedNewPosts = suppressedNewPosts.filter {
+          !TimelinePageView.containsAvailablePost($0, in: presentation.rows)
+        }
+      }
+    }
     updateNewPostNotice()
     if presentation.hasExposureUpdate {
       exposure?.update(presentation.exposure)
@@ -481,7 +500,10 @@ extension TimelinePageModel {
   /// opening, the refresh runs as soon as its snapshot is restored, however fresh.
   /// A supplied barrier reuses only a confirmation begun after it, including completed reads.
   /// Without one, the caller requires a new read even if another request is already running.
-  public func reload(notBefore: ContinuousClock.Instant? = nil) {
+  public func reload(
+    notBefore: ContinuousClock.Instant? = nil, suppressingNewPost: PostIdentity? = nil
+  ) {
+    if let suppressingNewPost { suppressedNewPosts.insert(suppressingNewPost) }
     if let notBefore {
       if let confirmedReadAfter, confirmedReadAfter >= notBefore { return }
       if let pending = jobs[.refresh]?.readNotBefore, pending >= notBefore { return }

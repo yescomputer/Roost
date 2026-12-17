@@ -45,6 +45,8 @@ public nonisolated struct TimelineRefreshGate: Sendable, Equatable {
 @MainActor @Observable
 public final class TimelinePageModel {
   @ObservationIgnored var newPostEntries: Set<EntryIdentity> = []
+  /// Newly published post IDs suppressed from the "new posts" pill on the author's own profile.
+  @ObservationIgnored var suppressedNewPosts: Set<PostIdentity> = []
   public internal(set) var hasNewPosts = false
   public internal(set) var newPostCount = 0
   /// A deliberate jump acknowledges this notice, without marking posts as read.
@@ -55,6 +57,7 @@ public final class TimelinePageModel {
   }
   public func clearNewPostNotice() {
     newPostEntries = []
+    suppressedNewPosts.removeAll()
     if hasNewPosts { hasNewPosts = false }
     if newPostCount != 0 { newPostCount = 0 }
     noticeDismissedThroughSequence = projectionSequence
@@ -485,6 +488,7 @@ public final class TimelinePageModel {
     rawRows = []
     anchorAliases = [:]
     newPostEntries = []
+    suppressedNewPosts.removeAll()
     if hasNewPosts { hasNewPosts = false }
     if newPostCount != 0 { newPostCount = 0 }
     withMutation(keyPath: \.state) { displayedState = nil }

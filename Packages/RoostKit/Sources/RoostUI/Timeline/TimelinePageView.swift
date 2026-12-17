@@ -504,6 +504,14 @@ public struct TimelinePageView: View {
       }
       .onChange(of: managementPage) { synchronizeManagementRevision() }
       .onAppear { synchronizeManagementRevision() }
+      .modifier(
+        OwnProfileRecheckModifier(
+          query: query, account: account, showsAccount: pageFacts.showsAccount,
+          updates: postManagementUpdates, model: model, isVisible: onScreen && pageVisible,
+          isForeground: scenePhase == .active,
+          isOffline: !networkSatisfied || refreshFailure == .offline,
+          refreshFailure: refreshFailure, sessionRecoveryActive: sessionRecovery != nil)
+      )
   }
   func synchronizeManagementRevision() {
     guard managementPage, let postManagementUpdates else { return }
@@ -511,7 +519,10 @@ public struct TimelinePageView: View {
       query: query, owner: account, version: postManagementUpdates.version(query, owner: account)),
       model.owns(query: query, account: account)
     {
-      model.reload()
+      let section = ProfileRecheckSection.forOwnProfile(
+        query: query, account: account, showsAccount: pageFacts.showsAccount)
+      model.reload(
+        suppressingNewPost: postManagementUpdates.pendingPresentPost(for: section, owner: account))
     }
   }
   var managementRoot: PostIdentity? {

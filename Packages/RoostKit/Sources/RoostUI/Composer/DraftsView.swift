@@ -18,7 +18,7 @@
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.readingAccount.composerAccount) private var account
-    @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let list: DraftListModel
     let attachments: any AttachmentStoring
     var editorPresented = false
@@ -145,28 +145,20 @@
       .buttonStyle(.borderless)
       .accessibilityIdentifier("local-drafts-list")
       .disabled(list.committingDeletions)
-      .safeAreaInset(edge: .bottom) {
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        // The scene's bottom notice card: it stays until Undo or until Drafts closes, when the
+        // removal is committed.
         if list.canUndoDeletion {
-          // At accessibility sizes Undo goes under the message instead of squeezing it.
-          let layout =
-            dynamicType.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-            : AnyLayout(HStackLayout())
-          layout {
-            VStack(alignment: .leading, spacing: 4) {
-              Text("Local draft removed")
-              Text("You can undo until you close Drafts.").font(.caption).foregroundStyle(
-                .secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-              list.undoDeletion()
-            } label: {
-              Text("Undo").minimumTapTarget()
-            }.accessibilityIdentifier("draft-delete-undo")
-          }.padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8).background(.bar)
+          FeedbackBanner(
+            message: String(localized: "Local draft removed. You can undo until you close Drafts."),
+            action: .init(title: "Undo", perform: { list.undoDeletion() }),
+            tone: .success, dismiss: nil
+          )
+          .accessibilityIdentifier("draft-delete-undo-notice")
+          .transition(.move(edge: .bottom).combined(with: .opacity))
         }
       }
+      .animation(ReadingStyle.motion(reduced: reduceMotion), value: list.canUndoDeletion)
       .navigationTitle("Drafts")
       .navigationBarTitleDisplayMode(.inline)
       .task { await list.load() }

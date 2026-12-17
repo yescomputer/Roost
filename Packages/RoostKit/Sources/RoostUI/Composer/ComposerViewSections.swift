@@ -176,7 +176,6 @@
   }
 
   struct ComposerSuggestionsList: View {
-    private static let handleColor = Color(uiColor: .secondaryLabel)
     @Environment(\.dynamicTypeSize) private var dynamicType
     let candidates: [ComposerCandidate]
     let floating: Bool
@@ -198,12 +197,10 @@
               }
             }
           }
-          .background(
-            .regularMaterial,
+          // It floats over the editor, so it is glass, with the glass's own edge and shadow.
+          .floatingGlass(
             in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius, style: .continuous)
           )
-          .hairline(in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius, style: .continuous))
-          .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
           .reportComposerFrame("composer-suggestions-popover")
           .accessibilityElement(children: .contain)
           .accessibilityIdentifier("composer-suggestions-popover")
@@ -234,12 +231,10 @@
                   Text("@\(person.username)").foregroundStyle(.secondary)
                 }
               } else if floating {
-                // One line each keeps a long name from squeezing the handle. The handle uses a
-                // fixed system color: SwiftUI's secondary styles blend with the popover's
-                // material, which they cannot reach from inside its scroll view, and drew nothing.
+                // One line each keeps a long name from squeezing the handle.
                 VStack(alignment: .leading, spacing: 0) {
                   Text(person.name).lineLimit(1)
-                  Text("@\(person.username)").font(.footnote).foregroundStyle(Self.handleColor)
+                  Text("@\(person.username)").font(.footnote).foregroundStyle(.secondary)
                     .lineLimit(1)
                 }
               } else {

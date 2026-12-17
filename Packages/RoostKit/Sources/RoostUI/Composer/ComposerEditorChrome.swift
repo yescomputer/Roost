@@ -131,16 +131,19 @@
         .accessibilityIdentifier(identifier)
     }
 
-    /// The bar that takes the tools' place while a post waits before sending. It is chrome under
-    /// the editor like the capsule, so its text stops growing at the same size: at the largest
-    /// sizes in landscape a full-size bar would push its own Send now button and the editor's
-    /// header off screen. Its buttons show in the large content viewer instead. The bar keeps its
-    /// own height; the scrolling editor above it gives way.
+    /// The glass card that takes the tools' place while a post waits before sending: a fixed
+    /// control under the editor like the capsule, with the capsule's margins, so the bottom stays
+    /// floating glass instead of turning into a bar. Its text stops growing at the same size: at
+    /// the largest sizes in landscape a full-size card would push its own Send now button and
+    /// the editor's header off screen; its buttons show in the large content viewer instead. The
+    /// card keeps its own height; the scrolling editor above it gives way.
     func composerSendDelayBar() -> some View {
-      padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8)
+      padding(ReadingStyle.cardInset)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true).background(.bar)
+        .fixedSize(horizontal: false, vertical: true)
+        .floatingGlass(in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius))
+        .padding(.horizontal, 12).padding(.vertical, 6)
     }
   }
 

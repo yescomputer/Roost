@@ -207,6 +207,8 @@
     let service: AccountService
     /// Settings pages leave reading/write failures to the pages where they happened.
     var includeWriteFailures = true
+    /// The shell's notices, read only inside the host so a new one animates in its place.
+    var notices: NoticeHost? = nil
     /// The shell's notices, then `fallback` (Home's topic notice) when none of them shows.
     @ViewBuilder let publicationNotice: (_ fallback: HomeTopicFallbackNotice?) -> PublicationNotice
     @Environment(\.scenePhase) private var scenePhase
@@ -246,17 +248,17 @@
             .transition(
               unsafe reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
             )
+            // Any notice arriving, leaving or replacing another moves; each banner taps once by
+            // its tone as it arrives (`NoticeCardLayout`).
             .animation(
-              reduceMotion ? nil : ReadingStyle.motion,
-              value: Self.hasWriteNotice(
-                actions: actions, collections: collections, account: account))
+              ReadingStyle.motion(reduced: reduceMotion),
+              value: [
+                Self.hasWriteNotice(actions: actions, collections: collections, account: account)
+                  ? 1 : 0, notices?.revision ?? 0, topicFallback ? 1 : 0,
+              ])
           }
         }
         .onPreferenceChange(HomeTopicFallbackNoticeKey.self) { topicFallback = $0 }
-        // A change X did not confirm rolls back with one error tap, from the visible page only.
-        .sensoryFeedback(.error, trigger: actions.interactions.failureFeedback) { old, new in
-          new > old && current && includeWriteFailures && preferences?.haptics != false
-        }
         .onAppear { if !scope.valid { scope = FeedbackScope() } }
         .onDisappear {
           scope.valid = false

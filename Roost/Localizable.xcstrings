@@ -11397,18 +11397,18 @@
         }
       }
     },
-    "Local draft removed": {
+    "Local draft removed. You can undo until you close Drafts.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Local draft removed"
+            "value": "Local draft removed. You can undo until you close Drafts."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "本机草稿已移除"
+            "value": "本机草稿已移除，关闭草稿页前可以撤销。"
           }
         }
       }
@@ -30505,22 +30505,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "仍可导出设备与版本信息，以及可用的应用事件。"
-          }
-        }
-      }
-    },
-    "You can undo until you close Drafts.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You can undo until you close Drafts."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "关闭草稿页前可以撤销。"
           }
         }
       }

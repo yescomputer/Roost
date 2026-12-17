@@ -17,6 +17,14 @@ package enum NoticeTone {
     case .failure: .red
     }
   }
+  /// The tap a notice of this tone gives as it arrives.
+  var feedback: SensoryFeedback {
+    switch self {
+    case .success: .success
+    case .unknown: .warning
+    case .failure: .error
+    }
+  }
 }
 
 /// Persistent and nonmodal; people can keep reading, retry or dismiss at their own pace.
@@ -29,10 +37,11 @@ struct FeedbackBanner: View {
   var busy = false
   var action: Action? = nil
   var tone = NoticeTone.failure
-  let dismiss: () -> Void
+  /// Closes the notice; nil for one that stays until its own action or page ends it.
+  let dismiss: (() -> Void)?
   @Environment(\.dynamicTypeSize) private var dynamicType
   var body: some View {
-    NoticeCardLayout(stacked: dynamicType.isAccessibilitySize) {
+    NoticeCardLayout(stacked: dynamicType.isAccessibilitySize, tone: tone) {
       Label {
         Text(verbatim: message).font(.callout)
       } icon: {
@@ -48,7 +57,7 @@ struct FeedbackBanner: View {
         }
         .accessibilityIdentifier("feedback-retry")
       }
-      NoticeDismissButton(identifier: "feedback-dismiss", action: dismiss)
+      if let dismiss { NoticeDismissButton(identifier: "feedback-dismiss", action: dismiss) }
     }
     .accessibilityElement(children: .contain)
   }
@@ -78,6 +87,8 @@ package struct NoticeDismissButton: View {
 /// follow on their own line at the trailing edge, so they never squeeze the text.
 struct NoticeCardLayout<Message: View, Actions: View>: View {
   var stacked = false
+  /// What the notice reports; its arrival, or a change to another tone, taps once in that tone.
+  var tone: NoticeTone? = nil
   @ViewBuilder let message: Message
   @ViewBuilder let actions: Actions
   var body: some View {
@@ -96,6 +107,7 @@ struct NoticeCardLayout<Message: View, Actions: View>: View {
       }
     }
     .floatingNoticeCard()
+    .modifier(NoticeFeedback(tone: tone))
   }
   private var stackedLayout: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -109,17 +121,33 @@ struct NoticeCardLayout<Message: View, Actions: View>: View {
   }
 }
 
+/// One haptic per notice, by its tone, when the reader has haptics on: success, warning for an
+/// unknown result, error for a failure.
+private struct NoticeFeedback: ViewModifier {
+  let tone: NoticeTone?
+  @Environment(\.readingServices.preferences) private var preferences
+  @State private var reported: NoticeTone?
+  func body(content: Content) -> some View {
+    content
+      .onChange(of: tone, initial: true) { reported = tone }
+      .sensoryFeedback(trigger: reported) { _, new in
+        guard let new, preferences?.haptics != false else { return nil }
+        return new.feedback
+      }
+  }
+}
+
 extension View {
-  /// A bottom notice floats as a card in the safe area: inset from the screen's edges, with
-  /// the floating panel's continuous corner, a hairline and a soft shadow, a little above the
-  /// tab bar. It uses a plain material; glass belongs to fixed controls.
+  /// A bottom notice floats over the content as a glass card, like the floating tab bar under
+  /// it: the same side margins, the floating panel's corner, and the glass's own edge and
+  /// shadow. The text starts 16 pt in; the trailing × keeps about as much room to the edge
+  /// inside its 44 pt target.
   func floatingNoticeCard() -> some View {
     let shape = RoundedRectangle(cornerRadius: ReadingStyle.floatingRadius, style: .continuous)
-    return padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 2)
+    return padding(.leading, ReadingStyle.groupGap).padding(.trailing, ReadingStyle.inlineGap)
+      .padding(.vertical, ReadingStyle.lineGap)
       .frame(maxWidth: ReadingStyle.readingWidth)
-      .background(.regularMaterial, in: shape)
-      .hairline(in: shape)
-      .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
-      .padding(.horizontal, 14).padding(.bottom, 8)
+      .floatingGlass(in: shape)
+      .padding(.horizontal, ReadingStyle.pageInset).padding(.bottom, ReadingStyle.columnSpacing)
   }
 }

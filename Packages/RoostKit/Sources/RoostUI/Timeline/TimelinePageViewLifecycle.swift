@@ -627,8 +627,6 @@ private struct TimelineNewPostsOverlay: View {
   let reduceMotion: Bool
   let jumpToNewPosts: () -> Void
 
-  @Environment(\.dynamicTypeSize) private var dynamicType
-
   private var showsNewPostsNotice: Bool {
     guard model.hasNewPosts, onScreen, exposureEnabled, keyboardDepth == 0,
       query.timeline != .post, !model.isSearchingLoadedPosts
@@ -654,12 +652,10 @@ private struct TimelineNewPostsOverlay: View {
           }
           .font(.subheadline.weight(.semibold)).multilineTextAlignment(.center)
           .fixedSize(horizontal: false, vertical: true)
-          .padding(.horizontal, dynamicType.isAccessibilitySize ? 18 : 14)
-          .padding(.vertical, 8)
-          .background(.tint, in: Capsule())
-          .minimumTapTarget()
         }
-        .buttonStyle(.plain).foregroundStyle(.white)
+        // A tinted glass capsule floating over the posts, as other fixed controls are; the
+        // posts scroll on behind it with no bar of its own.
+        .buttonStyle(.glassProminent).controlSize(.large)
         .accessibilityIdentifier("timeline-new-posts")
         .background {
           GeometryReader { proxy in
@@ -668,16 +664,13 @@ private struct TimelineNewPostsOverlay: View {
           }
         }
         .padding(.horizontal, ReadingStyle.pageInset)
-        // The capsule's 44 pt target already leaves room around it.
-        .padding(.vertical, 2)
+        .padding(.vertical, ReadingStyle.columnSpacing)
         .frame(maxWidth: .infinity)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
         // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
         .transition(unsafe reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
       }
     }
-    .animation(reduceMotion ? nil : .default, value: showsNewPostsNotice)
+    .animation(ReadingStyle.motion(reduced: reduceMotion), value: showsNewPostsNotice)
   }
 }
 

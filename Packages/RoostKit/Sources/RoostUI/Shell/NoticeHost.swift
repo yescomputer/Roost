@@ -26,7 +26,9 @@ struct ShellFailedDeletion {
     case mediaSave(ShellMediaSaveNotice)
   }
 
-  private(set) var active: ActiveNotice?
+  private(set) var active: ActiveNotice? { didSet { revision &+= 1 } }
+  /// Counts every change of notice, so the bottom host animates one replacing another.
+  private(set) var revision = 0
   var retryingDeletion = false
 
   var resultNotice: PostResultNotice? {

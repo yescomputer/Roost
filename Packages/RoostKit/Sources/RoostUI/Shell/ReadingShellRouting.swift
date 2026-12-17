@@ -19,7 +19,8 @@
           .modifier(
             SceneNoticeHost(
               reader: features.reading.reader, actions: features.actions,
-              collections: features.collections, account: account, service: service
+              collections: features.collections, account: account, service: service,
+              notices: notices
             ) { fallback in
               publicationNotice(tab, fallback: fallback)
             }
@@ -63,7 +64,7 @@
               SceneNoticeHost(
                 reader: features.reading.reader, actions: features.actions,
                 collections: features.collections, account: account, service: service,
-                includeWriteFailures: !route.isSetting
+                includeWriteFailures: !route.isSetting, notices: notices
               ) { fallback in
                 publicationNotice(tab, fallback: fallback)
               }

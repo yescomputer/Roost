@@ -52,8 +52,6 @@ public final class PostInteractionsModel {
   }
   /// The newest change that failed or whose result is unknown, until the page has said so.
   public var failure: PostInteractionTarget?
-  /// Counts failed changes, so a page can play one error haptic for each.
-  public private(set) var failureFeedback = 0
   public var cacheWriteFailed = false
   public private(set) var cacheWriteFailures: Set<AccountRef> = []
   @ObservationIgnored private var observing: Task<Void, Never>?
@@ -130,7 +128,6 @@ public final class PostInteractionsModel {
     switch state {
     case .failed:
       failure = target
-      failureFeedback &+= 1
     case .unknown:
       // Not a failure: no error tap, and never a success one. A result restored after a
       // restart shows in place only; the notice is for a change sent from this page.

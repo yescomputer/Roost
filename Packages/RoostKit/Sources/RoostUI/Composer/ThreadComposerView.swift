@@ -344,28 +344,11 @@
       .animation(ReadingStyle.motion(reduced: reduceMotion), value: model.group.items.map(\.id))
     }
 
-    /// The thread's next part waits here, as X shows it: a smaller avatar on the line and a
-    /// prompt in the secondary colour.
     private var addPartRow: some View {
-      let layout = ReadingLayout(display.density)
-      return Button {
-        Task { await addPart() }
-      } label: {
-        HStack(spacing: layout.columnSpacing) {
-          ComposerAccountAvatar(
-            account: account, owner: model.owner, size: ReadingStyle.smallAvatar
-          )
-          .frame(width: ReadingStyle.avatar)
-          Text("Add to thread…").font(display.typography.body).foregroundStyle(.secondary)
-          Spacer(minLength: 0)
-        }
-        .frame(minHeight: ReadingStyle.minimumTap)
-        .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .disabled(!model.canAdd)
-      .id(ThreadComposerScrollPolicy.addPartRowID)
-      .accessibilityIdentifier("thread-add-part")
+      ComposerAddToThreadRow(owner: model.owner) { Task { await addPart() } }
+        .disabled(!model.canAdd)
+        .id(ThreadComposerScrollPolicy.addPartRowID)
+        .accessibilityIdentifier("thread-add-part")
     }
 
     private var failure: some View {

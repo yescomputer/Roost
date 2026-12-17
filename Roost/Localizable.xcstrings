@@ -993,22 +993,6 @@
         }
       }
     },
-    "Add a post to the thread": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add a post to the thread"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加条目"
-          }
-        }
-      }
-    },
     "Add a static image to every choice before posting. PNG, JPEG, HEIC and HEIF are supported.": {
       "localizations": {
         "en": {

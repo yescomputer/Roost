@@ -107,6 +107,11 @@
     /// The editor writes at the post text size (`ReadingTypography.bodySize`), so a draft reads
     /// as large as the post it becomes.
     static func font(_ size: CGFloat) -> UIFont { .systemFont(ofSize: size) }
+    /// The height at which an editor among others (a thread's part, an X draft) stops growing
+    /// and scrolls inside itself: about `lines` lines of post text.
+    static func maximumHeight(lines: Int = 12, bodySize: CGFloat) -> CGFloat {
+      font(bodySize).lineHeight * CGFloat(lines) + ComposerEditorPlaceholder.textInset * 2
+    }
     static func dismantleUIView(_ view: UITextView, coordinator: Coordinator) {
       coordinator.tearDown()
       view.delegate = nil

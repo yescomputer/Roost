@@ -275,6 +275,7 @@
   struct UnsentEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.readingAccount.composerAccount) private var account
+    @Environment(\.readingDisplay) private var display
     let model: UnsentPostsModel
     let post: UnsentPost?
     let kind: UnsentKind
@@ -286,8 +287,8 @@
     @State private var discarding = false
     @State private var deleting = false
     @State private var operation: LocalizedStringKey = "Saving…"
-    @FocusState private var textFocused: Bool
-    @State private var didFocus = false
+    /// The thread part with the keyboard; nil while the first post has it.
+    @State private var focusedThreadPart: UUID?
     private let original: UnsentContent
     @State private var originalDate: Date
     @State private var scheduleRange = ScheduleTime.range(now: .now)
@@ -338,85 +339,10 @@
     var body: some View {
       NavigationStack {
         VStack(spacing: 0) {
-          Form {
-            Section {
-              ComposerAccountHeader(account: account, owner: model.owner).listRow()
-            }
-            Section {
-              ZStack(alignment: .topLeading) {
-                if content.text?.isEmpty != false {
-                  Text("What would you like to share?").foregroundStyle(.secondary)
-                    .padding(.top, 8).padding(.leading, 5).allowsHitTesting(false)
-                }
-                TextEditor(
-                  text: Binding(
-                    get: { content.text ?? "" }, set: { content.fields["status"] = .string($0) })
-                ).font(.body).scrollContentBackground(.hidden).focused($textFocused)
-                  .accessibilityIdentifier("unsent-editor-text")
-              }
-              .frame(minHeight: 88).disabled(!editable)
-              if content.hasMedia || content.hasUnknownMedia {
-                Text(
-                  "The media is kept on X. Its preview cannot be fully restored here. Check the media on X before posting."
-                )
-                .accessibilityIdentifier("unsent-media-unavailable")
-              }
-              if !content.isRestorable {
-                Text(
-                  "Some content cannot be restored, so it cannot be overwritten. You can keep a local copy."
-                )
-              }
-              if content.replyTo != nil { Text("Reply target kept") }
-              if content.quoteURL != nil { Text("Quote target kept") }
-            } footer: {
-              // This editor sends text only; the post editor's schedule switch takes media.
-              if post == nil && kind == .scheduled {
-                Text("To schedule photos or video, turn on Schedule in a new post.")
-                  .accessibilityIdentifier("unsent-scheduled-media-hint")
-              }
-            }
-            if kind == .scheduled {
-              // Right under the text, where it is seen first. Keeping the timezone inside the
-              // same row preserves its visibility above the keyboard and bottom tools.
-              Section {
-                VStack(alignment: .leading, spacing: 6) {
-                  DatePicker(
-                    String(localized: "Date and time"), selection: $date,
-                    in: scheduleRange, displayedComponents: [.date, .hourAndMinute]
-                  )
-                  .frame(minHeight: ReadingStyle.minimumTap)
-                  .disabled(!editable)
-                  .reportComposerFrame("unsent-schedule-date")
-                  .accessibilityIdentifier("unsent-schedule-date")
-                  Text(ScheduleTime.zoneDescription(for: date))
-                    .foregroundStyle(.secondary)
-                    .reportComposerFrame("unsent-timezone")
-                    .accessibilityIdentifier("unsent-timezone")
-                    .id(zoneRevision)
-                }
-              } header: {
-                Text("Send time")
-              } footer: {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                  if (try? ScheduleTime.seconds(date, now: context.date)) == nil {
-                    Text("Choose a time within the next 18 months.")
-                      .accessibilityIdentifier("unsent-schedule-invalid")
-                  }
-                }
-              }
-            }
-            UnsentDisclosureOptions(content: $content, editable: editable)
-            if let parts = content.thread {
-              UnsentThreadSection(
-                content: $content, partIDs: $threadPartIDs, parts: parts, editable: editable,
-                metrics: metrics)
-            }
-            if post != nil, kind == .draft, content.thread?.isEmpty == false {
-              Text("You can save this thread here. Publish it on X.")
-            }
+          ScrollView {
+            editorContent
+              .padding(.vertical, ReadingStyle.rowTop).readingColumn()
           }
-          .listSectionSpacing(12)
-          .contentMargins(.top, 8, for: .scrollContent)
           .scrollDismissesKeyboard(.interactively)
           .pageStatusBars(edge: .top) {
             if model.busy || snapshot != nil || model.actionFailed
@@ -442,17 +368,11 @@
           // behind the bottom tools.
           tools
         }
-        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
         .background {
           UnsentEditorMetricsObserver(
             metrics: metrics, owner: model.owner, content: content, partIDs: threadPartIDs)
         }
-        .onAppear {
-          guard !didFocus else { return }
-          didFocus = true
-          model.dismissLocalCopyResult()
-          if post == nil && local == nil { textFocused = true }
-        }
+        .onAppear { model.dismissLocalCopyResult() }
         .navigationTitle(editorTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -507,16 +427,134 @@
         }
       }.accessibilityIdentifier("unsent-editor")
     }
-    /// The count and the secondary actions (the local copy, and Delete once saved) sit in the
-    /// bottom tools, as in the post editor, so the bar keeps a centred title and one action.
-    private var tools: some View {
-      HStack(spacing: 12) {
-        Spacer(minLength: 0)
-        UnsentEditorRootRemainingCount(
-          metrics: metrics,
-          text: content.text ?? "",
-          identifier: "unsent-remaining"
+    /// The post editor's container: who is posting, the text in its editor, then the send time,
+    /// options and an X thread's parts, each with its avatar and the conversation line.
+    private var editorContent: some View {
+      VStack(alignment: .leading, spacing: ReadingLayout(display.density).moduleSpacing) {
+        if content.thread != nil {
+          VStack(alignment: .leading, spacing: 0) {
+            ComposerThreadColumn(owner: model.owner) {
+              ComposerThreadTitle(owner: model.owner) { EmptyView() }
+                .accessibilityLabel(Text("Part \(1)"))
+              rootText
+            }
+            if let parts = content.thread {
+              UnsentThreadSection(
+                content: $content, partIDs: $threadPartIDs, parts: parts, owner: model.owner,
+                editable: editable
+              ) { partID, focused in
+                if focused {
+                  focusedThreadPart = partID
+                } else if focusedThreadPart == partID {
+                  focusedThreadPart = nil
+                }
+              }
+            }
+          }
+        } else {
+          ComposerAccountHeader(account: account, owner: model.owner)
+          rootText
+        }
+        notes
+        if kind == .scheduled { sendTime }
+        UnsentDisclosureOptions(content: $content, editable: editable)
+        if post != nil, kind == .draft, content.thread?.isEmpty == false {
+          Text("You can save this thread here. Publish it on X.")
+            .font(.footnote).foregroundStyle(.secondary)
+        }
+      }
+    }
+
+    private var rootText: some View {
+      ComposerPlainTextEditor(
+        text: Binding(
+          get: { content.text ?? "" }, set: { content.fields["status"] = .string($0) }),
+        identifier: "unsent-editor-text",
+        focusesOnAppear: post == nil && local == nil,
+        focusChanged: { if $0 { focusedThreadPart = nil } }
+      )
+      .disabled(!editable)
+    }
+
+    /// What this editor keeps but cannot show, and what it cannot do here.
+    @ViewBuilder private var notes: some View {
+      if content.hasMedia || content.hasUnknownMedia {
+        StatusRow(
+          tone: .unknown,
+          Text(
+            "The media is kept on X. Its preview cannot be fully restored here. Check the media on X before posting."
+          )
         )
+        .accessibilityIdentifier("unsent-media-unavailable")
+      }
+      if !content.isRestorable {
+        StatusRow(
+          tone: .unknown,
+          Text(
+            "Some content cannot be restored, so it cannot be overwritten. You can keep a local copy."
+          ))
+      }
+      if content.replyTo != nil {
+        Text("Reply target kept").font(.footnote).foregroundStyle(.secondary)
+      }
+      if content.quoteURL != nil {
+        Text("Quote target kept").font(.footnote).foregroundStyle(.secondary)
+      }
+      // This editor sends text only; the post editor's schedule switch takes media.
+      if post == nil && kind == .scheduled {
+        Text("To schedule photos or video, turn on Schedule in a new post.")
+          .font(.footnote).foregroundStyle(.secondary)
+          .accessibilityIdentifier("unsent-scheduled-media-hint")
+      }
+    }
+
+    /// Right under the text, where it is seen first, with the timezone beside the date so both
+    /// stay above the keyboard and the tools.
+    private var sendTime: some View {
+      VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
+        ComposerFieldTitle(Text("Send time"))
+        DatePicker(
+          String(localized: "Date and time"), selection: $date,
+          in: scheduleRange, displayedComponents: [.date, .hourAndMinute]
+        )
+        .frame(minHeight: ReadingStyle.minimumTap)
+        .disabled(!editable)
+        .reportComposerFrame("unsent-schedule-date")
+        .accessibilityIdentifier("unsent-schedule-date")
+        Text(ScheduleTime.zoneDescription(for: date))
+          .font(.footnote).foregroundStyle(.secondary)
+          .reportComposerFrame("unsent-timezone")
+          .accessibilityIdentifier("unsent-timezone")
+          .id(zoneRevision)
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+          if (try? ScheduleTime.seconds(date, now: context.date)) == nil {
+            StatusRow(tone: .failure, Text("Choose a time within the next 18 months."))
+              .accessibilityIdentifier("unsent-schedule-invalid")
+          }
+        }
+      }
+    }
+
+    /// The count of the post being written and the secondary actions (the local copy, and
+    /// Delete once saved) sit in the bottom tools, as in the post editor, so the bar keeps a
+    /// centred title and one action.
+    private var tools: some View {
+      HStack(spacing: ReadingStyle.columnSpacing) {
+        Spacer(minLength: 0)
+        if let focusedThreadPart, let parts = content.thread,
+          let index = threadPartIDs.firstIndex(of: focusedThreadPart), parts.indices.contains(index)
+        {
+          UnsentThreadPartRemainingCount(
+            metrics: metrics, partID: focusedThreadPart,
+            text: parts[index]["status"]?.stringValue ?? "", partIDs: threadPartIDs,
+            identifier: "unsent-thread-remaining-\(index)")
+        } else {
+          UnsentEditorRootRemainingCount(
+            metrics: metrics,
+            text: content.text ?? "",
+            identifier: "unsent-remaining"
+          )
+        }
         Menu {
           Button("Save a local copy", systemImage: "square.and.arrow.down", action: saveLocalCopy)
             .disabled(locked).accessibilityIdentifier("unsent-save-local")
@@ -530,8 +568,7 @@
               .accessibilityIdentifier("unsent-delete")
           }
         } label: {
-          Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
-            .minimumTapTarget()
+          Label("More", systemImage: "ellipsis").labelStyle(.iconOnly).composerTool()
         }
         .accessibilityShowsLargeContentViewer()
         .accessibilityIdentifier("unsent-actions")
@@ -684,8 +721,9 @@
             in: scheduleRange, displayedComponents: [.date, .hourAndMinute]
           )
           .accessibilityIdentifier("composer-schedule-date")
-          Text(ScheduleTime.zoneDescription(for: date)).accessibilityIdentifier(
-            "composer-schedule-timezone")
+          Text(ScheduleTime.zoneDescription(for: date))
+            .font(.footnote).foregroundStyle(.secondary)
+            .accessibilityIdentifier("composer-schedule-timezone")
           TimelineView(.periodic(from: .now, by: 1)) { _ in
             if (try? ScheduleTime.seconds(date, now: .now)) == nil {
               Text("Choose a time within the next 18 months.")

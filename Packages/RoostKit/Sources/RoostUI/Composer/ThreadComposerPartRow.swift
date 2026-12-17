@@ -34,60 +34,49 @@
     let onMove: (_ up: Bool) -> Void
     let onRemove: () -> Void
     @ViewBuilder let recoveryStatus: () -> RecoveryStatus
-    @Environment(\.readingAccount.composerAccount) private var account
     @Environment(\.readingDisplay) private var display
     @State private var focused = false
 
     var body: some View {
       let layout = ReadingLayout(display.density)
-      HStack(alignment: .top, spacing: layout.columnSpacing) {
-        ComposerAccountAvatar(account: account, owner: model.owner)
+      ComposerThreadColumn(owner: model.owner) {
+        title
         VStack(alignment: .leading, spacing: layout.componentSpacing) {
-          title
-          VStack(alignment: .leading, spacing: layout.componentSpacing) {
-            if confirmed != nil {
-              Text(item.text).font(display.typography.body)
-                .readingLineSpacing(item.text).textSelection(.enabled)
-            } else {
-              ThreadPartEditor(
-                model: model, itemID: item.id,
-                enabled: canEdit || keepFieldEnabled, focusRequest: focusRequest,
-                focusChanged: { value in
-                  focused = value
-                  focusChanged(value)
-                })
-            }
-          }
-          .onGeometryChange(for: ThreadComposerVerticalSpan.self) { proxy in
-            let frame = proxy.frame(in: .named(listSpace))
-            return ThreadComposerVerticalSpan(minY: frame.minY, maxY: frame.maxY)
-          } action: { previous, current in
-            geometryStore.editorSpans[item.id] = current
-            if focused, abs(current.height - previous.height) > 0.5 {
-              onFocusedEditorHeightChanged(item.id)
-            }
-          }
-          if showsRecoveryStatus { recoveryStatus() }
-          if !item.attachments.isEmpty { attachments }
-          if let confirmation = confirmed,
-            let url = CanonicalLink.post(confirmation.post, username: nil)
-          {
-            Button {
-              onOpenPostedPart(url)
-            } label: {
-              Text("Open posted part").font(.footnote).overhangingTarget()
-            }
-            .disabled(closeDisabled).buttonStyle(.borderless)
-            .accessibilityIdentifier("thread-open-part-" + item.id.uuidString)
+          if confirmed != nil {
+            Text(item.text).font(display.typography.body)
+              .readingLineSpacing(item.text).textSelection(.enabled)
+          } else {
+            ThreadPartEditor(
+              model: model, itemID: item.id,
+              enabled: canEdit || keepFieldEnabled, focusRequest: focusRequest,
+              focusChanged: { value in
+                focused = value
+                focusChanged(value)
+              })
           }
         }
-      }
-      .padding(.bottom, layout.moduleSpacing)
-      // From under this part's avatar to just above the next one's, as in a conversation.
-      .overlay(alignment: .topLeading) {
-        TimelineConversationLineSegment(dashed: false)
-          .padding(.top, ReadingStyle.avatar + ReadingStyle.inlineGap)
-          .padding(.bottom, ReadingStyle.inlineGap)
+        .onGeometryChange(for: ThreadComposerVerticalSpan.self) { proxy in
+          let frame = proxy.frame(in: .named(listSpace))
+          return ThreadComposerVerticalSpan(minY: frame.minY, maxY: frame.maxY)
+        } action: { previous, current in
+          geometryStore.editorSpans[item.id] = current
+          if focused, abs(current.height - previous.height) > 0.5 {
+            onFocusedEditorHeightChanged(item.id)
+          }
+        }
+        if showsRecoveryStatus { recoveryStatus() }
+        if !item.attachments.isEmpty { attachments }
+        if let confirmation = confirmed,
+          let url = CanonicalLink.post(confirmation.post, username: nil)
+        {
+          Button {
+            onOpenPostedPart(url)
+          } label: {
+            Text("Open posted part").font(.footnote).overhangingTarget()
+          }
+          .disabled(closeDisabled).buttonStyle(.borderless)
+          .accessibilityIdentifier("thread-open-part-" + item.id.uuidString)
+        }
       }
       .onGeometryChange(for: ThreadComposerVerticalSpan.self) { proxy in
         let frame = proxy.frame(in: .named(listSpace))
@@ -102,15 +91,7 @@
 
     /// The name as a post's header shows it, then where the part stands and its menu.
     private var title: some View {
-      let identity = account?.owner == model.owner ? account : nil
-      return HStack(alignment: .firstTextBaseline, spacing: PostRowMetrics.headerNameBadgeSpacing) {
-        Text(identity?.name ?? String(localized: "Your account")).font(ReadingStyle.name)
-          .lineLimit(1).layoutPriority(1)
-        if let username = identity?.username {
-          Text("@\(username)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
-            .lineLimit(1)
-        }
-        Spacer(minLength: ReadingStyle.columnSpacing)
+      ComposerThreadTitle(owner: model.owner) {
         if confirmed != nil {
           StatusRow(tone: .success, Text("Posted")).fixedSize()
         } else if let partStatus {
@@ -118,7 +99,6 @@
         }
         if confirmed == nil { menu }
       }
-      .accessibilityElement(children: .combine)
       .accessibilityLabel(Text("Part \(index + 1)"))
     }
 
@@ -162,6 +142,99 @@
     }
   }
 
+  /// One post of a thread in an editor: the account's avatar beside the post, with the
+  /// timeline's conversation line from under the avatar to just above the next one's.
+  struct ComposerThreadColumn<Content: View>: View {
+    let owner: AccountRef
+    @ViewBuilder let content: Content
+    @Environment(\.readingAccount.composerAccount) private var account
+    @Environment(\.readingDisplay.density) private var density
+
+    var body: some View {
+      let layout = ReadingLayout(density)
+      HStack(alignment: .top, spacing: layout.columnSpacing) {
+        ComposerAccountAvatar(account: account, owner: owner)
+        VStack(alignment: .leading, spacing: layout.componentSpacing) { content }
+      }
+      .padding(.bottom, layout.moduleSpacing)
+      .overlay(alignment: .topLeading) {
+        TimelineConversationLineSegment(dashed: false)
+          .padding(.top, ReadingStyle.avatar + ReadingStyle.inlineGap)
+          .padding(.bottom, ReadingStyle.inlineGap)
+      }
+    }
+  }
+
+  /// A thread post's first line: the name and handle as a post's header shows them, then
+  /// `trailing` (its state and its actions) at the end.
+  struct ComposerThreadTitle<Trailing: View>: View {
+    let owner: AccountRef
+    @ViewBuilder let trailing: Trailing
+    @Environment(\.readingAccount.composerAccount) private var account
+
+    var body: some View {
+      let identity = account?.owner == owner ? account : nil
+      HStack(alignment: .firstTextBaseline, spacing: PostRowMetrics.headerNameBadgeSpacing) {
+        Text(identity?.name ?? String(localized: "Your account")).font(ReadingStyle.name)
+          .lineLimit(1).layoutPriority(1)
+        if let username = identity?.username {
+          Text("@\(username)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+        Spacer(minLength: ReadingStyle.columnSpacing)
+        trailing
+      }
+      .accessibilityElement(children: .combine)
+    }
+  }
+
+  /// Where a thread's next post goes, as X shows it: a smaller avatar on the line and a prompt
+  /// in the secondary colour, across the row.
+  struct ComposerAddToThreadRow: View {
+    let owner: AccountRef
+    let action: () -> Void
+    @Environment(\.readingAccount.composerAccount) private var account
+    @Environment(\.readingDisplay) private var display
+
+    var body: some View {
+      Button(action: action) {
+        HStack(spacing: ReadingLayout(display.density).columnSpacing) {
+          ComposerAccountAvatar(account: account, owner: owner, size: ReadingStyle.smallAvatar)
+            .frame(width: ReadingStyle.avatar)
+          Text("Add to thread…").font(display.typography.body).foregroundStyle(.secondary)
+          Spacer(minLength: 0)
+        }
+        .frame(minHeight: ReadingStyle.minimumTap)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+    }
+  }
+
+  /// Plain post text in the post editor's own editor and placeholder, for an editor that has no
+  /// mention suggestions (an X draft or scheduled post and its thread).
+  struct ComposerPlainTextEditor: View {
+    @Binding var text: String
+    let identifier: String
+    var focusesOnAppear = false
+    var focusChanged: ((Bool) -> Void)? = nil
+    @State private var selection = TextOffsets(0, 0)
+    @State private var isComposing = false
+    @Environment(\.readingDisplay.typography) private var typography
+
+    var body: some View {
+      ComposerTextEditor(
+        text: $text, selection: $selection, isComposing: $isComposing,
+        focusChanged: focusChanged, tracksCaret: false,
+        maximumHeight: ComposerTextEditor.maximumHeight(bodySize: typography.bodySize),
+        focusesOnAppear: focusesOnAppear, identifier: identifier
+      )
+      .overlay(alignment: .topLeading) {
+        if text.isEmpty { ComposerEditorPlaceholder(title: "What would you like to share?") }
+      }
+    }
+  }
+
   /// A part's text in the post editor's own editor: the post text size, @ and # in the accent,
   /// and the same mention and topic suggestions, listed under the text.
   struct ThreadPartEditor: View {
@@ -196,9 +269,7 @@
         ComposerTextEditor(
           text: $bindable[partText: itemID], selection: $selection, isComposing: $isComposing,
           replacement: replacement, focusChanged: focusChanged, tracksCaret: false,
-          // About twelve lines, then the part scrolls inside itself.
-          maximumHeight: ComposerTextEditor.font(typography.bodySize).lineHeight * 12
-            + ComposerEditorPlaceholder.textInset * 2,
+          maximumHeight: ComposerTextEditor.maximumHeight(bodySize: typography.bodySize),
           focusesOnAppear: false, focusRequest: focusRequest,
           identifier: "thread-text-" + itemID.uuidString
         )

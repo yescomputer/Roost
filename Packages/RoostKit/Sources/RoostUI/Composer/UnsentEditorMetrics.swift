@@ -305,7 +305,8 @@ import RoostText
     var body: some View {
       ComposerRemainingCount(
         remaining: metrics.displayThreadPartRemaining(id: partID, text: text, partIDs: partIDs),
-        identifier: identifier)
+        identifier: identifier
+      ).inEditorTools()
     }
   }
 
@@ -328,7 +329,7 @@ import RoostText
     var body: some View {
       if showsPublishAction {
         Button(role: .confirm, action: publishSavedDraft) {
-          ComposerPrimaryActionLabel(title: "Publish post")
+          ComposerPrimaryActionLabel(title: "Publish")
         }
         .disabled(
           metrics.isDisplayPublishDisabled(

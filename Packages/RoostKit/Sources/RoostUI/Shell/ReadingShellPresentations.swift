@@ -1,10 +1,12 @@
 #if canImport(UIKit)
+  import Combine
   import RoostApplication
   import Foundation
   import RoostDomain
   import RoostIdentity
   import RoostPlatform
   import SwiftUI
+  import UIKit
 
   extension ReadingShell {
     func noticeLifecycle<Content: View>(_ content: Content) -> some View {
@@ -33,17 +35,10 @@
           else { return }
           notices.resultNotice = notice
         }
-        .task(id: notices.resultNotice?.id) {
-          // Notices with something to open stay until dismissed; the rest (deleted, X draft,
-          // scheduled, or a saved draft while Drafts is open) need no follow-up.
-          guard let notice = notices.resultNotice, notice.post == nil,
-            notice.kind != .draftSaved || router.browsingDrafts != nil
-              || (navigation.selectedTab == .drafts && navigation.stack(.drafts).path.isEmpty)
-          else { return }
-          try? await Task.sleep(for: .seconds(5))
-          guard !Task.isCancelled, notices.resultNotice?.id == notice.id else { return }
-          notices.resultNotice = nil
-        }
+        .modifier(
+          PostResultNoticeLifecycle(
+            notices: notices, navigation: navigation, draftsPresented: router.browsingDrafts != nil)
+        )
     }
     /// Builds this pass's action handlers with explicit context captures (never `self` or
     /// `actions`); `ShellActionsAnchor` retains the object for the view tree's lifetime while
@@ -564,6 +559,74 @@
         communityReader: features.reading.reader,
         threadMediaPolicy: features.availability.threadMediaPolicy,
         uploads: features.availability.uploads)
+    }
+  }
+
+  private struct PostResultNoticeLifecycle: ViewModifier {
+    private struct TimerKey: Equatable {
+      let id: UUID?
+      let isForeground: Bool
+      let voiceOverRunning: Bool
+      let draftsVisible: Bool
+    }
+
+    let notices: NoticeHost
+    let navigation: SceneNavigation
+    let draftsPresented: Bool
+    @Environment(\.scenePhase) private var scenePhase
+    // The iOS 27 SDK declares the `UIAccessibility` namespace unsafe; these reads copy a Bool.
+    @State private var voiceOverRunning = unsafe UIAccessibility.isVoiceOverRunning
+    @State private var origin: (id: UUID, location: PostResultNoticeLocation)?
+
+    private var currentLocation: PostResultNoticeLocation {
+      PostResultNoticeLocation(
+        tab: navigation.selectedTab, path: navigation.stack(navigation.selectedTab).path)
+    }
+    private var draftsVisible: Bool {
+      draftsPresented
+        || (navigation.selectedTab == .drafts && navigation.stack(.drafts).path.isEmpty)
+    }
+    private var timerKey: TimerKey {
+      TimerKey(
+        id: notices.resultNotice?.id, isForeground: scenePhase == .active,
+        voiceOverRunning: voiceOverRunning, draftsVisible: draftsVisible)
+    }
+
+    func body(content: Content) -> some View {
+      content
+        .onReceive(
+          NotificationCenter.default.publisher(
+            for: unsafe UIAccessibility.voiceOverStatusDidChangeNotification)
+        ) { _ in
+          voiceOverRunning = unsafe UIAccessibility.isVoiceOverRunning
+        }
+        .onChange(of: scenePhase) {
+          if scenePhase == .active {
+            voiceOverRunning = unsafe UIAccessibility.isVoiceOverRunning
+          }
+        }
+        .onChange(of: notices.resultNotice?.id, initial: true) {
+          origin = notices.resultNotice.map { ($0.id, currentLocation) }
+        }
+        .onChange(of: currentLocation) {
+          guard let notice = notices.resultNotice, let origin, origin.id == notice.id,
+            notice.shouldDismissOnNavigation(from: origin.location, to: currentLocation)
+          else { return }
+          notices.resultNotice = nil
+        }
+        .task(id: timerKey) {
+          // Publication notices with a post link stay for 10 s; other auto-dismissing notices
+          // (deleted, X draft, scheduled, or a saved draft while Drafts is open) stay for 5 s.
+          // VoiceOver disables auto-dismiss, and background time is excluded (the full delay
+          // restarts when the scene returns to the foreground).
+          guard scenePhase == .active, let notice = notices.resultNotice,
+            let delay = notice.autoDismissDelay(
+              draftsVisible: draftsVisible, voiceOverRunning: voiceOverRunning)
+          else { return }
+          try? await Task.sleep(for: delay)
+          guard !Task.isCancelled, notices.resultNotice?.id == notice.id else { return }
+          notices.resultNotice = nil
+        }
     }
   }
 #endif

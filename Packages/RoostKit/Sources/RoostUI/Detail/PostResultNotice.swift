@@ -4,6 +4,11 @@ import RoostDomain
 import RoostIdentity
 import SwiftUI
 
+nonisolated struct PostResultNoticeLocation: Equatable, Sendable {
+  let tab: AppTab
+  let path: [AppRoute]
+}
+
 nonisolated struct PostResultNotice: Equatable {
   enum Kind: Equatable {
     case post, reply, quote, thread, deleted, xDraft, localCopy, localCopyFailed, draftSaved
@@ -56,6 +61,33 @@ nonisolated struct PostResultNotice: Equatable {
     self.init(owner: owner, tab: tab, kind: kind)
   }
   func visible(owner: AccountRef, tab: AppTab) -> Bool { self.owner == owner && self.tab == tab }
+
+  /// Returns how long the notice stays visible before auto-dismissing, or `nil` when it remains
+  /// until manually dismissed. Publication notices with a post link stay for 10 s; other
+  /// auto-dismissing notices stay for 5 s; VoiceOver disables auto-dismiss entirely.
+  func autoDismissDelay(draftsVisible: Bool, voiceOverRunning: Bool) -> Duration? {
+    if voiceOverRunning { return nil }
+    if post != nil {
+      switch kind {
+      case .post, .reply, .quote, .thread: return .seconds(10)
+      default: return nil
+      }
+    }
+    guard kind != .draftSaved || draftsVisible else { return nil }
+    return .seconds(5)
+  }
+
+  /// Dismisses publication notices with a post link once the reader switches tabs or pushes/pops
+  /// a route so the banner does not linger across unrelated pages.
+  func shouldDismissOnNavigation(
+    from origin: PostResultNoticeLocation, to current: PostResultNoticeLocation
+  ) -> Bool {
+    guard post != nil else { return false }
+    switch kind {
+    case .post, .reply, .quote, .thread: return origin != current
+    default: return false
+    }
+  }
   var title: LocalizedStringKey {
     switch kind {
     case .post: "Post published"

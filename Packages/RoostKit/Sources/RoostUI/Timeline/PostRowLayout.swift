@@ -165,47 +165,29 @@ nonisolated enum PostRowLayoutCalculator {
         containerWidth: containerW, isRTL: input.isRTL)
     }
 
-    var outerY = readingLayout.rowTop
-    var hasOuterItem = false
-
-    // 1. Optional Pinned label (inside outer VStack with spacing = moduleSpacing)
-    var pinnedRect: CGRect?
-    if input.isPinned {
-      let pinnedH = snap(
-        PostRowFontMetrics.textStyleLineHeight(style: .caption, dynamicType: input.dynamicType))
-      pinnedRect = rect(leadingX: innerX, y: outerY, width: innerW, height: pinnedH)
-      outerY += pinnedH
-      hasOuterItem = true
-    }
-
-    if hasOuterItem {
-      outerY += readingLayout.moduleSpacing
-    }
-
-    // 2. Post VStack (spacing = componentSpacing): optional Reposted-by + HStack(avatar, content)
-    var postY = outerY
-    var repostedByRect: CGRect?
-    if input.post.repostedBy != nil {
-      let leadOffset = PostRowMetrics.repostedByLeadingOffset(
-        density: input.density, isAccessibilitySize: false)
+    // 1. Social context lines ("Pinned", "Name reposted"), as `PostSocialContextLabel` lays
+    // them out: the symbol in the avatar column, a 32 pt target hanging into the margins.
+    var postY = readingLayout.rowTop
+    func socialContextRect() -> CGRect {
       let metaH = snap(
         PostRowFontMetrics.systemLineHeight(size: input.typography.metadataSize, weight: .medium))
-      let h = max(PostRowMetrics.repostedByMinHeight, metaH)
-      let overhang = PostRowMetrics.repostedByOverhang(density: input.density)
-      repostedByRect = rect(
-        leadingX: innerX + leadOffset, y: postY - overhang.top,
-        width: max(1, innerW - leadOffset), height: h)
+      let h = max(PostRowMetrics.socialContextMinHeight, metaH)
+      let overhang = PostRowMetrics.socialContextOverhang(density: input.density)
+      let line = rect(leadingX: innerX, y: postY - overhang.top, width: innerW, height: h)
       postY += h - overhang.top - overhang.bottom + readingLayout.componentSpacing
+      return line
     }
+    let pinnedRect = input.isPinned ? socialContextRect() : nil
+    let repostedByRect = input.post.repostedBy != nil ? socialContextRect() : nil
 
-    // 3. Avatar column
+    // 2. Avatar column
     let avatarRect: CGRect? =
       hasAvatar
       ? rect(
         leadingX: innerX, y: postY, width: ReadingStyle.avatar, height: ReadingStyle.avatar)
       : nil
 
-    // 4. Content column VStack (spacing = componentSpacing)
+    // 3. Content column VStack (spacing = componentSpacing)
     var contentY = postY
     var hasContentItem = false
     func advanceContent() {
@@ -224,7 +206,7 @@ nonisolated enum PostRowLayoutCalculator {
       contentY += h
     }
 
-    // 4a. Author header row + trailing menu overlay
+    // 3a. Author header row + trailing menu overlay
     var headerRowRect: CGRect?
     var headerMenuRect: CGRect?
     if input.post.author != nil {
@@ -252,7 +234,7 @@ nonisolated enum PostRowLayoutCalculator {
       contentY += menuSize
     }
 
-    // 4b. "Replying to @handle"
+    // 3b. "Replying to @handle"
     var replyingToRect: CGRect?
     if input.showsReplyingTo {
       advanceContent()
@@ -261,7 +243,7 @@ nonisolated enum PostRowLayoutCalculator {
       contentY += h
     }
 
-    // 4c. Translation row (with SwiftUI-matching negative vertical padding)
+    // 3c. Translation row (with SwiftUI-matching negative vertical padding)
     var translationLayoutRect: CGRect?
     var translationHitRect: CGRect?
     if input.hasTranslationControls {
@@ -281,7 +263,7 @@ nonisolated enum PostRowLayoutCalculator {
       contentY += netH
     }
 
-    // 4d. Body text + optional collapse button
+    // 3d. Body text + optional collapse button
     var bodyRect: CGRect?
     var bodyLayout: PostTextLayout?
     var collapseButtonRect: CGRect?
@@ -323,7 +305,7 @@ nonisolated enum PostRowLayoutCalculator {
       }
     }
 
-    // 4e. Bilingual translation block
+    // 3e. Bilingual translation block
     var bilingualBarRect: CGRect?
     var bilingualTextRect: CGRect?
     var bilingualLayout: PostTextLayout?
@@ -348,7 +330,7 @@ nonisolated enum PostRowLayoutCalculator {
       contentY += topPad + resolved.height
     }
 
-    // 4f. Link card
+    // 3f. Link card
     var cardRect: CGRect?
     if let cardH = input.cardHeight, cardH > 0 {
       advanceContent()
@@ -356,7 +338,7 @@ nonisolated enum PostRowLayoutCalculator {
       contentY += cardH
     }
 
-    // 4g. Media section
+    // 3g. Media section
     var mediaRect: CGRect?
     var mediaItemSizes: [CGSize] = []
     if !input.post.media.isEmpty {
@@ -400,7 +382,7 @@ nonisolated enum PostRowLayoutCalculator {
       }
     }
 
-    // 4h. Quote card
+    // 3h. Quote card
     var quoteRect: CGRect?
     var quoteLayout: PostRowLayout.QuoteLayout?
     if let quote = input.post.quote {
@@ -417,7 +399,7 @@ nonisolated enum PostRowLayoutCalculator {
       contentY += qLayout.cardSize.height
     }
 
-    // 4i. Action bar (with SwiftUI-matching negative top/bottom padding)
+    // 3i. Action bar (with SwiftUI-matching negative top/bottom padding)
     var actionBarLayoutRect: CGRect?
     var actionBarFrame: CGRect?
     var actionItemFrames: [CGRect] = []
@@ -448,7 +430,7 @@ nonisolated enum PostRowLayoutCalculator {
     let hStackBottom = max(avatarRect?.maxY ?? postY, contentY)
     var finalY = hStackBottom
 
-    // 5. Optional Bookmarks removal notice (sibling in outer VStack with spacing = moduleSpacing)
+    // 4. Optional Bookmarks removal notice (sibling in outer VStack with spacing = moduleSpacing)
     var bookmarkRemovedRect: CGRect?
     if input.bookmarkRemovedVisible {
       finalY += readingLayout.moduleSpacing

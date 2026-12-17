@@ -33,6 +33,8 @@ struct TimelinePostView: View {
   var child: String? = nil
   var rowStateItem: TimelineRowStateKey.Item? = nil
   var conversationConnection: TimelineConversationConnection = .none
+  /// A post pinned to the top of its author's profile says so above its header.
+  var pinned = false
   /// The post a post page is about; a reply to it needs no "Replying to" line.
   var focalPostID: String? = nil
   @Environment(\.readingDisplay) var display
@@ -161,29 +163,18 @@ struct TimelinePostView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         } else {
           VStack(alignment: .leading, spacing: ReadingLayout(density).componentSpacing) {
+            if pinned {
+              PostSocialContextLabel(title: Text("Pinned"), systemImage: "pin")
+                .accessibilityIdentifier("post-pinned")
+            }
             if let name = post.repostedBy {
               Button {
                 if let user = post.repostedByUser { openRoute?.open(.user(.id(user))) }
               } label: {
-                // Full width and taller than the caption, so a near miss does not open the post.
-                Label("\(name) reposted", systemImage: "arrow.2.squarepath")
-                  .frame(
-                    maxWidth: .infinity, minHeight: PostRowMetrics.repostedByMinHeight,
-                    alignment: .leading
-                  )
-                  .contentShape(Rectangle())
-              }.buttonStyle(.plain).font(typography.metadata.weight(.medium))
-                .foregroundStyle(.secondary)
-                .padding(
-                  .leading,
-                  PostRowMetrics.repostedByLeadingOffset(
-                    density: density, isAccessibilitySize: dynamicType.isAccessibilitySize)
-                )
+                PostSocialContextLabel(
+                  title: Text("\(name) reposted"), systemImage: "arrow.2.squarepath")
+              }.buttonStyle(.plain)
                 .disabled(post.repostedByUser == nil).accessibilityIdentifier("post-reposted-by")
-                // The target hangs into the margins, so the row is about as tall as its line.
-                .padding(.top, dynamicType.isAccessibilitySize ? 0 : -repostedByOverhang.top)
-                .padding(
-                  .bottom, dynamicType.isAccessibilitySize ? 0 : -repostedByOverhang.bottom)
             }
             HStack(alignment: .top, spacing: ReadingLayout(density).columnSpacing) {
               // A focused post spans the column: its avatar moves into the header row.
@@ -636,9 +627,6 @@ struct TimelinePostView: View {
           .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
       }
     }
-  }
-  var repostedByOverhang: (top: CGFloat, bottom: CGFloat) {
-    PostRowMetrics.repostedByOverhang(density: density)
   }
   /// The name, its badge and the handle on one line. The badge always shows and the name keeps
   /// its room before the handle, which shows whole or not at all.

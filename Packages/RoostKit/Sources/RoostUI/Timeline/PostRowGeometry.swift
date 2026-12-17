@@ -21,7 +21,9 @@ nonisolated enum PostRowMetrics {
   static let headerMenuGap: CGFloat = 6
   static let headerMenuHitSize = ReadingStyle.minimumTap
   static let headerNameBadgeSpacing: CGFloat = 4
-  static let repostedByMinHeight: CGFloat = 32
+  /// A social context line ("Pinned", "Name reposted") is a 32 pt target, short of 44 so a
+  /// near miss above the author opens the post rather than the reposter.
+  static let socialContextMinHeight: CGFloat = 32
   static let translationMinHeight = PostActionBarGeometry.boundedMinimumDimension
   static let translationOverhang: CGFloat = 6
   static let bilingualBarWidth: CGFloat = 3
@@ -64,12 +66,6 @@ nonisolated enum PostRowMetrics {
     return max(1, inner - avatarGutterWidth(hasAvatarColumn: hasAvatarColumn, density: density))
   }
 
-  static func repostedByLeadingOffset(density: ReadingDensity, isAccessibilitySize: Bool)
-    -> CGFloat
-  {
-    isAccessibilitySize ? 0 : ReadingStyle.avatar + ReadingLayout(density).columnSpacing
-  }
-
   static let metadataCountSpacing: CGFloat = 3
   static let metadataSeparatorSpacing = ReadingStyle.inlineGap
 
@@ -93,9 +89,9 @@ nonisolated enum PostRowMetrics {
     return total
   }
 
-  /// How far the reposted-by row's 32 pt target hangs into the row's top margin and the
-  /// spacing below it, so the row sets only about its line's height.
-  static func repostedByOverhang(density: ReadingDensity) -> (top: CGFloat, bottom: CGFloat) {
+  /// How far a social context line's 32 pt target hangs into the row's top margin and the
+  /// spacing below it, so the line sets only about its text's height.
+  static func socialContextOverhang(density: ReadingDensity) -> (top: CGFloat, bottom: CGFloat) {
     let layout = ReadingLayout(density)
     return (min(layout.rowTop, 8), min(layout.componentSpacing, 6))
   }

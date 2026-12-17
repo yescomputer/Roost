@@ -69,8 +69,8 @@
     // MARK: - Reused Subviews
 
     private let focusBackgroundView = UIView()
-    private let pinnedLabel = UILabel()
-    private let repostedByButton = NativeRepostedByButton()
+    private let pinnedLine = NativeSocialContextControl()
+    private let repostedByLine = NativeSocialContextControl()
     private let avatarButton = NativeAvatarButton()
     private let headerView = NativePostHeaderView()
     private let headerMenuButton = UIButton(type: .system)
@@ -121,13 +121,11 @@
       focusBackgroundView.isUserInteractionEnabled = false
       contentView.addSubview(focusBackgroundView)
 
-      pinnedLabel.font = UIFont.preferredFont(forTextStyle: .caption1)
-      pinnedLabel.textColor = .secondaryLabel
-      pinnedLabel.isHidden = true
-      contentView.addSubview(pinnedLabel)
+      pinnedLine.isHidden = true
+      contentView.addSubview(pinnedLine)
 
-      repostedByButton.isHidden = true
-      contentView.addSubview(repostedByButton)
+      repostedByLine.isHidden = true
+      contentView.addSubview(repostedByLine)
 
       avatarButton.isHidden = true
       contentView.addSubview(avatarButton)
@@ -329,32 +327,29 @@
       focusBackgroundView.backgroundColor =
         payload.focused ? accentUI.withAlphaComponent(0.12) : .clear
 
+      let columnSpacing = ReadingLayout(display.density).columnSpacing
       if payload.row.pinned {
-        pinnedLabel.isHidden = false
-        let attachment = NSTextAttachment()
-        attachment.image = PostMenuUIKitBuilder.symbolImage("pin")?
-          .withConfiguration(UIImage.SymbolConfiguration(textStyle: .caption1))
-          .withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal)
-        let str = NSMutableAttributedString(attachment: attachment)
-        str.append(NSAttributedString(string: " " + String(localized: "Pinned")))
-        pinnedLabel.attributedText = str
+        pinnedLine.isHidden = false
+        pinnedLine.configure(
+          title: String(localized: "Pinned"), systemImage: "pin", identifier: "post-pinned",
+          metadataSize: display.typography.metadataSize, columnSpacing: columnSpacing,
+          isRTL: isRTL, onTap: nil)
       } else {
-        pinnedLabel.isHidden = true
+        pinnedLine.isHidden = true
       }
 
       if let repostedBy = post.repostedBy {
-        repostedByButton.isHidden = false
-        repostedByButton.configure(
-          repostedBy: repostedBy,
-          enabled: post.repostedByUser != nil,
-          metadataSize: display.typography.metadataSize,
-          isRTL: isRTL
+        repostedByLine.isHidden = false
+        repostedByLine.configure(
+          title: String(localized: "\(repostedBy) reposted"), systemImage: "arrow.2.squarepath",
+          identifier: "post-reposted-by", metadataSize: display.typography.metadataSize,
+          columnSpacing: columnSpacing, isRTL: isRTL, enabled: post.repostedByUser != nil
         ) { [weak self] in
           guard let user = self?.post?.repostedByUser else { return }
           self?.environment?.openRoute?.open(.user(.id(user)))
         }
       } else {
-        repostedByButton.isHidden = true
+        repostedByLine.isHidden = true
       }
 
       if let author = post.author {
@@ -606,8 +601,8 @@
       guard width > 0, let layout = resolveLayout(forWidth: width) else { return }
 
       focusBackgroundView.frame = contentView.bounds
-      if let rect = layout.pinnedRect { pinnedLabel.frame = rect }
-      if let rect = layout.repostedByRect { repostedByButton.frame = rect }
+      if let rect = layout.pinnedRect { pinnedLine.frame = rect }
+      if let rect = layout.repostedByRect { repostedByLine.frame = rect }
       if let rect = layout.avatarRect { avatarButton.frame = rect }
       if let rect = layout.deletingRect { deletingInlineView.frame = rect }
       if let rect = layout.headerRowRect { headerView.frame = rect }
@@ -714,9 +709,10 @@
       isTenthVisible = false
 
       focusBackgroundView.backgroundColor = .clear
-      pinnedLabel.isHidden = true
-      repostedByButton.prepareForReuse()
-      repostedByButton.isHidden = true
+      pinnedLine.prepareForReuse()
+      pinnedLine.isHidden = true
+      repostedByLine.prepareForReuse()
+      repostedByLine.isHidden = true
       avatarButton.prepareForReuse()
       avatarButton.isHidden = true
       headerView.prepareForReuse()

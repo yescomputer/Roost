@@ -104,6 +104,12 @@ struct TimelineRowView: View, Equatable {
     }
   }
 
+  private var firstPostIndex: Int? {
+    row.children.firstIndex {
+      if case .post = $0.content { true } else { false }
+    }
+  }
+
   private var showsTopMetadata: Bool {
     if case .articleTail = section { return false }
     return true
@@ -142,13 +148,6 @@ struct TimelineRowView: View, Equatable {
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: layout.moduleSpacing) {
         if showsTopMetadata, let title = row.moduleTitle { Text(title).font(.headline) }
-        if showsTopMetadata, row.pinned, !mediaGrid,
-          row.children.contains(where: {
-            if case .post = $0.content { true } else { false }
-          })
-        {
-          Label("Pinned", systemImage: "pin").font(.caption).foregroundStyle(.secondary)
-        }
         children
         // Discover people is the page "Show more" opens; it does not link to itself.
         if showsBottomFooter, row.connectsPeople == true, query.timeline != .connectPeople {
@@ -219,7 +218,9 @@ struct TimelineRowView: View, Equatable {
         postChildView(
           post, occurrence: occurrence, entry: entry, child: child, rowStateItem: rowStateItem,
           renderingID: renderingID,
-          scope: scope, connection: connection, postSection: postSection)
+          scope: scope, connection: connection, postSection: postSection,
+          // A pinned row says so once, above its first post.
+          pinned: showsTopMetadata && row.pinned && childIndex == firstPostIndex)
       }
     default:
       RowStage {
@@ -232,7 +233,7 @@ struct TimelineRowView: View, Equatable {
     _ post: PostRowModel, occurrence: OccurrenceIdentity?, entry: EntryIdentity, child: String,
     rowStateItem: TimelineRowStateKey.Item,
     renderingID: UUID, scope: ReadingZoomScope, connection: TimelineConversationConnection,
-    postSection: TimelinePostSection
+    postSection: TimelinePostSection, pinned: Bool
   ) -> some View {
     if let notice = post.filtered, let id = post.id, !revealedPosts.contains(id.postID) {
       HStack(spacing: 10) {
@@ -259,7 +260,7 @@ struct TimelineRowView: View, Equatable {
         }, zoomScope: scope, zoomNamespace: zoomNamespace, entry: entry, child: child,
         rowStateItem: rowStateItem,
         mediaGrid: mediaGrid, conversationConnection: connection, section: postSection,
-        focalPostID: query.timeline == .post ? query.owner : nil)
+        pinned: pinned, focalPostID: query.timeline == .post ? query.owner : nil)
     }
     if query.timeline == .bookmarks {
       BookmarkRemovalNotice(post: post, rowStateItem: rowStateItem).id(post.id)

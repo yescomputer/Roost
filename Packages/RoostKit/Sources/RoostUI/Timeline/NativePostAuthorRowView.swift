@@ -435,18 +435,27 @@
     }
   }
 
-  /// Native UIKit reposted-by button matching `TimelinePostView`'s 32 pt full-width tap row.
-  @MainActor final class NativeRepostedByButton: UIButton {
-    var onTap: (() -> Void)?
+  /// The UIKit twin of `PostSocialContextLabel` ("Pinned", "Name reposted"): the symbol
+  /// right-aligned in the avatar column, the text on the name's leading edge, at the metadata
+  /// step. A reposted line opens the reposter; a pinned one is only read.
+  @MainActor final class NativeSocialContextControl: UIControl {
+    private let iconView = UIImageView()
+    private let titleLabel = UILabel()
+    private var columnSpacing = ReadingStyle.columnSpacing
+    private var isRTL = false
+    private var onTap: (() -> Void)?
 
     override init(frame: CGRect) {
       super.init(frame: frame)
-      accessibilityIdentifier = "post-reposted-by"
-      contentHorizontalAlignment = .leading
-      tintColor = .secondaryLabel
-      setTitleColor(.secondaryLabel, for: .normal)
-      titleLabel?.lineBreakMode = .byTruncatingTail
-      setImage(PostMenuUIKitBuilder.symbolImage("arrow.2.squarepath"), for: .normal)
+      isAccessibilityElement = true
+      iconView.tintColor = .secondaryLabel
+      iconView.contentMode = .center
+      iconView.isUserInteractionEnabled = false
+      addSubview(iconView)
+      titleLabel.textColor = .secondaryLabel
+      titleLabel.lineBreakMode = .byTruncatingTail
+      titleLabel.isUserInteractionEnabled = false
+      addSubview(titleLabel)
       addTarget(self, action: #selector(handleTap), for: .touchUpInside)
       addInteraction(UIPointerInteraction(delegate: self))
     }
@@ -456,28 +465,53 @@
       fatalError("init(coder:) has not been implemented")
     }
 
+    /// `onTap` nil makes the line plain text that a tap passes through to the post.
     func configure(
-      repostedBy: String,
-      enabled: Bool,
+      title: String,
+      systemImage: String,
+      identifier: String,
       metadataSize: CGFloat,
+      columnSpacing: CGFloat,
       isRTL: Bool,
-      onTap: @escaping () -> Void
+      enabled: Bool = true,
+      onTap: (() -> Void)?
     ) {
       self.onTap = onTap
+      self.columnSpacing = columnSpacing
+      self.isRTL = isRTL
+      isUserInteractionEnabled = onTap != nil
       isEnabled = enabled
-      semanticContentAttribute = isRTL ? .forceRightToLeft : .forceLeftToRight
-      contentHorizontalAlignment = isRTL ? .right : .left
-      let font = UIFont.systemFont(ofSize: metadataSize, weight: .medium)
-      titleLabel?.font = font
-      setPreferredSymbolConfiguration(
-        UIImage.SymbolConfiguration(pointSize: metadataSize, weight: .medium),
-        forImageIn: .normal)
-      setTitle(" " + String(localized: "\(repostedBy) reposted"), for: .normal)
+      accessibilityIdentifier = identifier
+      accessibilityLabel = title
+      accessibilityTraits = onTap != nil ? .button : .staticText
+      titleLabel.font = .systemFont(ofSize: metadataSize, weight: .medium)
+      titleLabel.text = title
+      titleLabel.textAlignment = isRTL ? .right : .left
+      iconView.image = PostMenuUIKitBuilder.symbolImage(systemImage)?
+        .withConfiguration(
+          UIImage.SymbolConfiguration(font: .systemFont(ofSize: metadataSize, weight: .medium)))
+      setNeedsLayout()
     }
 
     func prepareForReuse() {
       onTap = nil
-      setTitle(nil, for: .normal)
+      titleLabel.text = nil
+    }
+
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      let width = bounds.width
+      let height = bounds.height
+      let iconSize = iconView.image?.size ?? .zero
+      let column = ReadingStyle.avatar
+      iconView.frame = PostRowMetrics.mirroredRect(
+        leadingX: column - iconSize.width, y: (height - iconSize.height) / 2,
+        width: iconSize.width, height: iconSize.height, containerWidth: width, isRTL: isRTL)
+      let textX = column + columnSpacing
+      let lineHeight = ceil(titleLabel.font.lineHeight)
+      titleLabel.frame = PostRowMetrics.mirroredRect(
+        leadingX: textX, y: (height - lineHeight) / 2, width: max(1, width - textX),
+        height: lineHeight, containerWidth: width, isRTL: isRTL)
     }
 
     @objc private func handleTap() {
@@ -485,7 +519,7 @@
     }
   }
 
-  extension NativeRepostedByButton: UIPointerInteractionDelegate {
+  extension NativeSocialContextControl: UIPointerInteractionDelegate {
     func pointerInteraction(
       _ interaction: UIPointerInteraction, styleFor region: UIPointerRegion
     ) -> UIPointerStyle? {

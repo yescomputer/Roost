@@ -114,6 +114,37 @@ extension EnvironmentValues {
   /// Follows and unfollows other accounts; nil where the account cannot.
 }
 
+/// What puts a post in this list, above its header, as X writes it ("Pinned", "Name reposted"):
+/// the symbol right-aligned in the avatar column and the text on the name's leading edge, at the
+/// metadata step. Its line reaches `PostRowMetrics.socialContextMinHeight` by hanging into the
+/// row's top margin and the spacing below, so it sets only about its text's height. The native
+/// cell draws the same line (`NativeSocialContextControl`).
+struct PostSocialContextLabel: View {
+  let title: Text
+  let systemImage: String
+  @Environment(\.readingDisplay) private var display
+  @Environment(\.dynamicTypeSize) private var dynamicType
+
+  var body: some View {
+    let layout = ReadingLayout(display.density)
+    let overhang = PostRowMetrics.socialContextOverhang(density: display.density)
+    let stacked = dynamicType.isAccessibilitySize
+    HStack(spacing: stacked ? ReadingStyle.inlineGap : layout.columnSpacing) {
+      Image(systemName: systemImage)
+        .frame(width: stacked ? nil : ReadingStyle.avatar, alignment: .trailing)
+        .accessibilityHidden(true)
+      title.lineLimit(stacked ? nil : 1)
+    }
+    .font(display.typography.metadata.weight(.medium)).foregroundStyle(.secondary)
+    .frame(
+      maxWidth: .infinity, minHeight: PostRowMetrics.socialContextMinHeight, alignment: .leading
+    )
+    .contentShape(Rectangle())
+    .padding(.top, stacked ? 0 : -overhang.top)
+    .padding(.bottom, stacked ? 0 : -overhang.bottom)
+  }
+}
+
 /// Read-only content labels on a post row or detail. Detection is not shown as the author's
 /// declaration, and an unknown declaration never becomes a paid-promotion claim.
 struct PostDisclosureLabels: View {

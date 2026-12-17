@@ -26,17 +26,14 @@ struct ReadingHistoryTests {
 
   @Test @MainActor func corruptSummariesAndIdentitiesAreReportedAndCanBeCleared() async throws {
     let database = try await PersistenceActor.open(inMemory: true)
-    let context = ModelContext(database.modelContainer)
-    let good = ReadingHistoryRecord(
+    let rdb = try await database.readingDatabase()
+    try rdb.insertRawHistoryRow(
       accountKey: a.id.storageKey, postKey: "x:A",
-      identity: try JSONEncoder().encode(PostIdentity(postID: "A")), date: now, order: 2)
-    good.content = Data([0xFF])
-    good.status = "saved"
-    context.insert(good)
-    context.insert(
-      ReadingHistoryRecord(
-        accountKey: a.id.storageKey, postKey: "x:B", identity: Data([0xFF]), date: now, order: 1))
-    try context.save()
+      identity: try JSONEncoder().encode(PostIdentity(postID: "A")),
+      content: Data([0xFF]), status: "saved", observedAt: now, observationOrder: 2)
+    try rdb.insertRawHistoryRow(
+      accountKey: a.id.storageKey, postKey: "x:B", identity: Data([0xFF]),
+      observedAt: now, observationOrder: 1)
     let history = ReadingHistoryStore(persistence: database)
     let page = try await history.read(owner: a, now: now)
     #expect(page.unreadableCount == 2)
@@ -227,19 +224,14 @@ struct ReadingHistoryTests {
   @Test @MainActor
   func batchEntriesLookupPreservesOrderDuplicatesCutoffCorruptAndAccountIsolation() async throws {
     let database = try await PersistenceActor.open(inMemory: true)
-    let context = ModelContext(database.modelContainer)
-    let corruptContent = ReadingHistoryRecord(
+    let rdb = try await database.readingDatabase()
+    try rdb.insertRawHistoryRow(
       accountKey: a.id.storageKey, postKey: "x:corrupt-content",
-      identity: try JSONEncoder().encode(PostIdentity(postID: "corrupt-content")), date: now,
-      order: 1)
-    corruptContent.content = Data([0xFF])
-    corruptContent.status = "saved"
-    context.insert(corruptContent)
-    context.insert(
-      ReadingHistoryRecord(
-        accountKey: a.id.storageKey, postKey: "x:corrupt-id", identity: Data([0xFF]), date: now,
-        order: 2))
-    try context.save()
+      identity: try JSONEncoder().encode(PostIdentity(postID: "corrupt-content")),
+      content: Data([0xFF]), status: "saved", observedAt: now, observationOrder: 1)
+    try rdb.insertRawHistoryRow(
+      accountKey: a.id.storageKey, postKey: "x:corrupt-id", identity: Data([0xFF]),
+      observedAt: now, observationOrder: 2)
 
     let seen = try SeenStore(persistence: database)
     let count = ReadingPersistenceActor.historyLookupChunkSize + 5
@@ -313,7 +305,7 @@ struct ReadingHistoryTests {
         index.isMultiple(of: 2) ? .deleted : .unavailable
     }
 
-    let worker = await database.readingWorker()
+    let worker = try await database.readingWorker()
     let before = await worker.commitCount
     try await seen.readingHistory.updateStatuses(states, owner: a)
     #expect(await worker.commitCount == before + 1)
@@ -350,7 +342,7 @@ struct ReadingHistoryTests {
   @Test @MainActor
   func repeatedStatusUpdatesSkipCleanRowsAndRepairMalformedUnavailable() async throws {
     let database = try await PersistenceActor.open(inMemory: true)
-    let context = ModelContext(database.modelContainer)
+    let rdb = try await database.readingDatabase()
     let encoder = JSONEncoder()
     let encodedBody = try encoder.encode(content("secret-body", kinds: [.photo]))
     func insertRow(
@@ -358,15 +350,11 @@ struct ReadingHistoryTests {
       body: Data? = nil, searchText: String = "", kinds: String = "",
       date: Date? = nil, order: Int64
     ) throws {
-      let row = ReadingHistoryRecord(
+      try rdb.insertRawHistoryRow(
         accountKey: account.storageKey, postKey: "x:" + postID,
         identity: try encoder.encode(PostIdentity(postID: postID)),
-        date: date ?? now, order: order)
-      row.content = body
-      row.searchText = searchText
-      row.kinds = kinds
-      row.status = status.rawValue
-      context.insert(row)
+        content: body, searchText: searchText, kinds: kinds, status: status.rawValue,
+        observedAt: date ?? now, observationOrder: order)
     }
 
     try insertRow(
@@ -385,10 +373,9 @@ struct ReadingHistoryTests {
     try insertRow(
       postID: "dirty-content", account: b.id, status: .unavailable, body: encodedBody,
       searchText: "b-secret", kinds: "|video|", order: 7)
-    try context.save()
 
     let seen = try SeenStore(persistence: database)
-    let worker = await database.readingWorker()
+    let worker = try await database.readingWorker()
     let initialCommits = await worker.commitCount
 
     // Single-key clean rows and ignored statuses must not dirty or commit the context.
@@ -416,26 +403,8 @@ struct ReadingHistoryTests {
     try await seen.readingHistory.updateStatuses(unavailableBatch, owner: a)
     #expect(await worker.commitCount == initialCommits + 1)
 
-    struct RawRowState {
-      let status: String
-      let hasContent: Bool
-      let searchText: String
-      let kinds: String
-    }
-    func rawRows(for account: AccountID) throws -> [String: RawRowState] {
-      let key = account.storageKey
-      let readContext = ModelContext(database.modelContainer)
-      let rows = try readContext.fetch(
-        FetchDescriptor<ReadingHistoryRecord>(predicate: #Predicate { $0.accountKey == key }))
-      return Dictionary(
-        uniqueKeysWithValues: rows.map {
-          (
-            $0.postKey,
-            RawRowState(
-              status: $0.status, hasContent: $0.content != nil, searchText: $0.searchText,
-              kinds: $0.kinds)
-          )
-        })
+    func rawRows(for account: AccountID) throws -> [String: RoostReadingDatabase.RawHistorySnapshot] {
+      try rdb.rawHistoryRows(accountKey: account.storageKey)
     }
 
     let rowsAfterUnavailable = try rawRows(for: a.id)
@@ -509,7 +478,7 @@ struct ReadingHistoryTests {
       states[PostIdentity(postID: "u-\(index)")] = .unavailable
     }
 
-    let worker = await database.readingWorker()
+    let worker = try await database.readingWorker()
     let before = await worker.commitCount
     try await seen.readingHistory.updateStatuses(states, owner: a)
     #expect(await worker.commitCount == before + 1)

@@ -154,10 +154,10 @@ struct TimelineReadingTests {
     let old = try await seed(original, text: "Old private offline body")
     try await write(original, binding: old, cache: cache)
     try await cache.savePostDeletion(PostIdentity(postID: "fixture-post"), owner: account)
-    let journal = try await cache.location(query).deletingLastPathComponent()
-      .appendingPathComponent("confirmations.journal")
-    try Data("damaged journal".utf8).write(to: journal)
     await cache.close()
+    try RoostCacheDatabase.executeSQL(
+      root: root,
+      "UPDATE timeline_fact SET category = 'unknown_corrupt' WHERE category = 'deleted_post';")
     let source = ControlledTimelineSource()
     var starts = await source.started().makeAsyncIterator()
     let reader = TimelineReader(
@@ -730,7 +730,7 @@ struct TimelineReadingTests {
     #expect(model.viewportSubmissionCount == submissions + 10)
     let final = ViewportAnchor(entryID: entry.entryID, offset: 1209)
     #expect(try await store.viewport(first.binding) == final)
-    #expect(writes.withLock { $0 } == before + 1)
+    #expect(writes.withLock { $0 } == before)
     await model.stop()?.value
     await cache.close()
     let cold = try TimelineFileCache(root: root)
@@ -981,7 +981,7 @@ struct TimelineReadingTests {
       readFreshness: 300, retention: 3600, cleanupInterval: 3600,
       byteCapacity: 100_000, maximumEntryBytes: 10_000, memoryEntries: 0)
     let cache = try TimelineFileCache(root: root, policy: policy)
-    let blocker = root.appendingPathComponent("roost-timelines-v1")
+    let blocker = root.appendingPathComponent("roost-timeline-pages-v1")
     if blockDirectory {
       try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
       #expect(FileManager.default.createFile(atPath: blocker.path, contents: Data()))

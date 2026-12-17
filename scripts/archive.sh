@@ -17,6 +17,7 @@ if [ "$1" = --unsigned ] && [ $# -eq 1 ]; then
   trap finish EXIT
   python3 scripts/check-release.py --begin "$ROOST_ARCHIVE_DIR"
   xcodebuild archive -project Roost.xcodeproj -scheme Roost -configuration Release \
+    -disableAutomaticPackageResolution \
     -derivedDataPath .build/ReleaseDerivedData \
     -destination 'generic/platform=iOS' -archivePath "$ROOST_ARCHIVE_DIR/Roost.xcarchive" \
     CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$ROOST_ARCHIVE_DIR/archive.log"
@@ -42,6 +43,7 @@ PY
   trap finish EXIT
   python3 scripts/check-release.py --begin "$ROOST_ARCHIVE_DIR"
   xcodebuild archive -project Roost.xcodeproj -scheme Roost -configuration Release \
+    -disableAutomaticPackageResolution \
     -derivedDataPath .build/ReleaseDerivedData \
     -destination 'generic/platform=iOS' -archivePath "$ROOST_ARCHIVE_DIR/Roost.xcarchive" DEVELOPMENT_TEAM="$2" 2>&1 | tee "$ROOST_ARCHIVE_DIR/archive.log"
   python3 scripts/string_catalogs.py

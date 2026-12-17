@@ -106,10 +106,8 @@ struct MentionCacheTests {
     #expect(
       try await cache.mentionSuggestions(prefix: "r", owner: a, now: instant).map(\.username)
         == ["reader"])
-    // The snapshot is not decoded again for the next keystroke.
-    let path = try await cache.location(
-      QueryIdentity(account: a.id, timeline: .search, filter: "a"))
-    try Data("corrupt".utf8).write(to: path)
+    // The metadata row is not decoded again for the next keystroke.
+    try RoostCacheDatabase.executeSQL(root: root, "UPDATE timeline_page SET meta_payload = X'DEADBEEF';")
     #expect(
       try await cache.mentionSuggestions(prefix: "re", owner: a, now: instant).map(\.username)
         == ["reader"])
@@ -131,9 +129,7 @@ struct MentionCacheTests {
       try await cache.mentionSuggestions(
         prefix: "rea", owner: a, now: instant.addingTimeInterval(101)
       ).isEmpty)
-    let path = try await cache.location(
-      QueryIdentity(account: a.id, timeline: .search, filter: "old"))
-    try Data("corrupt".utf8).write(to: path)
+    try RoostCacheDatabase.executeSQL(root: root, "UPDATE timeline_page SET meta_payload = X'DEADBEEF';")
     #expect(try await cache.mentionSuggestions(prefix: "rea", owner: a, now: instant).isEmpty)
     try await cache.clear(account: a.id)
     #expect(try await cache.mentionSuggestions(prefix: "", owner: a, now: instant).isEmpty)

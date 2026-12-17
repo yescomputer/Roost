@@ -9,10 +9,9 @@ import SwiftData
 enum RoostSchema {
   static var models: [any PersistentModel.Type] {
     [
-      AccountRecord.self, LoginJournalRecord.self, SeenRecord.self, SeenEventRecord.self,
-      SeenSequenceRecord.self, MediaCacheEntry.self, MediaCacheSequence.self,
+      AccountRecord.self, LoginJournalRecord.self,
       PreferenceRecord.self, DraftRecord.self, FilterRuleRecord.self, UploadTaskRecord.self,
-      SearchTokenRecord.self, ReadingHistoryRecord.self, ReadingHistoryPolicyRecord.self,
+      SearchTokenRecord.self,
       CustomTimelineSourceRecord.self,
     ]
   }
@@ -86,92 +85,7 @@ final class LoginJournalRecord {
   }
 }
 
-@Model
-final class SeenRecord {
-  #Unique<SeenRecord>([\.key])
-  #Index<SeenRecord>([\.accountKey, \.observationOrder], [\.accountKey, \.postKey])
-  var key: String
-  var accountKey: String
-  var postKey: String
-  var occurrenceData: Data
-  var lastObservedAt: Date
-  var observationOrder: Int64
-  var pendingThrough: Int64 = 0
-  var acknowledgedThrough: Int64 = 0
-  var exposures: Int64 = 1
-  init(
-    key: String, accountKey: String, postKey: String, occurrenceData: Data, date: Date,
-    order: Int64
-  ) {
-    self.key = key
-    self.accountKey = accountKey
-    self.postKey = postKey
-    self.occurrenceData = occurrenceData
-    lastObservedAt = date
-    observationOrder = order
-  }
-}
 
-@Model
-final class SeenEventRecord {
-  #Unique<SeenEventRecord>([\.eventID])
-  #Index<SeenEventRecord>([\.accountKey, \.observationOrder])
-  var eventID: UUID
-  var accountKey: String
-  var occurrenceKey: String
-  var observedAt: Date
-  var observationOrder: Int64
-  init(_ event: SeenObservation, key: String, order: Int64) {
-    eventID = event.id
-    accountKey = event.owner.id.storageKey
-    occurrenceKey = key
-    observedAt = event.observedAt
-    observationOrder = order
-  }
-}
-
-@Model
-final class SeenSequenceRecord {
-  #Unique<SeenSequenceRecord>([\.accountKey])
-  var accountKey: String
-  var value: Int64 = 0
-  var lastCleanup: Date?
-  init(accountKey: String) { self.accountKey = accountKey }
-}
-
-@Model
-final class MediaCacheEntry {
-  #Unique<MediaCacheEntry>([\.key])
-  #Index<MediaCacheEntry>([\.namespace], [\.accessOrder])
-  var key: String
-  var namespace: String
-  var blob: String
-  var byteCount: Int64
-  var storedAt: Date
-  var expiresAt: Date
-  var accessOrder: Int64
-  init(
-    key: String, namespace: String, blob: String, byteCount: Int64, storedAt: Date,
-    expiresAt: Date, accessOrder: Int64
-  ) {
-    self.key = key
-    self.namespace = namespace
-    self.blob = blob
-    self.byteCount = byteCount
-    self.storedAt = storedAt
-    self.expiresAt = expiresAt
-    self.accessOrder = accessOrder
-  }
-}
-
-@Model
-final class MediaCacheSequence {
-  #Unique<MediaCacheSequence>([\.key])
-  var key: String = "media"
-  var value: Int64 = 0
-  var lastCleanup: Date?
-  init() {}
-}
 
 @Model
 final class PreferenceRecord {
@@ -337,35 +251,7 @@ struct AccountRowData: Codable {
   }
 }
 
-@Model final class ReadingHistoryRecord {
-  #Unique<ReadingHistoryRecord>([\.accountKey, \.postKey])
-  #Index<ReadingHistoryRecord>([\.accountKey, \.observationOrder])
-  var accountKey: String
-  var postKey: String
-  var identity: Data
-  var content: Data?
-  var searchText: String = ""
-  var kinds: String = "|unknown|"
-  var status: String = "missing"
-  var observedAt: Date
-  var observationOrder: Int64
-  init(accountKey: String, postKey: String, identity: Data, date: Date, order: Int64) {
-    self.accountKey = accountKey
-    self.postKey = postKey
-    self.identity = identity
-    observedAt = date
-    observationOrder = order
-  }
-}
 
-@Model final class ReadingHistoryPolicyRecord {
-  #Unique<ReadingHistoryPolicyRecord>([\.accountKey])
-  var accountKey: String
-  var retentionDays: Int = 90
-  var revision: UUID = UUID()
-  var changedAt: Date = Date.distantPast
-  init(accountKey: String) { self.accountKey = accountKey }
-}
 
 @Model
 final class CustomTimelineSourceRecord {

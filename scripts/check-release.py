@@ -28,6 +28,13 @@ SENTINELS = [b'SyntheticTimelineDataSource',
 DEVELOPMENT_MODULES = ['RoostDevelopment', 'RoostSynthetic']
 TARGETS = {'Roost', 'RoostShareExtension', 'RoostActionExtension'}
 MAXIMUM_BUNDLE_BYTES = 1 << 30
+# Uncompressed archive bundle byte budgets (decimal MB, see D23 / sqlite-cache-plan.md).
+MAXIMUM_APP_BUNDLE_BYTES = 48_000_000
+MAXIMUM_EXTENSION_BUNDLE_BYTES = {
+    'PlugIns/RoostShareExtension.appex': 500_000,
+    'PlugIns/RoostActionExtension.appex': 300_000,
+}
+EXTENSION_FORBIDDEN_MARKERS = [b'GRDB']
 MACHO_MAGICS = [b'\xcf\xfa\xed\xfe', b'\xfe\xed\xfa\xcf',
                 b'\xca\xfe\xba\xbe', b'\xbe\xba\xfe\xca',
                 b'\xca\xfe\xba\xbf', b'\xbf\xba\xfe\xca',
@@ -117,9 +124,17 @@ def safe_file(path, root):
     return path
 
 
-def debug_marker(data):
-    return any(encoded in data for marker in SENTINELS for encoded in
+def _contains_marker(data, markers):
+    return any(encoded in data for marker in markers for encoded in
                [marker, marker.decode('ascii').encode('utf-16-le'), marker.decode('ascii').encode('utf-16-be')])
+
+
+def debug_marker(data):
+    return _contains_marker(data, SENTINELS)
+
+
+def extension_forbidden_marker(data):
+    return _contains_marker(data, EXTENSION_FORBIDDEN_MARKERS)
 
 
 def bundle(app):
@@ -132,15 +147,35 @@ def bundle(app):
     total = sum(path.stat().st_size for path in regular)
     if total > MAXIMUM_BUNDLE_BYTES:
         raise ValueError('Bundle exceeds the validation byte budget')
+    if total > MAXIMUM_APP_BUNDLE_BYTES:
+        raise ValueError(f'Application bundle exceeds {MAXIMUM_APP_BUNDLE_BYTES} byte budget ({total} bytes)')
+    extension_bytes = {rel: 0 for rel in MAXIMUM_EXTENSION_BUNDLE_BYTES}
     binaries, digests = {}, {}
     for path in regular:
+        rel_posix = path.relative_to(app).as_posix()
+        rel_parts = path.relative_to(app).parts
+        if path.suffix == '.dylib' or any(part.endswith('.framework') for part in rel_parts):
+            raise ValueError('Bundle contains a dynamic library or embedded framework')
         data = path.read_bytes()
-        digests[path.relative_to(app).as_posix()] = hashlib.sha256(data).hexdigest()
+        digests[rel_posix] = hashlib.sha256(data).hexdigest()
         if debug_marker(data):
             # Never print the matched string, binary content or environment values.
             raise ValueError('Bundle contains a Debug harness sentinel')
+        for ext_rel in MAXIMUM_EXTENSION_BUNDLE_BYTES:
+            if rel_posix.startswith(ext_rel + '/'):
+                extension_bytes[ext_rel] += len(data)
+                if extension_forbidden_marker(data):
+                    raise ValueError('Extension contains a forbidden third-party dependency marker')
         if data[:4] in MACHO_MAGICS:
-            binaries[path.relative_to(app).as_posix()] = macho(data)
+            info = macho(data)
+            if info['kind'] == 6:
+                raise ValueError('Bundle contains a dynamic library or embedded framework')
+            binaries[rel_posix] = info
+    for ext_rel, limit in MAXIMUM_EXTENSION_BUNDLE_BYTES.items():
+        actual = extension_bytes[ext_rel]
+        if actual > limit:
+            raise ValueError(f'{ext_rel} exceeds {limit} byte budget ({actual} bytes)')
+    expected_executables = set()
     for directory in [app, app / 'PlugIns/RoostShareExtension.appex', app / 'PlugIns/RoostActionExtension.appex']:
         info = plistlib.loads(safe_file(directory / 'Info.plist', app).read_bytes())
         name = info.get('CFBundleExecutable')
@@ -149,12 +184,19 @@ def bundle(app):
         binary = (directory / name).relative_to(app).as_posix()
         if binary not in binaries or binaries[binary]['kind'] != 2:
             raise ValueError('Application or extension executable is absent or not an executable')
-    return {'bundleBytes': total, 'checkedFiles': len(regular), 'binaries': binaries,
+        expected_executables.add(binary)
+    unexpected = sorted(set(binaries.keys()) - expected_executables)
+    if unexpected:
+        raise ValueError(f'Bundle contains unexpected Mach-O binary: {unexpected}')
+    return {'bundleBytes': total,
+            'shareExtensionBytes': extension_bytes['PlugIns/RoostShareExtension.appex'],
+            'actionExtensionBytes': extension_bytes['PlugIns/RoostActionExtension.appex'],
+            'checkedFiles': len(regular), 'binaries': binaries,
             'bundleDigest': hashlib.sha256(json.dumps(digests, sort_keys=True).encode()).hexdigest()}
 
 
 def debug_artifacts(archive):
-    """Debug-only symbols and strings must also be absent from archive dSYMs."""
+    """Debug-only symbols and strings must also be absent from archive dSYMs, and extensions must stay clean."""
     files = list(archive.rglob('*'))
     if archive.is_symlink() or any(path.is_symlink() for path in files):
         raise ValueError('Archive contains a symbolic link')
@@ -162,8 +204,13 @@ def debug_artifacts(archive):
     if sum(path.stat().st_size for path in regular) > MAXIMUM_BUNDLE_BYTES:
         raise ValueError('Archive exceeds the validation byte budget')
     for path in regular:
-        if debug_marker(path.read_bytes()):
+        rel_posix = path.relative_to(archive).as_posix()
+        data = path.read_bytes()
+        if debug_marker(data):
             raise ValueError('Archive or dSYM contains a Debug harness sentinel')
+        if ('RoostShareExtension.appex' in rel_posix or 'RoostActionExtension.appex' in rel_posix) \
+                and extension_forbidden_marker(data):
+            raise ValueError('Extension archive artifact or dSYM contains a forbidden third-party marker')
     return len(regular)
 
 

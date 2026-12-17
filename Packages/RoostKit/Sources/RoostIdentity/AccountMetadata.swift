@@ -47,11 +47,13 @@ public struct AccountRemovalPlan: Sendable {
   public let account: AccountID
   public let contextID: UUID
   public let revision: UUID
+  public let generation: UInt64
 
-  public init(account: AccountID, contextID: UUID, revision: UUID) {
+  public init(account: AccountID, contextID: UUID, revision: UUID, generation: UInt64 = 0) {
     self.account = account
     self.contextID = contextID
     self.revision = revision
+    self.generation = generation
   }
 }
 

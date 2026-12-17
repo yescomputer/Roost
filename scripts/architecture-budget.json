@@ -12,6 +12,7 @@
     "unchecked_sendable": 0,
     "nonisolated_unsafe": 0,
     "force_cast_as_bang": 0,
+    "preconcurrency_imports": 0,
     "max_file_lines_ui": 825,
     "max_file_lines_live": 602,
     "max_file_lines_test": 2264,

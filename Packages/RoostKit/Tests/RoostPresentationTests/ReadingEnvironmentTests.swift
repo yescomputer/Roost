@@ -360,7 +360,7 @@ struct ReadingEnvironmentTests {
     try await fixture.synchronize()
     #expect(fixture.environment.core.scope.swept)
     try await fixture.service.remove(AccountID(userID: "100102"))
-    let directory = fixture.base.appendingPathComponent("cache/roost-timelines-v1")
+    let directory = fixture.base.appendingPathComponent("cache/roost-timeline-pages-v1")
     try FileManager.default.createDirectory(
       at: directory.deletingLastPathComponent(), withIntermediateDirectories: true)
     if FileManager.default.fileExists(atPath: directory.path) {

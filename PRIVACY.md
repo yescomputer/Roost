@@ -10,7 +10,7 @@ Roost 是本地优先、无广告的第三方 iOS / iPadOS X 客户端。本项�
 
 - When you sign in via the in-app WebKit login flow, session cookies and credentials are stored **exclusively on your device** in the iOS Keychain and a per-account isolated `WKWebsiteDataStore` (`WKWebsiteDataStore(forIdentifier:)`).
 - Roost never transmits your password, cookies, CSRF tokens, or account identifiers to any Roost-operated server.
-- **Removing an account** from Roost deletes its Keychain credentials, isolated WebKit data store, cached timelines, and local media cache on that device. **Unsent local drafts and draft attachments are kept on-device** so they can be restored if you sign back into the same account; you can delete drafts individually inside the Drafts screen. Because iOS does not guarantee that uninstalling an app erases Keychain items, **remove all accounts inside Roost before uninstalling the app** if you want to clear both saved sessions (Keychain) and all remaining sandbox data (including local drafts and attachments).
+- **Removing an account** from Roost deletes its Keychain credentials, isolated WebKit data store, cached timelines, local media and translation caches, reading history, and that account's local drafts and draft attachments on that device. Because iOS does not guarantee that uninstalling an app erases Keychain items, **remove all accounts inside Roost before uninstalling the app** if you want to clear both saved sessions (Keychain) and all remaining sandbox data.
 
 ## 2. Network Connections / 网络通信边界
 
@@ -27,7 +27,7 @@ All network requests go directly from your device without passing through any Ro
 
 ## 3. On-Device Data & Shared Container / 本机数据与共享容器
 
-- **Local storage**: Cached timelines, reading history, bookmarks, local filters, drafts, and preferences are stored locally in SwiftData / UserDefaults inside the app sandbox.
+- **Local storage**: Account records, drafts, filters, and preferences are stored locally in SwiftData / UserDefaults; disposable timeline, media, layout, and translation caches (and reading records once migrated) are stored locally in SQLite and sandbox files under the app container. No external package transmits data off-device.
 - **Share Extension (`ShareInbox`)**: Items shared from other apps are staged in the App Group container (`group.<bundle-id>`) as temporary files with iOS file protection, imported into your active account's drafts when Roost opens, and then deleted from the shared container. No credentials or account databases are stored in the App Group.
 - **Photos permission**: Roost requests **Add Only** (`NSPhotoLibraryAddUsageDescription`) when saving media you explicitly choose; it never reads your full photo library.
 - **Face ID / Touch ID (`NSFaceIDUsageDescription`)**: Used strictly on-device to authorize diagnostic bundle exports.

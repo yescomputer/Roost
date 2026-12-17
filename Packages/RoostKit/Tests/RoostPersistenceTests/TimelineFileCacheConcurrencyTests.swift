@@ -318,12 +318,8 @@ struct TimelineFileCacheConcurrencyTests {
     let loaded = try requireHit(await cache.read(query: query, owner: owner, now: now)).0
     #expect(loaded.posts.first?.post.id == fresh.post)
     // Verify the superseded write did not pollute the overlay with its own-repost observation.
-    let path = try await cache.location(query)
-    let overlayURL = path.deletingLastPathComponent().appendingPathComponent(
-      "confirmations.overlay")
-    let overlay = try JSONDecoder().decode(
-      TimelineCacheOverlay.self, from: Data(contentsOf: overlayURL))
-    #expect(overlay.ownReposts[staleOriginal] == nil)
+    let overlay = await cache.confirmedFacts.overlay(for: owner.id)
+    #expect(overlay?.ownReposts[staleOriginal] == nil)
 
     // Diagnostics recorded a superseded failure and closed both write intervals cleanly.
     let recorded = observations.withLock { $0 }
@@ -638,11 +634,13 @@ struct TimelineFileCacheConcurrencyTests {
     let query = QueryIdentity(account: owner.id, timeline: .home)
     let cache = try TimelineFileCache(
       root: root, policy: makePolicy(memoryEntries: 0, maximumEntryBytes: 64 * 1_024))
-    let path = try await cache.location(query)
-    try FileManager.default.createDirectory(
-      at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let seed = try await makeArchive(query: query, owner: owner, postID: "seed-miss", now: now)
+    try await writePage(seed.archive, owner: owner, to: cache, now: now)
+    func sql(_ stmt: String) throws {
+      try RoostCacheDatabase.executeSQL(root: root, stmt)
+    }
 
-    try Data(#"{"formatVersion":1,"archive":{}}"#.utf8).write(to: path)
+    try sql("UPDATE timeline_page SET format_version = 1;")
     guard
       case .miss(.incompatible) = try await cache.readForTesting(
         query: query, owner: owner, now: now, stepHook: { _ in })
@@ -651,7 +649,7 @@ struct TimelineFileCacheConcurrencyTests {
       return
     }
 
-    try Data(repeating: 32, count: 64 * 1_024 + 1).write(to: path)
+    try sql("UPDATE timeline_page SET format_version = 10, byte_count = \(64 * 1_024 + 1);")
     guard
       case .miss(.oversized) = try await cache.readForTesting(
         query: query, owner: owner, now: now, stepHook: { _ in })
@@ -660,6 +658,8 @@ struct TimelineFileCacheConcurrencyTests {
       return
     }
 
+    try await writePage(seed.archive, owner: owner, to: cache, now: now)
+    let path = try await cache.location(query)
     try Data("not valid json".utf8).write(to: path)
     guard
       case .miss(.corrupt) = try await cache.readForTesting(
@@ -668,6 +668,12 @@ struct TimelineFileCacheConcurrencyTests {
       Issue.record("Expected .corrupt miss on off-actor read")
       return
     }
+
+    // Re-seed and corrupt the file so the recovering read observes a corrupt body while a valid
+    // snapshot replaces it during the off-actor decode pause.
+    try await writePage(seed.archive, owner: owner, to: cache, now: now)
+    let path2 = try await cache.location(query)
+    try Data("not valid json".utf8).write(to: path2)
 
     // If a valid snapshot replaces a corrupt file while off-actor decode is in flight, the read
     // retries instead of reporting a stale `.corrupt` miss.
@@ -870,8 +876,8 @@ struct TimelineFileCacheConcurrencyTests {
     defer { gate.resume() }
     let cancelledDecode = Task {
       await gate.pauseOnce()
-      return try TimelineFileCache.decodePage(
-        snapshotPath, query: query, maximumEntryBytes: 262_144, includeViewport: true)
+      return try TimelineFileCache.decodePageBody(
+        snapshotPath, expectedBytes: snapshotSize, query: query, maximumEntryBytes: 262_144)
     }
     await gate.waitUntilPaused()
     cancelledDecode.cancel()

@@ -29,6 +29,9 @@ let package = Package(
     // The Safari action extension links only this Foundation-only URL grammar target.
     .library(name: "RoostLinks", targets: ["RoostLinks"]),
   ],
+  dependencies: [
+    .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1"),
+  ],
   targets: [
     // Test-only helpers: no product and no production target depends on this module.
     .target(
@@ -130,6 +133,7 @@ let package = Package(
       dependencies: [
         "RoostIdentity", "RoostDomain", "RoostMedia",
         "RoostShare", "RoostDiagnostics",
+        .product(name: "GRDB", package: "GRDB.swift"),
       ],
       swiftSettings: core),
     .testTarget(

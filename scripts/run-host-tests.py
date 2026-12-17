@@ -96,6 +96,7 @@ def run(args):
     succeeded = False
     try:
         command = ['swift', 'test', '--package-path', 'Packages/RoostKit',
+                   '--force-resolved-versions',
                    '--configuration', args.configuration, '--xunit-output', str(directory / 'tests.xml')]
         for name in ['filter', 'skip']:
             for value in getattr(args, name):

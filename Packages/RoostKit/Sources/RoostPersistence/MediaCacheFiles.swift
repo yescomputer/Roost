@@ -1,6 +1,11 @@
 import Foundation
 import RoostIdentity
 
+struct MediaBlobIdentity: Hashable, Sendable {
+  let namespace: String
+  let hash: String
+}
+
 struct MediaCacheFiles: Sendable {
   let root: URL
   let writer: AtomicCacheFile
@@ -273,7 +278,7 @@ struct MediaCacheFiles: Sendable {
   }
 
   private static func sweepCandidate(
-    for name: String, namespace: String, references: MediaBudgetIndex
+    for name: String, namespace: String, references: Set<MediaBlobIdentity>
   ) -> SweepCandidate? {
     if name.utf8.count == blobFilenameUTF8Count, name.hasSuffix(blobSuffix) {
       let hash = String(name.dropLast(blobSuffix.count))
@@ -336,7 +341,7 @@ struct MediaCacheFiles: Sendable {
   /// before deletion, so removal must check the live budget and file metadata again.
   @concurrent
   func findSweepWork(
-    references: MediaBudgetIndex, now: Date, grace: TimeInterval
+    references: Set<MediaBlobIdentity>, now: Date, grace: TimeInterval
   ) async throws -> SweepWork {
     try Task.checkCancellation()
     try rejectSymlink(root)
@@ -373,7 +378,7 @@ struct MediaCacheFiles: Sendable {
 
   @concurrent
   func findSweepCandidates(
-    references: MediaBudgetIndex, now: Date, grace: TimeInterval
+    references: Set<MediaBlobIdentity>, now: Date, grace: TimeInterval
   ) async throws -> [SweepCandidate] {
     try await findSweepWork(references: references, now: now, grace: grace).candidates
   }
@@ -381,7 +386,7 @@ struct MediaCacheFiles: Sendable {
   /// Serially re-verifies each candidate against the latest references and filesystem boundaries
   /// before deleting it. Missing directories or files are ignored.
   func removeSweepCandidates(
-    _ candidates: some Sequence<SweepCandidate>, references: MediaBudgetIndex,
+    _ candidates: some Sequence<SweepCandidate>, references: Set<MediaBlobIdentity>,
     now: Date, grace: TimeInterval
   ) throws -> Int {
     let manager = FileManager.default

@@ -1,26 +1,14 @@
 import Foundation
+internal import GRDB
 import RoostDomain
 import RoostIdentity
-import SwiftData
 
 extension ReadingPersistenceActor {
-  /// Per-transaction state so a batch validates each owner, reads each sequence row, and
-  /// prefetches seen and reading-history rows once.
-  struct SeenBatchState {
-    var seenOwners: [AccountID: UInt64] = [:]
-    var historyOwners: [AccountID: UInt64] = [:]
-    var sequences: [AccountID: SeenSequenceRecord] = [:]
-    var prefetchedEvents = false
-    var eventsByID: [UUID: SeenEventRecord] = [:]
-    var prefetchedOccurrences = false
-    var occurrencesByKey: [String: SeenRecord] = [:]
-    var history = ReadingHistoryBatchState()
-    let encoder = JSONEncoder()
-  }
   func synchronizeSeen(_ owner: AccountRef) {
     guard owner.sessionGeneration > (seenGenerations[owner.id] ?? 0) else { return }
     seenGenerations[owner.id] = owner.sessionGeneration
   }
+
   private func validateSeen(_ owner: AccountRef) throws {
     try Task.checkCancellation()
     guard owner.sessionGeneration >= (seenGenerations[owner.id] ?? 0) else {
@@ -31,337 +19,373 @@ extension ReadingPersistenceActor {
     }
     synchronizeSeen(owner)
   }
+
   private func occurrenceKey(_ identity: OccurrenceIdentity) throws -> String {
     try Data.sortedJSON(identity).sha256Hex
   }
+
   private func postKey(_ identity: PostIdentity) -> String {
     identity.provider.rawValue + ":" + identity.postID
   }
-  private func seenEventRow(_ id: UUID) throws -> SeenEventRecord? {
-    var descriptor = FetchDescriptor<SeenEventRecord>(
-      predicate: #Predicate { $0.eventID == id })
-    descriptor.fetchLimit = 1
-    return try modelContext.fetch(descriptor).first
+
+  private struct SeenSequenceRow {
+    var value: Int64
+    var lastCleanup: Date?
+    var existed: Bool
   }
-  private func seenRow(_ key: String) throws -> SeenRecord? {
-    var descriptor = FetchDescriptor<SeenRecord>(
-      predicate: #Predicate { $0.key == key })
-    descriptor.fetchLimit = 1
-    return try modelContext.fetch(descriptor).first
-  }
-  private func prefetchSeenEvents(_ ids: [UUID], state: inout SeenBatchState) throws {
-    var unique: [UUID] = []
-    unique.reserveCapacity(ids.count)
-    var seen = Set<UUID>(minimumCapacity: ids.count)
-    for id in ids where seen.insert(id).inserted { unique.append(id) }
-    if unique.count == 1 {
-      if let row = try seenEventRow(unique[0]) {
-        state.eventsByID[row.eventID] = row
-      }
-    } else if unique.count > 1 {
-      let targetIDs = unique
-      let rows = try modelContext.fetch(
-        FetchDescriptor<SeenEventRecord>(
-          predicate: #Predicate<SeenEventRecord> { targetIDs.contains($0.eventID) }))
-      state.eventsByID.reserveCapacity(rows.count)
-      for row in rows { state.eventsByID[row.eventID] = row }
-    }
-    state.prefetchedEvents = true
-  }
-  private func prefetchSeenOccurrences(_ keys: [String], state: inout SeenBatchState) throws {
-    var unique: [String] = []
-    unique.reserveCapacity(keys.count)
-    var seen = Set<String>(minimumCapacity: keys.count)
-    for key in keys where seen.insert(key).inserted { unique.append(key) }
-    if unique.count == 1 {
-      if let row = try seenRow(unique[0]) {
-        state.occurrencesByKey[row.key] = row
-      }
-    } else if unique.count > 1 {
-      let targetKeys = unique
-      let rows = try modelContext.fetch(
-        FetchDescriptor<SeenRecord>(
-          predicate: #Predicate<SeenRecord> { targetKeys.contains($0.key) }))
-      state.occurrencesByKey.reserveCapacity(rows.count)
-      for row in rows { state.occurrencesByKey[row.key] = row }
-    }
-    state.prefetchedOccurrences = true
-  }
-  private func seenSequence(_ account: AccountID) throws -> SeenSequenceRecord {
-    let key = account.storageKey
-    var descriptor = FetchDescriptor<SeenSequenceRecord>(
-      predicate: #Predicate { $0.accountKey == key })
-    descriptor.fetchLimit = 1
-    if let row = try modelContext.fetch(descriptor).first { return row }
-    let row = SeenSequenceRecord(accountKey: key)
-    var occurrences = FetchDescriptor<SeenRecord>(
-      predicate: #Predicate { $0.accountKey == key },
-      sortBy: [SortDescriptor(\.observationOrder, order: .reverse)])
-    occurrences.fetchLimit = 1
-    var events = FetchDescriptor<SeenEventRecord>(
-      predicate: #Predicate { $0.accountKey == key },
-      sortBy: [SortDescriptor(\.observationOrder, order: .reverse)])
-    events.fetchLimit = 1
-    row.value = max(
-      try modelContext.fetch(occurrences).first?.observationOrder ?? 0,
-      try modelContext.fetch(events).first?.observationOrder ?? 0)
-    modelContext.insert(row)
-    return row
-  }
-  private func seenValue(_ row: SeenRecord, account: AccountID) throws
-    -> SeenOccurrence
+
+  private func fetchOrInitSequence(_ account: AccountID, in conn: Database) throws -> SeenSequenceRow
   {
-    let occurrence = try JSONDecoder().decode(OccurrenceIdentity.self, from: row.occurrenceData)
-    guard occurrence.entry.query.account == account, row.accountKey == account.storageKey,
-      row.key == (try occurrenceKey(occurrence)), row.postKey == postKey(occurrence.post),
-      row.observationOrder > 0, row.exposures > 0
-    else { throw SeenError.corruptRecord }
-    return SeenOccurrence(
-      identity: occurrence, lastObservedAt: row.lastObservedAt,
-      observationOrder: row.observationOrder, exposures: row.exposures)
-  }
-  private func seenTransaction<T>(_ body: () throws -> T) throws -> T {
-    do {
-      let value = try body()
-      try Task.checkCancellation()
-      if modelContext.hasChanges {
-        try modelContext.saveRecordingFailure()
-        commitCount += 1
-      }
-      return value
-    } catch {
-      modelContext.rollback()
-      seenCapacity.removeAll()
-      resetHistoryCaches()
-      throw error
+    let key = account.storageKey
+    if let row = try Row.fetchOne(
+      conn, sql: "SELECT value, last_cleanup FROM seen_sequence WHERE account_key = ?",
+      arguments: [key])
+    {
+      let lc: Double? = row["last_cleanup"]
+      return SeenSequenceRow(
+        value: row["value"],
+        lastCleanup: lc.map { Date(timeIntervalSince1970: $0) },
+        existed: true)
     }
+    let maxOcc: Int64 =
+      try Int64.fetchOne(
+        conn, sql: "SELECT COALESCE(MAX(observation_order), 0) FROM seen_occurrence WHERE account_key = ?",
+        arguments: [key]) ?? 0
+    let maxEvt: Int64 =
+      try Int64.fetchOne(
+        conn, sql: "SELECT COALESCE(MAX(observation_order), 0) FROM seen_event WHERE account_key = ?",
+        arguments: [key]) ?? 0
+    return SeenSequenceRow(value: max(maxOcc, maxEvt), lastCleanup: nil, existed: false)
+  }
+
+  private func loadCapacity(
+    _ account: AccountID, in conn: Database, local: inout [AccountID: SeenCapacity],
+    countQueriesDelta: inout Int
+  ) throws -> SeenCapacity {
+    if let cached = local[account] { return cached }
+    if let cached = seenCapacity[account] {
+      local[account] = cached
+      return cached
+    }
+    let key = account.storageKey
+    let occ =
+      try Int.fetchOne(
+        conn, sql: "SELECT COUNT(*) FROM seen_occurrence WHERE account_key = ?", arguments: [key])
+      ?? 0
+    let evt =
+      try Int.fetchOne(
+        conn, sql: "SELECT COUNT(*) FROM seen_event WHERE account_key = ?", arguments: [key]) ?? 0
+    let value = SeenCapacity(occurrences: occ, events: evt)
+    local[account] = value
+    countQueriesDelta += 2
+    return value
+  }
+
+  private struct BatchWriteState {
+    var validatedSeen: [AccountID: UInt64] = [:]
+    var validatedHistory: [AccountID: UInt64] = [:]
+    var sequences: [AccountID: SeenSequenceRow] = [:]
+    var capacities: [AccountID: SeenCapacity] = [:]
+    var countQueriesDelta = 0
+    var didMutate = false
+    var touchedHistoryAccounts: Set<AccountID> = []
+    var updatedPolicies: [AccountID: HistoryPolicy] = [:]
+    var historyCountDeltas: [AccountID: Int] = [:]
+    let encoder = JSONEncoder()
   }
 
   func recordSeen(_ event: SeenObservation, policy: SeenPolicy) throws -> SeenReceipt {
-    var state = SeenBatchState()
-    return try seenTransaction { try applySeen(event, policy: policy, state: &state) }
+    let receipts = try recordSeenBatch(
+      [SeenHistoryObservation(event: event, content: nil, startedAt: nil)], policy: policy)
+    return receipts[0]
   }
 
   func recordSeenBatch(_ batch: [SeenHistoryObservation], policy: SeenPolicy) throws
     -> [SeenReceipt]
   {
     guard batch.count <= 256 else { throw SeenError.capacity }
-    var state = SeenBatchState()
-    return try seenTransaction {
-      guard !batch.isEmpty else { return [] }
-      try Task.checkCancellation()
-      let keys: [String]
-      if batch.count > 1 {
-        keys = try batch.map { try occurrenceKey($0.event.occurrence) }
-        try prefetchSeenEvents(batch.map(\.event.id), state: &state)
-        var nonDuplicateKeys: [String] = []
-        nonDuplicateKeys.reserveCapacity(batch.count)
-        for (index, item) in batch.enumerated() where state.eventsByID[item.event.id] == nil {
-          nonDuplicateKeys.append(keys[index])
-        }
-        try prefetchSeenOccurrences(nonDuplicateKeys, state: &state)
-        var historyKeysByAccount: [AccountID: [String]] = [:]
-        for item in batch where item.startedAt != nil {
-          let account = item.event.owner.id
-          if item.event.occurrence.entry.query.account == account {
-            historyKeysByAccount[account, default: []].append(
-              historyKey(item.event.occurrence.post))
+    guard !batch.isEmpty else { return [] }
+    try Task.checkCancellation()
+
+    var state = BatchWriteState()
+    var receipts: [SeenReceipt] = []
+    receipts.reserveCapacity(batch.count)
+
+    do {
+      try db.write { conn in
+        for item in batch {
+          let receipt = try applySeen(item.event, policy: policy, in: conn, state: &state)
+          if let startedAt = item.startedAt {
+            let owner = item.event.owner
+            if state.validatedHistory[owner.id] != owner.sessionGeneration {
+              try validateHistory(owner, in: conn)
+              state.validatedHistory[owner.id] = owner.sessionGeneration
+            }
+            let mutated = try applyReadingHistory(
+              item.event, receipt: receipt, content: item.content,
+              owner: item.ticket?.owner ?? owner, startedAt: startedAt,
+              revision: item.ticket?.revision, in: conn,
+              policies: &state.updatedPolicies, encoder: state.encoder)
+            if mutated {
+              state.didMutate = true
+              state.touchedHistoryAccounts.insert(owner.id)
+            }
           }
+          receipts.append(receipt)
         }
-        try prefetchReadingHistory(for: historyKeysByAccount, state: &state.history)
-      } else {
-        keys = []
-      }
-      var receipts: [SeenReceipt] = []
-      receipts.reserveCapacity(batch.count)
-      for (index, item) in batch.enumerated() {
-        let key = keys.isEmpty ? nil : keys[index]
-        let receipt = try applySeen(
-          item.event, policy: policy, precomputedKey: key, state: &state)
-        if let startedAt = item.startedAt {
-          let owner = item.event.owner
-          if state.historyOwners[owner.id] != owner.sessionGeneration {
-            try validateHistory(owner)
-            state.historyOwners[owner.id] = owner.sessionGeneration
-          }
-          try applyReadingHistory(
-            item.event, receipt: receipt, content: item.content,
-            owner: item.ticket?.owner ?? owner, startedAt: startedAt,
-            revision: item.ticket?.revision, state: &state.history)
+        for account in state.touchedHistoryAccounts {
+          let finalCount = try enforceHistoryCapacity(for: account, in: conn)
+          state.historyCountDeltas[account] = finalCount
         }
-        receipts.append(receipt)
+        try Task.checkCancellation()
       }
-      try finalizeReadingHistory(state.history)
-      return receipts
+    } catch {
+      seenCapacity.removeAll()
+      resetHistoryCaches()
+      throw error
     }
+
+    seenCountQueries += state.countQueriesDelta
+    for (account, cap) in state.capacities { seenCapacity[account] = cap }
+    for (account, pol) in state.updatedPolicies { historyPolicies[account] = pol }
+    for (account, cnt) in state.historyCountDeltas { historyCounts[account] = cnt }
+    if state.didMutate { commitCount += 1 }
+    return receipts
   }
 
   private func applySeen(
-    _ event: SeenObservation, policy: SeenPolicy, precomputedKey: String? = nil,
-    state: inout SeenBatchState
+    _ event: SeenObservation, policy: SeenPolicy, in conn: Database, state: inout BatchWriteState
   ) throws -> SeenReceipt {
-    if state.seenOwners[event.owner.id] != event.owner.sessionGeneration {
+    let account = event.owner.id
+    let accountKey = account.storageKey
+    if state.validatedSeen[account] != event.owner.sessionGeneration {
       try validateSeen(event.owner)
-      state.seenOwners[event.owner.id] = event.owner.sessionGeneration
+      if try RoostReadingDatabase.isFenced(
+        conn, accountKey: accountKey, generation: event.owner.sessionGeneration)
+      {
+        throw SeenError.superseded
+      }
+      state.validatedSeen[account] = event.owner.sessionGeneration
     }
-    guard event.occurrence.entry.query.account == event.owner.id,
-      !event.owner.id.userID.isEmpty, !event.occurrence.entry.entryID.isEmpty,
+    guard event.occurrence.entry.query.account == account,
+      !account.userID.isEmpty, !event.occurrence.entry.entryID.isEmpty,
       !event.occurrence.post.postID.isEmpty, event.observedAt.timeIntervalSince1970.isFinite
     else { throw SeenError.wrongOwner }
-    let key = try precomputedKey ?? occurrenceKey(event.occurrence)
-    let id = event.id
-    let existingEvent: SeenEventRecord?
-    if let cached = state.eventsByID[id] {
-      existingEvent = cached
-    } else if state.prefetchedEvents {
-      existingEvent = nil
-    } else {
-      let fetched = try seenEventRow(id)
-      if let fetched { state.eventsByID[id] = fetched }
-      existingEvent = fetched
-    }
-    if let existingEvent {
-      guard existingEvent.accountKey == event.owner.id.storageKey,
-        existingEvent.occurrenceKey == key, existingEvent.observationOrder > 0
-      else {
+
+    let key = try occurrenceKey(event.occurrence)
+    let eventIDStr = event.id.uuidString
+
+    if let existingEvent = try Row.fetchOne(
+      conn,
+      sql: "SELECT account_key, occurrence_key, observation_order FROM seen_event WHERE event_id = ?",
+      arguments: [eventIDStr])
+    {
+      let evAcct: String = existingEvent["account_key"]
+      let evKey: String = existingEvent["occurrence_key"]
+      let evOrder: Int64 = existingEvent["observation_order"]
+      guard evAcct == accountKey, evKey == key, evOrder > 0 else {
         throw SeenError.wrongOwner
       }
-      return SeenReceipt(
-        observationID: id, observationOrder: existingEvent.observationOrder, duplicate: true)
+      return SeenReceipt(observationID: event.id, observationOrder: evOrder, duplicate: true)
     }
-    let accountKey = event.owner.id.storageKey
-    let counts = try capacityCounts(event.owner.id)
+
+    let counts = try loadCapacity(
+      account, in: conn, local: &state.capacities, countQueriesDelta: &state.countQueriesDelta)
     guard counts.events < policy.maximumEvents else { throw SeenError.capacity }
-    let existing: SeenRecord?
-    if let cached = state.occurrencesByKey[key] {
-      existing = cached
-    } else if state.prefetchedOccurrences {
-      existing = nil
-    } else {
-      let fetched = try seenRow(key)
-      if let fetched { state.occurrencesByKey[key] = fetched }
-      existing = fetched
-    }
-    if existing == nil {
+
+    let existingOcc = try Row.fetchOne(
+      conn,
+      sql: "SELECT account_key, last_observed_at, observation_order, exposures FROM seen_occurrence WHERE key = ?",
+      arguments: [key])
+    if existingOcc == nil {
       guard counts.occurrences < policy.maximumOccurrences else { throw SeenError.capacity }
     }
-    let sequence = try state.sequences[event.owner.id] ?? seenSequence(event.owner.id)
-    state.sequences[event.owner.id] = sequence
-    guard sequence.value >= 0, sequence.value < Int64.max else {
-      throw SeenError.sequenceExhausted
-    }
-    sequence.value += 1
-    if let existing {
-      // The key digests the whole occurrence, including its account; an update only needs to
-      // reject a row stored under another account rather than decode and re-hash it.
-      guard existing.accountKey == accountKey, existing.observationOrder > 0 else {
-        throw SeenError.corruptRecord
-      }
-      guard existing.exposures < Int64.max else { throw SeenError.sequenceExhausted }
-      existing.lastObservedAt = max(existing.lastObservedAt, event.observedAt)
-      existing.observationOrder = sequence.value
-      existing.exposures += 1
+
+    var seq = try state.sequences[account] ?? fetchOrInitSequence(account, in: conn)
+    guard seq.value >= 0, seq.value < Int64.max else { throw SeenError.sequenceExhausted }
+    seq.value += 1
+    let newOrder = seq.value
+    try conn.execute(
+      sql: """
+        INSERT INTO seen_sequence (account_key, value, last_cleanup)
+        VALUES (?, ?, ?)
+        ON CONFLICT(account_key) DO UPDATE SET value = excluded.value
+        """,
+      arguments: [accountKey, newOrder, seq.lastCleanup?.timeIntervalSince1970])
+    seq.existed = true
+    state.sequences[account] = seq
+
+    let observedTs = event.observedAt.timeIntervalSince1970
+    if let existingOcc {
+      let occAcct: String = existingOcc["account_key"]
+      let occOrder: Int64 = existingOcc["observation_order"]
+      let occExposures: Int64 = existingOcc["exposures"]
+      let occLastTs: Double = existingOcc["last_observed_at"]
+      guard occAcct == accountKey, occOrder > 0 else { throw SeenError.corruptRecord }
+      guard occExposures < Int64.max else { throw SeenError.sequenceExhausted }
+      try conn.execute(
+        sql: """
+          UPDATE seen_occurrence
+          SET last_observed_at = ?, observation_order = ?, exposures = ?
+          WHERE key = ?
+          """,
+        arguments: [max(occLastTs, observedTs), newOrder, occExposures + 1, key])
     } else {
-      let inserted = SeenRecord(
-        key: key, accountKey: accountKey,
-        postKey: postKey(event.occurrence.post),
-        occurrenceData: try state.encoder.encode(event.occurrence),
-        date: event.observedAt, order: sequence.value)
-      modelContext.insert(inserted)
-      state.occurrencesByKey[key] = inserted
+      let encoded = try state.encoder.encode(event.occurrence)
+      try conn.execute(
+        sql: """
+          INSERT INTO seen_occurrence
+            (key, account_key, post_key, occurrence_data, last_observed_at, observation_order, exposures)
+          VALUES (?, ?, ?, ?, ?, ?, 1)
+          """,
+        arguments: [key, accountKey, postKey(event.occurrence.post), encoded, observedTs, newOrder])
     }
-    let eventRecord = SeenEventRecord(event, key: key, order: sequence.value)
-    modelContext.insert(eventRecord)
-    state.eventsByID[id] = eventRecord
-    seenCapacity[event.owner.id] = SeenCapacity(
-      occurrences: counts.occurrences + (existing == nil ? 1 : 0), events: counts.events + 1)
-    return SeenReceipt(observationID: id, observationOrder: sequence.value, duplicate: false)
+
+    try conn.execute(
+      sql: """
+        INSERT INTO seen_event (event_id, account_key, occurrence_key, observed_at, observation_order)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+      arguments: [eventIDStr, accountKey, key, observedTs, newOrder])
+
+    state.capacities[account] = SeenCapacity(
+      occurrences: counts.occurrences + (existingOcc == nil ? 1 : 0),
+      events: counts.events + 1)
+    state.didMutate = true
+    return SeenReceipt(observationID: event.id, observationOrder: newOrder, duplicate: false)
   }
 
-  private func capacityCounts(_ account: AccountID) throws -> SeenCapacity {
-    if let value = seenCapacity[account] { return value }
-    let accountKey = account.storageKey
-    let value = SeenCapacity(
-      occurrences: try modelContext.fetchCount(
-        FetchDescriptor<SeenRecord>(
-          predicate: #Predicate { $0.accountKey == accountKey })),
-      events: try modelContext.fetchCount(
-        FetchDescriptor<SeenEventRecord>(
-          predicate: #Predicate { $0.accountKey == accountKey })))
-    seenCapacity[account] = value
-    seenCountQueries += 2
-    return value
-  }
-
-  private func seenRows(_ account: AccountID) throws -> [SeenRecord] {
-    let key = account.storageKey
-    return try modelContext.fetch(
-      FetchDescriptor(
-        predicate: #Predicate { $0.accountKey == key },
-        sortBy: [
-          SortDescriptor(\.observationOrder, order: .reverse), SortDescriptor(\.postKey),
-          SortDescriptor(\.key),
-        ]))
-  }
   func seenSnapshot(owner: AccountRef) throws -> SeenSnapshot {
     try validateSeen(owner)
+    let accountKey = owner.id.storageKey
+    let generation = owner.sessionGeneration
+    struct RawOcc {
+      let key: String
+      let accountKey: String
+      let postKey: String
+      let data: Data
+      let lastObservedAt: Double
+      let order: Int64
+      let exposures: Int64
+    }
+    let rows: [RawOcc] = try db.read { conn in
+      if try RoostReadingDatabase.isFenced(conn, accountKey: accountKey, generation: generation) {
+        throw SeenError.superseded
+      }
+      return try Row.fetchAll(
+        conn,
+        sql: """
+          SELECT key, account_key, post_key, occurrence_data, last_observed_at,
+                 observation_order, exposures
+          FROM seen_occurrence
+          WHERE account_key = ?
+          ORDER BY observation_order DESC, post_key ASC, key ASC
+          """,
+        arguments: [accountKey]
+      ).map { row in
+        RawOcc(
+          key: row["key"], accountKey: row["account_key"], postKey: row["post_key"],
+          data: row["occurrence_data"], lastObservedAt: row["last_observed_at"],
+          order: row["observation_order"], exposures: row["exposures"])
+      }
+    }
+    let decoder = JSONDecoder()
     var values: [SeenOccurrence] = []
     var corrupt = 0
-    for row in try seenRows(owner.id) {
-      do { values.append(try seenValue(row, account: owner.id)) } catch { corrupt += 1 }
+    for row in rows {
+      do {
+        let occurrence = try decoder.decode(OccurrenceIdentity.self, from: row.data)
+        guard occurrence.entry.query.account == owner.id, row.accountKey == accountKey,
+          row.key == (try occurrenceKey(occurrence)), row.postKey == postKey(occurrence.post),
+          row.order > 0, row.exposures > 0
+        else { throw SeenError.corruptRecord }
+        values.append(
+          SeenOccurrence(
+            identity: occurrence, lastObservedAt: Date(timeIntervalSince1970: row.lastObservedAt),
+            observationOrder: row.order, exposures: row.exposures))
+      } catch {
+        corrupt += 1
+      }
     }
     return SeenSnapshot(occurrences: values, corruptRecords: corrupt)
   }
 
-  /// Deletes only expired rows, selected in SQLite; an expired row that no longer decodes is
-  /// deleted with them instead of stopping the cleanup.
+  /// Atomically deletes expired seen occurrences and events for `owner` inside one SQLite
+  /// transaction (unlike SwiftData batch deletes, rollback leaves zero partial deletions).
   func cleanupSeen(
     owner: AccountRef, policy: SeenPolicy, now: Date, force: Bool,
     afterOccurrenceDelete: @Sendable () throws -> Void = {}
   ) throws -> SeenCleanup {
     try validateSeen(owner)
-    return try seenTransaction {
-      let sequence = try seenSequence(owner.id)
-      if !force, let last = sequence.lastCleanup, now >= last,
-        now.timeIntervalSince(last) < policy.cleanupInterval
-      {
-        return SeenCleanup(occurrences: 0, events: 0, skipped: true)
-      }
-      let cutoff = now.addingTimeInterval(-policy.retention)
-      let key = owner.id.storageKey
-      // SQLite batch deletes commit immediately. Keep the first cleanup atomic if we just
-      // reconstructed a missing sequence from the very rows about to expire.
-      let expiredOccurrences = #Predicate<SeenRecord> {
-        $0.accountKey == key && $0.lastObservedAt < cutoff
-      }
-      let expiredEvents = #Predicate<SeenEventRecord> {
-        $0.accountKey == key && $0.observedAt < cutoff
-      }
-      let expiredCount: Int
-      let oldEventCount: Int
-      if modelContext.hasChanges {
-        let expired = try modelContext.fetch(FetchDescriptor(predicate: expiredOccurrences))
-        let oldEvents = try modelContext.fetch(FetchDescriptor(predicate: expiredEvents))
-        expiredCount = expired.count
-        oldEventCount = oldEvents.count
-        for row in expired { modelContext.delete(row) }
-        for row in oldEvents { modelContext.delete(row) }
-      } else {
-        expiredCount = try modelContext.fetchCount(FetchDescriptor(predicate: expiredOccurrences))
-        oldEventCount = try modelContext.fetchCount(FetchDescriptor(predicate: expiredEvents))
-        try Task.checkCancellation()
-        if expiredCount > 0 {
-          try modelContext.delete(model: SeenRecord.self, where: expiredOccurrences)
-          try afterOccurrenceDelete()
+    let accountKey = owner.id.storageKey
+    let generation = owner.sessionGeneration
+    let cutoffTs = now.addingTimeInterval(-policy.retention).timeIntervalSince1970
+    let nowTs = now.timeIntervalSince1970
+
+    do {
+      let result: SeenCleanup = try db.write { conn in
+        if try RoostReadingDatabase.isFenced(conn, accountKey: accountKey, generation: generation) {
+          throw SeenError.superseded
+        }
+        let seq = try fetchOrInitSequence(owner.id, in: conn)
+        if !force, let last = seq.lastCleanup, now >= last,
+          now.timeIntervalSince(last) < policy.cleanupInterval
+        {
+          return SeenCleanup(occurrences: 0, events: 0, skipped: true)
         }
         try Task.checkCancellation()
-        if oldEventCount > 0 {
-          try modelContext.delete(model: SeenEventRecord.self, where: expiredEvents)
+        try conn.execute(
+          sql: "DELETE FROM seen_occurrence WHERE account_key = ? AND last_observed_at < ?",
+          arguments: [accountKey, cutoffTs])
+        let expiredCount = conn.changesCount
+        if expiredCount > 0 { try afterOccurrenceDelete() }
+        try Task.checkCancellation()
+        try conn.execute(
+          sql: "DELETE FROM seen_event WHERE account_key = ? AND observed_at < ?",
+          arguments: [accountKey, cutoffTs])
+        let oldEventCount = conn.changesCount
+        try conn.execute(
+          sql: """
+            INSERT INTO seen_sequence (account_key, value, last_cleanup)
+            VALUES (?, ?, ?)
+            ON CONFLICT(account_key) DO UPDATE SET last_cleanup = excluded.last_cleanup
+            """,
+          arguments: [accountKey, seq.value, nowTs])
+        return SeenCleanup(occurrences: expiredCount, events: oldEventCount, skipped: false)
+      }
+      if !result.skipped {
+        if result.occurrences > 0 || result.events > 0 {
+          seenCapacity.removeValue(forKey: owner.id)
+          db.incrementalVacuum()
+        }
+        commitCount += 1
+      }
+      return result
+    } catch {
+      seenCapacity.removeAll()
+      resetHistoryCaches()
+      throw error
+    }
+  }
+
+  /// Deletes seen rows (occurrences, events, sequences) for every account not in `accounts`.
+  func retainSeen(_ accounts: Set<AccountID>) throws {
+    let keptKeys = Set(accounts.map(\.storageKey))
+    var deletedAny = false
+    try db.write { conn in
+      for table in ["seen_occurrence", "seen_event", "seen_sequence"] {
+        let keys = try String.fetchAll(conn, sql: "SELECT DISTINCT account_key FROM \(table)")
+        for key in keys where !keptKeys.contains(key) {
+          try conn.execute(sql: "DELETE FROM \(table) WHERE account_key = ?", arguments: [key])
+          deletedAny = true
         }
       }
-      if expiredCount > 0 || oldEventCount > 0 { seenCapacity.removeValue(forKey: owner.id) }
-      sequence.lastCleanup = now
-      return SeenCleanup(occurrences: expiredCount, events: oldEventCount, skipped: false)
+    }
+    if deletedAny {
+      seenCapacity.removeAll()
+      db.incrementalVacuum()
+      try db.checkpointTruncate()
+      commitCount += 1
     }
   }
 }

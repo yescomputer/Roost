@@ -16,20 +16,26 @@ public actor CacheMaintenance {
   private let seen: SeenStore
   private let mediaLayouts: MediaLayoutLockStore?
   private let translations: PersistentTranslationCache?
+  private let persistence: PersistenceActor?
   private let diagnostics = Diagnostics(category: .persistence)
   private var busy = false
   private var waiting: [CheckedContinuation<Void, Never>] = []
+  private var lastHistoryPrune: Date?
+  private static let persistentHistoryRetention: TimeInterval = 7 * 24 * 60 * 60
+  private static let historyPruneInterval: TimeInterval = 24 * 60 * 60
 
   public init(
     timelines: TimelineFileCache, media: MediaDiskCache, seen: SeenStore,
     mediaLayouts: MediaLayoutLockStore? = nil,
-    translations: PersistentTranslationCache? = nil
+    translations: PersistentTranslationCache? = nil,
+    persistence: PersistenceActor? = nil
   ) {
     self.timelines = timelines
     self.media = media
     self.seen = seen
     self.mediaLayouts = mediaLayouts
     self.translations = translations
+    self.persistence = persistence
   }
 
   /// Nil when another pass or a clear is still running.
@@ -59,6 +65,15 @@ public actor CacheMaintenance {
     }
     if let translations {
       await translations.cleanup(now: now)
+    }
+    if let persistence,
+      lastHistoryPrune.map({ now.timeIntervalSince($0) >= Self.historyPruneInterval }) ?? true
+    {
+      do {
+        try await persistence.prunePersistentHistory(
+          olderThan: now.addingTimeInterval(-Self.persistentHistoryRetention))
+        lastHistoryPrune = now
+      } catch { failures += 1 }
     }
     diagnostics.record(failures == 0 ? .cacheCleaned : .cacheCleanupFailed)
     return CacheMaintenanceReport(

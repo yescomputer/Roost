@@ -64,7 +64,10 @@ def fingerprint(root=None):
     paths += [root / p for p in ['Packages/RoostKit/Package.swift', 'Roost.xcodeproj/project.pbxproj',
                                 '.ci-destination']]
     for relative in ('Config/Signing.xcconfig', 'Config/Local.xcconfig',
-                     'Roost.xcworkspace/contents.xcworkspacedata'):
+                     'Roost.xcworkspace/contents.xcworkspacedata',
+                     'Packages/RoostKit/Package.resolved',
+                     'Roost.xcworkspace/xcshareddata/swiftpm/Package.resolved',
+                     'Roost.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved'):
         config = root / relative
         if config.is_file():
             paths.append(config)

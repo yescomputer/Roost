@@ -755,21 +755,13 @@ struct AccountReceiptStoreTests {
       "roost-r9-barrier-\(UUID().uuidString)", isDirectory: true)
     defer { try? FileManager.default.removeItem(at: dir) }
 
-    // 1. P2-1a: Viewport sidecar `updateViewport` enforces `publishGate` and refuses to recreate
-    // the account directory or leave a `.viewport` sidecar after removal.
+    // 1. P2-1a: `updateViewport` enforces `withPublishLock` and refuses to write or recreate
+    // the account directory after removal.
     let authority = CredentialRevisionAuthority()
     authority.record(account: first, revision: 1)
-    let viewportGate = BlockingGate("allowViewportPublish")
-    defer { viewportGate.release() }
-    let viewportWriter = AtomicCacheFile(stage: { data, temporary in
-      try AtomicCacheFile.writeStage(data, temporary, synchronize: nil)
-      if data.range(of: Data("\"anchor-r9\"".utf8)) != nil {
-        viewportGate.enterAndWait()
-      }
-    })
     let viewportRoot = dir.appendingPathComponent("viewport-cache", isDirectory: true)
     let viewportCache = try TimelineFileCache(
-      root: viewportRoot, policy: .standard, writer: viewportWriter, credentialAuthority: authority)
+      root: viewportRoot, policy: .standard, credentialAuthority: authority)
     await viewportCache.synchronizeAccount(first)
     let vpUser = UserIdentity(userID: "u-vp-r9")
     let vpQuery = EntityLookup.userByID(vpUser).queryIdentity(account: first.id)
@@ -778,16 +770,11 @@ struct AccountReceiptStoreTests {
       query: vpQuery, users: [UserRecord(id: vpUser)], fetchedAt: Date())
     try await viewportCache.write(vpArchive, ticket: vpTicket)
     let anchor = ViewportAnchor(entryID: "anchor-r9", offset: 42)
-    let vpTask = Task.detached {
-      try await viewportCache.updateViewport(anchor, query: vpQuery, owner: first)
-    }
-    await viewportGate.waitUntilEntered()
     authority.removeAccount(first.id)
     await authority.drainActivePublishes(for: first.id)
     try TimelineFileCache.removeAccountDirectoryOnDisk(root: viewportRoot, account: first.id)
-    viewportGate.release()
     await #expect(throws: TimelineCacheError.superseded) {
-      try await vpTask.value
+      try await viewportCache.updateViewport(anchor, query: vpQuery, owner: first)
     }
     let remainingViewportFiles =
       (try? FileManager.default.subpathsOfDirectory(atPath: viewportRoot.path))?.filter {
@@ -988,21 +975,13 @@ struct AccountReceiptStoreTests {
       ticket: tErr1)
     try await vpErrCache.updateViewport(
       ViewportAnchor(entryID: "entry-shared", offset: 10), query: vpInterleaveQuery, owner: first)
-    let snapSubpath = try #require(
-      FileManager.default.subpathsOfDirectory(atPath: vpErrRoot.path).first {
-        $0.hasSuffix(".snapshot")
-      })
-    let snapURL = vpErrRoot.appendingPathComponent(snapSubpath)
-    let savedSnapBytes = try Data(contentsOf: snapURL)
-    try FileManager.default.removeItem(at: snapURL)
-    try FileManager.default.createDirectory(at: snapURL, withIntermediateDirectories: true)
-    await #expect(throws: (any Error).self) {
+    await #expect(throws: TimelineCacheError.oversized) {
       try await vpErrCache.updateViewport(
-        ViewportAnchor(entryID: "entry-shared", offset: 20), query: vpInterleaveQuery, owner: first
-      )
+        ViewportAnchor(
+          entryID: String(repeating: "x", count: TimelineFileCache.maximumViewportBytes + 1),
+          offset: 20),
+        query: vpInterleaveQuery, owner: first)
     }
-    try FileManager.default.removeItem(at: snapURL)
-    try savedSnapBytes.write(to: snapURL)
     if case .hit(let warmAfterErr, _) = try await vpErrCache.read(
       query: vpInterleaveQuery, owner: first)
     {
@@ -1052,11 +1031,11 @@ struct AccountReceiptStoreTests {
     let lockCache = try TimelineFileCache(
       root: lockRoot, policy: .standard, credentialAuthority: lockAuth)
     let partDigestA = try Data.sortedJSON(lockAcctA.id).sha256Hex
-    let corruptFolder = lockRoot.appendingPathComponent("roost-timelines-v1", isDirectory: true)
+    let corruptFolder = lockRoot.appendingPathComponent("roost-timeline-pages-v1", isDirectory: true)
       .appendingPathComponent(partDigestA, isDirectory: true)
     try FileManager.default.createDirectory(at: corruptFolder, withIntermediateDirectories: true)
     let corruptSnap = corruptFolder.appendingPathComponent(
-      Data("corrupt-snap".utf8).sha256Hex + ".snapshot")
+      Data("corrupt-snap".utf8).sha256Hex + ".page")
     try Data("{corrupt-bytes".utf8).write(to: corruptSnap)
     let holdEntered = AsyncStream<Void>.makeStream()
     let releaseHold = DispatchSemaphore(value: 0)
@@ -1179,7 +1158,8 @@ struct AccountReceiptStoreTests {
       "roost-media-layout-v1/.staging-active", isDirectory: true)
     try FileManager.default.createDirectory(at: stagingDir, withIntermediateDirectories: true)
     try await liveMedia.retainAccounts([mediaOwner.id])
-    #expect(FileManager.default.fileExists(atPath: stagingDir.path))
+    // Legacy `roost-media-layout-v1` is removed on cutover; SQLite `media_layout` owns the data.
+    #expect(!FileManager.default.fileExists(atPath: stagingDir.path))
 
     // 2. Re-login `TimelineFileCache.write` on the single live cache instance stages outside
     // `<digest(A)>` so a paused old `withInactiveAccountDiskCleanup` cannot delete its staged file.
@@ -1239,11 +1219,11 @@ struct AccountReceiptStoreTests {
     let orphanCache = try TimelineFileCache(
       root: orphanRoot, policy: .standard, credentialAuthority: orphanAuth)
     let orphanDigest = try Data.sortedJSON(orphanOwner.id).sha256Hex
-    let orphanFolder = orphanRoot.appendingPathComponent("roost-timelines-v1", isDirectory: true)
+    let orphanFolder = orphanRoot.appendingPathComponent("roost-timeline-pages-v1", isDirectory: true)
       .appendingPathComponent(orphanDigest, isDirectory: true)
     try FileManager.default.createDirectory(at: orphanFolder, withIntermediateDirectories: true)
     let orphanVp = orphanFolder.appendingPathComponent(
-      Data("orphan-vp".utf8).sha256Hex + ".viewport")
+      Data("orphan-vp".utf8).sha256Hex + ".page")
     try Data("{}".utf8).write(to: orphanVp)
     let orpEntered = AsyncStream<Void>.makeStream()
     let releaseOrp = DispatchSemaphore(value: 0)

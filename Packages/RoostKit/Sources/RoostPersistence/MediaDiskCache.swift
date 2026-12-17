@@ -47,25 +47,25 @@ public struct MediaCacheCleanup: Sendable, Equatable {
   public let skipped: Bool
 }
 struct MediaCacheConfiguration: Sendable {
+  let cacheRoot: URL
   let policy: MediaCachePolicy
   let files: MediaCacheFiles
   let beforeIndexCommit: @Sendable () throws -> Void
 }
 
-/// A dedicated ModelActor owns the cache context and file I/O, apart from user writes.
+/// Content-addressed APFS media cache indexed by `roost-cache.sqlite` (`media_blob` / `media_entry`).
+/// Both the index and the blob files live under `Caches/`, excluded from device backups.
 public struct MediaDiskCache: MediaByteCaching {
-  private let access: MediaPersistenceAccess
+  let worker: MediaIndexActor
   private let configuration: MediaCacheConfiguration
   private let clock: @Sendable () -> Date
   public init(
     persistence: PersistenceActor, root: URL, policy: MediaCachePolicy = .standard,
     clock: @escaping @Sendable () -> Date = { Date() }
   ) throws {
-    try policy.validate()
-    access = MediaPersistenceAccess(persistence)
-    configuration = MediaCacheConfiguration(
-      policy: policy, files: MediaCacheFiles(root: root), beforeIndexCommit: {})
-    self.clock = clock
+    try self.init(
+      persistence: persistence, root: root, policy: policy, writer: AtomicCacheFile(), clock: clock,
+      beforeIndexCommit: {})
   }
   init(
     persistence: PersistenceActor, root: URL, policy: MediaCachePolicy = .standard,
@@ -73,56 +73,56 @@ public struct MediaDiskCache: MediaByteCaching {
     beforeIndexCommit: @escaping @Sendable () throws -> Void
   ) throws {
     try policy.validate()
-    access = MediaPersistenceAccess(persistence)
-    configuration = MediaCacheConfiguration(
-      policy: policy, files: MediaCacheFiles(root: root, writer: writer),
+    let standardized = root.standardizedFileURL
+    persistence.registerCacheRoot(standardized)
+    self.worker = MediaIndexActor.shared(root: standardized)
+    self.configuration = MediaCacheConfiguration(
+      cacheRoot: standardized, policy: policy,
+      files: MediaCacheFiles(root: standardized, writer: writer),
       beforeIndexCommit: beforeIndexCommit)
     self.clock = clock
   }
+  /// Stages and removes `account`'s on-disk media namespace directory (`roost-media-v1/<ns>`).
+  package static func removeAccountDirectoryOnDisk(root: URL, account: AccountID) async throws {
+    let files = MediaCacheFiles(root: root.standardizedFileURL)
+    let namespace = PersistenceActor.mediaNamespace(account)
+    let candidates = try files.removalCandidates { $0 == namespace }
+    let retired = try files.stageRemoval(candidates)
+    _ = try await files.removeRetiredDirectories(retired)
+  }
   public func load(_ key: MediaByteKey, owner: AccountRef? = nil) async throws -> MediaCachedBytes?
   {
-    let persistence = await access.worker()
-    return try await persistence.loadMedia(
-      key, owner: owner, configuration: configuration, now: clock())
+    try await worker.loadMedia(key, owner: owner, configuration: configuration, now: clock())
   }
   @discardableResult
   public func store(
     _ data: Data, for key: MediaByteKey, owner: AccountRef? = nil, maxAge: TimeInterval? = nil
   ) async throws -> MediaCachedBytes {
-    let persistence = await access.worker()
-    return try await persistence.storeMedia(
+    try await worker.storeMedia(
       data, key: key, owner: owner, maxAge: maxAge, configuration: configuration, now: clock())
   }
   public func remove(_ key: MediaByteKey, owner: AccountRef? = nil) async throws {
-    let persistence = await access.worker()
-    return try await persistence.removeMedia(key, owner: owner, configuration: configuration)
+    try await worker.removeMedia(key, owner: owner, configuration: configuration)
   }
   /// Batch recency updates before a controlled restart or a lifecycle flush. No media bytes change.
   public func flushAccesses() async throws {
-    let persistence = await access.worker()
-    try await persistence.flushMediaAccesses()
+    try await worker.flushMediaAccesses(cacheRoot: configuration.cacheRoot)
   }
   public func synchronizeAccount(_ owner: AccountRef) async {
-    let persistence = await access.worker()
-    await persistence.synchronizeMedia(owner)
+    await worker.synchronizeMedia(owner)
   }
   public func clear(scope: MediaCacheScope, owner: AccountRef? = nil) async throws {
-    let persistence = await access.worker()
-    return try await persistence.clearMedia(
-      scope: scope, owner: owner, configuration: configuration)
+    try await worker.clearMedia(scope: scope, owner: owner, configuration: configuration)
   }
   /// Keeps the public namespace and the given accounts; everything else is deleted.
   public func retainAccounts(_ accounts: Set<AccountID>) async throws {
-    let persistence = await access.worker()
-    try await persistence.retainMedia(accounts, files: configuration.files)
+    try await worker.retainMedia(accounts, configuration: configuration)
   }
   /// Disk space taken by cached media files, including any not yet indexed.
   public func storedBytes() throws -> Int {
     try RoostPersistence.storedBytes(under: configuration.files.root)
   }
   public func cleanup(force: Bool = false) async throws -> MediaCacheCleanup {
-    let persistence = await access.worker()
-    return try await persistence.cleanupMedia(
-      configuration: configuration, now: clock(), force: force)
+    try await worker.cleanupMedia(configuration: configuration, now: clock(), force: force)
   }
 }

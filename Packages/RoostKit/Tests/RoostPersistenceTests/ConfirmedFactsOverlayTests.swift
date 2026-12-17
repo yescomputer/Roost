@@ -47,30 +47,22 @@ struct ConfirmedFactsOverlayTests {
       Issue.record("Expected hit before removing overlay file")
       return
     }
-    let cacheDir = root.appendingPathComponent("roost-timelines-v1", isDirectory: true)
+    let cacheDir = root.appendingPathComponent("roost-timeline-pages-v1", isDirectory: true)
     #expect(
       try cacheDir.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
 
-    // Remove the overlay base + journal files while leaving the page snapshot on disk.
-    let accountDir = cacheDir.appendingPathComponent(
-      try Data.sortedJSON(owner.id).sha256Hex, isDirectory: true)
-    for name in ["confirmations.overlay", "confirmations.journal"] {
-      let file = accountDir.appendingPathComponent(name)
-      if FileManager.default.fileExists(atPath: file.path) {
-        try FileManager.default.removeItem(at: file)
-      }
-    }
-
-    // Reopen fresh cache: snapshot has overlayRevision == 1, fresh overlay has revision == 0 -> must reject!
+    // Remove the confirmed-fact rows while leaving the page row and body file on disk.
     await cache.close()
+    try RoostCacheDatabase.executeSQL(root: root, "DELETE FROM timeline_fact;")
+
+    // Reopen fresh cache: page has overlayRevision == 1, fresh overlay has revision == 0 -> must reject!
     let reopened = try TimelineFileCache(root: root)
     await reopened.synchronizeAccount(owner)
     let result = try await reopened.read(query: query, owner: owner)
     guard case .miss(.absent) = result else {
-      Issue.record("Expected .miss(.absent) when overlay file is missing, got \(result)")
+      Issue.record("Expected .miss(.absent) when timeline_fact rows are missing, got \(result)")
       return
     }
-    let cleaned = try await reopened.cleanup(force: true)
-    #expect(cleaned.removedFiles == 1)
+    await reopened.close()
   }
 }

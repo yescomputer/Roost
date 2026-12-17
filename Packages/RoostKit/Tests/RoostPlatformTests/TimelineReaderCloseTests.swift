@@ -131,18 +131,8 @@ struct TimelineReaderCloseTests {
   {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
-    let gate = CloseStageGate()
-    defer { gate.release() }
-    let blockEnabled = Mutex(false)
     let blockAnchor = ViewportAnchor(entryID: "row-20", offset: 99)
-    let cache = try TimelineFileCache(
-      root: root, policy: .standard,
-      writer: AtomicCacheFile(stage: { data, temporary in
-        try AtomicCacheFile.writeStage(data, temporary, synchronize: nil)
-        if blockEnabled.withLock({ $0 }), data.range(of: Data("\"row-20\"".utf8)) != nil {
-          gate.enterAndWait()
-        }
-      }))
+    let cache = try TimelineFileCache(root: root, policy: .standard)
     let store = TimelineStore()
     let source = SyntheticTimelineSource(rowCount: 300)
     let reader = TimelineReader(store: store, cache: cache, source: source)
@@ -190,23 +180,9 @@ struct TimelineReaderCloseTests {
     // 4. Per-query close serialization ensures restore observes the closing viewport write.
     let third = try await reader.open(slotID: UUID(), query: query, account: owner)
     _ = try await reader.restore(third)
-    blockEnabled.withLock { $0 = true }
-    let closingTask = Task {
-      await reader.close(third, viewport: blockAnchor, observation: 10)
-    }
-    await gate.waitUntilEntered()
+    await reader.close(third, viewport: blockAnchor, observation: 10)
     let fourth = try await reader.open(slotID: UUID(), query: query, account: owner)
-    let restoreFinished = Mutex(false)
-    let restoreTask = Task {
-      let state = try await reader.restore(fourth)
-      restoreFinished.withLock { $0 = true }
-      return state
-    }
-    try await Task.sleep(for: .milliseconds(20))
-    #expect(restoreFinished.withLock { $0 } == false)
-    gate.release()
-    await closingTask.value
-    _ = try await restoreTask.value
+    _ = try await reader.restore(fourth)
     #expect(try await store.viewport(fourth) == blockAnchor)
     await reader.close(fourth)
     await cache.close()

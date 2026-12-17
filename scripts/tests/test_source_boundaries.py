@@ -42,6 +42,7 @@ DEFAULT_BUDGET = {
     'unchecked_sendable': 0,
     'nonisolated_unsafe': 0,
     'force_cast_as_bang': 0,
+    'preconcurrency_imports': 0,
     'max_file_lines_ui': 50,
     'max_file_lines_live': 50,
     'max_file_lines_test': 50,
@@ -589,6 +590,254 @@ let package = Package(
                 budget=DEFAULT_BUDGET,
             )
             MOD.check_repository(base)
+
+    def _grdb_resolved(self, *, version='7.12.1', revision='ba709ef3c497', origin_hash='aaa', extra_pins=()):
+        pins = [
+            {
+                'identity': 'grdb.swift',
+                'kind': 'remoteSourceControl',
+                'location': 'https://github.com/groue/GRDB.swift.git',
+                'state': {'revision': revision, 'version': version},
+            },
+            *extra_pins,
+        ]
+        return json.dumps({'originHash': origin_hash, 'pins': pins, 'version': 3})
+
+    def _write_grdb_repo(self, base: Path, *, package_swift=None, sources=None, notice='GRDB.swift - MIT License\n'):
+        pkg = package_swift or '''
+let package = Package(
+  name: "RoostKit",
+  products: [
+    .library(name: "RoostLinks", targets: ["RoostLinks"]),
+    .library(name: "RoostShare", targets: ["RoostShare"]),
+  ],
+  dependencies: [
+    .package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1"),
+  ],
+  targets: [
+    .target(name: "RoostLinks", dependencies: []),
+    .target(name: "RoostShare", dependencies: ["RoostLinks"]),
+    .target(name: "RoostPersistence", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
+  ]
+)
+'''
+        srcs = sources if sources is not None else {
+            'Packages/RoostKit/Sources/RoostLinks/Links.swift': 'import Foundation\n',
+            'Packages/RoostKit/Sources/RoostShare/Share.swift': 'import RoostLinks\n',
+            'Packages/RoostKit/Sources/RoostPersistence/Store.swift': 'internal import GRDB\n',
+        }
+        write_minimal_repo(base, package_swift=pkg, sources=srcs, budget=DEFAULT_BUDGET)
+        for idx, rel in enumerate(MOD.PACKAGE_RESOLVED_PATHS):
+            p = base / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(self._grdb_resolved(origin_hash=f'hash-{idx}'))
+        if notice is not None:
+            (base / 'NOTICE').write_text(notice)
+
+    def test_valid_grdb_external_dependency_and_different_origin_hash_pass(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            self._write_grdb_repo(base)
+            MOD.check_repository(base)
+
+    def test_external_package_policy_rejects_unpinned_unregistered_and_bad_syntax(self):
+        cases = [
+            ('.package(url: "https://github.com/groue/GRDB.swift.git", from: "7.12.1")', 'must pin exact version'),
+            ('.package(url: "https://github.com/groue/GRDB.swift.git", branch: "main")', 'must pin exact version'),
+            ('.package(path: "../GRDB.swift")', 'must pin exact version'),
+            ('.package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.11.0")', '!= allowed'),
+            ('.package(url: "https://github.com/apple/swift-collections.git", exact: "1.7.7")', 'unregistered external package'),
+            ('.package(url: "https://github.com/swiftlang/swift-syntax.git", exact: "600.0.0")', 'forbidden macro package'),
+        ]
+        for decl, pattern in cases:
+            with self.subTest(decl=decl), tempfile.TemporaryDirectory() as td:
+                base = Path(td)
+                pkg = f'''
+let package = Package(
+  name: "RoostKit",
+  dependencies: [{decl}],
+  targets: [.target(name: "RoostIdentity", dependencies: [])]
+)
+'''
+                write_minimal_repo(
+                    base, package_swift=pkg,
+                    sources={'Packages/RoostKit/Sources/RoostIdentity/ID.swift': 'import Foundation\n'},
+                    budget=DEFAULT_BUDGET,
+                )
+                with self.assertRaisesRegex(AssertionError, pattern):
+                    MOD.check_repository(base)
+
+    def test_external_product_ownership_visibility_and_extension_closure(self):
+        # 1. GRDB-dynamic rejected
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            pkg = '''
+let package = Package(
+  name: "RoostKit",
+  dependencies: [.package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1")],
+  targets: [.target(name: "RoostPersistence", dependencies: [.product(name: "GRDB-dynamic", package: "GRDB.swift")])]
+)
+'''
+            self._write_grdb_repo(base, package_swift=pkg, sources={'Packages/RoostKit/Sources/RoostPersistence/S.swift': 'import Foundation\n'})
+            with self.assertRaisesRegex(AssertionError, 'forbidden external product'):
+                MOD.check_repository(base)
+
+        # 2. Test target cannot declare or import GRDB
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            pkg = '''
+let package = Package(
+  name: "RoostKit",
+  dependencies: [.package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1")],
+  targets: [
+    .target(name: "RoostPersistence", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
+    .testTarget(name: "RoostPersistenceTests", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
+  ]
+)
+'''
+            self._write_grdb_repo(base, package_swift=pkg, sources={
+                'Packages/RoostKit/Sources/RoostPersistence/S.swift': 'import GRDB\n',
+                'Packages/RoostKit/Tests/RoostPersistenceTests/T.swift': 'import GRDB\n',
+            })
+            with self.assertRaisesRegex(AssertionError, 'forbidden external product'):
+                MOD.check_repository(base)
+
+        # 3. public / package / @_exported import of GRDB rejected
+        for stmt, pattern in [
+            ('public import GRDB\n', 'public import of third-party module'),
+            ('package import GRDB\n', 'package import of third-party module'),
+            ('@_exported import GRDB\n', '@_exported import of third-party module'),
+        ]:
+            with self.subTest(stmt=stmt), tempfile.TemporaryDirectory() as td:
+                base = Path(td)
+                self._write_grdb_repo(base, sources={
+                    'Packages/RoostKit/Sources/RoostLinks/Links.swift': 'import Foundation\n',
+                    'Packages/RoostKit/Sources/RoostShare/Share.swift': 'import RoostLinks\n',
+                    'Packages/RoostKit/Sources/RoostPersistence/Store.swift': stmt,
+                })
+                with self.assertRaisesRegex(AssertionError, pattern):
+                    MOD.check_repository(base)
+
+        # 4. Extension direct non-Apple import rejected
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            write_minimal_repo(base, package_swift=BASE_PACKAGE, sources={
+                'Packages/RoostKit/Sources/RoostIdentity/ID.swift': 'import Foundation\n',
+                'Packages/RoostKit/Sources/RoostDomain/Model.swift': 'import RoostIdentity\n',
+                'Packages/RoostKit/Sources/RoostUI/Shell/View.swift': 'import RoostDomain\n',
+                'RoostShareExtension/Ext.swift': 'import GRDB\n',
+            }, budget=DEFAULT_BUDGET)
+            with self.assertRaisesRegex(AssertionError, 'forbidden non-Apple imports in extension'):
+                MOD.check_repository(base)
+
+        # 5. Extension transitive dependency closure pulling external product rejected
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            pkg = '''
+let package = Package(
+  name: "RoostKit",
+  products: [
+    .library(name: "RoostLinks", targets: ["RoostLinks"]),
+    .library(name: "RoostShare", targets: ["RoostShare"]),
+  ],
+  dependencies: [.package(url: "https://github.com/groue/GRDB.swift.git", exact: "7.12.1")],
+  targets: [
+    .target(name: "RoostLinks", dependencies: []),
+    .target(name: "RoostPersistence", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
+    .target(name: "RoostShare", dependencies: ["RoostLinks", "RoostPersistence"]),
+  ]
+)
+'''
+            self._write_grdb_repo(base, package_swift=pkg, sources={
+                'Packages/RoostKit/Sources/RoostLinks/Links.swift': 'import Foundation\n',
+                'Packages/RoostKit/Sources/RoostPersistence/Store.swift': 'import GRDB\n',
+                'Packages/RoostKit/Sources/RoostShare/Share.swift': 'import RoostLinks\nimport RoostPersistence\n',
+            })
+            # Even if ALLOWED_TARGET_DEPENDENCIES were relaxed, extension closure must still reject.
+            with patch.dict(MOD.ALLOWED_TARGET_DEPENDENCIES, {'RoostShare': {'RoostLinks', 'RoostPersistence'}}):
+                with self.assertRaisesRegex(AssertionError, 'transitive dependency .* links forbidden external product'):
+                    MOD.check_repository(base)
+
+        # 6. Unrecognized dependency syntax rejected
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            pkg = '''
+let package = Package(
+  name: "RoostKit",
+  targets: [.target(name: "RoostIdentity", dependencies: [someHelper()])]
+)
+'''
+            write_minimal_repo(base, package_swift=pkg, sources={'Packages/RoostKit/Sources/RoostIdentity/ID.swift': 'import Foundation\n'}, budget=DEFAULT_BUDGET)
+            with self.assertRaisesRegex(AssertionError, 'unrecognized dependency syntax'):
+                MOD.check_repository(base)
+
+        # 7. Build plugin target / plugins: parameter rejected
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            pkg = '''
+let package = Package(
+  name: "RoostKit",
+  targets: [.target(name: "RoostIdentity", dependencies: [], plugins: [.plugin(name: "Bad")])]
+)
+'''
+            write_minimal_repo(base, package_swift=pkg, sources={'Packages/RoostKit/Sources/RoostIdentity/ID.swift': 'import Foundation\n'}, budget=DEFAULT_BUDGET)
+            with self.assertRaisesRegex(AssertionError, 'build plugins are forbidden'):
+                MOD.check_repository(base)
+
+        # 8. @preconcurrency budget exceeded rejected
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            write_minimal_repo(base, package_swift=BASE_PACKAGE, sources={
+                'Packages/RoostKit/Sources/RoostIdentity/ID.swift': '@preconcurrency import Foundation\n',
+                'Packages/RoostKit/Sources/RoostDomain/Model.swift': 'import RoostIdentity\n',
+                'Packages/RoostKit/Sources/RoostUI/Shell/View.swift': 'import RoostDomain\n',
+            }, budget=DEFAULT_BUDGET)
+            with self.assertRaisesRegex(AssertionError, 'preconcurrency_imports'):
+                MOD.check_repository(base)
+
+    def test_lockfiles_notice_and_validation_flags(self):
+        # Stranded lockfile with no external deps fails
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            write_minimal_repo(base, package_swift=BASE_PACKAGE, sources={
+                'Packages/RoostKit/Sources/RoostIdentity/ID.swift': 'import Foundation\n',
+                'Packages/RoostKit/Sources/RoostDomain/Model.swift': 'import RoostIdentity\n',
+                'Packages/RoostKit/Sources/RoostUI/Shell/View.swift': 'import RoostDomain\n',
+            }, budget=DEFAULT_BUDGET)
+            (base / 'Packages/RoostKit/Package.resolved').write_text('{}')
+            with self.assertRaisesRegex(AssertionError, 'must not exist'):
+                MOD.check_repository(base)
+
+        # Missing one lockfile fails
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            self._write_grdb_repo(base)
+            (base / MOD.PACKAGE_RESOLVED_PATHS[1]).unlink()
+            with self.assertRaisesRegex(AssertionError, 'Missing Package.resolved'):
+                MOD.check_repository(base)
+
+        # Mismatched pins across lockfiles fails
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            self._write_grdb_repo(base)
+            (base / MOD.PACKAGE_RESOLVED_PATHS[1]).write_text(self._grdb_resolved(revision='different'))
+            with self.assertRaisesRegex(AssertionError, 'pins differ'):
+                MOD.check_repository(base)
+
+        # Missing NOTICE entry fails
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            self._write_grdb_repo(base, notice='Roost has no deps\n')
+            with self.assertRaisesRegex(AssertionError, 'NOTICE: missing required license entry'):
+                MOD.check_repository(base)
+
+        # Forbidden -skipMacroValidation flag in script fails
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            self._write_grdb_repo(base)
+            (base / 'scripts/bad.sh').write_text('xcodebuild -skipMacroValidation\n')
+            with self.assertRaisesRegex(AssertionError, 'forbidden flag -skipMacroValidation'):
+                MOD.check_repository(base)
 
 
 if __name__ == '__main__':

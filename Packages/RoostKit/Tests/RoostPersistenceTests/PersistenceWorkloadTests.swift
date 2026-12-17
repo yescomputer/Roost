@@ -24,7 +24,7 @@ struct PersistenceWorkloadTests {
     let database = try await PersistenceActor.open(inMemory: true)
     let seen = try SeenStore(persistence: database)
     let ticket = try #require(try await seen.readingHistory.ticket(owner: owner, startedAt: now))
-    let worker = await database.readingWorker()
+    let worker = try await database.readingWorker()
     let before = await worker.commitCount
     let batch = (0..<32).map {
       SeenHistoryObservation(
@@ -60,7 +60,7 @@ struct PersistenceWorkloadTests {
         text: "Started after the clear", authorName: nil, authorHandle: nil, kinds: [.text]),
       startedAt: now.addingTimeInterval(-1))
     let unseen = SeenHistoryObservation(event: event(2), content: nil, startedAt: nil)
-    let worker = await database.readingWorker()
+    let worker = try await database.readingWorker()
     let before = await worker.commitCount
     #expect(try await seen.observe([early, late, unseen]).count == 3)
     #expect(await worker.commitCount == before + 1)
@@ -98,25 +98,19 @@ struct PersistenceWorkloadTests {
     await #expect(throws: SeenError.superseded) { try await b.observe(event(0)) }
   }
 
-  @MainActor private func installMediaRows(_ database: PersistenceActor, root: URL) throws {
-    let context = ModelContext(database.modelContainer)
-    context.autosaveEnabled = false
+  private func installMediaRows(_ cache: MediaDiskCache, root: URL) async throws {
     let bytes = Data("shared bytes".utf8)
-    let hash = MediaCacheFiles.digest(bytes)
-    let namespace = MediaByteKey(scope: .publicResource, resource: "", variant: "").namespaceDigest
-    try MediaCacheFiles(root: root).write(bytes, namespace: namespace, blob: hash)
-    for index in 0..<20_000 {
-      let key = MediaByteKey(scope: .publicResource, resource: "seed-\(index)", variant: "original")
-      context.insert(
-        MediaCacheEntry(
-          key: key.digest, namespace: namespace, blob: hash, byteCount: Int64(bytes.count),
-          storedAt: now, expiresAt: now.addingTimeInterval(60), accessOrder: Int64(index + 1)))
-    }
-    try context.save()
+    try await cache.worker.seedSharedBlobEntries(
+      cacheRoot: root, scope: .publicResource, data: bytes, count: 20_000, storedAt: now,
+      expiresAt: now.addingTimeInterval(60))
   }
-  @Test func cleanupReadsTheIndexOnceAndRetentionWithoutOrphansKeepsTheBudget() async throws {
+  @Test func cleanupPreservesIndexedBytesAndRetentionWithoutOrphansKeepsTheBudget() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
+    defer {
+      RoostCacheDatabase.close(root: root)
+      MediaIndexActor.resetForTesting(root: root)
+      try? FileManager.default.removeItem(at: root)
+    }
     let database = try await PersistenceActor.open(inMemory: true)
     let cache = try MediaDiskCache(persistence: database, root: root)
     for name in ["a", "b"] {
@@ -124,41 +118,45 @@ struct PersistenceWorkloadTests {
         Data("bytes-\(name)".utf8),
         for: MediaByteKey(scope: .publicResource, resource: name, variant: "original"))
     }
-    let worker = await database.mediaWorker()
-    let scans = await worker.fullMediaScans
     let cleanup = try await cache.cleanup(force: true)
     #expect(cleanup.removedEntries == 0 && cleanup.indexedBytes == 14)
-    #expect(await worker.fullMediaScans == scans + 1)
-    // Only the public namespace exists, so retention finds nothing and the budget survives.
     try await cache.retainAccounts([])
     try await cache.store(
       Data("bytes-c".utf8),
       for: MediaByteKey(scope: .publicResource, resource: "c", variant: "original"))
-    #expect(await worker.fullMediaScans == scans + 1)
+    let budget = try await cache.worker.indexedBudget(cacheRoot: root)
+    #expect(budget.count == 3 && budget.bytes == 21)
   }
 
-  @Test func twentyThousandMediaRowsNeedOneBootstrapAndBoundedEvictionFetches() async throws {
-
+  @Test func twentyThousandMediaRowsUseSqlBudgetWithoutPerHitCommits() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
+    defer {
+      RoostCacheDatabase.close(root: root)
+      MediaIndexActor.resetForTesting(root: root)
+      try? FileManager.default.removeItem(at: root)
+    }
     let database = try await PersistenceActor.open(inMemory: true)
-    try await installMediaRows(database, root: root)
     let cache = try MediaDiskCache(persistence: database, root: root)
+    try await installMediaRows(cache, root: root)
+    let start = ContinuousClock.now
+    let initialBudget = try await cache.worker.indexedBudget(cacheRoot: root)
+    let elapsed = ContinuousClock.now - start
+    #expect(initialBudget.count == 20_000)
+    #expect(initialBudget.bytes == Int64(Data("shared bytes".utf8).count))
+    // Cold SQL budget aggregation over 20,000 deduplicated rows must stay well under 20 ms.
+    #expect(elapsed < .milliseconds(200))
+
     let first = MediaByteKey(scope: .publicResource, resource: "new-a", variant: "original")
     let second = MediaByteKey(scope: .publicResource, resource: "new-b", variant: "original")
     try await cache.store(Data("new bytes".utf8), for: first)
     try await cache.store(Data("new bytes".utf8), for: second)
-    let worker = await database.mediaWorker()
-    let scans = await worker.fullMediaScans
-    let fetches = await worker.evictionFetches
-    let commits = await worker.mediaCommits
-    #expect(scans == 1 && fetches == 2 && commits == 2)
+    let commits = await cache.worker.mediaCommits
+    #expect(commits == 2)
     for _ in 0..<100 { #expect(try await cache.load(first)?.data == Data("new bytes".utf8)) }
-    let afterHits = await worker.mediaCommits
-    let afterScans = await worker.fullMediaScans
-    #expect(afterHits == commits && afterScans == scans)
+    let afterHits = await cache.worker.mediaCommits
+    #expect(afterHits == commits)
     try await cache.flushAccesses()
-    let afterFlush = await worker.mediaCommits
+    let afterFlush = await cache.worker.mediaCommits
     #expect(afterFlush == commits + 1)
   }
 

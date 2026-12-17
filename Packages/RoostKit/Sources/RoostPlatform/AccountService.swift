@@ -695,6 +695,12 @@ public final class AccountService {
           displayName: priorRegistration?.displayName, username: priorRegistration?.username),
         credential: credential, vaultVersion: stored.version)
       try await persistence.installLogin(metadata)
+      await persistence.clearReadingFence(
+        account: metadata.registration.id,
+        installedGeneration: metadata.credential.account.sessionGeneration)
+      for cacheRoot in registeredCacheRoots {
+        try? RoostCacheDatabase.clearAccountFence(root: cacheRoot, account: metadata.registration.id)
+      }
       try Task.checkCancellation()
       try await registry.validateLogin(lease)
       // User lifecycle mutations are excluded across these awaits by isMutating.
@@ -817,10 +823,23 @@ public final class AccountService {
       cacheRoots.formUnion(persisted.cacheRoots)
       persistedReceiptRoots = persisted.receiptRoots
     }
-    for cacheRoot in cacheRoots.sorted(by: { $0.path < $1.path }) {
+    let sortedCacheRoots = cacheRoots.sorted(by: { $0.path < $1.path })
+    for cacheRoot in sortedCacheRoots {
+      // Step 2: direct-open cache SQLite DB, record temporary removal fence, purge all account rows,
+      // and truncate the WAL so deleted plaintext does not remain in main DB or WAL.
+      try RoostCacheDatabase.removeAccount(
+        root: cacheRoot, account: plan.account, retiredGeneration: plan.generation)
+      // Step 3: stage and remove on-disk media, timeline, and any legacy cache directories.
+      try await MediaDiskCache.removeAccountDirectoryOnDisk(root: cacheRoot, account: plan.account)
       try TimelineFileCache.removeAccountDirectoryOnDisk(root: cacheRoot, account: plan.account)
       try MediaLayoutLockStore.removeAccountFileOnDisk(root: cacheRoot, account: plan.account)
+      try RoostCacheDatabase.removeLegacyDirectoryIfPresent(
+        cacheRoot.appendingPathComponent("translations-v1", isDirectory: true))
     }
+    // Step 2 (reading DB): purge seen + reading history rows and truncate WAL; throws on
+    // corruption so `pendingRemoval` stays preserved.
+    try await persistence.removeReadingData(
+      account: plan.account, retiredGeneration: plan.generation)
     try await vault.discardLoginSlot(key(plan.account, context: plan.contextID))
     try await chatPINStore?.drainAndClear(plan.account)
     try await webContexts.remove(plan.contextID)
@@ -833,6 +852,12 @@ public final class AccountService {
       try DurableAccountReceipts(root: extraRoot).removeAccount(plan.account)
     }
     try await persistence.completeRemoval(account: plan.account, expected: plan.revision)
+    // Clear temporary removal fences only after the main account row is deleted so a returning
+    // same-ID user starting at sessionGeneration 1 is never blocked.
+    await persistence.clearReadingFence(account: plan.account)
+    for cacheRoot in sortedCacheRoots {
+      try? RoostCacheDatabase.clearAccountFence(root: cacheRoot, account: plan.account)
+    }
   }
 
   private func recoverJournals() async throws -> Set<AccountID> {

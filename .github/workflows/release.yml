@@ -99,6 +99,7 @@ jobs:
             -project Roost.xcodeproj \
             -scheme Roost \
             -configuration Release \
+            -disableAutomaticPackageResolution \
             -destination 'generic/platform=iOS' \
             -archivePath "$WORK_DIR/Roost.xcarchive" \
             -derivedDataPath .build/ReleaseDerivedData \

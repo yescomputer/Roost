@@ -44,21 +44,8 @@ struct ReadingCleanupTests {
   }
 
   @MainActor
-  private func deleteMetadata(in container: ModelContainer, accountKey: String) throws {
-    let context = ModelContext(container)
-    context.autosaveEnabled = false
-    for row in try context.fetch(
-      FetchDescriptor<SeenSequenceRecord>(predicate: #Predicate { $0.accountKey == accountKey }))
-    {
-      context.delete(row)
-    }
-    for row in try context.fetch(
-      FetchDescriptor<ReadingHistoryPolicyRecord>(
-        predicate: #Predicate { $0.accountKey == accountKey }))
-    {
-      context.delete(row)
-    }
-    try context.save()
+  private func deleteMetadata(in database: PersistenceActor, accountKey: String) async throws {
+    try await database.readingDatabase().deleteReadingMetadata(accountKey: accountKey)
   }
 
   @Test func sqliteCleanupPreservesBoundariesAccountsCachesRepeatedPassesAndReopen() async throws {
@@ -81,7 +68,7 @@ struct ReadingCleanupTests {
       // Warm reads and in-memory caches before cleanup.
       #expect(try await seen.snapshot(owner: a).occurrences.count == 3)
       #expect(try await history.read(owner: a, now: base).entries.count == 3)
-      let worker = await database.readingWorker()
+      let worker = try await database.readingWorker()
       #expect(await worker.seenCapacity[a.id] != nil)
       #expect(await worker.seenCapacity[b.id] != nil)
       #expect(await worker.historyCounts[a.id] == 3)
@@ -183,7 +170,7 @@ struct ReadingCleanupTests {
       for id in ["old-1", "old-2", "old-3"] {
         try await recordBoth(id, owner: b, at: base.addingTimeInterval(-5), seen: seen)
       }
-      try await deleteMetadata(in: database.modelContainer, accountKey: b.id.storageKey)
+      try await deleteMetadata(in: database, accountKey: b.id.storageKey)
     }
 
     do {
@@ -248,7 +235,7 @@ struct ReadingCleanupTests {
     #expect(try await history.read(owner: a, now: base).entries.count == 2)
 
     // Mid-flight failure after occurrence batch delete leaves lastCleanup unchanged and retries.
-    let worker = await database.readingWorker()
+    let worker = try await database.readingWorker()
     await #expect(throws: CancellationError.self) {
       try await worker.cleanupSeen(
         owner: a, policy: testPolicy, now: cleanupNow, force: false,
@@ -259,7 +246,9 @@ struct ReadingCleanupTests {
     #expect(await worker.historyPolicies.isEmpty)
 
     let retriedSeen = try await seen.cleanup(owner: a, now: cleanupNow)
-    #expect(retriedSeen == SeenCleanup(occurrences: 0, events: 1, skipped: false))
+    // SQLite `cleanupSeen` runs inside a single transaction, so the injected failure rolled back
+    // the occurrence delete; the retry cleanly removes both the expired occurrence and event.
+    #expect(retriedSeen == SeenCleanup(occurrences: 1, events: 1, skipped: false))
     #expect(
       try await seen.cleanup(owner: a, now: cleanupNow.addingTimeInterval(10))
         == SeenCleanup(occurrences: 0, events: 0, skipped: true))

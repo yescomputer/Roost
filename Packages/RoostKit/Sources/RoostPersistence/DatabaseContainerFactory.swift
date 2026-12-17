@@ -27,6 +27,9 @@ actor DatabaseContainerFactory {
           [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
           ofItemAtPath: path.deletingLastPathComponent().path)
       #endif
+      // Copy any legacy Seen/ReadingHistory SwiftData rows into `roost-reading.sqlite` in one
+      // atomic transaction BEFORE SwiftData opens the store and drops the removed model tables.
+      try RoostReadingDatabase.migrateLegacySwiftDataIfNeeded(storeURL: path)
       configuration = ModelConfiguration(schema: schema, url: path, cloudKitDatabase: .none)
     }
     let container = try autoreleasepool {

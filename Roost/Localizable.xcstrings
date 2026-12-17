@@ -14993,6 +14993,22 @@
         }
       }
     },
+    "Open-source licenses": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open-source licenses"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开源许可证"
+          }
+        }
+      }
+    },
     "Open-source, free, native, ad-free": {
       "localizations": {
         "en": {
@@ -17417,6 +17433,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "个人资料访问"
+          }
+        }
+      }
+    },
+    "Project license": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project license"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "项目许可证"
           }
         }
       }
@@ -25285,6 +25317,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "这两个开关保存在你的 X 账号中。"
+          }
+        }
+      }
+    },
+    "Third-party packages": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Third-party packages"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第三方包"
           }
         }
       }

@@ -47,16 +47,15 @@ struct MediaLayoutLockStoreTests {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let store = MediaLayoutLockStore(root: root, capacityPerScope: 16, flushDelay: .seconds(3_600))
-    let directory = root.appendingPathComponent("roost-media-layout-v1", isDirectory: true)
+    let dbURL = root.appendingPathComponent("roost-cache.sqlite", isDirectory: false)
     for index in 0..<5 {
       _ = try await store.record(width: 100 + index, height: 100, for: "key-\(index)", owner: first)
     }
     #expect(await store.aspectRatio(for: "key-4", account: first.id) == 1.04)
     // Nothing is on disk until the coalesced flush.
-    #expect(!FileManager.default.fileExists(atPath: directory.path))
+    #expect(!FileManager.default.fileExists(atPath: dbURL.path))
     await store.flush()
-    let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-    #expect(files.count == 1)
+    #expect(FileManager.default.fileExists(atPath: dbURL.path))
     let reopened = MediaLayoutLockStore(root: root, capacityPerScope: 16)
     #expect(await reopened.snapshot(account: first.id).count == 5)
 
@@ -86,7 +85,6 @@ struct MediaLayoutLockStoreTests {
     defer { try? FileManager.default.removeItem(at: root) }
 
     let store = MediaLayoutLockStore(root: root, capacityPerScope: 16, flushDelay: .seconds(3_600))
-    let directory = root.appendingPathComponent("roost-media-layout-v1", isDirectory: true)
     let base = Date(timeIntervalSince1970: 1_760_000_000)
 
     // Fill to capacity with an out-of-order older timestamp recorded mid-stream.
@@ -108,19 +106,20 @@ struct MediaLayoutLockStoreTests {
     #expect(await store.aspectRatio(for: "item-0", account: first.id) == 1.0)
     #expect(await store.aspectRatio(for: "item-new", account: first.id) == 2.0)
 
-    // Flush, then remove the file on disk while memory stays warm so any unnecessary rewrite is visible.
+    // Flush, then remove the scope rows from SQLite while memory stays warm so any unnecessary
+    // rewrite is visible on a fresh reader.
     await store.flush()
-    let filesBeforeNoOp = try FileManager.default.contentsOfDirectory(
-      at: directory, includingPropertiesForKeys: nil)
-    #expect(filesBeforeNoOp.count == 1)
-    try FileManager.default.removeItem(at: filesBeforeNoOp[0])
+    let freshBeforeNoOp = MediaLayoutLockStore(root: root, capacityPerScope: 16)
+    #expect(await freshBeforeNoOp.snapshot(account: first.id).count == 16)
+    try await freshBeforeNoOp.clear(account: first.id)
+    #expect(await MediaLayoutLockStore(root: root, capacityPerScope: 16).snapshot(account: first.id).isEmpty)
 
     // Duplicate width/height neither marks dirty nor refreshes `updatedAt`.
     let dupRatio = try await store.record(
       width: 100, height: 100, for: "item-0", owner: first, now: base.addingTimeInterval(500))
     #expect(dupRatio == 1.0)
     await store.flush()
-    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+    #expect(await MediaLayoutLockStore(root: root, capacityPerScope: 16).snapshot(account: first.id).isEmpty)
 
     // A brand-new entry older than every cached entry is evicted immediately without displacing
     // newer entries or rewriting disk.
@@ -130,7 +129,7 @@ struct MediaLayoutLockStoreTests {
     #expect(await store.aspectRatio(for: "item-stale", account: first.id) == nil)
     #expect(await store.aspectRatio(for: "item-0", account: first.id) == 1.0)
     await store.flush()
-    #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+    #expect(await MediaLayoutLockStore(root: root, capacityPerScope: 16).snapshot(account: first.id).isEmpty)
 
     // Updating an existing entry's dimensions refreshes its timestamp so it survives the next
     // eviction, while `item-0` (whose duplicate write did not refresh its timestamp) is evicted.

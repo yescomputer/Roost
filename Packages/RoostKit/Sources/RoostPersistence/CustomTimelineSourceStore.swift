@@ -199,11 +199,14 @@ extension PersistenceActor {
       keys.insert(row.key)
     }
     // Count first so a sweep with nothing orphaned hydrates and deletes no rows.
+    // Fetch and delete row-by-row instead of `delete(model:where:)` so a subsequent rollback
+    // cannot leave user data partially deleted outside the transaction.
     let kept = Array(keys)
     let orphaned = #Predicate<CustomTimelineSourceRecord> { !kept.contains($0.accountKey) }
-    guard try modelContext.fetchCount(FetchDescriptor(predicate: orphaned)) > 0 else { return }
+    let rows = try modelContext.fetch(FetchDescriptor(predicate: orphaned))
+    guard !rows.isEmpty else { return }
     do {
-      try modelContext.delete(model: CustomTimelineSourceRecord.self, where: orphaned)
+      for row in rows { modelContext.delete(row) }
       try modelContext.saveRecordingFailure()
     } catch {
       modelContext.rollback()

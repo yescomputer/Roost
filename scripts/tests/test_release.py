@@ -176,6 +176,35 @@ class ReleaseValidationTests(unittest.TestCase):
         }
         self.assertTrue(required.issubset(set(release.SENTINELS)))
 
+    def test_bundle_rejects_dynamic_frameworks_extension_markers_and_size_budgets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            value = app(root)
+            # Dynamic library rejected
+            fw = value / 'Frameworks/Foo.framework'
+            fw.mkdir(parents=True)
+            (fw / 'Foo').write_bytes(b'data')
+            with self.assertRaisesRegex(ValueError, 'dynamic library or embedded framework'):
+                release.bundle(value)
+            (fw / 'Foo').unlink()
+            fw.rmdir()
+            fw.parent.rmdir()
+
+            # Extension GRDB marker rejected
+            share_bin = value / 'PlugIns/RoostShareExtension.appex/RoostShareExtension'
+            orig = share_bin.read_bytes()
+            share_bin.write_bytes(orig + b'GRDB.DatabasePool')
+            with self.assertRaisesRegex(ValueError, 'forbidden third-party dependency marker'):
+                release.bundle(value)
+            share_bin.write_bytes(orig)
+
+            # Extension byte budget enforced
+            action_res = value / 'PlugIns/RoostActionExtension.appex/big.bin'
+            action_res.write_bytes(b'x' * (release.MAXIMUM_EXTENSION_BUNDLE_BYTES['PlugIns/RoostActionExtension.appex'] + 1))
+            with self.assertRaisesRegex(ValueError, 'exceeds .* byte budget'):
+                release.bundle(value)
+            action_res.unlink()
+
 
 if __name__ == '__main__':
     unittest.main()

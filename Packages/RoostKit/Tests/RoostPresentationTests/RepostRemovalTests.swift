@@ -146,13 +146,8 @@ struct RepostRemovalTests {
     let oldBody = try await source.archive(home)
     let cache = try TimelineFileCache(root: root)
     try await cache.write(oldBody, ticket: cache.prepareWrite(query: home.query, owner: owner))
-    let files = try #require(
-      FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
-    let file = try #require((files.allObjects as? [URL])?.first { $0.pathExtension == "snapshot" })
-    var object = try #require(
-      JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
-    object["formatVersion"] = format
-    try JSONSerialization.data(withJSONObject: object).write(to: file)
+    try RoostCacheDatabase.executeSQL(
+      root: root, "UPDATE timeline_page SET format_version = \(format);")
     await cache.close()
     let cold = try TimelineFileCache(root: root)
     // Local state changes must never certify a page written in another format.

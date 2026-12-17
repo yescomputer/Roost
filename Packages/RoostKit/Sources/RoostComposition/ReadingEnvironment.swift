@@ -586,12 +586,25 @@ public import RoostUI
         await sharedReading.audioSpaces.retainAccounts(
           Set(next.keys).union(core.service.credentialAuthority.activeAccountIDs()))
         guard core.scope.revision == snapshot.revision, !Task.isCancelled else { return }
+        let translations = await recordStep("translationRetention", .mediaRetentionFailed) {
+          let known = Set(next.keys).union(core.service.credentialAuthority.activeAccountIDs())
+          try await core.translationCache.retainAccounts(known)
+          let pending = Set((try await core.persistence.pendingRemovals()).map(\.account))
+          try RoostCacheDatabase.retainAccounts(
+            root: core.root, retainedAccounts: known, pendingRemovalAccounts: pending)
+        }
+        guard core.scope.revision == snapshot.revision, !Task.isCancelled else { return }
         let seen = await recordStep("seenRetention", .seenRetentionFailed) {
           let known = Set(next.keys).union(core.service.credentialAuthority.activeAccountIDs())
           try await core.seen.retainAccounts(known)
+          if let dbDir = core.persistence.databaseFileURL?.deletingLastPathComponent() {
+            let pending = Set((try await core.persistence.pendingRemovals()).map(\.account))
+            try RoostReadingDatabase.retainAccounts(
+              root: dbDir, retainedAccounts: known, pendingRemovalAccounts: pending)
+          }
         }
         guard core.scope.revision == snapshot.revision, !Task.isCancelled else { return }
-        core.scope.swept = pages && media && mediaLayouts && seen
+        core.scope.swept = pages && media && mediaLayouts && translations && seen
       }
     }
     core.scope.failedSteps = nextFailedSteps

@@ -2,6 +2,7 @@ public import Foundation
 import RoostDomain
 public import RoostIdentity
 public import SwiftData
+import Synchronization
 
 public enum PersistenceError: Error, Sendable {
   case corruptRecord, changed, transactionInProgress, invalidPhase, missingTransaction
@@ -19,6 +20,13 @@ public actor PersistenceActor {
       publicationCommitBoundary = action
     }
     func checkPublicationCommitBoundary() throws { try publicationCommitBoundary?() }
+    func persistentHistoryTransactionCount() throws -> Int {
+      guard databaseFileURL != nil else { return 0 }
+      return try modelContext.fetchHistory(HistoryDescriptor<DefaultHistoryTransaction>()).count
+    }
+    func totalCustomTimelineSourceRowCount() throws -> Int {
+      try modelContext.fetchCount(FetchDescriptor<CustomTimelineSourceRecord>())
+    }
   #else
     func recordDraftActorEntry() {}
     func recordDraftNeighborScan() {}
@@ -32,11 +40,15 @@ public actor PersistenceActor {
   var threadRuns: [UUID: ThreadRunGrant] = [:]
   var uploadGenerations: [AccountID: UInt64] = [:]
   var searchGenerations: [AccountID: UInt64] = [:]
-  private var mediaPersistence: MediaPersistenceActor?
   private var readingPersistence: ReadingPersistenceActor?
-  private var mediaCreation: Task<MediaPersistenceActor, Never>?
-  private var readingCreation: Task<ReadingPersistenceActor, Never>?
+  private var readingCreation: Task<ReadingPersistenceActor, any Error>?
+  private var readingDatabaseInstance: RoostReadingDatabase?
   private var retiredWorkloadGenerations: [AccountID: UInt64] = [:]
+  private nonisolated let associatedCacheRoots = Mutex<Set<URL>>([])
+
+  nonisolated func registerCacheRoot(_ root: URL) {
+    associatedCacheRoots.withLock { _ = $0.insert(root.standardizedFileURL) }
+  }
 
   /// Exact store file URL of the file-backed SwiftData store, or `nil` for in-memory stores.
   package nonisolated var databaseFileURL: URL? {
@@ -45,57 +57,83 @@ public actor PersistenceActor {
     }
     return config.url.standardizedFileURL
   }
-  func mediaWorker() async -> MediaPersistenceActor {
-    if let mediaPersistence { return mediaPersistence }
-    let task =
-      mediaCreation
-      ?? Task { [modelContainer] in
-        await Self.createMediaWorker(modelContainer)
-      }
-    mediaCreation = task
-    let value = await task.value
-    while true {
-      let retired = retiredWorkloadGenerations
-      await value.configure(retired: retired)
-      if retired == retiredWorkloadGenerations { break }
+
+  /// Opens (or creates) the dedicated SQLite reading database (`roost-reading.sqlite` beside
+  /// `databaseFileURL`, or an isolated in-memory queue for in-memory test stores).
+  func readingDatabase() throws -> RoostReadingDatabase {
+    if let existing = readingDatabaseInstance { return existing }
+    let created: RoostReadingDatabase
+    if let dbURL = databaseFileURL {
+      created = try RoostReadingDatabase.shared(root: dbURL.deletingLastPathComponent())
+    } else {
+      created = try RoostReadingDatabase.inMemory()
     }
-    mediaPersistence = value
-    mediaCreation = nil
-    return value
+    readingDatabaseInstance = created
+    return created
   }
-  func readingWorker() async -> ReadingPersistenceActor {
+
+  private func existingReadingDatabase() throws -> RoostReadingDatabase? {
+    if let existing = readingDatabaseInstance { return existing }
+    guard let dbURL = databaseFileURL else { return nil }
+    return try RoostReadingDatabase.existing(root: dbURL.deletingLastPathComponent())
+  }
+
+  func readingWorker() async throws -> ReadingPersistenceActor {
     if let readingPersistence { return readingPersistence }
-    let task =
-      readingCreation
-      ?? Task { [modelContainer] in
-        await Self.createReadingWorker(modelContainer)
-      }
-    readingCreation = task
-    let value = await task.value
-    while true {
-      let retired = retiredWorkloadGenerations
+    if let inFlight = readingCreation {
+      return try await inFlight.value
+    }
+    let db = try readingDatabase()
+    let retired = retiredWorkloadGenerations
+    let task = Task<ReadingPersistenceActor, any Error> { [weak self] in
+      let value = ReadingPersistenceActor(database: db, persistence: self)
       await value.configure(retired: retired)
-      if retired == retiredWorkloadGenerations { break }
+      return value
+    }
+    readingCreation = task
+    let value = try await task.value
+    while true {
+      let latestRetired = retiredWorkloadGenerations
+      await value.configure(retired: latestRetired)
+      if latestRetired == retiredWorkloadGenerations { break }
     }
     readingPersistence = value
     readingCreation = nil
     return value
   }
-  // A caller may have constructed the primary context on MainActor. Worker contexts must
-  // still be created off MainActor so file I/O cannot inherit that executor.
-  @concurrent private static func createMediaWorker(_ container: ModelContainer) async
-    -> MediaPersistenceActor
+
+  func activeAccountSnapshot() throws -> (accounts: Set<AccountID>, generations: [AccountID: UInt64])
   {
-    let value = MediaPersistenceActor(modelContainer: container)
-    await value.configure(retired: [:])
-    return value
+    var accounts: Set<AccountID> = []
+    var generations: [AccountID: UInt64] = [:]
+    for row in try modelContext.fetch(FetchDescriptor<AccountRecord>()) where !row.pendingRemoval {
+      guard let provider = Provider(rawValue: row.provider), !row.userID.isEmpty else { continue }
+      let account = AccountID(provider: provider, userID: row.userID)
+      accounts.insert(account)
+      if let gen = UInt64(row.generation) {
+        generations[account] = max(generations[account] ?? 0, gen)
+      }
+    }
+    return (accounts, generations)
   }
-  @concurrent private static func createReadingWorker(_ container: ModelContainer) async
-    -> ReadingPersistenceActor
-  {
-    let value = ReadingPersistenceActor(modelContainer: container)
-    await value.configure(retired: [:])
-    return value
+
+  /// Step 2 of the reentrant cross-database account removal protocol for `roost-reading.sqlite`.
+  /// Never auto-rebuilds on corruption so `pendingRemoval` stays preserved.
+  package func removeReadingData(account: AccountID, retiredGeneration: UInt64) async throws {
+    if let db = try existingReadingDatabase() {
+      try db.removeAccount(account: account, retiredGeneration: retiredGeneration)
+    }
+    await readingPersistence?.prepareRemoval(account, generation: retiredGeneration)
+  }
+
+  /// Clears the temporary reading-database removal fence after the main account row is deleted or
+  /// when a user re-logs in.
+  package func clearReadingFence(account: AccountID, installedGeneration: UInt64? = nil) async {
+    try? existingReadingDatabase()?.clearAccountFence(account: account)
+    if let gen = installedGeneration {
+      retiredWorkloadGenerations.removeValue(forKey: account)
+      await readingPersistence?.noteAccountInstalled(account, generation: gen)
+    }
   }
   private static func isOnMainThread() -> Bool { Thread.isMainThread }
 
@@ -223,6 +261,14 @@ public actor PersistenceActor {
     journal.installedRevision = metadata.revision
     journal.phase = LoginCommitPhase.installed.rawValue
     try save()
+    retiredWorkloadGenerations.removeValue(forKey: metadata.registration.id)
+    try? existingReadingDatabase()?.clearAccountFence(account: metadata.registration.id)
+    let accountID = metadata.registration.id
+    let newGen = metadata.credential.account.sessionGeneration
+    for cacheRoot in associatedCacheRoots.withLock({ $0 }) {
+      try? RoostCacheDatabase.clearAccountFence(root: cacheRoot, account: accountID)
+      MediaIndexActor.shared(root: cacheRoot).noteInstalled(accountID, generation: newGen)
+    }
   }
 
   public func commitLogin(contextID: UUID) throws {
@@ -367,10 +413,13 @@ public actor PersistenceActor {
       try save()
     }
     let plan = AccountRemovalPlan(
-      account: account, contextID: row.contextID, revision: row.revision)
+      account: account, contextID: row.contextID, revision: row.revision, generation: generation)
     retiredWorkloadGenerations[account] = generation
+    try? existingReadingDatabase()?.setAccountFence(account: account, retiredGeneration: generation)
     await readingPersistence?.prepareRemoval(account, generation: generation)
-    await mediaPersistence?.prepareRemoval(account, generation: generation)
+    for cacheRoot in associatedCacheRoots.withLock({ $0 }) {
+      MediaIndexActor.shared(root: cacheRoot).prepareRemoval(account, generation: generation)
+    }
     return plan
   }
 
@@ -380,7 +429,9 @@ public actor PersistenceActor {
       else { return nil }
       let account = AccountID(provider: provider, userID: row.userID)
       guard row.key == account.storageKey else { return nil }
-      return AccountRemovalPlan(account: account, contextID: row.contextID, revision: row.revision)
+      let generation = UInt64(row.generation) ?? 0
+      return AccountRemovalPlan(
+        account: account, contextID: row.contextID, revision: row.revision, generation: generation)
     }
   }
 
@@ -394,10 +445,24 @@ public actor PersistenceActor {
     try deleteDraftRowsForRemovedAccount(account)
     try deleteUploadRowsForRemovedAccount(account)
     try deleteSearchRowsForRemovedAccount(account)
-    try deleteSeenRowsForRemovedAccount(account)
-    try deleteReadingHistory(account)
-    try deleteMediaRowsForRemovedAccount(account)
+    if let db = try existingReadingDatabase() {
+      let generation = UInt64(row.generation) ?? 0
+      try db.removeAccount(account: account, retiredGeneration: generation)
+    }
+    let removalGen = UInt64(row.generation) ?? 0
+    for cacheRoot in associatedCacheRoots.withLock({ $0 }) {
+      try? RoostCacheDatabase.removeAccount(
+        root: cacheRoot, account: account, retiredGeneration: removalGen)
+    }
     modelContext.delete(row)
     try save()
+  }
+
+  /// Removes SwiftData persistent history transactions older than `cutoff`. Roost does not consume
+  /// persistent history, so unpruned history rows otherwise grow unboundedly on frequent writes.
+  public func prunePersistentHistory(olderThan cutoff: Date) throws {
+    guard databaseFileURL != nil else { return }
+    try modelContext.deleteHistory(
+      HistoryDescriptor<DefaultHistoryTransaction>(predicate: #Predicate { $0.timestamp < cutoff }))
   }
 }

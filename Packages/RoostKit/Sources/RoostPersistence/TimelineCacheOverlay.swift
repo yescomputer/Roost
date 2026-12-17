@@ -280,3 +280,44 @@ struct TimelineCacheOverlay: Codable, Sendable {
     else { throw TimelineCacheError.wrongOwner }
   }
 }
+
+/// Atomic confirmed-fact mutations applied to an account's `TimelineCacheOverlay`.
+enum TimelineCacheOverlayChange: Codable, Sendable {
+  case ownProfile(UserRecord)
+  case relationship(UserRelationship)
+  case interaction(TimelineCacheOverlay.Interaction)
+  case removal(TimelineCacheOverlay.Removal)
+  case deletion(PostIdentity)
+  case listUpdate(TimelineCacheOverlay.ListUpdate)
+  case listDeletion(String)
+  case management(PostIdentity, TimelineCacheOverlay.Management)
+
+  func apply(to overlay: inout TimelineCacheOverlay) {
+    switch self {
+    case .ownProfile(let value):
+      if let old = overlay.ownProfile?.fetchedAt, let new = value.fetchedAt, old > new { return }
+      overlay.ownProfile = value
+    case .relationship(let value):
+      if var old = overlay.relationships[value.user] {
+        if let before = old.fetchedAt, let after = value.fetchedAt, before > after { return }
+        old.fields.merge(value.fields) { _, new in new }
+        old.fetchedAt = value.fetchedAt
+        old.revision = value.revision
+        overlay.relationships[value.user] = old
+      } else {
+        overlay.relationships[value.user] = value
+      }
+    case .interaction(let value):
+      overlay.confirm(ConfirmedPostInteraction(action: value.action, projection: value.projection))
+    case .removal(let value):
+      overlay.removedReposts.formUnion(value.outerPosts)
+      overlay.removals[value.original] = value
+    case .deletion(let post): overlay.deletedPosts.insert(post)
+    case .listUpdate(let value): overlay.listUpdates[value.summary.id] = value
+    case .listDeletion(let list):
+      overlay.deletedLists.insert(list)
+      overlay.listUpdates.removeValue(forKey: list)
+    case .management(let post, let value): overlay.management[post] = value
+    }
+  }
+}

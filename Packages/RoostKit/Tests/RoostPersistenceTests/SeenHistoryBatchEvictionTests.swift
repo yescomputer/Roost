@@ -31,58 +31,26 @@ struct SeenHistoryBatchEvictionTests {
   }
 
   @MainActor
-  private func historyCount(for account: AccountID, in database: PersistenceActor) throws -> Int {
-    let key = account.storageKey
-    let context = ModelContext(database.modelContainer)
-    return try context.fetchCount(
-      FetchDescriptor<ReadingHistoryRecord>(predicate: #Predicate { $0.accountKey == key }))
+  private func historyCount(for account: AccountID, in database: PersistenceActor) async throws -> Int {
+    try await database.readingDatabase().historyRowCount(accountKey: account.storageKey)
   }
 
   @MainActor
   private func seedHistory(
     account: AccountID, prefix: String, orders: ClosedRange<Int>,
     deletedOrders: Set<Int> = [], in database: PersistenceActor
-  ) throws {
-    let context = ModelContext(database.modelContainer)
-    let encoder = JSONEncoder()
-    let encodedSummary = try encoder.encode(summary("seeded"))
-    let accountKey = account.storageKey
-    var inserted = 0
-    for order in orders {
-      let post = PostIdentity(postID: "\(prefix)-\(order)")
-      let row = ReadingHistoryRecord(
-        accountKey: accountKey, postKey: "x:" + post.postID,
-        identity: try encoder.encode(post), date: now, order: Int64(order))
-      if deletedOrders.contains(order) {
-        row.status = ReadingHistoryStatus.deleted.rawValue
-      } else {
-        row.content = encodedSummary
-        row.status = ReadingHistoryStatus.saved.rawValue
-      }
-      context.insert(row)
-      inserted += 1
-      if inserted.isMultiple(of: 1000) { try context.save() }
-    }
-    try context.save()
+  ) async throws {
+    let encodedSummary = try JSONEncoder().encode(summary("seeded"))
+    try await database.readingDatabase().seedRawHistoryRows(
+      accountKey: account.storageKey, prefix: prefix, orders: orders,
+      deletedOrders: deletedOrders, encodedSummary: encodedSummary, observedAt: now)
   }
 
   @MainActor
   private func setSequence(
     account: AccountID, value: Int64, in database: PersistenceActor
-  ) throws {
-    let context = ModelContext(database.modelContainer)
-    let key = account.storageKey
-    var descriptor = FetchDescriptor<SeenSequenceRecord>(
-      predicate: #Predicate { $0.accountKey == key })
-    descriptor.fetchLimit = 1
-    if let existing = try context.fetch(descriptor).first {
-      existing.value = value
-    } else {
-      let sequence = SeenSequenceRecord(accountKey: key)
-      sequence.value = value
-      context.insert(sequence)
-    }
-    try context.save()
+  ) async throws {
+    try await database.readingDatabase().setSeenSequence(accountKey: account.storageKey, value: value)
   }
 
   @Test @MainActor
@@ -94,9 +62,9 @@ struct SeenHistoryBatchEvictionTests {
     let cap = ReadingPersistenceActor.maximumHistoryRows
 
     let database = try await PersistenceActor.open(url: url)
-    try setSequence(account: a.id, value: Int64(cap), in: database)
-    try seedHistory(account: a.id, prefix: "old", orders: 1...cap, in: database)
-    try seedHistory(account: b.id, prefix: "b", orders: 1...3, in: database)
+    try await setSequence(account: a.id, value: Int64(cap), in: database)
+    try await seedHistory(account: a.id, prefix: "old", orders: 1...cap, in: database)
+    try await seedHistory(account: b.id, prefix: "b", orders: 1...3, in: database)
 
     let seen = try SeenStore(persistence: database)
     let batchSize = 32
@@ -110,8 +78,8 @@ struct SeenHistoryBatchEvictionTests {
     let freshReceipts = try await seen.observe(coldBatch)
     #expect(freshReceipts.map(\.observationOrder) == Array(Int64(cap + 1)...Int64(cap + batchSize)))
     #expect(freshReceipts.allSatisfy { !$0.duplicate })
-    #expect(try historyCount(for: a.id, in: database) == cap)
-    #expect(try historyCount(for: b.id, in: database) == 3)
+    #expect(try await historyCount(for: a.id, in: database) == cap)
+    #expect(try await historyCount(for: b.id, in: database) == 3)
 
     let coldEntries = try await seen.readingHistory.entries(freshPosts, owner: a, now: now)
     #expect(coldEntries.map(\.id) == freshPosts)
@@ -134,9 +102,9 @@ struct SeenHistoryBatchEvictionTests {
     let expectedHotOrders = Array(Int64(cap + batchSize + 1)...Int64(cap + 2 * batchSize))
     #expect(revisitedReceipts.map(\.observationOrder) == expectedHotOrders)
     #expect(revisitedReceipts.allSatisfy { !$0.duplicate })
-    #expect(try historyCount(for: a.id, in: database) == cap)
+    #expect(try await historyCount(for: a.id, in: database) == cap)
 
-    let worker = await database.readingWorker()
+    let worker = try await database.readingWorker()
     let commitsBeforeDuplicate = await worker.commitCount
     let duplicateReceipts = try await seen.observe(hotBatch)
     #expect(duplicateReceipts.allSatisfy { $0.duplicate })
@@ -145,8 +113,8 @@ struct SeenHistoryBatchEvictionTests {
 
     let reopenedDatabase = try await PersistenceActor.open(url: url)
     let reopened = try SeenStore(persistence: reopenedDatabase)
-    #expect(try historyCount(for: a.id, in: reopenedDatabase) == cap)
-    #expect(try historyCount(for: b.id, in: reopenedDatabase) == 3)
+    #expect(try await historyCount(for: a.id, in: reopenedDatabase) == cap)
+    #expect(try await historyCount(for: b.id, in: reopenedDatabase) == 3)
 
     let reopenedFresh = try await reopened.readingHistory.entries(freshPosts, owner: a, now: now)
     #expect(reopenedFresh.map(\.id) == freshPosts)
@@ -180,11 +148,11 @@ struct SeenHistoryBatchEvictionTests {
     let expiredReceipt = try await bootstrapSeen.observe(expiredEvent)
     #expect(expiredReceipt.observationOrder == 1)
 
-    try setSequence(account: a.id, value: Int64(cap + 100), in: bootstrapDB)
-    try seedHistory(
+    try await setSequence(account: a.id, value: Int64(cap + 100), in: bootstrapDB)
+    try await seedHistory(
       account: a.id, prefix: "a", orders: 101...(cap + 100), deletedOrders: [105], in: bootstrapDB)
-    try setSequence(account: b.id, value: Int64(cap), in: bootstrapDB)
-    try seedHistory(account: b.id, prefix: "b", orders: 1...cap, in: bootstrapDB)
+    try await setSequence(account: b.id, value: Int64(cap), in: bootstrapDB)
+    try await seedHistory(account: b.id, prefix: "b", orders: 1...cap, in: bootstrapDB)
 
     let database = try await PersistenceActor.open(url: url)
     let seen = try SeenStore(persistence: database)
@@ -235,8 +203,8 @@ struct SeenHistoryBatchEvictionTests {
     #expect(receipts[9].observationOrder == Int64(cap + 1))
     #expect(receipts[11].observationOrder == Int64(cap + 3))
 
-    #expect(try historyCount(for: a.id, in: database) == cap)
-    #expect(try historyCount(for: b.id, in: database) == cap)
+    #expect(try await historyCount(for: a.id, in: database) == cap)
+    #expect(try await historyCount(for: b.id, in: database) == cap)
 
     let aChecked = try await seen.readingHistory.entries(
       [
@@ -280,7 +248,7 @@ struct SeenHistoryBatchEvictionTests {
     let ticket = try #require(try await seen.readingHistory.ticket(owner: a, startedAt: now))
     try await seen.readingHistory.record(
       expiredEvent, receipt: expiredReceipt, content: summary("stale-direct"), ticket: ticket)
-    #expect(try historyCount(for: a.id, in: database) == cap)
+    #expect(try await historyCount(for: a.id, in: database) == cap)
     #expect(
       try await seen.readingHistory.entries(
         [PostIdentity(postID: "expired-old"), PostIdentity(postID: "a-107")], owner: a, now: later
@@ -290,7 +258,7 @@ struct SeenHistoryBatchEvictionTests {
     let directReceipt = try await seen.observe(directEvent)
     try await seen.readingHistory.record(
       directEvent, receipt: directReceipt, content: summary("direct"), ticket: ticket)
-    #expect(try historyCount(for: a.id, in: database) == cap)
+    #expect(try await historyCount(for: a.id, in: database) == cap)
     #expect(
       try await seen.readingHistory.entries(
         [

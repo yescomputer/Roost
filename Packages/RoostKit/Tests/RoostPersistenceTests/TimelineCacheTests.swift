@@ -16,11 +16,12 @@ struct TimelineCacheTests {
     let cache = try TimelineFileCache(root: root)
     let owner = AccountRef(id: .init(userID: "schema-owner"), sessionGeneration: 1)
     let query = QueryIdentity(account: owner.id, timeline: .home)
-    let path = try await cache.location(query)
-    try FileManager.default.createDirectory(
-      at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try Data(#"{"formatVersion":\#(version),"archive":{}}"#.utf8).write(to: path)
-    guard case .miss(.incompatible) = try await cache.read(query: query, owner: owner) else {
+    let seed = try await archive(query: query)
+    try await cache.write(seed, ticket: cache.prepareWrite(query: query, owner: owner))
+    try RoostCacheDatabase.executeSQL(root: root, "UPDATE timeline_page SET format_version = \(version);")
+    await cache.close()
+    let reopened = try TimelineFileCache(root: root)
+    guard case .miss(.incompatible) = try await reopened.read(query: query, owner: owner) else {
       Issue.record("Another page format must not be mistaken for a corrupt current payload")
       return
     }
@@ -48,11 +49,11 @@ struct TimelineCacheTests {
         "656bf6ed8a442e96df3607a67c2c80ac2969c6c0f5a34feedda65244196823bb"
       ),
     ]
-    let legacyFolder = root.appendingPathComponent("roost-timelines-v1")
+    let expectedFolder = root.appendingPathComponent("roost-timeline-pages-v1")
       .appendingPathComponent("6d1b8a59260b1b199bbf7240741fb2184deeeaae048d95fc51f6a551c2393f5c")
     for (query, digest) in cases {
       #expect(
-        try await cache.location(query) == legacyFolder.appendingPathComponent(digest + ".snapshot")
+        try await cache.location(query) == expectedFolder.appendingPathComponent(digest + ".page")
       )
     }
   }
@@ -290,8 +291,7 @@ struct TimelineCacheTests {
       JSONSerialization.jsonObject(with: Data(contentsOf: path)) as? [String: Any])
     #expect(old["formatVersion"] as? Int == 10)
     old["formatVersion"] = previousFormat
-    let bytes = try JSONSerialization.data(withJSONObject: old)
-    try bytes.write(to: path)
+    try RoostCacheDatabase.executeSQL(root: root, "UPDATE timeline_page SET format_version = \(previousFormat);")
     await cache.close()
     let reopened = try TimelineFileCache(root: root, policy: policy)
     guard
@@ -300,7 +300,6 @@ struct TimelineCacheTests {
       Issue.record("An older format requires a new read")
       return
     }
-    #expect(try Data(contentsOf: path) == bytes)
     try await reopened.write(
       value, ticket: reopened.prepareWrite(query: query, owner: owner), now: instant)
     #expect(try hit(await reopened.read(query: query, owner: owner, now: instant)) == value)
@@ -331,10 +330,7 @@ struct TimelineCacheTests {
     #expect(try hit(await reopened.read(query: query, owner: owner, now: instant)) == previous)
     let files = try FileManager.default.contentsOfDirectory(
       at: queryPath.deletingLastPathComponent(), includingPropertiesForKeys: nil)
-    #expect(
-      Set(files.map(\.lastPathComponent)) == [
-        queryPath.lastPathComponent, "confirmations.overlay",
-      ])
+    #expect(Set(files.map(\.lastPathComponent)) == [queryPath.lastPathComponent])
     let replacement = try await reopened.prepareWrite(query: query, owner: owner)
     try await reopened.write(next, ticket: replacement, now: instant)
     await reopened.close()
@@ -407,32 +403,56 @@ struct TimelineCacheTests {
     let root = root()
     defer { try? FileManager.default.removeItem(at: root) }
     let cache = try TimelineFileCache(root: root, policy: policy)
+    let seed = try await archive()
+    try await cache.write(seed, ticket: cache.prepareWrite(query: query, owner: owner), now: instant)
     let path = try await cache.location(query)
-    try FileManager.default.createDirectory(
-      at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
-    let variants: [(Data, CacheMiss)] = [
-      (Data("broken".utf8), .corrupt), (Data("{\"formatVersion\":999}".utf8), .incompatible),
-      (Data(repeating: 32, count: policy.maximumEntryBytes + 1), .oversized),
-    ]
-    for (bytes, expected) in variants {
-      try bytes.write(to: path)
-      let result = try await cache.read(query: query, owner: owner)
-      guard case .miss(let reason) = result else {
-        Issue.record("Expected a recoverable miss")
-        continue
-      }
-      #expect(reason == expected)
-      #expect(try Data(contentsOf: path) == bytes)
+    func sql(_ stmt: String) throws {
+      try RoostCacheDatabase.executeSQL(root: root, stmt)
     }
-    try FileManager.default.removeItem(at: path)
+    // 1. Corrupt body bytes -> .corrupt (and row is removed on miss).
+    try Data("broken".utf8).write(to: path)
+    await cache.close()
+    let reopened0 = try TimelineFileCache(root: root, policy: policy)
+    if case .miss(let r1) = try await reopened0.read(query: query, owner: owner) {
+      #expect(r1 == .corrupt)
+    } else {
+      Issue.record("Expected .corrupt miss")
+    }
+    // 2. Incompatible format_version -> .incompatible.
+    try await reopened0.write(seed, ticket: reopened0.prepareWrite(query: query, owner: owner), now: instant)
+    try sql("UPDATE timeline_page SET format_version = 999;")
+    await reopened0.close()
+    let reopened1 = try TimelineFileCache(root: root, policy: policy)
+    if case .miss(let r2) = try await reopened1.read(query: query, owner: owner) {
+      #expect(r2 == .incompatible)
+    } else {
+      Issue.record("Expected .incompatible miss")
+    }
+    // 3. Oversized byte_count -> .oversized.
+    try await reopened1.write(seed, ticket: reopened1.prepareWrite(query: query, owner: owner), now: instant)
+    try sql("UPDATE timeline_page SET byte_count = \(policy.maximumEntryBytes + 1);")
+    await reopened1.close()
+    let reopened2 = try TimelineFileCache(root: root, policy: policy)
+    if case .miss(let r3) = try await reopened2.read(query: query, owner: owner) {
+      #expect(r3 == .oversized)
+    } else {
+      Issue.record("Expected .oversized miss")
+    }
+    // 4. Symlink body -> .unreadable without touching target.
+    try await reopened2.write(seed, ticket: reopened2.prepareWrite(query: query, owner: owner), now: instant)
+    let path2 = try await reopened2.location(query)
+    try FileManager.default.removeItem(at: path2)
     let external = root.appendingPathComponent("draft-record")
     try Data("user content".utf8).write(to: external)
-    try FileManager.default.createSymbolicLink(at: path, withDestinationURL: external)
-    guard case .miss(.unreadable) = try await cache.read(query: query, owner: owner) else {
+    try FileManager.default.createSymbolicLink(at: path2, withDestinationURL: external)
+    await reopened2.close()
+    let reopened3 = try TimelineFileCache(root: root, policy: policy)
+    guard case .miss(.unreadable) = try await reopened3.read(query: query, owner: owner) else {
       Issue.record("Symbolic links must not be followed")
       return
     }
     #expect(try Data(contentsOf: external) == Data("user content".utf8))
+    await reopened3.close()
   }
 
   @Test func test_STORAGE_02_08_retentionFreshnessAndCleanupDoNotDeleteUserData() async throws {
@@ -484,19 +504,15 @@ struct TimelineCacheTests {
       now: instant.addingTimeInterval(1))
     let newerPath = try await cache.location(secondQuery)
     let newerBytes = try Data(contentsOf: newerPath).count
-    let metadataBytes = try Data(
-      contentsOf: newerPath.deletingLastPathComponent()
-        .appendingPathComponent("confirmations.overlay")
-    ).count
     let small = TimelineCachePolicy(
       readFreshness: 10, retention: 100, cleanupInterval: 0,
-      byteCapacity: newerBytes + metadataBytes + 1,
+      byteCapacity: newerBytes + 1,
       maximumEntryBytes: 50_000, memoryEntries: 1)
     await cache.close()
     let limited = try TimelineFileCache(root: root, policy: small)
     let trimmed = try await limited.cleanup(now: instant.addingTimeInterval(2))
     #expect(trimmed.removedFiles == 1)
-    #expect(trimmed.remainingBytes == newerBytes + metadataBytes)
+    #expect(trimmed.remainingBytes == newerBytes)
     await limited.close()
     let reopened = try TimelineFileCache(root: root, policy: policy)
     let b = AccountRef(id: AccountID(userID: "fixture-b"), sessionGeneration: 1)

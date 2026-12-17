@@ -1,8 +1,8 @@
 # Contributing to Roost / 参与贡献
 
-Thank you for your interest in contributing to Roost! Roost is an independent, native Swift 6 / SwiftUI iOS client with zero third-party SwiftPM dependencies.
+Thank you for your interest in contributing to Roost! Roost is an independent, native Swift 6 / SwiftUI iOS client built primarily on Apple system frameworks with minimal, strictly audited static SwiftPM dependencies.
 
-感谢你关注并参与 Roost 的建设！本项目基于 Swift 6 与 SwiftUI 原生构建，无第三方 SwiftPM 依赖。
+感谢你关注并参与 Roost 的建设！本项目基于 Swift 6 与 SwiftUI 原生构建，以 Apple 系统框架为主，仅按严格门禁引入极少量静态链接的开源 SwiftPM 依赖。
 
 ---
 
@@ -59,7 +59,7 @@ To prepare a capture, run `python3 scripts/fixtures-redact.py redact INPUT OUTPU
 ## 3. Coding Standards & Localization / 代码规范与本地化
 
 - **Swift 6 strict concurrency**: Do not disable strict concurrency checks or add unjustified `@unchecked Sendable` / `nonisolated(unsafe)`.
-- **Zero third-party dependencies**: Prefer Apple frameworks (`SwiftUI`, `Observation`, `SwiftData`, `URLSession`, `WebKit`, `Security`, `CryptoKit`, `AVKit`).
+- **Apple frameworks first / controlled dependencies**: Prefer Apple frameworks (`SwiftUI`, `Observation`, `SwiftData`, `URLSession`, `WebKit`, `Security`, `CryptoKit`, `AVKit`). Any external SwiftPM package must be exact-pinned, statically linked, isolated inside an approved module (`scripts/check-source-boundaries.py`), absent from both App Extensions, synced across all `Package.resolved` files, and attributed in [NOTICE](NOTICE).
 - **Formatting**: Run `./scripts/lint.sh` before submitting.
 - **Bilingual localization**: Every user-facing string must have both `en` and `zh-Hans` entries in the appropriate `.xcstrings` catalog (checked automatically by `python3 scripts/check-localization.py`).
 - **Offline verification**: All PRs must pass:

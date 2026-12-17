@@ -151,7 +151,8 @@ def run(args, selection, environment, destination):
     kinds = ['summary', 'tests'] + (['metrics'] if args.plan == 'Roost-Perf' else [])
     for name, cwd, run_selection, derived, signing, targets in runs:
         result = directory / f'{name}.xcresult'
-        command = ['xcodebuild', 'test', *run_selection, '-configuration', 'Debug', '-destination', destination,
+        command = ['xcodebuild', 'test', *run_selection, '-configuration', 'Debug',
+                   '-disableAutomaticPackageResolution', '-destination', destination,
                    '-parallel-testing-enabled', 'NO', '-collect-test-diagnostics', args.diagnostics,
                    '-derivedDataPath', str(derived)]
         if getattr(args, 'enable_code_coverage', False):

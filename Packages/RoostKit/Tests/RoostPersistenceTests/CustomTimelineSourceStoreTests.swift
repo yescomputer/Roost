@@ -63,6 +63,72 @@ struct CustomTimelineSourceStoreTests {
     #expect(try await reopened.list(owner: second).map(\.id) == [sourceB.id])
   }
 
+  @Test func prunePersistentHistoryDeletesOldTransactionsOnFileBackedStore() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let url = root.appendingPathComponent("history-prune.store")
+    let database = try await PersistenceActor.open(url: url)
+    let account = try await install("2001", store: database, generation: 1)
+    let store = CustomTimelineSourceStore(persistence: database)
+    let candidateURL = try #require(
+      URL(
+        string:
+          "https://x.com/i/api/graphql/OpSyntheticStore02/SearchTimeline?variables=%7B%22rawQuery%22%3A%22prune%22%7D"
+      ))
+    let candidate = try CustomTimelineSourceValidator.parseCandidate(
+      method: "GET", url: candidateURL)
+    for index in 0..<5 {
+      let source = try CustomTimelineSource(
+        account: account.id, title: "Feed \(index)", candidate: candidate, pinnedToHome: false)
+      try await store.save(source, owner: account)
+    }
+
+    let beforeCount = try await database.persistentHistoryTransactionCount()
+    #expect(beforeCount > 0)
+
+    try await database.prunePersistentHistory(olderThan: Date().addingTimeInterval(60))
+    let afterCount = try await database.persistentHistoryTransactionCount()
+    #expect(afterCount < beforeCount)
+  }
+
+  @Test func retainCustomTimelineSourcesDeletesOrphansWithoutBatchDelete() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let url = root.appendingPathComponent("retain-sources.store")
+    let database = try await PersistenceActor.open(url: url)
+    let kept = try await install("3001", store: database, generation: 1)
+    let orphan = try await install("3002", store: database, generation: 1)
+    let store = CustomTimelineSourceStore(persistence: database)
+    let candidateURL = try #require(
+      URL(
+        string:
+          "https://x.com/i/api/graphql/OpSyntheticStore03/SearchTimeline?variables=%7B%22rawQuery%22%3A%22retain%22%7D"
+      ))
+    let candidate = try CustomTimelineSourceValidator.parseCandidate(
+      method: "GET", url: candidateURL)
+    try await store.save(
+      try CustomTimelineSource(
+        account: kept.id, title: "Kept", candidate: candidate, pinnedToHome: false),
+      owner: kept)
+    try await store.save(
+      try CustomTimelineSource(
+        account: orphan.id, title: "Orphan", candidate: candidate, pinnedToHome: false),
+      owner: orphan)
+
+    // Mark orphan pendingRemoval and retain only `kept`.
+    let orphanMeta = try #require(
+      try await database.loadAccounts().accounts.first { $0.registration.id == orphan.id })
+    _ = try await database.beginRemoval(account: orphan.id, expected: orphanMeta.revision)
+    try await store.retainAccounts([kept.id])
+
+    #expect(try await store.list(owner: kept).map(\.title) == ["Kept"])
+    // Verify orphan row is gone from SwiftData even before completeRemoval.
+    let remaining = try await database.totalCustomTimelineSourceRowCount()
+    #expect(remaining == 1)
+  }
+
   private func install(_ id: String, store: PersistenceActor, generation: UInt64 = 1)
     async throws -> AccountRef
   {

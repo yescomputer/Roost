@@ -225,7 +225,7 @@ enum ReadingAssemblyEvent { case publishing, mediaSaving }
     self.customTimelineSources = customTimelineSources
     maintenance = CacheMaintenance(
       timelines: cache, media: media, seen: seen, mediaLayouts: mediaLayouts,
-      translations: translationCache)
+      translations: translationCache, persistence: persistence)
     let uploadWait = try ProcessingWaitPolicy()
     self.uploadWait = uploadWait
     // Atomically register additional durable roots, cache root, and fallback receipt fences AFTER
@@ -239,7 +239,7 @@ enum ReadingAssemblyEvent { case publishing, mediaSaving }
           weak pollVoteJournal, weak outboxJournal,
           weak listCreationJournal,
           weak listDeletionJournal, weak listBannerJournal, weak mutedKeywordJournal,
-          weak profileEditJournal, weak bannerFiles, weak translationCache,
+          weak profileEditJournal, weak bannerFiles,
         ] account in
         try await pollVoteJournal?.removeAccount(account)
         try await outboxJournal?.removeAccount(account)
@@ -249,7 +249,6 @@ enum ReadingAssemblyEvent { case publishing, mediaSaving }
         try mutedKeywordJournal?.removeAccount(account)
         try await profileEditJournal?.removeAccount(account)
         try bannerFiles?.removeAccount(account)
-        await translationCache?.removeAccount(account)
       })
     let backendContext = ServiceBackendContext(
       service: service, persistence: persistence, root: root, dataRoot: dataRoot,

@@ -356,22 +356,22 @@ import SwiftUI
         } actions: {
           if empty == .notLoaded {
             Button("Read latest members") { reloadDirectory() }
-              .buttonStyle(.bordered)
+              .failureRetryStyle()
               .disabled(model.cooldown.waiting)
               .accessibilityIdentifier("list-read-latest-members")
             if hasMore {
               Button(loadMoreTitle) { model.load(.append) }
-                .buttonStyle(.bordered)
+                .failureRetryStyle()
                 .disabled(model.cooldown.waiting || model.state?.loads[.append].isLoading == true)
             }
           } else if empty == .noMatchingMembers, hasMore {
             Button(loadMoreTitle) { model.load(.append) }
-              .buttonStyle(.bordered)
+              .failureRetryStyle()
               .disabled(model.cooldown.waiting || model.state?.loads[.append].isLoading == true)
           }
           if memberDirectory, localSearch.isEmpty, canManage, let findPeople {
             Button("Find people", action: findPeople)
-              .buttonStyle(.bordered)
+              .emptyStateAction()
               .accessibilityIdentifier("list-empty-find-people")
           }
         }
@@ -380,12 +380,14 @@ import SwiftUI
     @ViewBuilder private var pageControls: some View {
       if TimelineContinuation.hasMore(in: model.state) {
         Button(loadMoreTitle) { model.load(.append) }
-          .buttonStyle(.bordered).padding(.vertical).readingColumn()
+          .buttonStyle(.bordered).frame(minHeight: ReadingStyle.minimumTap)
+          .padding(.vertical, ReadingStyle.rowTop).readingColumn()
           .disabled(model.cooldown.waiting || model.state?.loads[.append].isLoading == true)
       }
       if memberDirectory, !localSearch.isEmpty, TimelineContinuation.hasMore(in: model.state) {
         Text("Load more members to include them in this search.")
-          .font(.footnote).foregroundStyle(.secondary).padding(.vertical).readingColumn()
+          .font(.footnote).foregroundStyle(.secondary).padding(.vertical, ReadingStyle.rowTop)
+          .readingColumn()
       }
     }
     private var readLatest: RetryAction {

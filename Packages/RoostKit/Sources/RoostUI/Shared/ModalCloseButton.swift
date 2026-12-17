@@ -10,9 +10,16 @@ package struct ModalDoneButton: View {
 }
 
 extension View {
-  /// Retry under a failure. The large bordered size is already tall enough to tap, so the label
-  /// keeps its own size and the capsule stays wider than tall instead of padding into a blob.
+  /// Retry under a failure, and any other action beside a page state's one forward action. The
+  /// large bordered size is already tall enough to tap, so the label keeps its own size and the
+  /// capsule stays wider than tall instead of padding into a blob.
   package func failureRetryStyle() -> some View { buttonStyle(.bordered).controlSize(.large) }
+
+  /// The one action that moves an empty or unavailable page forward (Create list, Add members,
+  /// Find people, Open on X): large and prominent, and an ordinary bordered button while it is
+  /// unavailable. Every other action of the same state takes `failureRetryStyle()`, so a page
+  /// state has at most one prominent button and all its buttons share one height.
+  func emptyStateAction() -> some View { primaryConfirmation().controlSize(.large) }
 
   /// The one prominent action in a page's content, such as a poll's Vote. While it is
   /// unavailable it is an ordinary bordered button: the prominent style's disabled look puts

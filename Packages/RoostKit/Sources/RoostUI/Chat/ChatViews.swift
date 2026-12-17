@@ -1,11 +1,14 @@
 import Foundation
 import RoostDomain
 import RoostIdentity
+import RoostMedia
 import SwiftUI
 
 struct ChatInboxView: View {
   let owner: AccountRef
   let model: ChatModel
+  let images: any ImageLoading
+  let environment: MediaEnvironment
   @Environment(\.openURL) private var openURL
   @State private var pinInput = ""
   @State private var rememberPIN = true
@@ -23,140 +26,13 @@ struct ChatInboxView: View {
             Button("Open on X") {
               openURL(url)
             }
-            .buttonStyle(.borderedProminent)
+            .emptyStateAction()
             .accessibilityIdentifier("chat-open-on-x")
           }
         }
         .accessibilityIdentifier("chat-unavailable")
       } else {
-        List {
-          if let error = model.error {
-            Section {
-              ChatErrorRow(error: error) { await model.loadInbox() }
-            }.accessibilityIdentifier("chat-error")
-          }
-          if model.pendingSharedMessageText != nil {
-            Section {
-              HStack {
-                Text("Choose a conversation to prefill your shared message.")
-                  .font(.footnote)
-                  .foregroundStyle(.secondary)
-                Spacer(minLength: 8)
-                Button("Dismiss") { model.dismissPendingSharedMessage() }
-                  .buttonStyle(.bordered)
-              }
-            }
-            .accessibilityIdentifier("chat-shared-prefill-notice")
-          }
-          if model.keyringState == .locked {
-            ChatPINUnlockSection(
-              pin: $pinInput, remember: $rememberPIN, busy: model.unlocking,
-              recoverMode: false
-            ) {
-              let submitted = pinInput
-              pinInput = ""
-              Task { _ = await model.submitPIN(submitted, rememberOnDevice: rememberPIN) }
-            }
-          } else {
-            if case .recoveryRequired(_, let corrupted) = model.keyringState {
-              ChatKeyringRecoverySection(
-                corruptedVersion: corrupted, pin: $pinInput, busy: model.unlocking
-              ) {
-                let submitted = pinInput
-                pinInput = ""
-                Task {
-                  _ = await model.submitPIN(
-                    submitted, rememberOnDevice: rememberPIN, recoverCorruptedLatest: true)
-                }
-              }
-            }
-            if !model.requests.isEmpty {
-              // One row opens the requests in place, so they do not push the conversations
-              // down the page.
-              Section {
-                DisclosureGroup(isExpanded: $showsRequests) {
-                  ForEach(model.requests) { request in
-                    VStack(alignment: .leading, spacing: 6) {
-                      HStack(spacing: 6) {
-                        Text(verbatim: request.sender.name).font(ReadingStyle.name).lineLimit(1)
-                        if let username = request.sender.username {
-                          Text(verbatim: "@" + username)
-                            .font(ReadingStyle.metadata).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                      }
-                      Text(verbatim: request.preview).font(.subheadline)
-                        .foregroundStyle(.secondary).lineLimit(2)
-                      HStack(spacing: 12) {
-                        Button("Accept") {
-                          Task { await model.decideRequest(request.id, decision: .accept) }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("chat-request-accept-" + request.id)
-                        Button("Delete", role: .destructive) {
-                          Task { await model.decideRequest(request.id, decision: .delete) }
-                        }
-                        .buttonStyle(.bordered)
-                        .accessibilityIdentifier("chat-request-delete-" + request.id)
-                      }
-                    }
-                    .padding(.vertical, 4)
-                    .accessibilityIdentifier("chat-request-" + request.id)
-                  }
-                  if model.requestsNextCursor != nil {
-                    Button("Load more requests") {
-                      Task { await model.loadMoreRequests() }
-                    }
-                    .accessibilityIdentifier("chat-requests-more")
-                  }
-                } label: {
-                  LabeledContent {
-                    Text(
-                      verbatim: model.requestsNextCursor == nil
-                        ? "\(model.requests.count)" : "\(model.requests.count)+")
-                  } label: {
-                    Text("Message requests")
-                  }
-                }
-                .accessibilityIdentifier("chat-requests-toggle")
-              }
-              .accessibilityIdentifier("chat-requests-section")
-            }
-            Section("Conversations") {
-              if model.loadingInbox && model.conversations.isEmpty {
-                InlineState(loading: Text("Loading messages…"))
-              } else if model.conversations.isEmpty {
-                InlineState(empty: Text("No messages yet")).accessibilityIdentifier("chat-empty")
-              } else {
-                ForEach(model.conversations) { conversation in
-                  NavigationLink(value: AppRoute.conversation(conversation.id)) {
-                    VStack(alignment: .leading, spacing: 4) {
-                      HStack {
-                        Text(verbatim: conversation.title).font(ReadingStyle.name).lineLimit(1)
-                        Spacer()
-                        if conversation.isEncrypted {
-                          Image(systemName: "lock.fill")
-                            .font(.caption2).foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
-                        }
-                        if let updated = conversation.updatedAt {
-                          ReadingDate(date: updated)
-                            .font(ReadingStyle.metadata).foregroundStyle(.secondary)
-                        }
-                      }
-                      if let preview = conversation.lastMessagePreview {
-                        Text(verbatim: preview)
-                          .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                      }
-                    }
-                    .padding(.vertical, 2)
-                  }
-                  .accessibilityIdentifier("chat-conversation-" + conversation.id)
-                }
-              }
-            }
-          }
-        }
-        .refreshable { await model.loadInbox() }
+        inbox
       }
     }
     .navigationTitle("Messages")
@@ -169,17 +45,247 @@ struct ChatInboxView: View {
     }
     .onDisappear { pinInput = "" }
   }
+
+  private var inbox: some View {
+    List {
+      if let error = model.error {
+        Section {
+          ChatErrorRow(error: error) { await model.loadInbox() }
+        }.accessibilityIdentifier("chat-error")
+      }
+      if model.keyringState == .locked {
+        ChatPINUnlockSection(
+          pin: $pinInput, remember: $rememberPIN, busy: model.unlocking,
+          recoverMode: false
+        ) {
+          let submitted = pinInput
+          pinInput = ""
+          Task { _ = await model.submitPIN(submitted, rememberOnDevice: rememberPIN) }
+        }
+      } else {
+        if case .recoveryRequired(_, let corrupted) = model.keyringState {
+          ChatKeyringRecoverySection(
+            corruptedVersion: corrupted, pin: $pinInput, busy: model.unlocking
+          ) {
+            let submitted = pinInput
+            pinInput = ""
+            Task {
+              _ = await model.submitPIN(
+                submitted, rememberOnDevice: rememberPIN, recoverCorruptedLatest: true)
+            }
+          }
+        }
+        if !model.requests.isEmpty { requests }
+        if !model.conversations.isEmpty {
+          Section("Conversations") {
+            ForEach(model.conversations) { conversation in
+              NavigationLink(value: AppRoute.conversation(conversation.id)) {
+                ChatConversationRow(
+                  conversation: conversation, owner: owner, images: images,
+                  environment: environment)
+              }
+              .accessibilityIdentifier("chat-conversation-" + conversation.id)
+            }
+          }
+        }
+      }
+    }
+    .overlay {
+      // With nothing else to show, the inbox's state is the page.
+      if model.keyringState != .locked, model.conversations.isEmpty, model.requests.isEmpty,
+        model.error == nil
+      {
+        if model.loadingInbox {
+          PageState(loading: Text("Loading messages…"))
+        } else {
+          PageState(
+            empty: Text("No messages yet"), systemImage: "envelope",
+            description: Text("Conversations on X appear here.")
+          )
+          .accessibilityIdentifier("chat-empty")
+        }
+      }
+    }
+    .pageStatusBars(edge: .top) {
+      if model.pendingSharedMessageText != nil {
+        PageStatusBar(
+          systemImage: "square.and.arrow.up",
+          Text("Choose a conversation to prefill your shared message.")
+        ) {
+          PageStatusBarButton("Dismiss", identifier: "chat-shared-prefill-dismiss") {
+            model.dismissPendingSharedMessage()
+          }
+        }
+        .accessibilityIdentifier("chat-shared-prefill-notice")
+      }
+    }
+    .refreshable { await model.loadInbox() }
+  }
+
+  /// One row opens the requests in place, so they do not push the conversations down the page.
+  private var requests: some View {
+    Section {
+      DisclosureRowHeader(isExpanded: $showsRequests, minHeight: nil) {
+        LabeledContent {
+          Text(
+            verbatim: model.requestsNextCursor == nil
+              ? "\(model.requests.count)" : "\(model.requests.count)+"
+          )
+          .monospacedDigit()
+        } label: {
+          Text("Message requests")
+        }
+      }
+      .accessibilityIdentifier("chat-requests-toggle")
+      if showsRequests {
+        ForEach(model.requests) { request in
+          VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+            UserRow(
+              name: request.sender.name, username: request.sender.username,
+              avatar: request.sender.avatarURL, owner: owner, images: images,
+              environment: environment
+            ) {
+              Text(verbatim: request.preview).foregroundStyle(.secondary)
+            } trailing: {
+              EmptyView()
+            }
+            // Under the text, as a row's own actions: one prominent call, one capsule family.
+            HStack(spacing: ReadingStyle.columnSpacing) {
+              Button("Accept") {
+                Task { await model.decideRequest(request.id, decision: .accept) }
+              }
+              .buttonStyle(.borderedProminent)
+              .accessibilityIdentifier("chat-request-accept-" + request.id)
+              Button("Delete", role: .destructive) {
+                Task { await model.decideRequest(request.id, decision: .delete) }
+              }
+              .buttonStyle(.bordered)
+              .accessibilityIdentifier("chat-request-delete-" + request.id)
+            }
+            .controlSize(.regular).buttonBorderShape(.capsule)
+            .padding(.leading, ReadingStyle.avatar + ReadingStyle.columnSpacing)
+          }
+          .accessibilityIdentifier("chat-request-" + request.id)
+        }
+        if model.requestsNextCursor != nil {
+          Button("Load more requests") {
+            Task { await model.loadMoreRequests() }
+          }
+          .accessibilityIdentifier("chat-requests-more")
+        }
+      }
+    }
+    .accessibilityIdentifier("chat-requests-section")
+  }
+}
+
+/// A conversation in the inbox: the other person's picture, the title and handle, and the last
+/// message ending with its time, as X lists them.
+private struct ChatConversationRow: View {
+  let conversation: ChatConversation
+  let owner: AccountRef
+  let images: any ImageLoading
+  let environment: MediaEnvironment
+  @Environment(\.readingDisplay.typography) private var typography
+
+  var body: some View {
+    let other =
+      conversation.participants.first { $0.id.userID != owner.id.userID }
+      ?? conversation.participants.first
+    let direct = conversation.participants.count <= 2
+    UserRow(
+      name: conversation.title, username: direct ? other?.username : nil,
+      avatar: other?.avatarURL, owner: owner, images: images, environment: environment
+    ) {
+      if let preview = conversation.lastMessagePreview {
+        DatedText(
+          text: AttributedString(preview), date: conversation.updatedAt, font: typography.metadata
+        )
+        .foregroundStyle(.secondary)
+      } else if let updated = conversation.updatedAt {
+        ReadingDate(date: updated).foregroundStyle(.secondary)
+      }
+    } trailing: {
+      if conversation.isEncrypted {
+        Image(systemName: "lock.fill")
+          .font(typography.caption).foregroundStyle(.secondary)
+          .accessibilityLabel(Text("Encrypted messages"))
+      }
+    }
+  }
+}
+
+/// How a conversation's bubbles are drawn.
+private nonisolated enum ChatBubbleMetrics {
+  /// A bubble never takes more than this share of the column, so the two sides stay apart.
+  static let maximumWidthFraction: CGFloat = 0.75
+  static let horizontalPadding: CGFloat = ReadingStyle.cardInset
+  static let verticalPadding: CGFloat = ReadingStyle.columnSpacing
+  static let cornerRadius: CGFloat = ReadingStyle.floatingRadius
+  /// The space above and below each message, so a run of messages reads as one group.
+  static let rowSpacing: CGFloat = ReadingStyle.lineGap
+}
+
+/// Places its one view at the leading or trailing edge, offering it at most a share of the
+/// width, so a bubble wraps at that share and hugs a short message.
+private struct ChatBubbleColumn: Layout {
+  let trailing: Bool
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let bubble = subviews.first else { return .zero }
+    let width = proposal.width ?? .infinity
+    let size = bubble.sizeThatFits(offered(width))
+    return CGSize(width: proposal.width ?? size.width, height: size.height)
+  }
+  func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) {
+    guard let bubble = subviews.first else { return }
+    let size = bubble.sizeThatFits(offered(bounds.width))
+    bubble.place(
+      at: CGPoint(x: trailing ? bounds.maxX - size.width : bounds.minX, y: bounds.minY),
+      proposal: ProposedViewSize(size))
+  }
+  private func offered(_ width: CGFloat) -> ProposedViewSize {
+    ProposedViewSize(
+      width: width.isFinite ? width * ChatBubbleMetrics.maximumWidthFraction : nil, height: nil)
+  }
+}
+
+/// One message's bubble. The account's own messages keep the accent tint from the moment they
+/// are queued to after X confirms them, so a message never changes colour as it is delivered;
+/// what is still on its way says so under the bubble.
+private struct ChatBubble: View {
+  let text: String
+  let mine: Bool
+  @Environment(\.readingDisplay.accent) private var accent
+  @Environment(\.readingDisplay.typography) private var typography
+  var body: some View {
+    Text(verbatim: text).font(typography.body)
+      .padding(.horizontal, ChatBubbleMetrics.horizontalPadding)
+      .padding(.vertical, ChatBubbleMetrics.verticalPadding)
+      .background {
+        let shape = RoundedRectangle(cornerRadius: ChatBubbleMetrics.cornerRadius)
+        if mine {
+          shape.fill(accent.opacity(0.18))
+        } else {
+          shape.fill(.fill.secondary)
+        }
+      }
+      .textSelection(.enabled)
+  }
 }
 
 struct ChatConversationView: View {
-  @Environment(\.readingDisplay.accent) private var readingAccent
   @Environment(\.openURL) private var openURL
+  @Environment(\.readingServices.preferences) private var preferences
   let conversationID: String
   let owner: AccountRef
   let model: ChatModel
   @State private var draftText = ""
   @State private var pinInput = ""
   @State private var rememberPIN = true
+  @State private var sent = 0
+  @FocusState private var composing: Bool
 
   private var conversation: ChatConversation? {
     model.conversations.first { $0.id == conversationID }
@@ -228,162 +334,13 @@ struct ChatConversationView: View {
             Button("Open on X") {
               openURL(url)
             }
-            .buttonStyle(.borderedProminent)
+            .emptyStateAction()
             .accessibilityIdentifier("chat-conversation-open-on-x")
           }
         }
         .accessibilityIdentifier("chat-unavailable")
       } else {
-        List {
-          if let error = model.error {
-            Section {
-              ChatErrorRow(error: error) { await model.loadConversation(conversationID) }
-            }.accessibilityIdentifier("chat-error")
-          }
-          if model.keyringState == .locked {
-            ChatPINUnlockSection(
-              pin: $pinInput, remember: $rememberPIN, busy: model.unlocking,
-              recoverMode: false
-            ) {
-              let submitted = pinInput
-              pinInput = ""
-              Task {
-                if await model.submitPIN(
-                  submitted, rememberOnDevice: rememberPIN, inConversation: true)
-                {
-                  await model.loadConversation(conversationID)
-                }
-              }
-            }
-          } else {
-            if case .recoveryRequired(_, let corrupted) = model.keyringState {
-              ChatKeyringRecoverySection(
-                corruptedVersion: corrupted, pin: $pinInput, busy: model.unlocking
-              ) {
-                let submitted = pinInput
-                pinInput = ""
-                Task {
-                  if await model.submitPIN(
-                    submitted, rememberOnDevice: rememberPIN, recoverCorruptedLatest: true,
-                    inConversation: true)
-                  {
-                    await model.loadConversation(conversationID)
-                  }
-                }
-              }
-            }
-            Section {
-              if model.loadingConversationIDs.contains(conversationID) && messages.isEmpty {
-                InlineState(loading: Text("Loading conversation…"))
-              } else if messages.isEmpty && pendingItems.isEmpty {
-                InlineState(empty: Text("No messages in this conversation"))
-                  .accessibilityIdentifier("chat-conversation-empty")
-              } else {
-                let timed = ChatMessageRuns.timedIDs(messages)
-                ForEach(messages) { message in
-                  if let systemKind = message.systemKind {
-                    VStack(spacing: 4) {
-                      Label(
-                        ChatSystemEventText.label(systemKind),
-                        systemImage: ChatSystemEventText.symbol(systemKind)
-                      )
-                      .font(.caption)
-                      .foregroundStyle(.secondary)
-                      .padding(.horizontal, 12)
-                      .padding(.vertical, 6)
-                      .background(.quaternary, in: Capsule())
-                      ReadingDate(date: message.createdAt, includesTime: true)
-                        .font(.caption2).foregroundStyle(.tertiary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .listRowSeparator(.hidden)
-                    .accessibilityIdentifier("chat-system-message-" + message.id)
-                  } else {
-                    VStack(
-                      alignment: message.sender.userID == owner.id.userID ? .trailing : .leading,
-                      spacing: 4
-                    ) {
-                      Text(verbatim: message.text)
-                        .padding(10)
-                        .background(
-                          message.sender.userID == owner.id.userID
-                            ? readingAccent.opacity(0.18) : Color.secondary.opacity(0.14),
-                          in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius)
-                        )
-                      if timed.contains(message.id) {
-                        ReadingDate(date: message.createdAt, includesTime: true)
-                          .font(.caption2).foregroundStyle(.secondary)
-                      }
-                    }
-                    .frame(
-                      maxWidth: .infinity,
-                      alignment: message.sender.userID == owner.id.userID ? .trailing : .leading
-                    )
-                    .listRowSeparator(.hidden)
-                    .accessibilityIdentifier("chat-message-" + message.id)
-                  }
-                }
-              }
-              ForEach(pendingItems) { item in
-                VStack(alignment: .trailing, spacing: 6) {
-                  Text(verbatim: item.text)
-                    .padding(10)
-                    .background(
-                      .quaternary, in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius))
-                  switch item.state {
-                  case .queued, .dispatching:
-                    StatusRow(working: Text("Sending…")).fixedSize()
-                  case .uncertain:
-                    let checking = model.checkingOutboxKeys.contains(item.dedupKey)
-                    StatusRow(
-                      tone: .unknown,
-                      Text(
-                        "Delivery could not be confirmed. Check the conversation before sending again."
-                      ),
-                      retry: checking
-                        ? nil
-                        : RetryAction(title: "Check result", identifier: "chat-check-result") {
-                          Task { await model.checkOutboxResult(dedupKey: item.dedupKey) }
-                        })
-                    if checking {
-                      StatusRow(working: Text("Checking result…")).fixedSize()
-                        .accessibilityIdentifier("chat-checking-result")
-                    }
-                  case .exhausted:
-                    StatusRow(
-                      tone: .failure, Text("Message was not delivered after automatic retries."))
-                  case .confirmed:
-                    EmptyView()
-                  }
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .accessibilityIdentifier("chat-outbox-" + item.dedupKey)
-              }
-            }
-          }
-        }
-        .refreshable { await model.loadConversation(conversationID) }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-          if model.keyringState != .locked {
-            HStack(spacing: 8) {
-              TextField("Message", text: $draftText, axis: .vertical)
-                .lineLimit(1...4)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityIdentifier("chat-compose-field")
-              Button("Send") {
-                let outgoing = draftText
-                draftText = ""
-                Task { await model.sendMessage(text: outgoing, in: conversationID) }
-              }
-              .buttonStyle(.borderedProminent)
-              .disabled(!canSend)
-              .accessibilityIdentifier("chat-send")
-            }
-            .padding(.horizontal, ReadingStyle.pageInset)
-            .padding(.vertical, 10)
-            .background(.bar)
-          }
-        }
+        thread
       }
     }
     .navigationTitle(conversation?.title ?? String(localized: "Conversation"))
@@ -409,6 +366,227 @@ struct ChatConversationView: View {
     }
     .onDisappear { pinInput = "" }
   }
+
+  /// While the key is locked nothing can be read, so the page is the unlock form; otherwise the
+  /// messages, as bubbles, start at their newest end with the composer fixed under them.
+  @ViewBuilder private var thread: some View {
+    if model.keyringState == .locked {
+      Form {
+        if let error = model.error {
+          Section {
+            ChatErrorRow(error: error) { await model.loadConversation(conversationID) }
+          }.accessibilityIdentifier("chat-error")
+        }
+        ChatPINUnlockSection(
+          pin: $pinInput, remember: $rememberPIN, busy: model.unlocking,
+          recoverMode: false
+        ) {
+          let submitted = pinInput
+          pinInput = ""
+          Task {
+            if await model.submitPIN(
+              submitted, rememberOnDevice: rememberPIN, inConversation: true)
+            {
+              await model.loadConversation(conversationID)
+            }
+          }
+        }
+      }
+    } else {
+      messageList
+    }
+  }
+
+  private var messageList: some View {
+    ScrollView {
+      LazyVStack(spacing: 0) {
+        if let error = model.error {
+          ChatErrorRow(error: error) { await model.loadConversation(conversationID) }
+            .readingColumn()
+            .accessibilityIdentifier("chat-error")
+        }
+        if case .recoveryRequired(_, let corrupted) = model.keyringState {
+          ChatKeyringRecoverySection(
+            corruptedVersion: corrupted, pin: $pinInput, busy: model.unlocking, card: true
+          ) {
+            let submitted = pinInput
+            pinInput = ""
+            Task {
+              if await model.submitPIN(
+                submitted, rememberOnDevice: rememberPIN, recoverCorruptedLatest: true,
+                inConversation: true)
+              {
+                await model.loadConversation(conversationID)
+              }
+            }
+          }
+          .padding(.vertical, ReadingStyle.rowTop)
+          .readingColumn()
+        }
+        messages(ChatMessageRuns.timedIDs(messages))
+      }
+      .padding(.vertical, ReadingStyle.rowTop)
+    }
+    // Opens at the newest message and stays there as messages arrive or the composer grows.
+    .defaultScrollAnchor(.bottom, for: .initialOffset)
+    .defaultScrollAnchor(.bottom, for: .sizeChanges)
+    .scrollDismissesKeyboard(.interactively)
+    .overlay {
+      if messages.isEmpty, pendingItems.isEmpty, model.error == nil {
+        if model.loadingConversationIDs.contains(conversationID) {
+          PageState(loading: Text("Loading conversation…"))
+        } else {
+          PageState(
+            empty: Text("No messages in this conversation"),
+            systemImage: "bubble.left.and.bubble.right"
+          )
+          .accessibilityIdentifier("chat-conversation-empty")
+        }
+      }
+    }
+    .refreshable { await model.loadConversation(conversationID) }
+    .safeAreaBar(edge: .bottom, spacing: 0) { composer }
+  }
+
+  @ViewBuilder private func messages(_ timed: Set<String>) -> some View {
+    ForEach(messages) { message in
+      if let systemKind = message.systemKind {
+        ChatSystemEventRow(kind: systemKind, date: message.createdAt)
+          .chatRow()
+          .accessibilityIdentifier("chat-system-message-" + message.id)
+      } else {
+        let mine = message.sender.userID == owner.id.userID
+        ChatBubbleColumn(trailing: mine) {
+          VStack(alignment: mine ? .trailing : .leading, spacing: ReadingStyle.lineGap) {
+            ChatBubble(text: message.text, mine: mine)
+            if timed.contains(message.id) {
+              ReadingDate(date: message.createdAt, includesTime: true)
+                .font(.caption2).foregroundStyle(.secondary)
+            }
+          }
+        }
+        .chatRow()
+        .accessibilityIdentifier("chat-message-" + message.id)
+      }
+    }
+    ForEach(pendingItems) { item in
+      // The bubble keeps its width limit; what is still on its way says so under it, across
+      // the column, so a longer status does not squeeze into the bubble's share.
+      VStack(alignment: .trailing, spacing: ReadingStyle.lineGap) {
+        ChatBubbleColumn(trailing: true) { ChatBubble(text: item.text, mine: true) }
+        outboxStatus(item)
+      }
+      .chatRow()
+      .accessibilityIdentifier("chat-outbox-" + item.dedupKey)
+    }
+  }
+
+  @ViewBuilder private func outboxStatus(_ item: ChatOutboxItem) -> some View {
+    switch item.state {
+    case .queued, .dispatching:
+      ChatWorkingStatus(text: Text("Sending…"))
+    case .uncertain:
+      let checking = model.checkingOutboxKeys.contains(item.dedupKey)
+      StatusRow(
+        tone: .unknown,
+        Text("Delivery could not be confirmed. Check the conversation before sending again."),
+        retry: checking
+          ? nil
+          : RetryAction(title: "Check result", identifier: "chat-check-result") {
+            Task { await model.checkOutboxResult(dedupKey: item.dedupKey) }
+          })
+      if checking {
+        ChatWorkingStatus(text: Text("Checking result…"))
+          .accessibilityIdentifier("chat-checking-result")
+      }
+    case .exhausted:
+      StatusRow(tone: .failure, Text("Message was not delivered after automatic retries."))
+    case .confirmed:
+      EmptyView()
+    }
+  }
+
+  /// A glass field and a round send button over the bottom of the thread, as Messages has them.
+  private var composer: some View {
+    FloatingGlassGroup(spacing: ReadingStyle.columnSpacing) {
+      HStack(alignment: .bottom, spacing: ReadingStyle.columnSpacing) {
+        TextField("Message", text: $draftText, axis: .vertical)
+          .lineLimit(1...4)
+          .focused($composing)
+          .padding(.horizontal, ChatBubbleMetrics.horizontalPadding)
+          .padding(.vertical, ChatBubbleMetrics.verticalPadding)
+          .frame(minHeight: ReadingStyle.minimumTap)
+          .floatingGlass(
+            in: RoundedRectangle(cornerRadius: ReadingStyle.minimumTap / 2), interactive: true
+          )
+          .accessibilityIdentifier("chat-compose-field")
+        Button {
+          let outgoing = draftText
+          draftText = ""
+          sent &+= 1
+          Task { await model.sendMessage(text: outgoing, in: conversationID) }
+        } label: {
+          Image(systemName: "arrow.up").font(.body.weight(.semibold))
+            .frame(width: ChatComposerMetrics.sendSymbol, height: ChatComposerMetrics.sendSymbol)
+        }
+        .buttonStyle(.glassProminent).buttonBorderShape(.circle)
+        .disabled(!canSend)
+        .accessibilityLabel(Text("Send"))
+        .accessibilityIdentifier("chat-send")
+      }
+    }
+    .padding(.vertical, ReadingStyle.columnSpacing)
+    .readingColumn()
+    .sensoryFeedback(trigger: sent) { _, _ in
+      preferences?.haptics == false ? nil : .impact(weight: .light)
+    }
+  }
+}
+
+private nonisolated enum ChatComposerMetrics {
+  /// The send symbol's square inside its round glass, so the circle is as tall as the field.
+  static let sendSymbol: CGFloat = 30
+}
+
+/// Work under way on a message of the account's, under its bubble at the trailing edge: the
+/// status row's spinner and footnote, without the row's leading frame.
+private struct ChatWorkingStatus: View {
+  let text: Text
+  var body: some View {
+    HStack(spacing: ReadingStyle.columnSpacing) {
+      ProgressView().controlSize(.small)
+      text
+    }
+    .font(.footnote).foregroundStyle(.secondary)
+    .frame(maxWidth: .infinity, alignment: .trailing)
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// A change to the conversation (encryption, an accepted request), centred between messages.
+private struct ChatSystemEventRow: View {
+  let kind: ChatSystemEventKind
+  let date: Date
+  var body: some View {
+    VStack(spacing: ReadingStyle.lineGap) {
+      Label(ChatSystemEventText.label(kind), systemImage: ChatSystemEventText.symbol(kind))
+        .labelStyle(.readingInline)
+        .font(.caption).foregroundStyle(.secondary)
+        .padding(.horizontal, ReadingStyle.cardInset)
+        .padding(.vertical, ReadingStyle.componentSpacing)
+        .background(.fill.tertiary, in: Capsule())
+      ReadingDate(date: date, includesTime: true)
+        .font(.caption2).foregroundStyle(.secondary)
+    }
+    .frame(maxWidth: .infinity, alignment: .center)
+  }
+}
+
+extension View {
+  /// A conversation row: the reading column, and a little space above and below.
+  fileprivate func chatRow() -> some View {
+    padding(.vertical, ChatBubbleMetrics.rowSpacing).readingColumn()
+  }
 }
 
 private struct ChatPINUnlockSection: View {
@@ -423,7 +601,7 @@ private struct ChatPINUnlockSection: View {
       Text(
         "Enter your X Chat PIN to unlock encrypted messages on this device. Your PIN stays in the device-only Keychain and never syncs."
       )
-      .font(.subheadline).foregroundStyle(.secondary)
+      .font(.footnote).foregroundStyle(.secondary)
       SecureField("Chat PIN", text: $pin)
         .autocorrectionDisabled()
         #if os(iOS)
@@ -433,7 +611,7 @@ private struct ChatPINUnlockSection: View {
       Toggle("Remember PIN on this device", isOn: $remember)
         .accessibilityIdentifier("chat-pin-remember")
       Button(recoverMode ? "Recover encryption key" : "Unlock messages", action: submit)
-        .buttonStyle(.borderedProminent)
+        .primaryConfirmation()
         .disabled(busy || pin.trimmingCharacters(in: .whitespacesAndNewlines).count < 4)
         .accessibilityIdentifier("chat-pin-unlock")
     } header: {
@@ -446,28 +624,45 @@ private struct ChatKeyringRecoverySection: View {
   let corruptedVersion: Int
   @Binding var pin: String
   let busy: Bool
+  /// Above a conversation's messages, which stay readable, as a card rather than a form section.
+  var card = false
   let recover: () -> Void
 
   var body: some View {
-    Section {
-      Text(
-        "Your latest encryption key (v\(corruptedVersion)) needs recovery before sending new messages. Earlier encrypted messages remain readable."
-      )
-      .font(.footnote).foregroundStyle(.secondary)
-      SecureField("Chat PIN", text: $pin)
-        .autocorrectionDisabled()
-        #if os(iOS)
-          .textInputAutocapitalization(.never)
-        #endif
-        .accessibilityIdentifier("chat-recovery-pin-field")
-      Button("Recover encryption key", action: recover)
-        .buttonStyle(.borderedProminent)
-        .disabled(busy || pin.trimmingCharacters(in: .whitespacesAndNewlines).count < 4)
-        .accessibilityIdentifier("chat-keyring-recover")
-    } header: {
-      Text("Key recovery required")
+    if card {
+      VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+        Text("Key recovery required").font(.headline)
+        fields.textFieldStyle(.roundedBorder)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .readingCard()
+      .accessibilityElement(children: .contain)
+      .accessibilityIdentifier("chat-keyring-recovery")
+    } else {
+      Section {
+        fields
+      } header: {
+        Text("Key recovery required")
+      }
+      .accessibilityIdentifier("chat-keyring-recovery")
     }
-    .accessibilityIdentifier("chat-keyring-recovery")
+  }
+
+  @ViewBuilder private var fields: some View {
+    Text(
+      "Your latest encryption key (v\(corruptedVersion)) needs recovery before sending new messages. Earlier encrypted messages remain readable."
+    )
+    .font(.footnote).foregroundStyle(.secondary)
+    SecureField("Chat PIN", text: $pin)
+      .autocorrectionDisabled()
+      #if os(iOS)
+        .textInputAutocapitalization(.never)
+      #endif
+      .accessibilityIdentifier("chat-recovery-pin-field")
+    Button("Recover encryption key", action: recover)
+      .primaryConfirmation()
+      .disabled(busy || pin.trimmingCharacters(in: .whitespacesAndNewlines).count < 4)
+      .accessibilityIdentifier("chat-keyring-recover")
   }
 }
 

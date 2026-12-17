@@ -5025,6 +5025,22 @@
         }
       }
     },
+    "Conversations on X appear here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversations on X appear here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X 上的会话会显示在这里。"
+          }
+        }
+      }
+    },
     "Copy": {
       "localizations": {
         "en": {
@@ -10976,7 +10992,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "加载更多请求"
+            "value": "载入更多请求"
           }
         }
       }
@@ -11104,7 +11120,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在加载会话…"
+            "value": "正在载入会话…"
           }
         }
       }
@@ -11184,7 +11200,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在加载私信…"
+            "value": "正在载入私信…"
           }
         }
       }
@@ -11872,7 +11888,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "消息请求"
+            "value": "私信请求"
           }
         }
       }
@@ -13276,7 +13292,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此会话暂无消息"
+            "value": "这个会话还没有消息"
           }
         }
       }
@@ -13292,7 +13308,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暂无私信"
+            "value": "还没有私信"
           }
         }
       }

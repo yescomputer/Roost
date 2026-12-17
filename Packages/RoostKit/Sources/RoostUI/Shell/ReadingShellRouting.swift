@@ -313,7 +313,9 @@
       case .bookmarks:
         BookmarksPage(account: account, reading: features.reading)
       case .messages:
-        ChatInboxView(owner: account, model: features.reading.chat)
+        ChatInboxView(
+          owner: account, model: features.reading.chat, images: features.reading.images,
+          environment: features.reading.network.environment)
       case .lists:
         ListDirectoryPage(
           owner: account, reading: features.reading, collections: features.collections)
@@ -484,7 +486,9 @@
       case .settings:
         settingsOverviewView.navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
       case .messages:
-        ChatInboxView(owner: account, model: features.reading.chat)
+        ChatInboxView(
+          owner: account, model: features.reading.chat, images: features.reading.images,
+          environment: features.reading.network.environment)
       case .conversation(let id):
         ChatConversationView(conversationID: id, owner: account, model: features.reading.chat)
       case .space(let id):

@@ -117,9 +117,9 @@ struct TimelineEmptyStateView: View {
         Text("Lists you create or follow appear here.")
       } actions: {
         if let createList {
-          // An empty state's one action is prominent, as "Add members" on an empty list is.
+          // An empty state's one forward action, as "Add members" on an empty list is.
           Button("Create list", action: createList)
-            .buttonStyle(.borderedProminent).controlSize(.large)
+            .emptyStateAction()
             .disabled(listCreationDisabled).accessibilityIdentifier("empty-list-create")
         }
       }

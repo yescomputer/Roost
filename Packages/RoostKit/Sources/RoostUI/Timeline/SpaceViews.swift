@@ -57,7 +57,7 @@ struct SpaceListeningView: View {
               Button("Open on X") {
                 openURL(url)
               }
-              .buttonStyle(.borderedProminent)
+              .emptyStateAction()
               .accessibilityIdentifier("space-open-on-x")
             }
           }
@@ -163,7 +163,7 @@ struct BroadcastListeningView: View {
               Button("Open on X") {
                 openURL(url)
               }
-              .buttonStyle(.borderedProminent)
+              .emptyStateAction()
               .accessibilityIdentifier("broadcast-open-on-x")
             }
           }

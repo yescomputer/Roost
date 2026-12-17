@@ -961,22 +961,6 @@
         }
       }
     },
-    "Add Filter": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add Filter"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加过滤规则"
-          }
-        }
-      }
-    },
     "Add Photo or Video": {
       "localizations": {
         "en": {
@@ -989,38 +973,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加照片或视频"
-          }
-        }
-      }
-    },
-    "Add Rule List": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add Rule List"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加规则列表"
-          }
-        }
-      }
-    },
-    "Add Rule List…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add Rule List…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加规则列表…"
           }
         }
       }
@@ -1201,6 +1153,22 @@
         }
       }
     },
+    "Add filter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add filter"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加过滤规则"
+          }
+        }
+      }
+    },
     "Add from Files": {
       "localizations": {
         "en": {
@@ -1309,6 +1277,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "发布投票前，请先填写帖子正文。"
+          }
+        }
+      }
+    },
+    "Add rule list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add rule list"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加规则列表"
           }
         }
       }
@@ -7957,12 +7941,12 @@
         }
       }
     },
-    "Feed Keywords": {
+    "Feed keywords": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Feed Keywords"
+            "value": "Feed keywords"
           }
         },
         "zh-Hans": {
@@ -12801,18 +12785,18 @@
         }
       }
     },
-    "No X muted words": {
+    "No X muted words yet": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No X muted words"
+            "value": "No X muted words yet"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有已静音的字词"
+            "value": "还没有已静音的字词"
           }
         }
       }
@@ -12945,18 +12929,18 @@
         }
       }
     },
-    "No filters yet.": {
+    "No filters yet": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No filters yet."
+            "value": "No filters yet"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还没有过滤规则。"
+            "value": "还没有过滤规则"
           }
         }
       }
@@ -13601,18 +13585,18 @@
         }
       }
     },
-    "No rule lists yet.": {
+    "No rule lists yet": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No rule lists yet."
+            "value": "No rule lists yet"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "还没有规则列表。"
+            "value": "还没有规则列表"
           }
         }
       }
@@ -18301,22 +18285,6 @@
         }
       }
     },
-    "Remove Rule List": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove Rule List"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除规则列表"
-          }
-        }
-      }
-    },
     "Remove a tab above to add another.": {
       "localizations": {
         "en": {
@@ -18553,6 +18521,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除这一条的帖子选项"
+          }
+        }
+      }
+    },
+    "Remove rule list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove rule list"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除规则列表"
           }
         }
       }
@@ -18909,12 +18893,12 @@
         }
       }
     },
-    "Reply Keywords": {
+    "Reply keywords": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reply Keywords"
+            "value": "Reply keywords"
           }
         },
         "zh-Hans": {
@@ -22697,6 +22681,22 @@
         }
       }
     },
+    "Some notification settings unknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some notification settings unknown"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分通知设置未知"
+          }
+        }
+      }
+    },
     "Some pinned timelines could not be read. Refresh before changing their order.": {
       "localizations": {
         "en": {
@@ -24185,12 +24185,12 @@
         }
       }
     },
-    "The hard-labor list could not be saved. The previous version is still in use.": {
+    "The hardlabor.ai list could not be saved. The previous version is still in use.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The hard-labor list could not be saved. The previous version is still in use."
+            "value": "The hardlabor.ai list could not be saved. The previous version is still in use."
           }
         },
         "zh-Hans": {
@@ -30073,6 +30073,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已静音的字词"
+          }
+        }
+      }
+    },
+    "X muted words unknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X muted words unknown"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已静音的字词未知"
           }
         }
       }

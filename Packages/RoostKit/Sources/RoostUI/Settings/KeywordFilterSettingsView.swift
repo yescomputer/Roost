@@ -12,13 +12,15 @@ struct KeywordFilterSettingsView: View {
   @State private var loaded = false
   @State private var saving = false
   @State private var outcome: FilterRulesModel.KeywordSaveOutcome?
+  /// About ten lines of body text, growing with the text size.
+  @ScaledMetric(relativeTo: .body) private var editorHeight: CGFloat = 220
 
   private var editable: Bool {
     filters.owner == owner && filters.state == .ready
       && !filters.unreadableSources.contains(scope.sourceID)
   }
   private var title: String {
-    scope == .feed ? String(localized: "Feed Keywords") : String(localized: "Reply Keywords")
+    scope == .feed ? String(localized: "Feed keywords") : String(localized: "Reply keywords")
   }
   private var savedText: String { (filters.keywordLists[scope] ?? .empty).text }
 
@@ -26,7 +28,7 @@ struct KeywordFilterSettingsView: View {
     Form {
       Section {
         TextEditor(text: $text)
-          .frame(minHeight: 240)
+          .frame(minHeight: editorHeight)
           .autocorrectionDisabled()
           #if os(iOS)
             .textInputAutocapitalization(.never)
@@ -36,7 +38,7 @@ struct KeywordFilterSettingsView: View {
       } header: {
         Text("Keywords")
       } footer: {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
           Text("Enter one keyword per line. Blank lines and duplicates are ignored.")
           if scope == .feed {
             Text(

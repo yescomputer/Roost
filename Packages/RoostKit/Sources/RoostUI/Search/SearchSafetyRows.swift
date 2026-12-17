@@ -16,7 +16,7 @@ struct SearchSafetyRows: View {
           get: { value.optInFiltering },
           set: { enabled in Task { await model.change(.filtering, enabled: enabled) } })
       ) {
-        HStack(spacing: 8) {
+        HStack(spacing: ReadingStyle.columnSpacing) {
           Text("Hide sensitive content")
           if model.isPending(.filtering) { ProgressView().controlSize(.small) }
         }
@@ -27,27 +27,32 @@ struct SearchSafetyRows: View {
           get: { value.optInBlocking },
           set: { enabled in Task { await model.change(.blocking, enabled: enabled) } })
       ) {
-        HStack(spacing: 8) {
+        HStack(spacing: ReadingStyle.columnSpacing) {
           Text("Remove blocked and muted accounts")
           if model.isPending(.blocking) { ProgressView().controlSize(.small) }
         }
       }
       .disabled(!model.writable).accessibilityIdentifier("search-safety-blocking")
     } else if !model.loading {
-      Text("Search settings unknown").accessibilityIdentifier("search-safety-unknown")
+      StatusRow(tone: .unknown, Text("Search settings unknown"), retry: model.failed ? nil : read)
+        .accessibilityIdentifier("search-safety-unknown")
     }
-    let retry =
-      !model.loading && (model.failed || model.value == nil || model.result?.outcome == .unknown)
-      ? RetryAction(disabled: model.busy, identifier: "search-safety-check") {
-        Task { await model.load() }
-      } : nil
+    // One retry, on the status it answers: the failed read, else the unknown values, else the
+    // change whose result is unknown.
     if model.failed {
-      StatusRow(tone: .failure, Text("Could not read search settings from X."), retry: retry)
+      StatusRow(
+        tone: .failure, Text("Could not read search settings from X."),
+        retry: model.loading ? nil : retry("Retry"))
     }
-    PostActionStatus(outcome: model.result?.outcome)
-    if !model.failed, let retry {
-      Button(retry.title, action: retry.perform)
-        .disabled(retry.disabled).accessibilityIdentifier("search-safety-check")
+    PostActionStatus(
+      outcome: model.result?.outcome,
+      retry: model.failed || model.value == nil || model.loading ? nil : read)
+  }
+
+  private var read: RetryAction { retry("Read again") }
+  private func retry(_ title: LocalizedStringKey) -> RetryAction {
+    RetryAction(title: title, disabled: model.busy, identifier: "search-safety-check") {
+      Task { await model.load() }
     }
   }
 }

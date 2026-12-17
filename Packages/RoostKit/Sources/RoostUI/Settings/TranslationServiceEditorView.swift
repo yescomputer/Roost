@@ -17,6 +17,9 @@ struct TranslationServiceEditorView: View {
   @State private var deepLModelType: DeepLModelType
   @State private var apiKeyInput = ""
   @State private var clearingSavedKey = false
+  @State private var confirmingDiscard = false
+  /// The service as the editor opened it, to tell whether anything was changed.
+  private let opened: CloudTranslationService
   @Environment(\.dismiss) private var dismiss
 
   init(
@@ -27,7 +30,8 @@ struct TranslationServiceEditorView: View {
     self.preferences = preferences
     self.translation = translation
     self.existing = existing
-    _serviceID = State(initialValue: existing?.id ?? UUID())
+    let id = existing?.id ?? UUID()
+    _serviceID = State(initialValue: id)
     _name = State(initialValue: existing?.name ?? "")
     _kind = State(initialValue: existing?.kind ?? .openAICompatible)
     _baseURL = State(
@@ -36,11 +40,22 @@ struct TranslationServiceEditorView: View {
     _anthropicInferenceGeo = State(initialValue: existing?.anthropicInferenceGeo ?? "")
     _deepLPreset = State(initialValue: existing?.deepLPreset ?? .free)
     _deepLModelType = State(initialValue: existing?.deepLModelType ?? .automatic)
+    opened = Self.service(
+      id: id, name: existing?.name ?? "", kind: existing?.kind ?? .openAICompatible,
+      baseURL: existing?.baseURL ?? TranslationProviderKind.openAICompatible.defaultBaseURL,
+      model: existing?.model ?? "", anthropicInferenceGeo: existing?.anthropicInferenceGeo ?? "",
+      deepLPreset: existing?.deepLPreset ?? .free,
+      deepLModelType: existing?.deepLModelType ?? .automatic,
+      authorizedDestination: existing?.authorizedDestination)
   }
 
-  private var draftService: CloudTranslationService {
+  private static func service(
+    id: UUID, name: String, kind: TranslationProviderKind, baseURL: String, model: String,
+    anthropicInferenceGeo: String, deepLPreset: DeepLEndpointPreset,
+    deepLModelType: DeepLModelType, authorizedDestination: String?
+  ) -> CloudTranslationService {
     CloudTranslationService(
-      id: serviceID,
+      id: id,
       name: name,
       kind: kind,
       baseURL: baseURL,
@@ -48,8 +63,20 @@ struct TranslationServiceEditorView: View {
       anthropicInferenceGeo: kind == .anthropic ? anthropicInferenceGeo : nil,
       deepLPreset: kind == .deepL ? deepLPreset : .free,
       deepLModelType: kind == .deepL ? deepLModelType : .automatic,
-      authorizedDestination: existing?.authorizedDestination
+      authorizedDestination: authorizedDestination
     ).reconcilingAuthorization()
+  }
+
+  private var draftService: CloudTranslationService {
+    Self.service(
+      id: serviceID, name: name, kind: kind, baseURL: baseURL, model: model,
+      anthropicInferenceGeo: anthropicInferenceGeo, deepLPreset: deepLPreset,
+      deepLModelType: deepLModelType, authorizedDestination: existing?.authorizedDestination)
+  }
+
+  /// A typed key, a removed one or any changed detail asks before closing.
+  private var hasChanges: Bool {
+    !apiKeyInput.isEmpty || clearingSavedKey || draftService != opened
   }
 
   private var hasSavedKey: Bool {
@@ -73,12 +100,17 @@ struct TranslationServiceEditorView: View {
         }
       }
       .navigationTitle(existing == nil ? "Add service" : "Edit service")
+      .savingStatus(translation.saving)
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          ModalCloseButton { dismiss() }
+          ModalCloseButton {
+            if hasChanges { confirmingDiscard = true } else { dismiss() }
+          }
+          .disabled(translation.saving)
+          .accessibilityIdentifier("translation-service-cancel")
         }
         ToolbarItem(placement: .confirmationAction) {
           Button("Save", role: .confirm) {
@@ -93,6 +125,11 @@ struct TranslationServiceEditorView: View {
           .disabled(!draftService.isValidConfiguration || translation.saving)
           .accessibilityIdentifier("translation-service-save")
         }
+      }
+      .interactiveDismissDisabled(translation.saving || hasChanges)
+      .alert("Discard changes?", isPresented: $confirmingDiscard) {
+        Button("Discard changes", role: .destructive) { dismiss() }
+        Button("Keep editing", role: .cancel) {}
       }
       .onAppear { translation.resetTestState() }
       .onDisappear { translation.resetTestState() }
@@ -233,9 +270,9 @@ struct TranslationServiceEditorView: View {
       case .testing:
         StatusRow(working: Text("Testing with sample post…"))
       case .succeeded(let sample, let translated, _, _):
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
           StatusRow(tone: .success, Text("Configuration works"))
-          Text(verbatim: sample).font(.caption).foregroundStyle(.secondary)
+          Text(verbatim: sample).font(.footnote).foregroundStyle(.secondary)
           Text(verbatim: translated).font(.subheadline)
         }
         .accessibilityIdentifier("translation-test-success")

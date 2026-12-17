@@ -20,55 +20,50 @@ struct DiagnosticReportsView: View {
 
   var body: some View {
     List {
+      // With no reports the section is only its footer: the empty state is a line of text under
+      // the heading, not a card of its own.
       Section {
-        Text("Reports stay on this device until you export them.")
-        if loading { StatusRow(working: Text("Loading…")) }
-        if loadFailed {
-          StatusRow(
-            tone: .failure, Text("Diagnostic reports could not be read."),
-            retry: RetryAction { Task { await load() } })
-        } else if empty {
-          InlineState(empty: Text("No diagnostic reports yet"))
-            .accessibilityIdentifier("diagnostics-empty")
-        }
-      } footer: {
-        if empty {
-          if exporter == nil {
-            Text("Reports arrive periodically. A new installation may have none.")
-          } else {
-            Text("You can still export device and version information and available app events.")
-          }
-        }
-      }
-      if !reports.isEmpty {
-        Section("Saved reports") {
-          ForEach(reports) { report in
-            NavigationLink {
-              DiagnosticReportDetail(report: report)
-            } label: {
-              VStack(alignment: .leading, spacing: 4) {
-                if let date = report.archivedAt {
-                  ReadingDate(date: date, exact: true, includesTime: true)
-                }
-                Text(title(report.status)).foregroundStyle(.secondary)
+        ForEach(reports) { report in
+          NavigationLink {
+            DiagnosticReportDetail(report: report)
+          } label: {
+            VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+              if let date = report.archivedAt {
+                ReadingDate(date: date, exact: true, includesTime: true)
               }
+              Text(title(report.status)).font(.footnote).foregroundStyle(.secondary)
             }
-            .accessibilityIdentifier("diagnostic-report")
           }
+          .accessibilityIdentifier("diagnostic-report")
+        }
+      } header: {
+        Text("Saved reports")
+      } footer: {
+        VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+          if empty {
+            Text("No diagnostic reports yet").accessibilityIdentifier("diagnostics-empty")
+            if exporter == nil {
+              Text("Reports arrive periodically. A new installation may have none.")
+            } else {
+              Text(
+                "You can still export device and version information and available app events.")
+            }
+          }
+          Text("Reports stay on this device until you export them.")
         }
       }
       if !recentEvents.isEmpty {
         Section("Recent app events") {
           ForEach(recentEvents.suffix(25).reversed().enumerated(), id: \.offset) {
             _, entry in
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
               Text(verbatim: title(entry))
                 .font(.subheadline.monospaced())
               ReadingDate(
                 date: Date(timeIntervalSince1970: entry.timestamp), exact: true,
                 includesTime: true
               )
-              .font(.caption).foregroundStyle(.secondary)
+              .font(.footnote).foregroundStyle(.secondary)
             }
             .accessibilityIdentifier("diagnostic-recent-event")
           }
@@ -96,6 +91,17 @@ struct DiagnosticReportsView: View {
           Text(
             "Exports include redacted metrics, controlled app events, and device and version information. Unreadable or oversized reports are omitted."
           )
+        }
+      }
+      // The page's own state, last.
+      if loading || loadFailed {
+        Section {
+          if loading { StatusRow(working: Text("Loading…")) }
+          if loadFailed {
+            StatusRow(
+              tone: .failure, Text("Diagnostic reports could not be read."),
+              retry: RetryAction { Task { await load() } })
+          }
         }
       }
     }
@@ -183,78 +189,88 @@ struct DiagnosticReportsView: View {
 private struct DiagnosticReportDetail: View {
   let report: MetricReport
   var body: some View {
-    List {
+    Group {
       if let summary = report.summary {
-        Section {
-          LabeledContent("Period start") {
-            ReadingDate(
-              date: Date(timeIntervalSince1970: summary.periodStart), exact: true,
-              includesTime: true)
-          }
-          LabeledContent("Period end") {
-            ReadingDate(
-              date: Date(timeIntervalSince1970: summary.periodEnd), exact: true, includesTime: true)
-          }
-          if summary.includesMultipleAppVersions {
-            Text("This report includes more than one app version.")
-          }
-        } header: {
-          Text("Reporting period").foregroundStyle(Color.primary)
-        }
-        Section {
-          if let value = summary.cpuSeconds {
-            LabeledContent(
-              "CPU time (s)", value: value, format: .number.precision(.fractionLength(2)))
-          }
-          if let value = summary.peakMemoryBytes {
-            LabeledContent(
-              "Peak memory (MiB)", value: value / 1_048_576,
-              format: .number.precision(.fractionLength(1)))
-          }
-          if let value = summary.scrollHitchRatio {
-            LabeledContent(
-              "Scroll hitch ratio", value: value, format: .percent.precision(.fractionLength(2)))
-          }
-          if let histogram = summary.firstDraw {
-            LabeledContent("Launch samples", value: histogram.sampleCount, format: .number)
-            if let bound = histogram.upperBoundSeconds(percentile: 95) {
-              LabeledContent(
-                "First draw P95 upper bound (s)", value: bound,
-                format: .number.precision(.fractionLength(3))
-              )
-              .accessibilityIdentifier("metric-first-draw")
-            }
-          }
-          if let histogram = summary.resume {
-            LabeledContent("Resume samples", value: histogram.sampleCount, format: .number)
-            if let bound = histogram.upperBoundSeconds(percentile: 95) {
-              LabeledContent(
-                "Resume P95 upper bound (s)", value: bound,
-                format: .number.precision(.fractionLength(3)))
-            }
-          }
-        } header: {
-          Text("Measurements").foregroundStyle(Color.primary)
-        }
-        Section {
-          Text(
-            "Percentiles show histogram bucket upper bounds. First draw does not measure when cached posts become readable."
-          )
-          Text(
-            "Missing measurements are not zero. These reports do not automatically establish that performance targets were met."
-          )
-        }.font(.footnote).foregroundStyle(Color.primary)
+        DiagnosticSummaryList(summary: summary)
       } else if report.status == .unreadable {
-        ContentUnavailableView("Report unavailable", systemImage: "doc.badge.ellipsis")
+        PageState(failure: Text("Report unavailable"), systemImage: "doc.badge.ellipsis")
       } else {
-        ContentUnavailableView(
-          "Numeric summary unavailable", systemImage: "chart.xyaxis.line",
+        PageState(
+          empty: Text("Numeric summary unavailable"), systemImage: "chart.xyaxis.line",
           description: Text(
             "A readable redacted report can still be included in the diagnostic export."))
       }
     }
     .navigationTitle("Report")
     .accessibilityIdentifier("diagnostic-detail")
+  }
+}
+
+private struct DiagnosticSummaryList: View {
+  let summary: MetricSummary
+  var body: some View {
+    List {
+      Section {
+        LabeledContent("Period start") {
+          ReadingDate(
+            date: Date(timeIntervalSince1970: summary.periodStart), exact: true,
+            includesTime: true)
+        }
+        LabeledContent("Period end") {
+          ReadingDate(
+            date: Date(timeIntervalSince1970: summary.periodEnd), exact: true, includesTime: true)
+        }
+        if summary.includesMultipleAppVersions {
+          Text("This report includes more than one app version.")
+        }
+      } header: {
+        Text("Reporting period")
+      }
+      Section {
+        if let value = summary.cpuSeconds {
+          LabeledContent(
+            "CPU time (s)", value: value, format: .number.precision(.fractionLength(2)))
+        }
+        if let value = summary.peakMemoryBytes {
+          LabeledContent(
+            "Peak memory (MiB)", value: value / 1_048_576,
+            format: .number.precision(.fractionLength(1)))
+        }
+        if let value = summary.scrollHitchRatio {
+          LabeledContent(
+            "Scroll hitch ratio", value: value, format: .percent.precision(.fractionLength(2)))
+        }
+        if let histogram = summary.firstDraw {
+          LabeledContent("Launch samples", value: histogram.sampleCount, format: .number)
+          if let bound = histogram.upperBoundSeconds(percentile: 95) {
+            LabeledContent(
+              "First draw P95 upper bound (s)", value: bound,
+              format: .number.precision(.fractionLength(3))
+            )
+            .accessibilityIdentifier("metric-first-draw")
+          }
+        }
+        if let histogram = summary.resume {
+          LabeledContent("Resume samples", value: histogram.sampleCount, format: .number)
+          if let bound = histogram.upperBoundSeconds(percentile: 95) {
+            LabeledContent(
+              "Resume P95 upper bound (s)", value: bound,
+              format: .number.precision(.fractionLength(3)))
+          }
+        }
+      } header: {
+        Text("Measurements")
+      } footer: {
+        VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+          Text(
+            "Percentiles show histogram bucket upper bounds. First draw does not measure when cached posts become readable."
+          )
+          Text(
+            "Missing measurements are not zero. These reports do not automatically establish that performance targets were met."
+          )
+        }
+      }
+    }
   }
 }
 

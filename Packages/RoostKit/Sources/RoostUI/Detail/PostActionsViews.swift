@@ -8,6 +8,8 @@ struct PostActionStatus: View {
   let outcome: PostActionOutcome?
   /// Inside a menu, which shows only the text of a row.
   var inMenu = false
+  /// Reads again when the result is unknown; see `StatusRow`.
+  var retry: RetryAction? = nil
   var body: some View {
     // A confirmed change shows in the control itself; how X confirmed it is not the reader's
     // concern, so only an unfinished or refused change says anything.
@@ -20,13 +22,15 @@ struct PostActionStatus: View {
       status(.failure, Text("X refused this change (\(codeText)).")).accessibilityIdentifier(
         "post-action-refused")
     case .unknown:
-      status(.unknown, Text("Result unknown. Check before trying again.")).accessibilityIdentifier(
-        "post-action-unknown")
+      status(.unknown, Text("Result unknown. Check before trying again."), retry: retry)
+        .accessibilityIdentifier("post-action-unknown")
     case nil: EmptyView()
     }
   }
-  @ViewBuilder private func status(_ tone: NoticeTone, _ message: Text) -> some View {
-    if inMenu { message } else { StatusRow(tone: tone, message) }
+  @ViewBuilder private func status(
+    _ tone: NoticeTone, _ message: Text, retry: RetryAction? = nil
+  ) -> some View {
+    if inMenu { message } else { StatusRow(tone: tone, message, retry: retry) }
   }
 }
 
@@ -43,39 +47,48 @@ struct SensitiveMediaRows: View {
         isOn: Binding(
           get: { enabled }, set: { value in Task { await model.change(value) } })
       ) {
-        HStack(spacing: 8) {
+        HStack(spacing: ReadingStyle.columnSpacing) {
           Text("Display media that may contain sensitive content")
           if model.busy { ProgressView().controlSize(.small) }
         }
       }
       .disabled(!model.writable || model.result?.outcome == .unknown)
       .accessibilityIdentifier("sensitive-settings-toggle")
-    } else {
-      Text("Sensitive media setting unknown").accessibilityIdentifier(
-        "sensitive-settings-unknown")
+    }
+    // One retry, on the status it answers: the failed read, else the change whose result is
+    // unknown, else the value X did not return in full.
+    let unknownResult = model.result?.outcome == .unknown
+    if !model.loading, !model.failed, !unknownResult,
+      model.value?.displaySensitiveMedia == nil || canRetry
+    {
+      StatusRow(
+        tone: .unknown, Text("Sensitive media setting unknown"),
+        retry: canRetry ? check("Read again") : nil
+      )
+      .accessibilityIdentifier("sensitive-settings-unknown")
     }
     if model.value?.canAllow == false {
       Text("X does not allow this account to enable sensitive media.")
         .accessibilityIdentifier("sensitive-settings-not-eligible")
     }
-    let retry = canRetry ? check : nil
     if model.failed {
-      StatusRow(tone: .failure, Text("Could not read the setting from X."), retry: retry)
-        .accessibilityIdentifier("sensitive-settings-failed")
+      StatusRow(
+        tone: .failure, Text("Could not read the setting from X."),
+        retry: canRetry ? check("Retry") : nil
+      )
+      .accessibilityIdentifier("sensitive-settings-failed")
     }
-    PostActionStatus(outcome: model.result?.outcome)
-    if !model.failed, let retry {
-      Button(retry.title, action: retry.perform)
-        .disabled(retry.disabled).accessibilityIdentifier("sensitive-settings-check")
-    }
+    PostActionStatus(
+      outcome: model.result?.outcome,
+      retry: canRetry && !model.failed ? check("Read again") : nil)
   }
   private var canRetry: Bool {
     !model.loading
       && (model.failed || model.value == nil || model.result?.outcome == .unknown
         || (model.value?.canAllow != false && !model.writable))
   }
-  private var check: RetryAction {
-    RetryAction(disabled: model.busy, identifier: "sensitive-settings-check") {
+  private func check(_ title: LocalizedStringKey) -> RetryAction {
+    RetryAction(title: title, disabled: model.busy, identifier: "sensitive-settings-check") {
       Task { await model.load() }
     }
   }

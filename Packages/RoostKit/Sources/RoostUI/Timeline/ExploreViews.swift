@@ -280,32 +280,34 @@ struct ExploreSettingsView: View {
   var body: some View {
     Form {
       if let value = model.value {
-        Toggle(
-          isOn: Binding(
-            get: { value.useCurrentLocation },
-            set: { enabled in Task { await model.change(.currentLocation, to: enabled) } })
-        ) {
-          HStack(spacing: 8) {
-            Text("Show content in this location")
-            if model.isPending(.currentLocation) { ProgressView().controlSize(.small) }
+        Section {
+          Toggle(
+            isOn: Binding(
+              get: { value.useCurrentLocation },
+              set: { enabled in Task { await model.change(.currentLocation, to: enabled) } })
+          ) {
+            HStack(spacing: ReadingStyle.columnSpacing) {
+              Text("Show content in this location")
+              if model.isPending(.currentLocation) { ProgressView().controlSize(.small) }
+            }
           }
-        }
-        .disabled(!model.canChange("use_current_location"))
-        .accessibilityIdentifier("explore-current-location")
-        Text("X decides your current location. Roost does not request location access.")
-          .font(.caption).foregroundStyle(.secondary)
-        Toggle(
-          isOn: Binding(
-            get: { value.usePersonalizedTrends },
-            set: { enabled in Task { await model.change(.personalizedTrends, to: enabled) } })
-        ) {
-          HStack(spacing: 8) {
-            Text("Personalized trends")
-            if model.isPending(.personalizedTrends) { ProgressView().controlSize(.small) }
+          .disabled(!model.canChange("use_current_location"))
+          .accessibilityIdentifier("explore-current-location")
+          Toggle(
+            isOn: Binding(
+              get: { value.usePersonalizedTrends },
+              set: { enabled in Task { await model.change(.personalizedTrends, to: enabled) } })
+          ) {
+            HStack(spacing: ReadingStyle.columnSpacing) {
+              Text("Personalized trends")
+              if model.isPending(.personalizedTrends) { ProgressView().controlSize(.small) }
+            }
           }
+          .disabled(!model.canChange("use_personalized_trends"))
+          .accessibilityIdentifier("explore-personalized-trends")
+        } footer: {
+          Text("X decides your current location. Roost does not request location access.")
         }
-        .disabled(!model.canChange("use_personalized_trends"))
-        .accessibilityIdentifier("explore-personalized-trends")
         Section {
           if value.places.isEmpty {
             InlineState(empty: Text("No selected location"))
@@ -332,37 +334,42 @@ struct ExploreSettingsView: View {
               .accessibilityIdentifier("explore-location-disabled-reason")
           }
         }
-      } else {
-        Text("Explore settings are unknown.").accessibilityIdentifier("explore-settings-unknown")
+      } else if !model.loading {
+        StatusRow(
+          tone: .unknown, Text("Explore settings are unknown."),
+          retry: carrier == .unknownValue ? retry("Read again") : nil
+        )
+        .accessibilityIdentifier("explore-settings-unknown")
       }
+      // The page's own state, last, with one retry on the status it answers.
       Section {
-        ExploreSettingsWriteStatus(model: model)
+        ExploreSettingsWriteStatus(
+          model: model, retry: carrier == .unknownResult ? retry("Read again") : nil)
         if model.placesRecovery == .available {
           Button("Undo location change") { Task { await model.undoPlaces() } }
             .disabled(!model.canChange("places")).accessibilityIdentifier("explore-undo-location")
         }
         if model.placesRecovery == .conflict {
-          StatusRow(tone: .unknown, Text("Explore settings changed on X. Undo is unavailable."))
-            .accessibilityIdentifier("explore-places-conflict")
+          StatusRow(
+            tone: .unknown, Text("Explore settings changed on X. Undo is unavailable."),
+            retry: carrier == .conflict ? retry("Read again") : nil
+          )
+          .accessibilityIdentifier("explore-places-conflict")
         }
         if model.placesRecovery == .awaitingRead {
           StatusRow(
-            tone: .unknown, Text("Read from X to check whether the location change took effect.")
+            tone: .unknown, Text("Read from X to check whether the location change took effect."),
+            retry: carrier == .awaitingRead ? retry("Read again") : nil
           )
           .accessibilityIdentifier("explore-places-awaiting-read")
         }
         if model.loading || model.placeBusy { StatusRow(working: Text("Loading…")) }
         if model.failed {
-          StatusRow(tone: .failure, Text("Could not read Explore settings."))
-            .accessibilityIdentifier("explore-settings-error")
-        }
-        if !model.loading,
-          model.failed || model.value == nil || model.result?.outcome == .unknown
-            || model.placesRecovery == .awaitingRead || model.placesRecovery == .conflict
-        {
-          Button("Retry") { Task { await model.load() } }
-            .disabled(model.busy || model.cooldown.waiting)
-            .accessibilityIdentifier("explore-settings-refresh")
+          StatusRow(
+            tone: .failure, Text("Could not read Explore settings."),
+            retry: carrier == .failure ? retry("Retry") : nil
+          )
+          .accessibilityIdentifier("explore-settings-error")
         }
       }
     }.navigationTitle("Explore settings")
@@ -371,7 +378,24 @@ struct ExploreSettingsView: View {
         await model.loadIfNeeded()
       }
       .refreshable { await model.load() }
+  }
 
+  /// The status that carries the page's one retry.
+  private enum RetryCarrier { case failure, unknownValue, unknownResult, awaitingRead, conflict }
+  private var carrier: RetryCarrier? {
+    guard !model.loading else { return nil }
+    if model.failed { return .failure }
+    if model.value == nil { return .unknownValue }
+    if model.result?.outcome == .unknown { return .unknownResult }
+    if model.placesRecovery == .awaitingRead { return .awaitingRead }
+    if model.placesRecovery == .conflict { return .conflict }
+    return nil
+  }
+  private func retry(_ title: LocalizedStringKey) -> RetryAction {
+    RetryAction(
+      title: title, disabled: model.busy || model.cooldown.waiting,
+      identifier: "explore-settings-refresh"
+    ) { Task { await model.load() } }
   }
 }
 
@@ -441,6 +465,7 @@ struct ExploreLocationsView: View {
 
 struct ExploreSettingsWriteStatus: View {
   let model: ExploreSettingsModel
+  var retry: RetryAction? = nil
   var body: some View {
     if let result = model.result, case .notSent(let cause) = result.outcome, !result.dispatched {
       if result.localRetryAfter != nil {
@@ -459,7 +484,8 @@ struct ExploreSettingsWriteStatus: View {
       }
     } else {
       NotificationWriteStatus(
-        outcome: model.result?.outcome, dispatched: model.result?.dispatched ?? false)
+        outcome: model.result?.outcome, dispatched: model.result?.dispatched ?? false,
+        retry: retry)
     }
     LocalRequestCooldownNotice(cooldown: model.cooldown)
   }

@@ -12,15 +12,15 @@ struct RuleListRow: View {
 
   var body: some View {
     HStack {
-      VStack(alignment: .leading, spacing: 2) {
+      VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
         if let file = bundle.manifest.github {
           Text(verbatim: "\(file.owner)/\(file.repository)")
-          Text(verbatim: file.path).font(.caption.monospaced()).foregroundStyle(.secondary)
+          Text(verbatim: file.path).font(.footnote.monospaced()).foregroundStyle(.secondary)
         } else {
           Text(verbatim: id)
         }
         Text("Rules: \(bundle.rules.count) · Commit \(String(bundle.manifest.version.prefix(7)))")
-          .font(.caption).foregroundStyle(.secondary)
+          .font(.footnote).foregroundStyle(.secondary)
         if let status = filters.listStatus[id], let message = Self.message(status) {
           StatusRow(tone: Self.tone(status), Text(message))
             .accessibilityIdentifier("rule-list-status")
@@ -177,9 +177,6 @@ struct AddRuleListView: View {
         .accessibilityIdentifier("rule-list-format")
       }
       Section {
-        Button("Add Rule List", action: add)
-          .disabled(file == nil || checking || filters.owner != owner)
-          .accessibilityIdentifier("add-rule-list")
         if checking { StatusRow(working: Text("Checking the file on GitHub…")) }
         if let outcome, let message = RuleListRow.message(outcome) {
           StatusRow(tone: RuleListRow.tone(outcome), Text(message))
@@ -191,8 +188,16 @@ struct AddRuleListView: View {
         )
       }
     }
-    // A short form for a link: going back simply leaves it, without a discard question.
-    .navigationTitle("Add Rule List")
+    // A short form for a link: going back simply leaves it, without a discard question. Like
+    // every pushed editor, it commits from the navigation bar.
+    .navigationTitle("Add rule list")
+    .toolbar {
+      ToolbarItem(placement: .confirmationAction) {
+        Button("Add", role: .confirm, action: add)
+          .disabled(file == nil || checking || filters.owner != owner)
+          .accessibilityIdentifier("add-rule-list")
+      }
+    }
   }
 
   private func add() {

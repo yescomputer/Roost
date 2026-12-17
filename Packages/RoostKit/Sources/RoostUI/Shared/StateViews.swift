@@ -10,6 +10,10 @@ package import SwiftUI
 // Every status names itself with a symbol as well as its colour (`NoticeTone`), so it never
 // relies on a colour that the reader's accent may share. A row or list retries with accent text
 // across a 44 pt target; only a whole page uses the large bordered button.
+// A retry always sits on the status it answers, never on a row of its own: "Retry" on a failure,
+// and "Read again" on what is only unknown (a value X did not return, a change whose result is
+// unknown). A settings page keeps its own state (loading, a read that failed, a save that
+// failed) in its last section; a status about one group of settings stays in that group.
 
 /// The action that tries a failed read or write again.
 package struct RetryAction {

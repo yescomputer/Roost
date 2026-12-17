@@ -13,47 +13,12 @@ struct MutedKeywordsView: View {
   @State private var editor: Editor?
   var body: some View {
     List {
-      Section {
-        Text(
-          "X settings affect notifications and other X clients. Local filters stay on this device."
-        )
-        .accessibilityIdentifier("x-keywords-source")
-        if model.loading { StatusRow(working: Text("Loading…")) }
-        // One retry: on the failed read, else on the full history, else (before the first
-        // read) on its own.
-        if model.failed {
-          StatusRow(
-            tone: .failure, Text("Could not read X muted words."), retry: canRetry ? retry : nil
-          )
-          .accessibilityIdentifier("x-keywords-read-error")
-        } else if canRetry, !model.needsReview {
-          Button("Retry", action: retry.perform)
-            .disabled(model.busy).accessibilityIdentifier("x-keywords-refresh")
-        }
-        if model.needsReview {
-          StatusRow(
-            tone: .unknown,
-            Text(
-              "Muted word history is full. Refresh the X list and check these words before changing them."
-            ),
-            retry: canRetry && !model.failed ? retry : nil
-          )
-          .accessibilityIdentifier("x-keywords-capacity")
-        }
-        if model.identityConflict {
-          StatusRow(
-            tone: .unknown,
-            Text("The X list conflicts with this change. Check the words on X before continuing.")
-          )
-          .accessibilityIdentifier("x-keywords-identity-conflict")
-        }
-      }
       if let receipt = model.receipt {
         Section("Check an unknown change") {
           Text(verbatim: receipt.intent.keyword)
           Text(
             "Read the list, then choose how to resolve this change. Roost will not send it again.")
-          Button("Retry") { Task { await model.load() } }
+          Button("Read again") { Task { await model.load() } }
             .disabled(model.loading || model.busy).accessibilityIdentifier("x-keywords-reconcile")
           if model.loading || model.busy {
             StatusRow(working: Text("Checking current X settings…"))
@@ -116,27 +81,63 @@ struct MutedKeywordsView: View {
           }
         }
       }
-      Section("X muted words") {
+      Section {
         if model.loaded, model.words.isEmpty {
-          InlineState(empty: Text("No X muted words")).accessibilityIdentifier("x-keywords-empty")
+          InlineState(empty: Text("No X muted words yet"))
+            .accessibilityIdentifier("x-keywords-empty")
+        } else if !model.loaded, canRetry, !model.failed {
+          // Before the first read, or after one that stopped: what reads it sits on the status.
+          StatusRow(tone: .unknown, Text("X muted words unknown"), retry: retry("Read again"))
         }
         ForEach(model.loaded ? model.words : []) { word in
           Button {
             editor = Editor(word: word)
           } label: {
-            VStack(alignment: .leading) {
+            VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
               Text(verbatim: word.keyword)
-              MutedKeywordExpiry(word: word)
+              MutedKeywordExpiry(word: word).font(.footnote).foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
-              .contentShape(
-                Rectangle())
+              .contentShape(Rectangle())
           }.buttonStyle(.plain).disabled(!model.writable || !word.writable)
             .accessibilityIdentifier("x-keyword-" + word.id)
         }
+      } header: {
+        Text("X muted words")
+      } footer: {
+        Text(
+          "X settings affect notifications and other X clients. Local filters stay on this device."
+        )
+        .accessibilityIdentifier("x-keywords-source")
       }
+      // The page's own state, last. One retry: on the failed read, else on the full history.
       Section {
         NotificationWriteStatus(
           outcome: model.result?.outcome, dispatched: model.result?.dispatched ?? false)
+        if model.loading { StatusRow(working: Text("Loading…")) }
+        if model.failed {
+          StatusRow(
+            tone: .failure, Text("Could not read X muted words."),
+            retry: canRetry ? retry("Retry") : nil
+          )
+          .accessibilityIdentifier("x-keywords-read-error")
+        }
+        if model.needsReview {
+          StatusRow(
+            tone: .unknown,
+            Text(
+              "Muted word history is full. Refresh the X list and check these words before changing them."
+            ),
+            retry: canRetry && !model.failed ? retry("Read again") : nil
+          )
+          .accessibilityIdentifier("x-keywords-capacity")
+        }
+        if model.identityConflict {
+          StatusRow(
+            tone: .unknown,
+            Text("The X list conflicts with this change. Check the words on X before continuing.")
+          )
+          .accessibilityIdentifier("x-keywords-identity-conflict")
+        }
       }
     }.navigationTitle("X muted words")
       .task(id: owner) {
@@ -160,8 +161,8 @@ extension MutedKeywordsView {
     !model.loading && model.receipt == nil
       && (!model.loaded || model.failed || model.needsReview)
   }
-  fileprivate var retry: RetryAction {
-    RetryAction(disabled: model.busy, identifier: "x-keywords-refresh") {
+  fileprivate func retry(_ title: LocalizedStringKey) -> RetryAction {
+    RetryAction(title: title, disabled: model.busy, identifier: "x-keywords-refresh") {
       Task { await model.load() }
     }
   }

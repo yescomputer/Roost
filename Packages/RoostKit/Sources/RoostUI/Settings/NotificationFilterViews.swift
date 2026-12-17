@@ -32,15 +32,16 @@ struct NotificationFiltersView: View {
                 Task { await model.changeQuality(value) }
               })
           ) {
-            HStack(spacing: 8) {
+            HStack(spacing: ReadingStyle.columnSpacing) {
               Text("Quality filter")
               if model.qualityPending {
                 ProgressView().controlSize(.small)
               }
             }
           }.disabled(!model.qualityWritable).accessibilityIdentifier("x-quality-filter")
-        } else {
-          Text("Quality filter value unavailable").accessibilityIdentifier("x-quality-unknown")
+        } else if !model.loading {
+          StatusRow(tone: .unknown, Text("Quality filter value unavailable"))
+            .accessibilityIdentifier("x-quality-unknown")
         }
       }
       Section("Muted notifications") {
@@ -53,7 +54,7 @@ struct NotificationFiltersView: View {
                   Task { await model.changeAdvanced(field, to: value) }
                 })
             ) {
-              HStack(spacing: 8) {
+              HStack(spacing: ReadingStyle.columnSpacing) {
                 Text(field.title)
                 if model.isPending(field) {
                   ProgressView().controlSize(.small)
@@ -71,19 +72,24 @@ struct NotificationFiltersView: View {
           CommunityNotificationsView(model: communities, owner: owner)
         }.accessibilityIdentifier("open-community-notifications")
       }
+      // The page's own state, last: one retry, on the failed read, else on the change whose
+      // result is unknown, else on the values X did not return.
       Section {
-        NotificationWriteStatus(outcome: model.outcome, dispatched: model.dispatched)
+        NotificationWriteStatus(
+          outcome: model.outcome, dispatched: model.dispatched,
+          retry: canRetry && !model.failed ? retry("Read again") : nil)
         if model.loading { StatusRow(working: Text("Loading…")) }
-        // A failed read carries its own retry; a value X left unknown is read again here.
         if model.failed {
           StatusRow(
             tone: .failure, Text("Could not read X notification settings."),
-            retry: canRetry ? retry : nil
+            retry: canRetry ? retry("Retry") : nil
           )
           .accessibilityIdentifier("x-notification-read-error")
-        } else if canRetry {
-          Button("Retry", action: retry.perform)
-            .disabled(model.busy).accessibilityIdentifier("x-notification-refresh")
+        } else if canRetry, model.outcome != .unknown {
+          StatusRow(
+            tone: .unknown, Text("Some notification settings unknown"), retry: retry("Read again")
+          )
+          .accessibilityIdentifier("x-notification-unknown")
         }
       }
     }.navigationTitle("Notification filters")
@@ -100,8 +106,8 @@ extension NotificationFiltersView {
       && (model.failed || model.quality == nil || model.advanced == nil
         || model.outcome == .unknown)
   }
-  fileprivate var retry: RetryAction {
-    RetryAction(disabled: model.busy, identifier: "x-notification-refresh") {
+  fileprivate func retry(_ title: LocalizedStringKey) -> RetryAction {
+    RetryAction(title: title, disabled: model.busy, identifier: "x-notification-refresh") {
       Task { await model.load() }
     }
   }
@@ -135,42 +141,7 @@ struct CommunityNotificationsView: View {
       }
       ForEach(model.communities) { community in
         NavigationLink {
-          Form {
-            if model.selected == community.id, let value = model.setting?.pinnedTweet {
-              LabeledContent(
-                "Pinned posts",
-                value: value ? String(localized: "Enabled") : String(localized: "Disabled")
-              )
-              .accessibilityIdentifier("x-community-pinned-value")
-            } else if model.selected == community.id, !model.loading {
-              // While the setting is read, the progress row below stands for it; "unavailable"
-              // only describes this community's read that ended without a value.
-              Text("Pinned post setting unavailable").accessibilityIdentifier(
-                "x-community-pinned-unknown")
-            }
-            Text(
-              "X has not confirmed which notification channels this setting changes. It is read-only in Roost."
-            )
-            .accessibilityIdentifier("x-community-notification-readonly")
-            if model.loading { StatusRow(working: Text("Loading…")) }
-            let canRetry =
-              !model.loading
-              && (model.failed || model.selected != community.id
-                || model.setting?.pinnedTweet == nil)
-            let retry = RetryAction(identifier: "x-community-notification-refresh") {
-              Task { await model.load(community.id) }
-            }
-            if model.failed {
-              StatusRow(
-                tone: .failure, Text("Could not read X notification settings."),
-                retry: canRetry ? retry : nil)
-            } else if canRetry {
-              Button("Retry", action: retry.perform)
-                .accessibilityIdentifier("x-community-notification-refresh")
-            }
-          }.navigationTitle(community.name)
-            .task(id: community.id) { await model.loadIfNeeded(community.id) }
-            .refreshable { await model.load(community.id) }
+          CommunityNotificationDetail(model: model, community: community)
         } label: {
           Text(verbatim: community.name)
         }
@@ -187,16 +158,64 @@ struct CommunityNotificationsView: View {
       .refreshable { await model.load() }
   }
 }
+/// One joined community's notification setting, read-only in Roost.
+private struct CommunityNotificationDetail: View {
+  let model: CommunityNotificationsModel
+  let community: JoinedCommunity
+  var body: some View {
+    Form {
+      Section {
+        if model.selected == community.id, let value = model.setting?.pinnedTweet {
+          LabeledContent(
+            "Pinned posts",
+            value: value ? String(localized: "Enabled") : String(localized: "Disabled")
+          )
+          .accessibilityIdentifier("x-community-pinned-value")
+        } else if !model.loading, !model.failed {
+          // While the setting is read, the progress row stands for it; "unavailable" describes
+          // this community's setting when no read has returned its value.
+          StatusRow(
+            tone: .unknown, Text("Pinned post setting unavailable"), retry: read("Read again")
+          )
+          .accessibilityIdentifier("x-community-pinned-unknown")
+        }
+        if model.loading { StatusRow(working: Text("Loading…")) }
+        if model.failed {
+          StatusRow(
+            tone: .failure, Text("Could not read X notification settings."),
+            retry: model.loading ? nil : read("Retry"))
+        }
+      } footer: {
+        Text(
+          "X has not confirmed which notification channels this setting changes. It is read-only in Roost."
+        )
+        .accessibilityIdentifier("x-community-notification-readonly")
+      }
+    }
+    .navigationTitle(community.name)
+    .task(id: community.id) { await model.loadIfNeeded(community.id) }
+    .refreshable { await model.load(community.id) }
+  }
+  private func read(_ title: LocalizedStringKey) -> RetryAction {
+    RetryAction(title: title, identifier: "x-community-notification-refresh") {
+      Task { await model.load(community.id) }
+    }
+  }
+}
+
 struct NotificationWriteStatus: View {
   let outcome: PostActionOutcome?
   let dispatched: Bool
+  /// Reads again when the result is unknown; see `StatusRow`.
+  var retry: RetryAction? = nil
   var body: some View {
     // The switch itself shows a confirmed change; only an unfinished one says anything.
     switch outcome {
     case .confirmed: EmptyView()
     case .unknown:
       StatusRow(
-        tone: .unknown, Text("The result is unknown. Read from X before making another change.")
+        tone: .unknown, Text("The result is unknown. Read from X before making another change."),
+        retry: retry
       )
       .accessibilityIdentifier("x-filter-unknown")
     case .refused(let codes):

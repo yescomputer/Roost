@@ -32,11 +32,11 @@ struct FilterSettingsView: View {
         }
       case .ready:
         Section {
-          NavigationLink("Feed Keywords") {
+          NavigationLink("Feed keywords") {
             KeywordFilterSettingsView(filters: filters, owner: owner, scope: .feed)
           }
           .accessibilityIdentifier("open-feed-keywords")
-          NavigationLink("Reply Keywords") {
+          NavigationLink("Reply keywords") {
             KeywordFilterSettingsView(filters: filters, owner: owner, scope: .replies)
           }
           .accessibilityIdentifier("open-reply-keywords")
@@ -45,21 +45,29 @@ struct FilterSettingsView: View {
         hardLaborSection
         rulesSection
         bundlesSection
-        if !filters.unreadableSources.isEmpty {
-          StatusRow(
-            tone: .unknown,
-            Text("Some filters were saved by a newer version of Roost and are not applied."))
-        }
-        if !filters.storedRejections.isEmpty {
-          StatusRow(
-            tone: .failure,
-            Text("Some saved filters could not be applied: \(filters.storedRejections.count)."))
-        }
       }
-      if filters.saveFailed {
-        StatusRow(
-          tone: .failure,
-          Text("The filters could not be saved. Your previous filters are still applied."))
+      // The page's own state, last.
+      if filters.state == .ready
+        && (!filters.unreadableSources.isEmpty || !filters.storedRejections.isEmpty)
+        || filters.saveFailed
+      {
+        Section {
+          if filters.state == .ready, !filters.unreadableSources.isEmpty {
+            StatusRow(
+              tone: .unknown,
+              Text("Some filters were saved by a newer version of Roost and are not applied."))
+          }
+          if filters.state == .ready, !filters.storedRejections.isEmpty {
+            StatusRow(
+              tone: .failure,
+              Text("Some saved filters could not be applied: \(filters.storedRejections.count)."))
+          }
+          if filters.saveFailed {
+            StatusRow(
+              tone: .failure,
+              Text("The filters could not be saved. Your previous filters are still applied."))
+          }
+        }
       }
     }
     .navigationTitle("Local filters")
@@ -79,7 +87,7 @@ struct FilterSettingsView: View {
         ToolbarSpacer(.fixed, placement: .primaryAction)
       #endif
       ToolbarItem(placement: .primaryAction) {
-        Button("Add Filter", systemImage: "plus") { editor = Editor(rule: nil) }
+        Button("Add filter", systemImage: "plus") { editor = Editor(rule: nil) }
           .disabled(filters.state != .ready || filters.saving || filters.owner != owner)
           .accessibilityIdentifier("open-add-filter")
       }
@@ -129,22 +137,21 @@ struct FilterSettingsView: View {
         || filters.hardLaborActivity == .updating || filters.hardLaborStatus != nil
       {
         HStack {
-          VStack(alignment: .leading, spacing: 2) {
-            if let updatedAt = filters.hardLabor.updatedAt, !filters.hardLabor.handles.isEmpty {
-              Text(
-                "Accounts: \(filters.hardLabor.handles.count) · Updated \(updatedAt.formatted(date: .abbreviated, time: .shortened))"
-              )
-              .font(.caption).foregroundStyle(.secondary)
-            } else if !filters.hardLabor.handles.isEmpty {
-              Text("Accounts: \(filters.hardLabor.handles.count)")
-                .font(.caption).foregroundStyle(.secondary)
-            } else if filters.hardLaborActivity == .updating {
-              Text("Fetching hardlabor.ai list…")
-                .font(.caption).foregroundStyle(.secondary)
-            } else {
-              Text("Not synced yet.")
-                .font(.caption).foregroundStyle(.secondary)
+          VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+            Group {
+              if let updatedAt = filters.hardLabor.updatedAt, !filters.hardLabor.handles.isEmpty {
+                Text(
+                  "Accounts: \(filters.hardLabor.handles.count) · Updated \(updatedAt.formatted(date: .abbreviated, time: .shortened))"
+                )
+              } else if !filters.hardLabor.handles.isEmpty {
+                Text("Accounts: \(filters.hardLabor.handles.count)")
+              } else if filters.hardLaborActivity == .updating {
+                Text("Fetching hardlabor.ai list…")
+              } else {
+                Text("Not synced yet.")
+              }
             }
+            .font(.footnote).foregroundStyle(.secondary)
             if let status = filters.hardLaborStatus,
               let message = Self.hardLaborMessage(
                 status, hasCachedHandles: !filters.hardLabor.handles.isEmpty)
@@ -194,7 +201,7 @@ struct FilterSettingsView: View {
     case .saveFailed:
       return String(
         localized:
-          "The hard-labor list could not be saved. The previous version is still in use.")
+          "The hardlabor.ai list could not be saved. The previous version is still in use.")
     case .failed(let failure):
       let reason: String
       switch failure {
@@ -222,15 +229,15 @@ struct FilterSettingsView: View {
   private var rulesSection: some View {
     Section("Your filters") {
       if filters.local.isEmpty {
-        InlineState(empty: Text("No filters yet."))
+        InlineState(empty: Text("No filters yet"))
       }
       ForEach(filters.local) { rule in
         Button {
           editor = Editor(rule: rule)
         } label: {
-          VStack(alignment: .leading, spacing: 2) {
+          VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
             Text(rule.expression.source).font(.body.monospaced())
-            Text(summary(rule)).font(.caption).foregroundStyle(.secondary)
+            Text(summary(rule)).font(.footnote).foregroundStyle(.secondary)
           }.frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
@@ -246,12 +253,12 @@ struct FilterSettingsView: View {
   private var bundlesSection: some View {
     Section {
       if filters.bundles.isEmpty {
-        InlineState(empty: Text("No rule lists yet."))
+        InlineState(empty: Text("No rule lists yet"))
       }
       ForEach(filters.bundles, id: \.manifest.source.id) { bundle in
         RuleListRow(filters: filters, bundle: bundle)
           .contextMenu {
-            Button("Remove Rule List", systemImage: "trash", role: .destructive) {
+            Button("Remove rule list", systemImage: "trash", role: .destructive) {
               removingRuleLists = [bundle.manifest.source.id]
             }
           }
@@ -259,7 +266,7 @@ struct FilterSettingsView: View {
         removingRuleLists = Set(indices.map { filters.bundles[$0].manifest.source.id })
       }.deleteDisabled(filters.saving || filters.owner != owner)
       if filters.canFetchRuleLists {
-        NavigationLink("Add Rule List…") { AddRuleListView(filters: filters, owner: owner) }
+        NavigationLink("Add rule list") { AddRuleListView(filters: filters, owner: owner) }
           .disabled(filters.saving || filters.owner != owner)
           .accessibilityIdentifier("open-add-rule-list")
       }
@@ -391,7 +398,7 @@ private struct FilterRuleEditor: View {
         }
       }
       .navigationTitle(
-        rule == nil ? String(localized: "Add Filter") : String(localized: "Edit filter")
+        rule == nil ? String(localized: "Add filter") : String(localized: "Edit filter")
       )
       .savingStatus(saving)
       #if os(iOS)

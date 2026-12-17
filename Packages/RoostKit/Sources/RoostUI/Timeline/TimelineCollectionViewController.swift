@@ -69,6 +69,10 @@
     var chromeAdapter = TimelineChromeScrollAdapter()
     var lastHandledChromeResetSequence: UInt64 = 0
     var pendingChromeInsetTransition = false
+    /// Preserves `visibleTop` across non-chrome top safe-area changes right after restoring a
+    /// saved or detached reading position (e.g. navigation bar expanding on category switch) until
+    /// the reader starts dragging again or begins a reading-chrome hide/show transition.
+    var preservesRestoredVisibleTop = false
     var localSearchAnchorState = TimelineLocalSearchAnchorState()
     var sortAnchorState = TimelineSortAnchorState()
     var appliedSectionControlsToken: AnyHashable?
@@ -444,6 +448,7 @@
         } ?? true
 
       if pageIdentityChanged {
+        settleViewportIntoModelForDetachOrTeardown()
         if let oldModel = previousInput?.model, oldModel.viewportProvider === self {
           oldModel.viewportProvider = nil
         }

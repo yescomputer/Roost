@@ -1,6 +1,7 @@
 #if canImport(UIKit)
   import CoreGraphics
   import Foundation
+  import RoostApplication
   import RoostDomain
   import RoostIdentity
   import SwiftUI
@@ -35,6 +36,10 @@
       guard let input = currentInput, !input.isLocalSearch, pendingInitialRestore == nil else {
         return
       }
+      guard
+        hasRestoredInitialAnchor || input.pageState?.viewport == nil
+          || (input.cacheState != .fresh && input.cacheState != .stale)
+      else { return }
       guard let anchor = currentViewportAnchor(for: input.renderingID) else { return }
       input.model.recordViewportAnchor(anchor, renderingID: input.renderingID)
     }
@@ -56,6 +61,7 @@
         defer { layout.suppressesAboveTopCompensation = false }
         collectionView.setContentOffset(CGPoint(x: 0, y: targetY), animated: false)
       }
+      preservesRestoredVisibleTop = saved > 2.0
       layout.invalidateStickySupplementaryPosition()
       syncStickyPinnedSurfaceState()
       updateEntityHeaderVisibilityIfNeeded(
@@ -185,6 +191,7 @@
       restoreStateMachine.cancelActive()
       chromeAdapter.reset()
       pendingChromeInsetTransition = false
+      preservesRestoredVisibleTop = false
       pendingAnimatedJumpTarget = nil
       pendingFractionalSelfSizeAnchor = nil
       collectionView.layoutIfNeeded()
@@ -271,6 +278,7 @@
 
       if toggled {
         pendingChromeInsetTransition = true
+        preservesRestoredVisibleTop = false
         input.onReadingChromeHiddenChanged(chromeAdapter.hidden)
       }
     }
@@ -487,6 +495,7 @@
       }
       pendingAnimatedScrollToTop = false
       pendingFractionalSelfSizeAnchor = nil
+      preservesRestoredVisibleTop = true
       layout.suppressesAboveTopCompensation = true
       defer { layout.suppressesAboveTopCompensation = false }
 

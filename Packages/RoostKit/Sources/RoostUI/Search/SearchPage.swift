@@ -1,6 +1,8 @@
 import Foundation
+import RoostApplication
 import RoostDomain
 import RoostIdentity
+import RoostMedia
 import SwiftUI
 
 struct SearchPage: View {
@@ -110,9 +112,9 @@ struct SearchPage: View {
             }
           }
         } else if let selection = model.selection {
-          TimelinePageView(
-            query: selection.query, account: selection.account, reader: reading.reader,
-            images: reading.images, environment: reading.network.environment, seen: reading.seen)
+          SearchResultsStack(
+            selection: selection, reader: reading.reader, images: reading.images,
+            environment: reading.network.environment, seen: reading.seen)
         } else {
           idlePage
         }
@@ -128,6 +130,9 @@ struct SearchPage: View {
         }.padding(.horizontal, ReadingStyle.pageInset)
       }
     }
+    .stackedTimelineNavigation(
+      query: unsupportedFilter ? nil : model.selection?.query, account: account
+    )
     .searchable(text: $text, isPresented: $searchPresented, prompt: "Search")
     .toolbar {
       // Advanced search is a page action, in the bar where it stays reachable from the
@@ -473,7 +478,7 @@ struct SearchPage: View {
   private func open(_ person: TypeaheadUser) {
     openRoute?.open(.user(.id(person.id)))
   }
-  private static func filter(_ raw: String?) -> SearchResultFilter? {
+  static func filter(_ raw: String?) -> SearchResultFilter? {
     switch raw {
     case nil: .top
     case "live": .latest
@@ -505,6 +510,68 @@ extension SearchResultFilter {
     case .photos: "Photos"
     case .videos: "Videos"
     case .lists: "Lists"
+    }
+  }
+}
+
+/// Keeps each visited result category mounted inside one submitted `(account, term)` search
+/// session so switching tabs preserves its page and reading position without re-fetching,
+/// while a new query term or account switch replaces the stack cleanly.
+struct SearchResultsStack: View {
+  private struct Session: Hashable {
+    let account: AccountRef
+    let term: String
+  }
+
+  let selection: SearchSelection
+  let reader: TimelineReader
+  let images: any ImageLoading
+  let environment: MediaEnvironment
+  var seen: (any SeenStoring)? = nil
+
+  @Environment(\.timelinePageVisible) private var pageVisible
+  @State private var visitedSession: Session?
+  @State private var visitedFilters: [SearchResultFilter] = []
+  @State private var keyboardSelection = ReadingKeyboardSelection()
+
+  var body: some View {
+    let session = Session(account: selection.account, term: selection.query.filter)
+    let activeFilter = SearchPage.filter(selection.query.child) ?? .top
+    let tabs: [SearchResultFilter] =
+      if visitedSession == session {
+        visitedFilters.contains(activeFilter) ? visitedFilters : visitedFilters + [activeFilter]
+      } else {
+        [activeFilter]
+      }
+    ZStack {
+      ForEach(tabs, id: \.self) { tab in
+        let isSelected = tab == activeFilter
+        let tabQuery = QueryIdentity(
+          account: selection.account.id, timeline: .search, child: tab.queryFilter,
+          filter: selection.query.filter)
+        TimelinePageView(
+          query: tabQuery, account: selection.account, reader: reader,
+          images: images, environment: environment, seen: seen
+        )
+        .ownsNavigationChrome(false)
+        .environment(\.timelinePageVisible, pageVisible && isSelected)
+        .opacity(isSelected ? 1 : 0)
+        .allowsHitTesting(isSelected)
+        .accessibilityHidden(!isSelected)
+      }
+    }
+    .id(session)
+    .environment(\.readingKeyboardSelection, keyboardSelection)
+    .onChange(of: selection, initial: true) { _, next in
+      let nextSession = Session(account: next.account, term: next.query.filter)
+      let nextFilter = SearchPage.filter(next.query.child) ?? .top
+      if visitedSession != nextSession {
+        visitedSession = nextSession
+        visitedFilters = [nextFilter]
+      } else if !visitedFilters.contains(nextFilter) {
+        visitedFilters.append(nextFilter)
+      }
+      keyboardSelection.select(next.query, owner: next.account)
     }
   }
 }

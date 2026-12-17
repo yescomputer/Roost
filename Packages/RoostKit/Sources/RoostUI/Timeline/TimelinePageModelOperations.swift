@@ -563,7 +563,11 @@ extension TimelinePageModel {
       return nil
     }
     viewportObservation += 1
-    return ViewportUpdate(anchor: currentViewport, observation: viewportObservation)
+    let anchor = currentViewport
+    if let anchor, !isViewportRetained {
+      recordedViewport = anchor
+    }
+    return ViewportUpdate(anchor: anchor, observation: viewportObservation)
   }
   /// The actual ownership sequence counts boundary submissions, independent of frame callbacks.
   var viewportSubmissionCount: UInt64 { viewportObservation }

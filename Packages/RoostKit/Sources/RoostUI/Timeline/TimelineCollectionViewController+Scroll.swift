@@ -84,7 +84,8 @@
           supportsReadingChrome: supportsChrome,
           isUserInteracting: restoreStateMachine.isUserInteracting,
           atTop: atTop,
-          statusBarInsetChanged: statusBarInsetChanged,
+          statusBarInsetChanged: statusBarInsetChanged
+            || (preservesRestoredVisibleTop && !pendingChromeInsetTransition),
           readingChromeTransitioning: pendingChromeInsetTransition)
       else {
         reportViewportMetrics()
@@ -444,6 +445,7 @@
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
       hasUserInteracted = true
       pendingChromeInsetTransition = false
+      preservesRestoredVisibleTop = false
       pendingAnimatedJumpTarget = nil
       if pendingAnimatedScrollToTop {
         pendingAnimatedScrollToTop = false
@@ -697,6 +699,7 @@
       lastReportedNormalizedOffset = 0
       chromeAdapter.reset()
       pendingChromeInsetTransition = false
+      preservesRestoredVisibleTop = false
       localSearchAnchorState.reset()
       sortAnchorState.reset()
       appliedSectionControlsToken = nil

@@ -8,21 +8,24 @@ import SwiftUI
 struct ProfileCount: View {
   let value: Int
   let label: LocalizedStringKey
+  /// "300 Following" on one line, as a profile header's counts read; accessibility sizes keep
+  /// the side-by-side form either way.
+  var inline = false
   @Environment(\.dynamicTypeSize) private var dynamicType
   static func postsLabel(_ count: Int) -> LocalizedStringKey {
     count == 1 ? "Post (count)" : "Posts"
   }
   var body: some View {
     let layout =
-      dynamicType.isAccessibilitySize
-      ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+      dynamicType.isAccessibilitySize || inline
+      ? AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: inline ? 4 : 6))
       : AnyLayout(VStackLayout(spacing: 2))
     layout {
-      ReadingCount(value: value).font(.headline)
-      Text(label).font(ReadingStyle.metadata).foregroundStyle(.secondary)
+      ReadingCount(value: value).font(inline ? .subheadline.weight(.semibold) : .headline)
+      Text(label).font(inline ? .subheadline : ReadingStyle.metadata).foregroundStyle(.secondary)
     }
     .frame(minHeight: 44)
-    .frame(maxWidth: dynamicType.isAccessibilitySize ? nil : .infinity)
+    .frame(maxWidth: dynamicType.isAccessibilitySize || inline ? nil : .infinity)
     .contentShape(Rectangle())
   }
 }
@@ -32,6 +35,7 @@ struct RelationshipCount: View {
   let value: Int
   let user: UserIdentity
   let directory: UserDirectory
+  var inline = false
   @Environment(\.openRoute) private var openRoute
   private var title: LocalizedStringKey {
     if directory == .following { return "Following" }
@@ -41,7 +45,7 @@ struct RelationshipCount: View {
     Button {
       openRoute?.open(.userDirectory(user, directory))
     } label: {
-      ProfileCount(value: value, label: title)
+      ProfileCount(value: value, label: title, inline: inline)
     }
     .buttonStyle(.plain).foregroundStyle(.primary)
     .accessibilityIdentifier("profile-" + directory.rawValue)

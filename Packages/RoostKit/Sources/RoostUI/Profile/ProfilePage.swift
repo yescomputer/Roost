@@ -87,37 +87,56 @@ struct ProfilePage: View {
       .fallbackEntityTitle(from: postsModel)
   }
 
-  private func controls(for feed: ProfileSection) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
-      picker.categoryPickerStyle().accessibilityIdentifier("profile-sections")
-      if feed == .posts {
-        // An order, not a second set of sections: a compact menu that shows its current value,
-        // drawn like Explore's segment menu. The value is what a tap changes, so it takes the
-        // accent; a secondary style inside a menu label is a faded tint that reads as disabled.
-        Menu {
-          Picker("Sort posts", selection: $postSort) {
-            Text("Latest").tag(ProfileTimelineSort.latest)
-            Text("Popular").tag(ProfileTimelineSort.popular)
-          }
-        } label: {
-          MenuValueLabel { Text(postSort == .latest ? "Latest" : "Popular") }.font(.subheadline)
-        }
-        .accessibilityLabel(Text("Sort posts"))
-        .accessibilityValue(Text(postSort == .latest ? "Latest" : "Popular"))
-        .accessibilityIdentifier("profile-post-sort")
+  /// The sections, then what orders or lays out the shown one at the row's trailing end, so the
+  /// list starts right under them. The trailing slot keeps one width in every section, so the
+  /// segments do not move when the section changes. Accessibility sizes stack the two.
+  @ViewBuilder private func controls(for feed: ProfileSection) -> some View {
+    if dynamicType.isAccessibilitySize {
+      VStack(alignment: .leading, spacing: 8) {
+        picker.categoryPickerStyle().accessibilityIdentifier("profile-sections")
+        if feed == .posts { sortMenu }
       }
-      if feed == .media && !dynamicType.isAccessibilitySize {
-        Button {
-          mediaGrid.toggle()
-        } label: {
-          Label(
-            mediaGrid ? "Show posts" : "Media grid",
-            systemImage: mediaGrid ? "list.bullet" : "square.grid.3x3"
-          )
-          .frame(minHeight: 45).contentShape(Rectangle())
-        }.accessibilityIdentifier("profile-media-layout")
+    } else {
+      HStack(alignment: .center, spacing: 12) {
+        picker.categoryPickerStyle().accessibilityIdentifier("profile-sections")
+        ZStack(alignment: .trailing) {
+          sortMenu.opacity(feed == .posts ? 1 : 0).allowsHitTesting(feed == .posts)
+            .accessibilityHidden(feed != .posts)
+          if feed == .media { mediaLayoutToggle }
+        }
       }
     }
+  }
+
+  /// An order, not a second set of sections: a compact menu that shows its current value,
+  /// drawn like Explore's segment menu. The value is what a tap changes, so it takes the
+  /// accent; a secondary style inside a menu label is a faded tint that reads as disabled.
+  private var sortMenu: some View {
+    Menu {
+      Picker("Sort posts", selection: $postSort) {
+        Text("Latest").tag(ProfileTimelineSort.latest)
+        Text("Popular").tag(ProfileTimelineSort.popular)
+      }
+    } label: {
+      MenuValueLabel { Text(postSort == .latest ? "Latest" : "Popular") }.font(.subheadline)
+    }
+    .fixedSize()
+    .accessibilityLabel(Text("Sort posts"))
+    .accessibilityValue(Text(postSort == .latest ? "Latest" : "Popular"))
+    .accessibilityIdentifier("profile-post-sort")
+  }
+
+  private var mediaLayoutToggle: some View {
+    Button {
+      mediaGrid.toggle()
+    } label: {
+      Label(
+        mediaGrid ? "Show posts" : "Media grid",
+        systemImage: mediaGrid ? "list.bullet" : "square.grid.3x3"
+      )
+      .labelStyle(.iconOnly)
+      .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+    }.accessibilityIdentifier("profile-media-layout")
   }
 
   private var picker: some View {

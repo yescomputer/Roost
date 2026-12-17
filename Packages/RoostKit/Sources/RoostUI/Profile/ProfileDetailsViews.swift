@@ -83,6 +83,7 @@ struct AccountAboutView: View {
 struct ProfileFollowingContextView: View {
   let owner: AccountRef
   let user: UserIdentity
+  @Environment(\.dynamicTypeSize) private var dynamicType
   @Environment(\.timelinePageVisible) private var active
   @Environment(\.socialActions.profileFollowingContexts) private var contexts
   @Environment(\.openRoute) private var openRoute
@@ -113,7 +114,9 @@ struct ProfileFollowingContextView: View {
           } else {
             Text("Followed by \(names(closing: true))")
           }
-        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+        }.lineLimit(2)
+          .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+          .contentShape(Rectangle())
         Group {
           if let openRoute {
             Button {
@@ -128,6 +131,8 @@ struct ProfileFollowingContextView: View {
           }
         }
         .buttonStyle(.plain).font(.footnote).foregroundStyle(.secondary)
+        // The target hangs into the header's spacing, so the line keeps about its own height.
+        .padding(.vertical, dynamicType.isAccessibilitySize ? 0 : -10)
         .accessibilityIdentifier("profile-followed-by")
       }
     }.task(id: active ? target : nil) {

@@ -69,71 +69,32 @@ struct ProfileHeaderView: View {
           }
         }
         .padding(.top, hasBanner ? -40 : 0)
+      } else if dynamicType.isAccessibilitySize {
+        avatar.padding(.top, hasBanner ? -40 : 0)
+        identity
+        profileActions
       } else {
-        headerLayout {
+        // As on X, the actions end the avatar's row instead of taking a row of their own.
+        HStack(alignment: .bottom, spacing: 8) {
           avatar
-          if !dynamicType.isAccessibilitySize {
-            Spacer(minLength: 8)
-            statistics
-          }
+          Spacer(minLength: 8)
+          avatarRowActions
         }
         .padding(.top, hasBanner ? -40 : 0)
         identity
-        profileActions
-      }
-      if dynamicType.isAccessibilitySize { statistics }
-      if user.id.userID != owner.id.userID {
-        ProfileFollowingContextView(owner: owner, user: user.id).id(target)
       }
       if let bio = user.bio, !bio.isEmpty {
         ProfileBioText(bio: bio).equatable()
       }
-      VStack(alignment: .leading, spacing: 4) {
-        if let location = user.location, !location.isEmpty {
-          // The symbol's own spoken name ("remove map pin" in Chinese) misdescribes it; the
-          // row reads as one element that says what the text is.
-          Label {
-            Text(verbatim: location)
-          } icon: {
-            Image(systemName: "mappin.and.ellipse").accessibilityLabel(Text("Location"))
-          }
-          .accessibilityElement(children: .ignore)
-          .accessibilityLabel(Text("Location: \(location)"))
-          .accessibilityIdentifier("profile-location")
-        }
-        ForEach(user.workExperience.enumerated(), id: \.offset) { _, experience in
-          Label {
-            VStack(alignment: .leading, spacing: 1) {
-              if let title = experience.title {
-                Text(verbatim: "\(title) · \(experience.companyName)")
-              } else {
-                Text(verbatim: experience.companyName)
-              }
-              if let range = experience.dateRangeText {
-                Text(verbatim: range).font(.caption2).foregroundStyle(.tertiary)
-              }
-            }
-          } icon: {
-            Image(systemName: "briefcase")
-          }
-          .accessibilityIdentifier("profile-work-experience")
-        }
-        if let joined = user.joinedAt {
-          Label {
-            Text("Joined \(ReadingDateFormat.monthAndYear(joined))")
-          } icon: {
-            Image(systemName: "calendar")
-          }
-        }
-        if user.protected == true { Label("Protected account", systemImage: "lock") }
-        // The tap area extends below the line, so the row keeps the group's spacing above.
-        if let website = user.website {
-          Link(destination: website) {
-            Label(website.absoluteString, systemImage: "link").multilineTextAlignment(.leading)
-              .frame(minHeight: 44, alignment: .topLeading)
-          }.foregroundStyle(.tint).accessibilityIdentifier("profile-website")
-        }
-      }.font(ReadingStyle.metadata).foregroundStyle(.secondary)
+      if hasFacts { profileFacts }
+      if dynamicType.isAccessibilitySize {
+        statistics
+      } else if !wideAndShort {
+        inlineStatistics
+      }
+      if user.id.userID != owner.id.userID {
+        ProfileFollowingContextView(owner: owner, user: user.id).id(target)
+      }
       if !user.available {
         Label("This account is unavailable", systemImage: "person.crop.circle.badge.xmark")
           .foregroundStyle(.secondary)
@@ -211,6 +172,82 @@ struct ProfileHeaderView: View {
     }
   }
 
+  private var hasFacts: Bool {
+    user.location?.isEmpty == false || !user.workExperience.isEmpty || user.website != nil
+      || user.joinedAt != nil || user.protected == true
+  }
+
+  /// Location, work, joined date, protection and website flow along one line and wrap as
+  /// needed, as on X, instead of taking a line each.
+  private var profileFacts: some View {
+    FlowLayout(spacing: 12, lineSpacing: 4) {
+      if let location = user.location, !location.isEmpty {
+        // The symbol's own spoken name ("remove map pin" in Chinese) misdescribes it; the
+        // item reads as one element that says what the text is.
+        Label {
+          Text(verbatim: location).lineLimit(1)
+        } icon: {
+          Image(systemName: "mappin.and.ellipse").accessibilityLabel(Text("Location"))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("Location: \(location)"))
+        .accessibilityIdentifier("profile-location")
+      }
+      ForEach(user.workExperience.enumerated(), id: \.offset) { _, experience in
+        Label {
+          VStack(alignment: .leading, spacing: 1) {
+            if let title = experience.title {
+              Text(verbatim: "\(title) · \(experience.companyName)")
+            } else {
+              Text(verbatim: experience.companyName)
+            }
+            if let range = experience.dateRangeText {
+              Text(verbatim: range).font(.caption2).foregroundStyle(.tertiary)
+            }
+          }
+        } icon: {
+          Image(systemName: "briefcase")
+        }
+        .accessibilityIdentifier("profile-work-experience")
+      }
+      if let website = user.website {
+        // The target hangs above and below the line, so the line keeps the text's height.
+        Link(destination: website) {
+          Label(ProfileWebsite.displayText(website), systemImage: "link").lineLimit(1)
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .foregroundStyle(.tint).padding(.vertical, dynamicType.isAccessibilitySize ? 0 : -13)
+        .accessibilityIdentifier("profile-website")
+      }
+      if let joined = user.joinedAt {
+        Label {
+          Text("Joined \(ReadingDateFormat.monthAndYear(joined))")
+        } icon: {
+          Image(systemName: "calendar")
+        }
+      }
+      if user.protected == true { Label("Protected account", systemImage: "lock") }
+    }
+    .font(ReadingStyle.metadata).foregroundStyle(.secondary)
+  }
+
+  /// "300 Following  50K Followers  1.2K Posts" as on X. The counts keep 44 pt targets that
+  /// hang above and below the line.
+  private var inlineStatistics: some View {
+    HStack(spacing: 16) {
+      if let following = user.following {
+        RelationshipCount(value: following, user: user.id, directory: .following, inline: true)
+      }
+      if let followers = user.followers {
+        RelationshipCount(value: followers, user: user.id, directory: .followers, inline: true)
+      }
+      if let posts = user.posts {
+        ProfileCount(value: posts, label: ProfileCount.postsLabel(posts), inline: true)
+      }
+    }
+    .padding(.vertical, -12)
+  }
+
   private var statistics: some View {
     let layout =
       dynamicType.isAccessibilitySize
@@ -247,14 +284,20 @@ struct ProfileHeaderView: View {
     }
   }
 
+  /// The actions at the trailing end of the avatar's row.
+  private var avatarRowActions: some View {
+    HStack(spacing: 8) { actionControls(trailing: true) }
+      .controlSize(.regular).buttonBorderShape(.capsule)
+  }
+
   /// One row of capsules as tall as Follow's: text labels and icons sit on the same line of body
   /// text, so the bordered styles draw equal heights at every text size. Each control's 44 pt
   /// target grows around its capsule without changing it; the capsules keep the row's leading
   /// edge, so a narrow one leaves the same gap as the others.
   private var profileActions: some View {
     ViewThatFits(in: .horizontal) {
-      HStack(spacing: 8) { actionControls }
-      VStack(alignment: .leading, spacing: 0) { actionControls }
+      HStack(spacing: 8) { actionControls() }
+      VStack(alignment: .leading, spacing: 0) { actionControls() }
     }
     .controlSize(.regular).buttonBorderShape(.capsule)
   }
@@ -270,8 +313,24 @@ struct ProfileHeaderView: View {
     .labelStyle(.iconOnly)
   }
 
-  @ViewBuilder private var actionControls: some View {
-    followButton.minimumTapTarget(alignment: .leading)
+  /// The leading row reads Follow first; on the avatar's row the main action sits at the
+  /// trailing edge, as on X.
+  @ViewBuilder private func actionControls(trailing: Bool = false) -> some View {
+    let edge: Alignment = trailing ? .trailing : .leading
+    if trailing {
+      moreControl(edge)
+      messageControl(edge)
+      editControl(edge)
+      followButton.minimumTapTarget(alignment: edge)
+    } else {
+      followButton.minimumTapTarget(alignment: edge)
+      messageControl(edge)
+      editControl(edge)
+      moreControl(edge)
+    }
+  }
+
+  @ViewBuilder private func messageControl(_ edge: Alignment) -> some View {
     if user.id.userID != owner.id.userID, user.available,
       let chatModel, chatModel.isAvailable, let openRoute
     {
@@ -284,15 +343,18 @@ struct ProfileHeaderView: View {
       } label: {
         lineIcon("Message", systemImage: "envelope")
       }
-      .buttonStyle(.bordered).minimumTapTarget(alignment: .leading)
+      .buttonStyle(.bordered).minimumTapTarget(alignment: edge)
       .accessibilityIdentifier("profile-message")
     }
+  }
+
+  @ViewBuilder private func editControl(_ edge: Alignment) -> some View {
     if user.id.userID == owner.id.userID, user.available,
       let username = user.username, let profileEditor
     {
       // Editing is the reader's own tool, not a call to action: a plain bordered button.
       Button("Edit profile") { editing = true }
-        .buttonStyle(.bordered).minimumTapTarget(alignment: .leading)
+        .buttonStyle(.bordered).minimumTapTarget(alignment: edge)
         .accessibilityIdentifier("profile-edit")
         .sheet(isPresented: $editing) {
           ProfileEditorView(
@@ -301,6 +363,9 @@ struct ProfileHeaderView: View {
           ).id(owner)
         }
     }
+  }
+
+  @ViewBuilder private func moreControl(_ edge: Alignment) -> some View {
     if hasMoreActions {
       // Groups are split by dividers: a menu section would drop its items' identifiers.
       Menu {
@@ -329,7 +394,7 @@ struct ProfileHeaderView: View {
           lineIcon("More", systemImage: "ellipsis")
         }
         .buttonStyle(.bordered).allowsHitTesting(false).accessibilityHidden(true)
-        .minimumTapTarget(alignment: .leading)
+        .minimumTapTarget(alignment: edge)
       }
       .buttonStyle(.plain).accessibilityLabel(Text("More"))
       .accessibilityIdentifier("profile-more-actions")
@@ -339,12 +404,6 @@ struct ProfileHeaderView: View {
   private var hasMoreActions: Bool {
     user.available || (details != nil && user.username != nil)
       || (actions?.available == true && user.id.userID != owner.id.userID)
-  }
-
-  private var headerLayout: AnyLayout {
-    dynamicType.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-      : AnyLayout(HStackLayout(alignment: .bottom, spacing: 8))
   }
 
   private var actionTitle: Text {
@@ -493,5 +552,18 @@ private struct ProfileBioText: View, Equatable {
         TextDocument(rawText: bio, textRevision: "profile-bio", indexUnit: .utf16)
       ).attributedString()
     ).font(.body).readingLineSpacing(bio, size: 17).textSelection(.enabled)
+  }
+}
+
+/// A website as X shows it: the host without "www." and the path, never the scheme.
+nonisolated enum ProfileWebsite {
+  static func displayText(_ url: URL) -> String {
+    guard var host = url.host(percentEncoded: false), !host.isEmpty else {
+      return url.absoluteString
+    }
+    if host.lowercased().hasPrefix("www.") { host.removeFirst(4) }
+    var path = url.path(percentEncoded: false)
+    if path.hasSuffix("/") { path.removeLast() }
+    return host + path
   }
 }

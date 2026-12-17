@@ -359,7 +359,7 @@ public final class ThreadComposerModel {
   @ObservationIgnored private let drafts: any DraftStoring
   @ObservationIgnored let attachments: any AttachmentStoring
   @ObservationIgnored private let coordinator: ThreadPublishCoordinator
-  @ObservationIgnored private let mentions: (any MentionSuggesting)?
+  @ObservationIgnored let mentions: (any MentionSuggesting)?
   @ObservationIgnored private let uploads: PostUploadAvailability
   @ObservationIgnored private var generation = UUID()
 
@@ -725,10 +725,9 @@ nonisolated enum ThreadComposerScrollPolicy {
     previousFocusedID: UUID?,
     itemIDs: [UUID],
     confirmedCount: Int,
-    canEdit: Bool,
-    isEditingParts: Bool = false
+    canEdit: Bool
   ) -> UUID? {
-    guard canEdit, !isEditingParts, let previousFocusedID,
+    guard canEdit, let previousFocusedID,
       let index = itemIDs.firstIndex(of: previousFocusedID),
       index >= confirmedCount
     else { return nil }
@@ -753,7 +752,7 @@ nonisolated enum ThreadComposerScrollPolicy {
   static let addPartRowID = "thread-add-part-row"
   static let emptyPartFooterID = "thread-empty-part-footer"
 
-  /// Computes the `UnitPoint.y` for scrolling the trailing "Add part" row so the section footer
+  /// Computes the `UnitPoint.y` for scrolling the trailing "Add to thread…" row so the section footer
   /// below it clears `visibleRange.upperBound` (above the bottom tools and keyboard).
   static func footerRevealAnchorY(
     footerSpan: ThreadComposerVerticalSpan?,
@@ -776,17 +775,16 @@ nonisolated enum ThreadComposerScrollPolicy {
     return footerSpan.maxY > visibleRange.upperBound + 0.5
   }
 
-  /// Returns the part ID to focus after adding a part, or `nil` in edit mode or when editing
-  /// is currently unavailable.
+  /// Returns the part ID to focus after adding a part, or `nil` when editing is currently
+  /// unavailable.
   static func postAddFocusID(
     addedID: UUID?,
-    isEditingParts: Bool,
     canEdit: Bool,
     locksEditing: Bool,
     itemIDs: [UUID],
     confirmedCount: Int
   ) -> UUID? {
-    guard !isEditingParts, !locksEditing else { return nil }
+    guard !locksEditing else { return nil }
     return resumedPartID(
       previousFocusedID: addedID,
       itemIDs: itemIDs,

@@ -1233,22 +1233,6 @@
         }
       }
     },
-    "Add part": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add part"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加条目"
-          }
-        }
-      }
-    },
     "Add poll": {
       "localizations": {
         "en": {
@@ -1325,6 +1309,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加时间线"
+          }
+        }
+      }
+    },
+    "Add to thread…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to thread…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加到连续帖…"
           }
         }
       }
@@ -6209,6 +6209,38 @@
         }
       }
     },
+    "Delete local thread draft": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete local thread draft"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除本机连续帖草稿"
+          }
+        }
+      }
+    },
+    "Delete part": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete part"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除这一条"
+          }
+        }
+      }
+    },
     "Delete post": {
       "localizations": {
         "en": {
@@ -6237,6 +6269,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除所选 X 草稿"
+          }
+        }
+      }
+    },
+    "Delete the local thread draft?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the local thread draft?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除本机连续帖草稿？"
           }
         }
       }
@@ -6301,6 +6349,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除这份本机副本？"
+          }
+        }
+      }
+    },
+    "Delete this part?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete this part?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除这一条？"
           }
         }
       }
@@ -14453,18 +14517,18 @@
         }
       }
     },
-    "Only unsent local parts are removed. Posts already sent to X remain.": {
+    "Only this unsent part is deleted. Posts already sent to X remain.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only unsent local parts are removed. Posts already sent to X remain."
+            "value": "Only this unsent part is deleted. Posts already sent to X remain."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "仅移除尚未发送的本机条目。已发送到 X 的帖子会保留。"
+            "value": "只删除这一条未发送的内容，已发送到 X 的帖子会保留。"
           }
         }
       }
@@ -17345,6 +17409,22 @@
         }
       }
     },
+    "Publish all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publish all"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部发布"
+          }
+        }
+      }
+    },
     "Publish post": {
       "localizations": {
         "en": {
@@ -17357,22 +17437,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "发布帖子"
-          }
-        }
-      }
-    },
-    "Publish thread": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Publish thread"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "发布连续帖"
           }
         }
       }
@@ -18337,22 +18401,6 @@
         }
       }
     },
-    "Remove local thread draft": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove local thread draft"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除本机连续帖草稿"
-          }
-        }
-      }
-    },
     "Remove older history": {
       "localizations": {
         "en": {
@@ -18525,38 +18573,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "从你的 X 资料中移除横幅？"
-          }
-        }
-      }
-    },
-    "Remove the local thread draft?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove the local thread draft?"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "删除本机连续帖草稿？"
-          }
-        }
-      }
-    },
-    "Remove these local thread parts?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove these local thread parts?"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "移除这些本机连续帖条目？"
           }
         }
       }
@@ -26409,22 +26425,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "编辑连续帖条目"
-          }
-        }
-      }
-    },
-    "Thread parts": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Thread parts"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "连续帖条目"
           }
         }
       }

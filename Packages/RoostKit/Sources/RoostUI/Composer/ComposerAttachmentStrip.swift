@@ -95,22 +95,12 @@
     let open: (ComposerAttachmentDetailRequest) -> Void
 
     var body: some View {
-      let state = model.displayAttachmentUploadState(for: attachment)
-      let shape = RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius)
       Button {
         open(ComposerAttachmentDetailRequest(id: attachment.id))
       } label: {
-        ComposerAttachmentThumbnail(
-          attachment: attachment, owner: model.owner, attachments: model.store
-        )
-        .frame(
-          width: ComposerAttachmentStrip<EmptyView>.thumbnail,
-          height: ComposerAttachmentStrip<EmptyView>.thumbnail
-        )
-        .overlay(alignment: .topLeading) {
-          ComposerAttachmentThumbnailStatusOverlay(state: state, attachmentID: attachment.id)
-        }
-        .clipShape(shape).hairline(in: shape).contentShape(shape)
+        ComposerAttachmentTile(
+          attachment: attachment, owner: model.owner, store: model.store,
+          state: model.displayAttachmentUploadState(for: attachment))
       }
       .buttonStyle(.plain)
       .accessibilityLabel(ComposerAttachmentDetail.title(attachment))
@@ -158,6 +148,30 @@
       .accessibilityLabel(Text("Description (ALT)"))
       .accessibilityValue(described ? Text("ALT added") : Text(verbatim: ""))
       .accessibilityIdentifier("composer-alt-badge-" + attachment.id.uuidString)
+    }
+  }
+
+  /// One attachment's thumbnail as every editor shows it: 96 pt square in the media corner and
+  /// hairline, with its upload state (when known) as a passive badge in the top corner.
+  struct ComposerAttachmentTile: View {
+    let attachment: DraftAttachment
+    let owner: AccountRef
+    let store: any AttachmentStoring
+    var state: ComposerAttachmentUploadState? = nil
+
+    var body: some View {
+      let shape = RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius)
+      ComposerAttachmentThumbnail(attachment: attachment, owner: owner, attachments: store)
+        .frame(
+          width: ComposerAttachmentStrip<EmptyView>.thumbnail,
+          height: ComposerAttachmentStrip<EmptyView>.thumbnail
+        )
+        .overlay(alignment: .topLeading) {
+          if let state {
+            ComposerAttachmentThumbnailStatusOverlay(state: state, attachmentID: attachment.id)
+          }
+        }
+        .clipShape(shape).hairline(in: shape).contentShape(shape)
     }
   }
 

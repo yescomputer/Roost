@@ -201,7 +201,6 @@
   }
 
   struct ComposerTextSection: View {
-    @Environment(\.readingDisplay.typography) private var typography
     let model: ComposerModel
     let mentions: ComposerMentionsModel
     @Binding var selection: TextOffsets
@@ -234,10 +233,7 @@
           onImportImages: importImages
         )
         .overlay(alignment: .topLeading) {
-          if model.text.isEmpty {
-            Text(placeholder).font(typography.body).foregroundStyle(.secondary).padding(.top, 8)
-              .allowsHitTesting(false)
-          }
+          if model.text.isEmpty { ComposerEditorPlaceholder(title: placeholder) }
         }
         .onGeometryChange(
           for: CGRect.self, of: { $0.frame(in: .named(viewportSpace)) }, action: editorFrameChanged

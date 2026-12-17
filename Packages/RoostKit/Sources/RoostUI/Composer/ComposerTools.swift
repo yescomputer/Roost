@@ -60,6 +60,40 @@
     }
   }
 
+  /// The prompt over an empty `ComposerTextEditor`, in the post text size and the secondary
+  /// colour, on the editor's first line (the text view's own top inset). Every editor shows it
+  /// the same way.
+  struct ComposerEditorPlaceholder: View {
+    let title: LocalizedStringKey
+    @Environment(\.readingDisplay.typography) private var typography
+    /// `UITextView`'s top text inset, where the first line starts.
+    static let textInset: CGFloat = 8
+    var body: some View {
+      Text(title).font(typography.body).foregroundStyle(.secondary)
+        .padding(.top, Self.textInset).allowsHitTesting(false).accessibilityHidden(true)
+    }
+  }
+
+  /// The account's picture in an editor: the timeline's avatar size and hairline by default, or
+  /// smaller where it only marks a place, such as "Add to thread…".
+  struct ComposerAccountAvatar: View {
+    let account: ComposerAccount?
+    let owner: AccountRef
+    var size = ReadingStyle.avatar
+    var body: some View {
+      Group {
+        if let picture = account?.owner == owner ? account?.picture : nil {
+          Image(decorative: picture, scale: 1).resizable().scaledToFill()
+        } else {
+          Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary)
+        }
+      }
+      .frame(width: size, height: size).clipShape(Circle())
+      .hairline(in: Circle())
+      .accessibilityHidden(true)
+    }
+  }
+
   extension View {
     /// A text field in an editor's content: a posted poll choice's fill, inset and corner, so a
     /// choice reads as it will be posted, and the other fields (a GIF's description) match it.

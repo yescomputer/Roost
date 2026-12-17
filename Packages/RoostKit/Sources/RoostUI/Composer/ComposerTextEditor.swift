@@ -49,6 +49,12 @@
     var maximumHeight: CGFloat? = nil
     var canImportImages: (() -> Bool)? = nil
     var onImportImages: (([NSItemProvider]) -> Void)? = nil
+    /// The post editor takes the keyboard when it first appears; a thread's parts do not, since
+    /// only one of several editors can.
+    var focusesOnAppear = true
+    /// Raised to move the keyboard into this editor, now or as soon as it is on screen.
+    var focusRequest: UInt64 = 0
+    var identifier = "composer-text"
     @Environment(\.isEnabled) private var enabled
     @Environment(\.readingDisplay.typography) private var typography
     @Environment(\.readingDisplay.lineHeight) private var lineHeight
@@ -76,7 +82,7 @@
       }
       view.delegate = context.coordinator
       context.coordinator.installImagePasteHandler(on: view)
-      view.accessibilityIdentifier = "composer-text"
+      view.accessibilityIdentifier = identifier
       context.coordinator.style(view)
       return view
     }
@@ -133,6 +139,7 @@
       private var applyingStyleAttributes = false
       private var isTornDown = false
       private var focusedOnce = false
+      private var handledFocusRequest: UInt64 = 0
       private var appliedReplacement: UUID?
       private weak var observedView: UITextView?
       private var observedStorageID: ObjectIdentifier?
@@ -238,6 +245,12 @@
           if edit.restoreFocus { scrollSelection = selected }
           appliedReplacement = edit.id
         }
+        if parent.focusRequest != 0, parent.focusRequest != handledFocusRequest, enabled,
+          view.window != nil
+        {
+          handledFocusRequest = parent.focusRequest
+          if !view.isFirstResponder { _ = view.becomeFirstResponder() }
+        }
         if !styleIsCurrent(in: view),
           ComposerTextStyling.sameCodeUnits(view.text ?? "", parent.text)
         {
@@ -264,7 +277,13 @@
         publishCaretRect(view)
       }
       func focusFirstPresentation(_ view: UITextView) {
-        guard !focusedOnce, parent.enabled, view.window != nil,
+        guard parent.enabled, view.window != nil else { return }
+        if parent.focusRequest != 0, parent.focusRequest != handledFocusRequest {
+          handledFocusRequest = parent.focusRequest
+          focusedOnce = view.becomeFirstResponder()
+          return
+        }
+        guard parent.focusesOnAppear, !focusedOnce,
           view.window?.windowScene?.activationState == .foregroundActive
         else { return }
         focusedOnce = view.becomeFirstResponder()

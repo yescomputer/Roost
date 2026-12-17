@@ -4,48 +4,6 @@
   import RoostIdentity
   import SwiftUI
 
-  /// A disabled multiline field can still accept UIKit focus without updating FocusState.
-  /// Reject that focus only inside the thread part being reordered.
-  struct ThreadPartFocusGuard: UIViewRepresentable {
-    final class Marker: UIView {
-      override func didMoveToWindow() {
-        super.didMoveToWindow()
-        let notifications = NotificationCenter.default
-        notifications.removeObserver(
-          self, name: UITextView.textDidBeginEditingNotification, object: nil)
-        guard window != nil else { return }
-        notifications.addObserver(
-          self, selector: #selector(editingBegan(_:)),
-          name: UITextView.textDidBeginEditingNotification, object: nil)
-        row?.endEditing(true)
-      }
-
-      private var row: UICollectionViewCell? {
-        var ancestor = superview
-        while let current = ancestor {
-          if let cell = current as? UICollectionViewCell { return cell }
-          ancestor = current.superview
-        }
-        return nil
-      }
-
-      @objc private func editingBegan(_ notification: Notification) {
-        guard let editor = notification.object as? UITextView, let row,
-          editor.isDescendant(of: row)
-        else { return }
-        editor.resignFirstResponder()
-      }
-    }
-
-    func makeUIView(context: Context) -> Marker {
-      let marker = Marker()
-      marker.isUserInteractionEnabled = false
-      return marker
-    }
-
-    func updateUIView(_ uiView: Marker, context: Context) {}
-  }
-
   /// Who is posting, as every editor shows it above the text: the post composer, the thread
   /// editor and the editor for X drafts and scheduled posts share this header, so moving between
   /// them reads as one editor. It is laid out as a post's header: the avatar at the timeline's
@@ -65,15 +23,7 @@
         ? AnyLayout(VStackLayout(alignment: .leading, spacing: ReadingStyle.columnSpacing))
         : AnyLayout(HStackLayout(alignment: .top, spacing: ReadingLayout(density).columnSpacing))
       layout {
-        Group {
-          if let picture = identity?.picture {
-            Image(decorative: picture, scale: 1).resizable().scaledToFill()
-          } else {
-            Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary)
-          }
-        }
-        .frame(width: ReadingStyle.avatar, height: ReadingStyle.avatar).clipShape(Circle())
-        .hairline(in: Circle())
+        ComposerAccountAvatar(account: account, owner: owner)
         VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
           Text(identity?.name ?? String(localized: "Your account")).font(ReadingStyle.name)
             .accessibilityIdentifier("composer-account-name")
@@ -172,21 +122,24 @@
     let geometryStore: ThreadComposerGeometryStore
 
     var body: some View {
-      if itemCount < 2 {
-        Text("Add at least two parts to publish.")
-      } else if let index = model.emptyPart {
-        Text("Part \(index + 1) is empty. Write it or remove it to publish.")
-          .reportComposerFrame("thread-empty-part")
-          .accessibilityIdentifier("thread-empty-part")
-          .id(ThreadComposerScrollPolicy.emptyPartFooterID)
-          .onGeometryChange(for: ThreadComposerVerticalSpan.self) { proxy in
-            let frame = proxy.frame(in: .named(listSpace))
-            return ThreadComposerVerticalSpan(minY: frame.minY, maxY: frame.maxY)
-          } action: { span in
-            geometryStore.footerSpan = span
-          }
-          .onDisappear { geometryStore.footerSpan = nil }
+      Group {
+        if itemCount < 2 {
+          Text("Add at least two parts to publish.")
+        } else if let index = model.emptyPart {
+          Text("Part \(index + 1) is empty. Write it or remove it to publish.")
+            .reportComposerFrame("thread-empty-part")
+            .accessibilityIdentifier("thread-empty-part")
+            .id(ThreadComposerScrollPolicy.emptyPartFooterID)
+            .onGeometryChange(for: ThreadComposerVerticalSpan.self) { proxy in
+              let frame = proxy.frame(in: .named(listSpace))
+              return ThreadComposerVerticalSpan(minY: frame.minY, maxY: frame.maxY)
+            } action: { span in
+              geometryStore.footerSpan = span
+            }
+            .onDisappear { geometryStore.footerSpan = nil }
+        }
       }
+      .font(.footnote).foregroundStyle(.secondary)
     }
   }
 
@@ -197,7 +150,8 @@
     var body: some View {
       ComposerRemainingCount(
         remaining: model.displayRemaining(for: itemID),
-        identifier: "thread-remaining-" + itemID.uuidString)
+        identifier: "thread-remaining-" + itemID.uuidString
+      ).inEditorTools()
     }
   }
 

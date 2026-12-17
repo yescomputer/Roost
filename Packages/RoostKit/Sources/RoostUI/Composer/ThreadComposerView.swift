@@ -48,6 +48,9 @@
     @State private var confirmingPartRemoval = false
     @State private var editMode = EditMode.inactive
     @State private var refreshingEditMode = false
+    @State private var addingPart = false
+    @State private var addPartGeneration: UInt64 = 0
+    @State private var pendingAddedPartID: UUID?
     @FocusState private var focusedPart: UUID?
     @State private var sheetReturnFocusPartID: UUID?
     @State private var listViewport = ThreadComposerListViewport.zero
@@ -56,6 +59,7 @@
     @Namespace private var threadListSpace
 
     private var isEditingParts: Bool { editMode.isEditing || refreshingEditMode }
+    private static let addPartRowID = "thread-add-part-row"
 
     var body: some View {
       NavigationStack {
@@ -80,6 +84,7 @@
                       ? model.group.confirmed[index] : nil,
                     partStatus: partStatus(index: index),
                     canEdit: model.canEdit,
+                    keepFieldEnabled: addingPart,
                     closeDisabled: model.busy || model.sendDelay.phase == .saving,
                     showsRecoveryStatus: recoversCurrentPart
                       && index == model.group.confirmed.count,
@@ -128,16 +133,22 @@
                   confirmingPartRemoval = !removalIDs.isEmpty
                 }
                 Button("Add part", systemImage: "plus") {
-                  Task { await addPartPreservingEditControls() }
+                  Task { await addPartPreservingEditControls(proxy: proxy) }
                 }
                 .foregroundStyle(
-                  model.canAdd && !model.sendDelay.locksEditing ? readingAccent : Color.secondary
+                  model.canAdd && !refreshingEditMode && !model.sendDelay.locksEditing
+                    ? readingAccent : Color.secondary
                 )
-                .disabled(!model.canAdd).accessibilityIdentifier("thread-add-part")
+                .disabled(!model.canAdd || refreshingEditMode)
+                .id(Self.addPartRowID)
+                .accessibilityIdentifier("thread-add-part")
               } header: {
                 Text("Thread parts")
               } footer: {
-                ThreadPartsFooter(model: model, itemCount: model.group.items.count)
+                ThreadPartsFooter(
+                  model: model, itemCount: model.group.items.count,
+                  listSpace: threadListSpace, geometryStore: geometryStore
+                )
               }.disabled(model.sendDelay.locksEditing)
               if model.failed {
                 Section {
@@ -323,7 +334,10 @@
           }
           .onChange(of: focusedPart) { _, partID in
             if let partID {
-              scheduleScrollToPart(partID, proxy: proxy, settleAfterKeyboard: true)
+              let includeFooter = pendingAddedPartID == partID
+              if !includeFooter { pendingAddedPartID = nil }
+              scheduleScrollToPart(
+                partID, proxy: proxy, settleAfterKeyboard: true, includeFooter: includeFooter)
             }
           }
           .onChange(of: listViewport) {
@@ -352,33 +366,61 @@
     /// keeps Drafts; the navigation bar keeps close, the centred title and Post. Each part shows
     /// its own count under its text.
     private var tools: some View {
-      HStack {
-        Spacer(minLength: 0)
-        Button {
-          withAnimation { editMode = editMode.isEditing ? .inactive : .active }
-        } label: {
+      Button {
+        withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+      } label: {
+        HStack {
+          Spacer(minLength: 0)
           Text(isEditingParts ? "Done" : "Edit").composerToolLabel()
         }
-        .disabled(!model.canEdit || model.sendDelay.locksEditing)
-        .accessibilityShowsLargeContentViewer()
-        .accessibilityIdentifier("thread-reorder")
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
       }
+      .disabled(!model.canEdit || model.sendDelay.locksEditing)
+      .accessibilityShowsLargeContentViewer()
+      .accessibilityIdentifier("thread-reorder")
+      .reportComposerFrame("thread-reorder")
       .composerToolCapsule(identifier: "thread-tools")
       .reportComposerFrame("thread-tools")
     }
 
-    private func addPartPreservingEditControls() async {
+    private func addPartPreservingEditControls(proxy: ScrollViewProxy) async {
+      guard !addingPart, !refreshingEditMode, model.canAdd else { return }
+      addPartGeneration &+= 1
+      let generation = addPartGeneration
       let wasEditing = editMode.isEditing
-      await model.add()
-      guard wasEditing, editMode.isEditing, model.canEdit, !model.sendDelay.locksEditing else {
-        return
+      let previousFocus = focusedPart
+      addingPart = true
+      let addedID = await model.add()
+      addingPart = false
+      guard addPartGeneration == generation, let addedID, !Task.isCancelled else { return }
+      pendingAddedPartID = addedID
+      scrollPartIfNeeded(addedID, proxy: proxy, animated: false)
+      if wasEditing, editMode.isEditing, model.canEdit, !model.sendDelay.locksEditing {
+        refreshingEditMode = true
+        await ListEditModeRefresh.cycle(
+          { editMode = $0 },
+          shouldRestore: { model.canEdit && !model.sendDelay.locksEditing }
+        )
+        refreshingEditMode = false
+        guard addPartGeneration == generation, !Task.isCancelled else { return }
       }
-      refreshingEditMode = true
-      defer { refreshingEditMode = false }
-      await ListEditModeRefresh.cycle(
-        { editMode = $0 },
-        shouldRestore: { model.canEdit && !model.sendDelay.locksEditing }
-      )
+      await Task.yield()
+      guard addPartGeneration == generation, !Task.isCancelled, editing == nil else { return }
+      if let focusID = ThreadComposerScrollPolicy.postAddFocusID(
+        addedID: addedID, isEditingParts: isEditingParts, canEdit: model.canEdit,
+        locksEditing: model.sendDelay.locksEditing, itemIDs: model.group.items.map(\.id),
+        confirmedCount: model.group.confirmed.count
+      ) {
+        if focusedPart != focusID { focusedPart = focusID }
+        scheduleScrollToPart(
+          focusID, proxy: proxy, settleAfterKeyboard: true, includeFooter: true,
+          retryFocusFrom: previousFocus)
+      } else if model.group.items.contains(where: { $0.id == addedID }) {
+        scheduleScrollToPart(
+          addedID, proxy: proxy, settleAfterKeyboard: false, requiresFocus: false,
+          includeFooter: true)
+      }
     }
 
     private func scrollPartIfNeeded(
@@ -397,28 +439,75 @@
         case .center: .center
         case .bottom: .bottom
         }
+      performScroll(proxy: proxy, id: partID, anchor: unitPoint, animated: animated)
+    }
+
+    private func performScroll<ID: Hashable>(
+      proxy: ScrollViewProxy, id: ID, anchor: UnitPoint, animated: Bool
+    ) {
       if animated && !reduceMotion {
-        withAnimation(.default) { proxy.scrollTo(partID, anchor: unitPoint) }
+        withAnimation(.default) { proxy.scrollTo(id, anchor: anchor) }
       } else {
-        proxy.scrollTo(partID, anchor: unitPoint)
+        proxy.scrollTo(id, anchor: anchor)
       }
     }
 
+    private func shouldRevealFooter(for partID: UUID) -> Bool {
+      guard model.emptyPart != nil else { return false }
+      return ThreadComposerScrollPolicy.canRevealFooterWithEditor(
+        editorSpan: geometryStore.editorSpans[partID],
+        footerSpan: geometryStore.footerSpan,
+        visibleRange: geometryStore.visibleRange
+      )
+    }
+
     private func scheduleScrollToPart(
-      _ partID: UUID, proxy: ScrollViewProxy, settleAfterKeyboard: Bool
+      _ partID: UUID, proxy: ScrollViewProxy, settleAfterKeyboard: Bool,
+      requiresFocus: Bool = true, includeFooter: Bool = false,
+      retryFocusFrom: UUID? = nil
     ) {
+      let matchesTarget: @MainActor () -> Bool = {
+        guard !Task.isCancelled else { return false }
+        return requiresFocus ? focusedPart == partID : pendingAddedPartID == partID
+      }
       scrollPartIfNeeded(partID, proxy: proxy, animated: false)
       scrollTask?.cancel()
       scrollTask = Task { @MainActor in
         await Task.yield()
-        guard !Task.isCancelled, focusedPart == partID else { return }
-        scrollPartIfNeeded(partID, proxy: proxy, animated: false)
-        if settleAfterKeyboard {
-          try? await Task.sleep(for: .milliseconds(250))
-          guard !Task.isCancelled, focusedPart == partID else { return }
-          scrollPartIfNeeded(partID, proxy: proxy, animated: true)
+        if requiresFocus, focusedPart != partID,
+          focusedPart == nil || focusedPart == retryFocusFrom,
+          editing == nil, model.canEdit, !model.sendDelay.locksEditing, !isEditingParts,
+          pendingAddedPartID == partID
+        {
+          // Off-screen List cells may finish mounting on the next frame after scrollTo.
+          try? await Task.sleep(for: .milliseconds(30))
+          guard !Task.isCancelled, pendingAddedPartID == partID, editing == nil,
+            model.canEdit, !model.sendDelay.locksEditing, !isEditingParts,
+            focusedPart == nil || focusedPart == retryFocusFrom
+          else { return }
+          focusedPart = partID
+        }
+        guard matchesTarget() else { return }
+        await settleScroll(partID, proxy: proxy, animated: false, includeFooter: includeFooter)
+        if settleAfterKeyboard || includeFooter {
+          try? await Task.sleep(for: .milliseconds(settleAfterKeyboard ? 250 : 100))
+          guard matchesTarget() else { return }
+          await settleScroll(
+            partID, proxy: proxy, animated: settleAfterKeyboard, includeFooter: includeFooter)
         }
       }
+    }
+
+    private func settleScroll(
+      _ partID: UUID, proxy: ScrollViewProxy, animated: Bool, includeFooter: Bool
+    ) async {
+      scrollPartIfNeeded(partID, proxy: proxy, animated: animated)
+      guard includeFooter, shouldRevealFooter(for: partID) else { return }
+      // Scroll the trailing "Add part" row slightly above bottom; List ignores off-screen footers.
+      performScroll(
+        proxy: proxy, id: Self.addPartRowID, anchor: UnitPoint(x: 0.5, y: 0.85), animated: animated)
+      await Task.yield()
+      if !Task.isCancelled { scrollPartIfNeeded(partID, proxy: proxy, animated: false) }
     }
 
     private func restorePartAfterDetailSheet(proxy: ScrollViewProxy) {
@@ -546,26 +635,6 @@
     }
   }
 
-  private nonisolated struct ThreadComposerListViewport: Equatable, Sendable {
-    let top: Double
-    let bottom: Double
-    static let zero = ThreadComposerListViewport(top: 0, bottom: 0)
-    var visibleRange: ClosedRange<Double> { top...max(top, bottom) }
-  }
-
-  /// Stores measured row and editor spans off `@Observable` state so scrolling never invalidates
-  /// `ThreadComposerView.body`.
-  @MainActor final class ThreadComposerGeometryStore {
-    var visibleRange: ClosedRange<Double> = 0...0
-    var editorSpans: [UUID: ThreadComposerVerticalSpan] = [:]
-    var rowSpans: [UUID: ThreadComposerVerticalSpan] = [:]
-
-    func clear(_ id: UUID) {
-      editorSpans.removeValue(forKey: id)
-      rowSpans.removeValue(forKey: id)
-    }
-  }
-
   /// Renders a single thread part so typing in one part observes only that part's keyed text and
   /// remaining count rather than invalidating sibling parts or the enclosing list.
   private struct ThreadComposerPartRow<RecoveryStatus: View>: View {
@@ -575,6 +644,7 @@
     let confirmed: ThreadPostConfirmation?
     let partStatus: LocalizedStringKey?
     let canEdit: Bool
+    let keepFieldEnabled: Bool
     let closeDisabled: Bool
     let showsRecoveryStatus: Bool
     let focusedPart: FocusState<UUID?>.Binding
@@ -610,7 +680,7 @@
               axis: .vertical
             )
             .font(.body)
-            .lineLimit(3...12).disabled(!canEdit)
+            .lineLimit(3...12).disabled(!canEdit && !keepFieldEnabled)
             .focused(focusedPart, equals: item.id)
             .reportComposerFrame("thread-text-" + item.id.uuidString)
             .accessibilityIdentifier("thread-text-" + item.id.uuidString)
@@ -689,13 +759,23 @@
   private struct ThreadPartsFooter: View {
     let model: ThreadComposerModel
     let itemCount: Int
+    let listSpace: Namespace.ID
+    let geometryStore: ThreadComposerGeometryStore
 
     var body: some View {
       if itemCount < 2 {
         Text("Add at least two parts to publish.")
       } else if let index = model.emptyPart {
         Text("Part \(index + 1) is empty. Write it or remove it to publish.")
+          .reportComposerFrame("thread-empty-part")
           .accessibilityIdentifier("thread-empty-part")
+          .onGeometryChange(for: ThreadComposerVerticalSpan.self) { proxy in
+            let frame = proxy.frame(in: .named(listSpace))
+            return ThreadComposerVerticalSpan(minY: frame.minY, maxY: frame.maxY)
+          } action: { span in
+            geometryStore.footerSpan = span
+          }
+          .onDisappear { geometryStore.footerSpan = nil }
       }
     }
   }

@@ -547,16 +547,26 @@ public final class ThreadComposerModel {
   }
   /// Structural edits show at once; the save follows, and a failed save restores the saved
   /// thread with its notice.
-  private func change(_ next: ThreadDraft) async {
+  @discardableResult
+  private func change(_ next: ThreadDraft) async -> Bool {
     let before = group
     group = next
-    do { _ = try await save(next) } catch { if group == next { group = before } }
+    do {
+      _ = try await save(next)
+      return true
+    } catch {
+      if group == next { group = before }
+      return false
+    }
   }
-  public func add() async {
-    guard canAdd else { return }
+  @discardableResult
+  public func add() async -> UUID? {
+    guard canAdd else { return nil }
+    let added = Draft(owner: owner.id, target: .newPost, text: "")
     var next = group
-    next.items.append(Draft(owner: owner.id, target: .newPost, text: ""))
-    await change(next)
+    next.items.append(added)
+    guard await change(next) else { return nil }
+    return group.items.contains(where: { $0.id == added.id }) ? added.id : nil
   }
   public func remove(_ offsets: IndexSet) async {
     guard canEdit, !offsets.isEmpty,
@@ -653,6 +663,27 @@ nonisolated struct ThreadComposerVerticalSpan: Equatable, Sendable {
   var height: Double { max(0, maxY - minY) }
 }
 
+nonisolated struct ThreadComposerListViewport: Equatable, Sendable {
+  let top: Double
+  let bottom: Double
+  static let zero = ThreadComposerListViewport(top: 0, bottom: 0)
+  var visibleRange: ClosedRange<Double> { top...max(top, bottom) }
+}
+
+/// Stores measured row and editor spans off `@Observable` state so scrolling never invalidates
+/// `ThreadComposerView.body`.
+@MainActor final class ThreadComposerGeometryStore {
+  var visibleRange: ClosedRange<Double> = 0...0
+  var editorSpans: [UUID: ThreadComposerVerticalSpan] = [:]
+  var rowSpans: [UUID: ThreadComposerVerticalSpan] = [:]
+  var footerSpan: ThreadComposerVerticalSpan?
+
+  func clear(_ id: UUID) {
+    editorSpans.removeValue(forKey: id)
+    rowSpans.removeValue(forKey: id)
+  }
+}
+
 nonisolated enum ThreadComposerScrollPolicy {
   /// Decides whether and how to scroll the thread list so the focused part's text field and
   /// remaining count stay visible above the bottom tools without fighting caret tracking on
@@ -697,5 +728,39 @@ nonisolated enum ThreadComposerScrollPolicy {
       index >= confirmedCount
     else { return nil }
     return previousFocusedID
+  }
+
+  /// Returns whether revealing the section footer at the bottom still leaves room for the
+  /// newly added part's editor and remaining count inside the viewport.
+  static func canRevealFooterWithEditor(
+    editorSpan: ThreadComposerVerticalSpan?,
+    footerSpan: ThreadComposerVerticalSpan?,
+    visibleRange: ClosedRange<Double>
+  ) -> Bool {
+    let viewportHeight = visibleRange.upperBound - visibleRange.lowerBound
+    guard viewportHeight > 0, let editorSpan else { return false }
+    if let footerSpan {
+      return footerSpan.maxY - editorSpan.minY <= viewportHeight + 1.0
+    }
+    return editorSpan.height < viewportHeight * 0.75
+  }
+
+  /// Returns the part ID to focus after adding a part, or `nil` in edit mode or when editing
+  /// is currently unavailable.
+  static func postAddFocusID(
+    addedID: UUID?,
+    isEditingParts: Bool,
+    canEdit: Bool,
+    locksEditing: Bool,
+    itemIDs: [UUID],
+    confirmedCount: Int
+  ) -> UUID? {
+    guard !isEditingParts, !locksEditing else { return nil }
+    return resumedPartID(
+      previousFocusedID: addedID,
+      itemIDs: itemIDs,
+      confirmedCount: confirmedCount,
+      canEdit: canEdit
+    )
   }
 }

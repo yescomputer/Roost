@@ -18,23 +18,22 @@ import SwiftUI
     @Environment(\.openRoute) private var openRoute
     @Environment(\.timelinePageVisible) private var active
     var body: some View {
-      VStack(spacing: 0) {
+      ZStack {
+        ForEach(Array(visited).sorted { $0.rawValue > $1.rawValue }, id: \.self) { shown in
+          page(shown)
+            .environment(\.timelinePageVisible, active && section == shown)
+            .opacity(section == shown ? 1 : 0)
+            .allowsHitTesting(section == shown)
+            .accessibilityHidden(section != shown)
+        }
+      }
+      .pageSegments {
         Picker("Lists", selection: $section) {
           Text("Your lists").tag(Section.yours)
           Text("Lists you’re on").tag(Section.memberships)
         }
-        .categoryPickerStyle().padding(.top, 6).readingColumn()
+        .categoryPickerStyle().readingColumn()
         .accessibilityIdentifier("lists-section")
-        ZStack {
-          ForEach(Array(visited).sorted { $0.rawValue > $1.rawValue }, id: \.self) { shown in
-            page(shown)
-              .environment(\.timelinePageVisible, active && section == shown)
-              .opacity(section == shown ? 1 : 0)
-              .allowsHitTesting(section == shown)
-              .accessibilityHidden(section != shown)
-          }
-        }
-        .padding(.top, 6)
       }
       .stackedTimelineNavigation(query: query(for: section), account: owner)
       .navigationTitle("Lists")
@@ -43,7 +42,7 @@ import SwiftUI
           Button {
             openRoute?.open(.listDiscovery)
           } label: {
-            Label("Discover lists", systemImage: "safari")
+            Label("Discover lists", systemImage: "list.bullet")
           }
           .accessibilityIdentifier("lists-discover")
         }

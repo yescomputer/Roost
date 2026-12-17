@@ -70,17 +70,7 @@ struct SearchPage: View {
       || unsupportedFilter || initialQuery != nil
   }
   var body: some View {
-    VStack(spacing: 0) {
-      if showsFilters {
-        FittedSegments {
-          picker.pickerStyle(.segmented).accessibilityIdentifier("search-filter")
-        } fallback: {
-          filterMenu
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(minHeight: ReadingStyle.minimumTap).padding(.bottom, 4).readingColumn()
-      }
-      Group {
+    Group {
         if unsupportedFilter {
           ContentUnavailableView {
             Label("Search filter unavailable", systemImage: "slider.horizontal.3")
@@ -92,9 +82,11 @@ struct SearchPage: View {
               filter = .top
               model.submit(text: text, filter: filter.queryFilter, account: account)
             }
+            .emptyStateAction()
             if let url = externalSearch {
-              Link("Open on X", destination: url).environment(
-                \.openURL, OpenURLAction { _ in .systemAction })
+              Link("Open on X", destination: url)
+                .failureRetryStyle()
+                .environment(\.openURL, OpenURLAction { _ in .systemAction })
             }
           }
         } else if let selection = model.selection {
@@ -104,6 +96,15 @@ struct SearchPage: View {
         } else {
           idlePage
         }
+    }
+    // The six result types sit over the results as every page's segments do; when their titles
+    // do not fit, or at accessibility sizes, they become the same menu picker as elsewhere.
+    .pageSegments {
+      if showsFilters {
+        picker.categoryPickerStyle()
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .readingColumn()
+          .accessibilityIdentifier("search-filter")
       }
     }
     .stackedTimelineNavigation(
@@ -180,14 +181,15 @@ struct SearchPage: View {
                 open(person)
               } label: {
                 Label {
-                  VStack(alignment: .leading, spacing: 3) {
+                  VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
                     Text(person.name).foregroundStyle(.primary)
-                    Text("@" + person.username).font(.caption).foregroundStyle(.secondary)
+                    Text("@" + person.username).font(ReadingStyle.metadata)
+                      .foregroundStyle(.secondary)
                   }
                 } icon: {
                   ReadingAvatar(
                     url: person.avatarURL, owner: account, images: reading.images,
-                    environment: reading.network.environment, diameter: 32)
+                    environment: reading.network.environment, diameter: ReadingStyle.smallAvatar)
                 }
               }
               .foregroundStyle(.primary)
@@ -337,7 +339,12 @@ struct SearchPage: View {
               choose(entry)
             } label: {
               HStack {
-                Label(entry.term, systemImage: "clock")
+                // The same symbol column as the suggestions', so titles start at one edge.
+                Label {
+                  Text(entry.term)
+                } icon: {
+                  suggestionIcon("clock")
+                }
                 Spacer()
                 Text(entry.filter.recentSearchTitle).font(.caption).foregroundStyle(.secondary)
               }
@@ -366,7 +373,7 @@ struct SearchPage: View {
   }
   /// Symbols take the avatar's width, so suggestion and history titles start at one edge.
   private func suggestionIcon(_ systemImage: String) -> some View {
-    Image(systemName: systemImage).frame(width: 32)
+    Image(systemName: systemImage).frame(width: ReadingStyle.smallAvatar)
   }
   /// Leaves the results for the page before a search; the category stays as chosen.
   private func endSearch() {
@@ -395,17 +402,6 @@ struct SearchPage: View {
       Text("Videos").tag(SearchResultFilter.videos)
       Text("Lists").tag(SearchResultFilter.lists)
     }
-  }
-  private var filterMenu: some View {
-    Menu {
-      picker
-    } label: {
-      HStack {
-        Text(filter.recentSearchTitle)
-        // A value picked from a menu: the up-and-down chevron, in the menu's accent.
-        Image(systemName: "chevron.up.chevron.down").font(.caption)
-      }.frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
-    }.accessibilityIdentifier("search-filter")
   }
   /// A search the person starts before the account's saved filter is read uses the filter on
   /// screen; the saved one then no longer replaces it.

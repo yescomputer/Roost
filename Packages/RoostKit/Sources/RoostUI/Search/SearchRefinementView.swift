@@ -104,7 +104,7 @@ struct SearchRefinementView: View {
             "search-replies-only")
           Toggle("Only posts with links", isOn: $draft.linksOnly).accessibilityIdentifier(
             "search-links-only")
-          Picker("People", selection: $draft.peopleYouFollow) {
+          Picker("Posts from", selection: $draft.peopleYouFollow) {
             Text("Anyone").tag(false)
             Text("People you follow").tag(true)
           }.accessibilityIdentifier("search-people-filter")
@@ -120,22 +120,21 @@ struct SearchRefinementView: View {
             "Minimum reposts", text: $draft.minimumReposts, id: "search-minimum-reposts",
             prompt: "e.g. 10", numeric: true)
         }
+        // Each date is one row: its name, then the compact date once it is on, then its switch.
         Section("Dates") {
-          Toggle(
-            "From date",
-            isOn: Binding(
-              get: { draft.since != nil }, set: { draft.since = $0 ? since : nil }))
-          if draft.since != nil {
-            DatePicker("From date", selection: $since, displayedComponents: .date).labelsHidden()
+          dateRow(
+            "From date", isOn: Binding(
+              get: { draft.since != nil }, set: { draft.since = $0 ? since : nil })
+          ) {
+            DatePicker("From date", selection: $since, displayedComponents: .date)
               .accessibilityIdentifier("search-since")
               .onChange(of: since) { draft.since = since }
           }
-          Toggle(
-            "Before date",
-            isOn: Binding(
-              get: { draft.until != nil }, set: { draft.until = $0 ? until : nil }))
-          if draft.until != nil {
-            DatePicker("Before date", selection: $until, displayedComponents: .date).labelsHidden()
+          dateRow(
+            "Before date", isOn: Binding(
+              get: { draft.until != nil }, set: { draft.until = $0 ? until : nil })
+          ) {
+            DatePicker("Before date", selection: $until, displayedComponents: .date)
               .accessibilityIdentifier("search-until")
               .onChange(of: until) { draft.until = until }
           }
@@ -192,6 +191,19 @@ struct SearchRefinementView: View {
     case .empty: "Enter a search or choose a filter."
     }
   }
+  private func dateRow<DateControl: View>(
+    _ title: LocalizedStringKey, isOn: Binding<Bool>, @ViewBuilder picker: () -> DateControl
+  ) -> some View {
+    HStack(spacing: ReadingStyle.columnSpacing) {
+      Text(title)
+      Spacer(minLength: ReadingStyle.columnSpacing)
+      if isOn.wrappedValue {
+        picker().labelsHidden().datePickerStyle(.compact)
+      }
+      Toggle(title, isOn: isOn).labelsHidden()
+    }
+  }
+
   private func field(
     _ title: LocalizedStringKey, text: Binding<String>, id: String,
     prompt: LocalizedStringKey, numeric: Bool = false

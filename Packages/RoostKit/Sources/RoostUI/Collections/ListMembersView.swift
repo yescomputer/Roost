@@ -59,20 +59,6 @@ import SwiftUI
         submittedState?.scope == currentSearchScope ? submittedState?.query ?? "" : ""
       let canManage = currentHeader.map { manager.canManage($0, owner: owner) } ?? false
       VStack(spacing: 0) {
-        if currentHeader?.ownerID == owner.id.userID, manager.available {
-          Picker("Directory", selection: $mode) {
-            Text("Members").tag(Mode.members)
-            Text("Suggested").tag(Mode.suggested)
-            Text("Find people").tag(Mode.find)
-          }.categoryPickerStyle().padding(.vertical, 4).readingColumn()
-            .accessibilityIdentifier("list-members-mode")
-        }
-        if mode != .suggested {
-          ListMembersSearchBar(title: searchTitle, resetToken: currentSearchScope) { query in
-            let next = ScopedSearch(scope: currentSearchScope, query: query)
-            if submittedState != next { submittedState = next }
-          }
-        }
         ZStack {
           ListPeopleResults(
             query: QueryIdentity(account: owner.id, timeline: .listMembers, owner: list),
@@ -116,6 +102,22 @@ import SwiftUI
         }
         ListManagementNotice(manager: manager).readingColumn()
       }
+      .pageSegments {
+        if currentHeader?.ownerID == owner.id.userID, manager.available {
+          Picker("Directory", selection: $mode) {
+            Text("Members").tag(Mode.members)
+            Text("Suggested").tag(Mode.suggested)
+            Text("Find people").tag(Mode.find)
+          }.categoryPickerStyle().readingColumn()
+            .accessibilityIdentifier("list-members-mode")
+        }
+        if mode != .suggested {
+          ListMembersSearchBar(title: searchTitle, resetToken: currentSearchScope) { query in
+            let next = ScopedSearch(scope: currentSearchScope, query: query)
+            if submittedState != next { submittedState = next }
+          }
+        }
+      }
       .navigationTitle("Members").navigationBarTitleDisplayMode(.inline)
       // The list's name rides under the title instead of taking a row above the controls.
       .navigationSubtitle(Text(verbatim: currentHeader?.name ?? ""))
@@ -154,19 +156,15 @@ import SwiftUI
       onSubmit(text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
+    /// The field searches from the keyboard's Search key, as the system search bar does; a
+    /// separate Search button beside it would be a second way to do the same.
     var body: some View {
-      HStack(spacing: 8) {
-        // Clearing empties the field for a new word; the results stay until it is searched.
-        CapsuleSearchField(
-          Text(title), text: $text, focus: $searchFocused,
-          fieldIdentifier: "list-members-search",
-          clearIdentifier: "list-members-search-clear", submit: submitSearch)
-        Button(action: submitSearch) {
-          Text("Search").minimumTapTarget()
-        }
-        .fixedSize()
-      }
-      .padding(.vertical, 6)
+      // Clearing empties the field for a new word; the results stay until it is searched.
+      CapsuleSearchField(
+        Text(title), text: $text, focus: $searchFocused,
+        fieldIdentifier: "list-members-search",
+        clearIdentifier: "list-members-search-clear", submit: submitSearch
+      )
       .readingColumn()
       .onChange(of: resetToken) {
         text = ""

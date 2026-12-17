@@ -85,6 +85,20 @@ extension View {
     padding(.vertical, PageStatusBarMetrics.verticalPadding).readingColumn()
   }
 
+  /// Segments, a sort menu or a search field that switch between pages stacked under them, fixed
+  /// over the top edge in the same `safeAreaBar` as status bars: the pages scroll under them
+  /// behind the scroll edge effect. A single timeline puts its controls in `sectionControls`
+  /// instead. Rows are `componentSpacing` apart and from the bar's edges; each row sets its own
+  /// column (`readingColumn()`), so a row of chips can reach the screen's edges.
+  package func pageSegments<Segments: View>(@ViewBuilder _ segments: () -> Segments)
+    -> some View
+  {
+    safeAreaBar(edge: .top, spacing: 0) {
+      VStack(spacing: ReadingStyle.componentSpacing) { segments() }
+        .padding(.vertical, ReadingStyle.componentSpacing)
+    }
+  }
+
   /// Fixes `bars` over this page's top or bottom edge, where the content scrolls under them
   /// behind the scroll edge effect.
   package func pageStatusBars<Bars: View>(edge: VerticalEdge, @ViewBuilder _ bars: () -> Bars)

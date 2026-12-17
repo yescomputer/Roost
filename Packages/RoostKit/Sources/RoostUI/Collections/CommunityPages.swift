@@ -88,10 +88,23 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
     }
 
     var body: some View {
-      VStack(spacing: 0) {
+      ZStack {
+        ForEach(visited.order.sorted { key($0) < key($1) }, id: \.self) { query in
+          TimelinePageView(
+            query: query, account: account, reader: reading.reader, images: reading.images,
+            environment: reading.network.environment, seen: reading.seen
+          )
+          .ownsNavigationChrome(false)
+          .environment(\.timelinePageVisible, active && selected == query)
+          .opacity(selected == query ? 1 : 0)
+          .allowsHitTesting(selected == query)
+          .accessibilityHidden(selected != query)
+        }
+      }
+      .pageSegments {
         // The posts' order is a menu at the end of the sections' row, not a second row of
         // segments; its slot keeps one width so the segments stay put between sections.
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: ReadingStyle.cardInset) {
           Picker("Communities", selection: $section) {
             Text("Joined").tag(Section.joined)
             Text("Posts").tag(Section.posts)
@@ -101,11 +114,11 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
           .accessibilityIdentifier("communities-section")
           Menu {
             Picker("Sort posts", selection: $feedSort) {
-              Text("Most recent").tag("recent")
+              Text("Latest").tag("recent")
               Text("Trending").tag("trending")
             }
           } label: {
-            MenuValueLabel { Text(feedSort == "trending" ? "Trending" : "Most recent") }
+            MenuValueLabel { Text(feedSort == "trending" ? "Trending" : "Latest") }
               .font(.subheadline)
           }
           .fixedSize()
@@ -114,22 +127,8 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
           .accessibilityLabel(Text("Sort posts"))
           .accessibilityIdentifier("communities-feed-sort")
         }
-        .padding(.top, 6).readingColumn()
-        if section == .explore { topicChips.padding(.top, 6) }
-        ZStack {
-          ForEach(visited.order.sorted { key($0) < key($1) }, id: \.self) { query in
-            TimelinePageView(
-              query: query, account: account, reader: reading.reader, images: reading.images,
-              environment: reading.network.environment, seen: reading.seen
-            )
-            .ownsNavigationChrome(false)
-            .environment(\.timelinePageVisible, active && selected == query)
-            .opacity(selected == query ? 1 : 0)
-            .allowsHitTesting(selected == query)
-            .accessibilityHidden(selected != query)
-          }
-        }
-        .padding(.top, 6)
+        .readingColumn()
+        if section == .explore { topicChips }
       }
       .stackedTimelineNavigation(query: nil, account: account)
       .toolbar {
@@ -137,7 +136,7 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
           Button {
             openRoute?.open(.communityDiscovery)
           } label: {
-            Label("Discover communities", systemImage: "safari")
+            Label("Discover communities", systemImage: "person.3")
           }
           .accessibilityIdentifier("communities-discover")
         }
@@ -169,38 +168,31 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
         ? topics.rows.flatMap(\.children).compactMap {
           if case .topic(let topic) = $0.content { topic } else { nil }
         } : []
+      // The chips scroll to the screen's edges, but start at the reading column's leading edge,
+      // under the segments, on an iPad as on a phone.
       return ScrollView(.horizontal) {
-        HStack(spacing: 8) {
+        HStack(spacing: ReadingStyle.columnSpacing) {
           chip(String(localized: "All"), id: nil)
           ForEach(names, id: \.id) { chip($0.name, id: $0.id) }
           if topics.phase == .opening || topics.state?.loads[.refresh].isLoading == true {
             ProgressView()
           }
         }
+        .controlSize(.regular).buttonBorderShape(.capsule)
         .padding(.horizontal, ReadingStyle.pageInset)
       }
       .scrollIndicators(.hidden)
+      .frame(maxWidth: ReadingStyle.readingWidth).frame(maxWidth: .infinity)
       .accessibilityIdentifier("communities-topics")
     }
 
-    /// Regular-size capsules with a 30 pt title reach a 44 pt touch height.
-    private func chipTitle(_ title: String) -> some View {
-      Text(title).frame(minHeight: 30)
-    }
-
+    /// The chosen topic is the prominent capsule; the others are bordered.
     @ViewBuilder private func chip(_ title: String, id: String?) -> some View {
       if topic == id {
-        Button {
-          topic = id
-        } label: {
-          chipTitle(title)
-        }.buttonStyle(.borderedProminent)
+        Button(title) { topic = id }.buttonStyle(.borderedProminent)
+          .accessibilityAddTraits(.isSelected)
       } else {
-        Button {
-          topic = id
-        } label: {
-          chipTitle(title)
-        }.buttonStyle(.bordered)
+        Button(title) { topic = id }.buttonStyle(.bordered)
       }
     }
   }
@@ -215,27 +207,27 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
     @State private var visited: Set<Bool> = [false]
 
     var body: some View {
-      VStack(spacing: 0) {
+      ZStack {
+        ForEach(Array(visited).sorted { !$0 && $1 }, id: \.self) { moderators in
+          TimelinePageView(
+            query: query(moderators), account: account, reader: reading.reader,
+            images: reading.images, environment: reading.network.environment,
+            seen: reading.seen
+          )
+          .ownsNavigationChrome(false)
+          .environment(\.timelinePageVisible, active && self.moderators == moderators)
+          .opacity(self.moderators == moderators ? 1 : 0)
+          .allowsHitTesting(self.moderators == moderators)
+          .accessibilityHidden(self.moderators != moderators)
+        }
+      }
+      .pageSegments {
         Picker("Members", selection: $moderators) {
           Text("All").tag(false)
           Text("Moderators").tag(true)
         }
-        .categoryPickerStyle().padding(.vertical, 6).readingColumn()
+        .categoryPickerStyle().readingColumn()
         .accessibilityIdentifier("community-members-mode")
-        ZStack {
-          ForEach(Array(visited).sorted { !$0 && $1 }, id: \.self) { moderators in
-            TimelinePageView(
-              query: query(moderators), account: account, reader: reading.reader,
-              images: reading.images, environment: reading.network.environment,
-              seen: reading.seen
-            )
-            .ownsNavigationChrome(false)
-            .environment(\.timelinePageVisible, active && self.moderators == moderators)
-            .opacity(self.moderators == moderators ? 1 : 0)
-            .allowsHitTesting(self.moderators == moderators)
-            .accessibilityHidden(self.moderators != moderators)
-          }
-        }
       }
       .stackedTimelineNavigation(query: nil, account: account)
       .onChange(of: moderators) { visited.insert(moderators) }
@@ -268,30 +260,7 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
     }
 
     var body: some View {
-      VStack(spacing: 0) {
-        HStack(spacing: 8) {
-          // Clearing empties the field for a new word; the results stay until it is searched.
-          CapsuleSearchField(
-            Text("Search this community"), text: $text, focus: $focused,
-            fieldIdentifier: "community-search-text",
-            clearIdentifier: "community-search-text-clear", submit: submit,
-            clear: {
-              text = ""
-              focused = true
-            })
-          Button(action: submit) {
-            Text("Search").minimumTapTarget()
-          }
-          .fixedSize()
-        }
-        .padding(.vertical, 6)
-        .readingColumn()
-        Picker("Sort", selection: $sort) {
-          Text("Top").tag("top")
-          Text("Latest").tag("latest")
-        }
-        .categoryPickerStyle().padding(.vertical, 6).readingColumn()
-        .accessibilityIdentifier("community-search-sort")
+      Group {
         if submitted.isEmpty {
           ContentUnavailableView(
             "Search this community", systemImage: "magnifyingglass",
@@ -308,6 +277,34 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
           )
           // A new search or order replaces the page's query in place, as any page input does.
         }
+      }
+      .pageSegments {
+        // The field searches from the keyboard; the order is a menu at the row's end, as every
+        // other order is, not a second row of segments.
+        HStack(spacing: ReadingStyle.cardInset) {
+          // Clearing empties the field for a new word; the results stay until it is searched.
+          CapsuleSearchField(
+            Text("Search this community"), text: $text, focus: $focused,
+            fieldIdentifier: "community-search-text",
+            clearIdentifier: "community-search-text-clear", submit: submit,
+            clear: {
+              text = ""
+              focused = true
+            })
+          Menu {
+            Picker("Sort", selection: $sort) {
+              Text("Top").tag("top")
+              Text("Latest").tag("latest")
+            }
+          } label: {
+            MenuValueLabel { Text(sort == "top" ? "Top" : "Latest") }.font(.subheadline)
+          }
+          .fixedSize()
+          .accessibilityLabel(Text("Sort"))
+          .accessibilityValue(Text(sort == "top" ? "Top" : "Latest"))
+          .accessibilityIdentifier("community-search-sort")
+        }
+        .readingColumn()
       }
       .onAppear { if submitted.isEmpty { focused = true } }
     }

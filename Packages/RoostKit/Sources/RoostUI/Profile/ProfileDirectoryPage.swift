@@ -38,7 +38,7 @@ struct ProfileDirectoryPage: View {
       if selection == .following, user.userID == owner.id.userID {
         ToolbarItem(placement: .primaryAction) {
           NavigationLink(value: AppRoute.connectPeople) {
-            Label("Discover people", systemImage: "safari")
+            Label("Discover people", systemImage: "person.badge.plus")
           }
           .accessibilityIdentifier("following-discover-people")
         }

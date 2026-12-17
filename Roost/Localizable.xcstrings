@@ -12208,7 +12208,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "最近"
+            "value": "最新"
           }
         }
       }
@@ -16072,7 +16072,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "热门"
+            "value": "最受欢迎"
           }
         }
       }
@@ -16761,6 +16761,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已经发布到 X 的帖子会保留。"
+          }
+        }
+      }
+    },
+    "Posts from": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posts from"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帖子来自"
           }
         }
       }
@@ -27280,7 +27296,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "热门"
+            "value": "正在流行"
           }
         }
       }

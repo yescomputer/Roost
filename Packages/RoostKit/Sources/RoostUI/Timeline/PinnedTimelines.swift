@@ -37,12 +37,24 @@ public nonisolated struct PinnedTimelineItem: Sendable, Hashable, Identifiable {
 }
 
 struct PinnedTimelineIcon: View {
-  let item: PinnedTimelineItem
+  let symbol: String
+  let identifier: String
+  init(item: PinnedTimelineItem) {
+    symbol = item.symbol
+    identifier = "pinned-type-" + item.id
+  }
+  /// A custom source's row, beside the directory's lists, communities and topics.
+  init(customSource id: UUID) {
+    symbol = "antenna.radiowaves.left.and.right"
+    identifier = "custom-source-type-" + id.uuidString
+  }
+  /// The space between the symbol and the row's title, on every page that lists timelines.
+  static let spacing = ReadingStyle.columnSpacing
   var body: some View {
     // One text style for every symbol keeps their weight and optical size equal; a resizable
     // symbol would stretch each glyph to the frame by its own aspect ratio.
-    Image(systemName: item.symbol).font(.title3).imageScale(.medium)
+    Image(systemName: symbol).font(.title3).imageScale(.medium)
       .foregroundStyle(.primary).frame(width: 36, height: ReadingStyle.minimumTap)
-      .accessibilityIdentifier("pinned-type-" + item.id)
+      .accessibilityIdentifier(identifier)
   }
 }

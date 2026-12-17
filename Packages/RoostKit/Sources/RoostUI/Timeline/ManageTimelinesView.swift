@@ -17,7 +17,10 @@
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.readingServices.preferences) private var preferences
     @State private var directory = TimelinePageModel()
+    /// Counts pin changes X confirmed, for one haptic each.
+    @State private var confirmedPinChanges = 0
     @State private var search = ""
     @State private var order: PinnedOrderDraft?
     @State private var requestedAt: ContinuousClock.Instant?
@@ -75,21 +78,26 @@
               row(item, pinned: true, changeable: canChange(item, pinned: true, availableRoutes))
             }
             if pinned.isEmpty { InlineState(empty: Text("No pinned timelines yet.")) }
-          } header: {
-            HStack {
-              Text("Pinned timelines")
-              Spacer()
+            if pinned.count > 1 {
+              // Reordering is its own page: the order is a draft saved to X in one write and
+              // checked against the latest order, while pins here change one at a time.
               Button {
                 order = PinnedOrderDraft(owner: owner)
               } label: {
-                Text("Edit").minimumTapTarget()
+                HStack {
+                  Text("Change order").foregroundStyle(Color.primary)
+                  Spacer(minLength: ReadingStyle.columnSpacing)
+                  Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
               }
-              .disabled(
-                !currentOwner || model.busy || !model.current || !model.complete
-                  || pinned.count < 2
-              )
+              .disabled(!currentOwner || model.busy || !model.current || !model.complete)
               .accessibilityIdentifier("manage-timelines-edit")
             }
+          } header: {
+            Text("Pinned timelines")
           }
           if !customModel.sources(owner: owner).isEmpty {
             customSourcesSection
@@ -145,18 +153,8 @@
         .searchable(text: $search, prompt: Text("Search timelines"))
         .navigationTitle("Timelines")
         .navigationBarTitleDisplayMode(.inline)
+        // Adding a custom source is a row of its section; the bar keeps only Done.
         .toolbar {
-          if customModel.available {
-            ToolbarItem(placement: .topBarLeading) {
-              Button {
-                sniffing = true
-              } label: {
-                Label("Add custom source", systemImage: "antenna.radiowaves.left.and.right")
-              }
-              .disabled(customModel.busy)
-              .accessibilityIdentifier("manage-timelines-sniff")
-            }
-          }
           ToolbarItem(placement: .confirmationAction) {
             ModalDoneButton { dismiss() }.disabled(model.busy)
               .accessibilityIdentifier("manage-timelines-done")
@@ -186,6 +184,9 @@
           Button("Cancel", role: .cancel) { renamingSource = nil }
         }
         .interactiveDismissDisabled(model.busy || customModel.busy)
+        .sensoryFeedback(trigger: confirmedPinChanges) { _, _ in
+          preferences?.haptics == false ? nil : .success
+        }
       }
       .task(id: owner) {
         requestedAt = .now
@@ -244,19 +245,15 @@
     }
 
     private func customRow(_ source: CustomTimelineSource) -> some View {
-      HStack(spacing: 12) {
+      HStack(spacing: PinnedTimelineIcon.spacing) {
         if !dynamicType.isAccessibilitySize {
-          Image(systemName: "antenna.radiowaves.left.and.right")
-            .font(.title3)
-            .imageScale(.medium)
-            .foregroundStyle(.primary)
-            .frame(width: 36, height: ReadingStyle.minimumTap)
+          PinnedTimelineIcon(customSource: source.id)
         }
         Button {
           openCustomSource?(source)
           dismiss()
         } label: {
-          VStack(alignment: .leading, spacing: 2) {
+          VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
             Text(verbatim: source.title)
               .foregroundStyle(.primary)
             Text(verbatim: source.operationName)
@@ -270,15 +267,14 @@
         .accessibilityIdentifier("custom-source-open-" + source.id.uuidString)
 
         Button {
-          Task {
-            await customModel.setPinned(
-              id: source.id, pinned: !source.pinnedToHome, owner: owner)
-          }
+          togglePin(source)
         } label: {
-          Image(systemName: source.pinnedToHome ? "pin.slash.fill" : "pin.fill")
+          // The app's one pin pair, as in the menus and on list and community pages: what a tap
+          // does, in the accent. Unpinning is not destructive, so it takes no warning colour.
+          Image(systemName: source.pinnedToHome ? "pin.slash" : "pin")
             .font(.body)
-            .foregroundStyle(source.pinnedToHome ? Color.orange : readingAccent)
-            .frame(minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap)
+            .foregroundStyle(readingAccent)
+            .minimumTapTarget()
         }
         .buttonStyle(.borderless)
         .disabled(customModel.busy)
@@ -301,7 +297,7 @@
         } label: {
           Label("Rename", systemImage: "pencil")
         }
-        .tint(.blue)
+        .tint(readingAccent)
         .accessibilityIdentifier("custom-source-rename-" + source.id.uuidString)
       }
       .contextMenu {
@@ -312,10 +308,7 @@
           Label("Open timeline", systemImage: "arrow.up.right.square")
         }
         Button {
-          Task {
-            await customModel.setPinned(
-              id: source.id, pinned: !source.pinnedToHome, owner: owner)
-          }
+          togglePin(source)
         } label: {
           Label(
             source.pinnedToHome ? "Unpin from Home" : "Pin to Home",
@@ -334,6 +327,18 @@
         }
       }
       .accessibilityElement(children: .contain)
+    }
+
+    private func togglePin(_ source: CustomTimelineSource) {
+      Task {
+        let pinned = !source.pinnedToHome
+        await customModel.setPinned(id: source.id, pinned: pinned, owner: owner)
+        if customModel.sources(owner: owner).first(where: { $0.id == source.id })?.pinnedToHome
+          == pinned
+        {
+          confirmedPinChanges &+= 1
+        }
+      }
     }
 
     @ViewBuilder private func directorySections(
@@ -370,8 +375,8 @@
     private func row(_ item: PinnedTimelineItem, pinned: Bool, changeable: Bool) -> some View {
       let layout =
         dynamicType.isAccessibilitySize
-        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-        : AnyLayout(HStackLayout(spacing: 12))
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: ReadingStyle.columnSpacing))
+        : AnyLayout(HStackLayout(spacing: PinnedTimelineIcon.spacing))
       return layout {
         if !dynamicType.isAccessibilitySize {
           PinnedTimelineIcon(item: item)
@@ -386,14 +391,16 @@
               } else {
                 await model.pin(target, owner: owner, title: item.title)
               }
+              if model.isPinned(target) != pinned { confirmedPinChanges &+= 1 }
             }
           } label: {
             // Removing and adding read apart at a glance, as in the system's edit controls.
+            // A control that can't change now reads in the disabled colour, once.
             Image(systemName: pinned ? "minus.circle.fill" : "plus.circle.fill")
               .font(.title2)
-              .foregroundStyle(pinned ? Color.red : Color.green)
-              .opacity(changeable ? 1 : 0.4)
-              .frame(minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap)
+              .foregroundStyle(
+                changeable ? (pinned ? Color.red : Color.green) : Color(uiColor: .tertiaryLabel))
+              .minimumTapTarget()
           }
           .buttonStyle(.borderless)
           .accessibilityIdentifier((pinned ? "manage-unpin-" : "manage-pin-") + item.id)

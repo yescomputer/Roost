@@ -533,8 +533,12 @@ public actor TimelineStore {
       &state, account: archive.query.account, readStartedAt: nil,
       additionalDeletions: archive.deletedLists ?? [])
     state.fetchedAt = archive.fetchedAt
+    var replayedViewport = archive.viewport
+    if archive.query.flattensMediaModules {
+      Self.flattenLegacyMediaModules(in: &state, viewport: &replayedViewport)
+    }
     state.viewport =
-      archive.viewport.flatMap { anchor in
+      replayedViewport.flatMap { anchor in
         state.entries.contains { $0.id.entryID == anchor.entryID } ? anchor : nil
       } ?? state.entries.first.map { ViewportAnchor(entryID: $0.id.entryID, offset: 0) }
     state.effect = .none
@@ -555,6 +559,87 @@ public actor TimelineStore {
     publishAffected(
       account: archive.query.account, posts: prepared.changedPosts, users: prepared.changedUsers,
       including: [ticket.binding.slotID])
+  }
+
+  private static func isFlattenableMediaModule(_ entry: TimelineEntry) -> Bool {
+    guard case .module = entry.content,
+      entry.purpose == nil,
+      entry.moduleTitle == nil,
+      entry.connectsPeople == nil
+    else { return false }
+    return true
+  }
+
+  /// Expands pre-flattening cached media-list modules into individual entries on replay so
+  /// restored pages match fresh normalization and subsequent `TimelineAddToModule` continuations
+  /// neither duplicate posts nor drop earlier items when removing the legacy module ID.
+  private static func flattenLegacyMediaModules(
+    in state: inout TimelineState, viewport: inout ViewportAnchor?
+  ) {
+    guard state.entries.contains(where: isFlattenableMediaModule) else { return }
+    var seenIDs: Set<String> = []
+    var flattened: [TimelineEntry] = []
+    var firstChildByModule: [String: String] = [:]
+    flattened.reserveCapacity(state.entries.count)
+    for entry in state.entries {
+      if isFlattenableMediaModule(entry), case .module(let children) = entry.content {
+        for child in children where seenIDs.insert(child.id).inserted {
+          if firstChildByModule[entry.id.entryID] == nil {
+            firstChildByModule[entry.id.entryID] = child.id
+          }
+          flattened.append(
+            TimelineEntry(
+              id: EntryIdentity(query: state.query, entryID: child.id),
+              sortIndex: entry.sortIndex,
+              content: .item(child.content),
+              pinned: entry.pinned,
+              feedback: child.feedback))
+        }
+        if let unread = state.unreadEntries.removeValue(forKey: entry.id.entryID) {
+          for child in children where state.unreadEntries[child.id] == nil {
+            state.unreadEntries[child.id] = unread
+          }
+        }
+        if let gaps = state.windowGaps.removeValue(forKey: entry.id.entryID) {
+          for gapID in gaps {
+            let target =
+              gapID == entry.id.entryID ? (firstChildByModule[entry.id.entryID] ?? gapID) : gapID
+            if seenIDs.contains(target) {
+              state.windowGaps[target, default: []].insert(target)
+            }
+          }
+        }
+      } else if seenIDs.insert(entry.id.entryID).inserted {
+        flattened.append(entry)
+      }
+    }
+    state.entries = flattened
+    state.unreadEntries = state.unreadEntries.filter { seenIDs.contains($0.key) }
+    if let anchor = viewport, let mapped = firstChildByModule[anchor.entryID] {
+      viewport = ViewportAnchor(entryID: mapped, offset: 0)
+    }
+    func remap(_ checkpoint: TimelineWindowCheckpoint) -> TimelineWindowCheckpoint? {
+      guard let firstChild = firstChildByModule[checkpoint.entryID] else { return checkpoint }
+      if case .module = checkpoint.direction { return nil }
+      let target = checkpoint.childID ?? firstChild
+      let updated = TimelineWindowCheckpoint(
+        direction: checkpoint.direction, cursor: checkpoint.cursor,
+        entryID: target, childID: nil)
+      return updated.isValid ? updated : nil
+    }
+    var remappedCheckpoints: [TimelineWindowCheckpoint] = []
+    for checkpoint in state.windowCheckpoints {
+      if let updated = remap(checkpoint), !remappedCheckpoints.contains(updated) {
+        remappedCheckpoints.append(updated)
+      }
+    }
+    state.windowCheckpoints = remappedCheckpoints
+    state.earlierWindow = state.earlierWindow.flatMap { remap($0) }.flatMap {
+      remappedCheckpoints.contains($0) ? $0 : nil
+    }
+    state.laterWindow = state.laterWindow.flatMap { remap($0) }.flatMap {
+      remappedCheckpoints.contains($0) ? $0 : nil
+    }
   }
 
   public func archive(_ binding: TimelineBinding) throws -> TimelineArchive {

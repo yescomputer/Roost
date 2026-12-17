@@ -1317,4 +1317,419 @@ struct NormalizerTests {
     #expect(entries.count == 1)
     #expect(result.issues.contains { $0.reason == .missingIdentity })
   }
+
+  @Test func mediaListFixturesFlattenModulesAndContinuationsInOrder() async throws {
+    let account = AccountID(userID: "SYNTHETIC")
+    let searchPath = ["data", "search_by_raw_query", "search_timeline", "timeline"]
+    let profilePath = ["data", "user", "result", "timeline", "timeline"]
+    let communityPath = [
+      "data", "communityResults", "result", "community_media_timeline", "timeline",
+    ]
+
+    func loadPayload(_ dir: String, _ name: String) throws -> JSONValue {
+      let url = try #require(
+        Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures/\(dir)")
+      )
+      let fixture = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: url))
+      return try #require(fixture.at(["payload"]))
+    }
+
+    func rawModuleInfo(
+      in payload: JSONValue, path: [String]
+    ) throws -> (moduleID: String, sortIndex: String?, itemIDs: [String]) {
+      let insts = try #require(payload.at(path + ["instructions"])?.arrayValue)
+      for ins in insts {
+        let kind = ins.at(["type"])?.stringValue ?? ins.at(["__typename"])?.stringValue
+        if kind == "TimelineAddEntries" {
+          for raw in ins.at(["entries"])?.arrayValue ?? [] {
+            let content = raw.at(["content"])
+            let ct =
+              content?.at(["__typename"])?.stringValue ?? content?.at(["entryType"])?.stringValue
+            if ct == "TimelineTimelineModule" {
+              let id = try #require(raw.at(["entryId"])?.stringValue)
+              let sort = raw.at(["sortIndex"])?.stringValue
+              let items = (content?.at(["items"])?.arrayValue ?? []).compactMap {
+                $0.at(["entryId"])?.stringValue
+              }
+              return (id, sort, items)
+            }
+          }
+        } else if kind == "TimelineAddToModule" {
+          let id = try #require(ins.at(["moduleEntryId"])?.stringValue)
+          let items = (ins.at(["moduleItems"])?.arrayValue ?? []).compactMap {
+            $0.at(["entryId"])?.stringValue
+          }
+          return (id, nil, items)
+        }
+      }
+      throw NormalizationError.malformedInstructions
+    }
+
+    func nonCursorEntries(in instructions: [TimelineInstruction]) -> [TimelineEntry] {
+      instructions.flatMap { inst -> [TimelineEntry] in
+        guard case .add(let items) = inst else { return [] }
+        return items.filter {
+          if case .item(.cursor) = $0.content { return false }
+          return true
+        }
+      }
+    }
+
+    let cases:
+      [(String, String, [String], QueryIdentity, TimelineResponseShape, LoadDirection, Int)] = [
+        (
+          "XGQL-398", "search-videos-roost", searchPath,
+          QueryIdentity(account: account, timeline: .search, child: "video", filter: "q"),
+          .urt, .refresh, 48
+        ),
+        (
+          "XGQL-398", "search-videos-older-roost", searchPath,
+          QueryIdentity(account: account, timeline: .search, child: "video", filter: "q"),
+          .urt, .append, 47
+        ),
+        (
+          "XGQL-398", "search-photos-roost", searchPath,
+          QueryIdentity(account: account, timeline: .search, child: "image", filter: "q"),
+          .urt, .refresh, 48
+        ),
+        (
+          "XGQL-398", "search-photos-web", searchPath,
+          QueryIdentity(account: account, timeline: .search, child: "image", filter: "q"),
+          .urt, .refresh, 48
+        ),
+        (
+          "XGQL-398", "search-photos-older-roost", searchPath,
+          QueryIdentity(account: account, timeline: .search, child: "image", filter: "q"),
+          .urt, .append, 46
+        ),
+        (
+          "RWEB-023", "profile-public-web", profilePath,
+          QueryIdentity(
+            account: account, timeline: .user, owner: "u1", child: "media", filter: "photos"),
+          .urt, .refresh, 17
+        ),
+        (
+          "RWEB-023", "profile-public-older-web", profilePath,
+          QueryIdentity(
+            account: account, timeline: .user, owner: "u1", child: "media", filter: "photos"),
+          .urt, .append, 12
+        ),
+        (
+          "RWEB-052", "media-first-web", communityPath,
+          QueryIdentity(account: account, timeline: .communityMedia, owner: "c1"),
+          .scopedDirectory, .refresh, 30
+        ),
+        (
+          "RWEB-052", "media-next-web", communityPath,
+          QueryIdentity(account: account, timeline: .communityMedia, owner: "c1"),
+          .scopedDirectory, .append, 30
+        ),
+      ]
+
+    var saved: [String: (NormalizedBatch, [String])] = [:]
+    for (dir, name, path, query, shape, direction, expectedCount) in cases {
+      let payload = try loadPayload(dir, name)
+      let raw = try rawModuleInfo(in: payload, path: path)
+      #expect(raw.itemIDs.count == expectedCount)
+      let batch = try await shape.normalize(
+        payload,
+        profile: try NormalizationProfile(
+          name: name, version: 1, timelinePath: path, indexUnit: .unicodeScalar),
+        context: NormalizationContext(query: query, direction: direction, responseRevision: name))
+      let flat = nonCursorEntries(in: batch.patch.instructions)
+      #expect(flat.count == expectedCount)
+      #expect(flat.map(\.id.entryID) == raw.itemIDs)
+      #expect(flat.allSatisfy { if case .item = $0.content { true } else { false } })
+      #expect(batch.patch.instructions.contains(.remove([raw.moduleID])))
+      #expect(
+        !batch.patch.instructions.contains {
+          if case .addToModule = $0 { true } else { false }
+        })
+      if let sort = raw.sortIndex {
+        #expect(flat.allSatisfy { $0.sortIndex == sort })
+      }
+      saved[name] = (batch, raw.itemIDs)
+    }
+
+    // Sequential refresh -> append preserves exact order without modules for profile & community.
+    for (first, next) in [
+      ("profile-public-web", "profile-public-older-web"),
+      ("media-first-web", "media-next-web"),
+    ] {
+      let (firstBatch, firstIDs) = try #require(saved[first])
+      let (nextBatch, nextIDs) = try #require(saved[next])
+      let query = firstBatch.patch.query
+      let afterFirst = try TimelineReducer.apply(firstBatch.patch, to: TimelineState(query: query))
+      let afterNext = try TimelineReducer.apply(nextBatch.patch, to: afterFirst)
+      #expect(afterNext.entries.map(\.id.entryID) == firstIDs + nextIDs)
+    }
+
+    // Prepend continuation puts incoming items at the top in order.
+    let videoQuery = QueryIdentity(account: account, timeline: .search, child: "video", filter: "q")
+    let prependPayload: JSONValue = .object([
+      "instructions": .array([
+        .object([
+          "type": .string("TimelineAddToModule"),
+          "moduleEntryId": .string("mod-1"),
+          "prepend": .bool(true),
+          "moduleItems": .array([
+            .object([
+              "entryId": .string("new-1"),
+              "item": .object([
+                "itemContent": .object([
+                  "__typename": .string("TimelineTweet"),
+                  "tweet_results": .object(["result": post("p-new-1")]),
+                ])
+              ]),
+            ]),
+            .object([
+              "entryId": .string("new-2"),
+              "item": .object([
+                "itemContent": .object([
+                  "__typename": .string("TimelineTweet"),
+                  "tweet_results": .object(["result": post("p-new-2")]),
+                ])
+              ]),
+            ]),
+          ]),
+        ])
+      ])
+    ])
+    let prependBatch = try await TimelineNormalizer.normalize(
+      prependPayload,
+      profile: try NormalizationProfile(
+        name: "p", version: 1, timelinePath: [], indexUnit: .unicodeScalar),
+      context: NormalizationContext(query: videoQuery, direction: .prepend, responseRevision: "p"))
+    var base = TimelineState(query: videoQuery)
+    base.entries = [
+      TimelineEntry(
+        id: EntryIdentity(query: videoQuery, entryID: "old-1"), sortIndex: "1",
+        content: .item(.label("old")))
+    ]
+    let afterPrepend = try TimelineReducer.apply(prependBatch.patch, to: base)
+    #expect(afterPrepend.entries.map(\.id.entryID) == ["new-1", "new-2", "old-1"])
+  }
+
+  @Test func nonMediaAndRecommendationModulesRemainUnflattened() async throws {
+    let account = AccountID(userID: "SYNTHETIC")
+    let replyURL = try #require(
+      Bundle.module.url(
+        forResource: "reply-recent-first", withExtension: "json", subdirectory: "Fixtures/XGQL-440")
+    )
+    let replyFixture = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: replyURL))
+    let replyQuery = QueryIdentity(
+      account: account, timeline: .post, owner: "SYNTHETIC", sort: "recent")
+    let replyBatch = try await TimelineNormalizer.normalize(
+      try #require(replyFixture.at(["payload"])),
+      profile: try NormalizationProfile(
+        name: "reply", version: 1,
+        timelinePath: ["data", "threaded_conversation_with_injections_v2"],
+        indexUnit: .unicodeScalar),
+      context: NormalizationContext(query: replyQuery, direction: .refresh, responseRevision: "r"))
+    let replyModules = replyBatch.patch.instructions.flatMap { inst -> [TimelineEntry] in
+      guard case .add(let items) = inst else { return [] }
+      return items.filter { if case .module = $0.content { true } else { false } }
+    }
+    #expect(!replyModules.isEmpty)
+
+    func moduleResponse(whoToFollow: Bool) -> JSONValue {
+      var content: [String: JSONValue] = [
+        "__typename": .string("TimelineTimelineModule"),
+        "items": .array([
+          .object([
+            "entryId": .string("child-1"),
+            "item": .object([
+              "itemContent": .object([
+                "__typename": .string("TimelineTweet"),
+                "tweet_results": .object(["result": post("p-1")]),
+              ])
+            ]),
+          ])
+        ]),
+      ]
+      if whoToFollow {
+        content["clientEventInfo"] = .object([
+          "component": .string("suggest_who_to_follow"),
+          "details": .object([
+            "timelinesDetails": .object(["injectionType": .string("WhoToFollow")])
+          ]),
+        ])
+      }
+      return .object([
+        "instructions": .array([
+          .object([
+            "type": .string("TimelineAddEntries"),
+            "entries": .array([
+              .object([
+                "entryId": .string("mod-1"),
+                "sortIndex": .string("100"),
+                "content": .object(content),
+              ])
+            ]),
+          ])
+        ])
+      ])
+    }
+
+    let profile = try NormalizationProfile(
+      name: "m", version: 1, timelinePath: [], indexUnit: .unicodeScalar)
+    let keptQueries = [
+      QueryIdentity(account: account, timeline: .home, sort: "ranked"),
+      QueryIdentity(account: account, timeline: .search, child: nil, filter: "q"),
+      QueryIdentity(account: account, timeline: .search, child: "live", filter: "q"),
+      QueryIdentity(account: account, timeline: .user, owner: "u1"),
+      QueryIdentity(account: account, timeline: .user, owner: "u1", child: "replies"),
+      QueryIdentity(account: account, timeline: .explore),
+    ]
+    for query in keptQueries {
+      let batch = try await TimelineNormalizer.normalize(
+        moduleResponse(whoToFollow: false), profile: profile,
+        context: NormalizationContext(query: query, direction: .refresh, responseRevision: "m"))
+      let entries = batch.patch.instructions.flatMap { inst -> [TimelineEntry] in
+        if case .add(let items) = inst { return items }
+        return []
+      }
+      #expect(entries.count == 1)
+      #expect({ if case .module = entries[0].content { true } else { false } }())
+    }
+
+    let wtfBatch = try await TimelineNormalizer.normalize(
+      moduleResponse(whoToFollow: true), profile: profile,
+      context: NormalizationContext(
+        query: QueryIdentity(account: account, timeline: .search, child: "video", filter: "q"),
+        direction: .refresh, responseRevision: "wtf"))
+    let wtfEntries = wtfBatch.patch.instructions.flatMap { inst -> [TimelineEntry] in
+      if case .add(let items) = inst { return items }
+      return []
+    }
+    #expect(wtfEntries.count == 1)
+    #expect(wtfEntries[0].purpose == .followRecommendation)
+  }
+
+  @Test func legacyCachedMediaModuleReplaysFlatAndAvoidsDuplicatesOnRefreshAndAppend() async throws
+  {
+    let owner = AccountRef(id: AccountID(userID: "SYNTHETIC"), sessionGeneration: 1)
+    let query = QueryIdentity(
+      account: owner.id, timeline: .user, owner: "u1", child: "media", filter: "photos")
+    let legacyModule = TimelineEntry(
+      id: EntryIdentity(query: query, entryID: "grid-mod"),
+      sortIndex: "500",
+      content: .module([
+        TimelineModuleItem(
+          id: "c1", content: .post(.present(PostIdentity(postID: "p1")), repost: nil)),
+        TimelineModuleItem(
+          id: "c2", content: .post(.present(PostIdentity(postID: "p2")), repost: nil)),
+      ]))
+    let seedStore = TimelineStore()
+    let seedBinding = try await seedStore.bind(slotID: UUID(), query: query, account: owner)
+    let seedTicket = try await seedStore.begin(.refresh, binding: seedBinding)
+    let seedBatch = NormalizedBatch(
+      entities: EntityDelta(),
+      patch: TimelinePatch(
+        query: query, direction: .refresh, instructions: [.clear, .add([legacyModule])],
+        cursors: [.bottom: .value(TimelineCursor(token: "cur-1"))]),
+      issues: [])
+    try await seedStore.commit(
+      seedBatch, ticket: seedTicket,
+      lease: RequestLease(
+        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
+        queryGeneration: seedTicket.generation))
+    try await seedStore.setViewport(
+      ViewportAnchor(entryID: "grid-mod", offset: 40), binding: seedBinding)
+    let archive = try await seedStore.archive(seedBinding)
+    let legacyState = try await seedStore.snapshot(seedBinding).state
+
+    let store = TimelineStore()
+    let binding = try await store.bind(slotID: UUID(), query: query, account: owner)
+    let replayTicket = try await store.beginReplay(binding)
+    try await store.replay(archive, ticket: replayTicket)
+    let replayed = try await store.snapshot(binding)
+    #expect(replayed.state.entries.map(\.id.entryID) == ["c1", "c2"])
+    #expect(replayed.state.viewport == ViewportAnchor(entryID: "c1", offset: 0))
+
+    // Append with overlapping c2 and new c3 via TimelineAddToModule preserves c1 and avoids dupes.
+    let profile = try NormalizationProfile(
+      name: "c", version: 1, timelinePath: [], indexUnit: .unicodeScalar)
+    let appendPayload: JSONValue = .object([
+      "instructions": .array([
+        .object([
+          "type": .string("TimelineAddToModule"),
+          "moduleEntryId": .string("grid-mod"),
+          "moduleItems": .array([
+            .object([
+              "entryId": .string("c2"),
+              "item": .object([
+                "itemContent": .object([
+                  "__typename": .string("TimelineTweet"),
+                  "tweet_results": .object(["result": post("p2")]),
+                ])
+              ]),
+            ]),
+            .object([
+              "entryId": .string("c3"),
+              "item": .object([
+                "itemContent": .object([
+                  "__typename": .string("TimelineTweet"),
+                  "tweet_results": .object(["result": post("p3")]),
+                ])
+              ]),
+            ]),
+          ]),
+        ])
+      ])
+    ])
+    let appendBatch = try await TimelineNormalizer.normalize(
+      appendPayload, profile: profile,
+      context: NormalizationContext(query: query, direction: .append, responseRevision: "a"))
+    let appendTicket = try await store.begin(.append, binding: binding)
+    let lease = RequestLease(
+      credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
+      queryGeneration: appendTicket.generation)
+    try await store.commit(appendBatch, ticket: appendTicket, lease: lease)
+    let appended = try await store.snapshot(binding)
+    #expect(appended.state.entries.map(\.id.entryID) == ["c1", "c2", "c3"])
+
+    // Refresh without TimelineClearCache directly against legacy module removes it without dupes.
+    let refreshPayload: JSONValue = .object([
+      "instructions": .array([
+        .object([
+          "type": .string("TimelineAddEntries"),
+          "entries": .array([
+            .object([
+              "entryId": .string("grid-mod"),
+              "sortIndex": .string("501"),
+              "content": .object([
+                "__typename": .string("TimelineTimelineModule"),
+                "items": .array([
+                  .object([
+                    "entryId": .string("c0"),
+                    "item": .object([
+                      "itemContent": .object([
+                        "__typename": .string("TimelineTweet"),
+                        "tweet_results": .object(["result": post("p0")]),
+                      ])
+                    ]),
+                  ]),
+                  .object([
+                    "entryId": .string("c1"),
+                    "item": .object([
+                      "itemContent": .object([
+                        "__typename": .string("TimelineTweet"),
+                        "tweet_results": .object(["result": post("p1")]),
+                      ])
+                    ]),
+                  ]),
+                ]),
+              ]),
+            ])
+          ]),
+        ])
+      ])
+    ])
+    let refreshBatch = try await TimelineNormalizer.normalize(
+      refreshPayload, profile: profile,
+      context: NormalizationContext(query: query, direction: .refresh, responseRevision: "r"))
+    let refreshed = try TimelineReducer.apply(refreshBatch.patch, to: legacyState)
+    #expect(refreshed.entries.map(\.id.entryID) == ["c0", "c1"])
+  }
 }

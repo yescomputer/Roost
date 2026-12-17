@@ -66,12 +66,73 @@ public enum TimelineNormalizer {
 extension NormalizationState {
   /// X ends a timeline in both directions with one `TopAndBottom` terminate instruction.
   mutating func instructions(_ value: JSONValue) throws -> [TimelineInstruction] {
-    if type(value) == "TimelineTerminateTimeline",
-      value.at(["direction"])?.stringValue?.lowercased() == "topandbottom"
-    {
-      return [.terminate(.prepend), .terminate(.append)]
+    if PromotedContent.containsMarker(value, excludingModuleChildren: true) { return [] }
+    guard let type = type(value) else {
+      issue(.invalidItem, ["instructions", "__typename"])
+      return []
     }
-    return try instruction(value).map { [$0] } ?? []
+    switch type {
+    case "TimelineTerminateTimeline"
+    where value.at(["direction"])?.stringValue?.lowercased() == "topandbottom":
+      return [.terminate(.prepend), .terminate(.append)]
+    case "TimelineAddEntries":
+      guard let entries = value.at(["entries"])?.arrayValue else {
+        issue(.invalidItem, [type, "entries"])
+        return []
+      }
+      var result: [TimelineEntry] = []
+      var removedModuleIDs: [String] = []
+      for raw in entries {
+        guard consumedEntries < profile.maximumEntries else {
+          issue(.budgetExceeded, ["entries"])
+          break
+        }
+        guard let item = try entry(raw) else { continue }
+        if shouldFlattenMediaModule(item), case .module(let children) = item.content {
+          removedModuleIDs.append(item.id.entryID)
+          result.append(contentsOf: flatten(children, sortIndex: item.sortIndex))
+        } else {
+          result.append(item)
+        }
+      }
+      return removedModuleIDs.isEmpty ? [.add(result)] : [.remove(removedModuleIDs), .add(result)]
+    case "TimelineAddToModule":
+      let id = pick(value, [["module_entry_id"], ["moduleEntryId"]])?.stringValue
+      let values = pick(value, [["module_items"], ["moduleItems"]])?.arrayValue
+      guard let id, let values else {
+        issue(.invalidItem, [type])
+        return []
+      }
+      let children = try moduleItems(values, owner: id)
+      if context.query.flattensMediaModules {
+        return [.remove([id]), .add(flatten(children, sortIndex: ""))]
+      }
+      return [
+        .addToModule(id, children, prepend: value.at(["prepend"])?.boolValue ?? false)
+      ]
+    default:
+      return try instruction(value).map { [$0] } ?? []
+    }
+  }
+
+  private func shouldFlattenMediaModule(_ entry: TimelineEntry) -> Bool {
+    guard context.query.flattensMediaModules,
+      case .module = entry.content,
+      entry.purpose == nil,
+      entry.moduleTitle == nil,
+      entry.connectsPeople == nil
+    else { return false }
+    return true
+  }
+
+  private func flatten(_ children: [TimelineModuleItem], sortIndex: String) -> [TimelineEntry] {
+    children.map { child in
+      TimelineEntry(
+        id: EntryIdentity(query: context.query, entryID: child.id),
+        sortIndex: sortIndex,
+        content: .item(child.content),
+        feedback: child.feedback)
+    }
   }
 
   mutating func instruction(_ value: JSONValue) throws -> TimelineInstruction? {
@@ -81,20 +142,6 @@ extension NormalizationState {
       return nil
     }
     switch type {
-    case "TimelineAddEntries":
-      guard let entries = value.at(["entries"])?.arrayValue else {
-        issue(.invalidItem, [type, "entries"])
-        return nil
-      }
-      var result: [TimelineEntry] = []
-      for raw in entries {
-        guard consumedEntries < profile.maximumEntries else {
-          issue(.budgetExceeded, ["entries"])
-          break
-        }
-        if let item = try entry(raw) { result.append(item) }
-      }
-      return .add(result)
     case "TimelineRemoveEntries":
       let ids = pick(value, [["entryIds"], ["entry_ids"]])?.arrayValue?.compactMap(\.stringValue)
       guard let ids else {
@@ -112,15 +159,6 @@ extension NormalizationState {
         return nil
       }
       return .replace(id, result)
-    case "TimelineAddToModule":
-      let id = pick(value, [["module_entry_id"], ["moduleEntryId"]])?.stringValue
-      let values = pick(value, [["module_items"], ["moduleItems"]])?.arrayValue
-      guard let id, let values else {
-        issue(.invalidItem, [type])
-        return nil
-      }
-      return .addToModule(
-        id, try moduleItems(values, owner: id), prepend: value.at(["prepend"])?.boolValue ?? false)
     case "TimelineTerminateTimeline":
       switch value.at(["direction"])?.stringValue?.lowercased() {
       case "top": return .terminate(.prepend)

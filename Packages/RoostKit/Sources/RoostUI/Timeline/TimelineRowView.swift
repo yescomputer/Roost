@@ -149,15 +149,7 @@ struct TimelineRowView: View, Equatable {
         {
           Label("Pinned", systemImage: "pin").font(.caption).foregroundStyle(.secondary)
         }
-        if mediaGrid, row.children.count > 1 {
-          LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 4
-          ) {
-            children
-          }
-        } else {
-          children
-        }
+        children
         // Discover people is the page "Show more" opens; it does not link to itself.
         if showsBottomFooter, row.connectsPeople == true, query.timeline != .connectPeople {
           routeLink(.connectPeople) {

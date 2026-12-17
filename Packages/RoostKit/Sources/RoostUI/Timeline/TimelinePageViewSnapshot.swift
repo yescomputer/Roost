@@ -553,8 +553,6 @@ extension TimelinePageView {
           }
           let rowIsGridTile =
             useMediaGrid && ProfileMediaGridSection.canTile(row, settings: sensitiveMedia)
-          let rowMediaGrid =
-            useMediaGrid && ProfileMediaGridSection.canTileContents(row, settings: sensitiveMedia)
           let directions = Set(
             row.children.compactMap { child -> LoadDirection? in
               if case .gap(let direction) = child.content { return direction }
@@ -641,11 +639,11 @@ extension TimelinePageView {
                 row: row, version: version, focused: focused, revealedPosts: revealedPosts,
                 loads: loads, readStartedAt: pageState?.lastRefresh?.startedAt,
                 canReadEarlier: canReadEarlier, windowLoading: windowLoading,
-                showsWindowGaps: !isLocalSearch, mediaGrid: rowMediaGrid, section: .full))
+                showsWindowGaps: !isLocalSearch, mediaGrid: rowIsGridTile, section: .full))
             result.signatures[itemID] = .row(
               version: version, focused: focused, revealedPosts: revealedPosts, loads: loads,
               canReadEarlier: canReadEarlier, windowLoading: windowLoading,
-              showsWindowGaps: !isLocalSearch, isPreheated: false, mediaGrid: rowMediaGrid,
+              showsWindowGaps: !isLocalSearch, isPreheated: false, mediaGrid: rowIsGridTile,
               section: .full)
             result.rowVersions[itemID] = version
 

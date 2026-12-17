@@ -531,3 +531,21 @@ public nonisolated enum TimelineQuery: Hashable, Sendable {
     }
   }
 }
+
+extension QueryIdentity {
+  /// Pure media-list queries deliver posts inside one `TimelineTimelineModule` (and append via
+  /// `TimelineAddToModule`). Flattening them keeps visibility, exposure, translation, prefetch,
+  /// inline playback, anchors, deduplication, trimming, and native cell eligibility per post.
+  public nonisolated var flattensMediaModules: Bool {
+    switch timeline {
+    case .search:
+      child == SearchChildFilter.image.rawValue || child == SearchChildFilter.video.rawValue
+    case .user, .userName, .userPosts:
+      child == UserProfileSection.media.rawValue
+    case .communityMedia:
+      true
+    default:
+      false
+    }
+  }
+}

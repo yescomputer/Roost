@@ -8,23 +8,14 @@ import SwiftUI
 /// its gallery retains every attachment and the original entry identity.
 nonisolated enum ProfileMediaGridSection {
   static func canTile(_ row: TimelineEntryRow, settings: SensitiveMediaSettings? = nil) -> Bool {
-    row.children.count == 1 && canTileContents(row, settings: settings)
-  }
-
-  /// UserMedia also delivers several posts in one module. Keep its entry and child
-  /// identities intact and lay out the children inside that row, not as invented entries.
-  static func canTileContents(_ row: TimelineEntryRow, settings: SensitiveMediaSettings? = nil)
-    -> Bool
-  {
-    guard row.windowGaps.isEmpty, !row.children.isEmpty else { return false }
-    return row.children.allSatisfy { child in
-      guard case .post(let post) = child.content else { return false }
-      // A warned post is shown only in its timeline row, where the media is masked and can
-      // be revealed. The direct profile media tile would load and open it without that gate.
-      return post.available && post.filtered == nil
-        && post.mediaAccess(settings: settings, revealed: false).isAllowed
-        && !post.readingMedia.isEmpty
-    }
+    guard row.windowGaps.isEmpty, row.children.count == 1,
+      case .post(let post) = row.children[0].content
+    else { return false }
+    // A warned post is shown only in its timeline row, where the media is masked and can
+    // be revealed. The direct profile media tile would load and open it without that gate.
+    return post.available && post.filtered == nil
+      && post.mediaAccess(settings: settings, revealed: false).isAllowed
+      && !post.readingMedia.isEmpty
   }
 }
 

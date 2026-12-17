@@ -521,7 +521,7 @@
             List {
               if synthetic {
                 Section {
-                  Label("Local UI test session", systemImage: "testtube.2").font(.caption)
+                  Label("Local UI test session", systemImage: "testtube.2").font(.footnote)
                     .foregroundStyle(.secondary)
                 }
               }
@@ -548,7 +548,7 @@
                         AccountPanelAvatar(
                           owner: account.reference,
                           url: profiles[account.id]?.avatarURL, reading: reading)
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
                           Text(
                             profiles[account.id]?.name ?? account.registration.displayName
                               ?? account.registration.username ?? String(localized: "Account")
@@ -562,7 +562,7 @@
                               .accessibilityIdentifier("account-fallback-name-\(account.id.userID)")
                           }
                           if let status = status(account) {
-                            Text(status).font(.caption).foregroundStyle(Color.secondary)
+                            Text(status).font(.footnote).foregroundStyle(.secondary)
                           }
                         }
                         // A button centres wrapped lines; a long name stays in line with its status.
@@ -589,25 +589,23 @@
               }
               if service.hasPendingCleanup {
                 Section {
-                  Text("Some local cleanup is pending. Roost will retry when it next opens.").font(
-                    .callout)
+                  StatusRow(
+                    tone: .unknown,
+                    Text("Some local cleanup is pending. Roost will retry when it next opens."))
                 }
               }
             }
             .accessibilityIdentifier("accounts-list")
           } else {
-            VStack(spacing: 16) {
-              RoostAppIcon(size: 72)
-              Text("Roost").font(.title.bold())
-              Text("Open-source, free, native, ad-free")
-                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                .accessibilityIdentifier("welcome-purpose")
-
-              Button("Sign In with X") { beginLogin() }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+            // The same brand header as About, and the one action that moves this page forward.
+            VStack(spacing: BrandHeader.actionSpacing) {
+              BrandHeader()
+              Button("Sign in with X") { beginLogin() }
+                .emptyStateAction()
                 .disabled(service.isMutating)
                 .accessibilityIdentifier("add-account-empty")
-            }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .padding(ReadingStyle.pageInset).frame(maxWidth: .infinity, maxHeight: .infinity)
           }
         }
         .navigationTitle(isPresented ? Text("Accounts") : Text(""))
@@ -688,11 +686,11 @@
     ) -> some View {
       let locked = account.diagnostic == .credentialUnavailable
       let canSignIn = !locked && account.diagnostic != .cleanupFailed
-      return VStack(alignment: .leading, spacing: 10) {
+      return VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
         HStack(spacing: ReadingStyle.columnSpacing) {
           AccountPanelAvatar(
             owner: account.reference, url: profiles[account.id]?.avatarURL, reading: reading)
-          VStack(alignment: .leading, spacing: 2) {
+          VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
             Text(locked ? "Unlock your device to continue" : "Sign in again to continue")
               .font(.headline)
             Text(
@@ -702,7 +700,7 @@
             .font(ReadingStyle.metadata).foregroundStyle(.secondary)
           }
         }
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
           if locked {
             Text("Roost restores this sign-in after the device unlocks.")
           } else {
@@ -710,7 +708,7 @@
             Text("Drafts, history and settings on this device are kept.")
           }
         }
-        .font(.callout).foregroundStyle(.secondary)
+        .font(.footnote).foregroundStyle(.secondary)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("account-recovery-reason")
         if locked {
@@ -719,7 +717,7 @@
             .accessibilityIdentifier("account-recovery-retry")
         } else if canSignIn {
           Button("Sign in again") { beginLogin(target: account.id) }
-            .buttonStyle(.borderedProminent)
+            .primaryConfirmation()
             .accessibilityIdentifier("account-recovery-sign-in")
         }
       }

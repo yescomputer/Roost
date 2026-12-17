@@ -22,7 +22,7 @@ struct RuleListRow: View {
         Text("Rules: \(bundle.rules.count) · Commit \(String(bundle.manifest.version.prefix(7)))")
           .font(.footnote).foregroundStyle(.secondary)
         if let status = filters.listStatus[id], let message = Self.message(status) {
-          StatusRow(tone: Self.tone(status), Text(message))
+          StatusRow(tone: Self.tone(status), Text(message)).labelStyle(.readingInline)
             .accessibilityIdentifier("rule-list-status")
         }
       }

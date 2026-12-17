@@ -38,7 +38,7 @@ struct KeywordFilterSettingsView: View {
       } header: {
         Text("Keywords")
       } footer: {
-        VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+        SettingsFooterLines {
           Text("Enter one keyword per line. Blank lines and duplicates are ignored.")
           if scope == .feed {
             Text(

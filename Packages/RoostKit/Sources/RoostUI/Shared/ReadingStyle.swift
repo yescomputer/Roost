@@ -628,7 +628,7 @@ struct FittedSegments<Segments: View, Fallback: View>: View {
 
 extension View {
   /// The column timeline rows use: the page inset, at most the reading width, centred beyond it.
-  func readingColumn() -> some View {
+  package func readingColumn() -> some View {
     padding(.horizontal, ReadingStyle.pageInset)
       .frame(maxWidth: ReadingStyle.readingWidth, alignment: .leading).frame(maxWidth: .infinity)
   }

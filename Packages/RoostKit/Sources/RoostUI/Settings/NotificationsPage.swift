@@ -20,23 +20,24 @@ struct NotificationsPage: View {
       Text(verbatim: mentionsTitle).tag(NotificationTab.mentions)
         .accessibilityIdentifier("notification-tab-mentions")
     }
-    VStack(spacing: 0) {
-      picker.categoryPickerStyle().frame(minHeight: ReadingStyle.minimumTap).padding(.bottom, 4)
-        .readingColumn()
-        .accessibilityIdentifier("notification-tabs")
-      ZStack {
-        ForEach(NotificationTab.allCases.filter(visited.contains), id: \.self) { shown in
-          TimelinePageView(
-            query: query(shown), account: account, reader: reading.reader,
-            images: reading.images, environment: reading.network.environment, seen: reading.seen
-          )
-          .ownsNavigationChrome(false)
-          .environment(\.timelinePageVisible, active && tab == shown)
-          .opacity(tab == shown ? 1 : 0)
-          .allowsHitTesting(tab == shown)
-          .accessibilityHidden(tab != shown)
-        }
+    // The two pages are stacked under their segments, which sit over the top edge as on the
+    // other pages that switch between stacked timelines (`pageSegments`).
+    ZStack {
+      ForEach(NotificationTab.allCases.filter(visited.contains), id: \.self) { shown in
+        TimelinePageView(
+          query: query(shown), account: account, reader: reading.reader,
+          images: reading.images, environment: reading.network.environment, seen: reading.seen
+        )
+        .ownsNavigationChrome(false)
+        .environment(\.timelinePageVisible, active && tab == shown)
+        .opacity(tab == shown ? 1 : 0)
+        .allowsHitTesting(tab == shown)
+        .accessibilityHidden(tab != shown)
       }
+    }
+    .pageSegments {
+      picker.categoryPickerStyle().readingColumn()
+        .accessibilityIdentifier("notification-tabs")
     }
     .stackedTimelineNavigation(query: query(tab), account: account)
     .environment(\.readingKeyboardSelection, keyboardSelection)

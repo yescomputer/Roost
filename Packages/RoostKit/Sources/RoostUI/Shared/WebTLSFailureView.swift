@@ -1,22 +1,18 @@
 #if canImport(UIKit)
   package import SwiftUI
 
-  /// A terminal trust failure replaces the web page; the sheet's Cancel remains available.
+  /// A terminal trust failure replaces the web page with a page state, as the sheet's other
+  /// failures do; the sheet's close button remains available.
   package struct WebTLSFailureView: View {
     let host: String
     package init(host: String) { self.host = host }
 
     package var body: some View {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 16) {
-          Label(host, systemImage: "lock.shield").font(.headline)
-          Text("The secure connection could not be verified. Roost cannot continue to this page.")
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityIdentifier("web-tls-failure")
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-      }
+      PageState(
+        failure: Text("Unable to verify the secure connection"), systemImage: "lock.shield",
+        description: Text("Roost cannot continue to \(host).")
+      )
+      .accessibilityIdentifier("web-tls-failure")
     }
   }
 #endif

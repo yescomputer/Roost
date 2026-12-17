@@ -13,7 +13,9 @@ package import SwiftUI
 // A retry always sits on the status it answers, never on a row of its own: "Retry" on a failure,
 // and "Read again" on what is only unknown (a value X did not return, a change whose result is
 // unknown). A settings page keeps its own state (loading, a read that failed, a save that
-// failed) in its last section; a status about one group of settings stays in that group.
+// failed) in its last section; a status about one group of settings stays in that group. A
+// status inside a row, under the row's title, takes `.labelStyle(.readingInline)` so its symbol
+// stays beside its text instead of moving to the list's icon column.
 
 /// The action that tries a failed read or write again.
 package struct RetryAction {

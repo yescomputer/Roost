@@ -39,7 +39,7 @@ struct DiagnosticReportsView: View {
       } header: {
         Text("Saved reports")
       } footer: {
-        VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+        SettingsFooterLines {
           if empty {
             Text("No diagnostic reports yet").accessibilityIdentifier("diagnostics-empty")
             if exporter == nil {
@@ -261,7 +261,7 @@ private struct DiagnosticSummaryList: View {
       } header: {
         Text("Measurements")
       } footer: {
-        VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+        SettingsFooterLines {
           Text(
             "Percentiles show histogram bucket upper bounds. First draw does not measure when cached posts become readable."
           )

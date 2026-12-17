@@ -80,24 +80,23 @@ struct TranslationSettingsView: View {
 
   private var serviceSection: some View {
     Section {
-      Button {
-        Task { _ = await translation.select(.x) }
-      } label: {
-        HStack {
-          VStack(alignment: .leading, spacing: 2) {
+      HStack(spacing: ReadingStyle.columnSpacing) {
+        Button {
+          Task { _ = await translation.select(.x) }
+        } label: {
+          serviceLabel(selected: translation.configuration.selection == .x) {
             Text("X built-in translation").foregroundStyle(.primary)
-            Text("Uses your X session. Default for Roost.").font(.caption)
-              .foregroundStyle(.secondary)
-          }
-          Spacer()
-          if translation.configuration.selection == .x {
-            Image(systemName: "checkmark").foregroundStyle(.tint)
+            Text("Uses your X session. Default for Roost.")
+              .font(.footnote).foregroundStyle(.secondary)
           }
         }
-        .contentShape(Rectangle())
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("translation-service-x")
+        // The built-in service has no options; its check lines up with the cloud rows'.
+        if !translation.configuration.services.isEmpty {
+          Color.clear.frame(width: ReadingStyle.minimumTap).accessibilityHidden(true)
+        }
       }
-      .buttonStyle(.plain)
-      .accessibilityIdentifier("translation-service-x")
 
       ForEach(translation.configuration.services) { service in
         serviceRow(service)
@@ -120,7 +119,7 @@ struct TranslationSettingsView: View {
     let selected = translation.configuration.selection == .cloud(service.id)
     let hasKey = translation.hasKey(for: service.id)
     let authorized = service.isAuthorizedForCurrentDestination
-    return HStack(spacing: 12) {
+    return HStack(spacing: ReadingStyle.columnSpacing) {
       Button {
         if authorized {
           Task { _ = await translation.select(.cloud(service.id)) }
@@ -128,23 +127,20 @@ struct TranslationSettingsView: View {
           pendingAuthorization = service
         }
       } label: {
-        HStack {
-          VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: service.displayName).foregroundStyle(.primary)
-            Text(verbatim: serviceSubtitle(service))
-              .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            if hasKey && authorized {
-              Text("Authorized").font(.caption2).foregroundStyle(.secondary)
-            } else {
-              StatusRow(tone: .unknown, Text(serviceStatusLabel(hasKey: hasKey)))
-            }
+        serviceLabel(selected: selected) {
+          Text(verbatim: service.displayName).foregroundStyle(.primary)
+          Group {
+            Text(verbatim: serviceSubtitle(service)).lineLimit(1)
+            if hasKey && authorized { Text("Authorized") }
           }
-          Spacer()
-          if selected {
-            Image(systemName: "checkmark").foregroundStyle(.tint)
+          .font(.footnote).foregroundStyle(.secondary)
+          if !(hasKey && authorized) {
+            // Inside the row, not a row of its own: the symbol stays beside its text instead
+            // of taking the list's icon column.
+            StatusRow(tone: .unknown, Text(serviceStatusLabel(hasKey: hasKey)))
+              .labelStyle(.readingInline)
           }
         }
-        .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .accessibilityIdentifier("translation-service-" + service.id.uuidString)
@@ -213,7 +209,7 @@ struct TranslationSettingsView: View {
         TranslationSkipLanguagesView(preferences: preferences)
       } label: {
         LabeledContent(preferenceTitle(.translationSkipLanguages)) {
-          Text(verbatim: skipLanguagesSummary).foregroundStyle(.secondary).lineLimit(1)
+          Text(verbatim: skipLanguagesSummary).lineLimit(1)
         }
       }
       .accessibilityIdentifier("open-translation-skip-languages")
@@ -277,6 +273,21 @@ struct TranslationSettingsView: View {
         "Translations are cached on this device per account, post version, language, and service configuration."
       )
     }
+  }
+
+  /// A service's lines, then its check when chosen, the whole row one target.
+  private func serviceLabel<Lines: View>(
+    selected: Bool, @ViewBuilder lines: () -> Lines
+  ) -> some View {
+    HStack(spacing: ReadingStyle.columnSpacing) {
+      VStack(alignment: .leading, spacing: ReadingStyle.lineGap) { lines() }
+      Spacer(minLength: 0)
+      if selected {
+        Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true)
+      }
+    }
+    .contentShape(Rectangle())
+    .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
   private func serviceSubtitle(_ service: CloudTranslationService) -> String {

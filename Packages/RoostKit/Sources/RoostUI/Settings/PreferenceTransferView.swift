@@ -215,9 +215,8 @@ struct PreferenceBackupView: View {
   private func transferSection(_ scope: PreferenceTransfer.Scope) -> some View {
     let target = model(scope)
     return Section {
-      Label(scopeName(scope), systemImage: scope == .device ? "iphone" : "person.crop.circle")
-        .font(ReadingStyle.name)
-      Button("Export settings", systemImage: "square.and.arrow.up") {
+      // Text buttons, like the other actions on the page (Reset, Undo).
+      Button("Export settings") {
         do {
           document = PreferenceDocument(
             data: try PreferenceTransfer.encode(
@@ -227,7 +226,7 @@ struct PreferenceBackupView: View {
         } catch { target.failed = true }
       }
       .accessibilityIdentifier("backup-export-" + scope.rawValue)
-      Button("Import settings", systemImage: "square.and.arrow.down.on.square") {
+      Button("Import settings") {
         transferScope = scope
         importing = true
       }
@@ -243,6 +242,8 @@ struct PreferenceBackupView: View {
             "Settings weren't changed. Check the file, account and current settings, then try again."
           ))
       }
+    } header: {
+      Text(verbatim: scopeName(scope))
     } footer: {
       if scope == .device {
         Text(
@@ -261,24 +262,32 @@ struct PreferenceBackupView: View {
     let preview = review.preview
     return NavigationStack {
       List {
-        Text(scopeName(review.scope))
-        ForEach(preview.values.keys.sorted(by: { $0.rawValue < $1.rawValue }), id: \.self) {
-          key in
-          VStack(alignment: .leading, spacing: 4) {
-            Text(preferenceTitle(key)).font(.headline)
-            HStack(alignment: .firstTextBaseline) {
-              Text(preferenceValue(key, preview.before.value(key)))
-              Image(systemName: "arrow.right")
-              Text(preferenceValue(key, preview.values[key] ?? key.defaultValue))
-            }.font(.subheadline)
+        Section {
+          ForEach(preview.values.keys.sorted(by: { $0.rawValue < $1.rawValue }), id: \.self) {
+            key in
+            VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+              Text(preferenceTitle(key))
+              HStack(alignment: .firstTextBaseline, spacing: ReadingStyle.inlineGap) {
+                Text(preferenceValue(key, preview.before.value(key)))
+                Image(systemName: "arrow.right").accessibilityLabel(Text("to"))
+                Text(preferenceValue(key, preview.values[key] ?? key.defaultValue))
+              }
+              .font(.footnote).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
           }
+          if preview.values.isEmpty { InlineState(empty: Text("No settings need to change")) }
+        } header: {
+          Text(verbatim: scopeName(review.scope))
+        } footer: {
+          if preview.ignored > 0 { Text("Unrecognized settings skipped: \(preview.ignored)") }
         }
-        if preview.values.isEmpty { InlineState(empty: Text("No settings need to change")) }
-        if preview.ignored > 0 { Text("Unrecognized settings skipped: \(preview.ignored)") }
         if target.failed {
-          StatusRow(
-            tone: .failure,
-            Text("Settings changed while you were reviewing. Cancel and preview again."))
+          Section {
+            StatusRow(
+              tone: .failure,
+              Text("Settings changed while you were reviewing. Cancel and preview again."))
+          }
         }
       }.navigationTitle("Review settings changes")
         #if os(iOS)

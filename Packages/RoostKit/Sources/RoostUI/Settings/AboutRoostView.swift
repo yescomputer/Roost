@@ -15,19 +15,12 @@ struct AboutRoostView: View {
   var body: some View {
     Form {
       Section {
-        header
+        BrandHeader(detail: updates.displayVersionWithBuild)
       }
       .listRowBackground(Color.clear)
       Section {
         updateRow
-        Toggle(
-          "Check for updates on launch",
-          isOn: Binding(
-            get: { preferences.checkUpdatesOnLaunch },
-            set: { preferences.set(.checkUpdatesOnLaunch, value: $0 ? "on" : "off") })
-        )
-        .disabled(!preferences.canWrite(.checkUpdatesOnLaunch))
-        .accessibilityIdentifier("about-check-updates-on-launch")
+        readingPreferenceToggle(key: .checkUpdatesOnLaunch, preferences: preferences)
       }
       Section {
         linkRow("Source code", url: updates.sourceCodeURL, identifier: "about-source-code")
@@ -46,9 +39,6 @@ struct AboutRoostView: View {
         }
       }
     }
-    #if os(iOS)
-      .listStyle(.insetGrouped)
-    #endif
     .navigationTitle("About")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
@@ -68,34 +58,15 @@ struct AboutRoostView: View {
     }
   }
 
-  private var header: some View {
-    VStack(spacing: 0) {
-      RoostAppIcon(size: 96)
-      Text(verbatim: updates.displayVersionWithBuild)
-        .font(.callout)
-        .foregroundStyle(.primary)
-        .padding(.top, 14)
-        .accessibilityIdentifier("about-version")
-      Text("Open-source, free, native, ad-free")
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .multilineTextAlignment(.center)
-        .padding(.top, 4)
-        .accessibilityIdentifier("about-description")
-    }
-    .frame(maxWidth: .infinity)
-    .padding(.vertical, 8)
-  }
-
   /// A quiet check: the result reads under the title, and the button only says what it does.
   private var updateRow: some View {
-    HStack(alignment: .center, spacing: 12) {
-      VStack(alignment: .leading, spacing: 4) {
+    HStack(alignment: .center, spacing: ReadingStyle.columnSpacing) {
+      VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
         Text("Check for updates")
         if let status = updateStatus {
           Group {
             if let tone = updateTone {
-              StatusRow(tone: tone, Text(status))
+              StatusRow(tone: tone, Text(status)).labelStyle(.readingInline)
             } else {
               Text(status).font(.footnote).foregroundStyle(.secondary)
             }
@@ -103,7 +74,7 @@ struct AboutRoostView: View {
           .accessibilityIdentifier("about-update-status")
         }
       }
-      Spacer(minLength: 12)
+      Spacer(minLength: ReadingStyle.columnSpacing)
       Button {
         Task { await updates.checkManually() }
       } label: {
@@ -124,9 +95,9 @@ struct AboutRoostView: View {
     Button {
       openURL(url)
     } label: {
-      HStack(spacing: 12) {
+      HStack(spacing: ReadingStyle.columnSpacing) {
         Text(title).foregroundStyle(.primary)
-        Spacer(minLength: 12)
+        Spacer(minLength: ReadingStyle.columnSpacing)
         Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold))
           .foregroundStyle(.secondary)
       }
@@ -160,6 +131,34 @@ struct AboutRoostView: View {
     case .failed(.cancelled):
       return nil
     }
+  }
+}
+
+/// Roost's icon over its name and what it is, as the welcome page and About open: the one brand
+/// header. About adds the version under the name.
+package struct BrandHeader: View {
+  /// The icon's side, between a large avatar and a Home Screen icon.
+  package static let iconSize: CGFloat = 80
+  /// Between the header and an action under it, such as the welcome page's Sign in.
+  package static let actionSpacing: CGFloat = 24
+  let detail: String?
+  package init(detail: String? = nil) { self.detail = detail }
+  package var body: some View {
+    VStack(spacing: ReadingStyle.rowTop) {
+      RoostAppIcon(size: Self.iconSize)
+      VStack(spacing: ReadingStyle.inlineGap) {
+        Text(verbatim: "Roost").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+        if let detail {
+          Text(verbatim: detail).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            .accessibilityIdentifier("about-version")
+        }
+        Text("Open-source, free, native, ad-free").font(.subheadline)
+          .foregroundStyle(.secondary)
+          .accessibilityIdentifier("brand-tagline")
+      }
+      .multilineTextAlignment(.center)
+    }
+    .frame(maxWidth: .infinity)
   }
 }
 

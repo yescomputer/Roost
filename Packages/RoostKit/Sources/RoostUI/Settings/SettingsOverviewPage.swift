@@ -32,6 +32,7 @@
         }
         Section("App settings") { AppSettingsRows() }
         Section("Data") { DataRows() }
+        Section { AboutRows() }
       }
       .listStyle(.insetGrouped)
       .accessibilityIdentifier("settings-page")

@@ -154,12 +154,12 @@ nonisolated enum PostMenuBuilder {
       }
     }
 
-    // 2. Open in New Window
+    // 2. Open in new window
     if context.canOpenInNewWindow, let id = post.id {
       nodes.append(
         .item(
           PostMenuItem(
-            title: String(localized: "Open in New Window"),
+            title: String(localized: "Open in new window"),
             systemImage: "rectangle.on.rectangle",
             identifier: "open-post-window",
             action: .openInNewWindow(id, post.owner))))

@@ -8,21 +8,6 @@ package import SwiftUI
   import UIKit
 #endif
 
-/// Timelines and posts sit on the chosen page color; forms and lists keep their own.
-struct ReadingPageBackground: ViewModifier {
-  @Environment(\.readingDisplay.pageBackground) private var background
-  func body(content: Content) -> some View {
-    #if os(iOS)
-      // Keep one structural view identity across appearance switches so tabs and pushed pages
-      // are not torn down when toggling between custom backgrounds (.dim/.paper) and system ones.
-      content.containerBackground(for: .navigation) {
-        if let background { background }
-      }
-    #else
-      content
-    #endif
-  }
-}
 extension SavedImageQuality {
   package var mediaPreference: ImageQualityPreference {
     switch self {
@@ -33,68 +18,6 @@ extension SavedImageQuality {
     case .original: .explicit(.original)
     }
   }
-}
-extension AppAppearance {
-  package var colorScheme: ColorScheme? {
-    switch self {
-    case .system: nil
-    case .light, .paper: .light
-    case .dark, .dim: .dark
-    }
-  }
-  /// The page behind timelines and posts; nil keeps the system background.
-  package var pageBackground: Color? {
-    switch self {
-    case .system, .light, .dark: nil
-    // A soft dark page, lighter than black so cards and separators keep two layers.
-    case .dim: Color(red: 0.086, green: 0.098, blue: 0.122)
-    // The post image's paper tone; primary text on it stays well above 4.5:1.
-    case .paper: Color(red: 0.980, green: 0.965, blue: 0.933)
-    }
-  }
-}
-extension AccentChoice {
-  package var color: Color {
-    switch self {
-    case .system: .accentColor
-    case .indigo: .indigo
-    case .teal: .teal
-    case .green: .green
-    case .orange: .orange
-    case .pink: .pink
-    }
-  }
-
-  #if canImport(UIKit)
-    var swatchUIColor: UIColor {
-      switch self {
-      case .system: UIColor(named: "AccentColor") ?? .systemBlue
-      case .indigo: .systemIndigo
-      case .teal: .systemTeal
-      case .green: .systemGreen
-      case .orange: .systemOrange
-      case .pink: .systemPink
-      }
-    }
-
-    /// Pre-rendered original-mode circle so UIKit's `UIMenu` preserves each swatch's color
-    /// instead of tinting a template SF Symbol with the active accent color.
-    func swatchImage(colorScheme: ColorScheme, displayScale: CGFloat) -> UIImage {
-      let traits = UITraitCollection { mutableTraits in
-        mutableTraits.userInterfaceStyle = colorScheme == .dark ? .dark : .light
-        mutableTraits.displayScale = max(displayScale, 1)
-      }
-      let fill = swatchUIColor.resolvedColor(with: traits)
-      let format = UIGraphicsImageRendererFormat(for: traits)
-      format.opaque = false
-      let size = CGSize(width: 16, height: 16)
-      let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
-        fill.setFill()
-        context.cgContext.fillEllipse(in: CGRect(origin: .zero, size: size))
-      }
-      return image.withRenderingMode(.alwaysOriginal)
-    }
-  #endif
 }
 extension SearchResultFilter {
   var queryFilter: String? {
@@ -113,56 +36,75 @@ extension SearchResultFilter {
 /// choosing the tab again returns to its root.
 struct ContentPreferenceRows: View {
   var body: some View {
-    NavigationLink(value: AppRoute.setting(.filtering)) {
-      Label("Filters and muting", systemImage: "line.3.horizontal.decrease.circle")
-        .foregroundStyle(.primary)
-    }
-    .accessibilityIdentifier("open-filtering")
-    NavigationLink(value: AppRoute.setting(.timelines)) {
-      Label("Timelines and search", systemImage: "list.bullet.rectangle").foregroundStyle(.primary)
-    }
-    .accessibilityIdentifier("open-account-preferences")
+    SettingsLink("Filters and muting", systemImage: "line.3.horizontal.decrease", .filtering)
+      .accessibilityIdentifier("open-filtering")
+    SettingsLink("Timelines and search", systemImage: "list.bullet.rectangle", .timelines)
+      .accessibilityIdentifier("open-account-preferences")
   }
 }
 
 /// The settings this device keeps for every account, in the order a post is seen and used.
 struct AppSettingsRows: View {
   var body: some View {
-    NavigationLink(value: AppRoute.setting(.appearance)) {
-      Label("Appearance", systemImage: "sun.max").foregroundStyle(.primary)
-    }
-    .accessibilityIdentifier("open-appearance-settings")
-    NavigationLink(value: AppRoute.setting(.postDisplay)) {
-      Label("Post display", systemImage: "rectangle.and.text.magnifyingglass").foregroundStyle(
-        .primary)
-    }.accessibilityIdentifier("open-post-display-settings")
-    NavigationLink(value: AppRoute.setting(.translation)) {
-      Label("Translation", systemImage: "translate").foregroundStyle(.primary)
-    }.accessibilityIdentifier("open-translation-settings")
-    NavigationLink(value: AppRoute.setting(.playback)) {
-      Label("Playback and media", systemImage: "play.rectangle").foregroundStyle(.primary)
-    }.accessibilityIdentifier("open-playback-settings")
-    NavigationLink(value: AppRoute.setting(.browsing)) {
-      Label("Browsing and navigation", systemImage: "safari").foregroundStyle(.primary)
-    }.accessibilityIdentifier("open-browsing-settings")
-    NavigationLink(value: AppRoute.setting(.posting)) {
-      Label("Posting and interactions", systemImage: "square.and.pencil").foregroundStyle(.primary)
-    }.accessibilityIdentifier("open-posting-settings")
+    SettingsLink("Appearance", systemImage: "sun.max", .appearance)
+      .accessibilityIdentifier("open-appearance-settings")
+    SettingsLink("Post display", systemImage: "rectangle.and.text.magnifyingglass", .postDisplay)
+      .accessibilityIdentifier("open-post-display-settings")
+    SettingsLink("Translation", systemImage: "translate", .translation)
+      .accessibilityIdentifier("open-translation-settings")
+    SettingsLink("Playback and media", systemImage: "play.rectangle", .playback)
+      .accessibilityIdentifier("open-playback-settings")
+    SettingsLink("Browsing and navigation", systemImage: "safari", .browsing)
+      .accessibilityIdentifier("open-browsing-settings")
+    // Not the compose symbol: that one starts a new post everywhere else.
+    SettingsLink("Posting and interactions", systemImage: "hand.tap", .posting)
+      .accessibilityIdentifier("open-posting-settings")
   }
 }
 
 /// What keeps the app's data: the cache and the settings backups.
 struct DataRows: View {
   var body: some View {
-    NavigationLink(value: AppRoute.setting(.storage)) {
-      Label("Storage", systemImage: "internaldrive").foregroundStyle(.primary)
+    SettingsLink("Storage", systemImage: "internaldrive", .storage)
+      .accessibilityIdentifier("open-storage")
+    SettingsLink("Backup and reset", systemImage: "archivebox", .backup)
+      .accessibilityIdentifier("open-backup")
+  }
+}
+
+/// About Roost, and the diagnostics this build keeps, where iOS settings end.
+struct AboutRows: View {
+  @Environment(\.readingDiagnostics.metricArchive) private var metricArchive
+  var body: some View {
+    SettingsLink("About Roost", systemImage: "info.circle", .about)
+      .accessibilityIdentifier("settings-open-about")
+    if metricArchive != nil {
+      SettingsLink("Diagnostics", systemImage: "stethoscope", .diagnostics)
+        .accessibilityIdentifier("settings-open-diagnostics")
     }
-    .accessibilityIdentifier("open-storage")
-    NavigationLink(value: AppRoute.setting(.backup)) {
-      Label("Backup and reset", systemImage: "clock.arrow.circlepath")
-        .foregroundStyle(.primary)
+  }
+}
+
+/// A row of Settings that opens one of its pages: the page's symbol in the accent colour, in
+/// hierarchical layers, before its title in the label colour. Pages below Settings list their
+/// rows without symbols, as iOS Settings does.
+private struct SettingsLink: View {
+  let title: LocalizedStringKey
+  let systemImage: String
+  let route: SettingsRoute
+  init(_ title: LocalizedStringKey, systemImage: String, _ route: SettingsRoute) {
+    self.title = title
+    self.systemImage = systemImage
+    self.route = route
+  }
+  var body: some View {
+    NavigationLink(value: AppRoute.setting(route)) {
+      Label {
+        Text(title).foregroundStyle(.primary)
+      } icon: {
+        Image(systemName: systemImage).symbolRenderingMode(.hierarchical).foregroundStyle(.tint)
+      }
     }
-    .accessibilityIdentifier("open-backup")
   }
 }
 
@@ -425,7 +367,7 @@ struct TabBarSettingsView: View {
 
       Section {
         if available.isEmpty {
-          Text("All available tabs are in the bottom bar.").foregroundStyle(.secondary)
+          InlineState(empty: Text("All available tabs are in the bottom bar."))
         } else {
           ForEach(available, id: \.self) { tab in
             Button {
@@ -433,9 +375,19 @@ struct TabBarSettingsView: View {
                 preferences.setTabBarConfiguration(next)
               }
             } label: {
-              HStack(spacing: 12) {
+              // The insert control mirrors the system delete control on the rows above (same
+              // size, white mark on its colour, same gap), so the tab symbols and titles of
+              // both groups line up.
+              HStack(spacing: ReadingStyle.groupGap) {
                 Image(systemName: "plus.circle.fill")
-                  .foregroundStyle(writable && configuration.canAddMore ? .green : .secondary)
+                  .imageScale(.large)
+                  .symbolRenderingMode(.palette)
+                  .foregroundStyle(
+                    .white, writable && configuration.canAddMore ? Color.green : Color.secondary
+                  )
+                  // The large symbol overhangs the line instead of making the row taller.
+                  .padding(.vertical, -ReadingStyle.inlineGap)
+                  .accessibilityHidden(true)
                 Label(appTabTitleString(tab), systemImage: appTabSystemImage(tab))
                   .foregroundStyle(.primary)
                 Spacer()
@@ -521,6 +473,11 @@ private struct StorageSettingsView: View {
           cacheSize(storage.bytes)
         }
         .accessibilityIdentifier("storage-usage")
+      } footer: {
+        Text("Saved pages and media are also removed after 60 days, and media beyond 256 MB.")
+      }
+      // The one destructive action, in a group of its own at the end.
+      Section {
         // The size already shown names what goes; it is measured first only when unknown.
         Button("Clear cache", role: .destructive) {
           Task {
@@ -540,8 +497,6 @@ private struct StorageSettingsView: View {
         if storage.failed {
           StatusRow(tone: .failure, Text("Some cached content couldn't be removed. Try again."))
         }
-      } footer: {
-        Text("Saved pages and media are also removed after 60 days, and media beyond 256 MB.")
       }
     }
     .navigationTitle("Storage")

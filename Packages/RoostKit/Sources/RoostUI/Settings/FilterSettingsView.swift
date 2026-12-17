@@ -160,6 +160,7 @@ struct FilterSettingsView: View {
                 tone: Self.hardLaborStatusIsError(status) ? .failure : .success,
                 Text(verbatim: message)
               )
+              .labelStyle(.readingInline)
               .accessibilityIdentifier("hard-labor-status")
             }
           }

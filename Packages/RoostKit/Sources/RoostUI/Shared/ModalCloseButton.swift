@@ -19,14 +19,14 @@ extension View {
   /// Find people, Open on X): large and prominent, and an ordinary bordered button while it is
   /// unavailable. Every other action of the same state takes `failureRetryStyle()`, so a page
   /// state has at most one prominent button and all its buttons share one height.
-  func emptyStateAction() -> some View { primaryConfirmation().controlSize(.large) }
+  package func emptyStateAction() -> some View { primaryConfirmation().controlSize(.large) }
 
   /// The one prominent action in a page's content, such as a poll's Vote. While it is
   /// unavailable it is an ordinary bordered button: the prominent style's disabled look puts
   /// white text on a light gray capsule that is hard to read in light mode. In a toolbar the
   /// action that commits a sheet (Save, Search, Apply, Post) is `Button(role: .confirm)` and
   /// the system draws it; this style would put a second capsule inside the bar's glass.
-  func primaryConfirmation() -> some View { buttonStyle(PrimaryConfirmationStyle()) }
+  package func primaryConfirmation() -> some View { buttonStyle(PrimaryConfirmationStyle()) }
 }
 
 /// A style reads the button's own enabled state, wherever `.disabled` sits in the chain.

@@ -4465,22 +4465,6 @@
         }
       }
     },
-    "Configure built-in X or cloud translation services, display mode, target language, and automatic translation rules.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Configure built-in X or cloud translation services, display mode, target language, and automatic translation rules."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "配置 X 内置或云端翻译服务、展示模式、目标语言及自动翻译规则。"
-          }
-        }
-      }
-    },
     "Confirm action": {
       "localizations": {
         "en": {
@@ -9200,7 +9184,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "历史"
+            "value": "浏览历史"
           }
         }
       }
@@ -14657,22 +14641,6 @@
         }
       }
     },
-    "Open in New Window": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Open in New Window"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在新窗口中打开"
-          }
-        }
-      }
-    },
     "Open in browser": {
       "localizations": {
         "en": {
@@ -14685,6 +14653,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "在浏览器中打开"
+          }
+        }
+      }
+    },
+    "Open in new window": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in new window"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在新窗口中打开"
           }
         }
       }
@@ -19949,22 +19933,6 @@
         }
       }
     },
-    "Roost": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Roost"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Roost"
-          }
-        }
-      }
-    },
     "Roost %@ is available on GitHub.": {
       "localizations": {
         "en": {
@@ -20025,6 +19993,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Roost 可以显示这条时间线"
+          }
+        }
+      }
+    },
+    "Roost cannot continue to %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost cannot continue to %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost 无法继续前往 %@。"
           }
         }
       }
@@ -22393,22 +22377,6 @@
         }
       }
     },
-    "Sign In with X": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign In with X"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用 X 账号登录"
-          }
-        }
-      }
-    },
     "Sign in again": {
       "localizations": {
         "en": {
@@ -22437,6 +22405,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "需要重新登录"
+          }
+        }
+      }
+    },
+    "Sign in with X": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in with X"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 X 账号登录"
           }
         }
       }
@@ -27157,22 +27141,6 @@
         }
       }
     },
-    "Translation settings": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Translation settings"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "翻译设置"
-          }
-        }
-      }
-    },
     "Translations are cached on this device per account, post version, language, and service configuration.": {
       "localizations": {
         "en": {
@@ -27537,6 +27505,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法保存账号"
+          }
+        }
+      }
+    },
+    "Unable to verify the secure connection": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to verify the secure connection"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法验证安全连接"
           }
         }
       }
@@ -31049,6 +31033,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "正文、名称和用户名"
+          }
+        }
+      }
+    },
+    "to": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "to"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改为"
           }
         }
       }

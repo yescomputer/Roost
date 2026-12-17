@@ -128,24 +128,17 @@ struct PostDisplaySettingsView: View {
       } footer: {
         Text("Sharing remains available in the post menu.")
       }
-      Section {
-        if let translation {
+      // Translation has its own page; this row names the service in use and opens it, so its
+      // switches are set in one place.
+      if let translation {
+        Section {
           NavigationLink(value: AppRoute.setting(.translation)) {
-            LabeledContent("Translation settings") {
+            LabeledContent("Translation") {
               Text(verbatim: translation.activeProviderDisplayName)
-                .foregroundStyle(.secondary)
             }
           }
           .accessibilityIdentifier("open-post-display-translation")
         }
-        readingPreferenceToggle(key: .previewTranslation, preferences: preferences)
-        readingPreferenceToggle(key: .automaticTranslation, preferences: preferences)
-      } header: {
-        Text("Translation")
-      } footer: {
-        Text(
-          "Configure built-in X or cloud translation services, display mode, target language, and automatic translation rules."
-        )
       }
       PreferencesStatus(preferences: preferences)
     }
@@ -177,8 +170,9 @@ struct PostActionBarSettingsView: View {
                 }
               })
           ) {
+            // The switch says whether the action shows; dimming is kept for what is disabled.
             Label(timelinePostActionTitle(action), systemImage: timelinePostActionSymbol(action))
-              .foregroundStyle(arrangement.isVisible(action) ? .primary : .secondary)
+              .foregroundStyle(.primary)
           }
           .disabled(!writable || (arrangement.isVisible(action) && !arrangement.canHide(action)))
           .accessibilityIdentifier("post-action-toggle-" + action.rawValue)
@@ -249,18 +243,17 @@ struct BrowsingSettingsView: View {
     Form {
       Section {
         readingPreferenceToggle(key: .inAppBrowser, preferences: preferences)
-      } footer: {
-        Text(
-          "When enabled, web pages use Safari inside Roost. The browser's account may differ from your Roost account."
-        )
-      }
-      Section {
         readingPreferenceToggle(key: .automaticRefresh, preferences: preferences)
       } footer: {
-        if preferences.automaticRefresh {
-          Text("Saved pages refresh automatically when needed. Your reading position is kept.")
-        } else {
-          Text("Saved pages stay until you refresh them manually.")
+        SettingsFooterLines {
+          Text(
+            "When enabled, web pages use Safari inside Roost. The browser's account may differ from your Roost account."
+          )
+          if preferences.automaticRefresh {
+            Text("Saved pages refresh automatically when needed. Your reading position is kept.")
+          } else {
+            Text("Saved pages stay until you refresh them manually.")
+          }
         }
       }
       Section {
@@ -310,12 +303,6 @@ struct PostingSettingsView: View {
         readingPreferenceToggle(key: .confirmLike, preferences: preferences)
         readingPreferenceToggle(key: .confirmFollow, preferences: preferences)
         readingPreferenceToggle(key: .confirmPost, preferences: preferences)
-      } header: {
-        Text("Confirm before acting")
-      } footer: {
-        Text("Review the account and target before sending. Cancelling makes no change on X.")
-      }
-      Section {
         Picker(
           preferenceTitle(.postSendDelay),
           selection: Binding(
@@ -327,10 +314,15 @@ struct PostingSettingsView: View {
           }
         }.disabled(!preferences.canWrite(.postSendDelay)).accessibilityIdentifier(
           "setting-postSendDelay")
+      } header: {
+        Text("Confirm before acting")
       } footer: {
-        Text(
-          "Waiting replaces the post confirmation. Leaving Roost pauses the wait and keeps your draft."
-        )
+        SettingsFooterLines {
+          Text("Review the account and target before sending. Cancelling makes no change on X.")
+          Text(
+            "Waiting replaces the post confirmation. Leaving Roost pauses the wait and keeps your draft."
+          )
+        }
       }
       Section {
         readingPreferenceToggle(key: .haptics, preferences: preferences)
@@ -364,10 +356,6 @@ struct PlaybackSettingsView: View {
             MediaAutoplay.never)
         }.disabled(!preferences.canWrite(.mediaAutoplay)).accessibilityIdentifier(
           "setting-mediaAutoplay")
-      } footer: {
-        Text("Videos start muted. Autoplay pauses in Low Power and Low Data Mode.")
-      }
-      Section {
         Picker(
           preferenceTitle(.videoQuality),
           selection: Binding(
@@ -381,10 +369,6 @@ struct PlaybackSettingsView: View {
           Text(preferenceValue(.videoQuality, VideoQuality.low.rawValue)).tag(VideoQuality.low)
         }.disabled(!preferences.canWrite(.videoQuality)).accessibilityIdentifier(
           "setting-videoQuality")
-      } footer: {
-        Text("Streaming adjusts to your connection. Saved videos keep the download quality.")
-      }
-      Section {
         Picker(
           preferenceTitle(.imageQuality),
           selection: Binding(
@@ -404,7 +388,12 @@ struct PlaybackSettingsView: View {
         }.disabled(!preferences.canWrite(.imageQuality)).accessibilityIdentifier(
           "setting-image-quality")
       } footer: {
-        Text("Automatic adapts to your connection and Low Power Mode.")
+        // One group of choices, one footer: a line for each choice, in their order.
+        SettingsFooterLines {
+          Text("Videos start muted. Autoplay pauses in Low Power and Low Data Mode.")
+          Text("Streaming adjusts to your connection. Saved videos keep the download quality.")
+          Text("Automatic adapts to your connection and Low Power Mode.")
+        }
       }
       Section {
         readingPreferenceToggle(key: .closeVideoAtEnd, preferences: preferences)
@@ -418,5 +407,13 @@ struct PlaybackSettingsView: View {
     }
     .navigationTitle("Playback and media")
     .savingStatus(preferences.saving)
+  }
+}
+
+/// A footer that explains several settings of one group: a line for each, in their order.
+struct SettingsFooterLines<Lines: View>: View {
+  @ViewBuilder let lines: Lines
+  var body: some View {
+    VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) { lines }
   }
 }

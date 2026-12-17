@@ -171,7 +171,7 @@
     private var loginContent: some View {
       #if DEBUG
         if presentation.synthetic, presentation.controller == nil {
-          VStack(spacing: 20) {
+          VStack(spacing: ReadingStyle.groupGap) {
             Text("Synthetic sign-in").font(.headline)
             Text("Local UI test data. No request is sent to X.").foregroundStyle(.secondary)
             ForEach(presentation.debugLogin.localLoginAccountIDs, id: \.self) { id in
@@ -179,7 +179,7 @@
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("synthetic-sign-in-\(id)")
             }
-          }.padding()
+          }.padding(ReadingStyle.pageInset)
         } else {
           browserContent
         }

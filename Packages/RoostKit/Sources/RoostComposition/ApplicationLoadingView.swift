@@ -9,7 +9,7 @@ struct ApplicationLoadingView: View {
 
   var body: some View {
     ScrollView {
-      VStack(spacing: 20) {
+      VStack(spacing: ReadingStyle.groupGap) {
         switch state {
         case .failed:
           PageState(
@@ -40,8 +40,8 @@ struct ApplicationLoadingView: View {
         }
       }
       .multilineTextAlignment(.center)
-      .frame(maxWidth: 540)
-      .padding(ReadingStyle.pageInset).frame(maxWidth: .infinity)
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, ReadingStyle.pageInset).readingColumn()
     }
     .defaultScrollAnchor(.center)
     .accessibilityIdentifier("application-startup")

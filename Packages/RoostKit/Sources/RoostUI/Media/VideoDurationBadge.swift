@@ -10,10 +10,8 @@ struct VideoDurationBadge: View {
       let duration = MediaDuration.remainingLabel(
         milliseconds: media.durationMilliseconds, elapsedSeconds: elapsedSeconds)
     {
-      Text(verbatim: duration).font(.caption.monospacedDigit())
-        .padding(.horizontal, 6).padding(.vertical, 4)
-        .mediaBadge(in: RoundedRectangle(cornerRadius: ReadingStyle.badgeRadius))
-        .padding(6).allowsHitTesting(false)
+      Text(verbatim: duration).mediaBadgeLabel()
+        .padding(MediaBadgeMetrics.inset).allowsHitTesting(false)
         .accessibilityIdentifier("video-duration")
     }
   }

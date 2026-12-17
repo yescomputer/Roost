@@ -715,16 +715,14 @@
               openRoute.open(.listAddMembers(listID))
             } label: {
               Label("Add members", systemImage: "person.crop.circle.badge.plus")
-                .frame(minHeight: 44)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.borderedProminent).controlSize(.large)
             .accessibilityIdentifier("list-empty-add-members")
           } else {
             NavigationLink(value: AppRoute.listAddMembers(listID)) {
               Label("Add members", systemImage: "person.crop.circle.badge.plus")
-                .frame(minHeight: 44)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.borderedProminent).controlSize(.large)
             .accessibilityIdentifier("list-empty-add-members")
           }
         }

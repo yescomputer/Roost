@@ -185,8 +185,6 @@
     }()
     /// A write that X answers quickly never shows a waiting state; a slow one dims after this.
     static let pendingDelay: Duration = .milliseconds(400)
-    // SwiftUI rounds both edges of a representable to screen pixels. Reserve one point so
-    // rounding a row that starts between pixels still leaves at least 44 pt of native bounds.
     private static let actionTitleColor = UIColor.label.withAlphaComponent(0.7)
     private static var symbolImageCache: [String: UIImage] = [:]
     private static func cachedSymbolImage(_ name: String) -> UIImage? {
@@ -196,7 +194,7 @@
       symbolImageCache[name] = image
       return image
     }
-    private static let minimumDimension: CGFloat = 45
+    private static let minimumDimension = PostActionBarGeometry.boundedMinimumDimension
     var poolBucket = ""
     weak var owningPool: BoundedPostControlPool?
     private var symbol: String?

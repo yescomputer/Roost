@@ -165,11 +165,7 @@ struct MediaSaveBanner: View {
           }.accessibilityIdentifier("media-save-details")
         }
       }
-      Button(action: dismiss) {
-        Label("Dismiss notice", systemImage: "xmark").labelStyle(.iconOnly)
-          .foregroundStyle(.secondary)
-          .frame(width: 44, height: 44).contentShape(Rectangle())
-      }
+      NoticeDismissButton(identifier: "media-save-dismiss", action: dismiss)
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("media-save-notice")

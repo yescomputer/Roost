@@ -218,11 +218,9 @@
               )
               .font(.footnote)
               Spacer(minLength: 0)
-              Button("Dismiss", systemImage: "xmark") { presentation.webState.notice = nil }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("login-passkey-dismiss")
+              NoticeDismissButton(identifier: "login-passkey-dismiss") {
+                presentation.webState.notice = nil
+              }
             }
             .padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)

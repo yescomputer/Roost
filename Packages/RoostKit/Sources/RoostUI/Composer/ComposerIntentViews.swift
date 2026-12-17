@@ -46,7 +46,7 @@ import SwiftUI
               Button {
                 Task { await model.loadMore() }
               } label: {
-                Text("Load more").frame(minHeight: 44)
+                Text("Load more").frame(minHeight: ReadingStyle.minimumTap)
               }
               .disabled(model.loadingMore)
               .accessibilityIdentifier("composer-gif-more")

@@ -141,13 +141,26 @@ package enum ReadingStyle {
   nonisolated package static let rowBottom: CGFloat = 6
   nonisolated package static let avatar: CGFloat = 40
   nonisolated package static let profileAvatar: CGFloat = 80
-  /// Corner sizes, smallest to largest: badges laid over media, controls such as poll choices,
-  /// media, and cards and floating panels. Something nested inside a card follows the card's
-  /// corner, so the two curves stay concentric. Cards keep their hairline in every appearance.
+  /// The smallest square any control answers taps across, whatever its visible size.
+  nonisolated package static let minimumTap: CGFloat = 44
+  /// Gaps beyond the row's own spacing: between two lines of one item (a title over its
+  /// subtitle), between an icon or badge and its text, and between separate groups (a state's
+  /// message and its action). Everything else uses the row tokens above.
+  nonisolated package static let lineGap: CGFloat = 2
+  nonisolated package static let inlineGap: CGFloat = 4
+  nonisolated package static let groupGap: CGFloat = 16
+  /// Corner sizes, smallest to largest: badges laid over media, standalone controls, media,
+  /// cards, and panels floating over the content (bottom notices). Something nested inside a
+  /// card, such as a poll choice or a card's thumbnail, takes `concentric()` instead, so the two
+  /// curves stay concentric. Cards and media keep their `hairline` in every appearance.
   nonisolated package static let badgeRadius: CGFloat = 6
   nonisolated package static let controlRadius: CGFloat = 10
   nonisolated package static let mediaRadius: CGFloat = 12
   nonisolated package static let cardRadius: CGFloat = 16
+  nonisolated package static let floatingRadius: CGFloat = 20
+  /// The hairline is one pixel of the separator colour at this opacity, in SwiftUI
+  /// (`hairline(in:)`) and UIKit (`CALayer.applyHairline`) alike.
+  nonisolated package static let hairlineOpacity: CGFloat = 0.7
   /// The padding `readingCard()` puts between a card's edge and its content.
   nonisolated package static let cardInset: CGFloat = 12
   /// A corner inside another, `inset` from its edge: the outer radius less the inset, and never
@@ -163,6 +176,58 @@ package enum ReadingStyle {
   nonisolated package static let readingWidth: CGFloat = 680
   package static let name = Font.subheadline.weight(.semibold)
   package static let metadata = Font.footnote
+  /// The app's two motions. `motion` moves, resizes or swaps a control and settles without a
+  /// bounce; `fade` only changes opacity, which is also what Reduce Motion keeps of a move.
+  package static let motion = Animation.snappy(duration: 0.25)
+  package static let fade = Animation.easeInOut(duration: 0.2)
+  /// `motion`, or `fade` under Reduce Motion.
+  package static func motion(reduced: Bool) -> Animation { reduced ? fade : motion }
+}
+
+#if canImport(UIKit)
+  extension UIColor {
+    /// The hairline's colour for these traits: the separator with its own alpha scaled by
+    /// `hairlineOpacity`, as SwiftUI's `.separator.opacity(_:)` draws it.
+    static func hairline(_ traits: UITraitCollection) -> CGColor {
+      let separator = UIColor.separator.resolvedColor(with: traits)
+      return separator.withAlphaComponent(separator.cgColor.alpha * ReadingStyle.hairlineOpacity)
+        .cgColor
+    }
+  }
+
+  extension CALayer {
+    /// The UIKit twin of `hairline(in:)`: a pixel-wide border inside the layer's own corner.
+    /// Call it again when the trait collection's appearance or display scale changes.
+    func applyHairline(_ traits: UITraitCollection) {
+      borderWidth = 1 / max(1, traits.displayScale)
+      borderColor = UIColor.hairline(traits)
+    }
+  }
+#endif
+
+/// A badge laid over media, such as a video's length, "1/4", "+2" or ALT: caption digits of one
+/// width in a dark capsule, inset from the media's corner. UIKit cells draw the same numbers.
+package nonisolated enum MediaBadgeMetrics {
+  static let horizontalPadding: CGFloat = 8
+  static let verticalPadding: CGFloat = 4
+  /// A round badge around a single symbol (a play mark, a check), as tall as a text badge.
+  static let symbolPadding: CGFloat = 6
+  /// How far a badge sits in from the media's edges.
+  static let inset: CGFloat = 8
+  /// A badge around one line of text of this size.
+  static func badgeSize(text: CGSize) -> CGSize {
+    CGSize(
+      width: ceil(text.width) + 2 * horizontalPadding,
+      height: ceil(text.height) + 2 * verticalPadding)
+  }
+  #if canImport(UIKit)
+    /// The badge text for UIKit cells: caption 1, semibold, digits of one width. Labels set
+    /// `adjustsFontForContentSizeCategory` so it follows Dynamic Type as the SwiftUI badge does.
+    static var font: UIFont {
+      UIFontMetrics(forTextStyle: .caption1).scaledFont(
+        for: .monospacedDigitSystemFont(ofSize: 12, weight: .semibold))
+    }
+  #endif
 }
 
 /// Post text sizes from one Dynamic Type source times the in-app text size. The author's name
@@ -171,6 +236,9 @@ package nonisolated struct ReadingTypography: Equatable, Sendable {
   var bodySize: CGFloat = 17
   var nameSize: CGFloat = 15
   var metadataSize: CGFloat = 13
+  /// The caption step below metadata: a pinned or reposted line, badges and small labels beside
+  /// post text. Metadata itself is the footnote step.
+  var captionSize: CGFloat = 12
   /// A focused post reads a step larger, as the title 3 style did beside body text.
   var detailSize: CGFloat { (bodySize * 20 / 17).rounded() }
   var body: Font { .system(size: bodySize) }
@@ -179,12 +247,16 @@ package nonisolated struct ReadingTypography: Equatable, Sendable {
   /// Quoted text and card summaries share the name's size.
   var secondary: Font { .system(size: nameSize) }
   var metadata: Font { .system(size: metadataSize) }
+  var caption: Font { .system(size: captionSize) }
   package init() {}
-  package init(textSize: ReadingTextSize, body: CGFloat, name: CGFloat, metadata: CGFloat) {
+  package init(
+    textSize: ReadingTextSize, body: CGFloat, name: CGFloat, metadata: CGFloat, caption: CGFloat
+  ) {
     let scale = CGFloat(textSize.scale)
     bodySize = (body * scale).rounded()
     nameSize = (name * scale).rounded()
     metadataSize = (metadata * scale).rounded()
+    captionSize = (caption * scale).rounded()
   }
 }
 
@@ -193,10 +265,12 @@ private struct ReadingTypographyModifier: ViewModifier {
   @ScaledMetric(relativeTo: .body) private var bodyBase: CGFloat = 17
   @ScaledMetric(relativeTo: .subheadline) private var nameBase: CGFloat = 15
   @ScaledMetric(relativeTo: .footnote) private var metadataBase: CGFloat = 13
+  @ScaledMetric(relativeTo: .caption) private var captionBase: CGFloat = 12
   func body(content: Content) -> some View {
     content.transformEnvironment(\.readingDisplay) {
       $0.typography = ReadingTypography(
-        textSize: textSize, body: bodyBase, name: nameBase, metadata: metadataBase)
+        textSize: textSize, body: bodyBase, name: nameBase, metadata: metadataBase,
+        caption: captionBase)
     }
   }
 }
@@ -311,7 +385,7 @@ struct DisclosureRowStyle: DisclosureGroupStyle {
 /// heads the rows it reveals, and the row's own height replaces the 44 pt minimum.
 struct DisclosureRowHeader<Label: View>: View {
   @Binding var isExpanded: Bool
-  var minHeight: CGFloat? = 44
+  var minHeight: CGFloat? = ReadingStyle.minimumTap
   @ViewBuilder let label: Label
   var body: some View {
     Button {
@@ -348,7 +422,7 @@ struct MenuPickerLabel<Title: View, Value: View>: View {
       Spacer(minLength: 12)
       MenuValueLabel { value }
     }
-    .frame(minHeight: 44).contentShape(Rectangle())
+    .frame(minHeight: ReadingStyle.minimumTap).contentShape(Rectangle())
   }
 }
 
@@ -359,12 +433,12 @@ struct MenuPickerLabel<Title: View, Value: View>: View {
 struct MenuValueLabel<Value: View>: View {
   @ViewBuilder let value: Value
   var body: some View {
-    HStack(spacing: 4) {
+    HStack(spacing: ReadingStyle.inlineGap) {
       value
       Image(systemName: "chevron.up.chevron.down").font(.caption)
     }
     .foregroundStyle(.tint)
-    .frame(minHeight: 44).contentShape(Rectangle())
+    .frame(minHeight: ReadingStyle.minimumTap).contentShape(Rectangle())
   }
 }
 
@@ -385,10 +459,10 @@ struct ReadingActionButton: View {
       ).fixedSize()
     #else
       Button(action: action) {
-        HStack(spacing: 4) {
+        HStack(spacing: ReadingStyle.inlineGap) {
           if let image { Image(systemName: image) }
           Text(title).font(titleSize.map { .system(size: $0) })
-        }.frame(minWidth: 44, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+        }.minimumTapTarget(alignment: .leading)
       }.buttonStyle(.plain).foregroundStyle(.tint).accessibilityIdentifier(identifier)
     #endif
   }
@@ -437,19 +511,21 @@ struct ReadingAvatar: View {
       }
     }
     .frame(width: diameter, height: diameter).clipShape(Circle())
-    .overlay { Circle().strokeBorder(.separator.opacity(0.7), lineWidth: 1 / max(1, scale)) }
+    .hairline(in: Circle())
   }
 }
 
-/// A one-pixel inner edge, so white or black images keep their outline on a matching page.
-private struct MediaHairline: ViewModifier {
-  let cornerRadius: CGFloat
+/// The one edge line: a single pixel inside the shape in the separator colour at 70%, so white or
+/// black images and cards keep their outline on a matching page.
+private struct Hairline<S: InsettableShape>: ViewModifier {
+  let shape: S
   @Environment(\.displayScale) private var scale
   func body(content: Content) -> some View {
     content.overlay {
-      RoundedRectangle(cornerRadius: cornerRadius)
-        .strokeBorder(.separator.opacity(0.7), lineWidth: 1 / max(1, scale))
-        .allowsHitTesting(false)
+      shape.strokeBorder(
+        .separator.opacity(ReadingStyle.hairlineOpacity), lineWidth: 1 / max(1, scale)
+      )
+      .allowsHitTesting(false)
     }
   }
 }
@@ -496,8 +572,11 @@ extension View {
 
   /// A small text control keeps its look but answers taps across at least 44×44 pt.
   /// Apply it to a button's label, where the button measures its tappable area.
-  func minimumTapTarget(alignment: Alignment = .center) -> some View {
-    frame(minWidth: 44, minHeight: 44, alignment: alignment).contentShape(Rectangle())
+  package func minimumTapTarget(alignment: Alignment = .center) -> some View {
+    frame(
+      minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap, alignment: alignment
+    )
+    .contentShape(Rectangle())
   }
 
   /// Fixed categories fill the row as a segmented control. When their titles do not fit, and at
@@ -527,8 +606,13 @@ extension View {
     modifier(ReadingLineSpacing(cjk: cjk, size: size, article: article))
   }
 
-  func mediaHairline(cornerRadius: CGFloat = ReadingStyle.mediaRadius) -> some View {
-    modifier(MediaHairline(cornerRadius: cornerRadius))
+  /// The shared one-pixel edge inside `shape`; see `Hairline`.
+  func hairline<S: InsettableShape>(in shape: S) -> some View {
+    modifier(Hairline(shape: shape))
+  }
+  /// A hairline around media or a card with this corner.
+  func hairline(cornerRadius: CGFloat = ReadingStyle.mediaRadius) -> some View {
+    hairline(in: RoundedRectangle(cornerRadius: cornerRadius))
   }
 
   /// Badges laid over media read white on a dark scrim with a faint white edge, in either
@@ -540,12 +624,26 @@ extension View {
       .environment(\.colorScheme, .dark)
   }
 
+  /// A passive badge over media in the one badge look (`MediaBadgeMetrics`): caption digits of
+  /// one width, semibold, in a dark capsule. The caller places it `MediaBadgeMetrics.inset` in
+  /// from the media's corner.
+  func mediaBadgeLabel() -> some View {
+    font(.caption.weight(.semibold).monospacedDigit())
+      .padding(.horizontal, MediaBadgeMetrics.horizontalPadding)
+      .padding(.vertical, MediaBadgeMetrics.verticalPadding)
+      .mediaBadge(in: Capsule())
+  }
+
+  /// A card in the reading column: a faint fill, the card corner and a hairline. Its content
+  /// sits `cardInset` in from the edge.
   func readingCard() -> some View {
-    padding(ReadingStyle.cardInset)
-      .background(
-        .quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius)
-      )
-      .overlay { RoundedRectangle(cornerRadius: ReadingStyle.cardRadius).stroke(.quaternary) }
+    padding(ReadingStyle.cardInset).readingCardSurface()
+  }
+
+  /// The card's fill, corner and hairline around content that sets its own padding.
+  func readingCardSurface(cornerRadius: CGFloat = ReadingStyle.cardRadius) -> some View {
+    background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: cornerRadius))
+      .hairline(cornerRadius: cornerRadius)
   }
 }
 
@@ -620,7 +718,7 @@ private struct OverhangingTarget: ViewModifier {
     // The target is the text plus 13 pt above and below (44 pt for a footnote line); the
     // layout keeps only the text, so wrapped lines never overlap their neighbours.
     let inset: CGFloat = dynamicType.isAccessibilitySize ? 0 : 13
-    content.frame(minWidth: 44, alignment: .leading)
+    content.frame(minWidth: ReadingStyle.minimumTap, alignment: .leading)
       .padding(.vertical, inset).contentShape(Rectangle()).padding(.vertical, -inset)
   }
 }

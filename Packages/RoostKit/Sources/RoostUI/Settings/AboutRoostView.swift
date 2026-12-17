@@ -104,9 +104,10 @@ struct AboutRoostView: View {
         Task { await updates.checkManually() }
       } label: {
         if updates.checking {
-          ProgressView().controlSize(.small).frame(minWidth: 44, minHeight: 44)
+          ProgressView().controlSize(.small).frame(
+            minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap)
         } else {
-          Text("Check").frame(minWidth: 44, minHeight: 44)
+          Text("Check").frame(minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap)
         }
       }
       .buttonStyle(.borderless)
@@ -154,7 +155,6 @@ struct AboutRoostView: View {
 package struct RoostAppIcon: View {
   let size: CGFloat
   @Environment(\.readingDisplay.accent) private var accent
-  @Environment(\.displayScale) private var scale
   package init(size: CGFloat) { self.size = size }
   private var shape: RoundedRectangle {
     RoundedRectangle(cornerRadius: size * 0.2237, style: .continuous)
@@ -163,7 +163,7 @@ package struct RoostAppIcon: View {
     icon
       .frame(width: size, height: size)
       .clipShape(shape)
-      .overlay { shape.strokeBorder(.separator.opacity(0.7), lineWidth: 1 / max(1, scale)) }
+      .hairline(in: shape)
       .accessibilityHidden(true)
   }
   @ViewBuilder private var icon: some View {

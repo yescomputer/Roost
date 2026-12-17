@@ -65,7 +65,7 @@ struct HiddenReplyView: View {
       Text(
         hidden
           ? String(localized: "Hide reply") : String(localized: "Unhide reply")
-      ).frame(minHeight: 44)
+      ).frame(minHeight: ReadingStyle.minimumTap)
     }.disabled(model.pending.contains(target))
       .accessibilityIdentifier("hidden-reply-change")
   }

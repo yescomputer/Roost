@@ -580,8 +580,7 @@
                       Button("Sign in again") { beginLogin(target: account.id) }
                       Button("Remove from this device", role: .destructive) { removing = account }
                     } label: {
-                      Image(systemName: "ellipsis").frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
+                      Image(systemName: "ellipsis").minimumTapTarget()
                     }
                     .accessibilityIdentifier("account-actions-\(account.id.userID)")
                   }

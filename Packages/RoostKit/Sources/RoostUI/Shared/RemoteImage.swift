@@ -78,7 +78,7 @@ public struct RemoteImage: View {
     // An image that had to come over the network fades in; one from a cache is just there,
     // and a sharper version replacing a cached preview swaps in place.
     .animation(
-      displayedImage?.source == .network && !reduceMotion ? .easeOut(duration: 0.15) : nil,
+      displayedImage?.source == .network && !reduceMotion ? ReadingStyle.fade : nil,
       value: displayedImage != nil)
   }
   public var body: some View {
@@ -133,7 +133,7 @@ struct RemoteImageRetryButton: View {
       // The arrow stops growing before it reaches the circle's edge, and stays centred.
       Label("Retry image", systemImage: "arrow.clockwise").labelStyle(.iconOnly)
         .font(.body.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .frame(width: 44, height: 44)
+        .frame(width: ReadingStyle.minimumTap, height: ReadingStyle.minimumTap)
         .mediaBadge(in: Circle())
         .contentShape(Circle())
         .accessibilityShowsLargeContentViewer()

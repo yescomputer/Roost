@@ -209,7 +209,7 @@ struct ReplyPermissionsView: View {
               ? String(localized: "Unpin from your profile")
               : String(localized: "Pin to your profile")
           )
-          .frame(minHeight: 44)
+          .frame(minHeight: ReadingStyle.minimumTap)
         }.disabled(pinBusy)
           .accessibilityIdentifier("profile-post-pin-change")
       }
@@ -244,7 +244,7 @@ struct ReplyPermissionsView: View {
         Text(title(policy))
         Spacer()
         if selected { Image(systemName: "checkmark") }
-      }.frame(minHeight: 44)
+      }.frame(minHeight: ReadingStyle.minimumTap)
     }
     .disabled(selected || replyBusy || model.failure(for: target.post) == .unknown)
     .accessibilityIdentifier("reply-permission-" + policy.rawValue)

@@ -343,7 +343,8 @@ extension EnvironmentValues {
 extension View {
   /// A plain-styled link row answers taps across its whole width, not only on its text.
   func fullWidthTapTarget() -> some View {
-    frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+    frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
+      .contentShape(Rectangle())
   }
 }
 extension Optional where Wrapped == DirectionLoadState {

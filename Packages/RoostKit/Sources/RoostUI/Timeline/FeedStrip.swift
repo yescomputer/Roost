@@ -100,7 +100,7 @@ struct FeedStrip<ID: Hashable>: View {
       .padding(.vertical, 6)
       .padding(.horizontal, padding)
       .modifier(FeedStripCapsule(selected: selected))
-      .frame(minHeight: 44)
+      .frame(minHeight: ReadingStyle.minimumTap)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)

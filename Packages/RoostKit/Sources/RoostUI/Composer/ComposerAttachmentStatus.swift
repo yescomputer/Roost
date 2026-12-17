@@ -179,12 +179,11 @@ public nonisolated enum ComposerAttachmentUploadState: Sendable, Equatable {
           VStack {
             HStack {
               Spacer(minLength: 0)
-              Image(systemName: "checkmark.circle.fill")
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(.white, .green)
-                .padding(4)
-                .background(.black.opacity(0.45), in: Circle())
-                .padding(4)
+              Image(systemName: "checkmark")
+                .font(.caption.weight(.semibold))
+                .padding(MediaBadgeMetrics.symbolPadding)
+                .mediaBadge(in: Circle())
+                .padding(MediaBadgeMetrics.inset)
             }
             Spacer(minLength: 0)
           }

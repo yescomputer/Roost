@@ -106,7 +106,8 @@
     /// never wrapped inside the word or cut short, with at least a 44 pt target. The target is
     /// fixed too, so a crowded row cannot narrow it under its text.
     func composerToolLabel() -> some View {
-      lineLimit(1).frame(minWidth: 44, minHeight: 44).fixedSize().contentShape(Rectangle())
+      lineLimit(1).frame(minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap)
+        .fixedSize().contentShape(Rectangle())
     }
   }
 

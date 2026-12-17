@@ -200,7 +200,7 @@ struct ReadingChromeVisibility: ViewModifier {
       .onChange(of: request, initial: true) { old, new in
         // The bars slide with the reading direction instead of jumping.
         if old.hidden != new.hidden, !reduceMotion {
-          withAnimation(.easeInOut(duration: 0.25)) { coordinator?.update(new, replacing: old) }
+          withAnimation(ReadingStyle.fade) { coordinator?.update(new, replacing: old) }
         } else {
           coordinator?.update(new, replacing: old)
         }

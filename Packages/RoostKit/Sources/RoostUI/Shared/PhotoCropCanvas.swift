@@ -39,7 +39,8 @@
               ForEach(PhotoCropHandle.allCases.filter { $0 != .move }, id: \.self) { handle in
                 Circle().fill(.white).frame(width: 12, height: 12)
                   .shadow(color: .black.opacity(0.8), radius: 1)
-                  .frame(width: 44, height: 44).contentShape(Rectangle())
+                  .frame(width: ReadingStyle.minimumTap, height: ReadingStyle.minimumTap)
+                  .contentShape(Rectangle())
                   .position(
                     x: handle.horizontal < 0
                       ? selected.minX : handle.horizontal > 0 ? selected.maxX : selected.midX,

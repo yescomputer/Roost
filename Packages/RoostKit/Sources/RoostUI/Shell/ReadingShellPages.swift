@@ -398,10 +398,12 @@
           Button {
             navigation.reselect(.home)
           } label: {
-            feed.title.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-              .contentShape(Rectangle())
-              .padding(.horizontal, ReadingStyle.pageInset)
-              .padding(.vertical, 6)
+            feed.title.frame(
+              maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading
+            )
+            .contentShape(Rectangle())
+            .padding(.horizontal, ReadingStyle.pageInset)
+            .padding(.vertical, 6)
           }.accessibilityIdentifier(feed.identifier)
         } else if dynamicType.isAccessibilitySize {
           Menu {
@@ -412,7 +414,7 @@
             HStack {
               feeds.first { $0.id == selection.wrappedValue }?.title
               Image(systemName: "chevron.down")
-            }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }.frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
               .contentShape(Rectangle())
               .padding(.horizontal, ReadingStyle.pageInset)
               .padding(.vertical, 6)
@@ -430,7 +432,7 @@
             .font(.subheadline.weight(.semibold))
             .frame(width: toolDiameter, height: toolDiameter)
             .floatingGlass(in: Circle(), interactive: true)
-            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            .minimumTapTarget()
         }
         .buttonStyle(.plain).foregroundStyle(.primary)
         .accessibilityIdentifier("home-manage-timelines")
@@ -563,7 +565,7 @@
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: barsHidden)
+        .animation(reduceMotion ? nil : ReadingStyle.fade, value: barsHidden)
     }
   }
 #endif

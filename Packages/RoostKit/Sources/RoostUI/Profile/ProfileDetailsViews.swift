@@ -115,7 +115,7 @@ struct ProfileFollowingContextView: View {
             Text("Followed by \(names(closing: true))")
           }
         }.lineLimit(2)
-          .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+          .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
           .contentShape(Rectangle())
         Group {
           if let openRoute {

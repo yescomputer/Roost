@@ -90,7 +90,7 @@ struct InlineMediaTile<Preview: View>: View {
               if playback.player != nil, playback.phase != .failed {
                 InlinePlayerSurface(model: playback).id(playback.generation)
                 .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
-                .mediaHairline()
+                .hairline()
                 .opacity(playback.firstFrameReady ? 1 : 0)
                 .allowsHitTesting(false)
               }

@@ -328,7 +328,8 @@ struct MediaGalleryView: View {
             .accessibilityIdentifier("gallery-next")
         } label: {
           Text("\(item.index + 1) of \(item.collection.count)")
-            .font(.subheadline).monospacedDigit().foregroundStyle(.white).frame(minHeight: 44)
+            .font(.subheadline).monospacedDigit().foregroundStyle(.white).frame(
+              minHeight: ReadingStyle.minimumTap)
         }
         .accessibilityShowsLargeContentViewer()
         .accessibilityIdentifier("gallery-position")
@@ -386,7 +387,8 @@ struct MediaGalleryView: View {
   #endif
   @ViewBuilder private var leadingBottomControls: some View {
     if owns, item.media.alt?.isEmpty == false {
-      MediaDescriptionButton(description: item.media.alt, isImage: item.media.kind == .image)
+      MediaDescriptionButton(
+        description: item.media.alt, isImage: item.media.kind == .image, placement: .center)
     }
     if item.media.kind == .image, !original.contains(item.media.id),
       imageQuality != .explicit(.original)
@@ -626,7 +628,7 @@ struct MediaGalleryView: View {
         if reduceMotion {
           photoChromeHidden.toggle()
         } else {
-          withAnimation(.easeInOut(duration: 0.2)) { photoChromeHidden.toggle() }
+          withAnimation(ReadingStyle.fade) { photoChromeHidden.toggle() }
         }
       },
       onSelectedZoomedChange: { zoomed in
@@ -688,7 +690,7 @@ struct MediaGalleryView: View {
         Button {
           Self.openSettings()
         } label: {
-          Text("Open settings").frame(minHeight: 44)
+          Text("Open settings").frame(minHeight: ReadingStyle.minimumTap)
         }
       }.font(.callout).padding(.vertical, 8)
     } else {

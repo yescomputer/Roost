@@ -214,7 +214,7 @@ struct ProfileHeaderView: View {
         // The target hangs above and below the line, so the line keeps the text's height.
         Link(destination: website) {
           Label(ProfileWebsite.displayText(website), systemImage: "link").lineLimit(1)
-            .frame(minHeight: 44).contentShape(Rectangle())
+            .frame(minHeight: ReadingStyle.minimumTap).contentShape(Rectangle())
         }
         .foregroundStyle(.tint).padding(.vertical, dynamicType.isAccessibilitySize ? 0 : -13)
         .accessibilityIdentifier("profile-website")

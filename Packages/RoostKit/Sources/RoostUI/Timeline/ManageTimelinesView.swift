@@ -82,7 +82,7 @@
               Button {
                 order = PinnedOrderDraft(owner: owner)
               } label: {
-                Text("Edit").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                Text("Edit").minimumTapTarget()
               }
               .disabled(
                 !currentOwner || model.busy || !model.current || !model.complete
@@ -246,7 +246,7 @@
             .font(.title3)
             .imageScale(.medium)
             .foregroundStyle(.primary)
-            .frame(width: 36, height: 44)
+            .frame(width: 36, height: ReadingStyle.minimumTap)
         }
         Button {
           openCustomSource?(source)
@@ -274,7 +274,7 @@
           Image(systemName: source.pinnedToHome ? "pin.slash.fill" : "pin.fill")
             .font(.body)
             .foregroundStyle(source.pinnedToHome ? Color.orange : readingAccent)
-            .frame(minWidth: 44, minHeight: 44)
+            .frame(minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap)
         }
         .buttonStyle(.borderless)
         .disabled(customModel.busy)
@@ -389,7 +389,7 @@
               .font(.title2)
               .foregroundStyle(pinned ? Color.red : Color.green)
               .opacity(changeable ? 1 : 0.4)
-              .frame(minWidth: 44, minHeight: 44)
+              .frame(minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap)
           }
           .buttonStyle(.borderless)
           .accessibilityIdentifier((pinned ? "manage-unpin-" : "manage-pin-") + item.id)

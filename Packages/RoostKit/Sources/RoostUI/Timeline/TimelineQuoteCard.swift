@@ -202,7 +202,7 @@ struct TimelineQuoteCard: View {
         }
       }
     }
-    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+    .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
     .readingCard()
   }
 
@@ -353,7 +353,7 @@ struct TimelineQuoteCard: View {
 
   private func toggleFullText() {
     let next = !showingFullText
-    withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { setShowingFullText(next) }
+    withAnimation(reduceMotion ? nil : ReadingStyle.motion) { setShowingFullText(next) }
   }
 
   /// A still of the quoted post's first media item; the card itself opens the post.
@@ -374,20 +374,18 @@ struct TimelineQuoteCard: View {
     }
     .overlay {
       if media.kind == .video || media.kind == .animatedGIF {
-        Image(systemName: "play.fill").font(.caption)
-          .padding(6).mediaBadge(in: Circle())
+        Image(systemName: "play.fill").font(.caption.weight(.semibold))
+          .padding(MediaBadgeMetrics.symbolPadding).mediaBadge(in: Circle())
       }
     }
     .overlay(alignment: .bottomTrailing) {
       if count > 1 {
-        Text(verbatim: "+\(count - 1)").font(.caption2.weight(.semibold).monospacedDigit())
-          .padding(.horizontal, 5).padding(.vertical, 2)
-          .mediaBadge(in: Capsule()).padding(4)
+        Text(verbatim: "+\(count - 1)").mediaBadgeLabel().padding(MediaBadgeMetrics.inset)
       }
     }
     // Inside the quote card, so its corner follows the card's.
     .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.concentric()))
-    .mediaHairline(cornerRadius: ReadingStyle.concentric())
+    .hairline(cornerRadius: ReadingStyle.concentric())
     .accessibilityElement()
     .accessibilityLabel(media.alt ?? String(localized: "Post media"))
     .accessibilityIdentifier("quote-media-preview")

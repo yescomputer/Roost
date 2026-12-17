@@ -105,7 +105,7 @@
                 .foregroundStyle(selected ? readingAccent : Color.primary)
             }
             .buttonStyle(.plain)
-            .frame(minHeight: 44)
+            .frame(minHeight: ReadingStyle.minimumTap)
             .accessibilityIdentifier("sniffer-preset-" + item.rawValue)
           }
         }

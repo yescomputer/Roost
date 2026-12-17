@@ -1,16 +1,16 @@
-import SwiftUI
+package import SwiftUI
 
 /// What a bottom notice reports, named by its symbol as well as its color.
-enum NoticeTone {
+package enum NoticeTone {
   case success, unknown, failure
-  var symbol: String {
+  package var symbol: String {
     switch self {
     case .success: "checkmark.circle.fill"
     case .unknown: "questionmark.circle.fill"
     case .failure: "exclamationmark.circle.fill"
     }
   }
-  var color: Color {
+  package var color: Color {
     switch self {
     case .success: .green
     case .unknown: .orange
@@ -41,21 +41,35 @@ struct FeedbackBanner: View {
       .foregroundStyle(Color.primary)
     } actions: {
       if busy {
-        ProgressView().frame(minWidth: 44, minHeight: 44)
+        ProgressView().frame(minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap)
       } else if let action {
         Button(action: action.perform) {
           Text(action.title).minimumTapTarget()
         }
         .accessibilityIdentifier("feedback-retry")
       }
-      Button(action: dismiss) {
-        Image(systemName: "xmark").foregroundStyle(.secondary)
-          .frame(width: 44, height: 44).contentShape(Rectangle())
-      }
-      .accessibilityLabel(Text("Dismiss notice"))
-      .accessibilityIdentifier("feedback-dismiss")
+      NoticeDismissButton(identifier: "feedback-dismiss", action: dismiss)
     }
     .accessibilityElement(children: .contain)
+  }
+}
+
+/// The one close control on a notice: a secondary × across a 44 pt target.
+package struct NoticeDismissButton: View {
+  let identifier: String
+  let action: () -> Void
+  package init(identifier: String, action: @escaping () -> Void) {
+    self.identifier = identifier
+    self.action = action
+  }
+  package var body: some View {
+    Button(action: action) {
+      Label("Dismiss notice", systemImage: "xmark").labelStyle(.iconOnly)
+        .foregroundStyle(.secondary)
+        .minimumTapTarget()
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier(identifier)
   }
 }
 
@@ -97,14 +111,14 @@ struct NoticeCardLayout<Message: View, Actions: View>: View {
 
 extension View {
   /// A bottom notice floats as a card in the safe area: inset from the screen's edges, with
-  /// continuous corners, a hairline and a soft shadow, a little above the tab bar. It uses a
-  /// plain material; glass belongs to fixed controls.
+  /// the floating panel's continuous corner, a hairline and a soft shadow, a little above the
+  /// tab bar. It uses a plain material; glass belongs to fixed controls.
   func floatingNoticeCard() -> some View {
-    let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+    let shape = RoundedRectangle(cornerRadius: ReadingStyle.floatingRadius, style: .continuous)
     return padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 2)
       .frame(maxWidth: ReadingStyle.readingWidth)
       .background(.regularMaterial, in: shape)
-      .overlay { shape.strokeBorder(.separator.opacity(0.6), lineWidth: 0.5) }
+      .hairline(in: shape)
       .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
       .padding(.horizontal, 14).padding(.bottom, 8)
   }

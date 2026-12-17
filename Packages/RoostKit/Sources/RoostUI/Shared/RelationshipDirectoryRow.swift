@@ -53,7 +53,7 @@ struct RelationshipDirectoryRow: View {
 
   @ViewBuilder private var trailingControl: some View {
     if pending {
-      ProgressView().frame(minWidth: 44, minHeight: 44)
+      ProgressView().frame(minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap)
     } else if let actions, actions.available, user.id.userID != owner.id.userID {
       if failed {
         Button {
@@ -87,7 +87,7 @@ struct RelationshipDirectoryRow: View {
         if let bio = user.bio { Text(bio).font(ReadingStyle.metadata).lineLimit(2) }
       }
     }
-    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+    .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
     .contentShape(Rectangle())
   }
 }

@@ -242,7 +242,7 @@
               unsafe reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
             )
             .animation(
-              reduceMotion ? nil : .snappy(duration: 0.25),
+              reduceMotion ? nil : ReadingStyle.motion,
               value: Self.hasWriteNotice(
                 actions: actions, collections: collections, account: account))
           }

@@ -404,7 +404,8 @@ struct TimelineRowView: View, Equatable {
           Label(
             "Some account information could not be displayed.", systemImage: "person.crop.circle"
           )
-          .font(.callout).frame(minHeight: 44, alignment: .leading).accessibilityIdentifier(
+          .font(.callout).frame(minHeight: ReadingStyle.minimumTap, alignment: .leading)
+          .accessibilityIdentifier(
             "unavailable-interaction-account")
         } else {
           Text("Content unavailable").foregroundStyle(.secondary)
@@ -519,14 +520,16 @@ struct TimelineRowView: View, Equatable {
     if let target = notification.target {
       routeLink(.post(target)) {
         notificationMessage(notification)
-          .frame(minHeight: 44, alignment: .topLeading).contentShape(Rectangle())
+          .frame(minHeight: ReadingStyle.minimumTap, alignment: .topLeading).contentShape(
+            Rectangle())
       }
       .buttonStyle(.plain).disabled(!ownsPage)
       .accessibilityIdentifier("notification-target")
     } else if let url = notification.url {
       Link(destination: url) {
         notificationMessage(notification)
-          .frame(minHeight: 44, alignment: .topLeading).contentShape(Rectangle())
+          .frame(minHeight: ReadingStyle.minimumTap, alignment: .topLeading).contentShape(
+            Rectangle())
       }.buttonStyle(.plain).disabled(!ownsPage)
         .accessibilityIdentifier("notification-external-link")
     } else {

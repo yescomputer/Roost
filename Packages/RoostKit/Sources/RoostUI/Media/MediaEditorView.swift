@@ -419,9 +419,8 @@ enum VideoTrimBounds {
       }
       .overlay(alignment: .bottomTrailing) {
         if let duration {
-          Text(Duration.seconds(duration).formatted(.time(pattern: .minuteSecond))).font(.caption2)
-            .foregroundStyle(.white).padding(3).background(
-              .black.opacity(0.7), in: RoundedRectangle(cornerRadius: ReadingStyle.badgeRadius))
+          Text(Duration.seconds(duration).formatted(.time(pattern: .minuteSecond)))
+            .mediaBadgeLabel().padding(MediaBadgeMetrics.inset)
         }
       }
       .task(id: identity) {

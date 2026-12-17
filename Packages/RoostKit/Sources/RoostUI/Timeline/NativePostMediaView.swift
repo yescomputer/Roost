@@ -197,19 +197,8 @@
       positionBadgeView.isHidden = true
       addSubview(positionBadgeView)
 
-      let baseCaption = UIFont.preferredFont(forTextStyle: .caption1)
-      let descriptor = baseCaption.fontDescriptor.addingAttributes([
-        .featureSettings: [
-          [
-            UIFontDescriptor.FeatureKey.type: kNumberSpacingType,
-            UIFontDescriptor.FeatureKey.selector: kMonospacedNumbersSelector,
-          ]
-        ]
-      ])
-      positionBadgeLabel.font = UIFont.systemFont(ofSize: baseCaption.pointSize, weight: .semibold)
-      if let mono = UIFont(descriptor: descriptor, size: baseCaption.pointSize) as UIFont? {
-        positionBadgeLabel.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: mono)
-      }
+      positionBadgeLabel.font = MediaBadgeMetrics.font
+      positionBadgeLabel.adjustsFontForContentSizeCategory = true
       positionBadgeLabel.textColor = .white
       positionBadgeLabel.isUserInteractionEnabled = false
       positionBadgeLabel.accessibilityIdentifier = "post-media-position"
@@ -502,13 +491,15 @@
       }
 
       let labelSize = positionBadgeLabel.sizeThatFits(CGSize(width: 120, height: 30))
-      let badgeW = ceil(labelSize.width) + 16
-      let badgeH = ceil(labelSize.height) + 10
+      let badge = MediaBadgeMetrics.badgeSize(text: labelSize)
+      let inset = MediaBadgeMetrics.inset
       positionBadgeView.frame = PostRowMetrics.mirroredRect(
-        leadingX: 8, y: 8, width: badgeW, height: badgeH, containerWidth: w, isRTL: isRTL)
-      positionBadgeView.layer.cornerRadius = badgeH / 2
+        leadingX: inset, y: inset, width: badge.width, height: badge.height, containerWidth: w,
+        isRTL: isRTL)
+      positionBadgeView.layer.cornerRadius = badge.height / 2
       positionBadgeLabel.frame = CGRect(
-        x: 8, y: 5, width: ceil(labelSize.width), height: ceil(labelSize.height))
+        x: MediaBadgeMetrics.horizontalPadding, y: MediaBadgeMetrics.verticalPadding,
+        width: ceil(labelSize.width), height: ceil(labelSize.height))
     }
 
     private func updatePositionBadge() {

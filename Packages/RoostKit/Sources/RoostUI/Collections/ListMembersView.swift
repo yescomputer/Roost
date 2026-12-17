@@ -454,7 +454,7 @@ import SwiftUI
               if let bio = user.bio { Text(bio).font(ReadingStyle.metadata).lineLimit(2) }
             }.frame(maxWidth: .infinity, alignment: .leading)
           }
-        }.buttonStyle(.plain).frame(minHeight: 44)
+        }.buttonStyle(.plain).frame(minHeight: ReadingStyle.minimumTap)
         if canManage, user.available {
           let member =
             memberDirectory
@@ -483,7 +483,7 @@ import SwiftUI
               }
             }
           )
-          .fixedSize().frame(minHeight: 44)
+          .fixedSize().frame(minHeight: ReadingStyle.minimumTap)
           .disabled(pending || (!memberDirectory && member))
         }
       }.padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, ReadingStyle.rowTop)

@@ -24,7 +24,7 @@ struct ProfileCount: View {
       ReadingCount(value: value).font(inline ? .subheadline.weight(.semibold) : .headline)
       Text(label).font(inline ? .subheadline : ReadingStyle.metadata).foregroundStyle(.secondary)
     }
-    .frame(minHeight: 44)
+    .frame(minHeight: ReadingStyle.minimumTap)
     .frame(maxWidth: dynamicType.isAccessibilitySize || inline ? nil : .infinity)
     .contentShape(Rectangle())
   }

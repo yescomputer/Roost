@@ -42,7 +42,8 @@
                     model.removePollChoice(choice.id)
                   } label: {
                     Label("Remove Choice \(index + 1)", systemImage: "minus.circle")
-                      .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+                      .labelStyle(.iconOnly).frame(
+                        minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap)
                   }
                   .buttonStyle(.borderless)
                   .disabled(!model.canRemovePollChoice)
@@ -95,7 +96,9 @@
                       .frame(maxWidth: .infinity, alignment: .leading)
                   }
                   .fixedSize(horizontal: false, vertical: true)
-                  .frame(maxWidth: .infinity, minHeight: 45, alignment: .leading)
+                  .frame(
+                    maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading
+                  )
                   .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
@@ -113,7 +116,9 @@
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 45, alignment: .leading)
+                    .frame(
+                      maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading
+                    )
                     .contentShape(Rectangle())
                   }
                   .buttonStyle(.borderless)

@@ -37,14 +37,16 @@
                   Button {
                     draft.move(from: IndexSet(integer: index), to: index - 1)
                   } label: {
-                    Image(systemName: "arrow.up").frame(width: 44, height: 44)
+                    Image(systemName: "arrow.up").frame(
+                      width: ReadingStyle.minimumTap, height: ReadingStyle.minimumTap)
                   }
                   .accessibilityIdentifier("pinned-up-" + item.id)
                   .disabled(index == 0)
                   Button {
                     draft.move(from: IndexSet(integer: index), to: index + 2)
                   } label: {
-                    Image(systemName: "arrow.down").frame(width: 44, height: 44)
+                    Image(systemName: "arrow.down").frame(
+                      width: ReadingStyle.minimumTap, height: ReadingStyle.minimumTap)
                   }
                   .accessibilityIdentifier("pinned-down-" + item.id)
                   .disabled(index == draft.items.count - 1)

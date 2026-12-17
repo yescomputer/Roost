@@ -429,7 +429,7 @@ private struct ArticleEmbeddedPostLink: View {
         .font(.footnote.weight(.semibold))
         .foregroundStyle(.tertiary)
     }
-    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+    .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
     .readingCard()
     .contentShape(Rectangle())
   }
@@ -471,6 +471,7 @@ private struct ReadingSourcesView: View {
     VStack(alignment: .leading, spacing: 2) {
       Text("Source \(index + 1): \(source.label)")
       if let host = source.url.host { Text(host).font(.caption).foregroundStyle(.secondary) }
-    }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+    }.frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
+      .contentShape(Rectangle())
   }
 }

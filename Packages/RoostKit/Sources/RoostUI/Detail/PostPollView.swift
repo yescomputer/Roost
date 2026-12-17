@@ -150,7 +150,7 @@ struct PostPollView: View {
                 }
               }
               // The same card as a result row, so the choices stay put when results are shown.
-              .padding(10).frame(minHeight: 44)
+              .padding(10).frame(minHeight: ReadingStyle.minimumTap)
               .background(
                 .quaternary.opacity(0.5),
                 in: RoundedRectangle(cornerRadius: ReadingStyle.controlRadius)
@@ -355,9 +355,9 @@ struct PostPollView: View {
     }
     .onAppear {
       guard !barsShown else { return }
-      withAnimation(reduceMotion ? nil : .snappy(duration: 0.35)) { barsShown = true }
+      withAnimation(reduceMotion ? nil : ReadingStyle.motion) { barsShown = true }
     }
-    .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: fraction)
+    .animation(reduceMotion ? nil : ReadingStyle.motion, value: fraction)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("poll-choice-" + choice.id)
   }

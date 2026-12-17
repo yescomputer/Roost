@@ -12,7 +12,6 @@
   /// hairline stroke, video play badge, and `+N` count pill with SwiftUI `TimelineQuoteCard`.
   @MainActor final class NativeQuoteMediaPreviewView: UIView {
     private let imageView = UIImageView()
-    private let hairlineLayer = CAShapeLayer()
     private let playBadgeView = UIView()
     private let playIconView = UIImageView()
     private let countBadgeView = UIView()
@@ -40,16 +39,11 @@
       imageView.backgroundColor = .clear
       addSubview(imageView)
 
-      hairlineLayer.fillColor = UIColor.clear.cgColor
-      hairlineLayer.lineWidth = 0.5
-      layer.addSublayer(hairlineLayer)
-
       playBadgeView.backgroundColor = UIColor.black.withAlphaComponent(0.68)
       playBadgeView.layer.borderColor = UIColor.white.withAlphaComponent(0.2).cgColor
       playBadgeView.layer.borderWidth = 0.5
       playBadgeView.isHidden = true
-      playIconView.image = UIImage(systemName: "play.fill")?
-        .withConfiguration(UIImage.SymbolConfiguration(textStyle: .caption1))
+      playIconView.image = UIImage(systemName: "play.fill")
       playIconView.tintColor = .white
       playIconView.contentMode = .center
       playBadgeView.addSubview(playIconView)
@@ -65,7 +59,7 @@
       addSubview(countBadgeView)
 
       updateColors()
-      registerForTraitChanges([UITraitUserInterfaceStyle.self]) {
+      registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) {
         (view: NativeQuoteMediaPreviewView, _: UITraitCollection) in
         view.updateColors()
       }
@@ -81,9 +75,7 @@
     }
 
     private func updateColors() {
-      hairlineLayer.strokeColor =
-        UIColor.separator.resolvedColor(with: traitCollection)
-        .withAlphaComponent(0.3).cgColor
+      layer.applyHairline(traitCollection)
     }
 
     func configure(
@@ -107,23 +99,16 @@
         playIconView.image = UIImage(systemName: "play.fill")?
           .withConfiguration(
             UIImage.SymbolConfiguration(
-              font: UIFont.preferredFont(forTextStyle: .caption1, compatibleWith: traitCollection)))
+              font: UIFont.preferredFont(forTextStyle: .caption1, compatibleWith: traitCollection)
+            )
+            .applying(UIImage.SymbolConfiguration(weight: .semibold)))
       }
 
       showsCountBadge = count > 1
       countBadgeView.isHidden = !showsCountBadge
       if showsCountBadge {
-        let base = UIFont.preferredFont(forTextStyle: .caption2, compatibleWith: traitCollection)
-        let desc = base.fontDescriptor.addingAttributes([
-          .featureSettings: [
-            [
-              UIFontDescriptor.FeatureKey.type: kNumberSpacingType,
-              UIFontDescriptor.FeatureKey.selector: kMonospacedNumbersSelector,
-            ]
-          ]
-        ])
-        let mono = UIFont(descriptor: desc, size: base.pointSize)
-        countLabel.font = UIFont.systemFont(ofSize: mono.pointSize, weight: .semibold)
+        countLabel.font = MediaBadgeMetrics.font
+        countLabel.adjustsFontForContentSizeCategory = true
         countLabel.text = "+\(count - 1)"
       } else {
         countLabel.text = nil
@@ -218,16 +203,11 @@
     override func layoutSubviews() {
       super.layoutSubviews()
       imageView.frame = bounds
-      hairlineLayer.frame = bounds
-      hairlineLayer.path =
-        UIBezierPath(
-          roundedRect: bounds.insetBy(dx: 0.25, dy: 0.25),
-          cornerRadius: layer.cornerRadius
-        ).cgPath
 
       if showsPlayBadge {
         let iconSize = playIconView.sizeThatFits(CGSize(width: 24, height: 24))
-        let side = max(ceil(iconSize.width), ceil(iconSize.height)) + 12
+        let side =
+          max(ceil(iconSize.width), ceil(iconSize.height)) + 2 * MediaBadgeMetrics.symbolPadding
         playBadgeView.frame = CGRect(
           x: (bounds.width - side) / 2,
           y: (bounds.height - side) / 2,
@@ -238,15 +218,15 @@
 
       if showsCountBadge {
         let textSize = countLabel.sizeThatFits(CGSize(width: 80, height: 24))
-        let badgeW = ceil(textSize.width) + 10
-        let badgeH = ceil(textSize.height) + 4
-        let trailingX = bounds.width - badgeW - 4
-        let x = isRTL ? 4 : trailingX
+        let size = MediaBadgeMetrics.badgeSize(text: textSize)
+        let inset = MediaBadgeMetrics.inset
         countBadgeView.frame = CGRect(
-          x: x, y: bounds.height - badgeH - 4, width: badgeW, height: badgeH)
-        countBadgeView.layer.cornerRadius = badgeH / 2
+          x: isRTL ? inset : bounds.width - size.width - inset,
+          y: bounds.height - size.height - inset, width: size.width, height: size.height)
+        countBadgeView.layer.cornerRadius = size.height / 2
         countLabel.frame = CGRect(
-          x: 5, y: 2, width: ceil(textSize.width), height: ceil(textSize.height))
+          x: MediaBadgeMetrics.horizontalPadding, y: MediaBadgeMetrics.verticalPadding,
+          width: ceil(textSize.width), height: ceil(textSize.height))
       }
     }
   }
@@ -291,7 +271,6 @@
       super.init(frame: frame)
       layer.cornerRadius = ReadingStyle.cardRadius
       layer.cornerCurve = .continuous
-      layer.borderWidth = 1
 
       avatarView.isUserInteractionEnabled = false
       avatarView.isAccessibilityElement = false
@@ -356,7 +335,7 @@
 
       addInteraction(UIPointerInteraction(delegate: self))
       updateCardColors()
-      registerForTraitChanges([UITraitUserInterfaceStyle.self]) {
+      registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) {
         (view: NativePostQuoteCardView, _: UITraitCollection) in
         view.updateCardColors()
       }
@@ -370,7 +349,7 @@
     private func updateCardColors() {
       let quat = UIColor.quaternaryLabel.resolvedColor(with: traitCollection)
       backgroundColor = quat.withAlphaComponent(quat.cgColor.alpha * 0.3)
-      layer.borderColor = quat.cgColor
+      layer.applyHairline(traitCollection)
     }
 
     @objc private func handleCardTap() {

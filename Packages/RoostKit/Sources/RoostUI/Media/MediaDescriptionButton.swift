@@ -5,6 +5,9 @@ struct MediaDescriptionButton: View {
   let description: String?
   /// Photos keep their own title; a GIF's or video's description is named for media.
   var isImage = true
+  /// Where the badge sits in its 44 pt target: in the media's corner it hugs that corner, so the
+  /// target reaches inward over the media; in a row of controls it is centred.
+  var placement: Alignment = .bottomTrailing
   @State private var showing = false
   var body: some View {
     if let description, !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -12,11 +15,8 @@ struct MediaDescriptionButton: View {
         showing = true
       } label: {
         // Capital Latin letters read better with a little tracking at badge size.
-        Text("ALT")
-          .font(.caption.weight(.semibold)).tracking(0.4)
-          .padding(.horizontal, 7).padding(.vertical, 5)
-          .mediaBadge(in: RoundedRectangle(cornerRadius: ReadingStyle.badgeRadius))
-          .minimumTapTarget()
+        Text("ALT").tracking(0.4).mediaBadgeLabel()
+          .minimumTapTarget(alignment: placement)
       }
       .buttonStyle(.plain).accessibilityIdentifier("media-alt-description")
       .sheet(isPresented: $showing) {

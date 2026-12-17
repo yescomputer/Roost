@@ -21,7 +21,7 @@
           picker("Hours", component: .hours, duration: duration, id: "composer-poll-hours")
           picker("Minutes", component: .minutes, duration: duration, id: "composer-poll-minutes")
         }
-        .frame(minHeight: 44)
+        .frame(minHeight: ReadingStyle.minimumTap)
       } else if let poll = model.poll {
         title
         Text("Duration: \(poll.durationMinutes) minutes")

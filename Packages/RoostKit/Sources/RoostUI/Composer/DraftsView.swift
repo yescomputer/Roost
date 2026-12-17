@@ -167,7 +167,7 @@
             Button {
               list.undoDeletion()
             } label: {
-              Text("Undo").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+              Text("Undo").minimumTapTarget()
             }.accessibilityIdentifier("draft-delete-undo")
           }.padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8).background(.bar)
         }
@@ -220,7 +220,8 @@
           .disabled(unsent.busy).accessibilityIdentifier("scheduled-posts-new")
         }
       } label: {
-        Label("Create", systemImage: "plus").frame(minWidth: 44, minHeight: 44)
+        Label("Create", systemImage: "plus").frame(
+          minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap)
       }
       .accessibilityIdentifier("drafts-new")
     }
@@ -233,7 +234,7 @@
           .accessibilityIdentifier("draft-delete-action-" + id.uuidString)
       } label: {
         Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
-          .frame(minWidth: 45, minHeight: 45).contentShape(Rectangle())
+          .minimumTapTarget()
       }
       .accessibilityIdentifier("draft-actions-" + id.uuidString)
     }

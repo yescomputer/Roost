@@ -170,7 +170,7 @@ struct TranslationSettingsView: View {
         }
       } label: {
         Image(systemName: "ellipsis.circle")
-          .frame(width: 44, height: 44)
+          .frame(width: ReadingStyle.minimumTap, height: ReadingStyle.minimumTap)
           .contentShape(Rectangle())
       }
       .accessibilityLabel("Service options")

@@ -50,7 +50,7 @@ struct ListHeaderView: View {
               bannerRetry = UUID()
             } label: {
               Label("Retry image", systemImage: "arrow.clockwise")
-                .frame(minHeight: 45).contentShape(Rectangle())
+                .frame(minHeight: ReadingStyle.minimumTap).contentShape(Rectangle())
             }.accessibilityIdentifier("list-banner-retry")
           }
         }
@@ -180,7 +180,8 @@ struct ListHeaderView: View {
         ListAppearanceActions(listID: list.id, owner: owner)
       } label: {
         Label("More", systemImage: "ellipsis")
-          .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+          .labelStyle(.iconOnly).frame(
+            minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap)
       }
       .foregroundStyle(PostActionBar.actionColor)
       .accessibilityIdentifier("list-more-actions")

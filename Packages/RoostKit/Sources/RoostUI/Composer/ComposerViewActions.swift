@@ -214,7 +214,7 @@
           }
         } label: {
           Label("Add Photo or Video", systemImage: "photo.on.rectangle")
-            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            .minimumTapTarget()
         }
         .disabled(!model.canAddAttachment)
         .accessibilityIdentifier("composer-add-media")
@@ -225,7 +225,7 @@
           }
         } label: {
           Label("Add from Files", systemImage: "folder")
-            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            .minimumTapTarget()
         }
         .disabled(!model.canAddAttachment)
         .accessibilityIdentifier("composer-add-files")
@@ -243,7 +243,7 @@
                 .overlay(
                   RoundedRectangle(cornerRadius: ReadingStyle.badgeRadius).stroke(lineWidth: 1.5))
             }
-            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            .minimumTapTarget()
           }
           .disabled(!model.canAddAttachment)
           .accessibilityIdentifier("composer-gif")

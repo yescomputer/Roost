@@ -59,7 +59,7 @@ struct ExplorePage: View {
           != .orderedSame
         {
           // A lone section only says its name when the title doesn't already.
-          Text(verbatim: selected.label).font(.headline).frame(minHeight: 45)
+          Text(verbatim: selected.label).font(.headline).frame(minHeight: ReadingStyle.minimumTap)
         }
         TimelinePageView(
           query: query(value, selected),
@@ -243,7 +243,8 @@ struct ConnectPeopleView: View {
       Picker("People", selection: $creators) {
         Text("Suggested for you").tag(false)
         Text("Creators for you").tag(true)
-      }.categoryPickerStyle().frame(minHeight: 44).padding(.bottom, 4).readingColumn()
+      }.categoryPickerStyle().frame(minHeight: ReadingStyle.minimumTap).padding(.bottom, 4)
+        .readingColumn()
         .accessibilityIdentifier("connect-people-tabs")
       TimelinePageView(
         query: QueryIdentity(

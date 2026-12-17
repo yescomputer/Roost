@@ -32,9 +32,8 @@
 
     override init(frame: CGRect) {
       super.init(frame: frame)
-      layer.cornerRadius = ReadingStyle.mediaRadius
+      layer.cornerRadius = ReadingStyle.cardRadius
       layer.cornerCurve = .continuous
-      layer.borderWidth = 1
       clipsToBounds = true
       isAccessibilityElement = true
       accessibilityTraits = .link
@@ -79,7 +78,7 @@
       addInteraction(UIPointerInteraction(delegate: self))
 
       updateColors()
-      registerForTraitChanges([UITraitUserInterfaceStyle.self]) {
+      registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) {
         (view: NativePostLinkCardView, _: UITraitCollection) in
         view.updateColors()
       }
@@ -98,7 +97,7 @@
       let quat = UIColor.quaternaryLabel.resolvedColor(with: traitCollection)
       let baseAlpha = quat.cgColor.alpha
       backgroundColor = quat.withAlphaComponent(baseAlpha * 0.3)
-      layer.borderColor = quat.cgColor
+      layer.applyHairline(traitCollection)
       coverBackgroundView.backgroundColor =
         coverFillsMode ? .clear : quat.withAlphaComponent(baseAlpha * 0.5)
     }
@@ -244,7 +243,7 @@
     }
 
     func measuredHeight(forWidth width: CGFloat) -> CGFloat {
-      let inset = PostCardGeometry.cardInset
+      let inset = ReadingStyle.cardInset
       let innerW = max(1, width - 2 * inset)
       let scale = max(1, traitCollection.displayScale)
       func snap(_ v: CGFloat) -> CGFloat { PostRowMetrics.pixelCeil(v, displayScale: scale) }
@@ -296,9 +295,19 @@
       let w = bounds.width
       let h = bounds.height
       guard w > 0, h > 0 else { return }
-      let inset = PostCardGeometry.cardInset
+      let inset = ReadingStyle.cardInset
       let innerW = max(1, w - 2 * inset)
       let scale = max(1, traitCollection.displayScale)
+      // A summary's thumbnail sits inside the card, so its corner follows the card's; a cover
+      // reaches the card's edge and takes the card's own clipping.
+      let thumbnail = shownKind == .summary && hasImage
+      imageView.layer.cornerRadius = thumbnail ? ReadingStyle.concentric() : 0
+      imageView.layer.cornerCurve = .continuous
+      if thumbnail {
+        imageView.layer.applyHairline(traitCollection)
+      } else {
+        imageView.layer.borderWidth = 0
+      }
 
       switch shownKind {
       case .unknown, .poll:

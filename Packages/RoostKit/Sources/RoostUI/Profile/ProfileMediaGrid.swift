@@ -48,14 +48,13 @@ struct ProfileMediaTile: View {
         }
         .overlay(alignment: .bottomTrailing) {
           if media.kind != .image || post.readingMedia.count > 1 {
-            HStack(spacing: 4) {
+            HStack(spacing: ReadingStyle.inlineGap) {
               if media.kind != .image { Image(systemName: "play.fill") }
               if post.readingMedia.count > 1 {
                 Label("\(post.readingMedia.count)", systemImage: "square.on.square")
               }
-            }.font(.footnote).padding(6)
-              .mediaBadge(in: RoundedRectangle(cornerRadius: ReadingStyle.badgeRadius))
-              .padding(4)
+            }.mediaBadgeLabel()
+              .padding(MediaBadgeMetrics.inset)
           }
         }
         .overlay(alignment: .topLeading) { VideoDurationBadge(media: media) }

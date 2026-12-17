@@ -56,8 +56,8 @@ struct ProfileFollowButton: View {
       }
       .controlSize(.regular).disabled(pending || blockChanging)
       // Following and Follow trade places without a jump.
-      .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: following)
-      .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: pending)
+      .animation(reduceMotion ? nil : ReadingStyle.motion, value: following)
+      .animation(reduceMotion ? nil : ReadingStyle.motion, value: pending)
       .accessibilityIdentifier(identifier)
       .onChange(of: target) { confirmingUnfollow = false }
 

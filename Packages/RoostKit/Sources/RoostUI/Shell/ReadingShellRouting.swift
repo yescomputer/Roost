@@ -42,7 +42,7 @@
                   .accessibilityIdentifier("compose-thread")
                 } label: {
                   Label("New post", systemImage: "square.and.pencil")
-                    .frame(minWidth: 44, minHeight: 44)
+                    .frame(minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap)
                 } primaryAction: {
                   openNewPost()
                 }
@@ -179,7 +179,7 @@
     var drawerButton: some View {
       let marked = hasUnreadNotifications && !effectiveTabs.contains(.notifications)
       return Button {
-        withAnimation(ReadingDrawerLayout.animation(reduceMotion: reduceMotion)) {
+        withAnimation(ReadingStyle.motion(reduced: reduceMotion)) {
           navigation.presentDrawer()
         }
       } label: {
@@ -195,7 +195,7 @@
               .accessibilityIdentifier("toolbar-unread")
           }
         }
-        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        .minimumTapTarget()
       }
       .buttonStyle(.plain).accessibilityLabel(Text("Profile and settings"))
       .accessibilityValue(marked ? Text("New") : Text(verbatim: ""))
@@ -215,7 +215,7 @@
     }
     func closeDrawer(then action: @escaping () -> Void) {
       withAnimation(
-        ReadingDrawerLayout.animation(reduceMotion: reduceMotion),
+        ReadingStyle.motion(reduced: reduceMotion),
         completionCriteria: .logicallyComplete
       ) {
         navigation.dismissDrawer()
@@ -426,7 +426,7 @@
                   target: .community(id), owner: account, pinning: features.collections.pinning)
               } label: {
                 Label("More", systemImage: "ellipsis")
-                  .labelStyle(.iconOnly).frame(minWidth: 45, minHeight: 45)
+                  .labelStyle(.iconOnly).minimumTapTarget()
               }.accessibilityIdentifier("community-more-actions")
             }
           }

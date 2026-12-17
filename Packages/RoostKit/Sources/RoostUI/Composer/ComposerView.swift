@@ -70,7 +70,7 @@
         Text("Schedule").hidden()
         Text("Continue").hidden()
         Text(title)
-      }.fixedSize().frame(minWidth: 45, minHeight: 32)
+      }.fixedSize().frame(minWidth: ReadingStyle.minimumTap, minHeight: 32)
     }
   }
 
@@ -88,7 +88,7 @@
         }
         .font(.caption.monospacedDigit()).foregroundStyle(remaining < 0 ? Color.red : Color.primary)
         .contentTransition(.numericText(value: Double(remaining)))
-        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: remaining)
+        .animation(reduceMotion ? nil : ReadingStyle.motion, value: remaining)
         .accessibilityIdentifier(identifier)
       } else {
         ZStack {
@@ -414,7 +414,7 @@
           )
           // A new attachment settles into place instead of appearing at once.
           .animation(
-            reduceMotion ? nil : .spring(duration: 0.3), value: model.attachments.map(\.id))
+            reduceMotion ? nil : ReadingStyle.motion, value: model.attachments.map(\.id))
           if let source = model.videoSource {
             ComposerVideoSourceRow(model: model, source: source)
           }
@@ -612,7 +612,7 @@
           }
         } label: {
           Label("Add attachments", systemImage: "plus.circle")
-            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            .minimumTapTarget()
         }
         .labelStyle(.iconOnly).accessibilityIdentifier("composer-add-menu")
         .accessibilityShowsLargeContentViewer()
@@ -629,7 +629,7 @@
             addPoll()
           } label: {
             Label("Add poll", systemImage: "chart.bar.xaxis")
-              .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+              .minimumTapTarget()
           }.disabled(!model.canAddPoll).accessibilityIdentifier("composer-add-poll")
             .accessibilityShowsLargeContentViewer()
         }

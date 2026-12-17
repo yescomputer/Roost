@@ -409,10 +409,8 @@ struct PostMediaCarousel<Cell: View>: View {
     // trailing corners belong to an image's Retry and the ALT button.
     .overlay(alignment: .topLeading) {
       let index = media.firstIndex { $0.id == current } ?? 0
-      Text("\(index + 1) of \(media.count)")
-        .font(.caption.weight(.semibold)).monospacedDigit()
-        .padding(.horizontal, 8).padding(.vertical, 5)
-        .mediaBadge(in: Capsule()).padding(8)
+      Text("\(index + 1) of \(media.count)").mediaBadgeLabel()
+        .padding(MediaBadgeMetrics.inset)
         .allowsHitTesting(false).accessibilityIdentifier("post-media-position")
     }
   }

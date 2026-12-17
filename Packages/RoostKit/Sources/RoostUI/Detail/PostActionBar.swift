@@ -183,7 +183,10 @@ struct PostActionBar: View {
     ShareLink(item: url) {
       Label("Share post", systemImage: "square.and.arrow.up").labelStyle(.iconOnly)
         .foregroundStyle(Self.iconColor)
-        .frame(minWidth: 44, minHeight: 44, alignment: alignment.frameAlignment)
+        .frame(
+          minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap,
+          alignment: alignment.frameAlignment
+        )
         .contentShape(Rectangle())
     }.buttonStyle(.plain)
       .contextMenu {
@@ -299,8 +302,11 @@ struct PostActionBar: View {
           .contentTransition(.numericText(value: Double(count)))
       }
     }
-    .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: count)
-    .frame(minWidth: 44, minHeight: 44, alignment: alignment.frameAlignment)
+    .animation(reduceMotion ? nil : ReadingStyle.motion, value: count)
+    .frame(
+      minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap,
+      alignment: alignment.frameAlignment
+    )
     .contentShape(Rectangle())
   }
 
@@ -349,7 +355,7 @@ struct PostActionBar: View {
               required: preferences?.confirmLike == true)
           }
         )
-        .fixedSize().frame(minHeight: 44)
+        .fixedSize().frame(minHeight: ReadingStyle.minimumTap)
       #else
         let label = actionLabel(
           count, systemImage: selected ? onImage : systemImage,

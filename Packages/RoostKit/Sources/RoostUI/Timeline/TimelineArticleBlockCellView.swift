@@ -102,7 +102,8 @@ struct TimelineArticleBlockCellView: View {
           .modifier(
             GalleryZoomAnchorModifier(identity: mediaZoomIdentity(media), scope: zoomScope))
         }
-        MediaDescriptionButton(description: media.alt, isImage: media.kind == .image).padding(4)
+        MediaDescriptionButton(description: media.alt, isImage: media.kind == .image)
+          .padding(MediaBadgeMetrics.inset)
       }
       .modifier(
         MediaContextMenu(
@@ -150,7 +151,7 @@ struct TimelineArticleBlockCellView: View {
       }
     }
     .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
-    .mediaHairline()
+    .hairline()
     .accessibilityLabel(media.alt ?? String(localized: "Post media"))
   }
 }

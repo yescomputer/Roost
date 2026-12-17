@@ -48,7 +48,7 @@ struct PostWindowButton: View {
       } label: {
         Label("Open in New Window", systemImage: "rectangle.on.rectangle")
           .labelStyle(.iconOnly)
-          .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+          .minimumTapTarget()
       }.accessibilityIdentifier("open-post-window")
     }
   }

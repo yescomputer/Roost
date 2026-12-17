@@ -135,7 +135,7 @@ struct ProfilePage: View {
         systemImage: mediaGrid ? "list.bullet" : "square.grid.3x3"
       )
       .labelStyle(.iconOnly)
-      .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+      .minimumTapTarget()
     }.accessibilityIdentifier("profile-media-layout")
   }
 

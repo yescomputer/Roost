@@ -196,17 +196,17 @@ struct SendDelayControls: View {
     Button {
       controller.cancel()
     } label: {
-      Text("Return to editing").fixedSize(horizontal: false, vertical: true).frame(minHeight: 44)
+      Text("Return to editing").fixedSize(horizontal: false, vertical: true)
     }
-    .buttonStyle(.bordered)
+    .buttonStyle(.bordered).controlSize(.large)
     .accessibilityShowsLargeContentViewer()
     .accessibilityIdentifier("send-delay-cancel")
     Button {
       controller.sendNow()
     } label: {
-      Text("Send now").fixedSize(horizontal: false, vertical: true).frame(minHeight: 44)
+      Text("Send now").fixedSize(horizontal: false, vertical: true)
     }
-    .buttonStyle(.borderedProminent)
+    .buttonStyle(.borderedProminent).controlSize(.large)
     .accessibilityShowsLargeContentViewer()
     .accessibilityIdentifier("send-delay-now")
   }

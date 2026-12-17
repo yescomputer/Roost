@@ -141,7 +141,6 @@ struct PostResultNoticeView: View {
         Text("View drafts").minimumTapTarget()
       }.accessibilityIdentifier("post-result-drafts")
     }
-    Button("Dismiss notice", systemImage: "xmark", action: dismiss)
-      .labelStyle(.iconOnly).foregroundStyle(.secondary).frame(width: 44, height: 44)
+    NoticeDismissButton(identifier: "post-result-dismiss", action: dismiss)
   }
 }

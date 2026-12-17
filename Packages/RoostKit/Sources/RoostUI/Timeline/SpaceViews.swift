@@ -73,7 +73,7 @@ struct SpaceListeningView: View {
                     Text(speaker.role == .host ? "Host" : "Speaker")
                       .font(.caption.weight(.medium)).foregroundStyle(.secondary)
                   }
-                  .frame(minHeight: 44)
+                  .frame(minHeight: ReadingStyle.minimumTap)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("space-speaker-" + speaker.id.userID)
@@ -259,7 +259,6 @@ private struct SpaceTransportControls: View {
             isRunning ? "Pause" : "Listen",
             systemImage: isRunning ? "pause.fill" : "play.fill"
           )
-          .frame(minHeight: 44)
         }
         .buttonStyle(.borderedProminent)
         .accessibilityIdentifier("space-play-pause")
@@ -269,7 +268,6 @@ private struct SpaceTransportControls: View {
             Task { await model.seek(by: -15) }
           } label: {
             Label("Back 15 seconds", systemImage: "gobackward.15").labelStyle(.iconOnly)
-              .minimumTapTarget()
           }
           .buttonStyle(.bordered)
           .accessibilityIdentifier("space-seek-back")
@@ -278,7 +276,6 @@ private struct SpaceTransportControls: View {
             Task { await model.seek(by: 15) }
           } label: {
             Label("Forward 15 seconds", systemImage: "goforward.15").labelStyle(.iconOnly)
-              .minimumTapTarget()
           }
           .buttonStyle(.bordered)
           .accessibilityIdentifier("space-seek-forward")
@@ -288,6 +285,8 @@ private struct SpaceTransportControls: View {
           ProgressView().accessibilityIdentifier("space-buffering")
         }
       }
+      // Large bordered controls are already tall enough to tap; their labels keep their size.
+      .controlSize(.large)
       if model.phase == .failed {
         Text("Audio stream could not be played.")
           .font(.footnote).foregroundStyle(.secondary)

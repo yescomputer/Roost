@@ -219,7 +219,7 @@ struct SearchRefinementView: View {
     }
     .padding(.horizontal, ReadingStyle.pageInset)
     .padding(.vertical, stacked ? 8 : 0)
-    .frame(maxWidth: .infinity, minHeight: 45, alignment: .leading)
+    .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
     .contentShape(Rectangle())
     .onTapGesture { focusedField = id }
     .listRowInsets(EdgeInsets())

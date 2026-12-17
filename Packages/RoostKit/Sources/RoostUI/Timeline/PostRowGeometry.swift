@@ -19,16 +19,16 @@ import SwiftUI
 nonisolated enum PostRowMetrics {
   static let headerMenuGlyph: CGFloat = 20
   static let headerMenuGap: CGFloat = 6
-  static let headerMenuHitSize: CGFloat = 44
+  static let headerMenuHitSize = ReadingStyle.minimumTap
   static let headerNameBadgeSpacing: CGFloat = 4
   static let repostedByMinHeight: CGFloat = 32
-  static let translationMinHeight: CGFloat = 45
+  static let translationMinHeight = PostActionBarGeometry.boundedMinimumDimension
   static let translationOverhang: CGFloat = 6
   static let bilingualBarWidth: CGFloat = 3
   static let bilingualBarSpacing: CGFloat = 8
   static let bilingualTopPadding: CGFloat = 2
-  static let actionBarDefaultHeight: CGFloat = 45
-  static let actionBarSwiftUIHeight: CGFloat = 44
+  static let actionBarDefaultHeight = PostActionBarGeometry.boundedMinimumDimension
+  static let actionBarSwiftUIHeight = ReadingStyle.minimumTap
   static let fallbackContentWidth: CGFloat = 320
 
   static func readingColumnWidth(containerWidth: CGFloat) -> CGFloat {
@@ -248,7 +248,6 @@ nonisolated enum PostQuoteGeometry {
 nonisolated enum PostCardGeometry {
   static let coverHeights: ClosedRange<CGFloat> = 100...260
   static let thumbnailSize: CGFloat = 72
-  static let cardInset: CGFloat = 12
   static let summarySpacing: CGFloat = 10
   /// Between a card's site and its title.
   static let headlineSpacing: CGFloat = 2
@@ -307,8 +306,11 @@ nonisolated enum PostActionBarGeometry {
   static let minimumGap: CGFloat = 8
   static let fallbackHorizontalSpacing: CGFloat = 12
   static let fallbackVerticalSpacing: CGFloat = 4
-  static let boundedMinimumDimension: CGFloat = 45
-  static let swiftUIMinimumDimension: CGFloat = 44
+  /// SwiftUI rounds both edges of a representable to screen pixels. A native control keeps one
+  /// point over the minimum, so rounding a row that starts between pixels still leaves at least
+  /// 44 pt of native bounds.
+  static let boundedMinimumDimension = ReadingStyle.minimumTap + 1
+  static let swiftUIMinimumDimension = ReadingStyle.minimumTap
   static let iconTitleGap: CGFloat = 4
 
   /// Evenly spaced column starts, or `nil` when an action would reach the next column.

@@ -219,7 +219,7 @@ struct ReadingHistoryView: View {
       .font(.subheadline).foregroundStyle(.primary)
       .padding(.horizontal, 12).padding(.vertical, 6)
       .background(.quaternary.opacity(0.6), in: Capsule())
-      .frame(minHeight: 44).contentShape(Rectangle())
+      .frame(minHeight: ReadingStyle.minimumTap).contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityLabel(title)

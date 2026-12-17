@@ -63,7 +63,7 @@ struct CapsuleSearchField: View {
     .padding(.leading, 12)
     // At large text sizes the text grows past 44 pt and keeps a margin inside the capsule.
     .padding(.vertical, 4)
-    .frame(minHeight: 44)
+    .frame(minHeight: ReadingStyle.minimumTap)
     .background(.fill.tertiary, in: Capsule())
     // A tap anywhere in the capsule, as on the system bar, starts typing.
     .contentShape(Capsule())

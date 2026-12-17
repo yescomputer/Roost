@@ -206,7 +206,7 @@
             UnsentRow(post: post).frame(maxWidth: .infinity, alignment: .leading)
             if model.deletingIDs.contains(post.id) { ProgressView("Deleting…") }
           }.padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 45, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
             .contentShape(Rectangle())
         }.foregroundStyle(.primary)
           .accessibilityIdentifier((post.kind == .draft ? "x-draft-" : "scheduled-post-") + post.id)
@@ -229,7 +229,7 @@
             .accessibilityIdentifier("unsent-row-delete-" + post.id)
           } label: {
             Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
-              .frame(minWidth: 45, minHeight: 45).contentShape(Rectangle())
+              .minimumTapTarget()
           }.accessibilityIdentifier("unsent-row-actions-" + post.id)
         }
       }.buttonStyle(.borderless)
@@ -337,7 +337,7 @@
                     Text(candidate.id).font(.caption.monospaced()).foregroundStyle(.secondary)
                   }
                 }
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
                 .contentShape(Rectangle())
               }.accessibilityIdentifier("unsent-candidate-" + candidate.id)
             }
@@ -484,7 +484,7 @@
                     String(localized: "Date and time"), selection: $date,
                     in: scheduleRange, displayedComponents: [.date, .hourAndMinute]
                   )
-                  .frame(minHeight: 44)
+                  .frame(minHeight: ReadingStyle.minimumTap)
                   .disabled(!editable)
                   .reportComposerFrame("unsent-schedule-date")
                   .accessibilityIdentifier("unsent-schedule-date")
@@ -634,7 +634,7 @@
           }
         } label: {
           Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
-            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            .minimumTapTarget()
         }
         .accessibilityShowsLargeContentViewer()
         .accessibilityIdentifier("unsent-actions")
@@ -763,7 +763,7 @@
             get: { composer.scheduleDate != nil },
             set: { composer.setScheduling($0) })
         ).disabled(composer.mediaIntentLocked || model.busy)
-          .frame(minHeight: 44)
+          .frame(minHeight: ReadingStyle.minimumTap)
           .accessibilityIdentifier("composer-schedule")
       }
     }

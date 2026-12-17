@@ -106,8 +106,9 @@ struct MutedKeywordsView: View {
             VStack(alignment: .leading) {
               Text(verbatim: word.keyword)
               MutedKeywordExpiry(word: word)
-            }.frame(maxWidth: .infinity, minHeight: 45, alignment: .leading).contentShape(
-              Rectangle())
+            }.frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
+              .contentShape(
+                Rectangle())
           }.buttonStyle(.plain).disabled(!model.writable || !word.writable)
             .accessibilityIdentifier("x-keyword-" + word.id)
         }

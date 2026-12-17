@@ -58,7 +58,8 @@ struct ExploreTrendRow: View {
       if let count = trend.postCount {
         Text(verbatim: count).font(.caption).foregroundStyle(.secondary)
       }
-    }.frame(maxWidth: .infinity, minHeight: 45, alignment: .leading).contentShape(Rectangle())
+    }.frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
+      .contentShape(Rectangle())
   }
 }
 
@@ -81,14 +82,14 @@ struct TrendFeedbackControls: View {
             Button {
               Task { await model.retry(identity) }
             } label: {
-              Text("Retry feedback").frame(minWidth: 45, minHeight: 45).contentShape(Rectangle())
+              Text("Retry feedback").minimumTapTarget()
             }
             .accessibilityIdentifier("trend-feedback-explicit-retry")
           } else if state.hidden {
             Button {
               Task { await model.undo(identity) }
             } label: {
-              Text("Undo feedback").frame(minWidth: 45, minHeight: 45).contentShape(Rectangle())
+              Text("Undo feedback").minimumTapTarget()
             }
             .accessibilityIdentifier("trend-feedback-undo")
           }
@@ -127,7 +128,9 @@ struct TrendFeedbackControls: View {
   }
   private var menuLabel: some View {
     Label("Trend feedback", systemImage: "ellipsis").labelStyle(.iconOnly)
-      .frame(width: 45, height: 45).contentShape(Rectangle())
+      .frame(width: ReadingStyle.minimumTap, height: ReadingStyle.minimumTap).contentShape(
+        Rectangle()
+      )
       .foregroundStyle(PostActionBar.actionColor)
   }
   @ViewBuilder private var menuButton: some View {

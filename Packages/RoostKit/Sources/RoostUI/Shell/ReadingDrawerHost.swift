@@ -12,10 +12,6 @@ nonisolated package enum ReadingDrawerLayout {
     return accessibility ? min(container * 0.9, 440) : min(container * 0.8, 320)
   }
 
-  package static func animation(reduceMotion: Bool) -> Animation {
-    reduceMotion ? .easeInOut(duration: 0.2) : .snappy(duration: 0.3)
-  }
-
   /// Whether a drag released with the drawer `offset` points open, moving at `velocity`
   /// points per second (positive opens), leaves it open.
   package static func settlesOpen(offset: CGFloat, velocity: CGFloat, width: CGFloat) -> Bool {
@@ -97,7 +93,8 @@ nonisolated package enum ReadingDrawerLayout {
             // In dark appearances the drawer and the dimmed tabs are the same black; a
             // hairline keeps the drawer's edge.
             .overlay(alignment: .trailing) {
-              Color(uiColor: .separator).frame(width: 1 / displayScale)
+              Rectangle().fill(.separator.opacity(ReadingStyle.hairlineOpacity))
+                .frame(width: 1 / max(1, displayScale))
                 .ignoresSafeArea(edges: .vertical)
             }
             .offset(x: reduceMotion ? 0 : offset - width)
@@ -145,7 +142,7 @@ nonisolated package enum ReadingDrawerLayout {
     }
 
     private func settle(open: Bool) {
-      withAnimation(ReadingDrawerLayout.animation(reduceMotion: reduceMotion)) {
+      withAnimation(ReadingStyle.motion(reduced: reduceMotion)) {
         drag = nil
         if open { navigation.presentDrawer() } else { navigation.dismissDrawer() }
       }

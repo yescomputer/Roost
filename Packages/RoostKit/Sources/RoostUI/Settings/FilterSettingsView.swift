@@ -222,7 +222,7 @@ struct FilterSettingsView: View {
           VStack(alignment: .leading, spacing: 2) {
             Text(rule.expression.source).font(.body.monospaced())
             Text(summary(rule)).font(.caption).foregroundStyle(.secondary)
-          }.frame(maxWidth: .infinity, minHeight: 45, alignment: .leading)
+          }.frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
           .disabled(filters.saving || filters.owner != owner)

@@ -42,7 +42,7 @@ struct PinnedTimelineIcon: View {
     // One text style for every symbol keeps their weight and optical size equal; a resizable
     // symbol would stretch each glyph to the frame by its own aspect ratio.
     Image(systemName: item.symbol).font(.title3).imageScale(.medium)
-      .foregroundStyle(.primary).frame(width: 36, height: 44)
+      .foregroundStyle(.primary).frame(width: 36, height: ReadingStyle.minimumTap)
       .accessibilityIdentifier("pinned-type-" + item.id)
   }
 }

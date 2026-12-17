@@ -163,7 +163,7 @@ struct ListMembershipRequest: Identifiable {
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      .frame(minHeight: 44)
+      .frame(minHeight: ReadingStyle.minimumTap)
       .disabled(
         member == nil || manager.isBusy(list.id, user: user.id)
           || !manager.canManage(list, owner: owner)

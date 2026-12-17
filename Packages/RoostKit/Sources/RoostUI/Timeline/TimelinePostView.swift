@@ -456,7 +456,7 @@ struct TimelinePostView: View {
   }
   func toggleFullText() {
     let next = !showingFullText
-    withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { setShowingFullText(next) }
+    withAnimation(reduceMotion ? nil : ReadingStyle.motion) { setShowingFullText(next) }
   }
 
   @ViewBuilder var postMediaSection: some View {

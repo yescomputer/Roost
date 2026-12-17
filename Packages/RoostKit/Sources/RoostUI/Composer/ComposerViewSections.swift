@@ -18,10 +18,12 @@
     @Environment(\.readingDisplay.accent) private var readingAccent
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-      configuration.label.frame(minWidth: 44, minHeight: 44, alignment: .leading)
-        .contentShape(Rectangle())
-        .foregroundStyle(configuration.role == .destructive ? Color.red : readingAccent)
-        .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.65 : 1)
+      configuration.label.frame(
+        minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap, alignment: .leading
+      )
+      .contentShape(Rectangle())
+      .foregroundStyle(configuration.role == .destructive ? Color.red : readingAccent)
+      .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.65 : 1)
     }
   }
 
@@ -199,11 +201,7 @@
             .regularMaterial,
             in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius, style: .continuous)
           )
-          .overlay {
-            RoundedRectangle(cornerRadius: ReadingStyle.cardRadius, style: .continuous)
-              .stroke(.separator, lineWidth: 0.5)
-              .allowsHitTesting(false)
-          }
+          .hairline(in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius, style: .continuous))
           .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
           .reportComposerFrame("composer-suggestions-popover")
           .accessibilityElement(children: .contain)
@@ -253,7 +251,7 @@
               Text(topic).lineLimit(floating ? 1 : nil)
             }
           }
-          .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+          .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
           .padding(.horizontal, floating ? 12 : 0)
           .padding(.vertical, !floating && dynamicType.isAccessibilitySize ? 4 : 0)
           .contentShape(Rectangle())
@@ -377,7 +375,7 @@
             model.moveAttachment(attachment.id, by: -1)
           } label: {
             Label("Move attachment earlier", systemImage: "arrow.up").labelStyle(.iconOnly)
-              .frame(minWidth: 45, minHeight: 45).contentShape(Rectangle())
+              .minimumTapTarget()
           }
           .disabled(!model.canMoveAttachment(attachment.id, by: -1))
           .accessibilityIdentifier("composer-move-earlier-" + attachment.id.uuidString)
@@ -385,7 +383,7 @@
             model.moveAttachment(attachment.id, by: 1)
           } label: {
             Label("Move attachment later", systemImage: "arrow.down").labelStyle(.iconOnly)
-              .frame(minWidth: 45, minHeight: 45).contentShape(Rectangle())
+              .minimumTapTarget()
           }
           .disabled(!model.canMoveAttachment(attachment.id, by: 1))
           .accessibilityIdentifier("composer-move-later-" + attachment.id.uuidString)
@@ -394,7 +392,7 @@
           model.removeAttachment(attachment.id)
         } label: {
           Label("Remove", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
-            .frame(minWidth: 45, minHeight: 45).contentShape(Rectangle())
+            .minimumTapTarget()
         }
         .foregroundStyle(
           isEnabled && !model.importing && !model.selectingAttachments ? .red : .secondary
@@ -629,7 +627,7 @@
                 Text(verbatim: summary).font(.footnote).foregroundStyle(Color.secondary)
               }
             }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("composer-options")
@@ -676,7 +674,7 @@
           get: { model.options.madeWithAI }, set: { model.setMadeWithAI($0) })
       )
       .disabled(!model.canChangeDisclosures)
-      .frame(minHeight: 44)
+      .frame(minHeight: ReadingStyle.minimumTap)
       .accessibilityIdentifier("composer-disclosure-ai")
       Toggle(
         "Paid partnership",
@@ -684,7 +682,7 @@
           get: { model.options.paidPartnership }, set: { model.setPaidPartnership($0) })
       )
       .disabled(!model.canChangeDisclosures)
-      .frame(minHeight: 44)
+      .frame(minHeight: ReadingStyle.minimumTap)
       .accessibilityIdentifier("composer-disclosure-paid")
       if !model.options.isDefault, !model.creationOptionsSupported {
         Text("These options are not available for this post's attachments or destination.")

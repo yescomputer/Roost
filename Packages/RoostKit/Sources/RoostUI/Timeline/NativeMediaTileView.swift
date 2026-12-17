@@ -147,13 +147,12 @@
       retryButton.tintColor = .white
       retryButton.setImage(
         PostMenuUIKitBuilder.symbolImage("arrow.clockwise")?.withConfiguration(
-          UIImage.SymbolConfiguration(textStyle: .caption1).applying(
+          UIImage.SymbolConfiguration(textStyle: .body).applying(
             UIImage.SymbolConfiguration(weight: .semibold))),
         for: .normal)
       retryButton.backgroundColor = UIColor.black.withAlphaComponent(0.68)
       retryButton.layer.borderColor = UIColor.white.withAlphaComponent(0.2).cgColor
       retryButton.layer.borderWidth = 0.5
-      retryButton.layer.cornerRadius = 16
       retryButton.accessibilityIdentifier = "retry-image"
       retryButton.accessibilityLabel = String(localized: "Retry")
       retryButton.addTarget(self, action: #selector(handleRetryTap), for: .touchUpInside)
@@ -177,15 +176,13 @@
       altButton.isHidden = true
 
       altPillView.backgroundColor = UIColor.black.withAlphaComponent(0.68)
-      altPillView.layer.cornerRadius = ReadingStyle.badgeRadius
-      altPillView.layer.cornerCurve = .continuous
       altPillView.layer.borderColor = UIColor.white.withAlphaComponent(0.2).cgColor
       altPillView.layer.borderWidth = 0.5
       altPillView.isUserInteractionEnabled = false
       altButton.addSubview(altPillView)
 
-      altPillLabel.font = UIFont.systemFont(
-        ofSize: UIFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .semibold)
+      altPillLabel.font = MediaBadgeMetrics.font
+      altPillLabel.adjustsFontForContentSizeCategory = true
       altPillLabel.textColor = .white
       altPillLabel.attributedText = NSAttributedString(
         string: String(localized: "ALT"),
@@ -195,7 +192,6 @@
       mediaContainerView.addSubview(altButton)
 
       hairlineLayer.fillColor = UIColor.clear.cgColor
-      hairlineLayer.strokeColor = UIColor.separator.withAlphaComponent(0.7).cgColor
       mediaContainerView.layer.addSublayer(hairlineLayer)
 
       failureBanner.isUserInteractionEnabled = false
@@ -571,9 +567,10 @@
 
       let isRTL = effectiveUserInterfaceLayoutDirection == .rightToLeft
       if !retryButton.isHidden {
-        let retrySize: CGFloat = 44
+        let retrySize = ReadingStyle.minimumTap
+        let inset = MediaBadgeMetrics.inset
         retryButton.frame = PostRowMetrics.mirroredRect(
-          leadingX: w - retrySize - 4, y: 4, width: retrySize, height: retrySize,
+          leadingX: w - retrySize - inset, y: inset, width: retrySize, height: retrySize,
           containerWidth: w, isRTL: isRTL)
         retryButton.layer.cornerRadius = retrySize / 2
       }
@@ -590,19 +587,24 @@
       }
 
       if !altButton.isHidden {
+        // The badge hugs the media's trailing corner, `inset` in; its 44 pt target reaches
+        // inward over the media, as `MediaDescriptionButton` places it.
         let textSize = altPillLabel.sizeThatFits(CGSize(width: 80, height: 30))
-        let pillW = ceil(textSize.width) + 14
-        let pillH = ceil(textSize.height) + 10
-        let hitW = max(44, pillW)
-        let hitH = max(44, pillH)
+        let pill = MediaBadgeMetrics.badgeSize(text: textSize)
+        let hitW = max(ReadingStyle.minimumTap, pill.width)
+        let hitH = max(ReadingStyle.minimumTap, pill.height)
+        let inset = MediaBadgeMetrics.inset
         let rect = PostRowMetrics.mirroredRect(
-          leadingX: w - hitW - 4, y: mediaH - hitH - 4, width: hitW, height: hitH,
+          leadingX: w - hitW - inset, y: mediaH - hitH - inset, width: hitW, height: hitH,
           containerWidth: w, isRTL: isRTL)
         altButton.frame = rect
         altPillView.frame = CGRect(
-          x: (hitW - pillW) / 2, y: (hitH - pillH) / 2, width: pillW, height: pillH)
+          x: isRTL ? 0 : hitW - pill.width, y: hitH - pill.height,
+          width: pill.width, height: pill.height)
+        altPillView.layer.cornerRadius = pill.height / 2
         altPillLabel.frame = CGRect(
-          x: 7, y: 5, width: ceil(textSize.width), height: ceil(textSize.height))
+          x: MediaBadgeMetrics.horizontalPadding, y: MediaBadgeMetrics.verticalPadding,
+          width: ceil(textSize.width), height: ceil(textSize.height))
       }
 
       let scale = max(1, traitCollection.displayScale)
@@ -633,8 +635,7 @@
     }
 
     private func updateHairlineColor() {
-      hairlineLayer.strokeColor =
-        UIColor.separator.resolvedColor(with: traitCollection).withAlphaComponent(0.7).cgColor
+      hairlineLayer.strokeColor = UIColor.hairline(traitCollection)
     }
 
     // MARK: - Actions

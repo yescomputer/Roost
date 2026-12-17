@@ -120,8 +120,13 @@ struct PostCardView: View {
           : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
         layout {
           if let image = card.image {
-            preview(image, resource: try? ImageVariantResolver.resolve(image.url), dimension: 72)
-              .frame(width: 72, height: 72).clipped()
+            let thumbnail = PostCardGeometry.thumbnailSize
+            preview(
+              image, resource: try? ImageVariantResolver.resolve(image.url), dimension: thumbnail
+            )
+            .frame(width: thumbnail, height: thumbnail)
+            .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.concentric()))
+            .hairline(cornerRadius: ReadingStyle.concentric())
           }
           if dynamicType.isAccessibilitySize { text(url) } else { headline(url) }
         }.padding(12)
@@ -179,13 +184,11 @@ struct PostCardView: View {
         }
       }
     }
-    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-    .background(
-      .quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius)
-    )
-    .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
-    .overlay { RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius).stroke(.quaternary) }
-    .contentShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
+    .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
+    // The same card as a quoted post's, so the two read as one family when they stack.
+    .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.cardRadius))
+    .readingCardSurface()
+    .contentShape(RoundedRectangle(cornerRadius: ReadingStyle.cardRadius))
   }
 
   private func text(_ url: URL) -> some View {

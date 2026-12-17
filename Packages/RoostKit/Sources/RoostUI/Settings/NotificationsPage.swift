@@ -21,7 +21,8 @@ struct NotificationsPage: View {
         .accessibilityIdentifier("notification-tab-mentions")
     }
     VStack(spacing: 0) {
-      picker.categoryPickerStyle().frame(minHeight: 44).padding(.bottom, 4).readingColumn()
+      picker.categoryPickerStyle().frame(minHeight: ReadingStyle.minimumTap).padding(.bottom, 4)
+        .readingColumn()
         .accessibilityIdentifier("notification-tabs")
       ZStack {
         ForEach(NotificationTab.allCases.filter(visited.contains), id: \.self) { shown in

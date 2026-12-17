@@ -133,7 +133,7 @@
         }
         Button(action: openAccounts) {
           Image(systemName: "ellipsis.circle").font(.title2)
-            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            .minimumTapTarget()
         }
         .buttonStyle(.plain).foregroundStyle(.primary)
         .accessibilityLabel(Text("Accounts"))
@@ -156,7 +156,7 @@
           initial: DrawerAccountShortcut.initial(username: username, name: name)
         )
         .opacity(shortcut.action == .switchAccount ? 1 : 0.5)
-        .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        .minimumTapTarget()
       }
       .buttonStyle(.plain)
       .disabled(!switchingEnabled)

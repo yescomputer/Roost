@@ -78,7 +78,7 @@ struct SearchPage: View {
           filterMenu
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(minHeight: 44).padding(.bottom, 4).readingColumn()
+        .frame(minHeight: ReadingStyle.minimumTap).padding(.bottom, 4).readingColumn()
       }
       Group {
         if unsupportedFilter {
@@ -408,7 +408,7 @@ struct SearchPage: View {
         Text(filter.recentSearchTitle)
         // A value picked from a menu: the up-and-down chevron, in the menu's accent.
         Image(systemName: "chevron.up.chevron.down").font(.caption)
-      }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+      }.frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
     }.accessibilityIdentifier("search-filter")
   }
   /// A search the person starts before the account's saved filter is read uses the filter on

@@ -293,7 +293,7 @@ public struct TimelinePageView: View {
       hidesTabs: sizeClass != .regular && chromeMode == .titleAndTabs,
       active: exposureIsActive)
     if animated {
-      withAnimation(.easeInOut(duration: 0.25)) {
+      withAnimation(ReadingStyle.fade) {
         readingServices.readingChromeCoordinator?.update(request)
       }
     } else {

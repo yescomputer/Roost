@@ -52,7 +52,7 @@
               content.fields["thread_tweets"] = .array(values)
             } label: {
               Label("Remove post", systemImage: "trash").labelStyle(.iconOnly)
-                .frame(minWidth: 45, minHeight: 45).contentShape(Rectangle())
+                .minimumTapTarget()
             }.buttonStyle(.borderless).disabled(!editable)
               .accessibilityIdentifier("unsent-thread-remove-\(index)")
             Spacer()

@@ -213,19 +213,22 @@ nonisolated struct TimelineHeightCache: Equatable, Sendable {
 nonisolated struct TimelineVisualAnchor: Equatable, Sendable {
   let itemID: TimelineListItemID
   /// `visibleTop - itemFrame.minY`, where `visibleTop = contentOffsetY + adjustedTopInset`.
+  /// Positive when scrolled into the item; negative when anchored to the first row below
+  /// `visibleTop` so a mostly offscreen preceding row's height changes cannot shift the viewport.
   let intraRowOffset: CGFloat
   /// Clamped `0...1` fraction scrolled through `itemFrame.height` when captured.
   let intraRowFraction: CGFloat
 
   init(itemID: TimelineListItemID, intraRowOffset: CGFloat, intraRowFraction: CGFloat = 0) {
     self.itemID = itemID
-    self.intraRowOffset = intraRowOffset.isFinite ? max(0, intraRowOffset) : 0
+    self.intraRowOffset = intraRowOffset.isFinite ? intraRowOffset : 0
     self.intraRowFraction = intraRowFraction.isFinite ? min(1, max(0, intraRowFraction)) : 0
   }
 
   /// Resolves the intra-item pixel offset for `itemHeight`, scaling proportionally when
   /// typography, line height, Dynamic Type, or container width changed (`useFraction == true`).
   func resolvedOffset(forItemHeight itemHeight: CGFloat, useFraction: Bool) -> CGFloat {
+    if intraRowOffset < 0 { return intraRowOffset }
     let height = itemHeight.isFinite ? max(0, itemHeight) : 0
     if useFraction {
       return intraRowFraction * height
@@ -238,10 +241,17 @@ nonisolated struct TimelineVisualAnchor: Equatable, Sendable {
 /// above-top self-sizing compensation.
 nonisolated enum TimelineAnchorCalculator {
   /// Captures the topmost row crossing `visibleTop` (or first row when resting at/above top).
+  ///
+  /// When the crossing row is already mostly scrolled above `visibleTop` (less than half of its
+  /// height, and less than half of `viewportHeight` when provided, remains visible), anchors to
+  /// the next full-width row below it with a negative `intraRowOffset` (`visibleTop - next.minY`).
+  /// That keeps the visible feed stationary even if the nearly offscreen preceding row later
+  /// changes height (e.g. a translation that does not trigger below the visibility threshold).
   static func captureAnchor(
     items: [TimelineListItemID],
     frames: [CGRect],
     visibleTop: CGFloat,
+    viewportHeight: CGFloat? = nil,
     preferRowsOnly: Bool = true
   ) -> TimelineVisualAnchor? {
     guard !items.isEmpty, items.count == frames.count, visibleTop.isFinite else { return nil }
@@ -264,6 +274,15 @@ nonisolated enum TimelineAnchorCalculator {
         if preferRowsOnly, item.isDecorativeOnly { continue }
         let frame = frames[idx]
         if frame.maxY > threshold {
+          if item.isRowHeader,
+            isMostlyOffscreenLeadingRow(
+              frame: frame, visibleTop: effectiveVisibleTop, viewportHeight: viewportHeight),
+            let next = nextBelowRowAnchor(
+              after: idx, leadingItem: item, leadingFrame: frame, items: items, frames: frames,
+              visibleTop: effectiveVisibleTop, preferRowsOnly: preferRowsOnly)
+          {
+            return next
+          }
           let intra = max(0, effectiveVisibleTop - frame.minY)
           let fraction = frame.height > 0 ? min(1, max(0, intra / frame.height)) : 0
           return TimelineVisualAnchor(
@@ -334,17 +353,58 @@ nonisolated enum TimelineAnchorCalculator {
   /// below stay stationary.
   ///
   /// - Fully above `visibleTop`: always compensate.
-  /// - Crossing `visibleTop`: compensate only when the row was previously unmeasured (e.g.
-  ///   scrolling upward through unmeasured rows from a far anchor); already-measured rows that
-  ///   expand below the reading line grow downward instead of shifting the top text off screen.
+  /// - Crossing `visibleTop`: compensate when the row was previously unmeasured, or when it is
+  ///   already mostly scrolled above `visibleTop` (matching `captureAnchor`'s handoff rule);
+  ///   already-measured rows that remain primarily visible grow downward instead of shifting the
+  ///   top text off screen.
   static func shouldCompensateAboveTopSelfSizing(
     originalFrame: CGRect,
     visibleTop: CGFloat,
-    wasPreviouslyMeasured: Bool
+    wasPreviouslyMeasured: Bool,
+    viewportHeight: CGFloat? = nil
   ) -> Bool {
     if originalFrame.maxY <= visibleTop + 0.5 { return true }
-    if !wasPreviouslyMeasured, originalFrame.minY < visibleTop - 0.5 { return true }
+    if originalFrame.minY < visibleTop - 0.5 {
+      if !wasPreviouslyMeasured { return true }
+      return isMostlyOffscreenLeadingRow(
+        frame: originalFrame, visibleTop: visibleTop, viewportHeight: viewportHeight)
+    }
     return false
+  }
+
+  private static func isMostlyOffscreenLeadingRow(
+    frame: CGRect, visibleTop: CGFloat, viewportHeight: CGFloat?
+  ) -> Bool {
+    guard frame.height > 0, frame.minY < visibleTop - 0.5 else { return false }
+    let remaining = max(0, frame.maxY - visibleTop)
+    guard remaining > 0.5, remaining < frame.height * 0.5 else { return false }
+    if let viewportHeight, viewportHeight > 0, remaining >= viewportHeight * 0.5 {
+      return false
+    }
+    return true
+  }
+
+  private static func nextBelowRowAnchor(
+    after index: Int,
+    leadingItem: TimelineListItemID,
+    leadingFrame: CGRect,
+    items: [TimelineListItemID],
+    frames: [CGRect],
+    visibleTop: CGFloat,
+    preferRowsOnly: Bool
+  ) -> TimelineVisualAnchor? {
+    for nextIdx in (index + 1)..<items.count {
+      let nextItem = items[nextIdx]
+      if preferRowsOnly, nextItem.isDecorativeOnly { continue }
+      let nextFrame = frames[nextIdx]
+      guard nextFrame.minY >= leadingFrame.maxY - 0.5 else { return nil }
+      guard nextItem.isRowHeader, nextItem.renderingIdentity != leadingItem.renderingIdentity else {
+        return nil
+      }
+      return TimelineVisualAnchor(
+        itemID: nextItem, intraRowOffset: visibleTop - nextFrame.minY, intraRowFraction: 0)
+    }
+    return nil
   }
 }
 

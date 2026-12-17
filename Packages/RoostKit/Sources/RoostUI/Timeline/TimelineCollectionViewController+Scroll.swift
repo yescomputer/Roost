@@ -770,10 +770,12 @@
         return detachedVisualAnchor ?? lastStableVisualAnchor
       }
       let visibleTop = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
+      let viewportHeight = visibleViewportHeight()
       return TimelineAnchorCalculator.captureAnchor(
         items: appliedItems,
         frames: layout.engine.frames,
         visibleTop: visibleTop,
+        viewportHeight: viewportHeight > 0 ? viewportHeight : nil,
         preferRowsOnly: true)
     }
 

@@ -199,7 +199,7 @@ nonisolated enum TimelineViewportAnchorMapper {
     else { return nil }
     switch visual.itemID {
     case .row:
-      return ViewportAnchor(entryID: entryID, offset: Double(max(0, visual.intraRowOffset)))
+      return ViewportAnchor(entryID: entryID, offset: Double(visual.intraRowOffset))
     case .articleBlock, .articleTail:
       guard items.count == frames.count,
         let headerIndex = items.firstIndex(of: .row(rowID)),
@@ -225,7 +225,7 @@ nonisolated enum TimelineViewportAnchorMapper {
   ) -> TimelineVisualAnchor? {
     let headerID = TimelineListItemID.row(rowIdentity)
     guard let headerIndex = items.firstIndex(of: headerID) else { return nil }
-    let rawOffset = anchor.offset.isFinite ? max(0, CGFloat(anchor.offset)) : 0
+    let rawOffset = anchor.offset.isFinite ? CGFloat(anchor.offset) : 0
     guard rawOffset > 0.5, items.count == frames.count else {
       return TimelineVisualAnchor(itemID: headerID, intraRowOffset: rawOffset)
     }

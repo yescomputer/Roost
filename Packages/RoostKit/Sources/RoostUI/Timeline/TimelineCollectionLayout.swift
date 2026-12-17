@@ -373,10 +373,13 @@
 
       if !suppressesAboveTopCompensation, abs(delta) > 0.5, let cv = collectionView {
         let visibleTop = cv.contentOffset.y + cv.adjustedContentInset.top
+        let viewportHeight = max(
+          0, cv.bounds.height - cv.adjustedContentInset.top - cv.adjustedContentInset.bottom)
         if TimelineAnchorCalculator.shouldCompensateAboveTopSelfSizing(
           originalFrame: oldFrame,
           visibleTop: visibleTop,
-          wasPreviouslyMeasured: wasPreviouslyMeasured)
+          wasPreviouslyMeasured: wasPreviouslyMeasured,
+          viewportHeight: viewportHeight > 0 ? viewportHeight : nil)
         {
           context.contentOffsetAdjustment = CGPoint(x: 0, y: delta)
         }

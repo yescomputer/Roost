@@ -57,7 +57,6 @@ struct PostAppearancePreview: View {
       $0.pollVoting = nil
     }
     .environment(\.openRoute, nil)
-    .padding(.vertical, 8)
     .accessibilityIdentifier("post-appearance-preview")
   }
 }
@@ -74,16 +73,22 @@ struct AppearanceSettingsForm<Content: View>: View {
         && preferences.textSize == .standard
       Form {
         if !pinned {
+          // The post starts where the settings rows' text starts; its own row padding is the
+          // only space above and below it.
           Section("Preview") {
             PostAppearancePreview(preferences: preferences)
-              .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+              .listRowInsets(
+                EdgeInsets(
+                  top: 0, leading: ReadingStyle.pageInset, bottom: 0,
+                  trailing: ReadingStyle.pageInset)
+              )
               .listRowBackground(Color.clear)
           }
         }
         content
       }
-      // The pinned preview is a bar the settings scroll under; a hard edge keeps their text from
-      // showing through the post.
+      // The pinned preview is a bar the settings scroll under, in the column of the page's other
+      // bars; a hard edge keeps their text from showing through the post.
       .pageStatusBars(edge: .top) {
         if pinned {
           PostAppearancePreview(preferences: preferences).readingColumn()

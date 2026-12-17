@@ -46,12 +46,7 @@
     }
     var body: some View {
       NavigationStack {
-        VStack(spacing: 0) {
-          Text("Reporting with \(accountName)").font(.callout).padding(.top, 8)
-          Text(
-            "Open the post menu on X and choose Report. X handles the form and confirms any submission."
-          )
-          .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
+        Group {
           if let controller {
             // The page's own state covers it instead of pushing it down.
             ReportPostWebView(controller: controller)
@@ -76,7 +71,18 @@
             PageState()
           }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // How to report stays over the page as X's own page scrolls under it.
+        .pageStatusBars(edge: .top) {
+          PageStatusBar(
+            systemImage: "flag",
+            Text(
+              "Open the post menu on X and choose Report. X handles the form and confirms any submission."
+            ))
+        }
         .navigationTitle("Report on X").navigationBarTitleDisplayMode(.inline)
+        // The account that reports, under the title, as other sheets name their state.
+        .navigationSubtitle(Text("Reporting with \(accountName)"))
         .toolbar {
           ToolbarItem(placement: .cancellationAction) {
             ModalCloseButton {

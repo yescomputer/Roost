@@ -52,6 +52,7 @@ struct ReplyPermissionsView: View {
         }
       }
     }
+    .presentationDetents([.medium, .large])
     .interactiveDismissDisabled(saving || disclosureEdited)
     .alert("Discard changes?", isPresented: $confirmingDiscard) {
       Button("Discard changes", role: .destructive) { dismiss() }
@@ -76,20 +77,22 @@ struct ReplyPermissionsView: View {
       || model.failure(for: target.post) != nil || confirmed
       || model.cacheFailed.contains(target.post)
   }
+  /// The reply permissions as read, when they can be shown for this post.
+  private var replyValue: ReplyPermissionSnapshot? {
+    guard allowsReplyPermissions, let value = model.values[target.post], value.target == target
+    else { return nil }
+    return value
+  }
   private var replySection: some View {
-    Section("Who can reply") {
+    Section {
       if replyBusy { StatusRow(working: Text("Checking reply permissions…")) }
-      if allowsReplyPermissions, let value = model.values[target.post], value.target == target {
+      if let value = replyValue {
         // The checkmark names the current choice; the sentence is only for a list that can't
         // be changed.
         if value.canChange, value.control != .unavailable {
-          ForEach(ReplyPermission.allCases) { policy in
-            choice(policy, selected: value.control == policy.control)
-          }
+          replyPicker(value.control)
         } else {
           current(value.control)
-          Text("Reply permissions cannot be changed for this post or account.")
-            .foregroundStyle(.secondary)
         }
       }
       if let failure = model.failure(for: target.post) {
@@ -109,6 +112,12 @@ struct ReplyPermissionsView: View {
         StatusRow(
           tone: .failure,
           Text("Reply permissions were confirmed, but saved pages could not be updated."))
+      }
+    } header: {
+      Text("Who can reply")
+    } footer: {
+      if let value = replyValue, !value.canChange || value.control == .unavailable {
+        Text("Reply permissions cannot be changed for this post or account.")
       }
     }
   }
@@ -147,16 +156,6 @@ struct ReplyPermissionsView: View {
           )
           .accessibilityIdentifier("content-disclosure-apply")
         }
-        if !value.disclosure.canEditDeclarations {
-          Text("This AI label cannot be changed in Roost.")
-            .font(.footnote).foregroundStyle(.secondary)
-            .accessibilityIdentifier("content-disclosure-read-only")
-        }
-        Text(
-          value.disclosure.isEmpty
-            ? String(localized: "No content disclosure is set.")
-            : String(localized: "This post carries a content label from X.")
-        ).font(.footnote).foregroundStyle(.secondary)
       }
       if disclosureConfirmed {
         StatusRow(tone: .success, Text("Content disclosure confirmed on X"))
@@ -181,6 +180,19 @@ struct ReplyPermissionsView: View {
       }
     } header: {
       if !onlyDisclosures { Text("Content disclosure") }
+    } footer: {
+      if let value = disclosures.values[target.post], value.target == target {
+        VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+          Text(
+            value.disclosure.isEmpty
+              ? String(localized: "No content disclosure is set.")
+              : String(localized: "This post carries a content label from X."))
+          if !value.disclosure.canEditDeclarations {
+            Text("This AI label cannot be changed in Roost.")
+              .accessibilityIdentifier("content-disclosure-read-only")
+          }
+        }
+      }
     }
   }
 
@@ -208,16 +220,13 @@ struct ReplyPermissionsView: View {
           Text("No post is pinned to your profile.")
         }
         // Pinning is reversible from the same row, so it applies at once.
-        Button {
+        Button(
+          pinned
+            ? String(localized: "Unpin from your profile")
+            : String(localized: "Pin to your profile")
+        ) {
           pinConfirmed = false
           Task { pinConfirmed = await pins.change(!pinned, target: target) }
-        } label: {
-          Text(
-            pinned
-              ? String(localized: "Unpin from your profile")
-              : String(localized: "Pin to your profile")
-          )
-          .frame(minHeight: ReadingStyle.minimumTap)
         }.disabled(pinBusy)
           .accessibilityIdentifier("profile-post-pin-change")
       }
@@ -245,23 +254,28 @@ struct ReplyPermissionsView: View {
     }
   }
 
-  private func choice(_ policy: ReplyPermission, selected: Bool) -> some View {
-    // Who can reply is changed back from the same list, so a choice applies at once.
-    // The current choice stays at full strength (dimming means disabled); tapping it does nothing.
-    Button {
-      guard !selected else { return }
-      confirmed = false
-      Task { confirmed = await model.change(policy, target: target) }
-    } label: {
-      HStack {
-        Text(title(policy)).foregroundStyle(Color.primary)
-        Spacer()
-        if selected { Image(systemName: "checkmark").foregroundStyle(.tint) }
-      }.frame(minHeight: ReadingStyle.minimumTap).contentShape(Rectangle())
+  /// Who can reply, as the system's inline choice list: the current choice carries the
+  /// checkmark at full strength, and picking another applies it at once (it is changed back
+  /// from the same list). The rows dim only while they cannot be used.
+  private func replyPicker(_ control: ReplyControl) -> some View {
+    Picker(
+      "Who can reply",
+      selection: Binding<ReplyPermission?>(
+        get: { ReplyPermission.allCases.first { $0.control == control } },
+        set: { next in
+          guard let next, next.control != control else { return }
+          confirmed = false
+          Task { confirmed = await model.change(next, target: target) }
+        })
+    ) {
+      ForEach(ReplyPermission.allCases) { policy in
+        Text(title(policy)).tag(Optional(policy))
+          .accessibilityIdentifier("reply-permission-" + policy.rawValue)
+      }
     }
+    .pickerStyle(.inline)
+    .labelsHidden()
     .disabled(replyBusy || model.failure(for: target.post) == .unknown)
-    .accessibilityAddTraits(selected ? .isSelected : [])
-    .accessibilityIdentifier("reply-permission-" + policy.rawValue)
   }
 
   @ViewBuilder private func failureMessage(_ failure: PostManagementFailure, reply: Bool)

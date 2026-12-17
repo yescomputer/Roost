@@ -184,6 +184,7 @@ struct PostAnalyticsView: View {
         }
       }
     }
+    .presentationDetents([.medium, .large])
     .task { await model.load(post, createdAt: createdAt, owner: owner, source: source) }
     .onDisappear { model.stop() }
     .onChange(of: actions?.owner) {
@@ -261,32 +262,36 @@ struct TimelineFeedbackActions: View {
   }
 }
 
+/// What a For you feedback choice did, in place of the post: the confirmation, then Undo and
+/// any follow-up choices as accent text in a column. Each answers taps across a 44 pt row with
+/// no gap between them, so neighbouring targets never overlap.
 struct TimelineFeedbackControls: View {
   let position: FeedbackPosition
   let model: TimelineFeedbackModel
   var body: some View {
     let state = model.state(at: position)
     let busy = model.isBusy(position)
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: 0) {
       if let action = state?.current {
         Text(verbatim: action.confirmation).accessibilityIdentifier("feedback-confirmation")
+          .padding(.bottom, ReadingStyle.inlineGap)
         if action.hasUndo {
-          Button("Undo") { Task { await model.perform(position, undo: true) } }
+          control(Text("Undo")) { Task { await model.perform(position, undo: true) } }
             .disabled(state?.uncertain == true).accessibilityIdentifier("feedback-undo")
         }
         ForEach(state?.choices ?? []) { child in
-          Button {
+          control(Text(verbatim: child.prompt)) {
             Task { await model.perform(position, key: child.id) }
-          } label: {
-            Text(verbatim: child.prompt)
           }
           .disabled(state?.uncertain == true).accessibilityIdentifier("feedback-child-" + child.id)
         }
       }
       if let outcome = state?.result?.outcome { PostActionStatus(outcome: outcome) }
       if state?.uncertain == true {
-        Button("Retry feedback") { Task { await model.perform(position, retryUnknown: true) } }
-          .accessibilityIdentifier("feedback-retry")
+        control(Text("Retry feedback")) {
+          Task { await model.perform(position, retryUnknown: true) }
+        }
+        .accessibilityIdentifier("feedback-retry")
       }
       if state?.restored == false {
         if let text = state?.lastConfirmation { Text(verbatim: text) }
@@ -294,5 +299,11 @@ struct TimelineFeedbackControls: View {
           "feedback-expired-page")
       }
     }.disabled(busy)
+  }
+  private func control(_ title: Text, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      title.multilineTextAlignment(.leading).minimumTapTarget(alignment: .leading)
+    }
+    .buttonStyle(.borderless)
   }
 }

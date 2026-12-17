@@ -20,6 +20,7 @@ nonisolated struct PollPostRefreshAction: Sendable, Equatable {
 
 struct PostPollView: View {
   @Environment(\.readingDisplay.accent) private var readingAccent
+  @Environment(\.readingDisplay.typography) private var typography
   private struct Deadline: Hashable {
     let date: Date?
     let active: Bool
@@ -117,7 +118,7 @@ struct PostPollView: View {
     } label: {
       Text(previewTitle(showingResults)).minimumTapTarget(alignment: .trailing)
     }
-    .font(.subheadline).fixedSize()
+    .font(typography.metadata).fixedSize()
     .accessibilityIdentifier("poll-preview-results")
   }
 
@@ -125,26 +126,27 @@ struct PostPollView: View {
     let canChoose = canChoose(at: now)
     let showingResults = previewResults && canChoose && poll.canPreviewResults
     return
-      VStack(alignment: .leading, spacing: 8) {
+      VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
         // The reader's own open poll says so before its choices, which read as results.
         if showsOwnPollNotice(at: now) {
           Text("You cannot vote in your own poll.")
-            .font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("poll-own")
+            .font(typography.metadata).foregroundStyle(.secondary)
+            .accessibilityIdentifier("poll-own")
         }
         ForEach(poll.choices) { choice in
           if canChoose && !showingResults {
             Button {
               selection = choice.id
             } label: {
-              VStack(alignment: .leading, spacing: 6) {
+              VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
                 if let image = choice.image {
                   choiceImage(image, label: choice.label)
                     .accessibilityIdentifier("poll-choice-image-" + choice.id)
                 }
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: ReadingStyle.columnSpacing) {
                   Image(systemName: selection == choice.id ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(.tint)
-                  Text(verbatim: choice.label).font(.body)
+                  Text(verbatim: choice.label).font(typography.body)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -160,9 +162,9 @@ struct PostPollView: View {
           }
         }
         if showingResults {
-          HStack(alignment: .center, spacing: 8) {
+          HStack(alignment: .center, spacing: ReadingStyle.columnSpacing) {
             Text("These counts are from the loaded post and are not final.")
-              .font(.footnote).foregroundStyle(.secondary)
+              .font(typography.metadata).foregroundStyle(.secondary)
               .frame(maxWidth: .infinity, alignment: .leading)
             previewToggle(showingResults: true)
           }
@@ -170,17 +172,19 @@ struct PostPollView: View {
           votingStatus(at: now)
         }
         // One quiet line under the choices; it wraps only when it does not fit.
-        HStack(alignment: .center, spacing: 8) {
+        HStack(alignment: .center, spacing: ReadingStyle.columnSpacing) {
           ViewThatFits(in: .horizontal) {
-            HStack(spacing: 4) { footerFacts(separated: true) }.fixedSize()
-            VStack(alignment: .leading, spacing: 2) { footerFacts(separated: false) }
+            HStack(spacing: ReadingStyle.inlineGap) { footerFacts(separated: true) }.fixedSize()
+            VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+              footerFacts(separated: false)
+            }
           }
-          .font(.caption).foregroundStyle(.secondary)
+          .font(typography.metadata).foregroundStyle(.secondary)
           .frame(maxWidth: .infinity, alignment: .leading)
           Link(destination: destination) {
             Text("View poll on X").minimumTapTarget(alignment: .trailing)
           }
-          .font(.subheadline)
+          .font(typography.metadata)
           .pointerHighlight().accessibilityIdentifier("poll-open-web")
         }
       }
@@ -211,11 +215,15 @@ struct PostPollView: View {
   @ViewBuilder private func votingStatus(at now: Date) -> some View {
     let ended = Self.hasEnded(poll, now: now)
     if ended {
-      Text("Poll ended").font(.subheadline.weight(.semibold))
-        .accessibilityIdentifier("poll-ended")
-      if poll.countsAreFinal != true {
+      // Final counts say the poll ended; the footer does not repeat it.
+      if poll.countsAreFinal == true {
+        Text("Final results").font(typography.metadata.weight(.semibold))
+          .accessibilityIdentifier("poll-final")
+      } else {
+        Text("Poll ended").font(typography.metadata.weight(.semibold))
+          .accessibilityIdentifier("poll-ended")
         Text("The loaded counts have not been confirmed as final.")
-          .font(.footnote).foregroundStyle(.secondary)
+          .font(typography.metadata).foregroundStyle(.secondary)
           .accessibilityIdentifier("poll-final-unconfirmed")
       }
     }
@@ -248,7 +256,7 @@ struct PostPollView: View {
       }
       if let target, let voting, canChoose(at: now) {
         // Peeking at the results sits beside the vote, not on a line of its own.
-        HStack(alignment: .center, spacing: 8) {
+        HStack(alignment: .center, spacing: ReadingStyle.columnSpacing) {
           Button("Vote") {
             if let selection {
               voting.submit(selection, poll: poll, target: target, author: author)
@@ -277,11 +285,6 @@ struct PostPollView: View {
 
   @ViewBuilder private func footerFacts(separated: Bool) -> some View {
     let separator = Text(verbatim: "·").accessibilityHidden(true)
-    if poll.countsAreFinal == true {
-      Text("Final results").fontWeight(.semibold)
-        .accessibilityIdentifier("poll-final")
-      if separated { separator }
-    }
     if let total = poll.totalVotes {
       Text("Total votes: \(total)").monospacedDigit()
         .accessibilityIdentifier("poll-total")
@@ -291,7 +294,7 @@ struct PostPollView: View {
     }
     if let date = poll.endsAt {
       if separated { separator }
-      HStack(spacing: 4) {
+      HStack(spacing: ReadingStyle.inlineGap) {
         Text("Deadline")
         ReadingDate(date: date, exact: true, includesTime: true)
       }
@@ -315,17 +318,20 @@ struct PostPollView: View {
     let percent = FloatingPointFormatStyle<Double>.Percent.percent.precision(
       .fractionLength(0)
     ).locale(locale)
-    return VStack(alignment: .leading, spacing: 6) {
+    return VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
       if let image = choice.image {
         choiceImage(image, label: choice.label)
           .accessibilityIdentifier("poll-choice-image-" + choice.id)
       }
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
-        Text(verbatim: choice.label).font(.body).fontWeight(leading ? .semibold : .regular)
-          .fixedSize(horizontal: false, vertical: true)
-          .frame(maxWidth: .infinity, alignment: .leading)
+      HStack(alignment: .firstTextBaseline, spacing: ReadingStyle.columnSpacing) {
+        Text(verbatim: choice.label).font(typography.body).fontWeight(
+          leading ? .semibold : .regular
+        )
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
         if confirmed == choice.id {
-          Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint)
+          // The same mark and colour as the "You voted" status under the choices.
+          Image(systemName: NoticeTone.success.symbol).foregroundStyle(NoticeTone.success.color)
             .accessibilityLabel(Text("You voted"))
         }
         if let fraction {
@@ -334,10 +340,10 @@ struct PostPollView: View {
             Text(fraction, format: percent)
               .contentTransition(.numericText(value: fraction))
           }
-          .font(.subheadline.monospacedDigit()).fontWeight(leading ? .semibold : .regular)
+          .font(typography.metadata.monospacedDigit()).fontWeight(leading ? .semibold : .regular)
           .accessibilityLabel(Text("\(fraction, format: percent), votes: \(choice.votes ?? 0)"))
         } else if let votes = choice.votes, votes >= 0 {
-          Text("Votes: \(votes)").font(.caption).foregroundStyle(.secondary)
+          Text("Votes: \(votes)").font(typography.metadata).foregroundStyle(.secondary)
         }
       }
     }
@@ -348,8 +354,10 @@ struct PostPollView: View {
         ZStack(alignment: .leading) {
           Rectangle().fill(.quaternary.opacity(PollChoiceCard.fill))
           if let fraction {
-            Rectangle().fill(readingAccent.opacity(leading ? 0.28 : 0.14))
-              .frame(width: geometry.size.width * (barsShown ? fraction : 0))
+            Rectangle().fill(
+              readingAccent.opacity(leading ? PollChoiceCard.leaderBar : PollChoiceCard.bar)
+            )
+            .frame(width: geometry.size.width * (barsShown ? fraction : 0))
           }
         }.clipShape(PollChoiceCard.shape)
       }
@@ -374,12 +382,15 @@ struct PostPollView: View {
       )
       .frame(maxWidth: .infinity)
       .frame(height: choiceImageHeight(image))
-      .clipped()
+      .clipShape(PollChoiceCard.imageShape)
+      .hairline(in: PollChoiceCard.imageShape)
     }
   }
 
   private func choiceImageHeight(_ image: PostCard.Image) -> CGFloat {
-    let width = max(1, availableWidth - 44)
+    // The poll card's and the choice's padding on both sides.
+    let width = max(
+      1, availableWidth - 2 * (ReadingStyle.cardInset + PollChoiceCard.padding))
     let aspect: CGFloat
     if let sourceWidth = image.width, let sourceHeight = image.height,
       sourceWidth > 0, sourceHeight > 0
@@ -388,7 +399,9 @@ struct PostPollView: View {
     } else {
       aspect = 1
     }
-    return min(260, max(100, width / max(0.25, aspect)))
+    return min(
+      PollChoiceCard.imageMaximumHeight,
+      max(PollChoiceCard.imageMinimumHeight, width / max(0.25, aspect)))
   }
 }
 
@@ -399,6 +412,16 @@ nonisolated enum PollChoiceCard {
   static let padding: CGFloat = 10
   static let fill: Double = 0.4
   static var shape: RoundedRectangle { RoundedRectangle(cornerRadius: ReadingStyle.concentric()) }
+  /// A choice's picture, inside the choice's own corner.
+  static var imageShape: RoundedRectangle {
+    RoundedRectangle(
+      cornerRadius: ReadingStyle.concentric(in: ReadingStyle.concentric(), inset: padding))
+  }
+  static let imageMinimumHeight: CGFloat = 100
+  static let imageMaximumHeight: CGFloat = 260
+  /// The accent behind a choice's share of the votes; the leading choice reads stronger.
+  static let bar: Double = 0.14
+  static let leaderBar: Double = 0.28
 }
 
 extension View {

@@ -278,8 +278,7 @@
       )
       .environment(\.postActions, environment.postActions)
       .environment(\.readingDisplay, environment.readingDisplay)
-      let host = UIHostingController(rootView: view)
-      topmostPresenter().present(host, animated: true)
+      presentLightSheet(UIHostingController(rootView: view))
     }
 
     func presentMediaSaveResults(
@@ -290,7 +289,13 @@
     ) {
       let view = MediaSaveResultsView(
         presentation: presentation, saver: saver, images: images, environment: environment)
-      let host = UIHostingController(rootView: view)
+      presentLightSheet(UIHostingController(rootView: view))
+    }
+
+    /// A sheet of a few rows opens at half height and can be pulled to full, as the SwiftUI
+    /// sheets' `presentationDetents([.medium, .large])` do.
+    private func presentLightSheet(_ host: UIViewController) {
+      host.sheetPresentationController?.detents = [.medium(), .large()]
       topmostPresenter().present(host, animated: true)
     }
 

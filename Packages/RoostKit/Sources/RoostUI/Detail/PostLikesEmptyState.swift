@@ -76,7 +76,7 @@ struct PostLikesEmptyStateView: View {
 
   private var symbol: String {
     switch state {
-    case .authorOnly: "lock.fill"
+    case .authorOnly: "lock"
     case .empty: "heart"
     case .failed, .unavailable: "heart.slash"
     }

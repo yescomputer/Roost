@@ -258,7 +258,8 @@ struct TimelineRowView: View, Equatable {
             revealed)
         }, zoomScope: scope, zoomNamespace: zoomNamespace, entry: entry, child: child,
         rowStateItem: rowStateItem,
-        mediaGrid: mediaGrid, conversationConnection: connection, section: postSection)
+        mediaGrid: mediaGrid, conversationConnection: connection, section: postSection,
+        focalPostID: query.timeline == .post ? query.owner : nil)
     }
     if query.timeline == .bookmarks {
       BookmarkRemovalNotice(post: post, rowStateItem: rowStateItem).id(post.id)
@@ -511,46 +512,34 @@ struct TimelineRowView: View, Equatable {
     }
   }
 
-  /// The text and its time form one block that is at least 44 pt tall, so a one-line
-  /// notification is still easy to open without a gap between its text and its time.
+  /// The text, ending with its time, forms one block that is at least 44 pt tall, so a
+  /// one-line notification is still easy to open.
   @ViewBuilder private func notificationContent(_ notification: NotificationRowModel) -> some View {
     if let target = notification.target {
       routeLink(.post(target)) {
-        notificationBlock(notification)
+        notificationMessage(notification)
           .frame(minHeight: 44, alignment: .topLeading).contentShape(Rectangle())
       }
       .buttonStyle(.plain).disabled(!ownsPage)
       .accessibilityIdentifier("notification-target")
     } else if let url = notification.url {
       Link(destination: url) {
-        notificationBlock(notification)
+        notificationMessage(notification)
           .frame(minHeight: 44, alignment: .topLeading).contentShape(Rectangle())
       }.buttonStyle(.plain).disabled(!ownsPage)
         .accessibilityIdentifier("notification-external-link")
     } else {
-      notificationBlock(notification)
-    }
-  }
-
-  private func notificationBlock(_ notification: NotificationRowModel) -> some View {
-    VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
       notificationMessage(notification)
-      if let date = notification.createdAt {
-        ReadingDate(date: date)
-          .font(ReadingStyle.metadata).foregroundStyle(.secondary)
-          .accessibilityIdentifier("notification-time")
-      }
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
+  /// The message ends with its time, " · 2h", rather than giving the time a line of its own.
   private func notificationMessage(_ notification: NotificationRowModel) -> some View {
     VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
-      Text(
-        notificationLabel(
-          notification.text, ownsLink: notification.target != nil || notification.url != nil)
-      )
-      .font(ReadingStyle.name)
+      DatedText(
+        text: notificationLabel(
+          notification.text, ownsLink: notification.target != nil || notification.url != nil),
+        date: notification.createdAt, font: ReadingStyle.name)
       if let context = notification.contextText {
         Text(
           notificationLabel(

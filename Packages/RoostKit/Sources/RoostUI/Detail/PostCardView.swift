@@ -123,17 +123,17 @@ struct PostCardView: View {
             preview(image, resource: try? ImageVariantResolver.resolve(image.url), dimension: 72)
               .frame(width: 72, height: 72).clipped()
           }
-          text(url)
+          if dynamicType.isAccessibilitySize { text(url) } else { headline(url) }
         }.padding(12)
       case .summaryLargeImage:
         VStack(alignment: .leading, spacing: 0) {
           if let image = card.image {
             coverImage(image)
           }
-          if expanded, !dynamicType.isAccessibilitySize {
-            headline(url).padding(12)
-          } else {
+          if dynamicType.isAccessibilitySize {
             text(url).padding(12)
+          } else {
+            headline(url).padding(12)
           }
         }
       case .audioSpace:
@@ -207,8 +207,8 @@ struct PostCardView: View {
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  /// A focused post's large card reads as X's: the site above a two-line title under the
-  /// cover. The summary is left to the page it links to.
+  /// A card reads as X's: the site above a two-line title. The summary is left to the page it
+  /// links to; accessibility sizes keep the full text block.
   private func headline(_ url: URL) -> some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(verbatim: PostCardGeometry.displayHost(card, url: url))

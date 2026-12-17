@@ -83,20 +83,51 @@ struct ReadingDate: View {
   @Environment(\.calendar) private var calendar
   @Environment(\.timeZone) private var timeZone
   var body: some View {
+    Self.text(
+      date, exact: exact, includesTime: includesTime, locale: locale, calendar: calendar,
+      timeZone: timeZone)
+  }
+
+  /// The date as `Text`, so it can end a line of other text.
+  static func text(
+    _ date: Date, exact: Bool = false, includesTime: Bool = false, locale: Locale,
+    calendar: Calendar, timeZone: TimeZone
+  ) -> Text {
     let now = Date.now
-    let shownCalendar = {
-      var value = self.calendar
-      value.timeZone = timeZone
-      return value
-    }()
+    var shownCalendar = calendar
+    shownCalendar.timeZone = timeZone
     if !exact, ReadingDateFormat.style(for: date, now: now, calendar: shownCalendar) == .relative {
       // Narrow units ("5m ago", "5分钟前") leave the name its room; the text keeps updating.
-      Text(.currentDate, format: ReadingDateFormat.narrowRelative(min(date, now), locale: locale))
+      return Text(
+        .currentDate, format: ReadingDateFormat.narrowRelative(min(date, now), locale: locale))
+    }
+    return Text(
+      verbatim: ReadingDateFormat.absolute(
+        date, now: now, includesTime: includesTime, alwaysYear: exact,
+        locale: locale, calendar: shownCalendar))
+  }
+}
+
+/// A line of text that ends with its time, " · 2h", as X's rows end theirs.
+struct DatedText: View {
+  let text: AttributedString
+  let date: Date?
+  let font: Font
+  @Environment(\.locale) private var locale
+  @Environment(\.calendar) private var calendar
+  @Environment(\.timeZone) private var timeZone
+  var body: some View {
+    let message = Text(text).font(font)
+    if let date {
+      let time = ReadingDate.text(date, locale: locale, calendar: calendar, timeZone: timeZone)
+        .font(ReadingStyle.metadata).foregroundStyle(.secondary)
+      // No-break spaces keep the time with the message's last word, so a wrapped line never
+      // starts with the dot.
+      let dot = Text(verbatim: "\u{00A0}·\u{00A0}").font(ReadingStyle.metadata)
+        .foregroundStyle(.secondary)
+      Text("\(message)\(dot)\(time)")
     } else {
-      Text(
-        verbatim: ReadingDateFormat.absolute(
-          date, now: now, includesTime: includesTime, alwaysYear: exact,
-          locale: locale, calendar: shownCalendar))
+      message
     }
   }
 }

@@ -219,21 +219,21 @@
     }
   }
 
-  /// Native UIKit author name, verified badge, `@username`, and date header row.
-  /// Shares typography, spacing, baseline alignment, and accessibility identifiers with
-  /// `TimelinePostView.postHeaderRow`.
+  /// Native UIKit author header: "Name ✓ @handle · 2h" on one line, as
+  /// `TimelinePostView.postHeaderRow` draws it. The name truncates; the handle shows whole or
+  /// not at all; the badge and the time always show.
   @MainActor final class NativePostHeaderView: UIView {
     private let authorButton = UIControl()
     private let nameLabel = UILabel()
     private let verifiedBadgeView = UIImageView()
     private let handleLabel = UILabel()
     private let dateLabel = UILabel()
+    private var showsBadge = false
+    private var hasHandle = false
 
     private var currentDate: Date?
     private var currentLocale: Locale = .current
     private var currentTypography = ReadingTypography()
-    private var showsHandle = true
-    private var showsBadge = false
     private var hasHeaderMenu = true
     private var isRTL = false
     private var onTapAuthor: (() -> Void)?
@@ -250,11 +250,14 @@
       authorButton.addInteraction(UIPointerInteraction(delegate: self))
       addSubview(authorButton)
 
-      nameLabel.numberOfLines = 1
-      nameLabel.lineBreakMode = .byTruncatingTail
+      for label in [nameLabel, handleLabel] {
+        label.numberOfLines = 1
+        label.lineBreakMode = .byTruncatingTail
+        label.isUserInteractionEnabled = false
+        authorButton.addSubview(label)
+      }
       nameLabel.textColor = .label
-      nameLabel.isUserInteractionEnabled = false
-      authorButton.addSubview(nameLabel)
+      handleLabel.textColor = .secondaryLabel
 
       verifiedBadgeView.contentMode = .scaleAspectFit
       verifiedBadgeView.isUserInteractionEnabled = false
@@ -262,12 +265,6 @@
       verifiedBadgeView.accessibilityIdentifier = "author-verified-badge"
       verifiedBadgeView.image = PostMenuUIKitBuilder.symbolImage("checkmark.seal.fill")
       authorButton.addSubview(verifiedBadgeView)
-
-      handleLabel.numberOfLines = 1
-      handleLabel.lineBreakMode = .byTruncatingTail
-      handleLabel.textColor = .secondaryLabel
-      handleLabel.isUserInteractionEnabled = false
-      authorButton.addSubview(handleLabel)
 
       dateLabel.numberOfLines = 1
       dateLabel.textColor = .secondaryLabel
@@ -307,7 +304,6 @@
       authorButton.isHidden = false
       nameLabel.font = UIFont.systemFont(ofSize: typography.nameSize, weight: .semibold)
       nameLabel.text = author.name
-
       showsBadge = author.verified == true && showVerificationBadge
       verifiedBadgeView.isHidden = !showsBadge
       if showsBadge {
@@ -315,23 +311,11 @@
         verifiedBadgeView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(
           textStyle: .caption1)
       }
-
-      if let username = author.username, showAuthorHandle {
-        showsHandle = true
-        handleLabel.isHidden = false
-        handleLabel.font = UIFont.systemFont(ofSize: typography.metadataSize)
-        handleLabel.text = "@" + username
-      } else {
-        showsHandle = false
-        handleLabel.isHidden = true
-        handleLabel.text = nil
-      }
-
-      if showsHandle, let username = author.username {
-        authorButton.accessibilityLabel = "\(author.name), @\(username)"
-      } else {
-        authorButton.accessibilityLabel = author.name
-      }
+      let handle = showAuthorHandle ? author.username : nil
+      hasHandle = handle != nil
+      handleLabel.font = UIFont.systemFont(ofSize: typography.metadataSize)
+      handleLabel.text = handle.map { "@" + $0 }
+      authorButton.accessibilityLabel = handle.map { "\(author.name), @\($0)" } ?? author.name
 
       dateLabel.font = UIFont.systemFont(ofSize: typography.metadataSize)
       refreshDateText()
@@ -346,13 +330,14 @@
       }
       dateLabel.isHidden = false
       let now = Date.now
-      if ReadingDateFormat.style(for: date, now: now) == .relative {
-        dateLabel.text = ReadingDateFormat.narrowRelative(min(date, now), locale: currentLocale)
-          .format(now)
-      } else {
-        dateLabel.text = ReadingDateFormat.absolute(
-          date, now: now, includesTime: false, alwaysYear: false, locale: currentLocale)
-      }
+      let shown =
+        if ReadingDateFormat.style(for: date, now: now) == .relative {
+          ReadingDateFormat.narrowRelative(min(date, now), locale: currentLocale).format(now)
+        } else {
+          ReadingDateFormat.absolute(
+            date, now: now, includesTime: false, alwaysYear: false, locale: currentLocale)
+        }
+      dateLabel.text = "· " + shown
       setNeedsLayout()
     }
 
@@ -374,98 +359,62 @@
       guard !authorButton.isHidden else { return }
       let width = bounds.width
       let scale = max(1, traitCollection.displayScale)
-      let trailingReserve = PostRowMetrics.headerMenuTrailingReservation(
-        showsHeaderMenu: hasHeaderMenu)
-      let usableWidth = max(1, width - trailingReserve)
+      let usableWidth = max(
+        1,
+        width - PostRowMetrics.headerMenuTrailingReservation(showsHeaderMenu: hasHeaderMenu))
 
-      let nameFont =
-        nameLabel.font ?? UIFont.systemFont(ofSize: currentTypography.nameSize, weight: .semibold)
+      let nameFont = UIFont.systemFont(ofSize: currentTypography.nameSize, weight: .semibold)
       let metaFont = dateLabel.font ?? UIFont.systemFont(ofSize: currentTypography.metadataSize)
-      let nameH = PostRowMetrics.pixelCeil(nameFont.lineHeight, displayScale: scale)
+      let lineH = PostRowMetrics.pixelCeil(nameFont.lineHeight, displayScale: scale)
       let metaH = PostRowMetrics.pixelCeil(metaFont.lineHeight, displayScale: scale)
 
-      let dateWidth: CGFloat
-      if !dateLabel.isHidden {
-        dateWidth = min(
-          usableWidth * 0.45,
-          ceil(dateLabel.sizeThatFits(CGSize(width: usableWidth, height: metaH)).width))
-      } else {
-        dateWidth = 0
-      }
-
-      let authorMaxWidth = max(
-        1,
-        usableWidth - (dateWidth > 0 ? dateWidth + PostRowMetrics.headerTrailingMinSpacing + 8 : 0))
-
-      let badgeSize: CGSize =
-        showsBadge
-        ? verifiedBadgeView.sizeThatFits(CGSize(width: 24, height: nameH))
-        : .zero
-      let badgeReserve =
-        showsBadge ? (PostRowMetrics.headerNameBadgeSpacing + badgeSize.width) : 0
-      let nameNatural = ceil(
-        nameLabel.sizeThatFits(CGSize(width: max(1, authorMaxWidth - badgeReserve), height: nameH))
-          .width)
-      let nameW = min(max(1, authorMaxWidth - badgeReserve), nameNatural)
-      let handleW: CGFloat =
-        showsHandle
-        ? min(
-          authorMaxWidth,
-          ceil(handleLabel.sizeThatFits(CGSize(width: authorMaxWidth, height: metaH)).width))
+      let dateWidth: CGFloat =
+        dateLabel.isHidden
+        ? 0 : ceil(dateLabel.sizeThatFits(CGSize(width: usableWidth, height: metaH)).width)
+      let gap = PostRowMetrics.headerNameBadgeSpacing
+      let authorMaxWidth = max(1, usableWidth - (dateWidth > 0 ? dateWidth + gap : 0))
+      let badgeSize =
+        showsBadge ? verifiedBadgeView.sizeThatFits(CGSize(width: 24, height: lineH)) : .zero
+      let badgeReserve = showsBadge ? gap + badgeSize.width : 0
+      // The name keeps its room first; the handle takes what is left.
+      let nameW = min(
+        max(1, authorMaxWidth - badgeReserve),
+        ceil(nameLabel.sizeThatFits(CGSize(width: authorMaxWidth, height: lineH)).width))
+      let handleRoom = authorMaxWidth - nameW - badgeReserve - gap
+      // Shown whole or not at all, as SwiftUI's `ViewThatFits` does.
+      let handleNatural =
+        hasHandle
+        ? ceil(
+          handleLabel.sizeThatFits(CGSize(width: .greatestFiniteMagnitude, height: metaH)).width)
         : 0
-      let authorW = min(authorMaxWidth, max(nameW + badgeReserve, handleW))
+      let handleW: CGFloat = hasHandle && handleNatural <= handleRoom ? handleNatural : 0
+      let authorW = nameW + badgeReserve + (handleW > 0 ? gap + handleW : 0)
+      // Smaller text sits on the name's baseline, as SwiftUI's firstTextBaseline places it.
+      let metaY = max(0, nameFont.ascender - metaFont.ascender)
 
-      // Match SwiftUI's firstTextBaseline alignment between authorLabel and ReadingDate.
-      let baselineShift: CGFloat = {
-        guard showsBadge, !dateLabel.isHidden else { return 0 }
-        let captionFont = UIFont.preferredFont(
-          forTextStyle: .caption1, compatibleWith: traitCollection)
-        let captionH = PostRowMetrics.pixelCeil(captionFont.lineHeight, displayScale: scale)
-        let badgeBaseline = (nameH - captionH) / 2 + captionFont.ascender
-        return max(
-          0, PostRowMetrics.pixelCeil(metaFont.ascender - badgeBaseline, displayScale: scale))
-      }()
-      let authorH =
-        showsHandle ? (nameH + PostRowMetrics.headerNameHandleSpacing + metaH) : nameH
-
-      let authorFrame = PostRowMetrics.mirroredRect(
-        leadingX: 0, y: baselineShift, width: authorW, height: authorH,
-        containerWidth: width, isRTL: isRTL)
-      authorButton.frame = authorFrame
-
-      if isRTL {
-        nameLabel.frame = CGRect(x: authorW - nameW, y: 0, width: nameW, height: nameH)
-        if showsBadge {
-          let bx = nameLabel.frame.minX - PostRowMetrics.headerNameBadgeSpacing - badgeSize.width
-          verifiedBadgeView.frame = CGRect(
-            x: bx, y: (nameH - badgeSize.height) / 2,
-            width: badgeSize.width, height: badgeSize.height)
-        }
-        if showsHandle {
-          handleLabel.frame = CGRect(
-            x: authorW - handleW, y: nameH + PostRowMetrics.headerNameHandleSpacing,
-            width: handleW, height: metaH)
-        }
-      } else {
-        nameLabel.frame = CGRect(x: 0, y: 0, width: nameW, height: nameH)
-        if showsBadge {
-          let bx = nameLabel.frame.maxX + PostRowMetrics.headerNameBadgeSpacing
-          verifiedBadgeView.frame = CGRect(
-            x: bx, y: (nameH - badgeSize.height) / 2,
-            width: badgeSize.width, height: badgeSize.height)
-        }
-        if showsHandle {
-          handleLabel.frame = CGRect(
-            x: 0, y: nameH + PostRowMetrics.headerNameHandleSpacing,
-            width: handleW, height: metaH)
-        }
+      authorButton.frame = PostRowMetrics.mirroredRect(
+        leadingX: 0, y: 0, width: authorW, height: lineH, containerWidth: width, isRTL: isRTL)
+      func place(_ view: UIView, leadingX: CGFloat, y: CGFloat, size: CGSize) {
+        view.frame = PostRowMetrics.mirroredRect(
+          leadingX: leadingX, y: y, width: size.width, height: size.height,
+          containerWidth: authorW, isRTL: isRTL)
+      }
+      place(nameLabel, leadingX: 0, y: 0, size: CGSize(width: nameW, height: lineH))
+      if showsBadge {
+        place(
+          verifiedBadgeView, leadingX: nameW + gap, y: (lineH - badgeSize.height) / 2,
+          size: badgeSize)
+      }
+      handleLabel.isHidden = handleW == 0
+      if handleW > 0 {
+        place(
+          handleLabel, leadingX: nameW + badgeReserve + gap, y: metaY,
+          size: CGSize(width: handleW, height: metaH))
       }
 
       if !dateLabel.isHidden {
-        let dateY = max(0, baselineShift + nameFont.ascender - metaFont.ascender)
-        let dateLeadingX = usableWidth - dateWidth
         dateLabel.frame = PostRowMetrics.mirroredRect(
-          leadingX: dateLeadingX, y: dateY, width: dateWidth, height: metaH,
+          leadingX: authorW + gap, y: metaY, width: dateWidth, height: metaH,
           containerWidth: width, isRTL: isRTL)
       }
     }

@@ -10,6 +10,8 @@ nonisolated struct TimelineConversationConnection: Sendable, Equatable {
   let hasGapAbove: Bool
   let hasGapBelow: Bool
   let threadTarget: PostIdentity?
+  /// The line above joins this post straight to the post it replies to.
+  var repliesAbove = false
 
   var isConnected: Bool { connectsAbove || connectsBelow || hasGapAbove || hasGapBelow }
 
@@ -34,6 +36,7 @@ nonisolated enum TimelineConversationLayout {
     var below = Set<Int>()
     var gapAbove = Set<Int>()
     var gapBelow = Set<Int>()
+    var repliesAbove = Set<Int>()
     var targets: [Int: PostIdentity] = [:]
 
     for pairIndex in 0..<(postIndices.count - 1) {
@@ -67,6 +70,7 @@ nonisolated enum TimelineConversationLayout {
       } else {
         below.insert(prevIndex)
         above.insert(nextIndex)
+        if directlyLinked { repliesAbove.insert(nextIndex) }
       }
     }
 
@@ -78,10 +82,22 @@ nonisolated enum TimelineConversationLayout {
         connectsBelow: below.contains(index),
         hasGapAbove: gapAbove.contains(index),
         hasGapBelow: gapBelow.contains(index),
-        threadTarget: targets[index])
+        threadTarget: targets[index],
+        repliesAbove: repliesAbove.contains(index))
       if connection.isConnected { result[id] = connection }
     }
     return result
+  }
+
+  /// "Replying to @x" names a post the reader cannot see. It stays off when the line above
+  /// joins the post to the one it replies to, and on a post page for a reply to the post itself.
+  static func showsReplyingTo(
+    _ post: PostRowModel, connection: TimelineConversationConnection, focalPostID: String?
+  ) -> Bool {
+    guard post.replyHandle != nil, let parent = post.replyTo else { return false }
+    if connection.repliesAbove { return false }
+    if let focalPostID, parent.postID == focalPostID { return false }
+    return true
   }
 
   /// Whether a `.gap` child sits between two posts in a conversation module.

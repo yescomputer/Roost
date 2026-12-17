@@ -82,6 +82,8 @@ nonisolated struct PostRowLayoutInput {
   let verticalSizeClassCompact: Bool
   let showAuthorHandle: Bool
   let showVerificationBadge: Bool
+  /// Whether the "Replying to @x" line shows (see `TimelineConversationLayout.showsReplyingTo`).
+  let showsReplyingTo: Bool
   let countDisplay: CountDisplay
   let isPinned: Bool
   let isDeleting: Bool
@@ -189,9 +191,11 @@ nonisolated enum PostRowLayoutCalculator {
       let metaH = snap(
         PostRowFontMetrics.systemLineHeight(size: input.typography.metadataSize, weight: .medium))
       let h = max(PostRowMetrics.repostedByMinHeight, metaH)
+      let overhang = PostRowMetrics.repostedByOverhang(density: input.density)
       repostedByRect = rect(
-        leadingX: innerX + leadOffset, y: postY, width: max(1, innerW - leadOffset), height: h)
-      postY += h + readingLayout.componentSpacing
+        leadingX: innerX + leadOffset, y: postY - overhang.top,
+        width: max(1, innerW - leadOffset), height: h)
+      postY += h - overhang.top - overhang.bottom + readingLayout.componentSpacing
     }
 
     // 3. Avatar column
@@ -223,26 +227,11 @@ nonisolated enum PostRowLayoutCalculator {
     // 4a. Author header row + trailing menu overlay
     var headerRowRect: CGRect?
     var headerMenuRect: CGRect?
-    if let author = input.post.author {
+    if input.post.author != nil {
       advanceContent()
-      let nameH = snap(
+      // "Name ✓ @handle · 2h" is one line: the name's line sets its height.
+      let headerH = snap(
         PostRowFontMetrics.systemLineHeight(size: input.typography.nameSize, weight: .semibold))
-      let hasHandle = input.showAuthorHandle && author.username != nil
-      let metaH = snap(PostRowFontMetrics.systemLineHeight(size: input.typography.metadataSize))
-      let hasBadge = input.showVerificationBadge && author.verified == true
-      let baselineShift: CGFloat = {
-        guard hasBadge, input.post.createdAt != nil else { return 0 }
-        let captionH = snap(
-          PostRowFontMetrics.textStyleLineHeight(style: .caption, dynamicType: input.dynamicType))
-        let captionAscender = PostRowFontMetrics.textStyleAscender(
-          style: .caption, dynamicType: input.dynamicType)
-        let badgeBaseline = (nameH - captionH) / 2 + captionAscender
-        let metaAscender = PostRowFontMetrics.systemAscender(size: input.typography.metadataSize)
-        return max(0, snap(metaAscender - badgeBaseline))
-      }()
-      let headerH =
-        (hasHandle ? (nameH + PostRowMetrics.headerNameHandleSpacing + metaH) : nameH)
-        + baselineShift
       headerRowRect = rect(
         leadingX: contentLeadingX, y: contentY, width: contentW, height: headerH)
       if input.hasPostMenu {
@@ -265,7 +254,7 @@ nonisolated enum PostRowLayoutCalculator {
 
     // 4b. "Replying to @handle"
     var replyingToRect: CGRect?
-    if input.post.replyHandle != nil, input.post.replyTo != nil {
+    if input.showsReplyingTo {
       advanceContent()
       let h = snap(PostRowFontMetrics.systemLineHeight(size: input.typography.metadataSize))
       replyingToRect = rect(leadingX: contentLeadingX, y: contentY, width: contentW, height: h)

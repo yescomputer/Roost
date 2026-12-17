@@ -16,8 +16,6 @@
     private let unknownIconView = UIImageView()
     private let unknownLabel = UILabel()
     private let titleLabel = UILabel()
-    private let summaryLabel = UILabel()
-    private let hostIconView = UIImageView()
     private let hostLabel = UILabel()
 
     private var destinationURL: URL?
@@ -69,18 +67,6 @@
       titleLabel.isUserInteractionEnabled = false
       titleLabel.isHidden = true
       addSubview(titleLabel)
-
-      summaryLabel.textColor = .secondaryLabel
-      summaryLabel.numberOfLines = 3
-      summaryLabel.lineBreakMode = .byTruncatingTail
-      summaryLabel.isUserInteractionEnabled = false
-      summaryLabel.isHidden = true
-      addSubview(summaryLabel)
-
-      hostIconView.contentMode = .scaleAspectFit
-      hostIconView.isUserInteractionEnabled = false
-      hostIconView.isHidden = true
-      addSubview(hostIconView)
 
       hostLabel.numberOfLines = 1
       hostLabel.lineBreakMode = .byTruncatingTail
@@ -141,7 +127,6 @@
       self.shownKind = PostCardGeometry.shownKind(card: card, compact: compact)
 
       let display = environment.readingDisplay
-      let accentUI = UIColor(display.accent)
       let subheadline = UIFont.preferredFont(
         forTextStyle: .subheadline, compatibleWith: traitCollection)
       let titleDesc = subheadline.fontDescriptor.addingAttributes([
@@ -164,8 +149,6 @@
         imageView.isHidden = true
         cancelImageLoad()
         titleLabel.isHidden = true
-        summaryLabel.isHidden = true
-        hostIconView.isHidden = true
         hostLabel.isHidden = true
 
         unknownIconView.isHidden = false
@@ -181,7 +164,9 @@
         unknownLabel.isHidden = true
         unknownLabel.text = nil
 
-        if let title = card.title {
+        // As X draws it: the site above a two-line title; the summary stands in only for a
+        // missing title.
+        if let title = card.title ?? card.summary {
           titleLabel.isHidden = false
           titleLabel.font = titleFont
           titleLabel.text = title
@@ -189,34 +174,9 @@
           titleLabel.isHidden = true
           titleLabel.text = nil
         }
-
-        if let summary = card.summary {
-          summaryLabel.isHidden = false
-          let spacing = CGFloat(
-            display.lineHeight.spacing(
-              size: 15, cjk: ReadingLineHeight.isCJKDominant(summary.prefix(400))))
-          let paragraph = NSMutableParagraphStyle()
-          paragraph.lineSpacing = spacing
-          paragraph.lineBreakMode = .byTruncatingTail
-          summaryLabel.attributedText = NSAttributedString(
-            string: summary,
-            attributes: [
-              .font: subheadline,
-              .foregroundColor: UIColor.secondaryLabel,
-              .paragraphStyle: paragraph,
-            ])
-        } else {
-          summaryLabel.isHidden = true
-          summaryLabel.attributedText = nil
-        }
-
-        hostIconView.isHidden = false
-        hostIconView.image = PostMenuUIKitBuilder.symbolImage("link")?
-          .withConfiguration(UIImage.SymbolConfiguration(font: footnote))
-        hostIconView.tintColor = accentUI
         hostLabel.isHidden = false
         hostLabel.font = footnote
-        hostLabel.textColor = accentUI
+        hostLabel.textColor = .secondaryLabel
         hostLabel.text = hostText
 
         if let image = card.image {
@@ -277,23 +237,10 @@
         unknownIconView.isHidden = true
         unknownLabel.isHidden = true
         titleLabel.isHidden = true
-        summaryLabel.isHidden = true
-        hostIconView.isHidden = true
         hostLabel.isHidden = true
       }
 
       setNeedsLayout()
-    }
-
-    private func measuredSummaryHeight(width: CGFloat, scale: CGFloat) -> CGFloat {
-      let raw = summaryLabel.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-        .height
-      return PostRowMetrics.pixelCeil(raw, displayScale: scale)
-    }
-
-    private func measuredHostHeight(scale: CGFloat) -> CGFloat {
-      let iconH = hostIconView.sizeThatFits(CGSize(width: 24, height: 24)).height
-      return PostRowMetrics.pixelCeil(max(hostLabel.font.lineHeight, iconH), displayScale: scale)
     }
 
     func measuredHeight(forWidth width: CGFloat) -> CGFloat {
@@ -335,21 +282,11 @@
     private func measuredTextBlockHeight(width: CGFloat, scale: CGFloat) -> CGFloat {
       func snap(_ v: CGFloat) -> CGFloat { PostRowMetrics.pixelCeil(v, displayScale: scale) }
       var y: CGFloat = 0
-      var count = 0
+      if !hostLabel.isHidden { y += snap(hostLabel.font.lineHeight) }
       if !titleLabel.isHidden {
-        let h = snap(
+        if y > 0 { y += PostCardGeometry.headlineSpacing }
+        y += snap(
           titleLabel.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
-        y += h
-        count += 1
-      }
-      if !summaryLabel.isHidden {
-        if count > 0 { y += PostCardGeometry.textSpacing }
-        y += measuredSummaryHeight(width: width, scale: scale)
-        count += 1
-      }
-      if !hostLabel.isHidden {
-        if count > 0 { y += PostCardGeometry.textSpacing }
-        y += measuredHostHeight(scale: scale)
       }
       return y
     }
@@ -414,39 +351,18 @@
       let containerW = bounds.width
       func snap(_ v: CGFloat) -> CGFloat { PostRowMetrics.pixelCeil(v, displayScale: scale) }
       var y = topY
-      var count = 0
+      if !hostLabel.isHidden {
+        let h = snap(hostLabel.font.lineHeight)
+        hostLabel.frame = PostRowMetrics.mirroredRect(
+          leadingX: leadingX, y: y, width: width, height: h,
+          containerWidth: containerW, isRTL: isRTL)
+        y += h + PostCardGeometry.headlineSpacing
+      }
       if !titleLabel.isHidden {
         let h = snap(
           titleLabel.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
         titleLabel.frame = PostRowMetrics.mirroredRect(
           leadingX: leadingX, y: y, width: width, height: h,
-          containerWidth: containerW, isRTL: isRTL)
-        y += h
-        count += 1
-      }
-      if !summaryLabel.isHidden {
-        if count > 0 { y += PostCardGeometry.textSpacing }
-        let h = measuredSummaryHeight(width: width, scale: scale)
-        summaryLabel.frame = PostRowMetrics.mirroredRect(
-          leadingX: leadingX, y: y, width: width, height: h,
-          containerWidth: containerW, isRTL: isRTL)
-        y += h
-        count += 1
-      }
-      if !hostLabel.isHidden {
-        if count > 0 { y += PostCardGeometry.textSpacing }
-        let h = measuredHostHeight(scale: scale)
-        let iconSize = hostIconView.sizeThatFits(CGSize(width: 24, height: 24))
-        let gap: CGFloat = 4
-        let textW = max(1, width - iconSize.width - gap)
-        hostIconView.frame = PostRowMetrics.mirroredRect(
-          leadingX: leadingX, y: y + (h - iconSize.height) / 2,
-          width: iconSize.width, height: iconSize.height,
-          containerWidth: containerW, isRTL: isRTL)
-        let labelH = snap(hostLabel.font.lineHeight)
-        hostLabel.frame = PostRowMetrics.mirroredRect(
-          leadingX: leadingX + iconSize.width + gap, y: y + (h - labelH) / 2,
-          width: textW, height: labelH,
           containerWidth: containerW, isRTL: isRTL)
       }
     }
@@ -580,9 +496,6 @@
       unknownLabel.isHidden = true
       titleLabel.text = nil
       titleLabel.isHidden = true
-      summaryLabel.attributedText = nil
-      summaryLabel.isHidden = true
-      hostIconView.isHidden = true
       hostLabel.text = nil
       hostLabel.isHidden = true
       accessibilityLabel = nil

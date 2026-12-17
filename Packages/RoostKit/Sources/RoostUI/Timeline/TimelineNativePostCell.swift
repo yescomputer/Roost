@@ -392,7 +392,7 @@
 
       headerMenuButton.isHidden = !hasPostMenu
 
-      if let handle = post.replyHandle, post.replyTo != nil {
+      if let handle = post.replyHandle, showsReplyingTo(post) {
         replyingToLabel.isHidden = false
         replyingToLabel.font = UIFont.systemFont(ofSize: display.typography.metadataSize)
         replyingToLabel.text = String(localized: "Replying to @\(handle)")
@@ -659,6 +659,14 @@
     }
 
     // MARK: - Reuse
+
+    /// A native row holds one post, so only a post page's own replies drop the line.
+    func showsReplyingTo(_ post: PostRowModel) -> Bool {
+      let query = dependencies?.query
+      return TimelineConversationLayout.showsReplyingTo(
+        post, connection: .none,
+        focalPostID: query?.timeline == .post ? query?.owner : nil)
+    }
 
     override func prepareForReuse() {
       super.prepareForReuse()

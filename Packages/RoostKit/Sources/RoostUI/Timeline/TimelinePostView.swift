@@ -33,6 +33,8 @@ struct TimelinePostView: View {
   var child: String? = nil
   var rowStateItem: TimelineRowStateKey.Item? = nil
   var conversationConnection: TimelineConversationConnection = .none
+  /// The post a post page is about; a reply to it needs no "Replying to" line.
+  var focalPostID: String? = nil
   @Environment(\.readingDisplay) var display
   @Environment(\.readingServices) var services
   @Environment(\.postActions) var actions
@@ -163,8 +165,7 @@ struct TimelinePostView: View {
               Button {
                 if let user = post.repostedByUser { openRoute?.open(.user(.id(user))) }
               } label: {
-                // Full width and taller than the caption, so a near miss does not open the post;
-                // 32 pt keeps the timeline's density.
+                // Full width and taller than the caption, so a near miss does not open the post.
                 Label("\(name) reposted", systemImage: "arrow.2.squarepath")
                   .frame(
                     maxWidth: .infinity, minHeight: PostRowMetrics.repostedByMinHeight,
@@ -179,6 +180,10 @@ struct TimelinePostView: View {
                     density: density, isAccessibilitySize: dynamicType.isAccessibilitySize)
                 )
                 .disabled(post.repostedByUser == nil).accessibilityIdentifier("post-reposted-by")
+                // The target hangs into the margins, so the row is about as tall as its line.
+                .padding(.top, dynamicType.isAccessibilitySize ? 0 : -repostedByOverhang.top)
+                .padding(
+                  .bottom, dynamicType.isAccessibilitySize ? 0 : -repostedByOverhang.bottom)
             }
             HStack(alignment: .top, spacing: ReadingLayout(density).columnSpacing) {
               // A focused post spans the column: its avatar moves into the header row.
@@ -216,7 +221,10 @@ struct TimelinePostView: View {
         if post.author != nil || hasPostMenu {
           PostStage { postHeaderRow(translationSnapshot) }
         }
-        if let handle = post.replyHandle, post.replyTo != nil {
+        if let handle = post.replyHandle,
+          TimelineConversationLayout.showsReplyingTo(
+            post, connection: conversationConnection, focalPostID: focalPostID)
+        {
           Text("Replying to @\(handle)").font(typography.metadata).foregroundStyle(.secondary)
         }
         if translationSnapshot.hasTranslationControls {
@@ -348,22 +356,45 @@ struct TimelinePostView: View {
       .overlay(alignment: .trailing) {
         if showsHeaderMenu { headerPostMenu(translationSnapshot) }
       }
+    } else if let author = post.author, !dynamicType.isAccessibilitySize {
+      // As on X, one line: "Name ✓ @handle · 2h". The handle truncates before the name and
+      // the time never does.
+      HStack(alignment: .firstTextBaseline, spacing: 4) {
+        if previewOnly {
+          inlineAuthorText(author)
+        } else {
+          authorRouteLink(author) {
+            inlineAuthorText(author)
+          }.buttonStyle(.plain).pointerHighlight().accessibilityIdentifier("post-author")
+        }
+        if let date = post.createdAt, !post.readOnlyHistory {
+          HStack(alignment: .firstTextBaseline, spacing: 4) {
+            separatorDot
+            ReadingDate(date: date)
+          }
+          .font(typography.metadata).foregroundStyle(.secondary)
+          .lineLimit(1).fixedSize()
+        }
+        Spacer(minLength: 0)
+      }
+      // The menu's 44 pt target hangs from the row's top edge instead of setting its height;
+      // the row keeps room for the visible glyph.
+      .padding(
+        .trailing, PostRowMetrics.headerMenuTrailingReservation(showsHeaderMenu: showsHeaderMenu)
+      )
+      .overlay(alignment: .topTrailing) {
+        if showsHeaderMenu { headerPostMenu(translationSnapshot) }
+      }
     } else if let author = post.author {
       // Accessibility sizes stack the author row, so names wrap by words, not syllables.
-      let rowLayout =
-        dynamicType.isAccessibilitySize
-        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-        : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
-      rowLayout {
-        if dynamicType.isAccessibilitySize {
-          HStack {
-            authorAvatar(author)
-            Spacer()
-          }
-          // The menu's target hangs over the avatar's line instead of setting its height.
-          .overlay(alignment: .trailing) {
-            if hasPostMenu { headerPostMenu(translationSnapshot) }
-          }
+      VStack(alignment: .leading, spacing: 6) {
+        HStack {
+          authorAvatar(author)
+          Spacer()
+        }
+        // The menu's target hangs over the avatar's line instead of setting its height.
+        .overlay(alignment: .trailing) {
+          if hasPostMenu { headerPostMenu(translationSnapshot) }
         }
         if previewOnly {
           authorLabel(author)
@@ -372,20 +403,9 @@ struct TimelinePostView: View {
             authorLabel(author)
           }.buttonStyle(.plain).pointerHighlight().accessibilityIdentifier("post-author")
         }
-        if !dynamicType.isAccessibilitySize { Spacer(minLength: 4) }
         if let date = post.createdAt, !expanded, !post.readOnlyHistory {
           ReadingDate(date: date).font(typography.metadata).foregroundStyle(.secondary)
-            .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
-            .fixedSize(horizontal: !dynamicType.isAccessibilitySize, vertical: true)
         }
-      }
-      // The menu's 44 pt target hangs from the row's top edge instead of setting its height,
-      // so the name lines up with the avatar; the row keeps room for the visible glyph.
-      .padding(
-        .trailing, PostRowMetrics.headerMenuTrailingReservation(showsHeaderMenu: showsHeaderMenu)
-      )
-      .overlay(alignment: .topTrailing) {
-        if showsHeaderMenu { headerPostMenu(translationSnapshot) }
       }
     } else if hasPostMenu {
       HStack {
@@ -614,6 +634,32 @@ struct TimelinePostView: View {
           .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
       }
     }
+  }
+  var repostedByOverhang: (top: CGFloat, bottom: CGFloat) {
+    PostRowMetrics.repostedByOverhang(density: density)
+  }
+  /// The name, its badge and the handle on one line. The badge always shows and the name keeps
+  /// its room before the handle, which shows whole or not at all.
+  func inlineAuthorText(_ author: UserRowModel) -> some View {
+    let handle = preferences?.showAuthorHandle != false ? author.username : nil
+    return HStack(alignment: .firstTextBaseline, spacing: 4) {
+      Text(verbatim: author.name).font(typography.name).foregroundStyle(.primary)
+        .lineLimit(1).layoutPriority(1)
+      if author.verified == true, preferences?.showVerificationBadge != false {
+        Text(Image(systemName: "checkmark.seal.fill")).font(.caption).foregroundStyle(.tint)
+          .fixedSize().accessibilityIdentifier("author-verified-badge")
+      }
+      if let handle {
+        // Shown whole or not at all: a sliver of a handle reads as noise.
+        ViewThatFits(in: .horizontal) {
+          Text(verbatim: "@\(handle)").font(typography.metadata).foregroundStyle(.secondary)
+            .lineLimit(1).fixedSize()
+          Color.clear.frame(width: 0, height: 0)
+        }
+      }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(Text(verbatim: handle.map { "\(author.name), @\($0)" } ?? author.name))
   }
   var expansionTitle: String {
     showingFullText ? String(localized: "Show less") : String(localized: "Show more")

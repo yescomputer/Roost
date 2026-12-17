@@ -21,8 +21,6 @@ nonisolated enum PostRowMetrics {
   static let headerMenuGap: CGFloat = 6
   static let headerMenuHitSize: CGFloat = 44
   static let headerNameBadgeSpacing: CGFloat = 4
-  static let headerNameHandleSpacing: CGFloat = 2
-  static let headerTrailingMinSpacing: CGFloat = 4
   static let repostedByMinHeight: CGFloat = 32
   static let translationMinHeight: CGFloat = 45
   static let translationOverhang: CGFloat = 6
@@ -106,6 +104,13 @@ nonisolated enum PostRowMetrics {
       total += measure(segment.text, regular)
     }
     return total
+  }
+
+  /// How far the reposted-by row's 32 pt target hangs into the row's top margin and the
+  /// spacing below it, so the row sets only about its line's height.
+  static func repostedByOverhang(density: ReadingDensity) -> (top: CGFloat, bottom: CGFloat) {
+    let layout = ReadingLayout(density)
+    return (min(layout.rowTop, 8), min(layout.componentSpacing, 6))
   }
 
   static func headerMenuTrailingReservation(showsHeaderMenu: Bool) -> CGFloat {
@@ -245,7 +250,8 @@ nonisolated enum PostCardGeometry {
   static let thumbnailSize: CGFloat = 72
   static let cardInset: CGFloat = 12
   static let summarySpacing: CGFloat = 10
-  static let textSpacing: CGFloat = 5
+  /// Between a card's site and its title.
+  static let headlineSpacing: CGFloat = 2
   static let minHeight: CGFloat = 44
   static let defaultAspect: CGFloat = 1.91
 

@@ -102,6 +102,7 @@ struct TimelinePostCell: View {
   var mediaGrid = false
   var conversationConnection: TimelineConversationConnection = .none
   var section: TimelinePostSection = .full
+  var focalPostID: String? = nil
   @Environment(\.postActions.timelineFeedback) private var feedback
   var body: some View {
     Group {
@@ -163,7 +164,7 @@ struct TimelinePostCell: View {
           openMedia(media, galleryOrigin(), revealed)
         }, zoomScope: zoomScope, zoomNamespace: zoomNamespace, entry: entry, child: child,
         rowStateItem: rowStateItem ?? .entry(entry, child: child),
-        conversationConnection: conversationConnection
+        conversationConnection: conversationConnection, focalPostID: focalPostID
       )
     }
   }

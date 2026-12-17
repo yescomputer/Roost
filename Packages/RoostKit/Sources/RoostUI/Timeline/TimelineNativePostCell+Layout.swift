@@ -96,6 +96,7 @@
         verticalSizeClassCompact: traitCollection.verticalSizeClass == .compact,
         showAuthorHandle: prefs?.showAuthorHandle != false,
         showVerificationBadge: prefs?.showVerificationBadge != false,
+        showsReplyingTo: showsReplyingTo(post),
         countDisplay: prefs?.countDisplay ?? .compact,
         isPinned: payload.row.pinned,
         isDeleting: isDeleting,

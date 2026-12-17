@@ -10,35 +10,31 @@ import SwiftUI
 struct ArticleReadingView: View {
   let article: ArticlePreview
   let expanded: Bool
+  @Environment(\.readingDisplay.typography) private var typography
 
   var body: some View {
-    VStack(alignment: .leading, spacing: expanded ? 10 : 4) {
-      Label("Article", systemImage: "doc.richtext").font(.caption).foregroundStyle(.secondary)
+    let content = VStack(
+      alignment: .leading,
+      spacing: expanded ? ReadingContentMetrics.articleSpacing : ReadingStyle.inlineGap
+    ) {
+      ArticleKindLabel()
       if let title = article.title {
-        Text(title).font(expanded ? .title2.bold() : .headline)
+        Text(title).font(expanded ? typography.articleTitle : typography.articlePreviewTitle)
       }
       if let summary = article.preview {
-        Text(summary).font(.subheadline).lineLimit(expanded ? nil : 3)
+        Text(summary).font(typography.secondary).lineLimit(expanded ? nil : 3)
       }
       if expanded {
-        Text(bodyStatus)
-          .font(.callout).foregroundStyle(.secondary)
-        FlowLayout(spacing: 12, lineSpacing: 4) {
-          if let date = article.fetchedAt { ReadingTimestamp(date: date) }
-          if let url = Self.articleURL(for: article.id) {
-            Link(destination: url) {
-              Text("Read article on X").font(.caption).overhangingTarget()
-            }
-            .accessibilityIdentifier("article-official-link")
-          }
-        }
+        Text(bodyStatus).font(typography.metadata).foregroundStyle(.secondary)
+        ArticleSourceLine(article: article)
       }
     }
     .textSelection(.enabled)
-    .padding(expanded ? 0 : 10)
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("article-reading")
+    // In a timeline the preview is a card, like a link card; in post detail it is the page.
+    if expanded { content } else { content.readingCard() }
   }
 
   private var bodyStatus: LocalizedStringKey {
@@ -64,12 +60,13 @@ struct ArticleHeaderView<MediaView: View>: View {
   let article: ArticlePreview
   let cover: Media?
   @ViewBuilder let mediaView: (Media) -> MediaView
+  @Environment(\.readingDisplay.typography) private var typography
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Label("Article", systemImage: "doc.richtext").font(.caption).foregroundStyle(.secondary)
+    VStack(alignment: .leading, spacing: ReadingContentMetrics.articleSpacing) {
+      ArticleKindLabel()
       if let title = article.title {
-        Text(title).font(.title2.bold())
+        Text(title).font(typography.articleTitle)
       }
       if let cover { mediaView(cover) }
     }
@@ -108,7 +105,8 @@ struct ArticleBlockRowView<MediaView: View>: View {
       if block.kind == .unsupported
         || (block.kind == .media && block.media.isEmpty && block.embeddedPost == nil)
       {
-        Text("Some article content is unavailable.").font(.caption).foregroundStyle(.secondary)
+        Text("Some article content is unavailable.").font(typography.caption)
+          .foregroundStyle(.secondary)
       }
     }
     .textSelection(.enabled)
@@ -122,6 +120,7 @@ struct ArticleBlockRowView<MediaView: View>: View {
 /// of the focal post's tail cell after the final paragraph block.
 struct ArticleFooterView: View {
   let article: ArticlePreview
+  @Environment(\.readingDisplay.typography) private var typography
 
   static func hasContent(for article: ArticlePreview) -> Bool {
     article.readingStatus == .incomplete || article.fetchedAt != nil
@@ -130,20 +129,12 @@ struct ArticleFooterView: View {
 
   var body: some View {
     if Self.hasContent(for: article) {
-      VStack(alignment: .leading, spacing: 8) {
+      VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
         if article.readingStatus == .incomplete {
-          Text("Some article content is unavailable.").foregroundStyle(.secondary)
+          Text("Some article content is unavailable.").font(typography.metadata)
+            .foregroundStyle(.secondary)
         }
-        // When it was read and where to read it on X share one line, wrapping if they must.
-        FlowLayout(spacing: 12, lineSpacing: 4) {
-          if let date = article.fetchedAt { ReadingTimestamp(date: date) }
-          if let url = ArticleReadingView.articleURL(for: article.id) {
-            Link(destination: url) {
-              Text("Read article on X").font(.caption).overhangingTarget()
-            }
-            .accessibilityIdentifier("article-official-link")
-          }
-        }
+        ArticleSourceLine(article: article)
       }
       .textSelection(.enabled)
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -306,9 +297,9 @@ private struct ArticleBlockText: View, Equatable {
     let text = Text(rendered.attributed).fixedSize(horizontal: false, vertical: true)
     switch kind {
     case .heading:
-      text.font(headingLevel == 1 ? .title2.bold() : .title3.bold())
+      text.font(headingLevel == 1 ? typography.articleTitle : typography.articleHeading)
     case .bullet, .numbered:
-      HStack(alignment: .firstTextBaseline, spacing: 10) {
+      HStack(alignment: .firstTextBaseline, spacing: ReadingContentMetrics.listMarkerSpacing) {
         Text(kind == .bullet ? "•" : String(ordinal ?? 1) + ".").monospacedDigit()
         text
       }.font(typography.detail)
@@ -316,11 +307,16 @@ private struct ArticleBlockText: View, Equatable {
     case .quote:
       text.font(typography.detail)
         .readingLineSpacing(cjk: rendered.cjk, size: typography.detailSize, article: true)
-        .padding(.leading, 12).overlay(alignment: .leading) {
-          Rectangle().fill(.secondary).frame(width: 3)
+        .padding(.leading, ReadingContentMetrics.quoteIndent).overlay(alignment: .leading) {
+          Capsule().fill(.secondary).frame(width: PostRowMetrics.bilingualBarWidth)
         }
     case .code:
-      text.font(.body.monospaced()).padding(8).background(.quaternary)
+      // A card like the note and the embedded post, with the control corner for its smaller
+      // inset; long lines wrap.
+      text.font(.system(size: typography.bodySize, design: .monospaced))
+        .padding(ReadingStyle.columnSpacing)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .readingCardSurface(cornerRadius: ReadingStyle.controlRadius)
     default:
       text.font(typography.detail)
         .readingLineSpacing(cjk: rendered.cjk, size: typography.detailSize, article: true)
@@ -330,20 +326,21 @@ private struct ArticleBlockText: View, Equatable {
 
 struct CommunityNoteReadingView: View {
   let reading: CommunityNoteReading
+  @Environment(\.readingDisplay.typography) private var typography
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
       switch reading {
       case .provided(let context):
         // The note's own title is the card's heading, as on X; its sources are links in the
         // text they were cited from.
-        Label(context.title, systemImage: "checkmark.bubble").font(.subheadline.bold())
+        Label(context.title, systemImage: "checkmark.bubble").font(typography.name)
         let linked = Self.linkedText(context)
-        Text(linked.text).textSelection(.enabled)
+        Text(linked.text).font(typography.body).textSelection(.enabled)
         if !linked.unmatched.isEmpty {
           ReadingSourcesView(sources: linked.unmatched)
         }
         if let explanation = context.explanation {
-          Text(explanation).font(.caption).foregroundStyle(.secondary)
+          Text(explanation).font(typography.caption).foregroundStyle(.secondary)
         }
         Text(
           verbatim: String(
@@ -354,15 +351,17 @@ struct CommunityNoteReadingView: View {
               localized: "Notes can change. Refresh this post to read the latest available context."
             )
         )
-        .font(.caption).foregroundStyle(.secondary)
+        .font(typography.caption).foregroundStyle(.secondary)
       case .unavailable:
-        Label("Community Notes", systemImage: "checkmark.bubble").font(.subheadline.bold())
-        Text("Community Notes context could not be read.").foregroundStyle(.secondary)
+        Label("Community Notes", systemImage: "checkmark.bubble").font(typography.name)
+        Text("Community Notes context could not be read.").font(typography.body)
+          .foregroundStyle(.secondary)
       }
-    }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
-      .background(.quaternary, in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius))
-      .accessibilityElement(children: .contain)
-      .accessibilityIdentifier("community-note-reading")
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .readingCard()
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("community-note-reading")
   }
 
   /// The note's text with each source linked where the text cites it. A source whose words
@@ -387,12 +386,53 @@ struct CommunityNoteReadingView: View {
   }
 }
 
-private struct ReadingTimestamp: View {
-  let date: Date
+/// "Article", in the caption step over an article's title.
+private struct ArticleKindLabel: View {
+  @Environment(\.readingDisplay.typography) private var typography
   var body: some View {
-    Text("Last read: \(ReadingDateFormat.absolute(date, includesTime: true))")
-      .font(.caption).foregroundStyle(.secondary)
+    Label("Article", systemImage: "doc.richtext").labelStyle(.readingInline)
+      .font(typography.caption).foregroundStyle(.secondary)
   }
+}
+
+/// When the article was read and where to read it on X, on one line that wraps if it must.
+private struct ArticleSourceLine: View {
+  let article: ArticlePreview
+  @Environment(\.readingDisplay.typography) private var typography
+  var body: some View {
+    FlowLayout(spacing: ReadingStyle.rowTop, lineSpacing: ReadingStyle.inlineGap) {
+      if let date = article.fetchedAt {
+        Text("Last read: \(ReadingDateFormat.absolute(date, includesTime: true))")
+          .foregroundStyle(.secondary)
+      }
+      if let url = ArticleReadingView.articleURL(for: article.id) {
+        Link(destination: url) {
+          Text("Read article on X").overhangingTarget()
+        }
+        .accessibilityIdentifier("article-official-link")
+      }
+    }
+    .font(typography.caption)
+  }
+}
+
+nonisolated enum ReadingContentMetrics {
+  /// Between an article's label, title, summary and cover.
+  static let articleSpacing: CGFloat = 10
+  /// Between a list item's bullet or number and its text.
+  static let listMarkerSpacing: CGFloat = 10
+  /// A quote's text from its bar.
+  static let quoteIndent: CGFloat = 12
+}
+
+extension ReadingTypography {
+  /// An article's title and top headings: the title 2 step beside body text, so they keep
+  /// above the paragraphs at every in-app text size.
+  var articleTitle: Font { .system(size: (bodySize * 22 / 17).rounded(), weight: .bold) }
+  /// Lower headings: the title 3 step, the size of a focused post's text.
+  var articleHeading: Font { .system(size: detailSize, weight: .bold) }
+  /// An article's title in a timeline card: body size, semibold, as the headline step.
+  var articlePreviewTitle: Font { .system(size: bodySize, weight: .semibold) }
 }
 
 private struct ArticleEmbeddedPostLink: View {
@@ -446,6 +486,7 @@ private struct ArticleEmbeddedPostLink: View {
 private struct ReadingSourcesView: View {
   let sources: [ReadingSource]
   @Environment(\.openRoute) private var openRoute
+  @Environment(\.readingDisplay.typography) private var typography
 
   var body: some View {
     ForEach(sources.enumerated(), id: \.offset) { index, source in
@@ -468,9 +509,11 @@ private struct ReadingSourcesView: View {
   }
 
   private func sourceLabel(index: Int, source: ReadingSource) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text("Source \(index + 1): \(source.label)")
-      if let host = source.url.host { Text(host).font(.caption).foregroundStyle(.secondary) }
+    VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+      Text("Source \(index + 1): \(source.label)").font(typography.secondary)
+      if let host = source.url.host {
+        Text(host).font(typography.caption).foregroundStyle(.secondary)
+      }
     }.frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
       .contentShape(Rectangle())
   }

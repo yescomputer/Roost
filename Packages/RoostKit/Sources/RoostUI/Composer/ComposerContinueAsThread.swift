@@ -177,26 +177,33 @@ extension ComposerModel {
 
 #if canImport(UIKit)
   /// A new, unsaved post with text and/or thread-compatible attachments can grow into a thread
-  /// where it is being written. Kept in its own view so only it follows the text.
+  /// where it is being written. It stays in the tools and is only disabled while the post can't
+  /// continue, so the tools don't move as the text changes. Kept in its own view so only it
+  /// follows the text.
   struct ComposerContinueAsThreadButton: View {
     let model: ComposerModel
     /// Secondary in the folded insert menu, an icon in the regular tools.
     let inMenu: Bool
     let action: () -> Void
+    @State private var continued = 0
+    @Environment(\.readingServices.preferences) private var preferences
 
     var body: some View {
-      if model.canContinueAsThread {
+      Group {
         if inMenu {
           Button("Continue as Thread", systemImage: "plus.bubble", action: trigger)
-            .accessibilityIdentifier("composer-continue-thread")
         } else {
           Button(action: trigger) {
             Label("Continue as Thread", systemImage: "plus.bubble").labelStyle(.iconOnly)
-              .minimumTapTarget()
+              .composerTool()
           }
-          .accessibilityIdentifier("composer-continue-thread")
           .accessibilityShowsLargeContentViewer()
         }
+      }
+      .disabled(!model.canContinueAsThread)
+      .accessibilityIdentifier("composer-continue-thread")
+      .sensoryFeedback(trigger: continued) { _, _ in
+        preferences?.haptics == false ? nil : .impact(weight: .light)
       }
     }
 
@@ -204,6 +211,7 @@ extension ComposerModel {
       // Commit any active marked text before handing off the body and attachment descriptions.
       UIApplication.shared.sendAction(
         #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+      continued += 1
       action()
     }
   }

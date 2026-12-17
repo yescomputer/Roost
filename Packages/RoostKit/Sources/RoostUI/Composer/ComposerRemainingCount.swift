@@ -1,0 +1,64 @@
+#if canImport(UIKit)
+  import RoostText
+  import SwiftUI
+
+  /// How much of a post's length is used, as one ring in an editor's tools: the ring fills as the
+  /// text grows, in the secondary colour while there is room; within `warningThreshold` of the
+  /// limit the number left shows beside it in orange, and past the limit the ring and the
+  /// (negative) number turn red. VoiceOver reads "n left" or "n over". Every editor shows the
+  /// count this way, in the same place in its tools.
+  struct ComposerRemainingCount: View {
+    let remaining: Int?
+    let identifier: String
+    var limit = PostLength.limit
+    @ScaledMetric(relativeTo: .caption) private var diameter: CGFloat = 20
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The count shows as a number from this many characters before the limit.
+    static let warningThreshold = 20
+
+    var body: some View {
+      if let remaining {
+        HStack(spacing: ReadingStyle.inlineGap) {
+          if remaining <= Self.warningThreshold {
+            Text(verbatim: "\(remaining)")
+              .font(.caption.weight(.medium).monospacedDigit())
+              .foregroundStyle(Self.color(remaining))
+              .contentTransition(.numericText(value: Double(remaining)))
+              .transition(.opacity)
+          }
+          ring(remaining)
+        }
+        .animation(reduceMotion ? nil : ReadingStyle.motion, value: remaining)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(remaining >= 0 ? Text("\(remaining) left") : Text("\(-remaining) over"))
+        .accessibilityIdentifier(identifier)
+      } else {
+        // Long text is still being measured: a spinner in the ring's place.
+        ProgressView().controlSize(.small)
+          .frame(width: diameter, height: diameter)
+          .accessibilityLabel("Counting characters")
+          .accessibilityIdentifier(identifier)
+      }
+    }
+
+    private func ring(_ remaining: Int) -> some View {
+      let used = Double(limit - remaining) / Double(max(1, limit))
+      let line = max(2, diameter / 9)
+      return ZStack {
+        Circle().stroke(.quaternary, lineWidth: line)
+        Circle().trim(from: 0, to: min(1, max(0, used)))
+          .stroke(Self.color(remaining), style: StrokeStyle(lineWidth: line, lineCap: .round))
+          .rotationEffect(.degrees(-90))
+      }
+      .padding(line / 2)
+      .frame(width: diameter, height: diameter)
+    }
+
+    /// Secondary while there is room, orange near the limit, red past it.
+    static func color(_ remaining: Int) -> Color {
+      if remaining < 0 { return .red }
+      return remaining <= warningThreshold ? .orange : .secondary
+    }
+  }
+#endif

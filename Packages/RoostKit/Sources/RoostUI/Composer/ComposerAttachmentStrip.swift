@@ -1,0 +1,460 @@
+#if canImport(UIKit)
+  import Foundation
+  import RoostDomain
+  import RoostIdentity
+  import RoostMedia
+  import SwiftUI
+
+  /// The post's attachments as one row of thumbnails under the text, as X and the system show
+  /// them: each thumbnail in the media corner and hairline, its upload state and a video's length
+  /// as passive badges, a glass × to remove it and an ALT control on photos (with a check once
+  /// described). Tapping a thumbnail opens its details (crop or trim, description, tags, content
+  /// warning and order); a last cell adds more. Adding and removing animate and tap.
+  struct ComposerAttachmentStrip<AddMenu: View>: View {
+    let model: ComposerModel
+    let open: (ComposerAttachmentDetailRequest) -> Void
+    var retryUpload: (() -> Void)? = nil
+    @ViewBuilder let addMenu: AddMenu
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.readingServices.preferences) private var preferences
+
+    /// A thumbnail's side.
+    static var thumbnail: CGFloat { 96 }
+
+    var body: some View {
+      if !model.attachments.isEmpty {
+        VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
+          ScrollView(.horizontal) {
+            HStack(spacing: ReadingStyle.columnSpacing) {
+              ForEach(model.attachments) { attachment in
+                ComposerAttachmentCell(model: model, attachment: attachment, open: open)
+                  // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is
+                  // immutable.
+                  .transition(
+                    unsafe reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+              }
+              if model.canAddAttachment {
+                Menu {
+                  addMenu.labelStyle(.titleAndIcon)
+                } label: {
+                  Label("Add attachments", systemImage: "plus")
+                    .labelStyle(.iconOnly).font(.title3.weight(.medium))
+                    .frame(width: Self.thumbnail, height: Self.thumbnail)
+                    .background(
+                      ReadingStyle.placeholderFill,
+                      in: RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius)
+                    )
+                    .hairline(cornerRadius: ReadingStyle.mediaRadius)
+                    .contentShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
+                }
+                .accessibilityIdentifier("composer-add-more")
+                .transition(.opacity)
+              }
+            }
+          }
+          .scrollIndicators(.hidden)
+          if retryUpload != nil, failedUpload { retryButton }
+        }
+        .animation(ReadingStyle.motion(reduced: reduceMotion), value: model.attachments.map(\.id))
+        .animation(ReadingStyle.motion(reduced: reduceMotion), value: model.canAddAttachment)
+        .sensoryFeedback(trigger: model.attachments.count) { _, _ in
+          preferences?.haptics == false ? nil : .impact(weight: .light)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("composer-attachments")
+      }
+    }
+
+    private var failedUpload: Bool {
+      model.attachments.contains {
+        model.displayAttachmentUploadState(for: $0) == .failed(canRetry: true)
+      }
+    }
+
+    private var retryButton: some View {
+      Button {
+        retryUpload?()
+      } label: {
+        Label("Retry upload", systemImage: "arrow.clockwise")
+          .minimumTapTarget(alignment: .leading)
+      }
+      .buttonStyle(.borderless)
+      .accessibilityIdentifier("composer-attachment-retry")
+    }
+  }
+
+  /// Which attachment's details to show, and whether to start in its description.
+  struct ComposerAttachmentDetailRequest: Identifiable, Equatable {
+    let id: UUID
+    var describes = false
+  }
+
+  private struct ComposerAttachmentCell: View {
+    let model: ComposerModel
+    let attachment: DraftAttachment
+    let open: (ComposerAttachmentDetailRequest) -> Void
+
+    var body: some View {
+      let state = model.displayAttachmentUploadState(for: attachment)
+      let shape = RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius)
+      Button {
+        open(ComposerAttachmentDetailRequest(id: attachment.id))
+      } label: {
+        ComposerAttachmentThumbnail(
+          attachment: attachment, owner: model.owner, attachments: model.store
+        )
+        .frame(
+          width: ComposerAttachmentStrip<EmptyView>.thumbnail,
+          height: ComposerAttachmentStrip<EmptyView>.thumbnail
+        )
+        .overlay(alignment: .topLeading) {
+          ComposerAttachmentThumbnailStatusOverlay(state: state, attachmentID: attachment.id)
+        }
+        .clipShape(shape).hairline(in: shape).contentShape(shape)
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(ComposerAttachmentDetail.title(attachment))
+      .accessibilityHint(Text("Shows this attachment's details."))
+      .accessibilityIdentifier("composer-attachment-" + attachment.id.uuidString)
+      .overlay(alignment: .topTrailing) { removeButton }
+      .overlay(alignment: .bottomLeading) {
+        if PhotoAltText.supports(attachment.contentType) { altButton }
+      }
+    }
+
+    private var removeButton: some View {
+      Button {
+        model.removeAttachment(attachment.id)
+      } label: {
+        Image(systemName: "xmark").mediaControlSymbol()
+          .padding(MediaBadgeMetrics.inset)
+          .frame(
+            width: ReadingStyle.minimumTap, height: ReadingStyle.minimumTap,
+            alignment: .topTrailing
+          )
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .disabled(model.importing || model.selectingAttachments)
+      .accessibilityLabel(Text("Remove"))
+      .accessibilityIdentifier("composer-remove-attachment-" + attachment.id.uuidString)
+    }
+
+    private var altButton: some View {
+      let described = attachment.altText?.isEmpty == false
+      return Button {
+        open(ComposerAttachmentDetailRequest(id: attachment.id, describes: true))
+      } label: {
+        HStack(spacing: ReadingStyle.lineGap) {
+          if described { Image(systemName: "checkmark") }
+          Text(verbatim: "ALT")
+        }
+        .mediaControlLabel()
+        .padding(MediaBadgeMetrics.inset)
+        .frame(minHeight: ReadingStyle.minimumTap, alignment: .bottomLeading)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(Text("Description (ALT)"))
+      .accessibilityValue(described ? Text("ALT added") : Text(verbatim: ""))
+      .accessibilityIdentifier("composer-alt-badge-" + attachment.id.uuidString)
+    }
+  }
+
+  extension View {
+    /// A round control laid over media, such as a thumbnail's ×: one symbol on the over-media
+    /// glass, as tall as a badge.
+    func mediaControlSymbol() -> some View {
+      font(.caption.weight(.semibold))
+        .padding(MediaBadgeMetrics.symbolPadding)
+        .foregroundStyle(.white)
+        .floatingGlass(in: Circle(), style: .overMedia)
+    }
+  }
+
+  /// One attachment's details, opened from its thumbnail: crop or trim and restore, its
+  /// description, a content warning, tagged people, its place in the order and removing it.
+  /// Changes apply as they are made; Done closes.
+  struct ComposerAttachmentDetail: View {
+    @Environment(\.dismiss) private var dismiss
+    let model: ComposerModel
+    let request: ComposerAttachmentDetailRequest
+    let tagModel: PhotoTagModel
+    @FocusState private var describing: Bool
+    @State private var tagging = false
+    @State private var mediaEditRequest: ComposerMediaEditRequest?
+
+    var body: some View {
+      NavigationStack {
+        Group {
+          if let attachment {
+            form(attachment)
+          } else {
+            Color.clear.onAppear { dismiss() }
+          }
+        }
+        .navigationTitle(attachment.map { Self.title($0) } ?? Text("Attachment"))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          ToolbarItem(placement: .confirmationAction) {
+            ModalDoneButton { dismiss() }.accessibilityIdentifier("composer-attachment-done")
+          }
+        }
+      }
+      .disabled(
+        model.postState == .posting || model.mediaIntentLocked || model.checkingPublication
+          || model.sendDelay.locksEditing
+      )
+      .sheet(isPresented: $tagging) {
+        ComposerTagPicker(composer: model, attachmentID: request.id, model: tagModel)
+      }
+      .sheet(item: $mediaEditRequest, onDismiss: { model.cancelMediaEdit() }) { edit in
+        MediaEditorView(model: model, request: edit)
+      }
+      .task {
+        guard request.describes else { return }
+        // After the sheet has settled, so the keyboard rises with the field in view.
+        try? await Task.sleep(for: .milliseconds(350))
+        describing = true
+      }
+    }
+
+    private var attachment: DraftAttachment? {
+      model.attachments.first { $0.id == request.id }
+    }
+
+    private func form(_ attachment: DraftAttachment) -> some View {
+      Form {
+        preview(attachment)
+        ComposerAttachmentEditSection(
+          model: model, attachment: attachment,
+          edit: { mediaEditRequest = model.beginMediaEdit(attachment.id) })
+        if PhotoAltText.supports(attachment.contentType) {
+          Section {
+            let count = PhotoAltText.maximumLength - PhotoAltText.remaining(attachment.altText)
+            EditorField(
+              title: "Description (ALT)", count: count, limit: PhotoAltText.maximumLength,
+              focused: describing, countIdentifier: "composer-alt-count-" + attachment.id.uuidString
+            ) {
+              TextField(
+                "Photo description",
+                text: Binding(
+                  get: { self.attachment?.altText ?? "" },
+                  set: { model.setAltText($0, for: request.id) }), axis: .vertical
+              )
+              .lineLimit(2...6)
+              .focused($describing)
+              .accessibilityIdentifier("composer-alt-\(attachment.id.uuidString)")
+            }
+          }
+        }
+        ComposerAttachmentWarningSection(model: model, attachment: attachment)
+        if model.canTagPeople(attachment.id) {
+          ComposerAttachmentTagSection(model: model, attachmentID: attachment.id) {
+            tagging = true
+          }
+        }
+        if model.attachments.count > 1 { orderSection(attachment) }
+        Section {
+          Button("Remove", role: .destructive) {
+            model.removeAttachment(attachment.id)
+            dismiss()
+          }
+          .disabled(model.importing || model.selectingAttachments)
+          .accessibilityIdentifier("composer-detail-remove-" + attachment.id.uuidString)
+        }
+      }
+    }
+
+    private func preview(_ attachment: DraftAttachment) -> some View {
+      let state = model.displayAttachmentUploadState(for: attachment)
+      let shape = RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius)
+      return Section {
+        VStack(spacing: ReadingStyle.columnSpacing) {
+          ComposerAttachmentThumbnail(
+            attachment: attachment, owner: model.owner, attachments: model.store
+          )
+          .frame(width: Self.previewSide, height: Self.previewSide)
+          .clipShape(shape).hairline(in: shape)
+          if let status = ComposerAttachmentThumbnailStatusOverlay.statusText(for: state) {
+            uploadStatus(state, Text(verbatim: status))
+              .accessibilityIdentifier(
+                "composer-attachment-status-label-" + attachment.id.uuidString)
+          }
+        }
+        .frame(maxWidth: .infinity)
+        .listRowBackground(Color.clear)
+      }
+    }
+
+    @ViewBuilder private func uploadStatus(
+      _ state: ComposerAttachmentUploadState, _ message: Text
+    ) -> some View {
+      switch state {
+      case .uploaded: StatusRow(tone: .success, message).fixedSize()
+      case .failed: StatusRow(tone: .failure, message).fixedSize()
+      default: StatusRow(working: message).fixedSize()
+      }
+    }
+
+    private func orderSection(_ attachment: DraftAttachment) -> some View {
+      Section {
+        Button {
+          model.moveAttachment(attachment.id, by: -1)
+        } label: {
+          Label("Move attachment earlier", systemImage: "arrow.backward")
+        }
+        .disabled(!model.canMoveAttachment(attachment.id, by: -1))
+        .accessibilityIdentifier("composer-move-earlier-" + attachment.id.uuidString)
+        Button {
+          model.moveAttachment(attachment.id, by: 1)
+        } label: {
+          Label("Move attachment later", systemImage: "arrow.forward")
+        }
+        .disabled(!model.canMoveAttachment(attachment.id, by: 1))
+        .accessibilityIdentifier("composer-move-later-" + attachment.id.uuidString)
+      }
+    }
+
+    /// The preview's side: room for the picture without pushing the fields below the fold.
+    private static var previewSide: CGFloat { 160 }
+
+    static func title(_ attachment: DraftAttachment) -> Text {
+      if attachment.contentType == "image/gif" { return Text("GIF") }
+      if attachment.contentType?.hasPrefix("video/") == true { return Text("Video") }
+      if attachment.contentType?.hasPrefix("image/") == true { return Text("Photo") }
+      return Text("Attachment")
+    }
+  }
+
+  /// Crop a photo or trim a video, and go back to the original once edited; the note that the
+  /// original is kept shows here only.
+  private struct ComposerAttachmentEditSection: View {
+    let model: ComposerModel
+    let attachment: DraftAttachment
+    let edit: () -> Void
+
+    var body: some View {
+      if Self.editableTypes.contains(attachment.contentType ?? "") {
+        Section {
+          Button(action: edit) {
+            Label(
+              attachment.contentType?.hasPrefix("video/") == true
+                ? String(localized: "Trim video") : String(localized: "Crop photo"),
+              systemImage: "crop")
+          }
+          .disabled(!model.canEditAttachment(attachment.id))
+          .accessibilityIdentifier("composer-edit-" + attachment.id.uuidString)
+          if attachment.edit != nil {
+            Button {
+              Task { await model.restoreOriginalAttachment(attachment.id) }
+            } label: {
+              Label("Restore original", systemImage: "arrow.uturn.backward")
+            }
+            .disabled(!model.canEditAttachment(attachment.id))
+            .accessibilityIdentifier("composer-undo-edit-" + attachment.id.uuidString)
+          }
+        } footer: {
+          if attachment.edit != nil {
+            Text("Edited media · Original kept")
+              .accessibilityIdentifier("composer-edited-" + attachment.id.uuidString)
+          }
+        }
+      }
+    }
+
+    private static let editableTypes: Set<String> = [
+      "image/png", "image/jpeg", "image/heic", "image/heif", "video/mp4", "video/quicktime",
+    ]
+  }
+
+  /// The content warnings X lets an attachment carry, as a menu of choices.
+  private struct ComposerAttachmentWarningSection: View {
+    let model: ComposerModel
+    let attachment: DraftAttachment
+
+    var body: some View {
+      if Self.warningMediaTypes.contains(attachment.contentType ?? "") {
+        Section {
+          Menu {
+            ForEach(MediaSensitiveWarning.allCases) { warning in
+              Button {
+                var selected = attachment.sensitiveWarnings
+                if let index = selected.firstIndex(of: warning) {
+                  selected.remove(at: index)
+                } else {
+                  selected.append(warning)
+                }
+                model.setWarnings(selected, for: attachment.id)
+              } label: {
+                Label(
+                  title(warning),
+                  systemImage: attachment.sensitiveWarnings.contains(warning) ? "checkmark" : "")
+              }
+              .accessibilityIdentifier("composer-warning-" + warning.rawValue)
+            }
+          } label: {
+            MenuPickerLabel {
+              Label("Content warning", systemImage: "exclamationmark.triangle")
+            } value: {
+              Text(summary)
+            }
+          }
+          .disabled(model.postState == .posting || model.mediaIntentLocked)
+          .accessibilityIdentifier("composer-warning-" + attachment.id.uuidString)
+        }
+      }
+    }
+
+    private var summary: String {
+      let titles = MediaSensitiveWarning.allCases.filter {
+        attachment.sensitiveWarnings.contains($0)
+      }.map { String(localized: title($0)) }
+      return titles.isEmpty ? String(localized: "None") : titles.formatted(.list(type: .and))
+    }
+
+    private func title(_ warning: MediaSensitiveWarning) -> LocalizedStringResource {
+      switch warning {
+      case .adultContent: "Nudity"
+      case .graphicViolence: "Violence"
+      case .other: "Sensitive"
+      }
+    }
+
+    private static let warningMediaTypes: Set<String> = [
+      "image/png", "image/jpeg", "image/heic", "image/heif", "image/gif", "video/mp4",
+      "video/quicktime",
+    ]
+  }
+
+  /// People tagged in a photo, each removable in place, and the way to tag more.
+  private struct ComposerAttachmentTagSection: View {
+    let model: ComposerModel
+    let attachmentID: UUID
+    let tag: () -> Void
+
+    var body: some View {
+      Section {
+        Button(action: tag) {
+          Label("Tag people", systemImage: "person.crop.circle.badge.plus")
+        }
+        .accessibilityIdentifier("composer-tag-" + attachmentID.uuidString)
+        ForEach(model.tags(for: attachmentID)) { person in
+          HStack {
+            Text("Tagged @\(person.username)")
+            Spacer(minLength: ReadingStyle.columnSpacing)
+            Button(role: .destructive) {
+              model.removeTag(person.user, from: attachmentID)
+            } label: {
+              Label("Remove", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
+                .foregroundStyle(.secondary)
+                .minimumTapTarget()
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("composer-tag-remove-" + person.user.userID)
+          }
+        }
+      }
+    }
+  }
+#endif

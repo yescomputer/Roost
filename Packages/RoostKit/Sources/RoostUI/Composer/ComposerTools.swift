@@ -1,0 +1,71 @@
+#if canImport(UIKit)
+  import RoostDomain
+  import RoostIdentity
+  import SwiftUI
+
+  extension View {
+    /// A tool in an editor's bottom tools: every symbol at the body size, large scale and
+    /// medium weight, across a 44 pt target, so the symbols and the GIF glyph read as one set.
+    /// Tools stand `columnSpacing` apart.
+    func composerTool() -> some View {
+      font(.body.weight(.medium)).imageScale(.large).minimumTapTarget()
+    }
+  }
+
+  /// SF Symbols has no GIF symbol (a grid reads as layout): "GIF" in a rounded outline, drawn to
+  /// the size and stroke of a large-scale body symbol so it sits level with the other tools.
+  struct ComposerGIFGlyph: View {
+    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 19
+
+    var body: some View {
+      Text(verbatim: "GIF")
+        .font(.system(size: height * 0.52, weight: .heavy, design: .rounded))
+        .fixedSize()
+        .frame(width: height * 1.3, height: height)
+        .overlay {
+          RoundedRectangle(cornerRadius: height * 0.24, style: .continuous)
+            .strokeBorder(lineWidth: max(1.5, height * 0.09))
+        }
+        .accessibilityHidden(true)
+    }
+  }
+
+  /// The haptics an editor plays, as the rest of the app does and only when haptics are on: a
+  /// light tap when a poll is added and a success once X confirms the post. Adding or removing
+  /// an attachment taps in the attachment strip, continuing as a thread in its button, and the
+  /// send countdown when it starts. Kept apart so the editor's body does not follow the post.
+  struct ComposerHaptics: ViewModifier {
+    let model: ComposerModel
+    let posted: PostIdentity?
+    @Environment(\.readingServices.preferences) private var preferences
+
+    func body(content: Content) -> some View {
+      content
+        .sensoryFeedback(trigger: model.poll != nil) { _, added in
+          added && preferences?.haptics != false ? .impact(weight: .light) : nil
+        }
+        .sensoryFeedback(trigger: posted) { _, post in
+          post != nil && preferences?.haptics != false ? .success : nil
+        }
+    }
+  }
+
+  /// A field's title in an editor's content, such as a poll choice, the poll's length or a GIF's
+  /// description: the name step in the secondary colour, the same in every editor.
+  struct ComposerFieldTitle: View {
+    let title: Text
+    init(_ title: Text) { self.title = title }
+    var body: some View {
+      title.font(ReadingStyle.name).foregroundStyle(.secondary)
+    }
+  }
+
+  extension View {
+    /// A text field in an editor's content: a posted poll choice's fill, inset and corner, so a
+    /// choice reads as it will be posted, and the other fields (a GIF's description) match it.
+    func composerField() -> some View {
+      padding(PollChoiceCard.padding)
+        .background(.quaternary.opacity(PollChoiceCard.fill), in: PollChoiceCard.shape)
+    }
+  }
+#endif

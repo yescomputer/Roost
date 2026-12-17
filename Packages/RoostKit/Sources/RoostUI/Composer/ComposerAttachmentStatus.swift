@@ -134,7 +134,10 @@ public nonisolated enum ComposerAttachmentUploadState: Sendable, Equatable {
 }
 
 #if canImport(UIKit)
-  /// Status badge/progress rendered directly over an attachment's own 96×96 thumbnail.
+  /// An attachment's upload state as one passive badge in its thumbnail's top leading corner,
+  /// in the media badge's look: a spinner while it prepares, its percentage while it uploads or
+  /// X processes it, a check once uploaded and a red mark when it failed. The thumbnail keeps
+  /// its picture; the full wording is spoken and shows in the attachment's details.
   struct ComposerAttachmentThumbnailStatusOverlay: View {
     let state: ComposerAttachmentUploadState
     let attachmentID: UUID
@@ -144,69 +147,31 @@ public nonisolated enum ComposerAttachmentUploadState: Sendable, Equatable {
         switch state {
         case .idle:
           EmptyView()
-        case .preparing, .savingMetadata:
-          scrim {
-            ProgressView().tint(.white)
-          }
-        case .uploading(let fraction):
-          scrim {
-            VStack(spacing: 4) {
-              if let fraction {
-                ProgressView(value: fraction)
-                  .progressViewStyle(.linear)
-                  .tint(.white)
-                  .frame(width: 56)
-                Text(verbatim: "\(Int((fraction * 100).rounded()))%")
-                  .font(.caption2.weight(.semibold).monospacedDigit())
-                  .foregroundStyle(.white)
-              } else {
-                ProgressView().tint(.white)
-              }
-            }
-          }
-        case .processing(let percent):
-          scrim {
-            VStack(spacing: 4) {
-              ProgressView().tint(.white)
-              if let percent {
-                Text(verbatim: "\(percent)%")
-                  .font(.caption2.weight(.semibold).monospacedDigit())
-                  .foregroundStyle(.white)
-              }
-            }
-          }
+        case .preparing, .savingMetadata, .uploading(fraction: nil), .processing(percent: nil):
+          ProgressView().controlSize(.mini).tint(.white)
+            .padding(MediaBadgeMetrics.symbolPadding).mediaBadge(in: Circle())
+        case .uploading(let fraction?):
+          Text(verbatim: "\(Int((fraction * 100).rounded()))%").mediaBadgeLabel()
+        case .processing(let percent?):
+          Text(verbatim: "\(percent)%").mediaBadgeLabel()
         case .uploaded:
-          VStack {
-            HStack {
-              Spacer(minLength: 0)
-              Image(systemName: "checkmark")
-                .font(.caption.weight(.semibold))
-                .padding(MediaBadgeMetrics.symbolPadding)
-                .mediaBadge(in: Circle())
-                .padding(MediaBadgeMetrics.inset)
-            }
-            Spacer(minLength: 0)
-          }
+          Image(systemName: "checkmark")
+            .font(.caption.weight(.semibold))
+            .padding(MediaBadgeMetrics.symbolPadding)
+            .mediaBadge(in: Circle())
         case .failed:
-          scrim {
-            Image(systemName: "exclamationmark.circle.fill")
-              .font(.title3.weight(.semibold))
-              .foregroundStyle(.white, .red)
-          }
+          Image(systemName: "exclamationmark")
+            .font(.caption.weight(.bold))
+            .padding(MediaBadgeMetrics.symbolPadding)
+            .foregroundStyle(.white)
+            .background(.red, in: Circle())
         }
       }
+      .padding(MediaBadgeMetrics.inset)
       .accessibilityElement()
       .accessibilityHidden(state == .idle)
       .accessibilityLabel(accessibilityLabel)
       .accessibilityIdentifier("composer-attachment-status-" + attachmentID.uuidString)
-    }
-
-    private func scrim<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-      ZStack {
-        Color.black.opacity(0.48)
-        content()
-      }
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var accessibilityLabel: String {

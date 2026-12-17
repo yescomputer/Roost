@@ -48,18 +48,22 @@
 
   /// Who is posting, as every editor shows it above the text: the post composer, the thread
   /// editor and the editor for X drafts and scheduled posts share this header, so moving between
-  /// them reads as one editor.
+  /// them reads as one editor. It is laid out as a post's header: the avatar at the timeline's
+  /// size and hairline, `columnSpacing` before the name, and a reply's "Replying to @x" under the
+  /// handle, where a reply in the timeline shows it.
   struct ComposerAccountHeader: View {
     @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.readingDisplay.density) private var density
     /// The account visible in the shell; another owner's snapshot falls back to a neutral label.
     let account: ComposerAccount?
     let owner: AccountRef
+    var replyingTo: Text? = nil
     var body: some View {
       let identity = account?.owner == owner ? account : nil
       let layout =
         dynamicType.isAccessibilitySize
-        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-        : AnyLayout(HStackLayout(spacing: 10))
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: ReadingStyle.columnSpacing))
+        : AnyLayout(HStackLayout(alignment: .top, spacing: ReadingLayout(density).columnSpacing))
       layout {
         Group {
           if let picture = identity?.picture {
@@ -67,8 +71,10 @@
           } else {
             Image(systemName: "person.crop.circle.fill").resizable().foregroundStyle(.secondary)
           }
-        }.frame(width: 40, height: 40).clipShape(Circle())
-        VStack(alignment: .leading, spacing: 2) {
+        }
+        .frame(width: ReadingStyle.avatar, height: ReadingStyle.avatar).clipShape(Circle())
+        .hairline(in: Circle())
+        VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
           Text(identity?.name ?? String(localized: "Your account")).font(ReadingStyle.name)
             .accessibilityIdentifier("composer-account-name")
             .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
@@ -76,6 +82,10 @@
             Text("@\(username)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
               .accessibilityIdentifier("composer-account-username")
               .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
+          }
+          if let replyingTo {
+            replyingTo.font(ReadingStyle.metadata).foregroundStyle(.secondary)
+              .accessibilityIdentifier("composer-replying-to")
           }
         }
       }
@@ -96,8 +106,7 @@
   extension ComposerRemainingCount {
     /// The count as it sits in an editor's bottom tools, beside its secondary actions.
     func inEditorTools() -> some View {
-      lineLimit(1).minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
-        .accessibilityShowsLargeContentViewer()
+      fixedSize().accessibilityShowsLargeContentViewer()
     }
   }
 
@@ -127,6 +136,7 @@
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .floatingGlass(in: Capsule())
         .padding(.horizontal, 12).padding(.vertical, 6)
+        .composerReadingWidth()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
     }
@@ -144,6 +154,14 @@
         .fixedSize(horizontal: false, vertical: true)
         .floatingGlass(in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius))
         .padding(.horizontal, 12).padding(.vertical, 6)
+        .composerReadingWidth()
+    }
+
+    /// At most the reading width, centred beyond it, as the editor's text column is: on iPad
+    /// the tools, the countdown and the feedback stay under the text instead of spanning the
+    /// sheet.
+    func composerReadingWidth() -> some View {
+      frame(maxWidth: ReadingStyle.readingWidth).frame(maxWidth: .infinity)
     }
   }
 

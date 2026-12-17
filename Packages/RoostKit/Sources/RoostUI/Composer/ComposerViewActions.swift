@@ -54,16 +54,8 @@
             }
           }
         }
-        .sheet(
-          isPresented: Binding(
-            get: { tagging != nil }, set: { if !$0 { tagging = nil } })
-        ) {
-          if let id = tagging {
-            ComposerTagPicker(composer: model, attachmentID: id, model: tagModel)
-          }
-        }
-        .sheet(item: $mediaEditRequest, onDismiss: { model.cancelMediaEdit() }) { request in
-          MediaEditorView(model: model, request: request)
+        .sheet(item: $attachmentDetail) { request in
+          ComposerAttachmentDetail(model: model, request: request, tagModel: tagModel)
         }
         // Present from the stable composer host, outside Form's recycled sections.
         .sheet(item: $choicePhotoPreview) { item in
@@ -205,30 +197,33 @@
       }
     }
 
+    /// Photos, videos and files: the tools' first two and the attachment strip's add menu.
+    @ViewBuilder var mediaControls: some View {
+      Button {
+        if model.beginAttachmentSelection() {
+          choiceImageTarget = nil
+          pickingPhotos = true
+        }
+      } label: {
+        Label("Add Photo or Video", systemImage: "photo.on.rectangle").composerTool()
+      }
+      .disabled(!model.canAddAttachment)
+      .accessibilityIdentifier("composer-add-media")
+      Button {
+        if model.beginAttachmentSelection() {
+          choiceImageTarget = nil
+          pickingFiles = true
+        }
+      } label: {
+        Label("Add from Files", systemImage: "folder").composerTool()
+      }
+      .disabled(!model.canAddAttachment)
+      .accessibilityIdentifier("composer-add-files")
+    }
+
     var attachmentControls: some View {
       Group {
-        Button {
-          if model.beginAttachmentSelection() {
-            choiceImageTarget = nil
-            pickingPhotos = true
-          }
-        } label: {
-          Label("Add Photo or Video", systemImage: "photo.on.rectangle")
-            .minimumTapTarget()
-        }
-        .disabled(!model.canAddAttachment)
-        .accessibilityIdentifier("composer-add-media")
-        Button {
-          if model.beginAttachmentSelection() {
-            choiceImageTarget = nil
-            pickingFiles = true
-          }
-        } label: {
-          Label("Add from Files", systemImage: "folder")
-            .minimumTapTarget()
-        }
-        .disabled(!model.canAddAttachment)
-        .accessibilityIdentifier("composer-add-files")
+        mediaControls
         // Shown while it can't be used, only disabled, so the tools keep their places.
         if model.gifSource != nil, !model.isThreadItem, model.target == .newPost {
           Button {
@@ -237,13 +232,9 @@
             Label {
               Text("Search X GIFs")
             } icon: {
-              // SF Symbols has no GIF glyph; a grid read as layout, not GIF.
-              Text(verbatim: "GIF").font(.caption.weight(.heavy))
-                .padding(.horizontal, 3).padding(.vertical, 1)
-                .overlay(
-                  RoundedRectangle(cornerRadius: ReadingStyle.badgeRadius).stroke(lineWidth: 1.5))
+              ComposerGIFGlyph()
             }
-            .minimumTapTarget()
+            .composerTool()
           }
           .disabled(!model.canAddAttachment)
           .accessibilityIdentifier("composer-gif")
@@ -282,11 +273,8 @@
     func dismissConfirmedPost() {
       guard visible, !model.edited, case .posted(let post) = model.postState else { return }
       if reportedPost != post {
+        // Plays the success haptic, after X confirmed the post.
         reportedPost = post
-        // The only success haptic a post plays, after X confirmed it.
-        if preferences?.haptics != false {
-          UINotificationFeedbackGenerator().notificationOccurred(.success)
-        }
         onConfirmed(model.target, post)
       }
       dismiss()
@@ -324,7 +312,7 @@
     var postTitle: LocalizedStringKey {
       switch model.target {
       case .reply: "Reply"
-      default: "Publish post"
+      default: "Publish"
       }
     }
 
@@ -462,11 +450,11 @@
 
     @ViewBuilder var attachmentStatus: some View {
       if model.hasMixedAnimatedAttachments {
-        Text(unsupportedMixedMessage)
-          .font(.footnote).foregroundStyle(.secondary)
+        StatusRow(tone: .unknown, Text(unsupportedMixedMessage))
       } else if model.hasUnsupportedAttachments {
-        Text("This attachment can't be posted from Roost yet. Remove it to post.")
-          .font(.footnote).foregroundStyle(.secondary)
+        StatusRow(
+          tone: .unknown,
+          Text("This attachment can't be posted from Roost yet. Remove it to post."))
       }
     }
 
@@ -497,7 +485,6 @@
       if model.sendDelay.isWaiting || model.sendDelay.phase == .paused {
         confirmingStopSend = true
       } else if model.needsCloseConfirmation {
-        focusedALT = nil
         focusedPollChoice = nil
         UIApplication.shared.sendAction(
           #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -535,10 +522,11 @@
     @ViewBuilder var compactAccountHeader: some View {
       let identity = account?.owner == model.owner ? account : nil
       if let username = identity?.username {
-        Text("@\(username)").font(.caption).lineLimit(1)
+        Text("@\(username)").font(ReadingStyle.metadata).lineLimit(1)
           .accessibilityIdentifier("composer-account-username")
       } else {
-        Text(identity?.name ?? String(localized: "Your account")).font(.caption).lineLimit(1)
+        Text(identity?.name ?? String(localized: "Your account")).font(ReadingStyle.metadata)
+          .lineLimit(1)
           .accessibilityIdentifier("composer-account-name")
       }
     }

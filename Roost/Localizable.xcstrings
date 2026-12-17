@@ -4849,22 +4849,6 @@
         }
       }
     },
-    "Content warning: %lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Content warning: %lld"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "内容警告：%lld"
-          }
-        }
-      }
-    },
     "Continue": {
       "localizations": {
         "en": {
@@ -6477,34 +6461,6 @@
         }
       }
     },
-    "Description: %lld characters left": {
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Description: %lld character left"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Description: %lld characters left"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "描述：还可输入 %lld 个字符"
-          }
-        }
-      }
-    },
     "Destination authorization required in Translation settings.": {
       "localizations": {
         "en": {
@@ -7377,22 +7333,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "编辑服务"
-          }
-        }
-      }
-    },
-    "Edited": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Edited"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已编辑"
           }
         }
       }
@@ -16397,6 +16337,22 @@
         }
       }
     },
+    "Post to": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post to"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布到"
+          }
+        }
+      }
+    },
     "Post to community": {
       "localizations": {
         "en": {
@@ -16409,22 +16365,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "发帖到社区"
-          }
-        }
-      }
-    },
-    "Post to: %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Post to: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "发布到：%@"
           }
         }
       }
@@ -17389,6 +17329,22 @@
         }
       }
     },
+    "Publish": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publish"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布"
+          }
+        }
+      }
+    },
     "Publish post": {
       "localizations": {
         "en": {
@@ -17641,22 +17597,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "引用"
-          }
-        }
-      }
-    },
-    "Quoting %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quoting %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在引用 %@"
           }
         }
       }
@@ -19001,22 +18941,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "回复目标已保留"
-          }
-        }
-      }
-    },
-    "Replying to %@": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Replying to %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在回复 %@"
           }
         }
       }
@@ -22373,6 +22297,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "当前底栏标签"
+          }
+        }
+      }
+    },
+    "Shows this attachment's details.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows this attachment's details."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示这个附件的详情。"
           }
         }
       }

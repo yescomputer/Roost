@@ -63,47 +63,19 @@
     let picture: CGImage?
   }
 
+  /// An editor's primary action in the bar: one word ("Publish", "Reply", "Schedule",
+  /// "Continue"), in a width that fits each of them, so switching between them never moves it.
   struct ComposerPrimaryActionLabel: View {
     let title: LocalizedStringKey
     var body: some View {
       ZStack {
+        Text("Publish").hidden()
+        Text("Reply").hidden()
         Text("Schedule").hidden()
         Text("Continue").hidden()
         Text(title)
       }.fixedSize()
     }
-  }
-
-  struct ComposerRemainingCount: View {
-    let remaining: Int?
-    let identifier: String
-    var body: some View {
-      if let remaining {
-        Group {
-          if remaining >= 0 {
-            Text("\(remaining) left")
-          } else {
-            Text("\(-remaining) over")
-          }
-        }
-        .font(.caption.monospacedDigit()).foregroundStyle(remaining < 0 ? Color.red : Color.primary)
-        .contentTransition(.numericText(value: Double(remaining)))
-        .animation(reduceMotion ? nil : ReadingStyle.motion, value: remaining)
-        .accessibilityIdentifier(identifier)
-      } else {
-        ZStack {
-          Text("\(PostLength.limit) left")
-            .font(.caption.monospacedDigit())
-            .hidden()
-            .accessibilityHidden(true)
-          ProgressView()
-            .controlSize(.small)
-            .accessibilityLabel("Counting characters")
-            .accessibilityIdentifier(identifier)
-        }
-      }
-    }
-    @Environment(\.accessibilityReduceMotion) var reduceMotion
   }
 
   /// Save here, move the post to X's drafts, or switch to another draft. Whether a draft can be
@@ -247,19 +219,18 @@
     @Environment(\.readingAccount.composerAccount) var account
     @Environment(\.dynamicTypeSize) var dynamicType
     @Environment(\.verticalSizeClass) var verticalSizeClass
+    @Environment(\.readingDisplay) var display
     let model: ComposerModel
     let onConfirmed: (DraftTarget, PostIdentity) -> Void
     @State var editingSavedDraft: Bool
-    @FocusState var focusedALT: UUID?
     @FocusState var focusedPollChoice: UUID?
-    @State var expandedAttachments: Set<UUID> = []
+    @State var attachmentDetail: ComposerAttachmentDetailRequest?
     @State var reportedPost: PostIdentity?
     @State var picked: [PhotosPickerItem] = []
     @State var pickingPhotos = false
     @State var pickingFiles = false
     @State var choiceImageTarget: UUID?
     @State var choicePhotoPreview: ComposerChoicePhotoPreview?
-    @State var mediaEditRequest: ComposerMediaEditRequest?
     @State var importingTask: Task<Void, Never>?
     @State var draftPicker: ComposerDraftPickerModel?
     @State var draftChoice: ComposerDraftSelection?
@@ -287,8 +258,9 @@
     @State var showingGifPicker = false
     /// Set once the body has scrolled under the account header, observed only by the hairline.
     @State private var scrollEdge = ComposerScrollEdgeState()
-    @State var tagging: UUID?
     let unsent: UnsentPostsModel?
+    /// The account's images, for the avatar and media of the post answered or quoted.
+    let images: (any ImageLoading)?
     let gifImages: (any ImageLoading)?
     let mediaEnvironment: MediaEnvironment
     let onReviewProfile: (() -> Void)?
@@ -300,7 +272,8 @@
     let onContinueAsThread: (() -> Void)?
 
     init(
-      model: ComposerModel, gifImages: (any ImageLoading)? = nil, unsent: UnsentPostsModel? = nil,
+      model: ComposerModel, images: (any ImageLoading)? = nil,
+      gifImages: (any ImageLoading)? = nil, unsent: UnsentPostsModel? = nil,
       mediaEnvironment: MediaEnvironment = MediaEnvironment(
         isExpensive: false, isConstrained: false, isLowPower: false),
       onDraftSelected: ((ComposerDraftSelection) -> Void)? = nil,
@@ -312,6 +285,7 @@
       self.model = model
       _postConfirmation = State(initialValue: ActionConfirmation(owner: model.owner))
       self.unsent = unsent
+      self.images = images
       self.gifImages = gifImages
       self.mediaEnvironment = mediaEnvironment
       _editingSavedDraft = State(initialValue: model.draft.revision != nil)
@@ -333,22 +307,22 @@
     func composerSections(
       viewport: CGSize, showsInlineSuggestions: Bool, tracksCaret: Bool, caretTrackingToken: UInt64
     ) -> some View {
-      VStack(alignment: .leading, spacing: 12) {
+      let bodyLine = ComposerTextEditor.font(display.typography.bodySize).lineHeight
+      return VStack(alignment: .leading, spacing: ReadingLayout(display.density).moduleSpacing) {
         Group {
+          if isReplying {
+            ComposerReplyHeader(
+              context: model.context, account: account, owner: model.owner, images: images,
+              environment: mediaEnvironment)
+          }
           ComposerDestinationButton(model: model) { choosingDestination = true }
-            .font(ReadingStyle.metadata).labelStyle(.titleOnly)
-          if !isQuoting { ComposerTargetSection(model: model) }
           ComposerTextSection(
             model: model, mentions: mentions, selection: $selection, isComposing: $isComposing,
             replacement: $editorReplacement,
             placeholder: placeholder,
             height: min(
               viewport.height,
-              max(
-                44,
-                max(
-                  UIFont.preferredFont(forTextStyle: .body).lineHeight + 16,
-                  min(240, viewport.height - 32)))),
+              max(ReadingStyle.minimumTap, max(bodyLine + 16, min(240, viewport.height - 32)))),
             viewportSpace: composerViewportSpace,
             showsInlineSuggestions: showsInlineSuggestions,
             tracksCaret: tracksCaret,
@@ -363,7 +337,11 @@
             selectSuggestion: { selectSuggestion($0) },
             importImages: { importPastedOrDroppedImages($0) }
           )
-          if isQuoting { ComposerTargetSection(model: model) }
+          if isQuoting {
+            ComposerQuotePreview(
+              context: model.context, owner: model.owner, images: images,
+              environment: mediaEnvironment)
+          }
           CommunityComposeStatus(model: model)
           if !model.isThreadItem && (model.target == .newPost || model.poll != nil) {
             ComposerPollSection(
@@ -381,27 +359,11 @@
                 choicePhotoPreview = ComposerChoicePhotoPreview(id: id, url: url, label: label)
               })
           }
-          Section {
-            ForEach(model.attachments) { attachment in
-              ComposerAttachmentRowView(
-                model: model, attachment: attachment,
-                tag: { tagging = $0 },
-                expanded: Binding(
-                  get: { expandedAttachments.contains(attachment.id) },
-                  set: { expanded in
-                    if expanded {
-                      expandedAttachments.insert(attachment.id)
-                    } else {
-                      expandedAttachments.remove(attachment.id)
-                    }
-                  }), focusedALT: $focusedALT,
-                edit: { mediaEditRequest = model.beginMediaEdit($0) },
-                retryUpload: { requestPost() }
-              )
-              .id(attachment.id)
-              // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
-              .transition(
-                unsafe reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+          Group {
+            ComposerAttachmentStrip(
+              model: model, open: { attachmentDetail = $0 }, retryUpload: { requestPost() }
+            ) {
+              mediaControls
             }
             ComposerImportFeedback(model: model) {
               importingTask?.cancel()
@@ -412,9 +374,6 @@
           .disabled(
             model.postState == .posting || model.mediaIntentLocked || model.checkingPublication
           )
-          // A new attachment settles into place instead of appearing at once.
-          .animation(
-            reduceMotion ? nil : ReadingStyle.motion, value: model.attachments.map(\.id))
           if let source = model.videoSource {
             ComposerVideoSourceRow(model: model, source: source)
           }
@@ -432,16 +391,16 @@
             .font(.footnote).foregroundStyle(.secondary)
             .accessibilityIdentifier("composer-thread-save-only")
         }
-      }.padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 12)
-        .frame(maxWidth: ReadingStyle.readingWidth, alignment: .leading).frame(maxWidth: .infinity)
+      }.padding(.vertical, ReadingStyle.rowTop).readingColumn()
     }
 
     var editorContent: some View {
       VStack(spacing: 0) {
-        if !compactAccountIdentity {
-          accountHeader.padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8)
-            .frame(maxWidth: ReadingStyle.readingWidth, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        // A reply's header scrolls under the post it answers; others stay over the text.
+        if !compactAccountIdentity && !isReplying {
+          accountHeader
+            .padding(.top, ReadingStyle.rowTop).padding(.bottom, ReadingStyle.rowBottom)
+            .readingColumn()
             // Text scrolled under the header stops at a hairline instead of a hard cut.
             .overlay(alignment: .bottom) { ComposerHeaderDivider(scrollEdge: scrollEdge) }
         }
@@ -511,20 +470,6 @@
                 proxy.scrollTo("composer-body")
               }
             }
-            // A focused description, with its count, stays above the tools while the keyboard
-            // or its own height changes.
-            .onChange(of: focusedALT) {
-              if let focusedALT {
-                scrollToDescription(focusedALT, proxy: proxy)
-              }
-            }
-            .onChange(
-              of: focusedALT.flatMap { id in
-                model.attachments.first { $0.id == id }?.altText?.count
-              }
-            ) {
-              if let focusedALT { proxy.scrollTo(ComposerAttachmentRowView.altAnchor(focusedALT)) }
-            }
             .onChange(of: model.attachments.map(\.id)) { previous, current in
               if current.contains(where: { !previous.contains($0) }) {
                 proxy.scrollTo("composer-body", anchor: .top)
@@ -540,8 +485,6 @@
               if let focusedPollChoice {
                 proxy.scrollTo(
                   ComposerPollSection.choiceScrollAnchor(focusedPollChoice), anchor: .top)
-              } else if let focusedALT {
-                proxy.scrollTo(ComposerAttachmentRowView.altAnchor(focusedALT))
               } else if editorFocused {
                 proxy.scrollTo("composer-body")
               }
@@ -595,11 +538,17 @@
       return false
     }
 
-    /// Poll and GIF stay in place once a poll is added, only disabled, so the tools don't move.
+    var isReplying: Bool {
+      if case .reply = model.target { return true }
+      return false
+    }
+
+    /// Every tool keeps its place: poll, GIF and Continue as Thread are only disabled while
+    /// they can't be used, so the tools never move as the post changes.
     var showsPollTool: Bool { !model.isThreadItem && model.target == .newPost }
 
     var compactTools: some View {
-      HStack(spacing: 12) {
+      HStack(spacing: ReadingStyle.columnSpacing) {
         Menu {
           attachmentControls.labelStyle(.titleAndIcon)
           if showsPollTool {
@@ -611,8 +560,7 @@
             ComposerContinueAsThreadButton(model: model, inMenu: true, action: onContinueAsThread)
           }
         } label: {
-          Label("Add attachments", systemImage: "plus.circle")
-            .minimumTapTarget()
+          Label("Add attachments", systemImage: "plus").composerTool()
         }
         .labelStyle(.iconOnly).accessibilityIdentifier("composer-add-menu")
         .accessibilityShowsLargeContentViewer()
@@ -622,14 +570,13 @@
       }
     }
     var regularTools: some View {
-      HStack(spacing: 8) {
+      HStack(spacing: ReadingStyle.columnSpacing) {
         attachmentControls
         if showsPollTool {
           Button {
             addPoll()
           } label: {
-            Label("Add poll", systemImage: "chart.bar.xaxis")
-              .minimumTapTarget()
+            Label("Add poll", systemImage: "chart.bar.xaxis").composerTool()
           }.disabled(!model.canAddPoll).accessibilityIdentifier("composer-add-poll")
             .accessibilityShowsLargeContentViewer()
         }
@@ -674,16 +621,6 @@
       draftChoice = nil
       draftPicker = model.draftPicker(readRemote: read)
     }
-    func scrollToDescription(_ id: UUID, proxy: ScrollViewProxy) {
-      Task { @MainActor in
-        // After the keyboard has started to rise, so the field lands above it.
-        try? await Task.sleep(for: .milliseconds(250))
-        guard focusedALT == id else { return }
-        withAnimation(reduceMotion ? nil : .default) {
-          proxy.scrollTo(ComposerAttachmentRowView.altAnchor(id))
-        }
-      }
-    }
 
     var navigation: some View {
       NavigationStack {
@@ -695,6 +632,7 @@
               update: { updateMentions() })
           )
           .onChange(of: model.postState) { dismissConfirmedPost() }
+          .modifier(ComposerHaptics(model: model, posted: reportedPost))
           .onAppear { visible = true }
           .onDisappear {
             visible = false
@@ -710,7 +648,7 @@
           .navigationTitle(title)
           .navigationBarTitleDisplayMode(.inline)
           .toolbar {
-            if compactAccountIdentity {
+            if compactAccountIdentity && !isReplying {
               ToolbarItem(placement: .principal) { compactAccountHeader }
             }
             ToolbarItem(placement: .cancellationAction) {

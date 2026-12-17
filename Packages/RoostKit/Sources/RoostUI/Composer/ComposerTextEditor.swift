@@ -50,7 +50,7 @@
     var canImportImages: (() -> Bool)? = nil
     var onImportImages: (([NSItemProvider]) -> Void)? = nil
     @Environment(\.isEnabled) private var enabled
-    @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.readingDisplay.typography) private var typography
     @Environment(\.readingDisplay.lineHeight) private var lineHeight
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -66,8 +66,9 @@
       view.backgroundColor = .clear
       // Text starts at the column's edge, like the avatar, media and poll around it.
       view.textContainer.lineFragmentPadding = 0
-      view.font = .preferredFont(forTextStyle: .body)
-      view.adjustsFontForContentSizeCategory = true
+      // The post text size: Dynamic Type times the in-app size, as the post will read.
+      view.font = Self.font(typography.bodySize)
+      view.adjustsFontForContentSizeCategory = false
       view.allowsEditingTextAttributes = false
       view.text = text
       if TextCoordinates.utf16(selection, in: text, unit: .utf16) != nil {
@@ -80,7 +81,7 @@
       return view
     }
     func updateUIView(_ view: UITextView, context: Context) {
-      _ = dynamicType
+      _ = typography
       _ = lineHeight
       let coordinator = context.coordinator
       coordinator.parent = self
@@ -91,18 +92,15 @@
       guard let maximumHeight, let width = proposal.width, width > 0 else { return nil }
       let measured = context.coordinator.sizer.measure(
         uiView, width: width, maximumHeight: maximumHeight,
-        dynamicTypeSize: context.environment.dynamicTypeSize)
+        bodySize: context.environment.readingDisplay.typography.bodySize)
       if uiView.isScrollEnabled != measured.isScrollEnabled {
         uiView.isScrollEnabled = measured.isScrollEnabled
       }
       return CGSize(width: width, height: measured.height)
     }
-    static func font(_ size: DynamicTypeSize) -> UIFont {
-      UIFont.preferredFont(
-        forTextStyle: .body,
-        compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
-      )
-    }
+    /// The editor writes at the post text size (`ReadingTypography.bodySize`), so a draft reads
+    /// as large as the post it becomes.
+    static func font(_ size: CGFloat) -> UIFont { .systemFont(ofSize: size) }
     static func dismantleUIView(_ view: UITextView, coordinator: Coordinator) {
       coordinator.tearDown()
       view.delegate = nil
@@ -362,7 +360,7 @@
           styledLineHeight == parent.lineHeight, styledTint == view.tintColor,
           let font = styledFont
         else { return false }
-        return view.font == font && ComposerTextEditor.font(parent.dynamicType) == font
+        return view.font == font && ComposerTextEditor.font(parent.typography.bodySize) == font
       }
 
       func style(_ view: UITextView) {
@@ -380,7 +378,7 @@
         // The size comes from SwiftUI's environment: when the text size changes with the editor
         // open, SwiftUI measures before UIKit has given the view its new traits, and a font
         // from those traits left the editor one old line tall under larger text.
-        let font = ComposerTextEditor.font(parent.dynamicType)
+        let font = ComposerTextEditor.font(parent.typography.bodySize)
         if view.font != font { view.font = font }
         let tint = view.tintColor ?? UIColor.systemBlue
         // The editor uses the reading line spacing, so a draft looks as it will read.
@@ -516,7 +514,7 @@
           self.applying = true
           defer { self.applying = previous }
 
-          let font = ComposerTextEditor.font(self.parent.dynamicType)
+          let font = ComposerTextEditor.font(self.parent.typography.bodySize)
           if view.font != font { view.font = font }
           let tint = view.tintColor ?? UIColor.systemBlue
           let spacing = CGFloat(
@@ -695,10 +693,10 @@
     }
 
     func measure(
-      _ view: UITextView, width: CGFloat, maximumHeight: CGFloat, dynamicTypeSize: DynamicTypeSize
+      _ view: UITextView, width: CGFloat, maximumHeight: CGFloat, bodySize: CGFloat
     ) -> ComposerTextMeasurement {
-      // UIKit may still have the previous traits when SwiftUI proposes a new text size.
-      let environmentFont = ComposerTextEditor.font(dynamicTypeSize)
+      // UIKit may still have the previous font when SwiftUI proposes a new text size.
+      let environmentFont = ComposerTextEditor.font(bodySize)
       let line = ceil(
         environmentFont.lineHeight + view.textContainerInset.top + view.textContainerInset.bottom)
       let length = view.textStorage.length

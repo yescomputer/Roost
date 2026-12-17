@@ -361,7 +361,8 @@
           UnsentEditorView(model: unsent, post: post, local: nil, kind: .draft)
         } else {
           ComposerView(
-            model: presentation.model, gifImages: features.reading.gifImages,
+            model: presentation.model, images: features.reading.images,
+            gifImages: features.reading.gifImages,
             unsent: features.publishing.unsentModel(owner: account),
             mediaEnvironment: features.reading.network.environment,
             onDraftSelected: { choice in

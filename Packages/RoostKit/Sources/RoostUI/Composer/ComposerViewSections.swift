@@ -14,16 +14,20 @@
   import UIKit
   import UniformTypeIdentifiers
 
-  struct FeedbackActionButtonStyle: ButtonStyle {
-    @Environment(\.readingDisplay.accent) private var readingAccent
-    @Environment(\.isEnabled) private var enabled
+  /// An action in the editor's feedback, such as View my profile: the accent, red when it
+  /// destroys, across at least 44 pt. The system's borderless button draws the pressed and
+  /// disabled looks.
+  struct FeedbackActionButtonStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-      configuration.label.frame(
-        minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap, alignment: .leading
-      )
-      .contentShape(Rectangle())
-      .foregroundStyle(configuration.role == .destructive ? Color.red : readingAccent)
-      .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.65 : 1)
+      Button(role: configuration.role, action: configuration.trigger) {
+        configuration.label
+          .frame(
+            minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap,
+            alignment: .leading
+          )
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.borderless)
     }
   }
 
@@ -48,6 +52,8 @@
     }
   }
 
+  /// Where a new post goes, as a picker row (colour rule 3): the title in the primary colour,
+  /// the destination in the accent with the up-and-down chevron.
   struct ComposerDestinationButton: View {
     let model: ComposerModel
     let choose: () -> Void
@@ -56,83 +62,18 @@
         !model.isThreadItem,
         model.target == .newPost || model.isCommunityDraft
       {
-        // The chevron marks a choice of value, as on the other pickers.
         Button {
           choose()
         } label: {
-          HStack(spacing: 6) {
-            Label(
-              String(
-                localized:
-                  "Post to: \(model.target.communityDestination?.name ?? String(localized: "Everyone"))"
-              ),
-              systemImage: "person.3"
-            )
-            Image(systemName: "chevron.up.chevron.down").font(.caption)
+          MenuPickerLabel {
+            Label("Post to", systemImage: "person.3").labelStyle(.readingInline)
+          } value: {
+            Text(model.target.communityDestination?.name ?? String(localized: "Everyone"))
           }
-          .minimumTapTarget()
         }
+        .buttonStyle(.plain)
         .disabled(!model.canChangeDestination)
         .accessibilityIdentifier("composer-destination")
-      }
-    }
-  }
-
-  /// What the post answers or quotes. A reply's target sits above the text with a thread line
-  /// running down to it, as replies read in a thread; a quoted post sits below the text as the
-  /// card it will become, so the editor shows the post as it will be read.
-  struct ComposerTargetSection: View {
-    let model: ComposerModel
-    var body: some View {
-      if let target = targetDescription {
-        Section {
-          if isQuote {
-            VStack(alignment: .leading, spacing: 4) {
-              Label(target, systemImage: "quote.bubble")
-                .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-              if let text = model.context?.text, !text.isEmpty {
-                Text(text).font(.subheadline).lineLimit(4)
-              }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .readingCard()
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("composer-target")
-          } else {
-            HStack(alignment: .top, spacing: 10) {
-              // The thread line joins the post being answered to the reply below it.
-              Capsule().fill(.quaternary).frame(width: 2).padding(.leading, 9)
-                .padding(.top, 2).accessibilityHidden(true)
-              VStack(alignment: .leading, spacing: 6) {
-                Label(target, systemImage: "bubble.left").font(.subheadline.weight(.semibold))
-                if let text = model.context?.text, !text.isEmpty {
-                  Text(text).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
-                }
-              }
-              .padding(.bottom, 4)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("composer-target")
-          }
-        }
-      }
-    }
-    private var isQuote: Bool {
-      if case .quote = model.target { return true }
-      return false
-    }
-    private var targetDescription: String? {
-      let author = model.context?.author.map { "@" + $0 }
-      switch model.target {
-      case .reply:
-        return author.map { String(localized: "Replying to \($0)") }
-          ?? String(localized: "Replying to a post")
-      case .quote:
-        return author.map { String(localized: "Quoting \($0)") }
-          ?? String(localized: "Quoting a post")
-      case .community: return nil
-      case .newPost: return nil
       }
     }
   }
@@ -260,6 +201,7 @@
   }
 
   struct ComposerTextSection: View {
+    @Environment(\.readingDisplay.typography) private var typography
     let model: ComposerModel
     let mentions: ComposerMentionsModel
     @Binding var selection: TextOffsets
@@ -293,7 +235,7 @@
         )
         .overlay(alignment: .topLeading) {
           if model.text.isEmpty {
-            Text(placeholder).foregroundStyle(.secondary).padding(.top, 8)
+            Text(placeholder).font(typography.body).foregroundStyle(.secondary).padding(.top, 8)
               .allowsHitTesting(false)
           }
         }
@@ -311,283 +253,6 @@
         model.postState == .posting || model.mediaIntentLocked || model.checkingPublication)
     }
   }
-
-  struct ComposerAttachmentRowView: View {
-    @Environment(\.readingDisplay.accent) private var readingAccent
-    @Environment(\.dynamicTypeSize) private var dynamicType
-    @Environment(\.isEnabled) private var isEnabled
-    let model: ComposerModel
-    let attachment: DraftAttachment
-    let tag: (UUID) -> Void
-    @Binding var expanded: Bool
-    let focusedALT: FocusState<UUID?>.Binding
-    let edit: (UUID) -> Void
-    var retryUpload: (() -> Void)? = nil
-    var body: some View {
-      let uploadState = model.displayAttachmentUploadState(for: attachment)
-      VStack(alignment: .leading, spacing: 4) {
-        DisclosureGroup(isExpanded: $expanded) {
-          expandedContents
-        } label: {
-          summary(uploadState)
-        }
-        .disclosureGroupStyle(.row)
-        // The summary keeps its own colours; the controls inside take the accent for actions,
-        // red for removing the attachment, and the secondary colour while the row is disabled.
-        .tint(isEnabled ? readingAccent : .secondary)
-        if case .failed(canRetry: true) = uploadState, let retryUpload {
-          Button {
-            retryUpload()
-          } label: {
-            Label("Retry upload", systemImage: "arrow.clockwise")
-              .font(.callout)
-              .minimumTapTarget(alignment: .leading)
-          }
-          .buttonStyle(.plain)
-          .foregroundStyle(readingAccent)
-          .reportComposerFrame("composer-attachment-retry-" + attachment.id.uuidString)
-          .accessibilityIdentifier("composer-attachment-retry-" + attachment.id.uuidString)
-        }
-      }
-      .reportComposerFrame("composer-attachment-details-" + attachment.id.uuidString)
-      .accessibilityElement(children: .contain).accessibilityIdentifier(
-        "composer-attachment-details-" + attachment.id.uuidString)
-    }
-    /// Where the composer scrolls to keep a focused description and its count in view.
-    static func altAnchor(_ id: UUID) -> String { "composer-alt-field-" + id.uuidString }
-    private var expandedContents: some View {
-      VStack(alignment: .leading, spacing: 10) {
-        moveControls
-        tagControls
-        editControls
-        altControls
-      }
-    }
-    private var moveControls: some View {
-      HStack(spacing: 12) {
-        Spacer()
-        if model.attachments.count > 1 {
-          Button {
-            model.moveAttachment(attachment.id, by: -1)
-          } label: {
-            Label("Move attachment earlier", systemImage: "arrow.up").labelStyle(.iconOnly)
-              .minimumTapTarget()
-          }
-          .disabled(!model.canMoveAttachment(attachment.id, by: -1))
-          .accessibilityIdentifier("composer-move-earlier-" + attachment.id.uuidString)
-          Button {
-            model.moveAttachment(attachment.id, by: 1)
-          } label: {
-            Label("Move attachment later", systemImage: "arrow.down").labelStyle(.iconOnly)
-              .minimumTapTarget()
-          }
-          .disabled(!model.canMoveAttachment(attachment.id, by: 1))
-          .accessibilityIdentifier("composer-move-later-" + attachment.id.uuidString)
-        }
-        Button(role: .destructive) {
-          model.removeAttachment(attachment.id)
-        } label: {
-          Label("Remove", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
-            .minimumTapTarget()
-        }
-        .foregroundStyle(
-          isEnabled && !model.importing && !model.selectingAttachments ? .red : .secondary
-        )
-        .disabled(model.importing || model.selectingAttachments)
-        .accessibilityIdentifier("composer-remove-attachment-" + attachment.id.uuidString)
-      }.buttonStyle(.borderless)
-    }
-    @ViewBuilder private var tagControls: some View {
-      if model.canTagPeople(attachment.id) {
-        let tags = model.tags(for: attachment.id)
-        VStack(alignment: .leading, spacing: 6) {
-          Button {
-            tag(attachment.id)
-          } label: {
-            Label("Tag people", systemImage: "person.crop.circle.badge.plus")
-              .minimumTapTarget()
-          }
-          .accessibilityIdentifier("composer-tag-" + attachment.id.uuidString)
-          ForEach(tags) { person in
-            HStack {
-              Text("Tagged @\(person.username)").font(.caption)
-              Button(role: .destructive) {
-                model.removeTag(person.user, from: attachment.id)
-              } label: {
-                Label("Remove", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
-                  .minimumTapTarget()
-              }
-              .accessibilityIdentifier("composer-tag-remove-" + person.user.userID)
-            }
-          }
-        }
-      }
-    }
-
-    @ViewBuilder private var editControls: some View {
-      if [
-        "image/png", "image/jpeg", "image/heic", "image/heif", "video/mp4", "video/quicktime",
-      ].contains(attachment.contentType ?? "") {
-        let layout =
-          dynamicType.isAccessibilitySize
-          ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-          : AnyLayout(HStackLayout(spacing: 12))
-        layout {
-          Button {
-            edit(attachment.id)
-          } label: {
-            Label(
-              attachment.contentType?.hasPrefix("video/") == true
-                ? String(localized: "Trim video") : String(localized: "Crop photo"),
-              systemImage: "crop"
-            ).minimumTapTarget()
-          }.disabled(!model.canEditAttachment(attachment.id))
-            .accessibilityIdentifier("composer-edit-" + attachment.id.uuidString)
-          if attachment.edit != nil {
-            Button {
-              Task { await model.restoreOriginalAttachment(attachment.id) }
-            } label: {
-              Text("Restore original").minimumTapTarget()
-            }
-            .disabled(!model.canEditAttachment(attachment.id))
-            .accessibilityIdentifier("composer-undo-edit-" + attachment.id.uuidString)
-          }
-        }
-        if attachment.edit != nil {
-          Label("Edited media · Original kept", systemImage: "checkmark.circle")
-            .font(.caption).foregroundStyle(.secondary)
-            .accessibilityIdentifier("composer-edited-" + attachment.id.uuidString)
-        }
-      }
-    }
-    @ViewBuilder private var altControls: some View {
-      if PhotoAltText.supports(attachment.contentType) {
-        // A standing title and a field of its own, so the description reads as an input.
-        VStack(alignment: .leading, spacing: 6) {
-          Text("Description (ALT)").font(.subheadline.weight(.semibold))
-            .foregroundStyle(.secondary).accessibilityHidden(true)
-          TextField(
-            "Photo description",
-            text: Binding(
-              get: {
-                model.attachments.first { $0.id == attachment.id }?.altText ?? ""
-              },
-              set: { model.setAltText($0, for: attachment.id) }), axis: .vertical
-          )
-          .lineLimit(2...5).foregroundStyle(Color.primary)
-          .padding(.horizontal, 10).padding(.vertical, 8)
-          .background(
-            Color.secondary.opacity(0.12),
-            in: RoundedRectangle(cornerRadius: ReadingStyle.controlRadius, style: .continuous)
-          )
-          .focused(focusedALT, equals: attachment.id)
-          .accessibilityIdentifier("composer-alt-\(attachment.id.uuidString)")
-          let left = PhotoAltText.remaining(attachment.altText)
-          if focusedALT.wrappedValue == attachment.id || left < 100 {
-            Text("Description: \(left) characters left")
-              .font(.caption).foregroundStyle(left < 0 ? Color.red : Color.secondary)
-          }
-        }
-        .id(Self.altAnchor(attachment.id))
-      }
-      if Self.warningMediaTypes.contains(attachment.contentType ?? "") {
-        Menu {
-          ForEach(MediaSensitiveWarning.allCases) { warning in
-            Button {
-              var selected = attachment.sensitiveWarnings
-              if let index = selected.firstIndex(of: warning) {
-                selected.remove(at: index)
-              } else {
-                selected.append(warning)
-              }
-              model.setWarnings(selected, for: attachment.id)
-            } label: {
-              Label(
-                warningTitle(warning),
-                systemImage: attachment.sensitiveWarnings.contains(warning) ? "checkmark" : "")
-            }
-            .accessibilityIdentifier("composer-warning-" + warning.rawValue)
-          }
-        } label: {
-          Label(
-            attachment.sensitiveWarnings.isEmpty
-              ? String(localized: "Content warning")
-              : String(localized: "Content warning: \(attachment.sensitiveWarnings.count)"),
-            systemImage: "exclamationmark.triangle"
-          )
-          .minimumTapTarget()
-        }
-        .disabled(model.postState == .posting || model.mediaIntentLocked)
-        .accessibilityIdentifier("composer-warning-" + attachment.id.uuidString)
-      }
-    }
-
-    private static let warningMediaTypes: Set<String> = [
-      "image/png", "image/jpeg", "image/heic", "image/heif", "image/gif", "video/mp4",
-      "video/quicktime",
-    ]
-
-    private func warningTitle(_ warning: MediaSensitiveWarning) -> LocalizedStringKey {
-      switch warning {
-      case .adultContent: "Nudity"
-      case .graphicViolence: "Violence"
-      case .other: "Sensitive"
-      }
-    }
-    private func summary(_ uploadState: ComposerAttachmentUploadState) -> some View {
-      HStack(spacing: 12) {
-        thumbnail(attachment)
-          .frame(width: 96, height: 96)
-          .overlay {
-            ComposerAttachmentThumbnailStatusOverlay(
-              state: uploadState, attachmentID: attachment.id)
-          }
-          .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.controlRadius))
-        VStack(alignment: .leading, spacing: 4) {
-          attachmentTitle(attachment).font(.callout)
-          if let statusText = ComposerAttachmentThumbnailStatusOverlay.statusText(for: uploadState)
-          {
-            Text(verbatim: statusText)
-              .font(.caption.monospacedDigit())
-              .foregroundStyle(statusColor(for: uploadState))
-              .accessibilityIdentifier(
-                "composer-attachment-status-label-" + attachment.id.uuidString)
-          }
-          if attachment.altText?.isEmpty == false {
-            Text("ALT added").font(.caption).foregroundStyle(.secondary)
-          }
-          if attachment.edit != nil {
-            Text("Edited").font(.caption).foregroundStyle(.secondary)
-          }
-        }
-      }
-      .foregroundStyle(isEnabled ? Color.primary : .secondary)
-      .accessibilityElement(children: .contain)
-      .accessibilityIdentifier("composer-attachment-toggle-" + attachment.id.uuidString)
-      .accessibilityAddTraits(
-        expanded ? .isSelected : [])
-    }
-    private func statusColor(for uploadState: ComposerAttachmentUploadState) -> Color {
-      switch uploadState {
-      case .failed: .red
-      case .uploaded: .green
-      default: .secondary
-      }
-    }
-    private func attachmentTitle(_ attachment: DraftAttachment) -> Text {
-      if attachment.contentType == "image/gif" { return Text("GIF") }
-      if attachment.contentType?.hasPrefix("video/") == true { return Text("Video") }
-      if attachment.contentType?.hasPrefix("image/") == true { return Text("Photo") }
-      return Text("Attachment")
-    }
-
-    @ViewBuilder private func thumbnail(_ attachment: DraftAttachment) -> some View {
-      ComposerAttachmentThumbnail(
-        attachment: attachment, owner: model.owner, attachments: model.store)
-    }
-  }
-
-  /// Drafts saved for the account. Editors are presented above this retained list.
 
   struct ComposerOptionsSection: View {
     let model: ComposerModel
@@ -683,9 +348,11 @@
       .frame(minHeight: ReadingStyle.minimumTap)
       .accessibilityIdentifier("composer-disclosure-paid")
       if !model.options.isDefault, !model.creationOptionsSupported {
-        Text("These options are not available for this post's attachments or destination.")
-          .font(.footnote).foregroundStyle(.secondary)
-          .accessibilityIdentifier("composer-options-unsupported")
+        StatusRow(
+          tone: .unknown,
+          Text("These options are not available for this post's attachments or destination.")
+        )
+        .accessibilityIdentifier("composer-options-unsupported")
       }
       if !model.canChangeDisclosures, model.creationOptionsSupported {
         Text("Options are locked while this draft is being saved or published.")

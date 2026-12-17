@@ -161,6 +161,7 @@ struct SearchPage: View {
         model.submit(text: query, filter: filter.queryFilter, account: account)
         history.record(query, filter: filter)
         searchFocused = false
+        searchPresented = false
       }
     }
     .searchFocused($searchFocused)
@@ -209,6 +210,7 @@ struct SearchPage: View {
               Button {
                 beginWithoutSavedFilter()
                 searchFocused = false
+                searchPresented = false
                 text = topic
                 model.submit(text: topic, filter: filter.queryFilter, account: account)
                 history.record(topic, filter: filter)
@@ -269,6 +271,12 @@ struct SearchPage: View {
         Task { restoreCancelledInput() }
       }
     }
+    .onChange(of: searchPresented) {
+      if !searchPresented {
+        suggestions.cancel()
+        Task { restoreCancelledInput() }
+      }
+    }
     .onChange(of: filter) {
       unsupportedFilter = false
       if initialized, let selection = model.selection,
@@ -289,6 +297,7 @@ struct SearchPage: View {
         model.submit(text: text, filter: filter.queryFilter, account: account)
         history.record(text, filter: filter)
         searchFocused = false
+        searchPresented = false
       }
     }
     .onAppear { openingPerson = false }
@@ -370,6 +379,7 @@ struct SearchPage: View {
     model.cancel()
     text = ""
     searchFocused = false
+    searchPresented = false
     suggestions.cancel()
   }
   private func choose(_ entry: RecentSearch) {
@@ -380,6 +390,7 @@ struct SearchPage: View {
     model.submit(text: entry.term, filter: entry.filter.queryFilter, account: account)
     history.record(entry.term, filter: entry.filter)
     searchFocused = false
+    searchPresented = false
   }
   private var picker: some View {
     Picker("Search filter", selection: $filter) {

@@ -72,7 +72,11 @@
 
       guard view.window != nil, !isBeingDismissed, !isBeingPresented else { return }
 
-      if let coordinator = transitionCoordinator ?? navigationController?.transitionCoordinator {
+      if let coordinator = transitionCoordinator ?? navigationController?.transitionCoordinator
+        ?? presentedViewController.flatMap({
+          ($0.isBeingDismissed || $0.isBeingPresented) ? $0.transitionCoordinator : nil
+        })
+      {
         if !pendingGalleryAfterTransition {
           pendingGalleryAfterTransition = true
           coordinator.animate(alongsideTransition: nil) { [weak self] _ in
@@ -84,7 +88,15 @@
         return
       }
 
-      guard presentedViewController == nil else { return }
+      guard galleryPresentationHost() != nil else {
+        let transitioning =
+          presentedViewController?.isBeingDismissed == true
+          || presentedViewController?.isBeingPresented == true
+        if !transitioning {
+          rejectBlockedGalleryPresentation(id: desired.id)
+        }
+        return
+      }
       guard pendingGalleryPresentationID != desired.id else { return }
       let desiredID = desired.id
       pendingGalleryPresentationID = desiredID
@@ -100,19 +112,64 @@
             latestDesired.id == desiredID,
             self.dismissedGalleryID != desiredID,
             self.presentedGallery == nil,
-            self.presentedViewController == nil,
             self.view.window != nil,
             !self.isBeingDismissed,
             !self.isBeingPresented
           else { return }
-          self.presentGalleryController(for: latestDesired, input: latestInput)
+          guard let host = self.galleryPresentationHost() else {
+            let transitioning =
+              self.presentedViewController?.isBeingDismissed == true
+              || self.presentedViewController?.isBeingPresented == true
+            if transitioning {
+              self.syncGalleryPresentation()
+            } else {
+              self.rejectBlockedGalleryPresentation(id: desiredID)
+            }
+            return
+          }
+          self.presentGalleryController(for: latestDesired, input: latestInput, on: host)
+        }
+      }
+    }
+
+    /// Returns the view controller that may host a full-screen gallery presentation.
+    ///
+    /// An active `UISearchController` (including SwiftUI's `SwiftUISearchController` when
+    /// `.searchable` remains presented above search results) reports itself as
+    /// `presentedViewController` on this controller without being an unrelated modal blocker;
+    /// presenting from it opens the gallery immediately while preserving the search state.
+    private func galleryPresentationHost() -> UIViewController? {
+      guard let presented = presentedViewController else { return self }
+      if let search = presented as? UISearchController,
+        !search.isBeingDismissed,
+        !search.isBeingPresented,
+        search.presentedViewController == nil
+      {
+        return search
+      }
+      return nil
+    }
+
+    /// Clears a gallery request that cannot be presented because another modal already owns the
+    /// presentation context, preventing `exposureIsActive` / inline playback from staying disabled
+    /// and preventing the stale item from popping up once that modal dismisses.
+    private func rejectBlockedGalleryPresentation(id: UUID) {
+      dismissedGalleryID = id
+      pendingGalleryPresentationID = nil
+      DispatchQueue.main.async { [weak self] in
+        MainActor.assumeIsolated {
+          guard let self, self.dismissedGalleryID == id,
+            self.presentedGallery?.itemID != id
+          else { return }
+          self.currentInput?.onGalleryDismissed(id)
         }
       }
     }
 
     private func presentGalleryController(
       for item: GalleryItem,
-      input: TimelineCollectionInput
+      input: TimelineCollectionInput,
+      on host: UIViewController
     ) {
       let reduceMotion = unsafe UIAccessibility.isReduceMotionEnabled
       let origin = item.zoomOrigin
@@ -202,7 +259,11 @@
       presentedGallery = PresentedGallerySession(
         itemID: item.id, controller: galleryController, environmentBox: environmentBox)
 
-      present(galleryController, animated: !reduceMotion)
+      host.present(galleryController, animated: !reduceMotion)
+      if galleryController.presentingViewController == nil && !galleryController.isBeingPresented {
+        presentedGallery = nil
+        rejectBlockedGalleryPresentation(id: item.id)
+      }
     }
 
     private func requestDismissPresentedGallery(_ controller: GalleryHostingController) {

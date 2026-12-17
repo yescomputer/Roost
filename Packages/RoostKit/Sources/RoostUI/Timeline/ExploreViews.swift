@@ -122,7 +122,7 @@ struct ExplorePage: View {
 private struct ExploreSegmentControl: View {
   let segments: [ExploreSegment]
   let selected: ExploreSegment
-  let select: (String) -> Void
+  let select: @MainActor (String) -> Void
   var body: some View {
     if segments.count > 1 {
       Menu {

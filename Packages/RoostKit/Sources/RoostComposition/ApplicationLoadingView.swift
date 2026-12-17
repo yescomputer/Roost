@@ -36,7 +36,9 @@ struct ApplicationLoadingView: View {
           case .preferences: PageState(loading: Text("Loading preferences…"))
           }
           Text("This may take longer after an update.").foregroundStyle(.secondary)
-          Button("Cancel", action: cancel).accessibilityIdentifier("cancel-startup")
+          // The page's other action, as a page state's actions are: large bordered.
+          Button("Stop loading", action: cancel).failureRetryStyle()
+            .accessibilityIdentifier("cancel-startup")
         }
       }
       .multilineTextAlignment(.center)

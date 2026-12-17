@@ -366,7 +366,7 @@ struct CommunityNoteReadingView: View {
 
   /// The note's text with each source linked where the text cites it. A source whose words
   /// cannot be found in the text is returned to be listed below it.
-  static func linkedText(_ context: CommunityNoteContext) -> (
+  nonisolated static func linkedText(_ context: CommunityNoteContext) -> (
     text: AttributedString, unmatched: [ReadingSource]
   ) {
     var text = AttributedString(context.text)

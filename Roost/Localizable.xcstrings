@@ -23069,6 +23069,22 @@
         }
       }
     },
+    "Stop loading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop loading"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止载入"
+          }
+        }
+      }
+    },
     "Stop saving": {
       "localizations": {
         "en": {

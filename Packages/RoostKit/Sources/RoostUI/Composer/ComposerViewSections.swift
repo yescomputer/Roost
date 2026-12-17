@@ -125,13 +125,14 @@
     var body: some View {
       Group {
         if floating {
-          VStack(alignment: .leading, spacing: 4) {
+          // Paddings match ComposerSuggestionLayout's container padding and header height.
+          VStack(alignment: .leading, spacing: ReadingStyle.inlineGap) {
             Text("Suggestions")
               .font(.caption)
               .foregroundStyle(.secondary)
               .accessibilityAddTraits(.isHeader)
-              .padding(.horizontal, 12)
-              .padding(.top, 8)
+              .padding(.horizontal, ReadingStyle.cardInset)
+              .padding(.top, ComposerSuggestionLayout.containerPadding)
             ScrollView {
               LazyVStack(alignment: .leading, spacing: 0) {
                 rows
@@ -146,7 +147,7 @@
           .accessibilityElement(children: .contain)
           .accessibilityIdentifier("composer-suggestions-popover")
         } else {
-          VStack(alignment: .leading, spacing: 4) {
+          VStack(alignment: .leading, spacing: ReadingStyle.inlineGap) {
             Text("Suggestions").font(.caption).foregroundStyle(.secondary)
               .accessibilityAddTraits(.isHeader)
             rows
@@ -167,7 +168,7 @@
             switch candidate {
             case .person(let person):
               if !floating && dynamicType.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
                   Text(person.name)
                   Text("@\(person.username)").foregroundStyle(.secondary)
                 }
@@ -179,7 +180,7 @@
                     .lineLimit(1)
                 }
               } else {
-                HStack(spacing: 6) {
+                HStack(spacing: ReadingStyle.componentSpacing) {
                   Text(person.name)
                   Text("@\(person.username)").foregroundStyle(.secondary)
                 }
@@ -189,8 +190,10 @@
             }
           }
           .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
-          .padding(.horizontal, floating ? 12 : 0)
-          .padding(.vertical, !floating && dynamicType.isAccessibilitySize ? 4 : 0)
+          .padding(.horizontal, floating ? ReadingStyle.cardInset : 0)
+          .padding(
+            .vertical, !floating && dynamicType.isAccessibilitySize ? ReadingStyle.inlineGap : 0
+          )
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

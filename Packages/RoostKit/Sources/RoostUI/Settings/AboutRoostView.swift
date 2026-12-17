@@ -203,22 +203,20 @@ private struct OpenSourceLicensesView: View {
   var body: some View {
     ReadingList {
       Section("Project license") {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
           Text(verbatim: "Roost")
-            .font(.headline)
           Text(verbatim: "GNU General Public License v3.0 (GPL-3.0)")
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .font(.footnote).foregroundStyle(.secondary)
         }
-        .padding(.vertical, 4)
       }
       Section("Third-party packages") {
-        VStack(alignment: .leading, spacing: 8) {
-          Text(verbatim: "GRDB.swift 7.12.1")
-            .font(.headline)
-          Text(verbatim: "MIT License · Copyright (C) 2015-2026 Gwendal Roué")
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
+        // A settings row (name, then a footnote line) with the license text under it.
+        VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+          VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+            Text(verbatim: "GRDB.swift 7.12.1")
+            Text(verbatim: "MIT License · Copyright (C) 2015-2026 Gwendal Roué")
+              .font(.footnote).foregroundStyle(.secondary)
+          }
           Text(
             verbatim: """
               Permission is hereby granted, free of charge, to any person obtaining a copy of this \
@@ -243,7 +241,6 @@ private struct OpenSourceLicensesView: View {
           .foregroundStyle(.secondary)
           .textSelection(.enabled)
         }
-        .padding(.vertical, 4)
       }
     }
     .navigationTitle("Open-source licenses")

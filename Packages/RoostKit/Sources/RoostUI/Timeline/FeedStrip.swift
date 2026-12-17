@@ -17,8 +17,12 @@ struct FeedStrip<ID: Hashable>: View {
   @State private var available: CGFloat = 0
   @State private var natural: CGFloat = 0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  /// A title's inset inside its capsule, before any shared-out slack: the strip's own measure,
+  /// tighter than the page margin so more titles fit before the row scrolls.
   private static var padding: CGFloat { 14 }
-  private static var glassSlack: CGFloat { 6 }
+  /// Two capsule insets: a title cut at the end has faded out before the tool beside the strip.
+  private static var fadeWidth: CGFloat { 2 * padding }
+  private static var glassSlack: CGFloat { ReadingStyle.componentSpacing }
   var body: some View {
     // Space left over when every title fits is shared out as padding, so no title is narrower
     // than its text.
@@ -27,7 +31,7 @@ struct FeedStrip<ID: Hashable>: View {
       ? max(0, (available - ReadingStyle.pageInset - natural) / CGFloat(max(items.count, 1))) : 0
     ScrollViewReader { proxy in
       ScrollView(.horizontal) {
-        FloatingGlassGroup(spacing: 8) {
+        FloatingGlassGroup(spacing: ReadingStyle.columnSpacing) {
           HStack(spacing: ReadingStyle.columnSpacing) {
             // The VStack keeps ForEach on SwiftUI's fast path; a bare button row did not.
             ForEach(items) { item in VStack { button(item, padding: Self.padding + extra / 2) } }
@@ -49,9 +53,8 @@ struct FeedStrip<ID: Hashable>: View {
         HStack(spacing: 0) {
           Rectangle()
           if extra == 0 {
-            // Wide enough that a cut title fades before the glass tool beside it.
             LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-              .frame(width: 28)
+              .frame(width: Self.fadeWidth)
           }
         }
       }
@@ -102,7 +105,7 @@ struct FeedStrip<ID: Hashable>: View {
         }
       }
       .font(.subheadline).lineLimit(1).fixedSize()
-      .padding(.vertical, 6)
+      .padding(.vertical, ReadingStyle.componentSpacing)
       .padding(.horizontal, padding)
       .modifier(FeedStripCapsule(selected: selected))
       .frame(minHeight: ReadingStyle.minimumTap)

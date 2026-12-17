@@ -378,7 +378,7 @@ struct TimelinePostView: View {
       }
     } else if let author = post.author {
       // Accessibility sizes stack the author row, so names wrap by words, not syllables.
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: ReadingLayout(density).componentSpacing) {
         HStack {
           authorAvatar(author)
           Spacer()
@@ -527,8 +527,15 @@ struct TimelinePostView: View {
           post: post, images: images, environment: environment, previewOnly: true,
           vividPreview: true, openMedia: { _, _ in }
         )
-        .padding(16)
-        .frame(width: min(440, width + ReadingStyle.avatar + 48), alignment: .leading)
+        // The row as it reads in the list, inset by the page margin, up to a phone's width.
+        .padding(ReadingStyle.pageInset)
+        .frame(
+          width: min(
+            Self.contextPreviewMaximumWidth,
+            width + ReadingStyle.avatar + ReadingLayout(density).columnSpacing + 2
+              * ReadingStyle.pageInset),
+          alignment: .leading
+        )
         .background(pageBackground.map(AnyShapeStyle.init) ?? AnyShapeStyle(.background))
       }
       .alert("Delete this post?", isPresented: $menuState.confirmingDelete) {
@@ -588,8 +595,8 @@ struct TimelinePostView: View {
     }
   }
   func authorLabel(_ author: UserRowModel) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
-      HStack(spacing: 4) {
+    VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+      HStack(spacing: PostRowMetrics.headerNameBadgeSpacing) {
         Text(author.name).font(typography.name)
           .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
         if author.verified == true, preferences?.showVerificationBadge != false {
@@ -635,6 +642,8 @@ struct TimelinePostView: View {
     return text?.characters.isEmpty == false ? .text : .none
   }
   static let fallbackWidth: CGFloat = PostRowMetrics.fallbackContentWidth
+  /// A long-press preview is never wider than a large phone's column.
+  static let contextPreviewMaximumWidth: CGFloat = 440
   static let quoteAvatar: CGFloat = PostQuoteGeometry.avatar
   static let quoteThumbnail: CGFloat = PostQuoteGeometry.thumbnail
   static let quoteMediaHeight: CGFloat = PostQuoteGeometry.mediaHeight

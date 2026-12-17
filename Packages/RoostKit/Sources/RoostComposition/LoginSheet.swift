@@ -148,7 +148,7 @@
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel") {
+            ModalCloseButton {
               presentation.stop()
               dismiss()
             }

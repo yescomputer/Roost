@@ -364,7 +364,7 @@ nonisolated enum PostMenuBuilder {
     nodes.append(
       .submenu(
         title: String(localized: "More sharing options"),
-        systemImage: "ellipsis.circle",
+        systemImage: "ellipsis",
         identifier: "post-sharing-menu",
         disabled: false,
         children: sharingChildren))

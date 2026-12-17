@@ -285,10 +285,9 @@ struct PreferenceBackupView: View {
           .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
-          ToolbarItem(placement: .cancellationAction) { Button("Cancel") { target.preview = nil } }
+          ToolbarItem(placement: .cancellationAction) { ModalCloseButton { target.preview = nil } }
           ToolbarItem(placement: .confirmationAction) {
-            Button("Apply") { Task { await target.apply() } }
-              .primaryConfirmation()
+            Button("Apply", role: .confirm) { Task { await target.apply() } }
               .disabled(preview.values.isEmpty || preferences.transferring)
           }
         }

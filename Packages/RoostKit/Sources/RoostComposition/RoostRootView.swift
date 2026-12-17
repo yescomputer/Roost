@@ -621,8 +621,10 @@
                 .accessibilityIdentifier("add-account")
             }
           }
-          // Opened over the reading tabs, the sheet offers an explicit way back.
+          // Opened over the reading tabs, the sheet offers an explicit way back, apart from
+          // Add account rather than in one glass with it.
           if isPresented {
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .confirmationAction) {
               doneButton.disabled(service.isMutating).accessibilityIdentifier("accounts-done")
             }

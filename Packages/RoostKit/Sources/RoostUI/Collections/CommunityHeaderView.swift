@@ -336,7 +336,7 @@ private struct CommunityRulesSheet: View {
       #endif
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel", role: .cancel) {
+          ModalCloseButton {
             answerFocused = false
             dismiss()
           }
@@ -344,18 +344,11 @@ private struct CommunityRulesSheet: View {
         ToolbarItem(placement: .confirmationAction) {
           Group {
             if isApprovalRequest {
-              Button("Request") {
-                submit()
-              }
-
+              Button("Request", role: .confirm) { submit() }
             } else {
-              Button("Agree and join") {
-                submit()
-              }
-
+              Button("Agree and join", role: .confirm) { submit() }
             }
           }
-          .buttonStyle(.borderedProminent)
           .disabled(!canSubmit)
           .accessibilityIdentifier("community-agree-and-join")
         }

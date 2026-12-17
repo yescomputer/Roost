@@ -70,7 +70,7 @@
         Text("Schedule").hidden()
         Text("Continue").hidden()
         Text(title)
-      }.fixedSize().frame(minWidth: ReadingStyle.minimumTap, minHeight: 32)
+      }.fixedSize()
     }
   }
 

@@ -230,7 +230,7 @@
             }
             ToolbarItem(placement: .confirmationAction) {
               if case .uncertain? = model.publication?.phase {
-                Button("Check post") {
+                Button("Check post", role: .confirm) {
                   if let post = recoveryPost,
                     case .uncertain(let attempt) = model.publication?.phase
                   {
@@ -238,7 +238,7 @@
                   }
                 }
                 .disabled(recoveryPost == nil || model.busy)
-                .buttonStyle(.borderedProminent).accessibilityIdentifier("thread-recover")
+                .accessibilityIdentifier("thread-recover")
               } else if !model.group.isComplete && !isEditingParts {
                 ThreadPublishToolbarButton(model: model, title: publishTitle) {
                   let group = model.group

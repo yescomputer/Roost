@@ -203,7 +203,7 @@ extension ComposerModel {
     var body: some View {
       // Only a scheduled time goes stale, so only then does the button tick.
       TimelineView(ScheduleCheckTimeline(active: model.scheduleDate != nil)) { _ in
-        Button(model.scheduleDate == nil ? postTitle : "Schedule") {
+        Button(model.scheduleDate == nil ? postTitle : "Schedule", role: .confirm) {
           switch model.primaryAction {
           case .post: requestPost()
           case .schedule(let date):
@@ -217,7 +217,6 @@ extension ComposerModel {
             : unsent?.owner != model.owner || unsent?.busy != false
               || !model.displayCanSchedule()
         )
-        .primaryConfirmation()
         .keyboardShortcut(.return, modifiers: .command)
         .accessibilityIdentifier("composer-post")
       }

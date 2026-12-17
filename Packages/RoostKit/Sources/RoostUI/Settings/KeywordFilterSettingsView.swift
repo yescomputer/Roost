@@ -57,8 +57,8 @@ struct KeywordFilterSettingsView: View {
     .navigationTitle(title)
     .savingStatus(saving)
     .toolbar {
-      ToolbarItem(placement: .primaryAction) {
-        Button("Save") {
+      ToolbarItem(placement: .confirmationAction) {
+        Button("Save", role: .confirm) {
           saving = true
           let draft = text
           Task { @MainActor in
@@ -73,7 +73,6 @@ struct KeywordFilterSettingsView: View {
             }
           }
         }
-        .primaryConfirmation()
         .disabled(!loaded || !editable || saving || filters.saving || text == savedText)
         .accessibilityIdentifier("save-keywords-\(scope.rawValue)")
       }

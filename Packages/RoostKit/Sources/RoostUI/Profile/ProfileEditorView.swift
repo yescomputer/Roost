@@ -161,19 +161,12 @@ struct ProfileEditorView: View {
       #endif
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button(action: close) {
-            if model.phase == .saved && !model.hasUnsavedChanges {
-              Text("Done")
-            } else {
-              Text("Cancel")
-            }
-          }
-          // Reading the profile never holds the sheet; only a save under way does.
-          .disabled(model.phase == .saving).accessibilityIdentifier("profile-edit-cancel")
+          ModalCloseButton(action: close)
+            // Reading the profile never holds the sheet; only a save under way does.
+            .disabled(model.phase == .saving).accessibilityIdentifier("profile-edit-cancel")
         }
         ToolbarItem(placement: .confirmationAction) {
-          Button("Save") { Task { await model.save() } }
-            .primaryConfirmation()
+          Button("Save", role: .confirm) { Task { await model.save() } }
             .disabled(!model.canSave).accessibilityIdentifier("profile-edit-save")
         }
       }

@@ -71,7 +71,7 @@
             }
           }
           ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel") { center.cancel(presentation) }
+            ModalCloseButton { center.cancel(presentation) }
               .disabled(session?.saving == true)
               .accessibilityIdentifier("challenge-cancel")
           }

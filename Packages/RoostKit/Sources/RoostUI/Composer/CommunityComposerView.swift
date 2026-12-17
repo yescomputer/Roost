@@ -173,7 +173,7 @@ struct CommunityDestinationPicker: View {
       #if canImport(UIKit)
         .navigationBarTitleDisplayMode(.inline)
       #endif
-      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+      .toolbar { ToolbarItem(placement: .cancellationAction) { ModalCloseButton { dismiss() } } }
       .task {
         guard let reader = model.communityReader else { return }
         page.start(

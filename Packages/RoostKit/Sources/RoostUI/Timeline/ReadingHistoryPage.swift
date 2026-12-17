@@ -141,7 +141,7 @@ struct ReadingHistoryView: View {
           }
           .accessibilityIdentifier("history-clear")
         } label: {
-          Label("History options", systemImage: "ellipsis.circle")
+          Label("History options", systemImage: "ellipsis")
         }
         .tint(.primary)
         .disabled(model.changing)

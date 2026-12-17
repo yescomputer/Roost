@@ -87,8 +87,7 @@
       )
       .toolbar {
         ToolbarItem(placement: .confirmationAction) {
-          Button("Save") { Task { await draft.save(model) } }
-            .primaryConfirmation()
+          Button("Save", role: .confirm) { Task { await draft.save(model) } }
             .disabled(!draft.canSave(model))
             .accessibilityIdentifier("save-pinned-order")
         }

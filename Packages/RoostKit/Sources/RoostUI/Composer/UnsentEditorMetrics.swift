@@ -327,7 +327,7 @@ import RoostText
 
     var body: some View {
       if showsPublishAction {
-        Button(action: publishSavedDraft) {
+        Button(role: .confirm, action: publishSavedDraft) {
           ComposerPrimaryActionLabel(title: "Publish post")
         }
         .disabled(
@@ -336,24 +336,24 @@ import RoostText
             content: content,
             partIDs: partIDs)
         )
-        .primaryConfirmation()
         .accessibilityIdentifier("unsent-publish")
       } else {
         // Only a scheduled post's time goes stale, so only then does the button tick.
         TimelineView(ScheduleCheckTimeline(active: scheduled)) { context in
-          Button(action: saveToX) { ComposerPrimaryActionLabel(title: saveTitle) }
-            .disabled(
-              metrics.isDisplaySaveDisabled(
-                editable: editable,
-                hasRemoteChanges: hasRemoteChanges,
-                content: content,
-                scheduled: scheduled,
-                date: date,
-                now: context.date,
-                partIDs: partIDs)
-            )
-            .primaryConfirmation()
-            .accessibilityIdentifier("unsent-save")
+          Button(role: .confirm, action: saveToX) {
+            ComposerPrimaryActionLabel(title: saveTitle)
+          }
+          .disabled(
+            metrics.isDisplaySaveDisabled(
+              editable: editable,
+              hasRemoteChanges: hasRemoteChanges,
+              content: content,
+              scheduled: scheduled,
+              date: date,
+              now: context.date,
+              partIDs: partIDs)
+          )
+          .accessibilityIdentifier("unsent-save")
         }
       }
     }

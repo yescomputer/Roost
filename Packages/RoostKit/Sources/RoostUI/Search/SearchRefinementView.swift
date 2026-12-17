@@ -158,18 +158,18 @@ struct SearchRefinementView: View {
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           // The filters only shape this search, so closing discards them without asking.
-          Button("Cancel") { dismiss() }
+          ModalCloseButton { dismiss() }
             .accessibilityIdentifier("search-refinement-cancel")
         }
         ToolbarItem(placement: .confirmationAction) {
-          Button("Search") {
+          Button("Search", role: .confirm) {
             if case .success(let query) = result {
               apply(draft, query)
               dismiss()
             }
-          }.primaryConfirmation()
-            .disabled({ if case .failure = result { true } else { false } }())
-            .accessibilityIdentifier("search-refinement-submit")
+          }
+          .disabled({ if case .failure = result { true } else { false } }())
+          .accessibilityIdentifier("search-refinement-submit")
         }
       }
       .onAppear {

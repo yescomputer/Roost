@@ -111,7 +111,7 @@ enum VideoTrimBounds {
           .navigationBarTitleDisplayMode(.inline)
           .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-              Button("Cancel") {
+              ModalCloseButton {
                 if hasChanges {
                   confirmingDiscard = true
                 } else {
@@ -121,8 +121,7 @@ enum VideoTrimBounds {
               }.accessibilityIdentifier("media-edit-cancel")
             }
             ToolbarItem(placement: .confirmationAction) {
-              Button("Apply") { apply() }
-                .primaryConfirmation()
+              Button("Apply", role: .confirm) { apply() }
                 .disabled(source == nil || applying || selection == nil)
                 .accessibilityIdentifier("media-edit-apply")
             }

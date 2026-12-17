@@ -172,7 +172,7 @@ struct TranslationSettingsView: View {
           pendingDelete = service
         }
       } label: {
-        Image(systemName: "ellipsis.circle")
+        Image(systemName: "ellipsis")
           .frame(width: ReadingStyle.minimumTap, height: ReadingStyle.minimumTap)
           .contentShape(Rectangle())
       }

@@ -584,14 +584,13 @@ nonisolated enum ListBannerEditorWork {
         .toolbar {
           ToolbarItem(placement: .cancellationAction) {
             // A chosen photo that was not saved asks before closing, as the profile photo does.
-            Button("Cancel") {
+            ModalCloseButton {
               if session.crop != nil { confirmingDiscard = true } else { dismiss() }
             }.disabled(busy)
               .accessibilityIdentifier("list-banner-photo-cancel")
           }
           ToolbarItem(placement: .confirmationAction) {
-            Button("Save") { save() }
-              .primaryConfirmation()
+            Button("Save", role: .confirm) { save() }
               .disabled(
                 session.crop == nil || session.preparing || session.saving
                   || !model.canBanner(listID)

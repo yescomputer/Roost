@@ -78,10 +78,10 @@ struct TranslationServiceEditorView: View {
       #endif
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel") { dismiss() }
+          ModalCloseButton { dismiss() }
         }
         ToolbarItem(placement: .confirmationAction) {
-          Button("Save") {
+          Button("Save", role: .confirm) {
             Task {
               let saved = await translation.saveService(
                 draftService,

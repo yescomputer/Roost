@@ -254,7 +254,7 @@ struct PostPollView: View {
               voting.submit(selection, poll: poll, target: target, author: author)
             }
           }
-          .buttonStyle(.borderedProminent).disabled(selection == nil)
+          .primaryConfirmation().disabled(selection == nil)
           .accessibilityIdentifier("poll-submit")
           Spacer(minLength: 0)
           if poll.canPreviewResults { previewToggle(showingResults: false) }
@@ -266,7 +266,7 @@ struct PostPollView: View {
       {
         // The device's own vote record is read in a moment; the button waits for it.
         Button("Vote") {}
-          .buttonStyle(.borderedProminent).disabled(true)
+          .primaryConfirmation().disabled(true)
           .accessibilityIdentifier("poll-submit")
       } else {
         StatusRow(tone: .failure, Text("Voting is unavailable for this poll."))

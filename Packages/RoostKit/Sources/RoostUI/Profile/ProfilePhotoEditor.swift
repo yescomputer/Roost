@@ -384,14 +384,13 @@ nonisolated enum ProfilePhotoEditorWork {
         .toolbar {
           ToolbarItem(placement: .cancellationAction) {
             // A chosen photo that was not saved asks before closing.
-            Button("Cancel") {
+            ModalCloseButton {
               if crop != nil { confirmingDiscard = true } else { dismiss() }
             }.disabled(busy)
               .accessibilityIdentifier("profile-photo-cancel")
           }
           ToolbarItem(placement: .confirmationAction) {
-            Button("Save") { save() }
-              .primaryConfirmation()
+            Button("Save", role: .confirm) { save() }
               .disabled(
                 crop == nil || session.preparing || session.saving || !model.canEditImages(slot)
               )

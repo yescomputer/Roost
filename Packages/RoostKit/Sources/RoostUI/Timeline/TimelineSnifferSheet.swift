@@ -56,7 +56,7 @@
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel") { dismiss() }
+            ModalCloseButton { dismiss() }
               .accessibilityIdentifier("sniffer-cancel")
           }
           ToolbarItem(placement: .primaryAction) {

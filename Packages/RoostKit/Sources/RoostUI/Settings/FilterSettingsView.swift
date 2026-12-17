@@ -75,6 +75,8 @@ struct FilterSettingsView: View {
           )
           .accessibilityIdentifier("edit-local-filters")
         }
+        // Edit and Add are separate actions, each in its own glass.
+        ToolbarSpacer(.fixed, placement: .primaryAction)
       #endif
       ToolbarItem(placement: .primaryAction) {
         Button("Add Filter", systemImage: "plus") { editor = Editor(rule: nil) }
@@ -397,12 +399,14 @@ private struct FilterRuleEditor: View {
       #endif
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel") {
+          ModalCloseButton {
             if hasChanges { confirmingDiscard = true } else { dismiss() }
           }.disabled(saving)
         }
         ToolbarItem(placement: .confirmationAction) {
-          Button(rule == nil ? String(localized: "Add") : String(localized: "Save")) {
+          Button(
+            rule == nil ? String(localized: "Add") : String(localized: "Save"), role: .confirm
+          ) {
             saving = true
             Task {
               outcome = await filters.saveRule(
@@ -412,7 +416,6 @@ private struct FilterRuleEditor: View {
               if outcome == .saved { dismiss() }
             }
           }
-          .primaryConfirmation()
           .disabled(
             saving || isEmpty || filters.saving || filters.state != .ready
               || filters.owner != owner

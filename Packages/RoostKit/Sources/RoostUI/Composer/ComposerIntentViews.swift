@@ -79,7 +79,7 @@ import SwiftUI
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel") { dismiss() }.accessibilityIdentifier("composer-gif-cancel")
+            ModalCloseButton { dismiss() }.accessibilityIdentifier("composer-gif-cancel")
           }
         }
         .task { await model.loadCategory() }

@@ -224,13 +224,12 @@ nonisolated struct ListEditorValidation: Equatable, Sendable {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel") {
+            ModalCloseButton {
               if ready && details != original { confirmingDiscard = true } else { dismiss() }
             }.disabled(working)
           }
           ToolbarItem(placement: .confirmationAction) {
-            Button("Save") { Task { await save() } }
-              .primaryConfirmation()
+            Button("Save", role: .confirm) { Task { await save() } }
               .disabled(
                 !ready || !details.isValid || working || manager.cooldown.waiting
                   || manager.error == .uncertainCreation

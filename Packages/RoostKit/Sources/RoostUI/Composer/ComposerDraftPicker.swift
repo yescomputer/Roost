@@ -62,7 +62,7 @@
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel") { dismiss() }.disabled(model.selecting)
+            ModalCloseButton { dismiss() }.disabled(model.selecting)
               .accessibilityIdentifier("composer-drafts-cancel")
           }
         }

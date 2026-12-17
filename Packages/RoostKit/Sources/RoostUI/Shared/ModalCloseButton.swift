@@ -14,9 +14,11 @@ extension View {
   /// keeps its own size and the capsule stays wider than tall instead of padding into a blob.
   package func failureRetryStyle() -> some View { buttonStyle(.bordered).controlSize(.large) }
 
-  /// The action that commits a sheet (Save, Search, Apply, Post) stands out as its primary
-  /// action. While it is unavailable it is an ordinary bordered button: the prominent style's
-  /// disabled look puts white text on a light gray capsule that is hard to read in light mode.
+  /// The one prominent action in a page's content, such as a poll's Vote. While it is
+  /// unavailable it is an ordinary bordered button: the prominent style's disabled look puts
+  /// white text on a light gray capsule that is hard to read in light mode. In a toolbar the
+  /// action that commits a sheet (Save, Search, Apply, Post) is `Button(role: .confirm)` and
+  /// the system draws it; this style would put a second capsule inside the bar's glass.
   func primaryConfirmation() -> some View { buttonStyle(PrimaryConfirmationStyle()) }
 }
 
@@ -36,10 +38,13 @@ private struct PrimaryConfirmationStyle: PrimitiveButtonStyle {
   }
 }
 
-/// One exit control for composition and viewing sheets; callers retain their save rules.
-struct ModalCloseButton: View {
+/// One exit control for composition and viewing sheets, drawn by the system as a close mark in
+/// place of a "Cancel" title. Callers keep their own save rules: an editor with unsaved input
+/// asks before it discards, as it did behind the text button.
+package struct ModalCloseButton: View {
   let action: () -> Void
-  var body: some View {
+  package init(action: @escaping () -> Void) { self.action = action }
+  package var body: some View {
     Button(role: .close, action: action)
       .keyboardShortcut(.cancelAction)
   }

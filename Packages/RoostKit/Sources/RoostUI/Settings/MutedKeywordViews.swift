@@ -283,13 +283,13 @@ struct MutedKeywordEditor: View {
     #endif
     .toolbar {
       ToolbarItem(placement: .cancellationAction) {
-        Button("Cancel") {
+        ModalCloseButton {
           if unsaved { confirmingDiscard = true } else { dismiss() }
         }.disabled(model.busy)
           .accessibilityIdentifier("x-keyword-cancel")
       }
       ToolbarItem(placement: .confirmationAction) {
-        Button {
+        Button(role: .confirm) {
           Task {
             await model.change(target == nil ? .create : .update, intent: intent, target: target)
             if case .confirmed = model.result?.outcome { dismiss() }
@@ -300,9 +300,9 @@ struct MutedKeywordEditor: View {
           } else {
             Text("Save")
           }
-        }.primaryConfirmation()
-          .disabled(!model.writable || !hasChanges || (try? intent.validate()) == nil)
-          .accessibilityIdentifier("x-keyword-save")
+        }
+        .disabled(!model.writable || !hasChanges || (try? intent.validate()) == nil)
+        .accessibilityIdentifier("x-keyword-save")
       }
     }
     .interactiveDismissDisabled(model.busy || unsaved)

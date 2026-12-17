@@ -186,11 +186,10 @@
     let action: () -> Void
 
     var body: some View {
-      Button(action: action) {
+      Button(role: .confirm, action: action) {
         ComposerPrimaryActionLabel(title: title)
       }
       .disabled(!model.canPublish || model.sendDelay.locksEditing)
-      .primaryConfirmation()
       .accessibilityIdentifier("thread-post")
     }
   }

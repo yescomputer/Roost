@@ -1377,22 +1377,6 @@
         }
       }
     },
-    "Adding photos is restricted on this device.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Adding photos is restricted on this device."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "此设备限制添加照片。"
-          }
-        }
-      }
-    },
     "Adding to Photos is restricted on this device.": {
       "localizations": {
         "en": {
@@ -1420,7 +1404,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在添加到照片…"
+            "value": "正在添加到“照片”…"
           }
         }
       }
@@ -5228,7 +5212,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法核对帖子的可见性。请重试。"
+            "value": "无法核对帖子的可见性，请重试。"
           }
         }
       }
@@ -5244,7 +5228,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法核对这个视频的下载许可。请重试。"
+            "value": "无法核对这个视频的下载许可，请重试。"
           }
         }
       }
@@ -5740,7 +5724,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "裁剪图片"
+            "value": "裁剪照片"
           }
         }
       }
@@ -9477,22 +9461,6 @@
         }
       }
     },
-    "Image saved": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Image saved"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "图片已保存"
-          }
-        }
-      }
-    },
     "Image: %lld × %lld pixels": {
       "localizations": {
         "en": {
@@ -11233,6 +11201,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在加载私信…"
+          }
+        }
+      }
+    },
+    "Loading photo…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading photo…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在载入照片…"
           }
         }
       }
@@ -15084,7 +15068,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "原始画质"
+            "value": "查看原图"
           }
         }
       }
@@ -15645,22 +15629,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "照片"
-          }
-        }
-      }
-    },
-    "Photos access was declined. Allow adding photos in Settings.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Photos access was declined. Allow adding photos in Settings."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "照片权限已被拒绝。可在设置中允许添加照片。"
           }
         }
       }
@@ -19837,22 +19805,6 @@
         }
       }
     },
-    "Retry sharing media file": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retry sharing media file"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重试分享媒体文件"
-          }
-        }
-      }
-    },
     "Retry unmuting conversation": {
       "localizations": {
         "en": {
@@ -20349,22 +20301,6 @@
         }
       }
     },
-    "Save current media": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save current media"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存当前媒体"
-          }
-        }
-      }
-    },
     "Save current media at quality": {
       "localizations": {
         "en": {
@@ -20397,22 +20333,6 @@
         }
       }
     },
-    "Save image": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save image"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存图片"
-          }
-        }
-      }
-    },
     "Save media": {
       "localizations": {
         "en": {
@@ -20425,22 +20345,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存媒体"
-          }
-        }
-      }
-    },
-    "Save media %lld": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Save media %lld"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存第 %lld 项媒体"
           }
         }
       }
@@ -21576,7 +21480,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择整张图片"
+            "value": "选择整张照片"
           }
         }
       }
@@ -21997,38 +21901,6 @@
         }
       }
     },
-    "Share image file": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Share image file"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "分享图片文件"
-          }
-        }
-      }
-    },
-    "Share media file": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Share media file"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "分享媒体文件"
-          }
-        }
-      }
-    },
     "Share post": {
       "localizations": {
         "en": {
@@ -22121,6 +21993,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "有 %lld 项分享内容无法读取，已移除。"
+          }
+        }
+      }
+    },
+    "Share…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享…"
           }
         }
       }
@@ -27392,7 +27280,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "裁切视频"
+            "value": "修剪视频"
           }
         }
       }
@@ -29736,7 +29624,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "X 未确认此帖子可见。请重试。"
+            "value": "X 未确认此帖子可见，请重试。"
           }
         }
       }
@@ -29784,7 +29672,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "X 没有提供这个视频的下载许可"
+            "value": "X 没有提供这个视频的下载许可。"
           }
         }
       }

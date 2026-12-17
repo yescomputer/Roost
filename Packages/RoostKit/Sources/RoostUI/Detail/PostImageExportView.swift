@@ -36,7 +36,7 @@
     var body: some View {
       NavigationStack {
         ScrollView {
-          VStack(alignment: .leading, spacing: 16) {
+          VStack(alignment: .leading, spacing: ReadingStyle.groupGap) {
             optionsBar
             if snapshot.hasVideoOrGIF {
               Text("Videos and GIFs appear as still images.")
@@ -48,34 +48,40 @@
                 .accessibilityIdentifier("post-image-preparing")
             }
             if let artifact = model.artifact {
-              Image(artifact.image, scale: 1, label: Text("Post sharing image preview"))
-                .resizable().scaledToFit()
-                .accessibilityIdentifier("post-image-preview")
-              Text("Image: \(artifact.width) × \(artifact.height) pixels")
-                .font(.caption).accessibilityIdentifier("post-image-dimensions")
+              VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+                // The poster's own edge, so a white poster on a light sheet still has one.
+                Image(artifact.image, scale: 1, label: Text("Post sharing image preview"))
+                  .resizable().scaledToFit()
+                  .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.cardRadius))
+                  .hairline(cornerRadius: ReadingStyle.cardRadius)
+                  .accessibilityIdentifier("post-image-preview")
+                Text("Image: \(artifact.width) × \(artifact.height) pixels")
+                  .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+                  .accessibilityIdentifier("post-image-dimensions")
+              }
             }
             if let failure = model.failure {
-              StatusRow(tone: .failure, Text(failureMessage(failure)))
+              StatusRow(
+                tone: .failure, Text(failureMessage(failure)),
+                retry: model.canRegenerate
+                  ? RetryAction(
+                    title: "Generate again", identifier: "post-image-regenerate", perform: generate)
+                  : nil)
+            } else if model.canRegenerate {
+              Button("Generate again", systemImage: "arrow.clockwise") { generate() }
+                .buttonStyle(.bordered).controlSize(.large)
+                .accessibilityIdentifier("post-image-regenerate")
             }
             if let failure = model.saveFailure {
-              StatusRow(tone: .failure, Text(saveFailureMessage(failure)))
-                .accessibilityIdentifier("post-image-save-failed")
               // Declined access is changed in Settings, as for saving from the gallery.
-              if failure == .notAllowed, let url = URL(string: UIApplication.openSettingsURLString)
-              {
-                Button("Open settings") { openURL(url) }
-                  .minimumTapTarget()
-                  .accessibilityIdentifier("post-image-open-settings")
-              }
-            }
-            if model.canRegenerate {
-              Button {
-                generate()
-              } label: {
-                Label("Generate again", systemImage: "arrow.clockwise")
-                  .minimumTapTarget()
-              }
-              .accessibilityIdentifier("post-image-regenerate")
+              StatusRow(
+                tone: .failure, Text(saveFailureMessage(failure)),
+                retry: failure == .notAllowed
+                  ? RetryAction(title: "Open settings", identifier: "post-image-open-settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                  } : nil
+              )
+              .accessibilityIdentifier("post-image-save-failed")
             }
           }.padding(ReadingStyle.pageInset).frame(maxWidth: ReadingStyle.readingWidth)
             .frame(maxWidth: .infinity)
@@ -88,7 +94,7 @@
           // Sharing the file is a page action in the bar; saving is the bottom's one button.
           if model.artifact != nil {
             ToolbarItem(placement: .primaryAction) {
-              Button("Share image file", systemImage: "square.and.arrow.up") {
+              Button("Share…", systemImage: "square.and.arrow.up") {
                 model.share(snapshot, saver: saver, validateSources: sourceValidation)
               }
               .disabled(model.saving || model.sharing || scenePhase != .active)
@@ -136,17 +142,17 @@
       }
     }
     private var actions: some View {
-      VStack(alignment: .leading, spacing: 8) {
+      VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
         if model.saving { StatusRow(working: Text("Saving…")) }
         if model.sharing { StatusRow(working: Text("Preparing media file…")) }
         if model.saved {
-          StatusRow(tone: .success, Text("Image saved"))
+          StatusRow(tone: .success, Text("Saved to Photos"))
             .accessibilityIdentifier("post-image-saved")
         }
         Button {
           model.save(snapshot, saver: saver, validateSources: sourceValidation)
         } label: {
-          Label("Save image", systemImage: "square.and.arrow.down")
+          Label("Save to Photos", systemImage: "square.and.arrow.down")
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(.glassProminent).controlSize(.large)
@@ -165,40 +171,39 @@
         }
       }
     }
+    /// The theme as segments (a menu when they do not fit), then the switches grouped in a card
+    /// at the system's row size, as on a settings page.
     @ViewBuilder private var optionsBar: some View {
       let disabled = model.saving || model.sharing || model.file != nil
-      VStack(alignment: .leading, spacing: 10) {
-        if dynamicType.isAccessibilitySize {
-          Picker("Poster theme", selection: $options.style) {
-            ForEach(PostImageStyle.allCases, id: \.self) { style in
-              Text(styleTitle(style)).tag(style)
+      VStack(alignment: .leading, spacing: ReadingStyle.cardInset) {
+        Picker("Poster theme", selection: $options.style) {
+          ForEach(PostImageStyle.allCases, id: \.self) { style in
+            Text(styleTitle(style)).tag(style)
+          }
+        }
+        .categoryPickerStyle()
+        .disabled(disabled)
+        .accessibilityIdentifier("post-image-style")
+        if snapshot.canonicalURL != nil || snapshot.hasTranslation {
+          VStack(spacing: 0) {
+            if snapshot.canonicalURL != nil {
+              Toggle("Include QR code", isOn: $options.showsQRCode)
+                .frame(minHeight: ReadingStyle.minimumTap)
+                .accessibilityIdentifier("post-image-qr-toggle")
+            }
+            if snapshot.canonicalURL != nil, snapshot.hasTranslation { Divider() }
+            if snapshot.hasTranslation {
+              Toggle("Include translation", isOn: $options.includesTranslation)
+                .frame(minHeight: ReadingStyle.minimumTap)
+                .accessibilityIdentifier("post-image-translation-toggle")
             }
           }
-          .pickerStyle(.menu)
           .disabled(disabled)
-          .accessibilityIdentifier("post-image-style")
-        } else {
-          Picker("Poster theme", selection: $options.style) {
-            ForEach(PostImageStyle.allCases, id: \.self) { style in
-              Text(styleTitle(style)).tag(style)
-            }
-          }
-          .pickerStyle(.segmented)
-          .disabled(disabled)
-          .accessibilityIdentifier("post-image-style")
-        }
-        if snapshot.canonicalURL != nil {
-          Toggle("Include QR code", isOn: $options.showsQRCode)
-            .disabled(disabled)
-            .accessibilityIdentifier("post-image-qr-toggle")
-        }
-        if snapshot.hasTranslation {
-          Toggle("Include translation", isOn: $options.includesTranslation)
-            .disabled(disabled)
-            .accessibilityIdentifier("post-image-translation-toggle")
+          .padding(.horizontal, ReadingStyle.cardInset)
+          .padding(.vertical, ReadingStyle.inlineGap)
+          .readingCardSurface()
         }
       }
-      .font(.subheadline)
     }
     private func styleTitle(_ style: PostImageStyle) -> LocalizedStringKey {
       switch style {
@@ -235,10 +240,8 @@
     }
     private func saveFailureMessage(_ failure: MediaSaveFailure) -> String {
       switch failure {
-      case .notAllowed:
-        String(localized: "Photos access was declined. Allow adding photos in Settings.")
-      case .restricted: String(localized: "Adding photos is restricted on this device.")
-      case .visibilityReadFailed, .visibilityUnknown:
+      // The same words as saving media for these, which say nothing about images.
+      case .notAllowed, .restricted, .visibilityReadFailed, .visibilityUnknown:
         mediaSaveMessage(.failed(failure))
       default: String(localized: "The image file could not be saved or prepared. Please try again.")
       }

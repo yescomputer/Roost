@@ -100,25 +100,31 @@ struct MediaContextPreview: View {
     Group {
       if allowed, let url = media.previewURL, let resource = try? ImageVariantResolver.resolve(url)
       {
-        let ratio = CGFloat(max(1, media.width ?? 320)) / CGFloat(max(1, media.height ?? 240))
+        let ratio =
+          CGFloat(max(1, media.width ?? Int(Self.width)))
+          / CGFloat(max(1, media.height ?? Int(Self.fallbackHeight)))
         RemoteImage(
           request: ImageRequest(
             resource: resource, access: .account(post.owner), environment: environment,
             maximumDimension: 1200),
           loader: images, showsRetryControl: false
         )
-        .frame(width: 320, height: min(420, max(120, 320 / ratio)))
+        .frame(
+          width: Self.width,
+          height: min(Self.maximumHeight, max(Self.minimumHeight, Self.width / ratio))
+        )
         .clipped()
+        // The same play mark and length badge as the media in rows.
         .overlay {
           if media.kind != .image {
-            Image(systemName: "play.circle.fill").font(.largeTitle).foregroundStyle(.white)
-              .shadow(radius: 3)
+            Image(systemName: "play.fill").font(.caption.weight(.semibold))
+              .padding(MediaBadgeMetrics.symbolPadding).mediaBadge(in: Circle())
           }
         }
         .overlay(alignment: .topLeading) { VideoDurationBadge(media: media) }
       } else {
         ContentUnavailableView("Media unavailable", systemImage: "photo")
-          .frame(width: 320, height: 200)
+          .frame(width: Self.width, height: Self.fallbackHeight)
       }
     }
     .accessibilityIdentifier("media-context-preview")
@@ -131,4 +137,10 @@ struct MediaContextPreview: View {
     }
     .onDisappear { surface.stop() }
   }
+  /// The preview is a fixed width; its height follows the media between these bounds.
+  private static let width: CGFloat = 320
+  private static let minimumHeight: CGFloat = 120
+  private static let maximumHeight: CGFloat = 420
+  /// Media without known dimensions, and the unavailable state.
+  private static let fallbackHeight: CGFloat = 240
 }

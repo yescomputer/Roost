@@ -60,6 +60,8 @@ import SwiftUI
     // file is released here; the lease's deinit removes it.
     file = nil
   }
+  /// The reader closed the failure's notice.
+  func clearFailure() { failure = nil }
   func finished() {
     file?.close()
     file = nil
@@ -97,6 +99,6 @@ import SwiftUI
   struct MediaFileShareSheet: View {
     let file: PreparedMediaFile
     let finished: @MainActor @Sendable () -> Void
-    var body: some View { ShareLink("Share media file", item: file.url) }
+    var body: some View { ShareLink("Share…", item: file.url) }
   }
 #endif

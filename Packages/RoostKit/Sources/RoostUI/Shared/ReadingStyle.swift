@@ -736,7 +736,8 @@ extension View {
 ///   (`floatingNoticeCard()`), the new-posts capsule, the reading status capsule and the gallery's
 ///   controls; and the controls laid over media, even in a row (play, ALT, retry), as
 ///   `.overMedia`. Buttons in the full-screen gallery pass `interactive`; controls inside timeline
-///   rows keep the glass still, in SwiftUI and UIKit alike (`OverMediaGlassBackdrop`).
+///   rows keep the glass still, in SwiftUI and UIKit alike (`OverMediaGlassBackdrop`). A notice
+///   card over photos or video, as in the gallery, takes `.overMedia` too (its `glass:`).
 /// - No material at all: bars fixed over a page's top or bottom edge. They are `PageStatusBar`s in
 ///   `pageStatusBars`, a `safeAreaBar` whose content scrolls under them behind the system's scroll
 ///   edge effect; the UIKit lists get the same edge through their additional safe area and

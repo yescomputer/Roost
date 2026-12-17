@@ -55,8 +55,8 @@ struct VideoHoldRateToast: View {
   private var rateText: String { VideoHoldPlaybackRateModel.formattedRate(rate) }
 
   var body: some View {
-    VStack(spacing: 2) {
-      HStack(spacing: 6) {
+    VStack(spacing: ReadingStyle.lineGap) {
+      HStack(spacing: ReadingStyle.componentSpacing) {
         Image(systemName: "forward.fill")
           .font(.subheadline)
           .accessibilityHidden(true)
@@ -67,9 +67,15 @@ struct VideoHoldRateToast: View {
         .font(.caption2)
         .foregroundStyle(.secondary)
     }
-    .padding(.horizontal, 14)
-    .padding(.vertical, 8)
-    .floatingGlass(in: Capsule(), style: .overMedia)
+    .padding(.horizontal, ReadingStyle.cardInset)
+    .padding(.vertical, ReadingStyle.columnSpacing)
+    // Two lines read as a small card, not a pill; growth stops where the other gallery
+    // controls stop.
+    .floatingGlass(
+      in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius, style: .continuous),
+      style: .overMedia
+    )
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     .allowsHitTesting(false)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel("Playback speed \(rateText)")

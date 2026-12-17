@@ -57,6 +57,8 @@ struct MediaGalleryView: View {
   @State private var original = Set<MediaIdentity>()
   @State private var retry = UUID()
   @State private var showsResults = false
+  /// The reader closed the save notice; the next save shows it again.
+  @State private var saveNoticeDismissed = false
   @State private var fullscreen = false
   @State private var landscapeViewport = false
   @State private var showsVideoTools = false
@@ -104,11 +106,7 @@ struct MediaGalleryView: View {
   private var playbackQuality: VideoQuality {
     item.playbackQuality(fallback: preferences?.videoQuality ?? .auto)
   }
-  private var currentState: MediaSaveBatch.State? { batch?.states[item.media.id] }
   private var savedCount: Int { item.collection.filter { isSaved($0.id) }.count }
-  private var failedCount: Int {
-    item.collection.filter { if case .failed = batch?.states[$0.id] { true } else { false } }.count
-  }
   private var isPhoto: Bool { item.media.kind == .image }
   private var videoImmersive: Bool {
     owns && item.media.kind == .video && !showsVideoTools && (fullscreen || landscapeViewport)
@@ -135,21 +133,33 @@ struct MediaGalleryView: View {
         .toolbarVisibility(immersive ? .hidden : .visible, for: .navigationBar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
           if !isPhoto, !immersive {
-            galleryBottomBar
+            galleryBottomChrome
           }
         }
         .overlay(alignment: .bottom) {
           if isPhoto {
-            galleryBottomBar
+            galleryBottomChrome
             .opacity(immersive ? 0 : 1)
             .allowsHitTesting(!immersive)
             .accessibilityHidden(immersive)
           }
         }
+      #else
+        .overlay(alignment: .bottom) { galleryNotice }
       #endif
       .toolbar { controls }
       .overlay(alignment: .top) {
         if videoImmersive { videoOverlayControls }
+      }
+      // Inside the safe area, so a full-screen video never puts it behind the Dynamic Island.
+      .overlay(alignment: .top) {
+        if canView, item.media.kind == .video, playback.isHoldingPlaybackRate {
+          VideoHoldRateToast(rate: playback.activeHoldPlaybackRate)
+            .padding(.top, ReadingStyle.columnSpacing)
+            // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
+            .transition(
+              unsafe reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.96)))
+        }
       }
     }
     .onGeometryChange(for: Bool.self, of: { $0.size.width > $0.size.height }) { landscape in
@@ -227,13 +237,23 @@ struct MediaGalleryView: View {
       currentPhotoZoomed = false
       bridge?.notifySelectionChanged(item.selectedID)
     }
+    .onChange(of: batch?.running) {
+      if batch?.running == true { saveNoticeDismissed = false }
+    }
     .onChange(of: showsResults) {
       bridge?.hasInternalOverlay = showsResults || sharing.file != nil
     }
     .onChange(of: sharing.file != nil) {
       bridge?.hasInternalOverlay = showsResults || sharing.file != nil
     }
-    .sheet(isPresented: $showsResults) { results }
+    .sheet(isPresented: $showsResults) {
+      if let batch, let saver {
+        MediaSaveResultsView(
+          presentation: MediaSavePresentation(
+            owner: item.owner, media: item.collection, batch: batch),
+          saver: saver, images: images, environment: environment, allowed: canView)
+      }
+    }
     .sheet(
       item: Binding(get: { sharing.file }, set: { if $0 == nil { sharing.finished() } }),
       onDismiss: { sharing.finished() }
@@ -278,36 +298,18 @@ struct MediaGalleryView: View {
         #else
           page(item.media)
         #endif
-        if !canSave && !immersive {
-          Text("This media is hidden or unavailable.")
-            .padding(.bottom, isPhoto ? 64 : 0)
-            .accessibilityIdentifier("media-download-not-allowed")
-        }
-        if let state = currentState, state != .pending {
-          saveFeedback(state)
-            .padding(.bottom, isPhoto ? 64 : 0)
-        }
-        if let failure = sharing.failure {
-          InlineState(
-            failure: Text(mediaSaveMessage(.failed(failure))), retry: shareRetry(after: failure)
-          )
-          .padding(.horizontal, 8)
-        }
       } else {
         ContentUnavailableView("Media unavailable", systemImage: "photo")
       }
     }
   }
   /// Sharing tries again only after a check of the media's permission or visibility failed.
-  private func shareRetry(after failure: MediaSaveFailure) -> RetryAction? {
+  private func shareRetry(after failure: MediaSaveFailure) -> FeedbackBanner.Action? {
     guard
       [.downloadPermissionReadFailed, .visibilityReadFailed, .visibilityUnknown].contains(failure),
-      let saver
+      let saver, canSave
     else { return nil }
-    return RetryAction(
-      title: "Retry sharing media file", disabled: !canSave || sharing.preparing,
-      identifier: "media-share-retry"
-    ) {
+    return FeedbackBanner.Action(title: "Retry") {
       sharing.prepare(
         item.media, owner: item.owner, post: item.post, appearance: item.appearance,
         saver: saver,
@@ -340,9 +342,12 @@ struct MediaGalleryView: View {
             .disabled(item.index + 1 == item.collection.count)
             .accessibilityIdentifier("gallery-next")
         } label: {
-          Text("\(item.index + 1) of \(item.collection.count)")
+          // "2 / 4" keeps the title short in every language; VoiceOver reads "2 of 4".
+          Text(verbatim: "\(item.index + 1) / \(item.collection.count)")
             .font(.subheadline).monospacedDigit().foregroundStyle(.white).frame(
-              minHeight: ReadingStyle.minimumTap)
+              minHeight: ReadingStyle.minimumTap
+            )
+            .accessibilityLabel(Text("\(item.index + 1) of \(item.collection.count)"))
         }
         .accessibilityShowsLargeContentViewer()
         .accessibilityIdentifier("gallery-position")
@@ -369,6 +374,14 @@ struct MediaGalleryView: View {
       || (owns && item.media.kind == .video)
   }
   #if os(iOS)
+    /// The notices over the media sit right above the bar of controls, so they never cover it.
+    private var galleryBottomChrome: some View {
+      VStack(spacing: 0) {
+        galleryNotice
+        galleryBottomBar
+      }
+      .animation(ReadingStyle.motion(reduced: reduceMotion), value: noticeKind)
+    }
     private var galleryBottomBar: some View {
       FloatingGlassGroup {
         HStack(spacing: ReadingStyle.cardInset) {
@@ -399,6 +412,45 @@ struct MediaGalleryView: View {
         .floatingGlass(in: Capsule(), style: .overMedia, interactive: true)
     }
   #endif
+  private nonisolated enum NoticeKind: Equatable { case none, shareFailure, save, hidden }
+  /// The one notice the gallery shows: a failed share, then the save, then why saving is off.
+  private var noticeKind: NoticeKind {
+    guard canView else { return .none }
+    if sharing.failure != nil { return .shareFailure }
+    if batch != nil, hasSaveResults, !saveNoticeDismissed { return .save }
+    return canSave ? .none : .hidden
+  }
+  /// The app's bottom notices, on the glass for controls over media.
+  @ViewBuilder private var galleryNotice: some View {
+    switch noticeKind {
+    case .none: EmptyView()
+    case .shareFailure:
+      if let failure = sharing.failure {
+        FeedbackBanner(
+          message: mediaSaveMessage(.failed(failure)), action: shareRetry(after: failure),
+          dismiss: { sharing.clearFailure() }, glass: .overMedia
+        )
+        .accessibilityIdentifier("media-share-failure")
+      }
+    case .save:
+      if let batch {
+        MediaSaveBanner(
+          presentation: MediaSavePresentation(
+            owner: item.owner, media: item.collection, batch: batch),
+          details: { showsResults = true }, dismiss: { saveNoticeDismissed = true },
+          glass: .overMedia)
+      }
+    case .hidden:
+      NoticeCardLayout(stacked: dynamicType.isAccessibilitySize, glass: .overMedia) {
+        Label("This media is hidden or unavailable.", systemImage: "eye.slash")
+          .font(.callout).foregroundStyle(Color.primary)
+          .padding(.vertical, ReadingStyle.columnSpacing)
+      } actions: {
+        EmptyView()
+      }
+      .accessibilityIdentifier("media-download-not-allowed")
+    }
+  }
   @ViewBuilder private var leadingBottomControls: some View {
     if owns, item.media.alt?.isEmpty == false {
       MediaDescriptionButton(
@@ -470,7 +522,7 @@ struct MediaGalleryView: View {
           reportFailure: { owns && canView }
         ) { canSave }
       } label: {
-        Label("Share media file", systemImage: "square.and.arrow.up")
+        Label("Share…", systemImage: "square.and.arrow.up")
           .labelStyle(.iconOnly)
           .minimumTapTarget()
       }
@@ -490,7 +542,7 @@ struct MediaGalleryView: View {
       Button {
         batch?.save([item.media.id], using: saver)
       } label: {
-        Label("Save current media", systemImage: "square.and.arrow.down")
+        Label("Save to Photos", systemImage: "square.and.arrow.down")
           .labelStyle(.iconOnly)
           .minimumTapTarget()
       }
@@ -499,7 +551,7 @@ struct MediaGalleryView: View {
       .accessibilityIdentifier("media-save")
     } else {
       Menu {
-        Button("Save current media") {
+        Button("Save to Photos", systemImage: "square.and.arrow.down") {
           batch?.save([item.media.id], using: saver)
         }.disabled(isSaved(item.media.id) || !canSave)
           .accessibilityIdentifier("media-save-current")
@@ -532,7 +584,7 @@ struct MediaGalleryView: View {
             .accessibilityIdentifier("media-save-results")
         }
       } label: {
-        Label("Save current media", systemImage: "square.and.arrow.down")
+        Label("Save to Photos", systemImage: "square.and.arrow.down")
           .labelStyle(.iconOnly)
           .minimumTapTarget()
       } primaryAction: {
@@ -642,67 +694,5 @@ struct MediaGalleryView: View {
     batch?.cancel()
     sharing.cancel()
     playback.stop()
-  }
-  private var results: some View {
-    NavigationStack {
-      List {
-        ForEach(item.collection.enumerated(), id: \.element.id) { index, media in
-          MediaSaveResultRow(
-            media: media, index: index, state: batch?.states[media.id] ?? .pending,
-            owner: item.owner, images: images, environment: environment, allowed: canView)
-        }
-        if let saver, failedCount > 0 {
-          Button("Retry failed items") {
-            batch?.save(item.collection.map(\.id), using: saver, failuresOnly: true)
-          }
-          .disabled(batch?.running == true).accessibilityIdentifier("media-save-retry-failed")
-        }
-        if item.collection.contains(where: { batch?.states[$0.id] == .failed(.notAllowed) }) {
-          Button("Open settings") { Self.openSettings() }
-        }
-      }
-      .navigationTitle("Save results")
-      .toolbar {
-        ToolbarItem(placement: .confirmationAction) { ModalDoneButton { showsResults = false } }
-      }
-    }
-  }
-  private func feedbackContent(_ state: MediaSaveBatch.State) -> some View {
-    VStack(spacing: 8) {
-      Text(mediaSaveMessage(state)).multilineTextAlignment(.center).fixedSize(
-        horizontal: false, vertical: true)
-      if state == .failed(.notAllowed) { Button("Open settings") { Self.openSettings() } }
-    }.font(.callout).padding(12)
-  }
-  @ViewBuilder private func saveFeedback(_ state: MediaSaveBatch.State) -> some View {
-    if state == .failed(.notAllowed) {
-      // Keep the recovery action reachable even when the explanation needs scrolling.
-      VStack(spacing: 8) {
-        ScrollView {
-          Text(mediaSaveMessage(state)).multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12)
-        }.frame(maxHeight: 120).scrollBounceBehavior(.basedOnSize)
-          .accessibilityElement(children: .contain)
-          .accessibilityIdentifier("media-save-result")
-        Button {
-          Self.openSettings()
-        } label: {
-          Text("Open settings").frame(minHeight: ReadingStyle.minimumTap)
-        }
-      }.font(.callout).padding(.vertical, 8)
-    } else {
-      ViewThatFits(in: .vertical) {
-        feedbackContent(state)
-        ScrollView { feedbackContent(state) }.scrollBounceBehavior(.basedOnSize)
-      }.frame(maxHeight: 160).accessibilityElement(children: .contain).accessibilityIdentifier(
-        "media-save-result")
-    }
-  }
-  private static func openSettings() {
-    #if canImport(UIKit)
-      if let url = URL(string: UIApplication.openSettingsURLString) {
-        UIApplication.shared.open(url)
-      }
-    #endif
   }
 }

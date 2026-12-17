@@ -40,35 +40,6 @@ struct VideoSaveOptions: View {
   }
 }
 
-struct PostMediaSaveActions: View {
-  let media: [Media]
-  let save: ([MediaIdentity], MediaDownloadSelection?) -> Void
-  var body: some View {
-    if media.count == 1, let item = media.first, item.kind == .image {
-      Button("Save to Photos", systemImage: "square.and.arrow.down") { save([item.id], .best) }
-        .accessibilityIdentifier("post-save-media")
-    } else if !media.isEmpty {
-      Menu {
-        MediaSaveScopeActions(media: media, save: save)
-        ForEach(media.enumerated(), id: \.element.id) { index, item in
-          if [.video, .animatedGIF].contains(item.kind) {
-            Menu("Media \(index + 1)") {
-              VideoSaveOptions(media: item) { save([item.id], $0) }
-            }
-          } else {
-            Button("Save media \(index + 1)", systemImage: "square.and.arrow.down") {
-              save([item.id], .best)
-            }
-          }
-        }
-      } label: {
-        Label("Save media", systemImage: "square.and.arrow.down")
-      }
-      .accessibilityIdentifier("post-save-media")
-    }
-  }
-}
-
 /// Shared scope names make immediate saves explicit in both a post menu and its gallery.
 struct MediaSaveScopeActions: View {
   let media: [Media]
@@ -104,6 +75,8 @@ struct MediaSaveBanner: View {
   let presentation: MediaSavePresentation
   let details: () -> Void
   let dismiss: () -> Void
+  /// `.overMedia` over the gallery's photos and video.
+  var glass = FloatingGlass.regular
   @Environment(\.dynamicTypeSize) private var dynamicType
   @Environment(\.openURL) private var openURL
   private var batch: MediaSaveBatch { presentation.batch }
@@ -128,7 +101,7 @@ struct MediaSaveBanner: View {
     // The same card as the other bottom notices, with the same wrapping of its actions.
     let tone: NoticeTone? =
       batch.running ? nil : batch.failedCount > 0 ? .failure : batch.savedCount > 0 ? .success : nil
-    return NoticeCardLayout(stacked: dynamicType.isAccessibilitySize, tone: tone) {
+    return NoticeCardLayout(stacked: dynamicType.isAccessibilitySize, tone: tone, glass: glass) {
       Group {
         if batch.running {
           Label {
@@ -187,11 +160,15 @@ struct MediaSaveBanner: View {
   }
 }
 
+/// Each item's save, with Stop, Retry and Settings: from a post's menu, a bottom notice's
+/// Details and the gallery alike. A few rows, so it opens at half height.
 struct MediaSaveResultsView: View {
   let presentation: MediaSavePresentation
   let saver: MediaSaver
   let images: any ImageLoading
   let environment: MediaEnvironment
+  /// The presenting surface still allows viewing this media; otherwise rows keep no pictures.
+  var allowed = true
   @Environment(\.dismiss) private var dismiss
   @Environment(\.readingServices.mediaOperations) private var operations
   @Environment(\.openURL) private var openURL
@@ -202,7 +179,7 @@ struct MediaSaveResultsView: View {
         ForEach(presentation.media.enumerated(), id: \.element.id) { index, media in
           MediaSaveResultRow(
             media: media, index: index, state: batch.states[media.id] ?? .pending,
-            owner: presentation.owner, images: images, environment: environment)
+            owner: presentation.owner, images: images, environment: environment, allowed: allowed)
         }
         if batch.running {
           Button("Stop saving") { batch.cancel() }.disabled(batch.cancelling)
@@ -210,6 +187,7 @@ struct MediaSaveResultsView: View {
           Button("Retry failed items") {
             batch.save(presentation.media.map(\.id), using: saver, failuresOnly: true)
           }
+          .accessibilityIdentifier("media-save-retry-failed")
         }
         #if canImport(UIKit)
           if batch.states.values.contains(.failed(.notAllowed)),
@@ -224,6 +202,7 @@ struct MediaSaveResultsView: View {
         #endif
         .toolbar { ToolbarItem(placement: .confirmationAction) { ModalDoneButton { dismiss() } } }
     }
+    .presentationDetents([.medium, .large])
     .onChange(of: operations?.owner) {
       if let operations, operations.owner != presentation.owner {
         batch.cancel()
@@ -256,27 +235,39 @@ struct MediaSaveResultRow: View {
     }
   }
   var body: some View {
-    HStack(alignment: .top, spacing: 12) {
-      if showsThumbnail, let url = media.previewURL,
-        let resource = try? ImageVariantResolver.resolve(url)
-      {
-        MediaPreviewTile(aspectRatio: 1) {
-          RemoteImage(
-            request: ImageRequest(
-              resource: resource, access: .account(owner),
-              environment: environment, maximumDimension: 240),
-            loader: images, contentMode: .fill)
-        }.frame(width: 64, height: 64)
-          .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
-          .accessibilityHidden(true)
+    HStack(alignment: .top, spacing: ReadingStyle.cardInset) {
+      // Every row keeps the picture's column, so the text lines up with or without one.
+      Group {
+        if showsThumbnail, let url = media.previewURL,
+          let resource = try? ImageVariantResolver.resolve(url)
+        {
+          MediaPreviewTile(aspectRatio: 1) {
+            RemoteImage(
+              request: ImageRequest(
+                resource: resource, access: .account(owner),
+                environment: environment, maximumDimension: 240),
+              loader: images, contentMode: .fill)
+          }
+        } else {
+          Rectangle().fill(ReadingStyle.placeholderFill)
+            .overlay {
+              Image(systemName: "photo").font(.system(ReadingStyle.placeholderSymbolStyle))
+                .foregroundStyle(.secondary)
+            }
+        }
       }
+      .frame(width: Self.thumbnail, height: Self.thumbnail)
+      .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.controlRadius))
+      .hairline(cornerRadius: ReadingStyle.controlRadius)
+      .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
         Text("Media \(index + 1)").font(ReadingStyle.name)
         MediaSaveStateLine(state: state)
         if let alt = media.alt { Text(alt).font(.footnote).foregroundStyle(.secondary) }
       }
-    }.padding(.vertical, 4)
+    }.padding(.vertical, ReadingStyle.inlineGap)
   }
+  private static let thumbnail: CGFloat = 64
 }
 
 /// One item's save, with the symbol of how it went.

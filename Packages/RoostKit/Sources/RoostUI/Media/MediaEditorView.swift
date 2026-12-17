@@ -57,6 +57,8 @@ enum VideoTrimBounds {
     @State private var source: ComposerMediaEditSource?
     @State private var previews = DecodedPreviewImage()
     @State private var player: AVPlayer?
+    /// The video's displayed width over its height, once its track is read.
+    @State private var videoAspect: CGFloat?
     @State private var scrubber = VideoFrameScrubber()
     @State private var audioLease: (any GalleryAudioLease)?
     @State private var left = 0.0
@@ -80,7 +82,7 @@ enum VideoTrimBounds {
     var body: some View {
       NavigationStack {
         ScrollView {
-          VStack(alignment: .leading, spacing: 12) {
+          VStack(alignment: .leading, spacing: ReadingStyle.groupGap) {
             switch source {
             case .photo(let photo): photoControls(photo)
             case .video(let video): videoControls(video)
@@ -147,7 +149,7 @@ enum VideoTrimBounds {
           aspect: aspect, selection: cropSelection
         ).disabled(applying)
       }
-      Group {
+      VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
         Menu {
           Picker(
             "Aspect ratio",
@@ -176,15 +178,14 @@ enum VideoTrimBounds {
         }.accessibilityIdentifier("media-edit-aspect")
         Text("Drag the corners or edges to crop. Drag inside the frame to move it.")
           .font(.footnote).foregroundStyle(.secondary)
-        Button {
+        Button("Select whole photo") {
           left = 0
           top = 0
           right = 1
           bottom = 1
           aspect = .free
-        } label: {
-          Text("Select whole photo").minimumTapTarget()
         }
+        .buttonStyle(.bordered).controlSize(.large)
         .accessibilityIdentifier("media-edit-whole-photo")
       }.disabled(applying)
     }
@@ -210,13 +211,19 @@ enum VideoTrimBounds {
 
     @ViewBuilder private func videoControls(_ video: VideoEditSource) -> some View {
       if let player {
-        MediaEditorVideoSurface(player: player).frame(height: 260)
+        // The video at its own shape, as wide as the column and no taller than the cap.
+        MediaEditorVideoSurface(player: player)
+          .aspectRatio(videoAspect ?? 16 / 9, contentMode: .fit)
+          .frame(maxWidth: .infinity, maxHeight: Self.videoPreviewMaximumHeight)
           .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
+          .hairline(cornerRadius: ReadingStyle.mediaRadius)
           .accessibilityIdentifier("media-edit-video-preview")
       }
-      Group {
-        VStack(alignment: .leading, spacing: 8) {
+      VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+        VStack(alignment: .leading, spacing: ReadingStyle.inlineGap) {
+          // Digits of one width, so the label holds still while a handle moves.
           Text("Start: \(start, format: .number.precision(.fractionLength(1))) seconds")
+            .monospacedDigit()
           Slider(
             value: Binding(
               get: { start },
@@ -231,8 +238,9 @@ enum VideoTrimBounds {
           )
           .accessibilityIdentifier("media-edit-start")
         }
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: ReadingStyle.inlineGap) {
           Text("End: \(end, format: .number.precision(.fractionLength(1))) seconds")
+            .monospacedDigit()
           Slider(
             value: $end,
             in: VideoTrimBounds.endRange(start: start, duration: video.duration.seconds),
@@ -242,7 +250,8 @@ enum VideoTrimBounds {
           .onChange(of: end) { showFrame(at: end) }
         }
         Text("Selected: \(end-start, format: .number.precision(.fractionLength(1))) seconds")
-          .font(.footnote).accessibilityIdentifier("media-edit-duration")
+          .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+          .accessibilityIdentifier("media-edit-duration")
         Button {
           guard case .videoTrim(let trim) = selection?.operation else { return }
           player?.currentItem?.forwardPlaybackEndTime = CMTime(
@@ -253,12 +262,15 @@ enum VideoTrimBounds {
           player?.play()
         } label: {
           Label("Preview selected clip", systemImage: "play.fill")
-            .minimumTapTarget()
-        }.accessibilityIdentifier("media-edit-preview-clip")
+        }
+        .buttonStyle(.bordered).controlSize(.large)
+        .accessibilityIdentifier("media-edit-preview-clip")
         Text("Select up to 140 seconds from a local video of up to 10 minutes.")
           .font(.footnote).foregroundStyle(.secondary)
       }.disabled(applying)
     }
+
+    private static let videoPreviewMaximumHeight: CGFloat = 360
 
     private func minimumVideoSelection(_ video: VideoEditSource) -> Double {
       VideoTrimBounds.minimumSelection(duration: video.duration.seconds)
@@ -327,6 +339,14 @@ enum VideoTrimBounds {
             AVURLAssetHTTPCookiesKey: [HTTPCookie](),
           ])
         player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+        if let track = try? await asset.loadTracks(withMediaType: .video).first,
+          let (size, transform) = try? await track.load(.naturalSize, .preferredTransform)
+        {
+          let shown = size.applying(transform)
+          if abs(shown.width) > 0, abs(shown.height) > 0 {
+            videoAspect = abs(shown.width) / abs(shown.height)
+          }
+        }
       }
       source = loaded
     }
@@ -416,7 +436,9 @@ enum VideoTrimBounds {
           Image(uiImage: image).resizable().scaledToFill()
         } else {
           Image(systemName: attachment.contentType?.hasPrefix("video/") == true ? "video" : "photo")
-            .font(.title2).frame(maxWidth: .infinity, maxHeight: .infinity).background(.quaternary)
+            .font(.system(ReadingStyle.placeholderSymbolStyle)).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(ReadingStyle.placeholderFill)
         }
       }
       .overlay(alignment: .bottomTrailing) {

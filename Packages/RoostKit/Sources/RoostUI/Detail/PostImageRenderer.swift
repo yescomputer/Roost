@@ -33,7 +33,30 @@ nonisolated enum PostImageQRCodeGenerator {
 }
 
 /// Separate static tree: no network tasks, UIKit surfaces, players, buttons or live counters.
+/// The poster draws everything in its own ink: secondary text and rules are that ink at a lower
+/// opacity, never the system's secondary colour, so the paper theme keeps its tint.
 struct PostImageCanvas: View {
+  /// The poster's own measures. Gaps and corners come from `ReadingStyle`; these are the ones
+  /// only a poster has.
+  private nonisolated enum Metrics {
+    static let margin: CGFloat = 24
+    static let sectionSpacing: CGFloat = 20
+    static let quoteInset: CGFloat = ReadingStyle.groupGap
+    static let avatar: CGFloat = 48
+    static let qrCode: CGFloat = 72
+    static let qrCodeMargin: CGFloat = ReadingStyle.componentSpacing
+    static let ruleWidth = PostRowMetrics.bilingualBarWidth
+    static let ruleInset: CGFloat = ReadingStyle.cardInset
+    static let mediaMaximumHeight: CGFloat = 420
+    static let cardImageMaximumHeight: CGFloat = 300
+    static let choiceImageMaximumHeight: CGFloat = 240
+    /// Ink strengths: secondary text, a stale-cache note, rules and outlines, and a code fill.
+    static let secondaryInk: Double = 0.72
+    static let noteInk: Double = 0.8
+    static let ruleInk: Double = 0.28
+    static let codeFill: Double = 0.08
+  }
+
   let snapshot: PostImageSnapshot
   let assets: PostImageAssets
   let width: CGFloat
@@ -66,28 +89,29 @@ struct PostImageCanvas: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 20) {
+    VStack(alignment: .leading, spacing: Metrics.sectionSpacing) {
       if let name = snapshot.repostedBy {
         Label("\(name) reposted", systemImage: "arrow.2.squarepath").font(.caption)
-          .opacity(0.75)
+          .opacity(Metrics.secondaryInk)
       }
       content(snapshot.post, level: 0)
       if let quote = snapshot.quote {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: ReadingStyle.groupGap) {
           Label("Quoted post", systemImage: "quote.bubble").font(.headline)
           content(quote, level: 1)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(Metrics.quoteInset)
           .overlay {
-            RoundedRectangle(cornerRadius: ReadingStyle.cardRadius).stroke(ink.opacity(0.25))
+            RoundedRectangle(cornerRadius: ReadingStyle.cardRadius)
+              .stroke(ink.opacity(Metrics.ruleInk))
           }
       }
       Divider()
       footer
       if assets.hasStaleImages {
-        Text("Some images are from the offline cache.").font(.caption).opacity(0.8)
+        Text("Some images are from the offline cache.").font(.caption).opacity(Metrics.noteInk)
       }
     }
-    .foregroundStyle(ink).padding(24).frame(width: width, alignment: .leading)
+    .foregroundStyle(ink).padding(Metrics.margin).frame(width: width, alignment: .leading)
     .background(canvasBackground)
     .fixedSize(horizontal: false, vertical: true)
   }
@@ -96,25 +120,27 @@ struct PostImageCanvas: View {
     if let qrCode, options.showsQRCode {
       let layout =
         dynamicType.isAccessibilitySize
-        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-        : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+        ? AnyLayout(VStackLayout(alignment: .leading, spacing: ReadingStyle.columnSpacing))
+        : AnyLayout(HStackLayout(alignment: .center, spacing: ReadingStyle.cardInset))
       layout {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: ReadingStyle.inlineGap) {
           Text(verbatim: "Roost").font(.caption.weight(.semibold))
-          Text("Scan to open post on X").font(.caption2).opacity(0.72)
+          Text("Scan to open post on X").font(.caption2).opacity(Metrics.secondaryInk)
           if let url = snapshot.canonicalURL {
-            Text(url.absoluteString).font(.caption2).opacity(0.72).textSelection(.disabled)
+            Text(url.absoluteString).font(.caption2).opacity(Metrics.secondaryInk)
+              .textSelection(.disabled)
               .fixedSize(horizontal: false, vertical: true)
           }
         }
-        Spacer(minLength: 8)
+        Spacer(minLength: ReadingStyle.columnSpacing)
+        // A white quiet zone, so the code scans on a dark or paper poster.
         Image(decorative: qrCode, scale: 1)
           .interpolation(.none)
           .resizable()
           .scaledToFit()
-          .frame(width: 72, height: 72)
-          .padding(6)
-          .background(Color.white, in: RoundedRectangle(cornerRadius: 8))
+          .frame(width: Metrics.qrCode, height: Metrics.qrCode)
+          .padding(Metrics.qrCodeMargin)
+          .background(Color.white, in: RoundedRectangle(cornerRadius: ReadingStyle.badgeRadius))
       }
     } else {
       Text(verbatim: "Roost")
@@ -127,15 +153,15 @@ struct PostImageCanvas: View {
       if let author = value.author, author.available, author.hasIdentityDetails {
         let headerLayout =
           dynamicType.isAccessibilitySize
-          ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
-          : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+          ? AnyLayout(VStackLayout(alignment: .leading, spacing: ReadingStyle.componentSpacing))
+          : AnyLayout(HStackLayout(alignment: .center, spacing: ReadingStyle.cardInset))
         headerLayout {
           avatar(level)
-          VStack(alignment: .leading, spacing: 2) {
+          VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
             Text(author.name).font(.headline)
               .fixedSize(horizontal: false, vertical: true)
             if let username = author.username {
-              Text("@\(username)").font(.subheadline).opacity(0.72)
+              Text("@\(username)").font(.subheadline).opacity(Metrics.secondaryInk)
                 .fixedSize(horizontal: false, vertical: true)
             }
           }
@@ -144,7 +170,8 @@ struct PostImageCanvas: View {
         if let name = value.fallbackAuthor { Text(name).font(.headline) }
         Text("Author details unavailable").font(.caption)
       }
-      let bodyWidth = max(1, width - 48 - (level > 0 ? 32 : 0))
+      let bodyWidth = max(
+        1, width - 2 * Metrics.margin - (level > 0 ? 2 * Metrics.quoteInset : 0))
       if let text = value.text {
         PostBodyTextView(
           text: text,
@@ -162,12 +189,12 @@ struct PostImageCanvas: View {
       }
       if options.includesTranslation, let translation = value.translation {
         let translatedAttr = AttributedString(translation.text)
-        VStack(alignment: .leading, spacing: 6) {
-          Text(translationHeader(translation)).font(.caption).opacity(0.72)
+        VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
+          Text(translationHeader(translation)).font(.caption).opacity(Metrics.secondaryInk)
           PostBodyTextView(
             text: translatedAttr,
             script: TextScript(translatedAttr),
-            width: max(1, bodyWidth - 12),
+            width: max(1, bodyWidth - Metrics.ruleInset),
             fontSize: bodySize,
             lineHeight: readingLineHeight,
             selectable: false,
@@ -176,17 +203,18 @@ struct PostImageCanvas: View {
             explicitInkColor: ink,
             explicitLinkColor: ink)
         }
-        .padding(.leading, 12)
+        .padding(.leading, Metrics.ruleInset)
         .overlay(alignment: .leading) {
-          Rectangle().fill(ink.opacity(0.28)).frame(width: 3)
+          Capsule().fill(ink.opacity(Metrics.ruleInk)).frame(width: Metrics.ruleWidth)
         }
       }
       if let date = value.createdAt {
-        ReadingDate(date: date, exact: true, includesTime: true).font(.caption).opacity(0.75)
+        ReadingDate(date: date, exact: true, includesTime: true).font(.caption)
+          .opacity(Metrics.secondaryInk)
       }
       ForEach(value.media.indices, id: \.self) { index in
-        VStack(alignment: .leading, spacing: 6) {
-          bitmap(.media(level, index), maximumHeight: 420)
+        VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
+          bitmap(.media(level, index), maximumHeight: Metrics.mediaMaximumHeight)
           switch value.media[index].kind {
           case .video: Label("Video · Static preview", systemImage: "play.rectangle")
           case .animatedGIF: Label("GIF · Static preview", systemImage: "play.rectangle")
@@ -202,7 +230,7 @@ struct PostImageCanvas: View {
         Label(
           warning.title ?? String(localized: "Media hidden by a content warning"),
           systemImage: "eye.slash"
-        ).font(.caption).foregroundStyle(.secondary)
+        ).font(.caption).opacity(Metrics.secondaryInk)
       }
       if let card = value.card { cardContent(card, level: level) }
       if let article = value.article { articleContent(article) }
@@ -236,7 +264,7 @@ struct PostImageCanvas: View {
 
   @ViewBuilder private func articleContent(_ article: ArticlePreview) -> some View {
     if let body = article.body, !body.blocks.isEmpty {
-      VStack(alignment: .leading, spacing: 8) {
+      VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
         Label("Article", systemImage: "doc.richtext").font(.caption)
         if let title = article.title {
           Text(title).font(.headline).fixedSize(horizontal: false, vertical: true)
@@ -246,7 +274,7 @@ struct PostImageCanvas: View {
         }
       }
     } else {
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
         Label("Article preview only", systemImage: "doc.richtext").font(.caption)
         if let title = article.title { Text(title).font(.headline) }
         if let preview = article.preview { Text(preview).font(.body) }
@@ -261,17 +289,19 @@ struct PostImageCanvas: View {
     case .heading:
       rendered.font(block.headingLevel == 1 ? .title3.bold() : .headline)
     case .bullet, .numbered:
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
+      HStack(alignment: .firstTextBaseline, spacing: ReadingStyle.columnSpacing) {
         Text(block.kind == .bullet ? "•" : String(block.ordinal ?? 1) + ".").monospacedDigit()
         rendered
       }.font(.body)
     case .quote:
-      rendered.font(.body).padding(.leading, 12).overlay(alignment: .leading) {
-        Rectangle().fill(ink.opacity(0.3)).frame(width: 3)
+      rendered.font(.body).padding(.leading, Metrics.ruleInset).overlay(alignment: .leading) {
+        Capsule().fill(ink.opacity(Metrics.ruleInk)).frame(width: Metrics.ruleWidth)
       }
     case .code:
-      rendered.font(.body.monospaced()).padding(8)
-        .background(ink.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+      rendered.font(.body.monospaced()).padding(ReadingStyle.columnSpacing)
+        .background(
+          ink.opacity(Metrics.codeFill),
+          in: RoundedRectangle(cornerRadius: ReadingStyle.badgeRadius))
     case .media, .unsupported:
       if !block.text.rawText.isEmpty { rendered.font(.body) }
     case .paragraph:
@@ -282,31 +312,31 @@ struct PostImageCanvas: View {
   @ViewBuilder private func avatar(_ level: Int) -> some View {
     if case .image(let image, _) = assets.values[.avatar(level)] {
       Image(decorative: image, scale: 1).resizable().scaledToFill()
-        .frame(width: 48, height: 48).clipShape(Circle())
+        .frame(width: Metrics.avatar, height: Metrics.avatar).clipShape(Circle())
     } else {
       Image(systemName: "person.crop.circle.fill").resizable().scaledToFit()
-        .foregroundStyle(.secondary).frame(width: 48, height: 48)
+        .opacity(Metrics.secondaryInk).frame(width: Metrics.avatar, height: Metrics.avatar)
     }
   }
   @ViewBuilder private func bitmap(_ key: PostImageAssetKey, maximumHeight: CGFloat) -> some View {
     if case .image(let image, _) = assets.values[key] {
       Image(decorative: image, scale: 1).resizable().scaledToFit()
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
         .frame(maxWidth: .infinity, maxHeight: maximumHeight, alignment: .leading)
     } else {
       Label("Preview image unavailable", systemImage: "photo.badge.exclamationmark")
-        .font(.caption).padding(.vertical, 12)
+        .font(.caption).padding(.vertical, ReadingStyle.cardInset)
     }
   }
   @ViewBuilder private func cardContent(_ card: PostCard, level: Int) -> some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
       if let poll = card.poll {
         Label("Poll · Static preview", systemImage: "chart.bar").font(.caption)
         ForEach(poll.choices.indices, id: \.self) { index in
-          VStack(alignment: .leading, spacing: 4) {
+          VStack(alignment: .leading, spacing: ReadingStyle.inlineGap) {
             Text(poll.choices[index].label).font(.body)
             if poll.choices[index].image != nil {
-              bitmap(.choice(level, index), maximumHeight: 240)
+              bitmap(.choice(level, index), maximumHeight: Metrics.choiceImageMaximumHeight)
             }
           }
         }
@@ -314,7 +344,7 @@ struct PostImageCanvas: View {
         Label("Link preview", systemImage: "link").font(.caption)
         if let title = card.title { Text(title).font(.headline) }
         if let summary = card.summary { Text(summary).font(.body) }
-        if card.image != nil { bitmap(.card(level), maximumHeight: 300) }
+        if card.image != nil { bitmap(.card(level), maximumHeight: Metrics.cardImageMaximumHeight) }
         Text(verbatim: PostCardGeometry.displayHost(card, url: card.url)).font(.caption)
           .fixedSize(horizontal: false, vertical: true)
       }

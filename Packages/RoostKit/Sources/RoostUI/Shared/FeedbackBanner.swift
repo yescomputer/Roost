@@ -39,9 +39,11 @@ struct FeedbackBanner: View {
   var tone = NoticeTone.failure
   /// Closes the notice; nil for one that stays until its own action or page ends it.
   let dismiss: (() -> Void)?
+  /// `.overMedia` where the notice floats over photos or video, as in the gallery.
+  var glass = FloatingGlass.regular
   @Environment(\.dynamicTypeSize) private var dynamicType
   var body: some View {
-    NoticeCardLayout(stacked: dynamicType.isAccessibilitySize, tone: tone) {
+    NoticeCardLayout(stacked: dynamicType.isAccessibilitySize, tone: tone, glass: glass) {
       Label {
         Text(verbatim: message).font(.callout)
       } icon: {
@@ -89,6 +91,7 @@ struct NoticeCardLayout<Message: View, Actions: View>: View {
   var stacked = false
   /// What the notice reports; its arrival, or a change to another tone, taps once in that tone.
   var tone: NoticeTone? = nil
+  var glass = FloatingGlass.regular
   @ViewBuilder let message: Message
   @ViewBuilder let actions: Actions
   var body: some View {
@@ -106,7 +109,7 @@ struct NoticeCardLayout<Message: View, Actions: View>: View {
         }
       }
     }
-    .floatingNoticeCard()
+    .floatingNoticeCard(glass)
     .modifier(NoticeFeedback(tone: tone))
   }
   private var stackedLayout: some View {
@@ -141,13 +144,13 @@ extension View {
   /// A bottom notice floats over the content as a glass card, like the floating tab bar under
   /// it: the same side margins, the floating panel's corner, and the glass's own edge and
   /// shadow. The text starts 16 pt in; the trailing × keeps about as much room to the edge
-  /// inside its 44 pt target.
-  func floatingNoticeCard() -> some View {
+  /// inside its 44 pt target. Over photos or video the card takes the `.overMedia` glass.
+  func floatingNoticeCard(_ glass: FloatingGlass = .regular) -> some View {
     let shape = RoundedRectangle(cornerRadius: ReadingStyle.floatingRadius, style: .continuous)
     return padding(.leading, ReadingStyle.groupGap).padding(.trailing, ReadingStyle.inlineGap)
       .padding(.vertical, ReadingStyle.lineGap)
       .frame(maxWidth: ReadingStyle.readingWidth)
-      .floatingGlass(in: shape)
+      .floatingGlass(in: shape, style: glass)
       .padding(.horizontal, ReadingStyle.pageInset).padding(.bottom, ReadingStyle.columnSpacing)
   }
 }

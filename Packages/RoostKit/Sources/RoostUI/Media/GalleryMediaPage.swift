@@ -80,13 +80,13 @@ struct GalleryMediaPage: View {
             .allowsHitTesting(false).accessibilityHidden(true)
           }
           if playback.phase == .preparing || playback.phase == .buffering {
-            ProgressView("Loading video…").allowsHitTesting(false)
+            GalleryLoadingIndicator(label: "Loading video…")
               .accessibilityIdentifier("gallery-buffering")
           }
         } else if selected, playback.phase == .failed {
           PageState(failure: Text("Video unavailable"), retry: RetryAction(perform: retry))
         } else {
-          PageState(loading: Text("Loading video…"))
+          GalleryLoadingIndicator(label: "Loading video…")
         }
       } else if let url = media.previewURL,
         let resource = try? ImageVariantResolver.resolve(url)
@@ -150,15 +150,6 @@ struct GalleryMediaPage: View {
         ContentUnavailableView("Media unavailable", systemImage: "photo")
       }
     }
-    .overlay(alignment: .top) {
-      if selected, media.kind == .video, playback.isHoldingPlaybackRate {
-        VideoHoldRateToast(rate: playback.activeHoldPlaybackRate)
-          .padding(.top, 20)
-          // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
-          .transition(
-            unsafe reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.96)))
-      }
-    }
     .sensoryFeedback(.selection, trigger: playback.activeHoldPlaybackRate)
     .onChange(of: selected) {
       if !selected {
@@ -171,6 +162,19 @@ struct GalleryMediaPage: View {
     .onDisappear {
       playback.endHoldPlaybackRate()
     }
+  }
+}
+
+/// A photo or video that is still loading: the spinner alone at the centre of the black canvas,
+/// with what is loading said to VoiceOver.
+struct GalleryLoadingIndicator: View {
+  let label: LocalizedStringKey
+  var body: some View {
+    ProgressView()
+      .controlSize(.large)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .allowsHitTesting(false)
+      .accessibilityLabel(Text(label))
   }
 }
 
@@ -226,16 +230,10 @@ struct GalleryMediaPage: View {
         GeometryReader { geometry in
           let size = geometry.size
           ZStack {
-            if displayedImage == nil {
-              Rectangle().fill(.quaternary)
-                .overlay {
-                  if phase == .failed {
-                    Image(systemName: "photo").foregroundStyle(.secondary)
-                  } else if phase == .loading {
-                    ProgressView()
-                  }
-                }
-                .allowsHitTesting(false)
+            // The gallery's black shows through while the photo loads, under the same spinner
+            // as a loading video; a failure shows only the retry over it.
+            if displayedImage == nil, phase == .loading {
+              GalleryLoadingIndicator(label: "Loading photo…")
             }
             GalleryZoomScrollView(
               image: displayedImage,

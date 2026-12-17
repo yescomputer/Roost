@@ -126,6 +126,8 @@ public struct RemoteImage: View {
 
 struct RemoteImageRetryButton: View {
   let padding: CGFloat
+  /// The gallery's controls respond to a press; a row's stay still (`FloatingGlass`).
+  var interactive = false
   let action: () -> Void
 
   var body: some View {
@@ -134,7 +136,8 @@ struct RemoteImageRetryButton: View {
       Label("Retry image", systemImage: "arrow.clockwise").labelStyle(.iconOnly)
         .font(.body.weight(.semibold)).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .frame(width: ReadingStyle.minimumTap, height: ReadingStyle.minimumTap)
-        .mediaBadge(in: Circle())
+        .foregroundStyle(.white)
+        .floatingGlass(in: Circle(), style: .overMedia, interactive: interactive)
         .contentShape(Circle())
         .accessibilityShowsLargeContentViewer()
     }

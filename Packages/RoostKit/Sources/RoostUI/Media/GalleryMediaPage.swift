@@ -266,9 +266,10 @@ struct GalleryMediaPage: View {
         }
         .ignoresSafeArea()
       }
-      .overlay(alignment: .topTrailing) {
+      // Centred, clear of the bars that sit over the photo's edges.
+      .overlay {
         if phase == .failed {
-          RemoteImageRetryButton(padding: 8) {
+          RemoteImageRetryButton(padding: 0, interactive: true) {
             retry &+= 1
           }
         }

@@ -55,9 +55,10 @@
     let playerView = NativeInlinePlayerView()
     let bufferingIndicator = UIActivityIndicatorView(style: .medium)
     let playControl = BoundedPostControl()
-    private let playBackdropLayer = CALayer()
+    private let playBackdrop = OverMediaGlassBackdrop()
+    private let retryBackdrop = OverMediaGlassBackdrop()
     private let altButton = UIButton(type: .system)
-    private let altPillView = UIView()
+    private let altPillView = OverMediaGlassBackdrop()
     private let altPillLabel = UILabel()
     let failureBanner = UIVisualEffectView(effect: UIBlurEffect(style: .regular))
     private let failureLabel = UILabel()
@@ -150,19 +151,15 @@
           UIImage.SymbolConfiguration(textStyle: .body).applying(
             UIImage.SymbolConfiguration(weight: .semibold))),
         for: .normal)
-      retryButton.backgroundColor = UIColor.black.withAlphaComponent(0.68)
-      retryButton.layer.borderColor = UIColor.white.withAlphaComponent(0.2).cgColor
-      retryButton.layer.borderWidth = 0.5
+      // Controls over media are glass; passive badges keep the dark fill (`FloatingGlass`).
+      retryButton.insertSubview(retryBackdrop, at: 0)
       retryButton.accessibilityIdentifier = "retry-image"
       retryButton.accessibilityLabel = String(localized: "Retry")
       retryButton.addTarget(self, action: #selector(handleRetryTap), for: .touchUpInside)
       retryButton.isHidden = true
       mediaContainerView.addSubview(retryButton)
 
-      playBackdropLayer.backgroundColor = UIColor.black.withAlphaComponent(0.68).cgColor
-      playBackdropLayer.borderColor = UIColor.white.withAlphaComponent(0.2).cgColor
-      playBackdropLayer.borderWidth = 0.5
-      playControl.layer.insertSublayer(playBackdropLayer, at: 0)
+      playControl.insertSubview(playBackdrop, at: 0)
       playControl.overrideUserInterfaceStyle = .dark
       playControl.contentStyle = .action
       playControl.horizontalPadding = 8
@@ -175,10 +172,6 @@
       altButton.addTarget(self, action: #selector(handleAltTap), for: .touchUpInside)
       altButton.isHidden = true
 
-      altPillView.backgroundColor = UIColor.black.withAlphaComponent(0.68)
-      altPillView.layer.borderColor = UIColor.white.withAlphaComponent(0.2).cgColor
-      altPillView.layer.borderWidth = 0.5
-      altPillView.isUserInteractionEnabled = false
       altButton.addSubview(altPillView)
 
       altPillLabel.font = MediaBadgeMetrics.font
@@ -572,7 +565,8 @@
         retryButton.frame = PostRowMetrics.mirroredRect(
           leadingX: w - retrySize - inset, y: inset, width: retrySize, height: retrySize,
           containerWidth: w, isRTL: isRTL)
-        retryButton.layer.cornerRadius = retrySize / 2
+        retryBackdrop.frame = retryButton.bounds
+        retryButton.sendSubviewToBack(retryBackdrop)
       }
 
       if !playControl.isHidden {
@@ -582,8 +576,8 @@
           leadingX: pad, y: mediaH - size.height - pad, width: size.width, height: size.height,
           containerWidth: w, isRTL: isRTL)
         playControl.frame = rect
-        playBackdropLayer.frame = playControl.bounds
-        playBackdropLayer.cornerRadius = playControl.bounds.height / 2
+        playBackdrop.frame = playControl.bounds
+        playControl.sendSubviewToBack(playBackdrop)
       }
 
       if !altButton.isHidden {
@@ -601,7 +595,6 @@
         altPillView.frame = CGRect(
           x: isRTL ? 0 : hitW - pill.width, y: hitH - pill.height,
           width: pill.width, height: pill.height)
-        altPillView.layer.cornerRadius = pill.height / 2
         altPillLabel.frame = CGRect(
           x: MediaBadgeMetrics.horizontalPadding, y: MediaBadgeMetrics.verticalPadding,
           width: ceil(textSize.width), height: ceil(textSize.height))

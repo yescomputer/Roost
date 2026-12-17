@@ -57,7 +57,6 @@ struct GalleryZoomAnchorModifier: ViewModifier {
 final class GalleryPresentationBridge {
   var isCurrentPhotoZoomed = false
   var hasInternalOverlay = false
-  var resetZoomButtonFrame: CGRect?
   weak var playback: GalleryPlaybackModel?
   var onSelectionChanged: ((MediaIdentity) -> Void)?
   var onRequestDismiss: (() -> Void)?
@@ -72,7 +71,6 @@ final class GalleryPresentationBridge {
 
   func notifySelectionChanged(_ id: MediaIdentity) {
     isCurrentPhotoZoomed = false
-    resetZoomButtonFrame = nil
     onSelectionChanged?(id)
   }
 

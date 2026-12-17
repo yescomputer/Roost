@@ -225,10 +225,11 @@ struct InlineMediaTile<Preview: View>: View {
         }
       }
       .fixedSize().disabled(!visible || !active || pool == nil)
-      .mediaBadge(in: Capsule()).padding(8)
+      // A control over the video: clear glass, unlike the passive badges (`FloatingGlass`).
+      .floatingGlass(in: Capsule(), style: .overMedia).padding(MediaBadgeMetrics.inset)
     #else
-      Text(controlTitle(elapsedSeconds: elapsedSeconds)).font(.caption.bold().monospacedDigit())
-        .padding(8).mediaBadge(in: Capsule()).padding(8)
+      Text(controlTitle(elapsedSeconds: elapsedSeconds)).mediaControlLabel()
+        .padding(MediaBadgeMetrics.inset)
     #endif
   }
 }

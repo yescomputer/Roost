@@ -8,6 +8,9 @@ struct MediaDescriptionButton: View {
   /// Where the badge sits in its 44 pt target: in the media's corner it hugs that corner, so the
   /// target reaches inward over the media; in a row of controls it is centred.
   var placement: Alignment = .bottomTrailing
+  /// Inside a glass capsule of controls (the gallery's bar) the capsule is its background, so
+  /// it is plain text there instead of glass inside glass.
+  var inCapsule = false
   @State private var showing = false
   var body: some View {
     if let description, !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -15,8 +18,14 @@ struct MediaDescriptionButton: View {
         showing = true
       } label: {
         // Capital Latin letters read better with a little tracking at badge size.
-        Text("ALT").tracking(0.4).mediaBadgeLabel()
-          .minimumTapTarget(alignment: placement)
+        Group {
+          if inCapsule {
+            Text("ALT").tracking(0.4).font(.subheadline.weight(.semibold))
+          } else {
+            Text("ALT").tracking(0.4).mediaControlLabel()
+          }
+        }
+        .minimumTapTarget(alignment: placement)
       }
       .buttonStyle(.plain).accessibilityIdentifier("media-alt-description")
       .sheet(isPresented: $showing) {

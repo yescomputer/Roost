@@ -148,11 +148,6 @@ struct MediaGalleryView: View {
         }
       #endif
       .toolbar { controls }
-      .overlay(alignment: .topTrailing) {
-        if canView, isPhoto, currentPhotoZoomed, !immersive {
-          photoResetZoomButton
-        }
-      }
       .overlay(alignment: .top) {
         if videoImmersive { videoOverlayControls }
       }
@@ -327,6 +322,15 @@ struct MediaGalleryView: View {
         requestDismiss()
       }
     }
+    // Resetting a zoomed photo sits in the bar's other corner, on the same row and glass as
+    // closing.
+    if canView, isPhoto, currentPhotoZoomed, !immersive {
+      ToolbarItem(placement: .primaryAction) {
+        Button("Reset zoom", systemImage: "1.magnifyingglass") { resetZoomToken &+= 1 }
+          .accessibilityShowsLargeContentViewer()
+          .accessibilityIdentifier("gallery-reset-zoom")
+      }
+    }
     if item.collection.count > 1 {
       ToolbarItem(placement: .principal) {
         Menu {
@@ -367,25 +371,17 @@ struct MediaGalleryView: View {
   #if os(iOS)
     private var galleryBottomBar: some View {
       FloatingGlassGroup {
-        HStack(spacing: 12) {
+        HStack(spacing: ReadingStyle.cardInset) {
           if hasLeadingBottomControls {
-            HStack(spacing: 8) {
-              leadingBottomControls
-            }
-            .padding(.horizontal, 10)
-            .floatingGlass(in: Capsule(), style: .overMedia)
+            galleryCapsule { leadingBottomControls }
           }
-          Spacer(minLength: 8)
+          Spacer(minLength: ReadingStyle.columnSpacing)
           if owns, let saver {
-            HStack(spacing: 4) {
-              trailingBottomControls(saver: saver)
-            }
-            .padding(.horizontal, 6)
-            .floatingGlass(in: Capsule(), style: .overMedia)
+            galleryCapsule { trailingBottomControls(saver: saver) }
           }
         }
         .padding(.horizontal, ReadingStyle.pageInset)
-        .padding(.vertical, 8)
+        .padding(.vertical, ReadingStyle.columnSpacing)
         // The bar is chrome over black: white controls, capped growth, and the large content
         // viewer on a long press instead.
         .foregroundStyle(.white).tint(.white)
@@ -393,11 +389,21 @@ struct MediaGalleryView: View {
       }
       .transition(.opacity)
     }
+    /// The gallery's two capsules of controls share one spacing and end padding, so they read as
+    /// one family; their glass answers a press.
+    private func galleryCapsule<Controls: View>(@ViewBuilder _ controls: () -> Controls)
+      -> some View
+    {
+      HStack(spacing: ReadingStyle.inlineGap) { controls() }
+        .padding(.horizontal, ReadingStyle.componentSpacing)
+        .floatingGlass(in: Capsule(), style: .overMedia, interactive: true)
+    }
   #endif
   @ViewBuilder private var leadingBottomControls: some View {
     if owns, item.media.alt?.isEmpty == false {
       MediaDescriptionButton(
-        description: item.media.alt, isImage: item.media.kind == .image, placement: .center)
+        description: item.media.alt, isImage: item.media.kind == .image, placement: .center,
+        inCapsule: true)
     }
     if item.media.kind == .image, !original.contains(item.media.id),
       imageQuality != .explicit(.original)
@@ -453,7 +459,9 @@ struct MediaGalleryView: View {
   }
   @ViewBuilder private func trailingBottomControls(saver: MediaSaver) -> some View {
     if sharing.preparing {
-      ProgressView("Preparing media…").minimumTapTarget()
+      // Only the spinner, so the capsule keeps its width; VoiceOver still names the work.
+      ProgressView().minimumTapTarget()
+        .accessibilityLabel(Text("Preparing media…"))
     } else {
       Button {
         sharing.prepare(
@@ -578,52 +586,32 @@ struct MediaGalleryView: View {
         requestDismiss()
       } label: {
         Label("Close", systemImage: "xmark").labelStyle(.iconOnly)
-          .minimumTapTarget().floatingGlass(in: Circle(), style: .overMedia)
+          .minimumTapTarget().floatingGlass(in: Circle(), interactive: true)
       }
       .keyboardShortcut(.cancelAction)
       .buttonStyle(.plain)
+      .accessibilityShowsLargeContentViewer()
       .accessibilityIdentifier("gallery-close-fullscreen")
       Spacer()
       Button {
         showsVideoTools = true
       } label: {
         Label("Show media controls", systemImage: "ellipsis").labelStyle(.iconOnly)
-          .minimumTapTarget().floatingGlass(in: Circle(), style: .overMedia)
+          .minimumTapTarget().floatingGlass(in: Circle(), interactive: true)
       }
       .buttonStyle(.plain)
+      .accessibilityShowsLargeContentViewer()
       .accessibilityIdentifier("gallery-show-controls")
     }
-    // AVKit owns its top transport row. Keep our exit/tools below it, without
-    // changing the player's viewport or replacing its system controls.
-    .padding(.horizontal, ReadingStyle.pageInset).padding(.top, 52)
-  }
-  private var photoResetZoomButton: some View {
-    Button {
-      resetZoomToken &+= 1
-    } label: {
-      Label("Reset zoom", systemImage: "arrow.down.right.and.arrow.up.left")
-        .labelStyle(.iconOnly)
-        .minimumTapTarget()
-        .floatingGlass(in: Circle(), style: .overMedia)
-    }
-    .buttonStyle(.plain)
+    // The same system glass as the bar's close button in the ordinary mode, so switching modes
+    // changes only where they sit. AVKit owns its top transport row; ours stay below it,
+    // without changing the player's viewport or replacing its system controls.
     .foregroundStyle(.white)
-    .tint(.white)
     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-    .accessibilityShowsLargeContentViewer()
-    .accessibilityIdentifier("gallery-reset-zoom")
-    .onGeometryChange(for: CGRect.self) {
-      $0.frame(in: .global)
-    } action: { frame in
-      bridge?.resetZoomButtonFrame = frame
-    }
-    .onDisappear {
-      bridge?.resetZoomButtonFrame = nil
-    }
-    .padding(.horizontal, ReadingStyle.pageInset)
-    .padding(.top, 8)
-    .transition(.opacity)
+    .padding(.horizontal, ReadingStyle.pageInset).padding(.top, Self.immersiveControlsTop)
   }
+  /// How far below the top the immersive video's controls sit: under AVKit's transport row.
+  private static let immersiveControlsTop: CGFloat = 52
   private func page(_ media: Media) -> some View {
     GalleryMediaPage(
       media: media, owner: item.owner, selection: item,

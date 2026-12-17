@@ -71,31 +71,31 @@ struct SearchPage: View {
   }
   var body: some View {
     Group {
-        if unsupportedFilter {
-          ContentUnavailableView {
-            Label("Search filter unavailable", systemImage: "slider.horizontal.3")
-          } description: {
-            Text("Choose a filter above or open this search on X.")
-          } actions: {
-            Button("Use Top results") {
-              unsupportedFilter = false
-              filter = .top
-              model.submit(text: text, filter: filter.queryFilter, account: account)
-            }
-            .emptyStateAction()
-            if let url = externalSearch {
-              Link("Open on X", destination: url)
-                .failureRetryStyle()
-                .environment(\.openURL, OpenURLAction { _ in .systemAction })
-            }
+      if unsupportedFilter {
+        ContentUnavailableView {
+          Label("Search filter unavailable", systemImage: "slider.horizontal.3")
+        } description: {
+          Text("Choose a filter above or open this search on X.")
+        } actions: {
+          Button("Use Top results") {
+            unsupportedFilter = false
+            filter = .top
+            model.submit(text: text, filter: filter.queryFilter, account: account)
           }
-        } else if let selection = model.selection {
-          SearchResultsStack(
-            selection: selection, reader: reading.reader, images: reading.images,
-            environment: reading.network.environment, seen: reading.seen)
-        } else {
-          idlePage
+          .emptyStateAction()
+          if let url = externalSearch {
+            Link("Open on X", destination: url)
+              .failureRetryStyle()
+              .environment(\.openURL, OpenURLAction { _ in .systemAction })
+          }
         }
+      } else if let selection = model.selection {
+        SearchResultsStack(
+          selection: selection, reader: reading.reader, images: reading.images,
+          environment: reading.network.environment, seen: reading.seen)
+      } else {
+        idlePage
+      }
     }
     // The six result types sit over the results as every page's segments do; when their titles
     // do not fit, or at accessibility sizes, they become the same menu picker as elsewhere.

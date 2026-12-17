@@ -123,7 +123,8 @@ struct SearchRefinementView: View {
         // Each date is one row: its name, then the compact date once it is on, then its switch.
         Section("Dates") {
           dateRow(
-            "From date", isOn: Binding(
+            "From date",
+            isOn: Binding(
               get: { draft.since != nil }, set: { draft.since = $0 ? since : nil })
           ) {
             DatePicker("From date", selection: $since, displayedComponents: .date)
@@ -131,7 +132,8 @@ struct SearchRefinementView: View {
               .onChange(of: since) { draft.since = since }
           }
           dateRow(
-            "Before date", isOn: Binding(
+            "Before date",
+            isOn: Binding(
               get: { draft.until != nil }, set: { draft.until = $0 ? until : nil })
           ) {
             DatePicker("Before date", selection: $until, displayedComponents: .date)

@@ -20,6 +20,7 @@ struct ListMembershipRequest: Identifiable {
     let collections: CollectionServices
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.readingServices.preferences) private var preferences
     @State private var model = TimelinePageModel()
     @State private var openedAt = ContinuousClock.now
     @State private var creating = false
@@ -139,14 +140,18 @@ struct ListMembershipRequest: Identifiable {
         }
       } label: {
         HStack(spacing: ReadingStyle.columnSpacing) {
-          VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) {
+          // The list's symbol, as its directory row shows it.
+          EntityIcon(symbol: "list.bullet", size: ReadingStyle.smallAvatar)
+          VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+            HStack(spacing: ReadingStyle.inlineGap) {
               Text(list.name).font(ReadingStyle.name)
-              if list.isPrivate == true { Image(systemName: "lock.fill").font(.caption) }
+              if list.isPrivate == true {
+                Image(systemName: "lock.fill").font(.caption).foregroundStyle(.secondary)
+              }
             }
             if let members = list.memberCount {
-              ReadingCount(value: members, noun: .members).font(.caption).foregroundStyle(
-                .secondary)
+              ReadingCount(value: members, noun: .members).font(ReadingStyle.metadata)
+                .foregroundStyle(.secondary)
             }
           }
           Spacer()
@@ -167,6 +172,10 @@ struct ListMembershipRequest: Identifiable {
           || !manager.canManage(list, owner: owner)
       )
       .accessibilityAddTraits(member == true ? .isSelected : [])
+      // A confirmed add or removal taps once, as a follow does.
+      .sensoryFeedback(trigger: member) { old, new in
+        old != nil && new != nil && preferences?.haptics != false ? .selection : nil
+      }
       .accessibilityIdentifier("list-membership-row")
     }
   }

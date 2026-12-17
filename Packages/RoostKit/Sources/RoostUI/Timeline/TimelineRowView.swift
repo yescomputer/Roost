@@ -322,7 +322,8 @@ struct TimelineRowView: View, Equatable {
               HStack(spacing: ReadingStyle.componentSpacing) {
                 Text(list.name).font(typography.name).lineLimit(1)
                 if list.isPrivate == true {
-                  Image(systemName: "lock.fill").font(typography.caption).foregroundStyle(.secondary)
+                  Image(systemName: "lock.fill").font(typography.caption).foregroundStyle(
+                    .secondary)
                 }
               }
               if let description = list.description {

@@ -73,7 +73,8 @@ struct ProfileEditorView: View {
                     .padding(
                       .top,
                       baseline.banner.isEmpty
-                        ? 0 : -(ReadingStyle.profileAvatar / 2 + EntityHeaderMetrics.pictureRing))
+                        ? 0 : -(ReadingStyle.profileAvatar / 2 + EntityHeaderMetrics.pictureRing)
+                    )
                     // The row has no inset so the banner reaches the edges; the avatar keeps it.
                     .padding(.leading, ReadingStyle.pageInset)
                     .accessibilityIdentifier("profile-edit-avatar-preview")

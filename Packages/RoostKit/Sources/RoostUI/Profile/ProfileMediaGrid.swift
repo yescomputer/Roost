@@ -42,16 +42,22 @@ struct ProfileMediaTile: View {
               request: request,
               loader: images, contentMode: .fill)
           } else {
-            Image(systemName: "photo").frame(maxWidth: .infinity, maxHeight: .infinity)
-              .background(.quaternary)
+            Image(systemName: "photo").font(.system(ReadingStyle.placeholderSymbolStyle))
+              .foregroundStyle(.secondary)
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+              .background(ReadingStyle.placeholderFill)
           }
         }
+        // One mark per fact: a video's length says it is a video, so the play mark is only for
+        // a video or GIF without one; several items add their count.
         .overlay(alignment: .bottomTrailing) {
-          if media.kind != .image || post.readingMedia.count > 1 {
+          let marksPlayback = media.kind != .image && !showsDuration(media)
+          if marksPlayback || post.readingMedia.count > 1 {
             HStack(spacing: ReadingStyle.inlineGap) {
-              if media.kind != .image { Image(systemName: "play.fill") }
+              if marksPlayback { Image(systemName: "play.fill") }
               if post.readingMedia.count > 1 {
                 Label("\(post.readingMedia.count)", systemImage: "square.on.square")
+                  .labelStyle(.readingInline)
               }
             }.mediaBadgeLabel()
               .padding(MediaBadgeMetrics.inset)
@@ -71,5 +77,12 @@ struct ProfileMediaTile: View {
           media: media, post: post, images: images,
           environment: environment, open: { open(media) }))
     }
+  }
+
+  /// Whether `VideoDurationBadge` shows this item's length.
+  private func showsDuration(_ media: Media) -> Bool {
+    media.kind == .video
+      && MediaDuration.remainingLabel(
+        milliseconds: media.durationMilliseconds, elapsedSeconds: nil) != nil
   }
 }

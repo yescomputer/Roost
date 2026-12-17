@@ -421,23 +421,23 @@ nonisolated enum ProfilePhotoEditorWork {
         || model.phase == .unavailable || model.phase == .changed || model.phase == .notSaved
       {
         VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
-            if session.preparing { StatusRow(working: Text("Preparing edited media…")) }
-            if model.busy { StatusRow(working: Text("Saving profile…")) }
-            if session.failed {
-              StatusRow(
-                tone: .failure,
-                Text("This photo could not be prepared. Choose a static photo and try again."))
-            }
-            if model.phase == .uncertain || model.phase == .unavailable || model.phase == .changed {
-              StatusRow(
-                tone: model.phase == .unavailable ? .failure : .unknown,
-                Text(
-                  "Return to the profile editor to review the current profile before another save."))
-            } else if model.phase == .notSaved {
-              StatusRow(
-                tone: .failure,
-                Text("The profile was not saved. Your edits are kept; try saving again."))
-            }
+          if session.preparing { StatusRow(working: Text("Preparing edited media…")) }
+          if model.busy { StatusRow(working: Text("Saving profile…")) }
+          if session.failed {
+            StatusRow(
+              tone: .failure,
+              Text("This photo could not be prepared. Choose a static photo and try again."))
+          }
+          if model.phase == .uncertain || model.phase == .unavailable || model.phase == .changed {
+            StatusRow(
+              tone: model.phase == .unavailable ? .failure : .unknown,
+              Text(
+                "Return to the profile editor to review the current profile before another save."))
+          } else if model.phase == .notSaved {
+            StatusRow(
+              tone: .failure,
+              Text("The profile was not saved. Your edits are kept; try saving again."))
+          }
         }
         .pageStatusBarLayout()
       }

@@ -70,7 +70,8 @@
         }
         .frame(
           maxHeight: verticalSizeClass == .compact
-            ? PhotoCropMetrics.compactHeight : ReadingStyle.mediaMaximumHeight)
+            ? PhotoCropMetrics.compactHeight : ReadingStyle.mediaMaximumHeight
+        )
         .onChange(of: dragging) { if !dragging { activeHandle = nil } }
     }
 

@@ -176,7 +176,8 @@
       .disabled(!switchingEnabled)
       .accessibilityLabel(Text("Switch to \(label)"))
       .accessibilityValue(
-        shortcut.action == .openPanel ? Text("Needs attention") : Text(verbatim: ""))
+        shortcut.action == .openPanel ? Text("Needs attention") : Text(verbatim: "")
+      )
       .accessibilityIdentifier("drawer-account-\(shortcut.id.userID)")
     }
 
@@ -312,7 +313,8 @@
         .frame(
           maxWidth: .infinity,
           minHeight: primary ? DrawerMetrics.primaryRowHeight : ReadingStyle.minimumTap,
-          alignment: .leading)
+          alignment: .leading
+        )
         .contentShape(Rectangle())
       }
       .buttonStyle(.plain).foregroundStyle(.primary)

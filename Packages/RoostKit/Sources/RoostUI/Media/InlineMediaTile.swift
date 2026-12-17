@@ -85,11 +85,18 @@ struct InlineMediaTile<Preview: View>: View {
           .accessibilityIdentifier("post-media-open")
           .pointerHighlight(lift: true)
           .modifier(GalleryZoomAnchorModifier(identity: zoomIdentity, scope: zoomScope))
+          #if canImport(UIKit)
+            .overlay {
+              if playback.player != nil, playback.phase != .failed {
+                InlinePlayerSurface(model: playback).id(playback.generation)
+                .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
+                .mediaHairline()
+                .opacity(playback.firstFrameReady ? 1 : 0)
+                .allowsHitTesting(false)
+              }
+            }
+          #endif
         #if canImport(UIKit)
-          if playback.player != nil {
-            InlinePlayerSurface(model: playback).id(playback.generation)
-              .opacity(playback.firstFrameReady ? 1 : 0).allowsHitTesting(false)
-          }
           if playback.phase == .preparing || playback.phase == .buffering {
             ProgressView().accessibilityLabel("Loading video…")
               .accessibilityIdentifier("inline-media-buffering").allowsHitTesting(false)
@@ -429,12 +436,15 @@ struct InlineMediaTile<Preview: View>: View {
     }
   }
 
-  @MainActor private struct InlinePlayerSurface: UIViewRepresentable {
+  @MainActor struct InlinePlayerSurface: UIViewRepresentable {
     let model: InlinePlaybackModel
     func makeCoordinator() -> Coordinator { Coordinator(model: model, token: model.generation) }
     func makeUIView(context: Context) -> PlayerView {
       let view = PlayerView()
-      view.backgroundColor = .clear
+      view.backgroundColor = .black
+      view.isOpaque = true
+      view.playerLayer?.backgroundColor = UIColor.black.cgColor
+      view.playerLayer?.videoGravity = .resizeAspect
       view.playerLayer?.player = model.player
       if let layer = view.playerLayer { context.coordinator.observe(layer) }
       return view

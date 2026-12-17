@@ -49,7 +49,7 @@
 
     let mediaContainerView = UIView()
     private let openControl = UIControl()
-    private let imageView = UIImageView()
+    let imageView = UIImageView()
     private let placeholderIcon = UIImageView()
     private let retryButton = UIButton(type: .system)
     let playerView = NativeInlinePlayerView()
@@ -285,6 +285,8 @@
             registeredPlaybackCoordinator?.requestDeferredEvaluation()
           }
           playerView.detach()
+          playerView.isHidden = true
+          imageView.isHidden = false
         }
         let model = playbackModel ?? InlinePlaybackModel()
         playbackModel = model
@@ -335,6 +337,7 @@
       }
       playerView.detach()
       playerView.isHidden = true
+      imageView.isHidden = false
       bufferingIndicator.stopAnimating()
     }
 
@@ -342,6 +345,7 @@
       tearDownResources()
       config = nil
       imageView.image = nil
+      imageView.isHidden = false
       placeholderIcon.isHidden = true
       retryButton.isHidden = true
       altButton.isHidden = true

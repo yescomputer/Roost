@@ -18,8 +18,10 @@
 
     override init(frame: CGRect) {
       super.init(frame: frame)
-      backgroundColor = .clear
+      backgroundColor = .black
+      isOpaque = true
       isUserInteractionEnabled = false
+      playerLayer?.backgroundColor = UIColor.black.cgColor
       playerLayer?.videoGravity = .resizeAspect
     }
 
@@ -175,6 +177,7 @@
       playbackModel = nil
       playerView.detach()
       playerView.isHidden = true
+      imageView.isHidden = false
       bufferingIndicator.stopAnimating()
       playControl.isHidden = true
       failureBanner.isHidden = true
@@ -211,13 +214,17 @@
         visible && active && model.isPausedByUser
         && model.presents(media, owner: cfg.post.owner, context: cfg.playbackContext)
 
-      if let player = model.player {
+      let showsVideoFrame: Bool
+      if let player = model.player, model.phase != .failed {
         playerView.attach(player: player, generation: model.generation, model: model)
-        playerView.isHidden = !model.firstFrameReady
+        showsVideoFrame = model.firstFrameReady
+        playerView.isHidden = !showsVideoFrame
       } else {
         playerView.detach()
+        showsVideoFrame = false
         playerView.isHidden = true
       }
+      imageView.isHidden = showsVideoFrame
 
       if model.phase == .preparing || model.phase == .buffering {
         bufferingIndicator.startAnimating()

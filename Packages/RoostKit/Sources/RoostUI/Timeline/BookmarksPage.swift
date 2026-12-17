@@ -6,6 +6,7 @@ struct BookmarksPage: View {
   let account: AccountRef
   let reading: ReadingServices
   @Environment(\.timelinePageVisible) private var pageVisible
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @FocusState private var searchFocused: Bool
   @State private var text = ""
   @State private var search: BookmarkSearchModel
@@ -15,51 +16,56 @@ struct BookmarksPage: View {
     _search = State(initialValue: BookmarkSearchModel(owner: account))
   }
   var body: some View {
-    VStack(spacing: 0) {
-      if search.source != .server {
-        LocalRequestCooldownNotice(cooldown: search.cooldown, bar: true)
-      }
-      BookmarkSearchSourceBanner(
-        source: search.source, cooldownWaiting: search.cooldown.waiting, retry: submit,
-        searchAgain: searchOnXAgain)
-      ZStack {
+    ZStack {
+      TimelinePageView(
+        query: QueryIdentity(account: account.id, timeline: .bookmarks),
+        account: account, reader: reading.reader, images: reading.images,
+        environment: reading.network.environment, seen: reading.seen,
+        model: search.library, showsLoadedSearch: false
+      )
+      .ownsNavigationChrome(false)
+      .useLoadedContentOnly(search.source != .library)
+      .opacity(search.source == .server ? 0 : 1)
+      .allowsHitTesting(search.source != .server).accessibilityHidden(search.source == .server)
+      .environment(\.timelinePageVisible, pageVisible && search.source != .server)
+      if search.source == .server, let query = search.serverQuery {
+        let generation = search.generation
         TimelinePageView(
-          query: QueryIdentity(account: account.id, timeline: .bookmarks),
-          account: account, reader: reading.reader, images: reading.images,
-          environment: reading.network.environment, seen: reading.seen,
-          model: search.library, showsLoadedSearch: false
+          query: query, account: account, reader: reading.reader, images: reading.images,
+          environment: reading.network.environment, seen: reading.seen, model: search.server,
+          showsLoadedSearch: false
         )
         .ownsNavigationChrome(false)
-        .useLoadedContentOnly(search.source != .library)
-        .opacity(search.source == .server ? 0 : 1)
-        .allowsHitTesting(search.source != .server).accessibilityHidden(search.source == .server)
-        .environment(\.timelinePageVisible, pageVisible && search.source != .server)
-        if search.source == .server, let query = search.serverQuery {
-          let generation = search.generation
-          TimelinePageView(
-            query: query, account: account, reader: reading.reader, images: reading.images,
-            environment: reading.network.environment, seen: reading.seen, model: search.server,
-            showsLoadedSearch: false
-          )
-          .ownsNavigationChrome(false)
-          .id(generation)
-          .onChange(of: search.server.phase) {
-            search.serverChanged(generation: generation, owner: account)
-          }
-          .onChange(of: search.server.state?.loads, initial: true) {
-            search.serverChanged(generation: generation, owner: account)
-          }
-          .onChange(of: search.server.awaitingRefresh) {
-            search.serverChanged(generation: generation, owner: account)
-          }
-          .onChange(of: search.server.state?.lastRefresh) {
-            search.serverChanged(generation: generation, owner: account)
-          }
-          .onChange(of: search.server.cooldown.until) {
-            search.serverChanged(generation: generation, owner: account)
-          }
+        .id(generation)
+        .onChange(of: search.server.phase) {
+          search.serverChanged(generation: generation, owner: account)
+        }
+        .onChange(of: search.server.state?.loads, initial: true) {
+          search.serverChanged(generation: generation, owner: account)
+        }
+        .onChange(of: search.server.awaitingRefresh) {
+          search.serverChanged(generation: generation, owner: account)
+        }
+        .onChange(of: search.server.state?.lastRefresh) {
+          search.serverChanged(generation: generation, owner: account)
+        }
+        .onChange(of: search.server.cooldown.until) {
+          search.serverChanged(generation: generation, owner: account)
         }
       }
+    }
+    // The search's source and any wait sit over the results as status bars, under which the
+    // rows scroll, as every timeline's statuses do; they are not a block above the list.
+    .pageStatusBars(edge: .top) {
+      VStack(spacing: 0) {
+        if search.source != .server {
+          LocalRequestCooldownNotice(cooldown: search.cooldown, bar: true)
+        }
+        BookmarkSearchSourceBanner(
+          source: search.source, cooldownWaiting: search.cooldown.waiting, retry: submit,
+          searchAgain: searchOnXAgain)
+      }
+      .animation(ReadingStyle.motion(reduced: reduceMotion), value: search.source)
     }
     .stackedTimelineNavigation(
       query: search.source == .server

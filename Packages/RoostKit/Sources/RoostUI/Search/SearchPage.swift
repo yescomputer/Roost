@@ -131,8 +131,7 @@ struct SearchPage: View {
         } label: {
           Label("Advanced search", systemImage: "slider.horizontal.3")
         }
-        // A secondary tool: it reads in the label color, not the accent.
-        .tint(.primary)
+        .secondaryToolbarTool()
         .accessibilityIdentifier("search-refinements")
       }
     }

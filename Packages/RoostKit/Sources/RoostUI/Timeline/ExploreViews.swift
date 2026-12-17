@@ -44,28 +44,19 @@ struct ExplorePage: View {
   var body: some View {
     VStack(spacing: 0) {
       if let value = model.value, let selected = model.selection {
-        if value.segments.count > 1 {
-          // The current value of a menu is what a tap changes, so it takes the accent.
-          Menu {
-            Picker("Explore segment", selection: Binding(get: { selected.id }, set: model.select)) {
-              ForEach(value.segments) { segment in
-                Text(verbatim: segment.label).tag(segment.id)
-              }
-            }
-          } label: {
-            MenuValueLabel { Text(verbatim: selected.label) }
-          }.accessibilityIdentifier("explore-segments")
-        } else if selected.label.localizedCaseInsensitiveCompare(String(localized: "Explore"))
-          != .orderedSame
-        {
-          // A lone section only says its name when the title doesn't already.
-          Text(verbatim: selected.label).font(.headline).frame(minHeight: ReadingStyle.minimumTap)
-        }
+        // The section choice pins over the posts as every timeline page's section controls do,
+        // under the bar's scroll edge, instead of standing apart above the list.
         TimelinePageView(
           query: query(value, selected),
           account: account, reader: reading.reader, images: reading.images,
           environment: reading.network.environment, seen: reading.seen, model: timeline
         )
+        .sectionControls(
+          id: SectionsToken(segments: value.segments.map { [$0.id, $0.label] }, selected: selected.id)
+        ) {
+          ExploreSegmentControl(
+            segments: value.segments, selected: selected, select: model.select)
+        }
         TrendFeedbackHistoryView(model: reading.explore?.feedback, owner: account)
       } else if model.loading {
         PageState(loading: Text("Loading…"))
@@ -96,13 +87,13 @@ struct ExplorePage: View {
           } label: {
             Label("Explore settings", systemImage: "gearshape")
           }
-          .tint(.primary)
+          .secondaryToolbarTool()
           .accessibilityIdentifier("open-explore-settings")
         }
       }
       ToolbarItem(placement: .primaryAction) {
         Button("Refresh", systemImage: "arrow.clockwise") { Task { await refresh() } }
-          .tint(.primary)
+          .secondaryToolbarTool()
           .disabled(model.loading).accessibilityIdentifier("explore-refresh")
       }
     }
@@ -110,6 +101,10 @@ struct ExplorePage: View {
     .task(id: account) {
       await model.loadIfNeeded(owner: account, source: reading.explore?.source)
     }
+  }
+  private struct SectionsToken: Hashable {
+    let segments: [[String]]
+    let selected: String
   }
   private func load() async { await model.load(owner: account, source: reading.explore?.source) }
   /// Reads the sections again, then the shown section's posts in place.
@@ -119,6 +114,32 @@ struct ExplorePage: View {
       timeline.owns(query: query(value, selected), account: account)
     else { return }
     await timeline.refresh()
+  }
+}
+
+/// Explore's sections: a menu that shows the chosen one in the accent (colour rule 3). A lone
+/// section only says its name when the page title doesn't already.
+private struct ExploreSegmentControl: View {
+  let segments: [ExploreSegment]
+  let selected: ExploreSegment
+  let select: (String) -> Void
+  var body: some View {
+    if segments.count > 1 {
+      Menu {
+        Picker("Explore segment", selection: Binding(get: { selected.id }, set: select)) {
+          ForEach(segments) { segment in
+            Text(verbatim: segment.label).tag(segment.id)
+          }
+        }
+      } label: {
+        MenuValueLabel { Text(verbatim: selected.label) }
+      }.accessibilityIdentifier("explore-segments")
+    } else if selected.label.localizedCaseInsensitiveCompare(String(localized: "Explore"))
+      != .orderedSame
+    {
+      Text(verbatim: selected.label).font(.subheadline.weight(.semibold))
+        .frame(minHeight: ReadingStyle.minimumTap)
+    }
   }
 }
 
@@ -183,6 +204,7 @@ struct NewsStoryView: View {
     }.navigationTitle("News story")
       .toolbar {
         Button("Refresh", systemImage: "arrow.clockwise") { Task { await refresh() } }
+          .secondaryToolbarTool()
           .disabled(model.loading).accessibilityIdentifier("news-story-refresh")
       }
       // Coming back from a pushed post or profile keeps the story and its place.
@@ -230,19 +252,21 @@ struct ConnectPeopleView: View {
   let reading: ReadingServices
   @State private var creators = false
   var body: some View {
-    VStack(spacing: 0) {
+    TimelinePageView(
+      query: QueryIdentity(
+        account: account.id, timeline: .connectPeople, child: creators ? "creators" : nil),
+      account: account, reader: reading.reader, images: reading.images,
+      environment: reading.network.environment, seen: reading.seen
+    )
+    // Pinned over the people as section controls, as on every other timeline page.
+    .sectionControls(id: creators) {
       Picker("People", selection: $creators) {
         Text("Suggested for you").tag(false)
         Text("Creators for you").tag(true)
-      }.categoryPickerStyle().frame(minHeight: ReadingStyle.minimumTap).padding(.bottom, 4)
-        .readingColumn()
+      }.categoryPickerStyle()
         .accessibilityIdentifier("connect-people-tabs")
-      TimelinePageView(
-        query: QueryIdentity(
-          account: account.id, timeline: .connectPeople, child: creators ? "creators" : nil),
-        account: account, reader: reading.reader, images: reading.images,
-        environment: reading.network.environment, seen: reading.seen)
-    }.navigationTitle("Discover people")
+    }
+    .navigationTitle("Discover people")
   }
 }
 

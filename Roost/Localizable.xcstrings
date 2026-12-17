@@ -2529,6 +2529,22 @@
         }
       }
     },
+    "Before saving, Roost reads the timeline once with this account to check that it can show it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before saving, Roost reads the timeline once with this account to check that it can show it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存前，Roost 会用这个账号读取一次时间线，确认可以显示。"
+          }
+        }
+      }
+    },
     "Best available quality": {
       "localizations": {
         "en": {
@@ -2897,18 +2913,18 @@
         }
       }
     },
-    "Browse X above to discover read-only timeline feeds": {
+    "Browse X above to find timelines to add": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Browse X above to discover read-only timeline feeds"
+            "value": "Browse X above to find timelines to add"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在上方浏览 X 页面以发现只读时间线源"
+            "value": "在上方浏览 X，找到要添加的时间线"
           }
         }
       }
@@ -3085,22 +3101,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "停止添加"
-          }
-        }
-      }
-    },
-    "Captured read queries": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Captured read queries"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已捕获的只读请求"
           }
         }
       }
@@ -5884,7 +5884,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "自定义源浏览"
+            "value": "查找自定义源"
           }
         }
       }
@@ -6045,22 +6045,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "截止时间"
-          }
-        }
-      }
-    },
-    "Decoded page": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Decoded page"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "解析结果"
           }
         }
       }
@@ -6852,7 +6836,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "发现用户"
+            "value": "发现账号"
           }
         }
       }
@@ -8161,6 +8145,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "首帧 P95 上界（秒）"
+          }
+        }
+      }
+    },
+    "First page": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First page"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第一页"
           }
         }
       }
@@ -11072,7 +11072,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在加载空间…"
+            "value": "正在载入音频空间…"
           }
         }
       }
@@ -11168,7 +11168,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在载入历史…"
+            "value": "正在载入浏览历史…"
           }
         }
       }
@@ -12561,22 +12561,6 @@
         }
       }
     },
-    "Native pipeline preview": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Native pipeline preview"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "原生管线试读"
-          }
-        }
-      }
-    },
     "Needs destination authorization": {
       "localizations": {
         "en": {
@@ -13521,22 +13505,6 @@
         }
       }
     },
-    "No read queries captured yet.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No read queries captured yet."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "尚未捕获到只读请求。"
-          }
-        }
-      }
-    },
     "No reading history": {
       "localizations": {
         "en": {
@@ -13789,6 +13757,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "还没有连续帖"
+          }
+        }
+      }
+    },
+    "No timelines found yet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No timelines found yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有找到时间线"
           }
         }
       }
@@ -14449,22 +14433,6 @@
         }
       }
     },
-    "Only read-only GraphQL query parameters are kept. Cookies, headers, tokens, and write operations are stripped automatically.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only read-only GraphQL query parameters are kept. Cookies, headers, tokens, and write operations are stripped automatically."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅保留只读 GraphQL 查询参数；Cookie、请求头、令牌和写操作均会自动剥离。"
-          }
-        }
-      }
-    },
     "Only replies": {
       "localizations": {
         "en": {
@@ -14673,18 +14641,18 @@
         }
       }
     },
-    "Open a list, topic, community, or search above — read-only GraphQL timeline requests appear here automatically.": {
+    "Open a list, topic, community or search above. Timelines the page reads appear here.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open a list, topic, community, or search above — read-only GraphQL timeline requests appear here automatically."
+            "value": "Open a list, topic, community or search above. Timelines the page reads appear here."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在上方打开列表、话题、社区或搜索，只读 GraphQL 时间线请求会自动显示在这里。"
+            "value": "在上方打开列表、话题、社区或搜索，页面读取的时间线会显示在这里。"
           }
         }
       }
@@ -15148,7 +15116,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "页面无法加载。"
+            "value": "无法载入页面。"
           }
         }
       }
@@ -17997,6 +17965,22 @@
         }
       }
     },
+    "Reading the timeline…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the timeline…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取时间线…"
+          }
+        }
+      }
+    },
     "Recent app events": {
       "localizations": {
         "en": {
@@ -18200,7 +18184,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新加载"
+            "value": "重新载入"
           }
         }
       }
@@ -18824,7 +18808,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重命名订阅源"
+            "value": "重命名自定义源"
           }
         }
       }
@@ -19385,6 +19369,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "申请"
+          }
+        }
+      }
+    },
+    "Request details": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Request details"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求详情"
           }
         }
       }
@@ -20045,6 +20045,22 @@
         }
       }
     },
+    "Roost can show this timeline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost can show this timeline"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost 可以显示这条时间线"
+          }
+        }
+      }
+    },
     "Roost checks the list again and discards the saved operation without uploading or changing it.": {
       "localizations": {
         "en": {
@@ -20061,22 +20077,6 @@
         }
       }
     },
-    "Roost executes a single read through the account’s native pipeline to verify URT timeline compatibility before saving.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Roost executes a single read through the account’s native pipeline to verify URT timeline compatibility before saving."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存前 Roost 会通过该账号的原生请求管线执行一次试读，以确认 URT 时间线兼容性。"
-          }
-        }
-      }
-    },
     "Roost isn't allowed to add to Photos. You can allow it in Settings.": {
       "localizations": {
         "en": {
@@ -20089,6 +20089,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Roost 没有添加到“照片”的权限，可以在“设置”中允许。"
+          }
+        }
+      }
+    },
+    "Roost keeps only the parameters of requests that read. Cookies, headers, tokens and anything that writes are never kept.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost keeps only the parameters of requests that read. Cookies, headers, tokens and anything that writes are never kept."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost 只保留读取类请求的参数，不保留 Cookie、请求头、令牌和任何写入操作。"
           }
         }
       }
@@ -20249,22 +20265,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "示例作者"
-          }
-        }
-      }
-    },
-    "Sanitized query": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sanitized query"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "脱敏查询参数"
           }
         }
       }
@@ -23737,22 +23737,6 @@
         }
       }
     },
-    "Testing timeline read…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Testing timeline read…"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在试读时间线…"
-          }
-        }
-      }
-    },
     "Testing with sample post…": {
       "localizations": {
         "en": {
@@ -26281,22 +26265,6 @@
         }
       }
     },
-    "This query did not return a URT timeline that Roost can render.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This query did not return a URT timeline that Roost can render."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "该请求未返回 Roost 可渲染的 URT 时间线。"
-          }
-        }
-      }
-    },
     "This removes %@, its saved API key from Keychain, and its cached translations.": {
       "localizations": {
         "en": {
@@ -26405,6 +26373,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "此报告包含多个应用版本的数据。"
+          }
+        }
+      }
+    },
+    "This request did not return a timeline Roost can show.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This request did not return a timeline Roost can show."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法显示这条时间线：该请求没有返回 Roost 可以显示的内容。"
           }
         }
       }
@@ -26785,6 +26769,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法载入时间线。已保留你的置顶选择。"
+          }
+        }
+      }
+    },
+    "Timelines found": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timelines found"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找到的时间线"
+          }
+        }
+      }
+    },
+    "Timelines found · %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timelines found · %lld"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找到的时间线 · %lld"
           }
         }
       }
@@ -27296,7 +27312,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "趋势反馈不可用。"
+            "value": "无法使用趋势反馈。"
           }
         }
       }
@@ -28717,22 +28733,6 @@
         }
       }
     },
-    "Verified URT timeline": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verified URT timeline"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已验证 URT 时间线"
-          }
-        }
-      }
-    },
     "Verified account": {
       "localizations": {
         "en": {
@@ -28824,7 +28824,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "验证订阅源"
+            "value": "验证自定义源"
           }
         }
       }

@@ -19,7 +19,6 @@
   }
 
   struct TimelineSnifferSheet: View {
-    @Environment(\.readingDisplay.accent) private var readingAccent
     let owner: AccountRef
     let service: AccountService
     let model: CustomTimelinesModel
@@ -30,7 +29,6 @@
     @State private var controller: WebTimelineSnifferController?
     @State private var syntheticCandidates: [SniffedTimelineCandidate] = []
     @State private var prepared = false
-    @State private var selectedCandidate: SniffedTimelineCandidate?
 
     private var displayedCandidates: [SniffedTimelineCandidate] {
       let raw =
@@ -45,7 +43,6 @@
       NavigationStack {
         VStack(spacing: 0) {
           presetStrip
-          Divider()
           browserRegion
             .frame(maxWidth: .infinity)
             .frame(height: 250)
@@ -62,10 +59,11 @@
           ToolbarItem(placement: .primaryAction) {
             Button("Reload", systemImage: "arrow.clockwise") { reloadCurrentPreset() }
               .labelStyle(.iconOnly)
+              .secondaryToolbarTool()
               .accessibilityIdentifier("sniffer-reload")
           }
         }
-        .navigationDestination(item: $selectedCandidate) { candidate in
+        .navigationDestination(for: SniffedTimelineCandidate.self) { candidate in
           SniffedCandidateInspectorView(
             candidate: candidate, owner: owner, model: model
           ) { saved in
@@ -86,38 +84,23 @@
       .accessibilityIdentifier("timeline-sniffer-sheet")
     }
 
+    /// The pages to start from, in Home's glass strip: one look for every row of choices that
+    /// floats over a page.
     private var presetStrip: some View {
-      ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: ReadingStyle.columnSpacing) {
-          ForEach(WebTimelineSnifferPreset.allCases) { item in
-            let selected = preset == item
-            Button {
-              choosePreset(item)
-            } label: {
-              Text(presetLabel(item))
-                .font(.subheadline.weight(selected ? .semibold : .regular))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(
-                  Capsule().fill(
-                    selected ? readingAccent.opacity(0.16) : Color.secondary.opacity(0.1))
-                )
-                .foregroundStyle(selected ? readingAccent : Color.primary)
-                // A plain button answers taps on its label only, so the 44 pt target is there.
-                .frame(minHeight: ReadingStyle.minimumTap).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("sniffer-preset-" + item.rawValue)
-          }
-        }
-        .padding(.horizontal, ReadingStyle.pageInset)
-        .padding(.vertical, 4)
-      }
+      FeedStrip(
+        items: WebTimelineSnifferPreset.allCases.map { item in
+          FeedStrip.Item(
+            id: item, title: Text(presetLabel(item)),
+            identifier: "sniffer-preset-" + item.rawValue)
+        },
+        selection: Binding(get: { preset }, set: choosePreset)
+      )
+      .padding(.vertical, ReadingStyle.inlineGap)
     }
 
     @ViewBuilder private var browserRegion: some View {
       if model.syntheticCandidates != nil {
-        VStack(spacing: 10) {
+        VStack(spacing: ReadingStyle.columnSpacing) {
           HStack(spacing: ReadingStyle.componentSpacing) {
             Image(systemName: "lock.fill").foregroundStyle(.secondary)
             Text(verbatim: preset.url.absoluteString)
@@ -127,19 +110,20 @@
             Spacer()
           }
           .padding(.horizontal, ReadingStyle.pageInset)
-          .padding(.top, 10)
+          .padding(.top, PageStatusBarMetrics.verticalPadding)
           Spacer()
           Image(systemName: "antenna.radiowaves.left.and.right")
             .font(.largeTitle)
             .foregroundStyle(.tint)
-          Text("Browse X above to discover read-only timeline feeds")
+          Text("Browse X above to find timelines to add")
             .font(.footnote)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
             .padding(.horizontal, ReadingStyle.pageInset)
           Spacer()
         }
-        .background(Color(uiColor: .secondarySystemBackground))
+        // Where the web page would be: the placeholder fill media and cards use before loading.
+        .background(ReadingStyle.placeholderFill)
       } else if let controller {
         let state = controller.state
         if state.failure == .tls {
@@ -180,47 +164,36 @@
         Section {
           if displayedCandidates.isEmpty {
             PageState(
-              empty: Text("No read queries captured yet."),
+              empty: Text("No timelines found yet"),
               systemImage: "dot.radiowaves.left.and.right",
               description: Text(
-                "Open a list, topic, community, or search above — read-only GraphQL timeline requests appear here automatically."
+                "Open a list, topic, community or search above. Timelines the page reads appear here."
               ))
           } else {
             ForEach(displayedCandidates) { candidate in
-              Button {
-                selectedCandidate = candidate
-              } label: {
-                HStack(spacing: 10) {
-                  VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: candidate.suggestedTitle)
-                      .font(.body.weight(.medium))
-                      .foregroundStyle(.primary)
-                    // The row opens the candidate; its details are values, not links.
-                    Text(verbatim: candidate.operationName)
-                      .font(.caption.monospaced())
-                      .foregroundStyle(.secondary)
-                    Text(verbatim: candidate.parameterSummary)
-                      .font(.caption2.monospaced())
-                      .foregroundStyle(.secondary)
-                      .lineLimit(2)
-                  }
-                  Spacer()
-                  Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+              // A row that opens the candidate: the system's disclosure row and chevron.
+              NavigationLink(value: candidate) {
+                VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+                  Text(verbatim: candidate.suggestedTitle)
+                  // The request's name and parameters, for whoever checks what Roost will read.
+                  Text(verbatim: candidate.operationName)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                  Text(verbatim: candidate.parameterSummary)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
                 }
-                .contentShape(Rectangle())
               }
-              .buttonStyle(.plain)
               .accessibilityIdentifier("sniffer-candidate-" + candidate.operationName)
             }
           }
         } header: {
           HStack {
-            Text("Captured read queries")
-            if !displayedCandidates.isEmpty {
-              Text(verbatim: "(\(displayedCandidates.count))")
-                .foregroundStyle(.secondary)
+            if displayedCandidates.isEmpty {
+              Text("Timelines found")
+            } else {
+              Text("Timelines found · \(displayedCandidates.count)")
             }
             Spacer()
             if !displayedCandidates.isEmpty {
@@ -231,7 +204,7 @@
           }
         } footer: {
           Text(
-            "Only read-only GraphQL query parameters are kept. Cookies, headers, tokens, and write operations are stripped automatically."
+            "Roost keeps only the parameters of requests that read. Cookies, headers, tokens and anything that writes are never kept."
           )
         }
       }
@@ -346,7 +319,8 @@
             .accessibilityIdentifier("sniffer-pin-home")
         }
 
-        Section("Sanitized query") {
+        // What Roost will send, for whoever wants to check it; the names are X's own.
+        Section("Request details") {
           LabeledContent("Operation") {
             Text(verbatim: candidate.operationName)
               .font(.caption.monospaced())
@@ -360,11 +334,11 @@
 
         Section {
           if testing {
-            StatusRow(working: Text("Testing timeline read…"))
+            StatusRow(working: Text("Reading the timeline…"))
           } else if let preview {
-            StatusRow(tone: .success, Text("Verified URT timeline"))
+            StatusRow(tone: .success, Text("Roost can show this timeline"))
               .accessibilityIdentifier("sniffer-preview-verified")
-            LabeledContent("Decoded page") {
+            LabeledContent("First page") {
               Text("\(preview.postCount) posts · \(preview.entryCount) entries")
             }
             LabeledContent("Pagination") {
@@ -385,7 +359,7 @@
           } else if previewFailed {
             StatusRow(
               tone: .failure,
-              Text("This query did not return a URT timeline that Roost can render.")
+              Text("This request did not return a timeline Roost can show.")
             )
             .accessibilityIdentifier("sniffer-preview-error")
           }
@@ -397,13 +371,13 @@
           .disabled(testing || saving)
           .accessibilityIdentifier("sniffer-test-read")
         } header: {
-          Text("Native pipeline preview")
+          Text("Preview")
         } footer: {
           if let saveError {
             StatusRow(tone: .failure, Text(verbatim: saveError))
           } else {
             Text(
-              "Roost executes a single read through the account’s native pipeline to verify URT timeline compatibility before saving."
+              "Before saving, Roost reads the timeline once with this account to check that it can show it."
             )
           }
         }
@@ -412,7 +386,7 @@
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .confirmationAction) {
-          Button("Save") {
+          Button("Save", role: .confirm) {
             Task { await saveSource() }
           }
           .disabled(!canSave)

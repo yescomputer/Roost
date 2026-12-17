@@ -618,6 +618,10 @@ extension View {
       .frame(maxWidth: ReadingStyle.readingWidth, alignment: .leading).frame(maxWidth: .infinity)
   }
 
+  /// A secondary tool in a bar, such as Refresh, a page's settings or its options menu, reads
+  /// in the label colour; the accent stays with the bar's confirming action (colour rule 1).
+  func secondaryToolbarTool() -> some View { tint(.primary) }
+
   /// A tap target that reaches 13 pt above and below small text (44 pt around a footnote line)
   /// without adding to the layout, so the line keeps its own height.
   /// A control that ends a line keeps its text at the line's end with `.trailing`.

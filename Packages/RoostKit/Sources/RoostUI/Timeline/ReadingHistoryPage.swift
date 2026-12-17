@@ -143,7 +143,7 @@ struct ReadingHistoryView: View {
         } label: {
           Label("History options", systemImage: "ellipsis")
         }
-        .tint(.primary)
+        .secondaryToolbarTool()
         .disabled(model.changing)
         .accessibilityIdentifier("history-options")
       }

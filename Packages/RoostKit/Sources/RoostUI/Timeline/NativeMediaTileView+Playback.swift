@@ -338,8 +338,8 @@
         running ? "pause.fill" : "play.fill", emphasized: true)
       let titleChanged = playControl.title(for: .normal) != title
       if titleChanged { playControl.setTitle(title, for: .normal) }
+      playControl.tintsTitle = true
       playControl.setTint(.white)
-      playControl.setTitleColor(.white, for: .normal)
       playControl.accessibilityIdentifier = "inline-media-play"
       playControl.accessibilityLabel = name
       if symChanged || titleChanged {

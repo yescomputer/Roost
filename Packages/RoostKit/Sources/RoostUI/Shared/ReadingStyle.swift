@@ -486,6 +486,14 @@ struct MenuValueLabel<Value: View>: View {
   }
 }
 
+/// A link in post text while it is pressed: the accent at this opacity behind each line of the
+/// link, a little past the glyphs, with a corner smaller than a badge's so it hugs the text.
+nonisolated enum LinkPressHighlight {
+  static let opacity: CGFloat = 0.14
+  static let cornerRadius: CGFloat = 4
+  static let outset = CGSize(width: 2, height: 1)
+}
+
 /// Reading actions occupy their full visible 44 pt row, without nearby-button hit expansion.
 struct ReadingActionButton: View {
   @Environment(\.readingDisplay.accent) private var readingAccent

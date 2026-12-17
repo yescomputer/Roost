@@ -326,7 +326,7 @@
       case .retainedFeedback(let position):
         if let feedback = environment.postActions.timelineFeedback {
           TimelineFeedbackControls(position: position, model: feedback)
-            .padding()
+            .padding(.vertical, ReadingStyle.rowTop)
             .readingColumn()
             .accessibilityIdentifier("feedback-retained-undo")
         }
@@ -350,7 +350,7 @@
           placeholder: payload.placeholder,
           scope: payload.scope
         )
-        .padding(.top, 12)
+        .padding(.top, ReadingStyle.rowTop)
         .readingColumn()
 
       case .localSearchHeader(let payload):
@@ -363,9 +363,10 @@
               "\(payload.matchingCount) of \(payload.loadedCount) loaded community posts")
           }
         }
-        .font(.caption)
+        .font(.footnote)
         .foregroundStyle(.secondary)
-        .padding(.vertical)
+        .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap)
+        .padding(.vertical, ReadingStyle.rowTop)
         .readingColumn()
 
       case .earlierWindowFallback(let payload):
@@ -507,17 +508,16 @@
           .frame(maxWidth: .infinity, minHeight: max(200, visibleViewportHeight))
 
       case .publishedReplyNotice(let reply):
-        Button {
-          dependencies.onOpenPublishedReply(reply)
-        } label: {
-          HStack {
-            Text("Your reply was published")
-            Spacer(minLength: 0)
-            Text("View post")
-          }.minimumTapTarget()
+        // A status with its action: the confirmation reads as one, and only "View post" acts,
+        // so only it takes the accent.
+        HStack(spacing: ReadingStyle.columnSpacing) {
+          StatusRow(tone: .success, Text("Your reply was published"))
+          PageStatusBarButton("View post", identifier: "published-reply-link") {
+            dependencies.onOpenPublishedReply(reply)
+          }
         }
+        .frame(minHeight: ReadingStyle.minimumTap)
         .readingColumn()
-        .accessibilityIdentifier("published-reply-link")
 
       case .inlineLoading:
         DelayedLoadingIndicator()
@@ -591,14 +591,16 @@
           load: dependencies.onLoadOlder
         )
         .disabled(payload.disabled)
-        .padding(.vertical)
+        .padding(.vertical, ReadingStyle.rowTop)
         .readingColumn()
 
       case .laterWindow(let disabled):
+        // Centred at 44 pt with the same space around it as the earlier-window and next-page
+        // controls, so every paging control in the list lines up.
         Button("Load later results", action: dependencies.onLoadLaterWindow)
           .buttonStyle(.bordered)
-          .frame(maxWidth: .infinity)
-          .padding(.vertical)
+          .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap)
+          .padding(.vertical, ReadingStyle.rowTop)
           .readingColumn()
           .disabled(disabled)
           .accessibilityIdentifier("timeline-later-window")
@@ -609,7 +611,9 @@
         )
         .font(.footnote)
         .foregroundStyle(.secondary)
-        .padding(.vertical)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, ReadingStyle.rowTop)
         .readingColumn()
         .accessibilityIdentifier("post-interaction-visibility")
       }

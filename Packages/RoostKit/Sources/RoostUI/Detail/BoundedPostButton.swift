@@ -31,6 +31,9 @@
     var emphasized = false
     /// A small mark on the symbol's corner, such as a result that is still unknown.
     var badge: String? = nil
+    /// The title takes the tint as the symbol does, as on a control laid over media; action bar
+    /// counts stay a step quieter than their symbols.
+    var tintsTitle = false
     /// Choices the control offers as a native menu, on a tap and on a long press alike; the
     /// control keeps its exact bounds.
     var menu: [BoundedPostMenuItem]? = nil
@@ -63,6 +66,7 @@
       view.contentAlignment = contentAlignment
       view.titleSize = titleSize
       view.pressFeedback = pressFeedback
+      view.tintsTitle = tintsTitle
       view.setMenu(menu)
       let enabled = isEnabled && !pending
       if view.isEnabled != enabled { view.isEnabled = enabled }
@@ -217,6 +221,7 @@
     private var menuHandlers: [() -> Void] = []
     var onPress: (() -> Void)?
     var pressFeedback = false
+    var tintsTitle = false
     private var pendingDim: Task<Void, Never>?
     private var pending = false
     /// The last press, so only a selection the reader just asked for bounces.
@@ -379,6 +384,7 @@
       menuHandlers = []
       pressedAt = nil
       pressFeedback = false
+      tintsTitle = false
       setPending(false)
       setBadge(nil)
       if isSelected { isSelected = false }
@@ -442,7 +448,7 @@
         tintColor = UIColor(tint)
       }
       let titleTint =
-        contentStyle == .reading
+        contentStyle == .reading || tintsTitle
         ? tintColor : symbol == nil ? UIColor(tint) : Self.actionTitleColor
       if titleColor(for: .normal) != titleTint { setTitleColor(titleTint, for: .normal) }
     }

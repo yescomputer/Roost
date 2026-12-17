@@ -210,7 +210,7 @@ struct InlineMediaTile<Preview: View>: View {
         image: running ? "pause.fill" : "play.fill", tint: .white,
         pending: false, selected: running, identifier: "inline-media-play",
         name: playbackName,
-        horizontalPadding: 8
+        horizontalPadding: MediaBadgeMetrics.horizontalPadding, emphasized: true, tintsTitle: true
       ) {
         if running {
           playback.markManualPause()

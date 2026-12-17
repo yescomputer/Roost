@@ -315,9 +315,13 @@ private struct PostTextLinkAccessibilityActions: ViewModifier {
 
     override func draw(_ rect: CGRect) {
       guard let activeTarget, let cg = UIGraphicsGetCurrentContext() else { return }
-      cg.setFillColor(UIColor.tintColor.withAlphaComponent(0.14).cgColor)
+      cg.setFillColor(
+        UIColor.tintColor.withAlphaComponent(LinkPressHighlight.opacity).cgColor)
       for linkRect in activeTarget.rects {
-        let path = UIBezierPath(roundedRect: linkRect.insetBy(dx: -2, dy: -1), cornerRadius: 4)
+        let path = UIBezierPath(
+          roundedRect: linkRect.insetBy(
+            dx: -LinkPressHighlight.outset.width, dy: -LinkPressHighlight.outset.height),
+          cornerRadius: LinkPressHighlight.cornerRadius)
         cg.addPath(path.cgPath)
       }
       cg.fillPath()

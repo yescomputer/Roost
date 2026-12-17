@@ -84,7 +84,10 @@ extension TimelinePageView {
           refreshFeedback &+= 1
         }
       }
-      .sensoryFeedback(.success, trigger: refreshFeedback)
+      // Haptics follow the reader's setting, as every other tap and result does.
+      .sensoryFeedback(trigger: refreshFeedback) { _, _ in
+        readingPreferences?.haptics == false ? nil : .success
+      }
   }
 
   func pageLifecycle<Content: View>(_ content: Content, renderingID: UUID) -> some View {
@@ -626,6 +629,8 @@ private struct TimelineNewPostsOverlay: View {
   let keyboardDepth: Int
   let reduceMotion: Bool
   let jumpToNewPosts: () -> Void
+  @Environment(\.readingServices.preferences) private var preferences
+  @State private var jumps = 0
 
   private var showsNewPostsNotice: Bool {
     guard model.hasNewPosts, onScreen, exposureEnabled, keyboardDepth == 0,
@@ -640,7 +645,10 @@ private struct TimelineNewPostsOverlay: View {
   var body: some View {
     VStack(spacing: 0) {
       if showsNewPostsNotice {
-        Button(action: jumpToNewPosts) {
+        Button {
+          jumps &+= 1
+          jumpToNewPosts()
+        } label: {
           Label {
             if model.newPostCount == 1 {
               Text("1 new post")
@@ -657,6 +665,10 @@ private struct TimelineNewPostsOverlay: View {
         // posts scroll on behind it with no bar of its own.
         .buttonStyle(.glassProminent).controlSize(.large)
         .accessibilityIdentifier("timeline-new-posts")
+        // A light tap as the list jumps, when the reader has haptics on.
+        .sensoryFeedback(trigger: jumps) { _, _ in
+          preferences?.haptics == false ? nil : .impact(weight: .light)
+        }
         .background {
           GeometryReader { proxy in
             Color.clear.preference(

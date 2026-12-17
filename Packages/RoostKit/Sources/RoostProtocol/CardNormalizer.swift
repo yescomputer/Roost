@@ -110,7 +110,31 @@ extension NormalizationState {
     }
     return .value(
       PostCard(
-        kind: kind, url: url, title: title, summary: summary, image: image, targetID: targetID))
+        kind: kind, url: url, title: title, summary: summary, image: image, targetID: targetID,
+        domain: cardDomain(bindings)))
+  }
+
+  /// The site name a card shows instead of its `t.co` host: `vanity_url`, else `domain`. Only a
+  /// bare host survives, lowercased and without `www.`; it is display text, never a target.
+  private mutating func cardDomain(_ bindings: [String: JSONValue]) -> String? {
+    for key in ["vanity_url", "domain"] {
+      guard let value = cardString(bindings[key], key: key) else { continue }
+      if let host = Self.displayDomain(value) { return host }
+      issue(.invalidItem, ["card", key])
+    }
+    return nil
+  }
+
+  static func displayDomain(_ raw: String) -> String? {
+    var host = raw.trimmingCharacters(in: .whitespaces).lowercased()
+    if host.hasPrefix("www.") { host.removeFirst(4) }
+    guard host.utf8.count <= 253, host.contains("."), !host.hasPrefix("."), !host.hasSuffix("."),
+      !host.contains(".."),
+      host.unicodeScalars.allSatisfy({
+        CharacterSet.alphanumerics.contains($0) || $0 == "." || $0 == "-"
+      })
+    else { return nil }
+    return host
   }
 
   private mutating func cardTargetID(_ raw: JSONValue?, key: String) -> String? {

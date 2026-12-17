@@ -73,7 +73,7 @@ struct PostReadingPage: View {
         // The order a tap changes, drawn as the profile's post order and Explore's segments.
         MenuValueLabel { Text(title(current)) }.font(.subheadline)
       }.accessibilityIdentifier("post-reply-sort")
-    }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+    }.frame(maxWidth: .infinity, alignment: .leading)
   }
   private func title(_ order: ReplySort) -> LocalizedStringKey {
     switch order {

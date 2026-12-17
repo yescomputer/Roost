@@ -26,6 +26,20 @@ nonisolated enum ReadingDateFormat: Equatable, Sendable {
     format.timeZone = calendar.timeZone
     return date.formatted(format)
   }
+  /// A focused post's time, then its date in digits, as X's post page shows them.
+  static func timeAndDate(_ date: Date, locale: Locale = .current, calendar: Calendar = .current)
+    -> String
+  {
+    var time = Date.FormatStyle().hour().minute()
+    var day = Date.FormatStyle().year().month(.defaultDigits).day()
+    time.locale = locale
+    time.calendar = calendar
+    time.timeZone = calendar.timeZone
+    day.locale = locale
+    day.calendar = calendar
+    day.timeZone = calendar.timeZone
+    return "\(date.formatted(time)) · \(date.formatted(day))"
+  }
   static func narrowRelative(_ date: Date, locale: Locale) -> Date.AnchoredRelativeFormatStyle {
     Date.AnchoredRelativeFormatStyle(
       anchor: date, allowedFields: [.minute, .hour, .day], presentation: .named,
@@ -44,6 +58,20 @@ nonisolated enum ReadingDateFormat: Equatable, Sendable {
       calendar.dateComponents([.year, .month, .day], from: date) == parts
     else { return nil }
     return absolute(date, locale: locale, calendar: calendar)
+  }
+}
+
+/// A focused post's time and date, in the viewer's calendar and time zone.
+struct ReadingTimeAndDate: View {
+  let date: Date
+  @Environment(\.locale) private var locale
+  @Environment(\.calendar) private var calendar
+  @Environment(\.timeZone) private var timeZone
+  var body: some View {
+    var shownCalendar = calendar
+    shownCalendar.timeZone = timeZone
+    return Text(
+      verbatim: ReadingDateFormat.timeAndDate(date, locale: locale, calendar: shownCalendar))
   }
 }
 

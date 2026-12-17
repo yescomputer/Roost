@@ -264,7 +264,8 @@ struct TimelineRowView: View, Equatable {
       BookmarkRemovalNotice(post: post, rowStateItem: rowStateItem).id(post.id)
     }
     if postSection != .articleHeader, query.timeline == .post, post.id?.postID == query.owner {
-      FocalReplyOrderControl()
+      // Its 44 pt target sets the gap under the footer's hairline instead of adding to it.
+      FocalReplyOrderControl().padding(.top, -layout.moduleSpacing)
     }
   }
   @ViewBuilder private func nonPostChildView(

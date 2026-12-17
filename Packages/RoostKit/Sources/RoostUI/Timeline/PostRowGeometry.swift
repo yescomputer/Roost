@@ -72,6 +72,42 @@ nonisolated enum PostRowMetrics {
     isAccessibilitySize ? 0 : ReadingStyle.avatar + ReadingLayout(density).columnSpacing
   }
 
+  static let footnoteCountSpacing: CGFloat = 3
+  static let footnoteSeparatorSpacing: CGFloat = 4
+
+  /// The width of footnote segments ("12K Views") joined by spaced dots, as the focused post's
+  /// time line draws them, with each number semibold.
+  @MainActor static func footnoteSegmentsWidth(
+    _ segments: [(number: String?, text: String)], dynamicType: DynamicTypeSize
+  ) -> CGFloat {
+    #if canImport(UIKit)
+      let size = UIFont.preferredFont(
+        forTextStyle: .footnote,
+        compatibleWith: UITraitCollection(
+          preferredContentSizeCategory: UIContentSizeCategory(dynamicType))
+      ).pointSize
+      let regular = UIFont.systemFont(ofSize: size)
+      let semibold = UIFont.systemFont(ofSize: size, weight: .semibold)
+    #else
+      let size = NSFont.preferredFont(forTextStyle: .footnote).pointSize
+      let regular = NSFont.systemFont(ofSize: size)
+      let semibold = NSFont.systemFont(ofSize: size, weight: .semibold)
+    #endif
+    func measure(_ text: String, _ font: Any) -> CGFloat {
+      ceil((text as NSString).size(withAttributes: [.font: font]).width)
+    }
+    let separator = measure("·", regular) + 2 * footnoteSeparatorSpacing
+    var total: CGFloat = 0
+    for (index, segment) in segments.enumerated() {
+      if index > 0 { total += separator }
+      if let number = segment.number {
+        total += measure(number, semibold) + footnoteCountSpacing
+      }
+      total += measure(segment.text, regular)
+    }
+    return total
+  }
+
   static func headerMenuTrailingReservation(showsHeaderMenu: Bool) -> CGFloat {
     showsHeaderMenu ? headerMenuGlyph + headerMenuGap : 0
   }
@@ -223,6 +259,11 @@ nonisolated enum PostCardGeometry {
         || card.summary?.isEmpty == false
     else { return nil }
     return url
+  }
+
+  /// The site a card names: its display domain, else the link's host (often `t.co`).
+  static func displayHost(_ card: PostCard, url: URL) -> String {
+    card.domain ?? url.host ?? url.absoluteString
   }
 
   /// Resolves the rendered card kind (large-image cards step down to summary when sharing a post

@@ -150,7 +150,7 @@
       let titleFont = UIFont(descriptor: titleDesc, size: 0)
       let footnote = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traitCollection)
 
-      let hostText = destination.host ?? destination.absoluteString
+      let hostText = PostCardGeometry.displayHost(card, url: destination)
       let a11yParts = [card.title, card.summary, hostText].compactMap { value -> String? in
         guard let value, !value.isEmpty else { return nil }
         return value

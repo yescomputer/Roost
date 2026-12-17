@@ -66,76 +66,158 @@ extension TimelinePostView {
       content: .media(media.id))
   }
 
-  /// Time, then the actions, then who reposted, quoted or liked, then a hairline above the
-  /// replies. The counts sit below the bar, so a first like or repost, or undoing the last
-  /// one, never moves the bar under the finger. The bar has the same actions in the same
-  /// columns as a timeline row, ending on the bookmark; the more menu is in the header.
+  /// Time, views and the counts that open who reposted, quoted or liked, then the actions and
+  /// a hairline above the replies. The counts sit above the bar, apart from its targets, so a
+  /// first like or repost never moves the bar under the finger. The bar has the same actions in
+  /// the same columns as a timeline row, ending on the bookmark; the more menu is in the header.
   var detailFooter: some View {
-    VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
-      if let date = post.createdAt {
-        ReadingDate(date: date, exact: true, includesTime: true)
-          .font(.footnote).foregroundStyle(.secondary).textSelection(.disabled)
-      }
+    VStack(alignment: .leading, spacing: 0) {
+      detailMetadata
       PostActionBar(post: post)
-      interactionCounts
-      Divider()
-    }.font(.callout).padding(.top, 12)
+      Divider().padding(.top, 4)
+    }
   }
-  /// The focused post's counts that open who quoted, reposted or (on the account's own post)
-  /// liked it, so those lists are one tap away rather than in the menu. Quotes show even when
-  /// their list can't open, since the action bar has no quote count.
-  @ViewBuilder var interactionCounts: some View {
-    let reposts = post.counts[.reposts].flatMap { $0 > 0 ? $0 : nil }
-    let likes = isOwnPost ? post.counts[.likes].flatMap { $0 > 0 ? $0 : nil } : nil
-    let opensReposts = reposts != nil && postInteractionDirectories.contains(.reposts)
-    let opensLikes = likes != nil && postInteractionDirectories.contains(.likes)
-    if post.visibleQuoteCount != nil || opensReposts || opensLikes, let id = post.id {
-      let layout =
-        dynamicType.isAccessibilitySize
-        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-        : AnyLayout(HStackLayout(spacing: 16))
-      layout {
-        if let reposts, opensReposts {
-          interactionCount(
-            reposts, label: reposts == 1 ? "Repost (count)" : "Reposts",
-            identifier: "post-repost-count"
-          ) { openRoute?.open(.postInteractions(id, .reposts)) }
-        }
-        if let quotes = post.visibleQuoteCount {
-          let label = Self.quotesLabel(quotes)
-          if postInteractionDirectories.contains(.quotes) {
-            interactionCount(quotes, label: label, identifier: "post-quote-count") {
-              openRoute?.open(.postInteractions(id, .quotes))
+
+  /// One line as on X: "9:55 PM · 12/17/2026 · 34K Views · 16 Reposts · 3 Quotes". When the
+  /// counts do not fit beside the time they take a second line; accessibility sizes stack all.
+  /// A line with counts is 44 pt tall, so their targets need no room of their own.
+  @ViewBuilder var detailMetadata: some View {
+    let counts = detailCounts
+    let views = post.counts[.views].flatMap { $0 > 0 ? $0 : nil }
+    let hasTimeLine = post.createdAt != nil || views != nil
+    if hasTimeLine || !counts.isEmpty {
+      Group {
+        if dynamicType.isAccessibilitySize {
+          VStack(alignment: .leading, spacing: 0) {
+            timeAndViews(views).frame(minHeight: PostRowMetrics.headerMenuHitSize)
+            ForEach(counts) { detailCountView($0) }
+          }
+        } else if counts.isEmpty || !hasTimeLine
+          || detailMetadataFitsOneLine(views: views, counts: counts)
+        {
+          HStack(spacing: 4) {
+            timeAndViews(views)
+            ForEach(Array(counts.enumerated()), id: \.element.id) { index, count in
+              if index > 0 || hasTimeLine { separatorDot }
+              detailCountView(count)
             }
-          } else {
-            HStack {
-              ReadingCount(value: quotes)
-              Text(label)
+          }
+          .frame(minHeight: PostRowMetrics.headerMenuHitSize)
+        } else {
+          VStack(alignment: .leading, spacing: 0) {
+            // Over a line of 44 pt targets the time keeps the room it has on its own.
+            timeAndViews(views).padding(.top, 12)
+            HStack(spacing: 4) {
+              ForEach(Array(counts.enumerated()), id: \.element.id) { index, count in
+                if index > 0 { separatorDot }
+                detailCountView(count)
+              }
             }
           }
         }
-        if let likes, opensLikes {
-          interactionCount(
-            likes, label: likes == 1 ? "Like (count)" : "Likes", identifier: "post-like-count"
-          ) { openRoute?.open(.postInteractions(id, .likes)) }
+      }
+      .font(.footnote).foregroundStyle(.secondary)
+      .textSelection(.disabled)
+    }
+  }
+
+  /// Whether the time, views and counts fit one line of the column, measured as they are drawn.
+  func detailMetadataFitsOneLine(views: Int?, counts: [DetailCount]) -> Bool {
+    let style = preferences?.countDisplay ?? .compact
+    var segments: [(number: String?, text: String)] = []
+    if let date = post.createdAt {
+      segments.append((nil, ReadingDateFormat.timeAndDate(date, locale: locale)))
+    }
+    if let views {
+      segments.append(
+        (
+          ReadingCountFormat.string(views, style: style, locale: locale),
+          views == 1 ? String(localized: "View (count)") : String(localized: "Views (count)")
+        ))
+    }
+    for count in counts {
+      segments.append(
+        (ReadingCountFormat.string(count.value, style: style, locale: locale), count.title))
+    }
+    // A couple of points spare for rounding, so a line that only just fits never truncates.
+    return PostRowMetrics.footnoteSegmentsWidth(segments, dynamicType: dynamicType) + 2 <= width
+  }
+
+  @ViewBuilder func timeAndViews(_ views: Int?) -> some View {
+    if post.createdAt != nil || views != nil {
+      HStack(spacing: 4) {
+        if let date = post.createdAt { ReadingTimeAndDate(date: date) }
+        if let views {
+          if post.createdAt != nil { separatorDot }
+          countLabel(
+            views,
+            title: views == 1
+              ? String(localized: "View (count)") : String(localized: "Views (count)"))
         }
       }
     }
   }
-  static func quotesLabel(_ count: Int) -> LocalizedStringKey {
-    count == 1 ? "Quote (count)" : "Quotes"
+
+  struct DetailCount: Identifiable {
+    let id: String
+    let value: Int
+    let title: String
+    let action: (() -> Void)?
   }
-  func interactionCount(
-    _ value: Int, label: LocalizedStringKey, identifier: String,
-    action: @escaping () -> Void
-  ) -> some View {
-    Button(action: action) {
-      HStack {
-        ReadingCount(value: value)
-        Text(label)
-      }
-      .minimumTapTarget()
-    }.buttonStyle(.plain).accessibilityIdentifier(identifier)
+
+  /// The focused post's counts that open who quoted, reposted or (on the account's own post)
+  /// liked it, so those lists are one tap away rather than in the menu. Quotes show even when
+  /// their list can't open, since the action bar has no quote count.
+  var detailCounts: [DetailCount] {
+    guard let id = post.id else { return [] }
+    var counts: [DetailCount] = []
+    if let reposts = post.counts[.reposts], reposts > 0,
+      postInteractionDirectories.contains(.reposts)
+    {
+      counts.append(
+        DetailCount(
+          id: "post-repost-count", value: reposts,
+          title: reposts == 1
+            ? String(localized: "Repost (count)") : String(localized: "Reposts")
+        ) { openRoute?.open(.postInteractions(id, .reposts)) })
+    }
+    if let quotes = post.visibleQuoteCount {
+      counts.append(
+        DetailCount(
+          id: "post-quote-count", value: quotes,
+          title: quotes == 1 ? String(localized: "Quote (count)") : String(localized: "Quotes"),
+          action: postInteractionDirectories.contains(.quotes)
+            ? { openRoute?.open(.postInteractions(id, .quotes)) } : nil))
+    }
+    if isOwnPost, let likes = post.counts[.likes], likes > 0,
+      postInteractionDirectories.contains(.likes)
+    {
+      counts.append(
+        DetailCount(
+          id: "post-like-count", value: likes,
+          title: likes == 1 ? String(localized: "Like (count)") : String(localized: "Likes")
+        ) { openRoute?.open(.postInteractions(id, .likes)) })
+    }
+    return counts
+  }
+
+  @ViewBuilder func detailCountView(_ count: DetailCount) -> some View {
+    if let action = count.action {
+      Button(action: action) {
+        countLabel(count.value, title: count.title)
+          .frame(minHeight: PostRowMetrics.headerMenuHitSize).contentShape(Rectangle())
+      }.buttonStyle(.plain).accessibilityIdentifier(count.id)
+    } else {
+      countLabel(count.value, title: count.title)
+    }
+  }
+
+  /// The number reads in the primary colour and the noun stays quiet, as on X.
+  func countLabel(_ value: Int, title: String) -> some View {
+    HStack(spacing: PostRowMetrics.footnoteCountSpacing) {
+      ReadingCount(value: value).fontWeight(.semibold).foregroundStyle(.primary)
+      Text(verbatim: title)
+    }
   }
   func resolveTranslationSnapshot() -> PostTranslationSnapshot {
     PostTranslationSnapshot.resolve(
@@ -187,48 +269,16 @@ extension TimelinePostView {
       .padding(.vertical, -overlap)
   }
   static let translationOverhang: CGFloat = PostRowMetrics.translationOverhang
-  /// What acts on the text that was read sits in one quiet row under it.
-  @ViewBuilder func readingActions(_ translationSnapshot: PostTranslationSnapshot) -> some View {
-    if hasReadingActions(translationSnapshot) {
-      Group {
-        if dynamicType.isAccessibilitySize {
-          VStack(alignment: .leading, spacing: 0) {
-            readingActionControls(translationSnapshot)
-          }
-        } else {
-          ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 12) {
-              readingActionControls(translationSnapshot)
-            }
-            .fixedSize(horizontal: true, vertical: false)
-            VStack(alignment: .leading, spacing: 0) {
-              readingActionControls(translationSnapshot)
-            }
-          }
-        }
-      }.font(.footnote)
+  /// Opening the edit history sits in one quiet row under the text; copying a translation sits
+  /// on the translation's own line instead.
+  @ViewBuilder var readingActions: some View {
+    if canOpenEditHistory {
+      editHistoryButton(inline: true).buttonStyle(.plain).font(.footnote)
     }
-  }
-  func hasReadingActions(_ translationSnapshot: PostTranslationSnapshot) -> Bool {
-    translationSnapshot.copyableFocalTranslation != nil || canOpenEditHistory
   }
   var canOpenEditHistory: Bool {
     editHistoryAvailable && !post.readOnlyHistory && post.available
       && post.editHistory?.versions.last != nil
-  }
-  @ViewBuilder func readingActionControls(_ translationSnapshot: PostTranslationSnapshot)
-    -> some View
-  {
-    if let translated = translationSnapshot.copyableFocalTranslation {
-      ReadingActionButton(
-        title: String(localized: "Copy translation"), image: "doc.on.doc",
-        identifier: "post-translation-copy"
-      ) {
-        ReadingClipboard.copy(translated)
-      }
-      .buttonStyle(.plain)
-    }
-    if canOpenEditHistory { editHistoryButton(inline: true).buttonStyle(.plain) }
   }
 
   /// A shown translation names its source beside the link back to the original.
@@ -265,16 +315,52 @@ extension TimelinePostView {
       .accessibilityIdentifier("post-translation-failed")
     case .idle, .translated:
       if let result = translationSnapshot.shownTranslation {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
+        // The focused post copies its translation from the same line; when the three do not
+        // fit, the copy link takes its own line below.
+        let source = HStack(alignment: .firstTextBaseline, spacing: 4) {
           Text(Self.translatedBy(result, locale: locale)).foregroundStyle(.secondary)
             .accessibilityIdentifier("post-translation")
-          Text(verbatim: "·").foregroundStyle(.secondary).accessibilityHidden(true)
+          separatorDot
           translationToggle(String(localized: "Show original"))
+        }
+        if let translated = translationSnapshot.copyableFocalTranslation {
+          let sourceTitle = String(localized: Self.translatedBy(result, locale: locale))
+          if !dynamicType.isAccessibilitySize,
+            PostRowMetrics.footnoteSegmentsWidth(
+              [
+                (nil, sourceTitle), (nil, String(localized: "Show original")),
+                (nil, String(localized: "Copy translation")),
+              ], dynamicType: dynamicType) + 2 <= width
+          {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+              source
+              separatorDot
+              copyTranslationButton(translated)
+            }
+          } else {
+            VStack(alignment: .leading, spacing: 0) {
+              source
+              copyTranslationButton(translated)
+            }
+          }
+        } else {
+          source
         }
       } else if translationSnapshot.canTranslate {
         translationToggle(String(localized: "Show translation"))
       }
     }
+  }
+  var separatorDot: some View {
+    Text(verbatim: "·").foregroundStyle(.secondary).accessibilityHidden(true)
+  }
+  func copyTranslationButton(_ translated: String) -> some View {
+    ReadingActionButton(
+      title: String(localized: "Copy translation"), identifier: "post-translation-copy"
+    ) {
+      ReadingClipboard.copy(translated)
+    }
+    .buttonStyle(.plain)
   }
   func translationToggle(_ title: String) -> some View {
     ReadingActionButton(title: title, identifier: expanded ? "translate" : "preview-translate") {

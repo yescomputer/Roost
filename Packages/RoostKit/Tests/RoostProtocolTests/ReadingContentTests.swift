@@ -427,4 +427,45 @@ struct ReadingContentTests {
     #expect(malformed.body?.blocks.first?.embeddedPost == nil)
   }
 
+  @Test func linkCardsNameTheirSiteFromTheVanityURLAndNeverTakeItAsATarget() throws {
+    let url = try #require(
+      Bundle.module.url(
+        forResource: "summary_large_image", withExtension: "json", subdirectory: "Fixtures/Cards"))
+    let fixture = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: url))
+    var normalizer = try state()
+    guard case .value(let card) = normalizer.card(fixture.at(["payload"])) else {
+      Issue.record("The fixture's card did not decode")
+      return
+    }
+    #expect(card.domain == "example.invalid")
+    #expect(card.url.absoluteString == "https://example.invalid/cards/walk")
+
+    func decode(vanity: String?, domain: String?) throws -> (PostCard?, [DecodeIssue]) {
+      var bindings: [[String: Any]] = [
+        ["key": "title", "value": ["type": "STRING", "string_value": "Title"]]
+      ]
+      if let vanity {
+        bindings.append(["key": "vanity_url", "value": ["type": "STRING", "string_value": vanity]])
+      }
+      if let domain {
+        bindings.append(["key": "domain", "value": ["type": "STRING", "string_value": domain]])
+      }
+      let raw = try json([
+        "legacy": [
+          "name": "summary_large_image", "url": "https://t.co/SYNTHETIC",
+          "binding_values": bindings,
+        ]
+      ])
+      var normalizer = try state()
+      guard case .value(let decoded) = normalizer.card(raw) else { return (nil, normalizer.issues) }
+      return (decoded, normalizer.issues)
+    }
+    let vanity = try decode(vanity: "www.Example.invalid", domain: "other.invalid")
+    #expect(vanity.0?.domain == "example.invalid" && vanity.1.isEmpty)
+    let fallback = try decode(vanity: "https://example.invalid/path", domain: "other.invalid")
+    #expect(fallback.0?.domain == "other.invalid")
+    #expect(fallback.1.map { $0.path } == [["card", "vanity_url"]])
+    let none = try decode(vanity: nil, domain: "not a host")
+    #expect(none.0?.domain == nil && none.0?.url.host == "t.co")
+  }
 }

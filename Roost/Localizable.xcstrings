@@ -29133,6 +29133,22 @@
         }
       }
     },
+    "View (count)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次查看"
+          }
+        }
+      }
+    },
     "View current results": {
       "localizations": {
         "en": {
@@ -29305,6 +29321,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "浏览量"
+          }
+        }
+      }
+    },
+    "Views (count)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Views"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次查看"
           }
         }
       }

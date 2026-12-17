@@ -109,7 +109,7 @@ struct PostCardView: View {
       switch shownKind {
       case .unknown, .poll:
         Label {
-          Text(verbatim: card.title ?? card.summary ?? url.host ?? url.absoluteString)
+          Text(verbatim: card.title ?? card.summary ?? PostCardGeometry.displayHost(card, url: url))
         } icon: {
           Image(systemName: "link")
         }.font(.subheadline).padding(12)
@@ -130,7 +130,11 @@ struct PostCardView: View {
           if let image = card.image {
             coverImage(image)
           }
-          text(url).padding(12)
+          if expanded, !dynamicType.isAccessibilitySize {
+            headline(url).padding(12)
+          } else {
+            text(url).padding(12)
+          }
         }
       case .audioSpace:
         VStack(alignment: .leading, spacing: 6) {
@@ -188,19 +192,33 @@ struct PostCardView: View {
     VStack(alignment: .leading, spacing: 5) {
       if let title = card.title {
         Text(verbatim: title).font(ReadingStyle.name)
-          .lineLimit(expanded || dynamicType.isAccessibilitySize ? nil : 2)
+          .lineLimit(dynamicType.isAccessibilitySize ? nil : 2)
       }
       if let summary = card.summary {
         Text(verbatim: summary).font(.subheadline).foregroundStyle(.secondary)
           .readingLineSpacing(summary, size: 15)
-          .lineLimit(expanded || dynamicType.isAccessibilitySize ? nil : 3)
+          .lineLimit(dynamicType.isAccessibilitySize ? nil : 3)
       }
       Label {
-        Text(verbatim: url.host ?? url.absoluteString).lineLimit(1)
+        Text(verbatim: PostCardGeometry.displayHost(card, url: url)).lineLimit(1)
       } icon: {
         Image(systemName: "link")
       }.font(ReadingStyle.metadata).foregroundStyle(.tint)
     }.frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  /// A focused post's large card reads as X's: the site above a two-line title under the
+  /// cover. The summary is left to the page it links to.
+  private func headline(_ url: URL) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text(verbatim: PostCardGeometry.displayHost(card, url: url))
+        .font(ReadingStyle.metadata).foregroundStyle(.secondary).lineLimit(1)
+      if let title = card.title ?? card.summary {
+        Text(verbatim: title).font(ReadingStyle.name).lineLimit(2)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityElement(children: .combine)
   }
 
   /// A cover whose shape fits the card's height range fills it. A tall, square or very wide one

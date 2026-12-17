@@ -231,8 +231,8 @@ struct TimelinePostView: View {
           PostStage { bilingualTranslationBlock(bilingual) }.zIndex(1)
         }
         if let disclosure = post.disclosure { PostDisclosureLabels(disclosure: disclosure) }
-        if hasReadingActions(translationSnapshot) {
-          PostStage { readingActions(translationSnapshot) }
+        if canOpenEditHistory {
+          PostStage { readingActions }
         }
         if let card = post.card {
           PostStage {

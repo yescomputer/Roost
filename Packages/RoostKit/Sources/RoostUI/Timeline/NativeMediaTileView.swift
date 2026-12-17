@@ -60,7 +60,8 @@
     private let altButton = UIButton(type: .system)
     private let altPillView = OverMediaGlassBackdrop()
     private let altPillLabel = UILabel()
-    let failureBanner = UIVisualEffectView(effect: UIBlurEffect(style: .regular))
+    /// "Video unavailable" as a passive badge in the media's middle, as `InlineMediaTile` shows it.
+    let failureBanner = UIView()
     private let failureLabel = UILabel()
     private let hairlineLayer = CAShapeLayer()
 
@@ -189,12 +190,15 @@
 
       failureBanner.isUserInteractionEnabled = false
       failureBanner.isHidden = true
+      failureBanner.backgroundColor = UIColor.black.withAlphaComponent(0.68)
+      failureBanner.layer.borderColor = UIColor.white.withAlphaComponent(0.2).cgColor
+      failureBanner.layer.borderWidth = 0.5
       failureLabel.text = String(localized: "Video unavailable")
-      failureLabel.font = UIFont.preferredFont(forTextStyle: .caption1)
-      failureLabel.textColor = .label
-      failureLabel.numberOfLines = 0
-      failureBanner.contentView.addSubview(failureLabel)
-      addSubview(failureBanner)
+      failureLabel.font = MediaBadgeMetrics.font
+      failureLabel.adjustsFontForContentSizeCategory = true
+      failureLabel.textColor = .white
+      failureBanner.addSubview(failureLabel)
+      mediaContainerView.addSubview(failureBanner)
 
       registerForTraitChanges([UITraitUserInterfaceStyle.self]) {
         (view: NativeMediaTileView, _: UITraitCollection) in
@@ -538,15 +542,7 @@
       let h = bounds.height
       guard w > 0, h > 0 else { return }
 
-      let failureH: CGFloat
-      if !failureBanner.isHidden {
-        let fit = failureLabel.sizeThatFits(CGSize(width: max(1, w - 16), height: 120))
-        failureH = ceil(fit.height) + 16
-      } else {
-        failureH = 0
-      }
-
-      let mediaH = max(0, h - failureH)
+      let mediaH = h
       mediaContainerView.frame = CGRect(x: 0, y: 0, width: w, height: mediaH)
       openControl.frame = mediaContainerView.bounds
       imageView.frame = openControl.bounds
@@ -613,9 +609,15 @@
       updateHairlineColor()
 
       if !failureBanner.isHidden {
-        failureBanner.frame = CGRect(x: 0, y: mediaH, width: w, height: failureH)
+        let textSize = failureLabel.sizeThatFits(CGSize(width: max(1, w - 32), height: 40))
+        let badge = MediaBadgeMetrics.badgeSize(text: textSize)
+        failureBanner.frame = CGRect(
+          x: (w - badge.width) / 2, y: (mediaH - badge.height) / 2,
+          width: badge.width, height: badge.height)
+        failureBanner.layer.cornerRadius = badge.height / 2
         failureLabel.frame = CGRect(
-          x: 8, y: 8, width: max(1, w - 16), height: max(1, failureH - 16))
+          x: MediaBadgeMetrics.horizontalPadding, y: MediaBadgeMetrics.verticalPadding,
+          width: ceil(textSize.width), height: ceil(textSize.height))
       }
 
       if playbackModel != nil,

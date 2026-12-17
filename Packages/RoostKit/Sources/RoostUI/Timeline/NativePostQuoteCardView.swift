@@ -279,7 +279,6 @@
       headerLine.isHidden = true
       addSubview(headerLine)
 
-      unavailableLabel.text = String(localized: "Quoted post unavailable")
       unavailableLabel.textColor = .secondaryLabel
       unavailableLabel.numberOfLines = 1
       unavailableLabel.isHidden = true
@@ -413,7 +412,18 @@
       let bodyKind = TimelinePostView.quoteBody(available: quote.available, text: quote.text)
       if bodyKind == .unavailable {
         unavailableLabel.isHidden = false
-        unavailableLabel.font = UIFont.systemFont(ofSize: typography.bodySize, weight: .regular)
+        // As `PostUnavailableLabel`: the symbol, then the text, at the name's size.
+        let font = UIFont.systemFont(ofSize: typography.nameSize)
+        let attachment = NSTextAttachment()
+        attachment.image = PostMenuUIKitBuilder.symbolImage("text.badge.xmark")?
+          .withConfiguration(UIImage.SymbolConfiguration(font: font))
+          .withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal)
+        let unavailable = NSMutableAttributedString(attachment: attachment)
+        unavailable.append(
+          NSAttributedString(
+            string: " " + String(localized: "Quoted post unavailable"),
+            attributes: [.font: font, .foregroundColor: UIColor.secondaryLabel]))
+        unavailableLabel.attributedText = unavailable
         translationRowView.isHidden = true
         bodyTextView.isHidden = true
         collapseButton.isHidden = true

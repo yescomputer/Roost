@@ -145,7 +145,7 @@ struct TimelineQuoteCard: View {
     let textColumn = VStack(alignment: .leading, spacing: layout.componentSpacing) {
       quoteHeader
       if bodyKind == .unavailable {
-        Text("Quoted post unavailable").foregroundStyle(.secondary)
+        PostUnavailableLabel(title: "Quoted post unavailable")
       } else if hasText, let displayed = translationSnapshot.displayedBody {
         if translationSnapshot.hasTranslationControls {
           quoteTranslationRow(translationSnapshot)

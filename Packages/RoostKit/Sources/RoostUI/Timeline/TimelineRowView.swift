@@ -40,6 +40,7 @@ struct TimelineRowView: View, Equatable {
   @Environment(\.openRoute) private var openRoute
   @Environment(\.dynamicTypeSize) private var dynamicType
   @Environment(\.readingDisplay.density) private var density
+  @Environment(\.readingDisplay.typography) private var typography
   @Environment(\.readingDisplay.pageBackground) private var pageBackground
   /// An entity's round icon grows with the text, within bounds that keep it clear of the
   /// row's text.
@@ -236,12 +237,13 @@ struct TimelineRowView: View, Equatable {
     postSection: TimelinePostSection, pinned: Bool
   ) -> some View {
     if let notice = post.filtered, let id = post.id, !revealedPosts.contains(id.postID) {
-      HStack(spacing: 10) {
+      HStack(spacing: layout.columnSpacing) {
         Label("Hidden by filter: \(notice.summary)", systemImage: "line.3.horizontal.decrease")
-          .font(.callout).foregroundStyle(.secondary)
-        Spacer(minLength: 8)
-        Button("Show") { if ownsPage { reveal(id.postID) } }.buttonStyle(.bordered)
-          .accessibilityIdentifier("show-filtered-post")
+          .font(typography.secondary).foregroundStyle(.secondary)
+        Spacer(minLength: 0)
+        PostRevealButton(identifier: "show-filtered-post") {
+          if ownsPage { reveal(id.postID) }
+        }
       }
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier("filtered-post")
@@ -409,7 +411,8 @@ struct TimelineRowView: View, Equatable {
           .accessibilityIdentifier(
             "unavailable-interaction-account")
         } else {
-          Text("Content unavailable").foregroundStyle(.secondary)
+          PostUnavailableLabel(title: "Content unavailable")
+            .frame(minHeight: ReadingStyle.minimumTap, alignment: .leading)
         }
         if let link { Link("Open link", destination: link) }
       }

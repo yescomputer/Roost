@@ -78,7 +78,6 @@ nonisolated struct PostRowLayoutInput {
   let typography: ReadingTypography
   let lineHeight: ReadingLineHeight
   let mediaSize: MediaSize
-  let dynamicType: DynamicTypeSize
   let verticalSizeClassCompact: Bool
   let showAuthorHandle: Bool
   let showVerificationBadge: Bool
@@ -198,10 +197,9 @@ nonisolated enum PostRowLayoutCalculator {
     var deletingRect: CGRect?
     if input.isDeleting {
       advanceContent()
+      // A spinner (20 pt) beside "Deleting…" at the metadata step.
       let h = max(
-        20,
-        snap(
-          PostRowFontMetrics.textStyleLineHeight(style: .callout, dynamicType: input.dynamicType)))
+        20, snap(PostRowFontMetrics.systemLineHeight(size: input.typography.metadataSize)))
       deletingRect = rect(leadingX: contentLeadingX, y: contentY, width: contentW, height: h)
       contentY += h
     }
@@ -545,7 +543,7 @@ nonisolated enum PostRowLayoutCalculator {
 
     if bodyKind == .unavailable {
       advanceTextColumn()
-      let h = snap(PostRowFontMetrics.systemLineHeight(size: input.typography.bodySize))
+      let h = snap(PostRowFontMetrics.systemLineHeight(size: input.typography.nameSize))
       bodyRect = localRect(leadingX: inset, y: y, width: textColW, height: h)
       y += h
     } else if hasText, let displayed = input.quoteShownBody {

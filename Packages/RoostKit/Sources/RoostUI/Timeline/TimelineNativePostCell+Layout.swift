@@ -92,7 +92,6 @@
         typography: display.typography,
         lineHeight: display.lineHeight,
         mediaSize: display.mediaSize,
-        dynamicType: DynamicTypeSize(traitCollection.preferredContentSizeCategory) ?? .large,
         verticalSizeClassCompact: traitCollection.verticalSizeClass == .compact,
         showAuthorHandle: prefs?.showAuthorHandle != false,
         showVerificationBadge: prefs?.showVerificationBadge != false,

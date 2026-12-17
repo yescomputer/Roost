@@ -196,11 +196,14 @@ struct TimelinePostView: View {
     VStack(alignment: .leading, spacing: ReadingLayout(density).componentSpacing) {
       let _ = recordPostStackDepth()
       if isDeleting {
-        HStack(spacing: ReadingStyle.columnSpacing) {
+        // The row's one sign of a deletion under way; the row itself stops taking input.
+        HStack(spacing: ReadingStyle.inlineGap) {
           ProgressView()
           Text("Deleting…")
-        }.font(.callout)
-          .accessibilityIdentifier("post-deleting")
+        }
+        .font(typography.metadata).foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("post-deleting")
       }
       if post.available {
         if expanded, !dynamicType.isAccessibilitySize, post.author != nil,
@@ -263,12 +266,11 @@ struct TimelinePostView: View {
           postTrailingSections
         }
       } else {
-        Label(
-          post.deletedByYou ? "You deleted this post" : "This post is unavailable",
-          systemImage: "text.badge.xmark"
-        ).foregroundStyle(
-          .secondary
-        ).padding(.vertical, 10).accessibilityIdentifier(expanded ? "post-detail" : "timeline-post")
+        PostUnavailableLabel(
+          title: post.deletedByYou ? "You deleted this post" : "This post is unavailable"
+        )
+        .frame(minHeight: ReadingStyle.minimumTap, alignment: .leading)
+        .accessibilityIdentifier(expanded ? "post-detail" : "timeline-post")
         if expanded, post.deletedByYou {
           DeletedPostBackButton()
         }
@@ -495,14 +497,6 @@ struct TimelinePostView: View {
       }
       .disabled((previewOnly && !vividPreview) || isDeleting)
       .allowsHitTesting(!previewOnly && !isDeleting)
-      .overlay {
-        if isDeleting, section != .articleTail {
-          ProgressView("Deleting…").padding().background(
-            .regularMaterial, in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius)
-          )
-          .accessibilityIdentifier("post-deleting")
-        }
-      }
       .contentShape(Rectangle())
       // A row contains independent links, media and voting controls. A background tap opens
       // the post; native child controls keep their own actions rather than nesting buttons.

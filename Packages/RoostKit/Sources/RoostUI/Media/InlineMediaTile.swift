@@ -77,9 +77,8 @@ struct InlineMediaTile<Preview: View>: View {
       && playback.presents(media, owner: owner, context: playbackContext)
   }
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
+    Group {
       // The preview opens the gallery; its separate 44-point play control overlays the image.
-      // Failure text keeps its own row so it can grow with Dynamic Type.
       ZStack {
         Button(action: openGallery) { preview() }.buttonStyle(.plain)
           .accessibilityIdentifier("post-media-open")
@@ -102,6 +101,10 @@ struct InlineMediaTile<Preview: View>: View {
               .accessibilityIdentifier("inline-media-buffering").allowsHitTesting(false)
           }
         #endif
+        // A failure is a passive status in the media's middle, clear of the corners' controls.
+        if playback.phase == .failed {
+          Text("Video unavailable").mediaBadgeLabel().allowsHitTesting(false)
+        }
       }
       // The play control carries a video's remaining time, so the top-leading corner stays
       // free for a carousel's position and the trailing corners for Retry and ALT.
@@ -126,13 +129,6 @@ struct InlineMediaTile<Preview: View>: View {
           }
         }
       #endif
-      if playback.phase == .failed {
-        Text("Video unavailable").font(.caption)
-          .fixedSize(horizontal: false, vertical: true)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .padding(8).background(.regularMaterial)
-          .allowsHitTesting(false)
-      }
     }
     .clipped().contentShape(Rectangle())
     .onChange(of: playback.completed) {

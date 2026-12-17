@@ -85,10 +85,9 @@
     var linkCardView: NativePostLinkCardView?
     let actionBarView = NativePostActionBarView()
     private let bookmarkRemovedLabel = UILabel()
+    /// "Deleting…" with a spinner at the top of the content column, the row's one sign of a
+    /// deletion under way, as `TimelinePostView` shows it.
     private let deletingInlineView = UILabel()
-    private let deletingOverlayView = UIVisualEffectView(
-      effect: UIBlurEffect(style: .regular))
-    private let deletingOverlayLabel = UILabel()
     private let deletingSpinner = UIActivityIndicatorView(style: .medium)
     private let dividerView = UIView()
     private var tapGesture: UITapGestureRecognizer!
@@ -185,33 +184,22 @@
       bookmarkRemovedLabel.isHidden = true
       contentView.addSubview(bookmarkRemovedLabel)
 
-      deletingInlineView.font = UIFont.preferredFont(forTextStyle: .callout)
       deletingInlineView.textColor = .secondaryLabel
       deletingInlineView.text = String(localized: "Deleting…")
       deletingInlineView.accessibilityIdentifier = "post-deleting"
       deletingInlineView.isHidden = true
       contentView.addSubview(deletingInlineView)
+      deletingSpinner.hidesWhenStopped = true
+      contentView.addSubview(deletingSpinner)
 
       dividerView.backgroundColor = .separator
       dividerView.isUserInteractionEnabled = false
       contentView.addSubview(dividerView)
 
-      deletingOverlayView.layer.cornerRadius = ReadingStyle.cardRadius
-      deletingOverlayView.clipsToBounds = true
-      deletingOverlayView.isHidden = true
-      deletingOverlayView.accessibilityIdentifier = "post-deleting"
-      deletingOverlayLabel.text = String(localized: "Deleting…")
-      deletingOverlayLabel.font = UIFont.preferredFont(forTextStyle: .callout)
-      deletingOverlayLabel.textColor = .label
-      deletingOverlayView.contentView.addSubview(deletingSpinner)
-      deletingOverlayView.contentView.addSubview(deletingOverlayLabel)
-      contentView.addSubview(deletingOverlayView)
-
       // Keep body text above action bar so inline Show more / tail links win over overlapping edges.
       contentView.bringSubviewToFront(bodyTextView)
       contentView.bringSubviewToFront(bilingualTextView)
       contentView.bringSubviewToFront(headerMenuButton)
-      contentView.bringSubviewToFront(deletingOverlayView)
     }
 
     private func setupInteractions() {
@@ -435,7 +423,8 @@
       let deletingChanged = isDeleting != lastObservedDeleting
       lastObservedDeleting = isDeleting
       deletingInlineView.isHidden = !isDeleting
-      deletingOverlayView.isHidden = !isDeleting
+      deletingInlineView.font = .systemFont(
+        ofSize: environment.readingDisplay.typography.metadataSize)
       if isDeleting {
         deletingSpinner.startAnimating()
       } else {
@@ -604,7 +593,18 @@
       if let rect = layout.pinnedRect { pinnedLine.frame = rect }
       if let rect = layout.repostedByRect { repostedByLine.frame = rect }
       if let rect = layout.avatarRect { avatarButton.frame = rect }
-      if let rect = layout.deletingRect { deletingInlineView.frame = rect }
+      if let rect = layout.deletingRect {
+        // The rect is already mirrored; the spinner leads in either direction.
+        let spinner = deletingSpinner.intrinsicContentSize
+        let lead = spinner.width + ReadingStyle.inlineGap
+        deletingSpinner.frame = CGRect(
+          x: layout.isRTL ? rect.maxX - spinner.width : rect.minX,
+          y: rect.midY - spinner.height / 2, width: spinner.width, height: spinner.height)
+        deletingInlineView.frame = CGRect(
+          x: layout.isRTL ? rect.minX : rect.minX + lead, y: rect.minY,
+          width: max(1, rect.width - lead), height: rect.height)
+        deletingInlineView.textAlignment = layout.isRTL ? .right : .left
+      }
       if let rect = layout.headerRowRect { headerView.frame = rect }
       if let rect = layout.headerMenuRect { headerMenuButton.frame = rect }
       if let rect = layout.replyingToRect { replyingToLabel.frame = rect }
@@ -635,24 +635,6 @@
       }
       if let rect = layout.bookmarkRemovedRect { bookmarkRemovedLabel.frame = rect }
       dividerView.frame = layout.dividerRect
-
-      if !deletingOverlayView.isHidden {
-        let labelSize = deletingOverlayLabel.sizeThatFits(CGSize(width: 200, height: 40))
-        let spinnerSize = deletingSpinner.intrinsicContentSize
-        let pad: CGFloat = 16
-        let boxW = max(labelSize.width, spinnerSize.width) + pad * 2
-        let boxH = spinnerSize.height + 8 + labelSize.height + pad * 2
-        deletingOverlayView.frame = CGRect(
-          x: (contentView.bounds.width - boxW) / 2,
-          y: (contentView.bounds.height - boxH) / 2,
-          width: boxW, height: boxH)
-        deletingSpinner.frame = CGRect(
-          x: (boxW - spinnerSize.width) / 2, y: pad,
-          width: spinnerSize.width, height: spinnerSize.height)
-        deletingOverlayLabel.frame = CGRect(
-          x: (boxW - labelSize.width) / 2, y: pad + spinnerSize.height + 8,
-          width: labelSize.width, height: labelSize.height)
-      }
     }
 
     // MARK: - Reuse
@@ -738,7 +720,6 @@
       actionBarView.isHidden = true
       bookmarkRemovedLabel.isHidden = true
       deletingInlineView.isHidden = true
-      deletingOverlayView.isHidden = true
       deletingSpinner.stopAnimating()
       contentView.isUserInteractionEnabled = true
     }

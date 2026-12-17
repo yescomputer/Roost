@@ -221,28 +221,54 @@ struct PostDisclosureLabels: View {
 }
 
 /// The default mask for a post whose media carries a confirmed content warning. It hides only
-/// the media; the author, text, declarations and owner menu stay available.
+/// the media; the author, text, declarations and owner menu stay available. It takes the media's
+/// place with the media's corner and hairline, so revealing it does not change the outline.
 struct PostMediaWarningMask: View {
   let warning: PostMediaWarning
   let show: () -> Void
+  @Environment(\.readingDisplay.typography) private var typography
 
   var body: some View {
     VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
       Label(
         warning.title ?? String(localized: "Content warning"),
         systemImage: "eye.slash"
-      ).font(.headline).accessibilityIdentifier("post-media-warning")
+      ).font(typography.name).accessibilityIdentifier("post-media-warning")
       if let text = warning.text {
-        Text(text).font(.subheadline).foregroundStyle(.secondary)
+        Text(text).font(typography.secondary).foregroundStyle(.secondary)
       }
-      Button(action: show) {
-        Text("Show").minimumTapTarget(alignment: .leading)
-      }
-      .accessibilityIdentifier("post-media-warning-show")
+      PostRevealButton(identifier: "post-media-warning-show", action: show)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding()
-    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius))
+    .padding(ReadingStyle.cardInset)
+    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
+    .hairline(cornerRadius: ReadingStyle.mediaRadius)
+  }
+}
+
+/// "Show" for something a post row keeps hidden until asked (masked media, a filtered post):
+/// an accent link at the name's size across a 44 pt target, as the native mask draws it.
+struct PostRevealButton: View {
+  let identifier: String
+  let action: () -> Void
+  @Environment(\.readingDisplay.typography) private var typography
+
+  var body: some View {
+    ReadingActionButton(
+      title: String(localized: "Show"), identifier: identifier, titleSize: typography.nameSize,
+      action: action)
+  }
+}
+
+/// A post, quoted post or item X could not show: one quiet line with the same symbol wherever
+/// it stands in for content.
+struct PostUnavailableLabel: View {
+  let title: LocalizedStringKey
+  @Environment(\.readingDisplay.typography) private var typography
+
+  var body: some View {
+    Label(title, systemImage: "text.badge.xmark")
+      .font(typography.secondary).foregroundStyle(.secondary)
   }
 }
 

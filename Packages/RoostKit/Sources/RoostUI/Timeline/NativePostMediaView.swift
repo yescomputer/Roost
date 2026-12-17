@@ -7,12 +7,13 @@
   import SwiftUI
   import UIKit
 
-  /// Native UIKit sensitive-content warning mask matching `PostMediaWarningMask`.
+  /// Native UIKit sensitive-content warning mask matching `PostMediaWarningMask`: in the media's
+  /// place, with the media's corner and hairline, so revealing it does not change its outline.
   @MainActor final class NativePostMediaWarningMaskView: UIView {
-    private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .regular))
+    private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
     private let titleLabel = UILabel()
     private let detailLabel = UILabel()
-    private let showButton = UIButton(type: .system)
+    private let showButton = BoundedPostControl()
     private var isRTL = false
     private var hasDetail = false
     private var onReveal: (() -> Void)?
@@ -21,7 +22,7 @@
       super.init(frame: frame)
       backgroundColor = .clear
       clipsToBounds = true
-      layer.cornerRadius = ReadingStyle.cardRadius
+      layer.cornerRadius = ReadingStyle.mediaRadius
       layer.cornerCurve = .continuous
 
       blurView.isUserInteractionEnabled = false
@@ -37,12 +38,17 @@
       detailLabel.isHidden = true
       addSubview(detailLabel)
 
+      showButton.contentStyle = .reading
       showButton.setTitle(String(localized: "Show"), for: .normal)
-      showButton.titleLabel?.font = UIFont.preferredFont(forTextStyle: .body)
-      showButton.contentHorizontalAlignment = .leading
       showButton.accessibilityIdentifier = "post-media-warning-show"
-      showButton.addTarget(self, action: #selector(handleReveal), for: .touchUpInside)
+      showButton.onPress = { [weak self] in self?.onReveal?() }
       addSubview(showButton)
+
+      layer.applyHairline(traitCollection)
+      registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitDisplayScale.self]) {
+        (view: NativePostMediaWarningMaskView, _: UITraitCollection) in
+        view.layer.applyHairline(view.traitCollection)
+      }
     }
 
     @available(*, unavailable)
@@ -51,31 +57,30 @@
     }
 
     func configure(
-      warning: PostMediaWarning, accent: UIColor, isRTL: Bool, onReveal: @escaping () -> Void
+      warning: PostMediaWarning, typography: ReadingTypography, accent: Color, isRTL: Bool,
+      onReveal: @escaping () -> Void
     ) {
       self.isRTL = isRTL
       self.onReveal = onReveal
 
-      let headlineFont = UIFont.preferredFont(
-        forTextStyle: .headline, compatibleWith: traitCollection)
+      let titleFont = UIFont.systemFont(ofSize: typography.nameSize, weight: .semibold)
       let attachment = NSTextAttachment()
       attachment.image = PostMenuUIKitBuilder.symbolImage("eye.slash")?
-        .withConfiguration(UIImage.SymbolConfiguration(font: headlineFont))
+        .withConfiguration(UIImage.SymbolConfiguration(font: titleFont))
         .withTintColor(.label, renderingMode: .alwaysOriginal)
       let titleText = warning.title ?? String(localized: "Content warning")
       let attributed = NSMutableAttributedString(attachment: attachment)
       attributed.append(
         NSAttributedString(
           string: " " + titleText,
-          attributes: [.font: headlineFont, .foregroundColor: UIColor.label]))
+          attributes: [.font: titleFont, .foregroundColor: UIColor.label]))
       titleLabel.attributedText = attributed
       titleLabel.textAlignment = isRTL ? .right : .left
 
       if let text = warning.text, !text.isEmpty {
         hasDetail = true
         detailLabel.isHidden = false
-        detailLabel.font = UIFont.preferredFont(
-          forTextStyle: .subheadline, compatibleWith: traitCollection)
+        detailLabel.font = .systemFont(ofSize: typography.nameSize)
         detailLabel.text = text
         detailLabel.textAlignment = isRTL ? .right : .left
       } else {
@@ -84,31 +89,47 @@
         detailLabel.text = nil
       }
 
-      showButton.tintColor = accent
-      showButton.setTitleColor(accent, for: .normal)
-      showButton.titleLabel?.font = UIFont.preferredFont(
-        forTextStyle: .body, compatibleWith: traitCollection)
-      showButton.contentHorizontalAlignment = isRTL ? .right : .left
+      showButton.titleSize = typography.nameSize
+      showButton.setTint(accent)
+      showButton.invalidateIntrinsicContentSize()
       setNeedsLayout()
     }
 
-    func measuredHeight(forWidth width: CGFloat) -> CGFloat {
-      let pad: CGFloat = 16
+    /// Lays out the mask's parts in `width` and returns its height.
+    @discardableResult private func place(width: CGFloat, apply: Bool) -> CGFloat {
+      let pad = ReadingStyle.cardInset
       let innerW = max(1, width - pad * 2)
       var y = pad
       let titleH = ceil(
         titleLabel.sizeThatFits(CGSize(width: innerW, height: .greatestFiniteMagnitude)).height)
+      if apply {
+        titleLabel.frame = PostRowMetrics.mirroredRect(
+          leadingX: pad, y: y, width: innerW, height: titleH, containerWidth: width, isRTL: isRTL)
+      }
       y += titleH
       if hasDetail {
         y += ReadingStyle.columnSpacing
         let detailH = ceil(
           detailLabel.sizeThatFits(CGSize(width: innerW, height: .greatestFiniteMagnitude)).height)
+        if apply {
+          detailLabel.frame = PostRowMetrics.mirroredRect(
+            leadingX: pad, y: y, width: innerW, height: detailH, containerWidth: width,
+            isRTL: isRTL)
+        }
         y += detailH
       }
       y += ReadingStyle.columnSpacing
-      let btnH = max(44, ceil(showButton.intrinsicContentSize.height))
-      y += btnH + pad
-      return y
+      let button = showButton.intrinsicContentSize
+      if apply {
+        showButton.frame = PostRowMetrics.mirroredRect(
+          leadingX: pad, y: y, width: min(innerW, button.width), height: button.height,
+          containerWidth: width, isRTL: isRTL)
+      }
+      return y + button.height + pad
+    }
+
+    func measuredHeight(forWidth width: CGFloat) -> CGFloat {
+      place(width: width, apply: false)
     }
 
     func prepareForReuse() {
@@ -122,36 +143,7 @@
     override func layoutSubviews() {
       super.layoutSubviews()
       blurView.frame = bounds
-      let w = bounds.width
-      let pad: CGFloat = 16
-      let innerW = max(1, w - pad * 2)
-      var y = pad
-
-      let titleH = ceil(
-        titleLabel.sizeThatFits(CGSize(width: innerW, height: .greatestFiniteMagnitude)).height)
-      titleLabel.frame = PostRowMetrics.mirroredRect(
-        leadingX: pad, y: y, width: innerW, height: titleH, containerWidth: w, isRTL: isRTL)
-      y += titleH
-
-      if hasDetail {
-        y += ReadingStyle.columnSpacing
-        let detailH = ceil(
-          detailLabel.sizeThatFits(CGSize(width: innerW, height: .greatestFiniteMagnitude)).height)
-        detailLabel.frame = PostRowMetrics.mirroredRect(
-          leadingX: pad, y: y, width: innerW, height: detailH, containerWidth: w, isRTL: isRTL)
-        y += detailH
-      }
-
-      y += ReadingStyle.columnSpacing
-      let btnW = max(44, ceil(showButton.intrinsicContentSize.width))
-      let btnH = max(44, ceil(showButton.intrinsicContentSize.height))
-      showButton.frame = PostRowMetrics.mirroredRect(
-        leadingX: pad, y: y, width: min(innerW, btnW), height: btnH,
-        containerWidth: w, isRTL: isRTL)
-    }
-
-    @objc private func handleReveal() {
-      onReveal?()
+      place(width: bounds.width, apply: true)
     }
   }
 
@@ -221,7 +213,8 @@
 
     func configureWarningMask(
       warning: PostMediaWarning,
-      accent: UIColor,
+      typography: ReadingTypography,
+      accent: Color,
       isRTL: Bool,
       onReveal: @escaping () -> Void
     ) {
@@ -236,7 +229,9 @@
         tile.isHidden = true
       }
       warningMaskView.isHidden = false
-      warningMaskView.configure(warning: warning, accent: accent, isRTL: isRTL, onReveal: onReveal)
+      warningMaskView.configure(
+        warning: warning, typography: typography, accent: accent, isRTL: isRTL,
+        onReveal: onReveal)
       setNeedsLayout()
     }
 

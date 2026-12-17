@@ -431,30 +431,19 @@ private actor ToggleFailThreadStore: ThreadDraftStoring {
     #expect(findFirstResponder(in: window) == nil)
     let p4 = try #require(await model.add())
     #expect(model.group.items.last?.id == p4)
-    for _ in 0..<5 { try await nextNativeFrame() }
+    try await Task.sleep(for: .milliseconds(350))
+    // Let the composer reveal its own footer. Moving the list here would hide a lost scroll.
     try await waitForNativeFrame {
-      collectionView.layoutIfNeeded()
-      let bottomOffsetY = max(
-        -collectionView.adjustedContentInset.top,
-        collectionView.contentSize.height - collectionView.bounds.height
-          + collectionView.adjustedContentInset.bottom)
-      if abs(collectionView.contentOffset.y - bottomOffsetY) > 1.0 {
-        collectionView.setContentOffset(CGPoint(x: 0, y: bottomOffsetY), animated: false)
-        return false
-      }
-      return box.frames["thread-text-" + p4.uuidString]?.first != nil
-        && box.frames["thread-empty-part"]?.first != nil
+      guard collectionView.isEditing,
+        let editor = box.frames["thread-text-" + p4.uuidString]?.first,
+        let footer = box.frames["thread-empty-part"]?.first,
+        let tools = box.frames["thread-tools"]?.first
+      else { return false }
+      return editor.maxY <= tools.minY + 1 && footer.maxY <= tools.minY + 1
     }
-    for _ in 0..<5 { try await nextNativeFrame() }
-    collectionView.layoutIfNeeded()
-    let settledBottomY = max(
-      -collectionView.adjustedContentInset.top,
-      collectionView.contentSize.height - collectionView.bounds.height
-        + collectionView.adjustedContentInset.bottom)
-    if abs(collectionView.contentOffset.y - settledBottomY) > 1.0 {
-      collectionView.setContentOffset(CGPoint(x: 0, y: settledBottomY), animated: false)
-      for _ in 0..<3 { try await nextNativeFrame() }
-    }
+    try await Task.sleep(for: .milliseconds(200))
+    for _ in 0..<3 { try await nextNativeFrame() }
+    #expect(collectionView.isEditing)
     let p4Frame = try #require(box.frames["thread-text-" + p4.uuidString]?.first)
     let footerFrame = try #require(box.frames["thread-empty-part"]?.first)
     let toolsFrame = try #require(box.frames["thread-tools"]?.first)

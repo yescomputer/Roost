@@ -559,6 +559,8 @@ public final class ThreadComposerModel {
       return false
     }
   }
+  private(set) var lastAddedPartID: UUID?
+
   @discardableResult
   public func add() async -> UUID? {
     guard canAdd else { return nil }
@@ -566,7 +568,9 @@ public final class ThreadComposerModel {
     var next = group
     next.items.append(added)
     guard await change(next) else { return nil }
-    return group.items.contains(where: { $0.id == added.id }) ? added.id : nil
+    guard group.items.contains(where: { $0.id == added.id }) else { return nil }
+    lastAddedPartID = added.id
+    return added.id
   }
   public func remove(_ offsets: IndexSet) async {
     guard canEdit, !offsets.isEmpty,

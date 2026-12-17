@@ -345,13 +345,17 @@
             model.invalidate()
             if editing == nil { Task { await model.discardEmptyDraft() } }
           }
-          .onChange(of: editMode) { _, next in
-            guard !refreshingEditMode else { return }
-            if next.isEditing {
+          // Refreshing List accessories briefly toggles editMode without ending reordering.
+          .onChange(of: isEditingParts) { _, reordering in
+            if reordering {
               dismissFocusForEditMode()
             } else {
               pendingAddedPartID = nil
             }
+          }
+          .onChange(of: model.lastAddedPartID) { _, addedID in
+            guard isEditingParts, let addedID else { return }
+            Task { await revealAddedPartWhileReordering(addedID, proxy: proxy) }
           }
           .onChange(of: focusedPart) { _, partID in
             if let partID {
@@ -401,9 +405,7 @@
     /// its own count under its text.
     private var tools: some View {
       Button {
-        let entering = !editMode.isEditing
-        if entering { dismissFocusForEditMode() }
-        withAnimation { editMode = entering ? .active : .inactive }
+        withAnimation { editMode = isEditingParts ? .inactive : .active }
       } label: {
         HStack {
           Spacer(minLength: 0)
@@ -412,17 +414,12 @@
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
       }
-      .disabled(!model.canEdit || model.sendDelay.locksEditing)
+      .disabled(!model.canEdit || refreshingEditMode || model.sendDelay.locksEditing)
       .accessibilityShowsLargeContentViewer()
       .accessibilityIdentifier("thread-reorder")
       .reportComposerFrame("thread-reorder")
       .composerToolCapsule(identifier: "thread-tools")
       .reportComposerFrame("thread-tools")
-    }
-
-    private func resignActiveResponder() {
-      UIApplication.shared.sendAction(
-        #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     private func dismissFocusForEditMode() {
@@ -434,27 +431,31 @@
       addPartGeneration &+= 1
     }
 
+    private func revealAddedPartWhileReordering(_ id: UUID, proxy: ScrollViewProxy) async {
+      guard editMode.isEditing, model.canEdit, model.group.items.last?.id == id else { return }
+      pendingAddedPartID = id
+      refreshingEditMode = true
+      await ListEditModeRefresh.cycle(
+        { editMode = $0 },
+        shouldRestore: { model.canEdit && !model.sendDelay.locksEditing }
+      )
+      refreshingEditMode = false
+      guard editMode.isEditing, pendingAddedPartID == id, !Task.isCancelled else { return }
+      scheduleScrollToPart(
+        id, proxy: proxy, settleAfterKeyboard: false, requiresFocus: false, includeFooter: true)
+    }
+
     private func addPartPreservingEditControls(proxy: ScrollViewProxy) async {
       guard !addingPart, !refreshingEditMode, model.canAdd else { return }
       addPartGeneration &+= 1
       let generation = addPartGeneration
-      let wasEditing = editMode.isEditing
       let previousFocus = focusedPart
       addingPart = true
       let addedID = await model.add()
       addingPart = false
-      guard addPartGeneration == generation, let addedID, !Task.isCancelled else { return }
+      guard !isEditingParts, addPartGeneration == generation, let addedID else { return }
       pendingAddedPartID = addedID
       scrollPartIfNeeded(addedID, proxy: proxy, animated: false)
-      if wasEditing, editMode.isEditing, model.canEdit, !model.sendDelay.locksEditing {
-        refreshingEditMode = true
-        await ListEditModeRefresh.cycle(
-          { editMode = $0 },
-          shouldRestore: { model.canEdit && !model.sendDelay.locksEditing }
-        )
-        refreshingEditMode = false
-        guard addPartGeneration == generation, !Task.isCancelled else { return }
-      }
       await Task.yield()
       guard addPartGeneration == generation, !Task.isCancelled, editing == nil else { return }
       if let focusID = ThreadComposerScrollPolicy.postAddFocusID(
@@ -551,8 +552,10 @@
     private func settleScroll(
       _ partID: UUID, proxy: ScrollViewProxy, animated: Bool, includeFooter: Bool
     ) async {
-      scrollPartIfNeeded(partID, proxy: proxy, animated: animated)
-      guard includeFooter, shouldRevealFooter(for: partID) else { return }
+      guard includeFooter, shouldRevealFooter(for: partID) else {
+        scrollPartIfNeeded(partID, proxy: proxy, animated: animated)
+        return
+      }
       // Scroll "Add part" high enough to mount the section footer, then scroll the footer itself
       // to the bottom edge so it stays visible above the bottom tools and keyboard.
       let anchorY = ThreadComposerScrollPolicy.footerRevealAnchorY(
@@ -571,7 +574,10 @@
           anchor: .bottom, animated: false)
         await Task.yield()
       }
-      if !Task.isCancelled { scrollPartIfNeeded(partID, proxy: proxy, animated: false) }
+      // During reordering, cached row geometry can still predate insertion and undo this scroll.
+      if !Task.isCancelled && !isEditingParts {
+        scrollPartIfNeeded(partID, proxy: proxy, animated: false)
+      }
     }
 
     private func restorePartAfterDetailSheet(proxy: ScrollViewProxy) {
@@ -611,7 +617,8 @@
 
     private func requestClose(opening url: URL? = nil) {
       // Commit an active text field's marked text before classifying an empty group.
-      resignActiveResponder()
+      UIApplication.shared.sendAction(
+        #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
       // Closing during the hold before sending would silently stop the thread.
       if model.sendDelay.isWaiting || model.sendDelay.phase == .paused {
         pendingPostedPartURL = url

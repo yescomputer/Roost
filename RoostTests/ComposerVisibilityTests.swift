@@ -1,11 +1,15 @@
+import CoreGraphics
 import Foundation
+import Observation
 import RoostApplication
 import RoostDomain
 import RoostIdentity
 import RoostMedia
 import RoostPersistence
 import RoostPlatform
+import SwiftUI
 import Testing
+import UIKit
 
 @testable import RoostUI
 
@@ -60,7 +64,11 @@ private actor ToggleFailThreadStore: ThreadDraftStoring {
   }
 }
 
-@Suite struct ComposerVisibilityTests {
+@MainActor @Observable private final class FrameCaptureBox {
+  var frames: [String: [CGRect]] = [:]
+}
+
+@Suite(.serialized) struct ComposerVisibilityTests {
   @Test func pollRequirementPrioritizesNeedsTextOverEmptyChoiceAndClearsWhenComplete() {
     let emptyPoll = DraftPoll(
       choices: [.init(label: ""), .init(label: "")], durationMinutes: 60)
@@ -192,5 +200,52 @@ private actor ToggleFailThreadStore: ThreadDraftStoring {
     // At maximumItems, add() returns nil without mutating the group.
     #expect(await model.add() == nil)
     #expect(model.group.items.count == ThreadDraft.maximumItems)
+  }
+
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func pollAddChoiceStaysAboveBottomToolsInKeyboardViewport() async throws {
+    let owner = AccountRef(id: AccountID(userID: "poll-vis-test"), sessionGeneration: 1)
+    let database = try await PersistenceActor.open(inMemory: true)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let drafts = DraftStore(persistence: database)
+    let attachments = AttachmentStore(root: root)
+    let model = ComposerModel(owner: owner, drafts: drafts, attachments: attachments)
+    model.text = "投票测试"
+    model.addPoll()
+
+    let box = FrameCaptureBox()
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previous = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    let view = ComposerView(model: model)
+      .frame(width: 440, height: 540)
+      .fixedSize()
+      .environment(\.locale, Locale(identifier: "zh-Hans"))
+      .environment(\.dynamicTypeSize, .large)
+      .onPreferenceChange(ComposerRenderedFramesKey.self) { next in
+        box.frames = next
+      }
+    let host = UIHostingController(rootView: view)
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+      previous?.makeKey()
+    }
+
+    try await waitForNativeFrame {
+      box.frames["composer-add-poll-choice"]?.first != nil
+        && box.frames["composer-insert-tools"]?.first != nil
+        && box.frames["composer-poll-empty-choice"]?.first != nil
+    }
+    let hint = try #require(box.frames["composer-poll-empty-choice"]?.first)
+    let add = try #require(box.frames["composer-add-poll-choice"]?.first)
+    let tools = try #require(box.frames["composer-insert-tools"]?.first)
+    #expect(hint.maxY <= tools.minY + 0.5)
+    #expect(add.maxY <= tools.minY + 0.5)
   }
 }

@@ -25,27 +25,6 @@
     var body: some View {
       if let poll = model.poll {
         Section {
-          if poll.isImagePoll {
-            Button {
-              if poll.choices.contains(where: { $0.image != nil }) {
-                confirmingTextOnly = true
-              } else {
-                model.useTextOnlyPoll()
-              }
-            } label: {
-              Label("Use text only", systemImage: "text.alignleft")
-                .minimumTapTarget(alignment: .leading)
-            }
-            .accessibilityIdentifier("composer-poll-text-only")
-          } else {
-            Button {
-              model.usePollImages()
-            } label: {
-              Label("Add choice images", systemImage: "photo.on.rectangle")
-                .minimumTapTarget(alignment: .leading)
-            }
-            .accessibilityIdentifier("composer-poll-use-images")
-          }
           ForEach(poll.choices.enumerated(), id: \.element.id) { index, choice in
             VStack(alignment: .leading, spacing: 6) {
               HStack {
@@ -142,7 +121,6 @@
                 }
               }
             }
-            .padding(.vertical, 4)
             .id(Self.choiceScrollAnchor(choice.id))
           }
           Button {
@@ -155,6 +133,27 @@
           .disabled(!model.canAddPollChoice)
           .reportComposerFrame("composer-add-poll-choice")
           .accessibilityIdentifier("composer-add-poll-choice")
+          if poll.isImagePoll {
+            Button {
+              if poll.choices.contains(where: { $0.image != nil }) {
+                confirmingTextOnly = true
+              } else {
+                model.useTextOnlyPoll()
+              }
+            } label: {
+              Label("Use text only", systemImage: "text.alignleft")
+                .minimumTapTarget(alignment: .leading)
+            }
+            .accessibilityIdentifier("composer-poll-text-only")
+          } else {
+            Button {
+              model.usePollImages()
+            } label: {
+              Label("Add choice images", systemImage: "photo.on.rectangle")
+                .minimumTapTarget(alignment: .leading)
+            }
+            .accessibilityIdentifier("composer-poll-use-images")
+          }
           ComposerPollDurationFields(model: model)
           Button(role: .destructive) {
             model.removePoll()

@@ -487,6 +487,7 @@
             .coordinateSpace(name: composerViewportSpace)
             .accessibilityIdentifier("composer-scroll")
             .scrollDismissesKeyboard(.immediately)
+            .clipped()
             .onScrollGeometryChange(for: Bool.self) {
               $0.contentOffset.y + $0.contentInsets.top > 1
             } action: { _, scrolled in

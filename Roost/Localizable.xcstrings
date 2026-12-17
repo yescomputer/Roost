@@ -524,7 +524,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "照片描述未获确认，帖子尚未发送。草稿已保留。"
+            "value": "照片描述没有获得确认，帖子还没有发送。草稿已保留。"
           }
         }
       }
@@ -961,22 +961,6 @@
         }
       }
     },
-    "Add Photo or Video": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add Photo or Video"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加照片或视频"
-          }
-        }
-      }
-    },
     "Add X muted word": {
       "localizations": {
         "en": {
@@ -1004,7 +988,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "发布前请为每个选项添加静态图片。支持 PNG、JPEG、HEIC 和 HEIF。"
+            "value": "发布前请为每个选项添加静态照片。支持 PNG、JPEG、HEIC 和 HEIF。"
           }
         }
       }
@@ -1100,7 +1084,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "添加选项图片"
+            "value": "添加选项照片"
           }
         }
       }
@@ -1213,6 +1197,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加到或移出列表"
+          }
+        }
+      }
+    },
+    "Add photo or video": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add photo or video"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加照片或视频"
           }
         }
       }
@@ -1644,7 +1644,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "附件未能上传，因此没有发布。你的草稿已保留。"
+            "value": "无法上传附件，因此没有发布。你的草稿已保留。"
           }
         }
       }
@@ -2204,7 +2204,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "认证失败，请检查 API 密钥。"
+            "value": "无法通过认证，请检查 API 密钥。"
           }
         }
       }
@@ -2220,7 +2220,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "作者资料不可用"
+            "value": "无法显示作者资料"
           }
         }
       }
@@ -2449,18 +2449,18 @@
         }
       }
     },
-    "Banner changes take effect immediately. Canceling this form keeps them.": {
+    "Banner changes take effect immediately. Closing this form keeps them.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Banner changes take effect immediately. Canceling this form keeps them."
+            "value": "Banner changes take effect immediately. Closing this form keeps them."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "横幅更改会立即生效，取消编辑也会保留。"
+            "value": "横幅更改会立即生效，关闭表单也会保留。"
           }
         }
       }
@@ -2588,7 +2588,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "X 限制生日修改次数，因此暂不支持编辑。已保存的生日和可见性会保留。"
+            "value": "无法编辑生日：X 限制修改次数。已保存的生日和可见性会保留。"
           }
         }
       }
@@ -2716,7 +2716,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已取消书签，刷新后更新列表。"
+            "value": "已移除书签，刷新后更新列表。"
           }
         }
       }
@@ -2748,7 +2748,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暂时无法读取书签"
+            "value": "无法读取书签"
           }
         }
       }
@@ -2860,7 +2860,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "直播不可用"
+            "value": "无法播放直播"
           }
         }
       }
@@ -2876,7 +2876,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Roost 暂不支持直播"
+            "value": "Roost 还不支持直播"
           }
         }
       }
@@ -2924,7 +2924,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "浏览器会话不可用"
+            "value": "无法使用浏览器会话"
           }
         }
       }
@@ -3388,7 +3388,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请先核对尚未确认的操作。"
+            "value": "请先核对还没有确认的操作。"
           }
         }
       }
@@ -3948,7 +3948,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "清除已发布记录"
+            "value": "清空已发布记录"
           }
         }
       }
@@ -4588,7 +4588,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "确认此条尚未发布？"
+            "value": "确认这一条没有发布？"
           }
         }
       }
@@ -4828,7 +4828,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "内容不可用"
+            "value": "无法显示内容"
           }
         }
       }
@@ -4865,12 +4865,12 @@
         }
       }
     },
-    "Continue as Thread": {
+    "Continue as thread": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continue as Thread"
+            "value": "Continue as thread"
           }
         },
         "zh-Hans": {
@@ -4956,7 +4956,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会话不可用"
+            "value": "无法打开会话"
           }
         }
       }
@@ -5740,7 +5740,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暂不支持当前回复权限。"
+            "value": "还不支持当前回复权限。"
           }
         }
       }
@@ -6664,7 +6664,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前版本的 Roost 暂不支持私信。"
+            "value": "此版本的 Roost 还不支持私信。"
           }
         }
       }
@@ -6968,7 +6968,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "草稿清理尚未发送。"
+            "value": "草稿清理还没有发送。"
           }
         }
       }
@@ -7209,22 +7209,6 @@
         }
       }
     },
-    "Edit Draft": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Edit Draft"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "编辑草稿"
-          }
-        }
-      }
-    },
     "Edit X draft": {
       "localizations": {
         "en": {
@@ -7285,6 +7269,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "编辑横幅"
+          }
+        }
+      }
+    },
+    "Edit draft": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit draft"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑草稿"
           }
         }
       }
@@ -7636,7 +7636,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "输入你的 X 私信 PIN 码以在此设备解锁加密消息。PIN 码仅保存在本机钥匙串中，绝不同步。"
+            "value": "输入你的 X 私信 PIN 码以在此设备解锁加密私信。PIN 码仅保存在本机钥匙串中，绝不同步。"
           }
         }
       }
@@ -9380,7 +9380,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已核对，尚未发布"
+            "value": "已核对，没有发布"
           }
         }
       }
@@ -9428,7 +9428,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "图片质量"
+            "value": "照片质量"
           }
         }
       }
@@ -9828,7 +9828,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "历史保留期限"
+            "value": "浏览历史保留期限"
           }
         }
       }
@@ -10388,7 +10388,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暂未获取到点赞名单"
+            "value": "无法查看点赞名单"
           }
         }
       }
@@ -10772,7 +10772,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前版本的 Roost 暂不支持播放直播。"
+            "value": "此版本的 Roost 还不支持播放直播。"
           }
         }
       }
@@ -11012,7 +11012,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在载入音频空间…"
+            "value": "正在读取音频空间…"
           }
         }
       }
@@ -11044,7 +11044,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在加载直播…"
+            "value": "正在读取直播…"
           }
         }
       }
@@ -11060,7 +11060,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在载入会话…"
+            "value": "正在读取会话…"
           }
         }
       }
@@ -11140,7 +11140,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在载入私信…"
+            "value": "正在读取私信…"
           }
         }
       }
@@ -11236,7 +11236,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在载入时间线…"
+            "value": "正在读取时间线…"
           }
         }
       }
@@ -11252,7 +11252,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在载入话题…"
+            "value": "正在读取话题…"
           }
         }
       }
@@ -11652,7 +11652,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "媒体不可用"
+            "value": "无法显示媒体"
           }
         }
       }
@@ -11860,7 +11860,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前无法加载私信。"
+            "value": "无法读取私信。"
           }
         }
       }
@@ -11876,7 +11876,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "私信不可用"
+            "value": "无法使用私信"
           }
         }
       }
@@ -12864,7 +12864,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未设置内容声明。"
+            "value": "没有设置内容声明。"
           }
         }
       }
@@ -13104,7 +13104,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有匹配的历史"
+            "value": "没有匹配的浏览历史"
           }
         }
       }
@@ -13317,6 +13317,22 @@
         }
       }
     },
+    "No numeric summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No numeric summary"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有数值摘要"
+          }
+        }
+      }
+    },
     "No on-device drafts yet": {
       "localizations": {
         "en": {
@@ -13392,7 +13408,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你的个人资料中目前没有置顶帖子。"
+            "value": "你的个人资料中没有置顶帖子。"
           }
         }
       }
@@ -13408,7 +13424,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这个列表暂无可显示的帖子。"
+            "value": "这个列表中没有可显示的帖子。"
           }
         }
       }
@@ -13472,7 +13488,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暂无可用发布版本。"
+            "value": "还没有可用的发布版本。"
           }
         }
       }
@@ -13664,7 +13680,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "目前没有推荐"
+            "value": "没有推荐"
           }
         }
       }
@@ -13728,7 +13744,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "目前没有可选的话题。"
+            "value": "没有可选的话题。"
           }
         }
       }
@@ -13888,7 +13904,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "尚未保存"
+            "value": "还没有保存"
           }
         }
       }
@@ -13936,7 +13952,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "尚未同步。"
+            "value": "还没有同步。"
           }
         }
       }
@@ -14069,22 +14085,6 @@
         }
       }
     },
-    "Numeric summary unavailable": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Numeric summary unavailable"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "数值摘要不可用"
-          }
-        }
-      }
-    },
     "OK": {
       "localizations": {
         "en": {
@@ -14144,7 +14144,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "更早的历史"
+            "value": "更早的浏览历史"
           }
         }
       }
@@ -14224,7 +14224,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "全局仅启用一个翻译服务，不自动跨服务回退。云端服务不会收到 X Cookie 或账号凭据，API 密钥仅保存在本机非同步 Keychain 中。"
+            "value": "全局仅启用一个翻译服务，不自动跨服务回退。云端服务不会收到 X Cookie 或账号凭据，API 密钥仅保存在本机非同步钥匙串中。"
           }
         }
       }
@@ -15904,7 +15904,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "投票图片"
+            "value": "投票照片"
           }
         }
       }
@@ -15980,7 +15980,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "投票暂不支持定时发布，可保存为本机草稿。"
+            "value": "无法定时发布投票，可保存为本机草稿。"
           }
         }
       }
@@ -16316,7 +16316,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可发布纯文字，或同时添加 1 张照片和 1 个视频。社区暂不支持其他附件组合或投票。"
+            "value": "可发布纯文字，或同时添加 1 张照片和 1 个视频。社区不支持其他附件组合或投票。"
           }
         }
       }
@@ -16332,7 +16332,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可发布纯文字，或同时添加 1–3 张照片和 1 个视频。社区暂不支持其他附件组合或投票。"
+            "value": "可发布纯文字，或同时添加 1–3 张照片和 1 个视频。社区不支持其他附件组合或投票。"
           }
         }
       }
@@ -16364,7 +16364,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正文无法显示"
+            "value": "无法显示正文"
           }
         }
       }
@@ -16460,7 +16460,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "帖子窗口不可用"
+            "value": "无法打开帖子窗口"
           }
         }
       }
@@ -16556,7 +16556,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法发布，内容尚未发送。草稿已保留。"
+            "value": "无法发布，内容还没有发送。草稿已保留。"
           }
         }
       }
@@ -16588,7 +16588,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前无法发布，你仍可编辑并保存此草稿。"
+            "value": "无法发布。你仍可编辑并保存此草稿。"
           }
         }
       }
@@ -17020,7 +17020,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "预览图片不可用"
+            "value": "无法生成预览图片"
           }
         }
       }
@@ -18044,7 +18044,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "超出新期限的记录会立即移除。之后延长期限也无法恢复。"
+            "value": "超出新期限的记录会立即清除。之后延长期限也无法恢复。"
           }
         }
       }
@@ -18284,7 +18284,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "移除所有投票图片？"
+            "value": "移除所有投票照片？"
           }
         }
       }
@@ -18364,7 +18364,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "从历史中移除"
+            "value": "从浏览历史中清除"
           }
         }
       }
@@ -18396,7 +18396,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "移除较早的历史"
+            "value": "清除较早的浏览历史"
           }
         }
       }
@@ -18412,7 +18412,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "移除照片标记、GIF 或附加的原帖视频后，才能保存到 X。"
+            "value": "移除照片圈人、GIF 或附加的原帖视频后，才能保存到 X。"
           }
         }
       }
@@ -18764,7 +18764,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这里无法定时发布回复和引用。"
+            "value": "无法在这里定时发布回复和引用。"
           }
         }
       }
@@ -19644,7 +19644,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新载入图片"
+            "value": "重新载入照片"
           }
         }
       }
@@ -20428,7 +20428,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已保存在 Keychain（输入以替换）"
+            "value": "已保存在钥匙串（输入以替换）"
           }
         }
       }
@@ -20460,7 +20460,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已保存到 X，但本地资料缓存未能更新。"
+            "value": "已保存到 X，但无法更新本地资料缓存。"
           }
         }
       }
@@ -20812,7 +20812,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "保存到 X 时仅支持未编辑、无描述或警告的 JPEG 或 PNG 图片。"
+            "value": "保存到 X 时仅支持未编辑、无描述或警告的 JPEG 或 PNG 照片。"
           }
         }
       }
@@ -20876,7 +20876,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已排期的空间"
+            "value": "已排期的音频空间"
           }
         }
       }
@@ -21132,7 +21132,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "搜索筛选不可用"
+            "value": "无法打开搜索筛选"
           }
         }
       }
@@ -21260,7 +21260,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暂时无法读取搜索结果"
+            "value": "无法读取搜索结果"
           }
         }
       }
@@ -21644,7 +21644,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设置不可用"
+            "value": "无法打开此设置"
           }
         }
       }
@@ -21681,18 +21681,18 @@
         }
       }
     },
-    "Settings changed while you were reviewing. Cancel and preview again.": {
+    "Settings changed while you were reviewing. Close and preview again.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Settings changed while you were reviewing. Cancel and preview again."
+            "value": "Settings changed while you were reviewing. Close and preview again."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "查看期间设置已变化，请取消后重新预览。"
+            "value": "查看期间设置已变化，请关闭后重新预览。"
           }
         }
       }
@@ -21761,12 +21761,12 @@
         }
       }
     },
-    "Share as Image": {
+    "Share as image": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Share as Image"
+            "value": "Share as image"
           }
         },
         "zh-Hans": {
@@ -21868,7 +21868,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "有 %lld 项分享内容暂未添加，已保留，稍后会再次尝试。"
+            "value": "还有 %lld 项分享内容没有添加，已保留，稍后会再次尝试。"
           }
         }
       }
@@ -21884,7 +21884,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "有 %lld 项分享内容无法读取，已移除。"
+            "value": "无法读取的 %lld 项分享内容已移除。"
           }
         }
       }
@@ -21932,7 +21932,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "缩短历史保留期限？"
+            "value": "缩短浏览历史保留期限？"
           }
         }
       }
@@ -22472,7 +22472,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "部分账号信息暂时无法显示。"
+            "value": "无法显示部分账号信息。"
           }
         }
       }
@@ -22488,7 +22488,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "部分文章内容不可用。"
+            "value": "无法显示部分文章内容。"
           }
         }
       }
@@ -22504,7 +22504,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "部分缓存内容无法清除，请重试。"
+            "value": "无法清除部分缓存内容，请重试。"
           }
         }
       }
@@ -22520,7 +22520,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "部分内容无法还原，不能覆盖保存。你仍可保留本机副本。"
+            "value": "无法还原部分内容，因此不能覆盖保存。你仍可保留本机副本。"
           }
         }
       }
@@ -22552,7 +22552,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "有些过滤规则由更新版本的 Roost 保存，暂未生效。"
+            "value": "有些过滤规则由更新版本的 Roost 保存，在此版本中不会生效。"
           }
         }
       }
@@ -22616,7 +22616,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "部分置顶时间线未能读取，请刷新后再调整顺序。"
+            "value": "无法读取部分置顶时间线，请刷新后再调整顺序。"
           }
         }
       }
@@ -22648,7 +22648,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "有 %lld 条已保存的过滤规则无法生效。"
+            "value": "无法应用 %lld 条已保存的过滤规则。"
           }
         }
       }
@@ -22872,7 +22872,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "音频空间不可用"
+            "value": "无法播放音频空间"
           }
         }
       }
@@ -22888,7 +22888,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前版本的 Roost 暂不支持播放音频空间。"
+            "value": "此版本的 Roost 还不支持播放音频空间。"
           }
         }
       }
@@ -22904,7 +22904,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Roost 暂不支持音频空间"
+            "value": "Roost 还不支持音频空间"
           }
         }
       }
@@ -23160,7 +23160,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "仅保存在本机非同步 Keychain 中，不包含在设置备份或日志内。"
+            "value": "仅保存在本机非同步钥匙串中，不包含在设置备份或日志内。"
           }
         }
       }
@@ -23624,7 +23624,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "该 PIN 码未能解锁你的加密私信。"
+            "value": "无法用该 PIN 码解锁你的加密私信。"
           }
         }
       }
@@ -23688,7 +23688,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暂时无法识别账号。请等待登录完成，或重试。"
+            "value": "还无法识别账号。请等待登录完成，或重试。"
           }
         }
       }
@@ -23752,7 +23752,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "操作未完成，内容已保留。"
+            "value": "无法完成操作，内容已保留。"
           }
         }
       }
@@ -23773,18 +23773,18 @@
         }
       }
     },
-    "The banner is removed on X right away, even if you cancel this form.": {
+    "The banner is removed on X right away, even if you close this form.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The banner is removed on X right away, even if you cancel this form."
+            "value": "The banner is removed on X right away, even if you close this form."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "横幅会立即从 X 上移除，取消此表单也不会恢复。"
+            "value": "横幅会立即从 X 上移除，关闭此表单也不会恢复。"
           }
         }
       }
@@ -23896,7 +23896,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "内容声明的更改尚未发送到 X。"
+            "value": "内容声明的更改还没有发送到 X。"
           }
         }
       }
@@ -23912,7 +23912,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "创建结果尚未确认。请先检查自己的列表，Roost 不会重复发送此次创建请求。"
+            "value": "创建结果未知。请先检查自己的列表，Roost 不会重复发送此次创建请求。"
           }
         }
       }
@@ -24216,7 +24216,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暂时无法读取最新状态，没有再次提交更改。"
+            "value": "无法读取最新状态，没有再次提交更改。"
           }
         }
       }
@@ -24248,7 +24248,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暂时无法获取这条帖子的点赞名单。"
+            "value": "无法查看这条帖子的点赞名单。"
           }
         }
       }
@@ -24280,7 +24280,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前票数尚未确认为最终结果。"
+            "value": "当前票数还没有确认为最终结果。"
           }
         }
       }
@@ -24328,7 +24328,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "下一条未能准备完成。编辑后可从已保存的发布进度继续。"
+            "value": "无法准备下一条。编辑后可从已保存的发布进度继续。"
           }
         }
       }
@@ -24344,7 +24344,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "下一条可能已发布到 X，后续条目尚未发送。请先确认此条后再继续。"
+            "value": "下一条可能已发布到 X，后续条目还没有发送。请先确认此条后再继续。"
           }
         }
       }
@@ -24408,7 +24408,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "原账号不可用。请在你选择的账号下重新打开帖子。"
+            "value": "无法使用原账号。请在你选择的账号下重新打开帖子。"
           }
         }
       }
@@ -24520,7 +24520,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "上次保存的结果尚未确定。请先读取当前资料，再开始新的编辑。"
+            "value": "上次保存的结果未知。请先读取当前资料，再开始新的编辑。"
           }
         }
       }
@@ -24616,7 +24616,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请求未能发送。请检查网络后重试。"
+            "value": "无法发送请求。请检查网络后重试。"
           }
         }
       }
@@ -24632,7 +24632,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "发布结果尚未确认。"
+            "value": "发布结果还没有确认。"
           }
         }
       }
@@ -24776,7 +24776,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "所选翻译服务当前不可用。"
+            "value": "无法使用所选翻译服务。"
           }
         }
       }
@@ -24792,7 +24792,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "服务器已确认更改，但本地缓存未能更新。"
+            "value": "服务器已确认更改，但无法更新本地缓存。"
           }
         }
       }
@@ -25096,7 +25096,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此 AI 标记暂不支持在 Roost 中修改。"
+            "value": "无法在 Roost 中修改此 AI 标记。"
           }
         }
       }
@@ -25192,7 +25192,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此账号的浏览器会话在本机上不可用。"
+            "value": "无法在本机使用此账号的浏览器会话。"
           }
         }
       }
@@ -25208,7 +25208,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此设备上没有该账号的隔离浏览器会话。"
+            "value": "无法在本机使用此账号的隔离浏览器会话。"
           }
         }
       }
@@ -25224,7 +25224,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Roost 暂时无法发布此附件。移除后即可发布。"
+            "value": "无法从 Roost 发布此附件。移除后即可发布。"
           }
         }
       }
@@ -25704,7 +25704,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法添加这张图片。请选择单张 PNG、JPEG、HEIC 或 HEIF 静态图片，不支持动画图片。"
+            "value": "无法添加这张照片。请选择单张 PNG、JPEG、HEIC 或 HEIF 静态照片，不支持动图。"
           }
         }
       }
@@ -25800,7 +25800,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此媒体无法保存。"
+            "value": "无法保存此媒体。"
           }
         }
       }
@@ -25832,7 +25832,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此媒体已隐藏或不可用。"
+            "value": "无法查看此媒体，它可能已隐藏或被移除。"
           }
         }
       }
@@ -25928,7 +25928,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "对方尚未启用加密私信。"
+            "value": "对方还没有启用加密私信。"
           }
         }
       }
@@ -25960,7 +25960,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Roost 暂不支持发布这类投票，可以继续保存为草稿。"
+            "value": "无法从 Roost 发布这类投票，可以继续保存为草稿。"
           }
         }
       }
@@ -26104,7 +26104,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这将移除 %@、其在 Keychain 中保存的 API 密钥及本机译文缓存。"
+            "value": "这将移除 %@、其在钥匙串中保存的 API 密钥及本机译文缓存。"
           }
         }
       }
@@ -26248,7 +26248,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此步骤未能完成。已保存的草稿和已确认的帖子仍保留。"
+            "value": "无法完成此步骤。已保存的草稿和已确认的帖子仍保留。"
           }
         }
       }
@@ -26264,7 +26264,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此直播尚未结束，请保存已结束的视频。"
+            "value": "此直播还没有结束，请保存已结束的视频。"
           }
         }
       }
@@ -26328,7 +26328,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前时间线内容过多，未能更新离线副本。仍可继续在线阅读，之前保存的副本仍保留。"
+            "value": "无法更新离线副本：当前时间线内容过多。仍可继续在线阅读，之前保存的副本仍保留。"
           }
         }
       }
@@ -26580,7 +26580,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法载入时间线。已保留你的置顶选择。"
+            "value": "无法读取时间线。已保留你的置顶选择。"
           }
         }
       }
@@ -26820,7 +26820,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "无法载入话题，已保存的选择仍然保留。"
+            "value": "无法读取话题，已保存的选择仍然保留。"
           }
         }
       }
@@ -26868,7 +26868,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "总票数暂不可用"
+            "value": "无法显示总票数"
           }
         }
       }
@@ -27924,7 +27924,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暂不支持的系统消息"
+            "value": "不支持的系统消息"
           }
         }
       }
@@ -28128,7 +28128,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "上传失败"
+            "value": "无法上传"
           }
         }
       }
@@ -28524,7 +28524,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "验证不可用"
+            "value": "无法打开验证"
           }
         }
       }
@@ -28748,7 +28748,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "视频不可用"
+            "value": "无法播放视频"
           }
         }
       }
@@ -29132,7 +29132,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "当前无法参与此投票。"
+            "value": "无法参与此投票。"
           }
         }
       }
@@ -29468,7 +29468,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "X 未能确认此账号的访问权限，请检查账号后继续。"
+            "value": "无法通过 X 确认此账号的访问权限，请检查账号后继续。"
           }
         }
       }
@@ -29724,7 +29724,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "X 草稿或定时列表未能读取，现有内容会保留。"
+            "value": "无法读取 X 草稿或定时帖，现有内容会保留。"
           }
         }
       }
@@ -29772,7 +29772,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "X 已确认，本机清理尚未完成。"
+            "value": "X 已确认，本机清理还没有完成。"
           }
         }
       }
@@ -29820,7 +29820,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "尚未确认此设置影响的通知渠道。Roost 仅显示其当前值。"
+            "value": "X 没有确认此设置影响的通知渠道。Roost 仅显示其当前值。"
           }
         }
       }
@@ -29868,7 +29868,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "X 尚未确认更改。请先读取最新列表，再尝试操作。"
+            "value": "X 还没有确认更改。请先读取最新列表，再尝试操作。"
           }
         }
       }
@@ -30172,7 +30172,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "X 已限制此帖子，无法生成分享图片。"
+            "value": "无法生成分享图片：X 已限制此帖子。"
           }
         }
       }
@@ -30188,7 +30188,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "X 返回可见结果；私密、受限或尚未被收录的内容可能不在列表中。"
+            "value": "X 返回可见结果；私密、受限或未被收录的内容可能不在列表中。"
           }
         }
       }
@@ -30252,7 +30252,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "X 暂时无法翻译这条帖子。"
+            "value": "无法用 X 翻译这条帖子。"
           }
         }
       }
@@ -30492,7 +30492,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "私信会话已过期且无法刷新。"
+            "value": "无法刷新私信会话：会话已过期。"
           }
         }
       }
@@ -30652,7 +30652,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "你的申请正在等待管理员审批。Roost 暂不支持撤回申请。"
+            "value": "你的申请正在等待管理员审批。还无法在 Roost 中撤回申请。"
           }
         }
       }
@@ -30700,7 +30700,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "尚未保存的资料更改将会丢失。"
+            "value": "未保存的资料更改将会丢失。"
           }
         }
       }
@@ -30716,7 +30716,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暂时无法确认你的投票。请刷新帖子查看结果。"
+            "value": "无法确认你的投票。请刷新帖子查看结果。"
           }
         }
       }

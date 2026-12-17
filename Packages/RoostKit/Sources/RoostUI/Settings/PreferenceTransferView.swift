@@ -286,7 +286,7 @@ struct PreferenceBackupView: View {
           Section {
             StatusRow(
               tone: .failure,
-              Text("Settings changed while you were reviewing. Cancel and preview again."))
+              Text("Settings changed while you were reviewing. Close and preview again."))
           }
         }
       }.navigationTitle("Review settings changes")

@@ -141,7 +141,7 @@ nonisolated enum PostMenuBuilder {
       if context.canExportPostImage, post.available, post.id != nil {
         palette.append(
           PostMenuItem(
-            title: String(localized: "Share as Image"),
+            title: String(localized: "Share as image"),
             systemImage: "photo.on.rectangle.angled",
             identifier: "post-share-image",
             action: .shareAsImage(exportTranslation)))

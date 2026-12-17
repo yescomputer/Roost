@@ -399,7 +399,7 @@
               ]
               if canExportImage, post.available {
                 let export = UIAction(
-                  title: String(localized: "Share as Image"),
+                  title: String(localized: "Share as image"),
                   image: PostMenuUIKitBuilder.symbolImage("photo.on.rectangle.angled")
                 ) { _ in
                   callbacks.exportImage(post)

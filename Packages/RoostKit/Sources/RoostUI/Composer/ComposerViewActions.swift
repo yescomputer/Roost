@@ -207,7 +207,7 @@
           pickingPhotos = true
         }
       } label: {
-        Label("Add Photo or Video", systemImage: "photo.on.rectangle").composerTool()
+        Label("Add photo or video", systemImage: "photo.on.rectangle").composerTool()
       }
       .disabled(!model.canAddAttachment)
       .accessibilityIdentifier("composer-add-media")
@@ -498,7 +498,7 @@
     }
     var title: LocalizedStringKey {
       if model.isThreadItem { return "Thread part" }
-      if editingSavedDraft { return "Edit Draft" }
+      if editingSavedDraft { return "Edit draft" }
       switch model.target {
       case .reply: return "Reply"
       case .quote: return "Quote"

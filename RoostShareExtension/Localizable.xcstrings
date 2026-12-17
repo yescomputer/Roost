@@ -44,7 +44,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "图片和视频：%lld"
+            "value": "照片和视频：%lld"
           }
         }
       }
@@ -124,7 +124,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "暂时无法保存分享内容"
+            "value": "无法保存分享内容"
           }
         }
       }
@@ -140,7 +140,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Roost 未能保存分享内容，请重试。"
+            "value": "无法保存分享内容，请重试。"
           }
         }
       }
@@ -156,7 +156,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Roost 可保存文本、一个网页链接，以及最多四张图片或视频。"
+            "value": "Roost 可保存文本、一个网页链接，以及最多四张照片或视频。"
           }
         }
       }
@@ -172,7 +172,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此设备上无法使用 Roost 的共享存储。"
+            "value": "无法在此设备上使用 Roost 的共享存储。"
           }
         }
       }

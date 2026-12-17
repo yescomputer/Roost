@@ -183,7 +183,7 @@ nonisolated struct ListEditorValidation: Equatable, Sendable {
             } header: {
               Text("List banner")
             } footer: {
-              Text("Banner changes take effect immediately. Canceling this form keeps them.")
+              Text("Banner changes take effect immediately. Closing this form keeps them.")
                 .accessibilityIdentifier("list-banner-immediate-notice")
             }
           }
@@ -248,7 +248,7 @@ nonisolated struct ListEditorValidation: Equatable, Sendable {
           }
           Button("Cancel", role: .cancel) {}
         } message: {
-          Text("The banner is removed on X right away, even if you cancel this form.")
+          Text("The banner is removed on X right away, even if you close this form.")
         }
         .alert(
           "Discard list changes?", isPresented: $confirmingDiscard

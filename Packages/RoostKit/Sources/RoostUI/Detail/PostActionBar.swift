@@ -194,7 +194,7 @@ struct PostActionBar: View {
           ShareLink(item: url) { Label("Share via…", systemImage: "square.and.arrow.up") }
           Button("Copy link", systemImage: "link") { ReadingClipboard.copy(url.absoluteString) }
           if let exportPostImage, post.available {
-            Button("Share as Image", systemImage: "photo.on.rectangle.angled") {
+            Button("Share as image", systemImage: "photo.on.rectangle.angled") {
               exportPostImage(post)
             }
             .accessibilityIdentifier(identifierPrefix + "post-share-image")

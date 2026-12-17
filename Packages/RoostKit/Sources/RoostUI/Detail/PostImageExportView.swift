@@ -86,7 +86,7 @@
           }.padding(ReadingStyle.pageInset).frame(maxWidth: ReadingStyle.readingWidth)
             .frame(maxWidth: .infinity)
         }
-        .navigationTitle("Share as Image").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Share as image").navigationBarTitleDisplayMode(.inline)
         .pageStatusBars(edge: .bottom) {
           if model.artifact != nil { actions.pageStatusBarLayout() }
         }

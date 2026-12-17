@@ -543,7 +543,7 @@
       return false
     }
 
-    /// Every tool keeps its place: poll, GIF and Continue as Thread are only disabled while
+    /// Every tool keeps its place: poll, GIF and “Continue as thread” are only disabled while
     /// they can't be used, so the tools never move as the post changes.
     var showsPollTool: Bool { !model.isThreadItem && model.target == .newPost }
 

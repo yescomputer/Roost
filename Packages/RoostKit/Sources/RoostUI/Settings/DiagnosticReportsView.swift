@@ -196,7 +196,7 @@ private struct DiagnosticReportDetail: View {
         PageState(failure: Text("Report unavailable"), systemImage: "doc.badge.ellipsis")
       } else {
         PageState(
-          empty: Text("Numeric summary unavailable"), systemImage: "chart.xyaxis.line",
+          empty: Text("No numeric summary"), systemImage: "chart.xyaxis.line",
           description: Text(
             "A readable redacted report can still be included in the diagnostic export."))
       }

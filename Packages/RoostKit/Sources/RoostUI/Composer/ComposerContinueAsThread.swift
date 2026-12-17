@@ -191,10 +191,10 @@ extension ComposerModel {
     var body: some View {
       Group {
         if inMenu {
-          Button("Continue as Thread", systemImage: "plus.bubble", action: trigger)
+          Button("Continue as thread", systemImage: "plus.bubble", action: trigger)
         } else {
           Button(action: trigger) {
-            Label("Continue as Thread", systemImage: "plus.bubble").labelStyle(.iconOnly)
+            Label("Continue as thread", systemImage: "plus.bubble").labelStyle(.iconOnly)
               .composerTool()
           }
           .accessibilityShowsLargeContentViewer()

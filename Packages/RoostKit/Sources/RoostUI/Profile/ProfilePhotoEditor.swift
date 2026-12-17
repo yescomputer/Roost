@@ -336,7 +336,7 @@ nonisolated enum ProfilePhotoEditorWork {
 
     var body: some View {
       NavigationStack {
-        Form {
+        ReadingForm {
           Section {
             PhotosPicker(selection: $picked, matching: .images, preferredItemEncoding: .current) {
               Label("Choose photo", systemImage: "photo")

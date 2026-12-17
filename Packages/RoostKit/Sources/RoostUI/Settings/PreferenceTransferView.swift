@@ -154,7 +154,7 @@ struct PreferenceBackupView: View {
   }
 
   var body: some View {
-    Form {
+    ReadingForm {
       transferSection(.account)
       transferSection(.device)
       Section("Restore defaults") {
@@ -261,7 +261,7 @@ struct PreferenceBackupView: View {
     let target = model(review.scope)
     let preview = review.preview
     return NavigationStack {
-      List {
+      ReadingList {
         Section {
           ForEach(preview.values.keys.sorted(by: { $0.rawValue < $1.rawValue }), id: \.self) {
             key in

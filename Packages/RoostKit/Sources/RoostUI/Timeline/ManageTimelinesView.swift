@@ -72,7 +72,7 @@
       let availableItems = available
       let availableRoutes = Set(availableItems.map(\.route))
       NavigationStack {
-        List {
+        ReadingList {
           Section {
             ForEach(pinned.filter(matches)) { item in
               row(item, pinned: true, changeable: canChange(item, pinned: true, availableRoutes))

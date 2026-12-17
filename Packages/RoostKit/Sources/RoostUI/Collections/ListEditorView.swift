@@ -97,7 +97,7 @@ nonisolated struct ListEditorValidation: Equatable, Sendable {
 
     var body: some View {
       NavigationStack {
-        Form {
+        ReadingForm {
           if manager.error == .uncertainCreation {
             Section {
               Button("Check your lists") {

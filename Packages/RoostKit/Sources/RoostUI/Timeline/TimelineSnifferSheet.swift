@@ -160,7 +160,7 @@
     }
 
     private var candidateList: some View {
-      List {
+      ReadingList {
         Section {
           if displayedCandidates.isEmpty {
             PageState(
@@ -311,7 +311,7 @@
     }
 
     var body: some View {
-      Form {
+      ReadingForm {
         Section("Source details") {
           TextField("Timeline title", text: $title)
             .accessibilityIdentifier("sniffer-title-field")

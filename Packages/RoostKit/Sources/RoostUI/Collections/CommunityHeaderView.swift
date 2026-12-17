@@ -276,7 +276,7 @@ private struct CommunityRulesSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      ReadingForm {
         Section {
           if isApprovalRequest {
             Text("A moderator must approve your request before you become a member.")

@@ -241,7 +241,7 @@
     }
 
     private func form(_ attachment: DraftAttachment) -> some View {
-      Form {
+      ReadingForm {
         preview(attachment)
         ComposerAttachmentEditSection(
           model: model, attachment: attachment,

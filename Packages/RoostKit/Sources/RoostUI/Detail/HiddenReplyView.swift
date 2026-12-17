@@ -9,7 +9,7 @@ struct HiddenReplyView: View {
   @State private var confirmed = false
   var body: some View {
     NavigationStack {
-      Form {
+      ReadingForm {
         Section {
           if model.pending.contains(target) {
             StatusRow(working: Text("Checking hidden reply status…"))

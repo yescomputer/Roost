@@ -278,7 +278,7 @@ struct ExploreSettingsView: View {
   let locations: ExploreLocationsModel
   let owner: AccountRef
   var body: some View {
-    Form {
+    ReadingForm {
       if let value = model.value {
         Section {
           Toggle(
@@ -409,7 +409,7 @@ struct ExploreLocationsView: View {
     let owner: AccountRef
   }
   var body: some View {
-    List {
+    ReadingList {
       if model.loading { InlineState(loading: Text("Loading…")) }
       if let selection = model.selection {
         let chosen = Set(

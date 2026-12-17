@@ -319,6 +319,7 @@
         }
         .onAppear { model.dismissLocalCopyResult() }
         .navigationTitle(editorTitle)
+        .modifier(ReadingPageBackground())
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .cancellationAction) {

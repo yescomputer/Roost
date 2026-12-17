@@ -19,7 +19,7 @@
     }
 
     var body: some View {
-      List {
+      ReadingList {
         Section {
           if draft.base != nil {
             ForEach(draft.items.enumerated(), id: \.element.id) { index, item in

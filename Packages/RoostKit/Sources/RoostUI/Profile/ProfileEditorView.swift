@@ -45,7 +45,7 @@ struct ProfileEditorView: View {
   }
   var body: some View {
     NavigationStack {
-      Form {
+      ReadingForm {
         if model.baseline != nil {
           #if canImport(UIKit)
             if model.avatarAvailable || model.bannerAvailable {

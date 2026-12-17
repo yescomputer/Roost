@@ -19,7 +19,7 @@ struct DiagnosticReportsView: View {
   @State private var logsUnavailable = false
 
   var body: some View {
-    List {
+    ReadingList {
       // With no reports the section is only its footer: the empty state is a line of text under
       // the heading, not a card of its own.
       Section {
@@ -209,7 +209,7 @@ private struct DiagnosticReportDetail: View {
 private struct DiagnosticSummaryList: View {
   let summary: MetricSummary
   var body: some View {
-    List {
+    ReadingList {
       Section {
         LabeledContent("Period start") {
           ReadingDate(

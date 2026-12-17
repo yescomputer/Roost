@@ -19,7 +19,7 @@ struct FilterSettingsView: View {
   #endif
 
   var body: some View {
-    Form {
+    ReadingForm {
       switch filters.state {
       case .loading, .idle:
         InlineState(loading: Text("Loading filters…"))
@@ -351,7 +351,7 @@ private struct FilterRuleEditor: View {
   }
   var body: some View {
     NavigationStack {
-      Form {
+      ReadingForm {
         Section {
           TextField(
             kind == .keyword ? String(localized: "Word or phrase") : String(localized: "Pattern"),

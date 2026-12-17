@@ -47,7 +47,7 @@ struct ChatInboxView: View {
   }
 
   private var inbox: some View {
-    List {
+    ReadingList {
       if let error = model.error {
         Section {
           ChatErrorRow(error: error) { await model.loadInbox() }
@@ -371,7 +371,7 @@ struct ChatConversationView: View {
   /// messages, as bubbles, start at their newest end with the composer fixed under them.
   @ViewBuilder private var thread: some View {
     if model.keyringState == .locked {
-      Form {
+      ReadingForm {
         if let error = model.error {
           Section {
             ChatErrorRow(error: error) { await model.loadConversation(conversationID) }

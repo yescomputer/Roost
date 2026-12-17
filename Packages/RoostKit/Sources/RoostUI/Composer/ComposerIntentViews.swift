@@ -146,7 +146,7 @@ import SwiftUI
 
     var body: some View {
       NavigationStack {
-        List {
+        ReadingList {
           let tags = composer.tags(for: attachmentID)
           if !tags.isEmpty {
             Section("Tagged") {

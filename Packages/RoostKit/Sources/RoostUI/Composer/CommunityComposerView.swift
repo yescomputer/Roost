@@ -114,7 +114,7 @@ struct CommunityDestinationPicker: View {
   }
   var body: some View {
     NavigationStack {
-      List {
+      ReadingList {
         Section {
           Button {
             choose(.newPost)

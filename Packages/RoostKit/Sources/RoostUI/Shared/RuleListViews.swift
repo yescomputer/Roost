@@ -129,7 +129,7 @@ struct AddRuleListView: View {
   }
 
   var body: some View {
-    Form {
+    ReadingForm {
       Section {
         TextField("Link to the file on GitHub", text: $link)
           .plainEntry()

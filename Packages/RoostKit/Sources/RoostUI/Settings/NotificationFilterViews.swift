@@ -22,7 +22,7 @@ struct NotificationFiltersView: View {
   let communities: CommunityNotificationsModel
   let owner: AccountRef
   var body: some View {
-    Form {
+    ReadingForm {
       Section {
         if let value = model.quality {
           Toggle(
@@ -128,7 +128,7 @@ struct CommunityNotificationsView: View {
   let model: CommunityNotificationsModel
   let owner: AccountRef
   var body: some View {
-    List {
+    ReadingList {
       if model.loading && !model.directoryLoaded { InlineState(loading: Text("Loading…")) }
       if model.directoryFailed {
         InlineState(
@@ -163,7 +163,7 @@ private struct CommunityNotificationDetail: View {
   let model: CommunityNotificationsModel
   let community: JoinedCommunity
   var body: some View {
-    Form {
+    ReadingForm {
       Section {
         if model.selected == community.id, let value = model.setting?.pinnedTweet {
           LabeledContent(

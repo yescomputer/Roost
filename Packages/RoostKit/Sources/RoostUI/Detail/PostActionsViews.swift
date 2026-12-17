@@ -156,7 +156,7 @@ struct PostAnalyticsView: View {
   @State private var model = PostAnalyticsModel()
   var body: some View {
     NavigationStack {
-      List {
+      ReadingList {
         // A failed refresh keeps the numbers already shown, with the failure above them.
         if model.failed, model.value != nil {
           InlineState(failure: Text("Could not read post analytics."), retry: retry)

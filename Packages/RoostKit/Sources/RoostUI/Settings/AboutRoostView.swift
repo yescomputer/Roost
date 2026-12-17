@@ -13,7 +13,7 @@ struct AboutRoostView: View {
   @Environment(\.readingDiagnostics.metricArchive) private var metricArchive
 
   var body: some View {
-    Form {
+    ReadingForm {
       Section {
         BrandHeader(detail: updates.displayVersionWithBuild)
       }
@@ -201,7 +201,7 @@ package struct RoostAppIcon: View {
 
 private struct OpenSourceLicensesView: View {
   var body: some View {
-    List {
+    ReadingList {
       Section("Project license") {
         VStack(alignment: .leading, spacing: 6) {
           Text(verbatim: "Roost")

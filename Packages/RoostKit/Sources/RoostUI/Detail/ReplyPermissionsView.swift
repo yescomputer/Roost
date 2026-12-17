@@ -35,7 +35,7 @@ struct ReplyPermissionsView: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      ReadingForm {
         if pins.available { pinSection }
         if replySectionShown { replySection }
         if disclosures.available { disclosureSection }

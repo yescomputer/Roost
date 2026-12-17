@@ -140,6 +140,7 @@
           lineHeight: model.preferences?.lineHeight ?? .standard,
           accent: model.preferences?.accentColor.color ?? .accentColor,
           pageBackground: model.preferences?.appearance.pageBackground,
+          groupedSurface: model.preferences?.appearance.groupedSurface,
           mediaSize: model.preferences?.mediaSize ?? .standard)
       )
       .transformEnvironment(\.readingDiagnostics) {
@@ -518,7 +519,7 @@
       NavigationStack {
         Group {
           if let snapshot = service.current, !snapshot.accounts.isEmpty {
-            List {
+            ReadingList {
               if synthetic {
                 Section {
                   Label("Local UI test session", systemImage: "testtube.2").font(.footnote)

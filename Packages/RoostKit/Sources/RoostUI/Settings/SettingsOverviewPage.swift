@@ -15,7 +15,7 @@
     let settings: SettingsServices
 
     var body: some View {
-      List {
+      ReadingList {
         Section {
           ContentPreferenceRows()
         } header: {

@@ -548,7 +548,7 @@ nonisolated enum ListBannerEditorWork {
 
     var body: some View {
       NavigationStack {
-        Form {
+        ReadingForm {
           Section {
             localTestPhotoButton
             PhotosPicker(selection: $picked, matching: .images, preferredItemEncoding: .current) {

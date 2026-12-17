@@ -104,6 +104,7 @@
             }
           }
           .navigationTitle("Thread")
+          .modifier(ReadingPageBackground())
           .navigationBarTitleDisplayMode(.inline)
           .toolbar {
             ToolbarItem(placement: .cancellationAction) {

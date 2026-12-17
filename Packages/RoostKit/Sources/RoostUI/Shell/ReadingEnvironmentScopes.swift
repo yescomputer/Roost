@@ -19,6 +19,7 @@ package struct ReadingDisplayScope: Equatable {
   package var typography = ReadingTypography()
   package var accent: Color = .accentColor
   package var pageBackground: Color? = nil
+  package var groupedSurface: Color? = nil
   package var mediaSize: MediaSize = .standard
 
   package init(
@@ -28,6 +29,7 @@ package struct ReadingDisplayScope: Equatable {
     typography: ReadingTypography = ReadingTypography(),
     accent: Color = .accentColor,
     pageBackground: Color? = nil,
+    groupedSurface: Color? = nil,
     mediaSize: MediaSize = .standard
   ) {
     self.imageQuality = imageQuality
@@ -36,6 +38,7 @@ package struct ReadingDisplayScope: Equatable {
     self.typography = typography
     self.accent = accent
     self.pageBackground = pageBackground
+    self.groupedSurface = groupedSurface
     self.mediaSize = mediaSize
   }
 }

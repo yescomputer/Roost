@@ -240,7 +240,7 @@ struct PostActionBarSettingsView: View {
 struct BrowsingSettingsView: View {
   let preferences: PreferencesModel
   var body: some View {
-    Form {
+    ReadingForm {
       Section {
         readingPreferenceToggle(key: .inAppBrowser, preferences: preferences)
         readingPreferenceToggle(key: .automaticRefresh, preferences: preferences)
@@ -298,7 +298,7 @@ struct BrowsingSettingsView: View {
 struct PostingSettingsView: View {
   let preferences: PreferencesModel
   var body: some View {
-    Form {
+    ReadingForm {
       Section {
         readingPreferenceToggle(key: .confirmLike, preferences: preferences)
         readingPreferenceToggle(key: .confirmFollow, preferences: preferences)
@@ -341,7 +341,7 @@ struct PostingSettingsView: View {
 struct PlaybackSettingsView: View {
   let preferences: PreferencesModel
   var body: some View {
-    Form {
+    ReadingForm {
       Section {
         Picker(
           preferenceTitle(.mediaAutoplay),

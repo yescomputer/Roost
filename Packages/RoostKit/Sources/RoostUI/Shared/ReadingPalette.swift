@@ -9,7 +9,8 @@ package import SwiftUI
 // the accent. Status colours are `NoticeTone`'s, always with their symbol, so a green, orange or
 // pink accent never reads as a status.
 
-/// Timelines and posts sit on the chosen page color; forms and lists keep their own.
+/// Every page sits on the chosen page color: timelines and posts directly, forms and grouped
+/// lists through `ReadingForm` / `ReadingList`, whose rows take the theme's grouped surface.
 struct ReadingPageBackground: ViewModifier {
   @Environment(\.readingDisplay.pageBackground) private var background
   func body(content: Content) -> some View {
@@ -24,6 +25,53 @@ struct ReadingPageBackground: ViewModifier {
     #endif
   }
 }
+
+/// A form on the chosen page: on Dim and Paper the page color shows between the groups and rows
+/// sit on the theme's grouped surface; the system appearances keep the system's grouped look.
+/// Sheets get the page too, since `ReadingPageBackground` only reaches pushed pages.
+package struct ReadingForm<Content: View>: View {
+  private let content: Content
+  package init(@ViewBuilder content: () -> Content) { self.content = content() }
+  package var body: some View {
+    Form { content.modifier(ReadingGroupedRows()) }.modifier(ReadingGroupedBackground())
+  }
+}
+
+/// A grouped list on the chosen page, like `ReadingForm`.
+package struct ReadingList<SelectionValue: Hashable, Content: View>: View {
+  private let selection: Binding<Set<SelectionValue>>?
+  private let content: Content
+  package init(selection: Binding<Set<SelectionValue>>, @ViewBuilder content: () -> Content) {
+    self.selection = selection
+    self.content = content()
+  }
+  package var body: some View {
+    List(selection: selection) { content.modifier(ReadingGroupedRows()) }
+      .modifier(ReadingGroupedBackground())
+  }
+}
+extension ReadingList where SelectionValue == Never {
+  package init(@ViewBuilder content: () -> Content) {
+    self.selection = nil
+    self.content = content()
+  }
+}
+
+/// Rows of a grouped form or list; rows that set their own background keep it.
+private struct ReadingGroupedRows: ViewModifier {
+  @Environment(\.readingDisplay.groupedSurface) private var surface
+  func body(content: Content) -> some View { content.listRowBackground(surface) }
+}
+
+private struct ReadingGroupedBackground: ViewModifier {
+  @Environment(\.readingDisplay.pageBackground) private var background
+  func body(content: Content) -> some View {
+    // One structure for every appearance so switching themes does not rebuild the form.
+    content.scrollContentBackground(background == nil ? .automatic : .hidden)
+      .background { if let background { background.ignoresSafeArea() } }
+  }
+}
+
 extension AppAppearance {
   package var colorScheme: ColorScheme? {
     switch self {
@@ -40,6 +88,15 @@ extension AppAppearance {
     case .dim: Color(red: 0.086, green: 0.098, blue: 0.122)
     // The post image's paper tone; primary text on it stays well above 4.5:1.
     case .paper: Color(red: 0.980, green: 0.965, blue: 0.933)
+    }
+  }
+  /// Rows of forms and grouped lists on the theme's page, one step above it in the same hue (as
+  /// the system's grouped cells sit above the grouped background); nil keeps the system's.
+  package var groupedSurface: Color? {
+    switch self {
+    case .system, .light, .dark: nil
+    case .dim: Color(red: 0.141, green: 0.157, blue: 0.192)
+    case .paper: Color(red: 1.0, green: 0.996, blue: 0.988)
     }
   }
 }

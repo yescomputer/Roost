@@ -13,7 +13,7 @@ struct TranslationSettingsView: View {
   @Environment(\.locale) private var locale
 
   var body: some View {
-    Form {
+    ReadingForm {
       serviceSection
       displayAndLanguageSection
       automaticSection
@@ -326,7 +326,7 @@ struct TranslationSkipLanguagesView: View {
   @Environment(\.locale) private var locale
 
   var body: some View {
-    Form {
+    ReadingForm {
       Section {
         ForEach(TranslationSkipLanguages.supportedCodes, id: \.self) { code in
           let selected = preferences.translationSkipLanguages.contains(code)

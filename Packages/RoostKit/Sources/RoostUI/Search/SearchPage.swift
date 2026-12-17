@@ -312,7 +312,7 @@ struct SearchPage: View {
   /// Before a search, the page offers Explore and the discovery directories, then this
   /// device's recent searches.
   private var idlePage: some View {
-    List {
+    ReadingList {
       Section {
         NavigationLink(value: AppRoute.explore) {
           Label("Explore", systemImage: "binoculars")

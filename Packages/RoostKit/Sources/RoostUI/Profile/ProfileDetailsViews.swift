@@ -15,7 +15,7 @@ struct AccountAboutView: View {
   }
   var body: some View {
     NavigationStack {
-      Form {
+      ReadingForm {
         // Without details yet, the page's own state stands in the middle of it.
         if model.value != nil {
           if model.loading {

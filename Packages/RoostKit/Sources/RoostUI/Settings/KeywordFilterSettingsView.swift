@@ -25,7 +25,7 @@ struct KeywordFilterSettingsView: View {
   private var savedText: String { (filters.keywordLists[scope] ?? .empty).text }
 
   var body: some View {
-    Form {
+    ReadingForm {
       Section {
         TextEditor(text: $text)
           .frame(minHeight: editorHeight)

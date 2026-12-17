@@ -45,7 +45,7 @@ struct SearchRefinementView: View {
   var body: some View {
     let result = result
     return NavigationStack {
-      Form {
+      ReadingForm {
         Section {
           field(
             "All of these words", text: $draft.term, id: "search-refinement-term",

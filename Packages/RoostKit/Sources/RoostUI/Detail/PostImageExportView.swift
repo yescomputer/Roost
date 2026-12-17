@@ -87,6 +87,7 @@
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Share as image").navigationBarTitleDisplayMode(.inline)
+        .modifier(ReadingPageBackground())
         .pageStatusBars(edge: .bottom) {
           if model.artifact != nil { actions.pageStatusBarLayout() }
         }

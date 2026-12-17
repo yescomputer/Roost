@@ -22,7 +22,7 @@ struct SnoozeTopicsView: View {
   private var unknown: Set<String> { Set(selected ?? []).subtracting(topics.map(\.id)) }
 
   var body: some View {
-    Form {
+    ReadingForm {
       if preferences.account != owner || preferences.accountState == .loading {
         StatusRow(working: Text("Loading preferences…"))
       } else if selected == nil {

@@ -9,7 +9,7 @@
     @Environment(\.dismiss) private var dismiss
     var body: some View {
       NavigationStack {
-        List {
+        ReadingList {
           Section("On-device drafts") {
             ForEach(model.local) { draft in
               Button {

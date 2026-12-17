@@ -175,7 +175,7 @@ struct MediaSaveResultsView: View {
   private var batch: MediaSaveBatch { presentation.batch }
   var body: some View {
     NavigationStack {
-      List {
+      ReadingList {
         ForEach(presentation.media.enumerated(), id: \.element.id) { index, media in
           MediaSaveResultRow(
             media: media, index: index, state: batch.states[media.id] ?? .pending,

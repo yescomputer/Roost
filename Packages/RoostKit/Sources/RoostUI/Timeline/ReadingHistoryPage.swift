@@ -26,7 +26,7 @@ struct ReadingHistoryView: View {
   }
   private var searchKey: String { text + "\n" + (kind?.rawValue ?? "") + "\n" + String(period) }
   var body: some View {
-    List {
+    ReadingList {
       // The filters take one compact row at regular sizes, so the first screen is mostly
       // history; at accessibility sizes each keeps its own labelled row. Either way a filter is
       // a menu that shows its value in the accent (colour rule 3).

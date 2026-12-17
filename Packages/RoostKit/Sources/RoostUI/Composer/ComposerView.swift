@@ -646,6 +646,7 @@
           .modifier(ActionConfirmationPresenter(confirmation: postConfirmation, owner: model.owner))
           .modifier(SendDelayLifecycle(controller: model.sendDelay, owner: model.owner))
           .navigationTitle(title)
+          .modifier(ReadingPageBackground())
           .navigationBarTitleDisplayMode(.inline)
           .toolbar {
             if compactAccountIdentity && !isReplying {

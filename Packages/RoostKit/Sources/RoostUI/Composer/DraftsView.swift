@@ -62,7 +62,7 @@
     }
 
     private var draftsList: some View {
-      List(selection: $selection) {
+      ReadingList(selection: $selection) {
         // Sections keep one order and say when they are empty; a list that could not be read
         // says so instead of claiming there are no drafts.
         activitySection(

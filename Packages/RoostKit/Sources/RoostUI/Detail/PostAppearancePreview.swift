@@ -71,7 +71,7 @@ struct AppearanceSettingsForm<Content: View>: View {
       let pinned =
         geometry.size.height >= 650 && !typeSize.isAccessibilitySize
         && preferences.textSize == .standard
-      Form {
+      ReadingForm {
         if !pinned {
           // The post starts where the settings rows' text starts; its own row padding is the
           // only space above and below it.

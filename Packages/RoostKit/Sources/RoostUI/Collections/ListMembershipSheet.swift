@@ -51,7 +51,7 @@ struct ListMembershipRequest: Identifiable {
           deleted: manager.deleted, summaries: manager.summaries)
         : []
       NavigationStack {
-        List {
+        ReadingList {
           Section {
             if loading, lists.isEmpty {
               InlineState()

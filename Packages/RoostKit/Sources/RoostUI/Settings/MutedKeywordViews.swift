@@ -12,7 +12,7 @@ struct MutedKeywordsView: View {
   }
   @State private var editor: Editor?
   var body: some View {
-    List {
+    ReadingList {
       if let receipt = model.receipt {
         Section("Check an unknown change") {
           Text(verbatim: receipt.intent.keyword)
@@ -227,7 +227,7 @@ struct MutedKeywordEditor: View {
       || intent.wireOptions != target.options?.sorted()
   }
   var body: some View {
-    Form {
+    ReadingForm {
       Section {
         TextField("Word or phrase", text: $keyword).disabled(target != nil || !model.writable)
           .accessibilityIdentifier("x-keyword-text")

@@ -170,7 +170,7 @@ private struct FilteringSettingsView: View {
   var body: some View {
     let x = settings.notificationFilters
     let sensitive = settings.sensitiveMedia
-    Form {
+    ReadingForm {
       Section {
         NavigationLink(value: AppRoute.setting(.localFilters)) {
           LabeledContent("Local filters") {
@@ -325,7 +325,7 @@ struct TabBarSettingsView: View {
   }
 
   var body: some View {
-    Form {
+    ReadingForm {
       Section {
         // Always in edit mode: drag handles to reorder and the system delete control, with
         // the same moves in each row's menu and as VoiceOver actions.
@@ -455,7 +455,7 @@ private struct StorageSettingsView: View {
   let storage: CacheStorageModel
   @State private var confirmingClear = false
   var body: some View {
-    Form {
+    ReadingForm {
       Section {
         LabeledContent("Cached pages") {
           cacheSize(storage.usage?.pagesBytes)
@@ -531,7 +531,7 @@ private struct AccountPreferencesView: View {
   let owner: AccountRef
   let searchSafety: SearchSafetyModel
   var body: some View {
-    Form {
+    ReadingForm {
       Section {
         Picker(
           preferenceTitle(.homeSort),

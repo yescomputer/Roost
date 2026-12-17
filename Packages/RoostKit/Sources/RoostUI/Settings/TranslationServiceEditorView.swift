@@ -91,7 +91,7 @@ struct TranslationServiceEditorView: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      ReadingForm {
         providerSection
         credentialsSection
         testSection

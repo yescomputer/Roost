@@ -49,7 +49,7 @@ struct TimelineEmptyStateView: View {
         if TimelineSkeleton.shows(query.timeline) {
           TimelineSkeleton()
         } else {
-          ProgressView("Loading…").frame(maxWidth: .infinity).padding(40)
+          PageState(loading: Text("Loading…"))
         }
       } else if searching {
         if query.timeline == .bookmarks {
@@ -91,28 +91,15 @@ struct TimelineEmptyStateView: View {
     }.frame(maxWidth: .infinity)
   }
   private var failureContent: some View {
-    ContentUnavailableView {
-      Label {
-        failureTitle
-      } icon: {
-        Image(systemName: query.timeline == .bookmarks ? "bookmark" : "doc.text")
-      }
-    } description: {
-      if let refreshFailure {
-        Text(message(refreshFailure))
-      } else {
-        Text("Try again when this content is available.")
-      }
-    } actions: {
-      if let refreshFailure, TimelinePageView.canRetry(refreshFailure) {
-        Button {
-          retry()
-        } label: {
-          Text("Retry")
-        }.failureRetryStyle().disabled(retryDisabled)
-          .accessibilityIdentifier("timeline-retry")
-      }
-    }
+    PageState(
+      failure: failureTitle,
+      description: refreshFailure.map { Text(message($0)) }
+        ?? Text("Try again when this content is available."),
+      retry: refreshFailure.flatMap { failure in
+        TimelinePageView.canRetry(failure)
+          ? RetryAction(disabled: retryDisabled, identifier: "timeline-retry", perform: retry)
+          : nil
+      })
   }
   private var failureTitle: Text {
     switch query.timeline {
@@ -130,7 +117,9 @@ struct TimelineEmptyStateView: View {
         Text("Lists you create or follow appear here.")
       } actions: {
         if let createList {
+          // An empty state's one action is prominent, as "Add members" on an empty list is.
           Button("Create list", action: createList)
+            .buttonStyle(.borderedProminent).controlSize(.large)
             .disabled(listCreationDisabled).accessibilityIdentifier("empty-list-create")
         }
       }
@@ -266,12 +255,12 @@ private struct TimelineAuthRecoveryView: View {
     } actions: {
       if recovery.isKeychainLocked {
         Button("Retry", action: recovery.retryUnlock)
-          .buttonStyle(.borderedProminent)
+          .failureRetryStyle()
           .disabled(recovery.isBusy)
           .accessibilityIdentifier("timeline-recovery-retry")
       } else if recovery.canSignIn {
         Button("Sign in again", action: recovery.signInAgain)
-          .buttonStyle(.borderedProminent)
+          .buttonStyle(.borderedProminent).controlSize(.large)
           .disabled(recovery.isBusy)
           .accessibilityIdentifier("timeline-recovery-sign-in")
       }
@@ -312,18 +301,18 @@ struct TimelineAuthRecoveryBar: View {
         Button {
           recovery.retryUnlock()
         } label: {
-          Text("Retry").minimumTapTarget()
+          Text("Retry")
         }
-        .buttonStyle(.borderedProminent).controlSize(.small)
+        .buttonStyle(.borderedProminent)
         .disabled(recovery.isBusy)
         .accessibilityIdentifier("timeline-status-retry")
       } else if recovery.canSignIn {
         Button {
           recovery.signInAgain()
         } label: {
-          Text("Sign in again").minimumTapTarget()
+          Text("Sign in again")
         }
-        .buttonStyle(.borderedProminent).controlSize(.small)
+        .buttonStyle(.borderedProminent)
         .disabled(recovery.isBusy)
         .accessibilityIdentifier("timeline-status-sign-in")
       }
@@ -550,9 +539,8 @@ struct DelayedLoadingIndicator: View {
   var body: some View {
     Group {
       if shown {
-        ProgressView()
-          .padding(.vertical, 16)
-          .frame(maxWidth: .infinity)
+        InlineState(loading: Text("Loading…"))
+          .padding(.vertical, ReadingStyle.rowTop)
           .accessibilityIdentifier(identifier)
       }
     }

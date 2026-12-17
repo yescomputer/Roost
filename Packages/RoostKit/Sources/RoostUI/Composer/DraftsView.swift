@@ -68,7 +68,7 @@
         if let openThread {
           Section("Threads") {
             if list.currentThreads.isEmpty && settled {
-              Text("No threads yet").foregroundStyle(.secondary)
+              InlineState(empty: Text("No threads yet"))
             }
             ForEach(list.currentThreads) { thread in
               HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -133,18 +133,13 @@
             .font(.footnote).foregroundStyle(.secondary)
         }
         if list.failed {
-          Text("Drafts could not be read. They are still on this device.")
-            .font(.footnote).foregroundStyle(.secondary)
-          Button {
-            Task { await list.load() }
-          } label: {
-            Text("Try again").fullWidthTapTarget()
-          }
-          .accessibilityIdentifier("drafts-retry")
+          InlineState(
+            failure: Text("Drafts could not be read. They are still on this device."),
+            retry: RetryAction(identifier: "drafts-retry") { Task { await list.load() } })
         }
         if list.deletionFailed {
-          Text("The draft couldn't be deleted. Reopen it and try again.")
-            .font(.footnote).foregroundStyle(.secondary)
+          StatusRow(
+            tone: .failure, Text("The draft couldn't be deleted. Reopen it and try again."))
         }
       }
       .buttonStyle(.borderless)
@@ -243,7 +238,7 @@
       _ title: LocalizedStringKey, activities: [DraftActivity], empty: LocalizedStringKey? = nil
     ) -> some View {
       if activities.isEmpty, let empty, settled {
-        Section(title) { Text(empty).foregroundStyle(.secondary) }
+        Section(title) { InlineState(empty: Text(empty)) }
       } else if !activities.isEmpty {
         Section(title) {
           ForEach(activities) { activity in

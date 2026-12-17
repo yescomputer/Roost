@@ -34,20 +34,27 @@ struct RelationshipDirectoryRow: View {
         trailingControl
       }
       if failed {
-        Text("Couldn't confirm account status.")
-          .font(.callout).foregroundStyle(.secondary)
+        StatusRow(tone: .unknown, Text("Couldn't confirm account status."), retry: retry)
       } else if value == false, !pending {
-        Text(
-          directory == .blocked
-            ? String(localized: "No longer blocked")
-            : String(localized: "No longer muted")
-        )
-        .font(.callout).foregroundStyle(.secondary)
+        StatusRow(
+          tone: .success,
+          directory == .blocked ? Text("No longer blocked") : Text("No longer muted"))
       }
       if actions?.unsaved.contains(target) == true {
-        Text("The account status was confirmed, but could not be saved on this device.")
-          .font(.caption).foregroundStyle(.secondary)
+        StatusRow(
+          tone: .failure,
+          Text("The account status was confirmed, but could not be saved on this device."))
       }
+    }
+  }
+
+  /// Checks the account status again, beside the message that it couldn't be confirmed.
+  private var retry: RetryAction? {
+    guard !pending, let actions, actions.available, user.id.userID != owner.id.userID else {
+      return nil
+    }
+    return RetryAction(identifier: "relationship-directory-check") {
+      actions.refresh(user: user, owner: owner)
     }
   }
 
@@ -55,15 +62,8 @@ struct RelationshipDirectoryRow: View {
     if pending {
       ProgressView().frame(minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap)
     } else if let actions, actions.available, user.id.userID != owner.id.userID {
-      if failed {
-        Button {
-          actions.refresh(user: user, owner: owner)
-        } label: {
-          Text("Retry").minimumTapTarget()
-        }
-        .fixedSize()
-        .accessibilityIdentifier("relationship-directory-check")
-      } else if value == true {
+      // A failed check retries from its message under the account instead.
+      if !failed, value == true {
         // Undone from the account's own menu, so it applies without a second question.
         Button {
           actions.change(directory == .blocked ? .unblock : .unmute, user: user, owner: owner)

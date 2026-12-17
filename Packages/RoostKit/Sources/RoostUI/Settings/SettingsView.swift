@@ -3,6 +3,7 @@ import RoostIdentity
 package import RoostMedia
 import RoostPlatform
 package import SwiftUI
+
 #if canImport(UIKit)
   import UIKit
 #endif
@@ -275,30 +276,37 @@ private struct FilteringSettingsView: View {
   }
 }
 
-/// How reading and saving the settings went, under the controls that change them.
+/// How reading and saving the settings went, under the controls that change them. A save under
+/// way shows as the page's subtitle (`savingStatus`), so changing a setting never adds a row.
 struct PreferencesStatus: View {
   let preferences: PreferencesModel
+  private var loading: Bool {
+    preferences.deviceState == .loading || preferences.accountState == .loading
+  }
+  private var readFailed: Bool {
+    preferences.deviceState == .failed || preferences.accountState == .failed
+  }
   var body: some View {
-    if preferences.deviceState == .loading || preferences.accountState == .loading {
-      ProgressView("Loading settings…")
-    }
-    if preferences.deviceState == .failed || preferences.accountState == .failed {
+    if loading || readFailed || !preferences.disabledKeys.isEmpty || preferences.writeFailed {
       Section {
-        Text("Saved settings could not be read. Your data has been kept.")
-        Button("Retry") {
-          Task {
-            await preferences.loadDevice()
-            preferences.retryAccount()
-          }
+        if loading { StatusRow(working: Text("Loading settings…")) }
+        if readFailed {
+          StatusRow(
+            tone: .failure, Text("Saved settings could not be read. Your data has been kept."),
+            retry: RetryAction {
+              Task {
+                await preferences.loadDevice()
+                preferences.retryAccount()
+              }
+            })
+        }
+        if !preferences.disabledKeys.isEmpty {
+          StatusRow(tone: .unknown, Text("Some saved settings require a newer version of Roost."))
+        }
+        if preferences.writeFailed {
+          StatusRow(tone: .failure, Text("The setting could not be saved. Please try again."))
         }
       }
-    }
-    if !preferences.disabledKeys.isEmpty {
-      Text("Some saved settings require a newer version of Roost.").foregroundStyle(.secondary)
-    }
-    if preferences.saving { ProgressView("Saving…") }
-    if preferences.writeFailed {
-      Text("The setting could not be saved. Please try again.").foregroundStyle(.secondary)
     }
   }
 }
@@ -356,6 +364,7 @@ private struct AppearanceSettingsView: View {
       PreferencesStatus(preferences: preferences)
     }
     .navigationTitle("Appearance")
+    .savingStatus(preferences.saving)
   }
 }
 
@@ -459,6 +468,7 @@ struct TabBarSettingsView: View {
     .alwaysEditing(writable, refreshTrigger: Set(configuration.tabs))
     .accessibilityIdentifier("tab-bar-settings")
     .navigationTitle("Bottom tab bar")
+    .savingStatus(preferences.saving)
   }
 
   @ViewBuilder private func tabActions(_ tab: AppTab, index: Int) -> some View {
@@ -528,7 +538,7 @@ private struct StorageSettingsView: View {
           Text(verbatim: clearMessage)
         }
         if storage.failed {
-          Text("Some cached content couldn't be removed. Try again.").foregroundStyle(.secondary)
+          StatusRow(tone: .failure, Text("Some cached content couldn't be removed. Try again."))
         }
       } footer: {
         Text("Saved pages and media are also removed after 60 days, and media beyond 256 MB.")
@@ -653,6 +663,7 @@ private struct AccountPreferencesView: View {
       PreferencesStatus(preferences: preferences)
     }
     .navigationTitle("Timelines and search")
+    .savingStatus(preferences.saving)
     .task(id: owner) {
       guard searchSafety.available, !Task.isCancelled else { return }
       await searchSafety.loadIfNeeded()

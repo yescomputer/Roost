@@ -40,7 +40,7 @@ struct CommunityComposeStatus: View {
       VStack(alignment: .leading, spacing: 8) {
         if model.checkingCommunity || (model.communityContext == nil && !model.communityReadFailed)
         {
-          ProgressView("Checking community membership…")
+          StatusRow(working: Text("Checking community membership…"))
         } else if let context = model.communityContext, context.membershipIsConfirmed {
           if context.community.membershipStatus == .requestPending {
             Label("Pending approval", systemImage: "clock")
@@ -49,10 +49,13 @@ struct CommunityComposeStatus: View {
             Text("Join this community before posting. Your draft is kept.")
           }
         } else {
-          Text("Community membership could not be checked. Your draft is kept.")
-          Button("Retry") { Task { await model.refreshCommunity() } }
-            .disabled(model.postState == .posting)
-            .accessibilityIdentifier("composer-community-retry")
+          StatusRow(
+            tone: .failure,
+            Text("Community membership could not be checked. Your draft is kept."),
+            retry: RetryAction(
+              disabled: model.postState == .posting, identifier: "composer-community-retry"
+            ) { Task { await model.refreshCommunity() } }
+          )
         }
         DisclosureGroup {
           Text("This post is shared with the community and your followers. Anyone can reply.")
@@ -127,7 +130,7 @@ struct CommunityDestinationPicker: View {
         }
         Section("Joined communities") {
           Text(model.communityMediaHelp).font(.footnote).foregroundStyle(.secondary)
-          if page.phase == .opening { ProgressView("Loading communities…") }
+          if page.phase == .opening { InlineState(loading: Text("Loading communities…")) }
           ForEach(communities, id: \.id) { community in
             Button {
               choose(
@@ -153,14 +156,18 @@ struct CommunityDestinationPicker: View {
             .accessibilityIdentifier("composer-destination-community-" + community.id)
           }
           if page.phase != .opening && communities.isEmpty {
-            Text("No joined communities are available in this directory.")
+            InlineState(empty: Text("No joined communities are available in this directory."))
           }
           if page.phase == .failed || refreshFailed {
-            Text("Communities could not be refreshed.").foregroundStyle(.secondary)
-            Button("Retry") { page.reload() }
+            InlineState(
+              failure: Text("Communities could not be refreshed."),
+              retry: RetryAction { page.reload() })
           }
         }
-        if selectionFailed { Text("The destination could not be changed. Your draft is kept.") }
+        if selectionFailed {
+          StatusRow(
+            tone: .failure, Text("The destination could not be changed. Your draft is kept."))
+        }
       }
       .navigationTitle("Post destination")
       #if canImport(UIKit)

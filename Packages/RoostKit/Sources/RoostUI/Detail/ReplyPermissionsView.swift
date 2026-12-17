@@ -37,41 +37,7 @@ struct ReplyPermissionsView: View {
     NavigationStack {
       Form {
         if pins.available { pinSection }
-        if model.pending.contains(target.post) {
-          ProgressView("Checking reply permissions…")
-        }
-        if allowsReplyPermissions, let value = model.values[target.post], value.target == target {
-          Section("Who can reply") {
-            current(value.control)
-            if value.canChange, value.control != .unavailable {
-              ForEach(ReplyPermission.allCases) { policy in
-                choice(policy, selected: value.control == policy.control)
-              }
-            } else {
-              Text("Reply permissions cannot be changed for this post or account.")
-                .foregroundStyle(.secondary)
-            }
-          }
-        }
-        if let failure = model.failure(for: target.post) {
-          Section {
-            failureMessage(failure, reply: true)
-            Button("Check reply permissions") {
-              confirmed = false
-              Task { await model.refresh(target) }
-            }
-            .disabled(replyBusy)
-            .accessibilityIdentifier("reply-permissions-recheck")
-          }
-        }
-        if confirmed {
-          Label("Reply permissions confirmed on X", systemImage: "checkmark.circle")
-            .accessibilityIdentifier("reply-permissions-confirmed")
-        }
-        if model.cacheFailed.contains(target.post) {
-          Text("Reply permissions were confirmed, but saved pages could not be updated.")
-            .foregroundStyle(.secondary)
-        }
+        if replySectionShown { replySection }
         if disclosures.available { disclosureSection }
       }
       .navigationTitle(title)
@@ -104,11 +70,50 @@ struct ReplyPermissionsView: View {
     .accessibilityIdentifier("post-management-sheet")
   }
 
+  /// Who can reply, with how reading and changing it went.
+  private var replySectionShown: Bool {
+    (allowsReplyPermissions && model.values[target.post]?.target == target) || replyBusy
+      || model.failure(for: target.post) != nil || confirmed
+      || model.cacheFailed.contains(target.post)
+  }
+  private var replySection: some View {
+    Section("Who can reply") {
+      if replyBusy { StatusRow(working: Text("Checking reply permissions…")) }
+      if allowsReplyPermissions, let value = model.values[target.post], value.target == target {
+        current(value.control)
+        if value.canChange, value.control != .unavailable {
+          ForEach(ReplyPermission.allCases) { policy in
+            choice(policy, selected: value.control == policy.control)
+          }
+        } else {
+          Text("Reply permissions cannot be changed for this post or account.")
+            .foregroundStyle(.secondary)
+        }
+      }
+      if let failure = model.failure(for: target.post) {
+        failureMessage(failure, reply: true)
+        Button("Check reply permissions") {
+          confirmed = false
+          Task { await model.refresh(target) }
+        }
+        .disabled(replyBusy)
+        .accessibilityIdentifier("reply-permissions-recheck")
+      }
+      if confirmed {
+        StatusRow(tone: .success, Text("Reply permissions confirmed on X"))
+          .accessibilityIdentifier("reply-permissions-confirmed")
+      }
+      if model.cacheFailed.contains(target.post) {
+        StatusRow(
+          tone: .failure,
+          Text("Reply permissions were confirmed, but saved pages could not be updated."))
+      }
+    }
+  }
+
   private var disclosureSection: some View {
     Section {
-      if disclosures.pending.contains(target.post) {
-        ProgressView("Checking content disclosures…")
-      }
+      if disclosureBusy { StatusRow(working: Text("Checking content disclosures…")) }
       if let value = disclosures.values[target.post], value.target == target {
         Toggle("Made with AI", isOn: $aiOn)
           .disabled(
@@ -152,7 +157,7 @@ struct ReplyPermissionsView: View {
         ).font(.footnote).foregroundStyle(.secondary)
       }
       if disclosureConfirmed {
-        Label("Content disclosure confirmed on X", systemImage: "checkmark.circle")
+        StatusRow(tone: .success, Text("Content disclosure confirmed on X"))
           .accessibilityIdentifier("content-disclosure-confirmed")
       }
       if let failure = disclosures.failure(for: target.post) {
@@ -168,8 +173,9 @@ struct ReplyPermissionsView: View {
         .accessibilityIdentifier("content-disclosure-recheck")
       }
       if disclosures.cacheFailed.contains(target.post) {
-        Text("Content disclosure was confirmed, but saved pages could not be updated.")
-          .foregroundStyle(.secondary)
+        StatusRow(
+          tone: .failure,
+          Text("Content disclosure was confirmed, but saved pages could not be updated."))
       }
     } header: {
       if !onlyDisclosures { Text("Content disclosure") }
@@ -189,7 +195,7 @@ struct ReplyPermissionsView: View {
 
   private var pinSection: some View {
     Section("Pinned post on your profile") {
-      if !pins.pending.isEmpty { ProgressView("Checking profile pin…") }
+      if pinBusy { StatusRow(working: Text("Checking profile pin…")) }
       if let value = pins.values[target.post], value.target == target {
         let pinned = value.pin == .post(target.post)
         if pinned {
@@ -214,7 +220,9 @@ struct ReplyPermissionsView: View {
           .accessibilityIdentifier("profile-post-pin-change")
       }
       if pins.failed.contains(target.post) {
-        Text("Couldn't confirm the profile pin. Check again before trying another change.")
+        StatusRow(
+          tone: .unknown,
+          Text("Couldn't confirm the profile pin. Check again before trying another change."))
       }
       if pins.values[target.post] == nil, pins.pending.isEmpty {
         Button("Check profile pin") {
@@ -224,12 +232,13 @@ struct ReplyPermissionsView: View {
         .disabled(pinBusy).accessibilityIdentifier("profile-post-pin-check")
       }
       if pinConfirmed {
-        Label("Profile pin confirmed on X", systemImage: "checkmark.circle")
+        StatusRow(tone: .success, Text("Profile pin confirmed on X"))
           .accessibilityIdentifier("profile-post-pin-confirmed")
       }
       if pins.cacheFailed.contains(target.post) {
-        Text("The profile pin was confirmed, but saved pages could not be updated.")
-          .foregroundStyle(.secondary)
+        StatusRow(
+          tone: .failure,
+          Text("The profile pin was confirmed, but saved pages could not be updated."))
       }
     }
   }
@@ -255,21 +264,31 @@ struct ReplyPermissionsView: View {
   {
     switch failure {
     case .refused(let code) where reply && code == 496:
-      Text("X refused this reply audience (code 496). Choose another audience.")
-        .accessibilityIdentifier("reply-permissions-refused")
+      StatusRow(
+        tone: .failure, Text("X refused this reply audience (code 496). Choose another audience.")
+      )
+      .accessibilityIdentifier("reply-permissions-refused")
     case .refused(let code):
-      Text(
-        code.map { String(localized: "X refused this change (code \($0)).") }
-          ?? String(localized: "X refused this change.")
+      StatusRow(
+        tone: .failure,
+        Text(
+          code.map { String(localized: "X refused this change (code \($0)).") }
+            ?? String(localized: "X refused this change."))
       ).accessibilityIdentifier("reply-permissions-refused")
     case .unknown:
-      Text("This change may have been submitted. Check the current state before trying again.")
-        .accessibilityIdentifier("reply-permissions-unknown")
+      StatusRow(
+        tone: .unknown,
+        Text("This change may have been submitted. Check the current state before trying again.")
+      )
+      .accessibilityIdentifier("reply-permissions-unknown")
     case .network:
-      Text("The request could not be sent. Check your connection and try again.")
-        .accessibilityIdentifier("reply-permissions-network")
+      StatusRow(
+        tone: .failure,
+        Text("The request could not be sent. Check your connection and try again.")
+      )
+      .accessibilityIdentifier("reply-permissions-network")
     case .unavailable:
-      Text("This change is not available for this post.")
+      StatusRow(tone: .failure, Text("This change is not available for this post."))
         .accessibilityIdentifier("reply-permissions-unavailable")
     }
   }

@@ -105,12 +105,9 @@ struct CommunityHeaderView: View {
       if let confirmation = pinning.confirmation,
         confirmation.target == .community(community.id)
       {
-        Label {
-          Text(confirmation.pinned ? "Pinned to Home" : "Unpinned from Home")
-        } icon: {
-          Image(systemName: "checkmark.circle").accessibilityHidden(true)
-        }
-        .font(.callout).accessibilityElement(children: .combine)
+        StatusRow(
+          tone: .success, Text(confirmation.pinned ? "Pinned to Home" : "Unpinned from Home")
+        )
         .accessibilityIdentifier("community-pin-confirmed")
       }
     }
@@ -172,7 +169,7 @@ struct CommunityHeaderView: View {
   /// Membership remains the state action; posting is directly available beside it.
   @ViewBuilder private var membershipControl: some View {
     if membershipBusy {
-      ProgressView("Updating membership…")
+      StatusRow(working: Text("Updating membership…")).fixedSize()
         .accessibilityIdentifier("community-membership-busy")
     } else {
       switch membershipStatus {

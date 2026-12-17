@@ -293,22 +293,31 @@ struct MediaGalleryView: View {
             .padding(.bottom, isPhoto ? 64 : 0)
         }
         if let failure = sharing.failure {
-          Text(mediaSaveMessage(.failed(failure))).font(.footnote).padding(8)
-          if [.downloadPermissionReadFailed, .visibilityReadFailed, .visibilityUnknown]
-            .contains(failure), let saver
-          {
-            Button("Retry sharing media file") {
-              sharing.prepare(
-                item.media, owner: item.owner, post: item.post, appearance: item.appearance,
-                saver: saver,
-                reportFailure: { owns && canView }
-              ) { canSave }
-            }.disabled(!canSave || sharing.preparing).accessibilityIdentifier("media-share-retry")
-          }
+          InlineState(
+            failure: Text(mediaSaveMessage(.failed(failure))), retry: shareRetry(after: failure)
+          )
+          .padding(.horizontal, 8)
         }
       } else {
         ContentUnavailableView("Media unavailable", systemImage: "photo")
       }
+    }
+  }
+  /// Sharing tries again only after a check of the media's permission or visibility failed.
+  private func shareRetry(after failure: MediaSaveFailure) -> RetryAction? {
+    guard
+      [.downloadPermissionReadFailed, .visibilityReadFailed, .visibilityUnknown].contains(failure),
+      let saver
+    else { return nil }
+    return RetryAction(
+      title: "Retry sharing media file", disabled: !canSave || sharing.preparing,
+      identifier: "media-share-retry"
+    ) {
+      sharing.prepare(
+        item.media, owner: item.owner, post: item.post, appearance: item.appearance,
+        saver: saver,
+        reportFailure: { owns && canView }
+      ) { canSave }
     }
   }
   @ToolbarContentBuilder private var controls: some ToolbarContent {

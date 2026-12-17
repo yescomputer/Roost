@@ -42,29 +42,34 @@ struct ListAppearanceNotice: View {
         } ?? false
       // A refresh keeps the shown setting quietly; only a missing or failed one says so.
       if state?.value?.muting == nil || reported || state?.failed == true {
+        let retry =
+          state.map { state in
+            state.failed || state.value?.muting == nil || state.muteResult?.outcome == .unknown
+              ? RetryAction(
+                disabled: model.busy.contains(listID), identifier: "list-appearance-recheck"
+              ) { Task { await model.load(listID, owner: owner) } } : nil
+          } ?? nil
+        let failed = state?.failed == true
         VStack(alignment: .leading, spacing: 6) {
           if reading {
-            ProgressView()
+            StatusRow(working: Text("Loading…"))
           } else if state?.value?.muting == nil {
-            Text("List display setting unknown").accessibilityIdentifier("list-muting-unknown")
+            StatusRow(
+              tone: .unknown, Text("List display setting unknown"), retry: failed ? nil : retry
+            )
+            .accessibilityIdentifier("list-muting-unknown")
           }
           PostActionStatus(outcome: state?.muteResult?.outcome)
-          if state?.failed == true {
-            Text("Could not read list settings from X.")
-          }
-          if let state,
-            state.failed || state.value?.muting == nil || state.muteResult?.outcome == .unknown
-          {
-            Button("Retry") {
-              Task { await model.load(listID, owner: owner) }
-            }
-            .disabled(model.busy.contains(listID))
-            .accessibilityIdentifier("list-appearance-recheck")
+          if failed {
+            StatusRow(tone: .failure, Text("Could not read list settings from X."), retry: retry)
+          } else if let retry, state?.value?.muting != nil {
+            Button(retry.title, action: retry.perform)
+              .disabled(retry.disabled).accessibilityIdentifier("list-appearance-recheck")
           }
         }.font(.callout)
       }
     } else {
-      Text("List settings are unavailable.").font(.callout).foregroundStyle(.secondary)
+      StatusRow(tone: .failure, Text("List settings are unavailable."))
     }
   }
 }
@@ -75,18 +80,16 @@ struct ListBannerNotice: View {
   @State private var confirmingCurrent = false
   var body: some View {
     Group {
-      if model.busy.contains(listID) { ProgressView("Saving list banner") }
+      if model.busy.contains(listID) { StatusRow(working: Text("Saving list banner")) }
       if case .confirmed = model.states[listID]?.bannerResult?.outcome {
-        Label {
-          Text("Banner saved").accessibilityIdentifier("list-banner-saved")
-        } icon: {
-          Image(systemName: "checkmark.circle")
-        }
+        StatusRow(tone: .success, Text("Banner saved")).accessibilityIdentifier("list-banner-saved")
       } else {
         PostActionStatus(outcome: model.states[listID]?.bannerResult?.outcome)
       }
       if model.states[listID]?.pending != nil {
-        Text("A banner operation needs checking. Roost will not repeat it automatically.")
+        StatusRow(
+          tone: .unknown,
+          Text("A banner operation needs checking. Roost will not repeat it automatically."))
         // Reading again can only confirm or clear the pending operation; it never re-uploads.
         Button("Read again to check") {
           guard let owner = model.owner else { return }
@@ -95,7 +98,9 @@ struct ListBannerNotice: View {
         Button("Use current banner") { confirmingCurrent = true }
           .disabled(model.busy.contains(listID)).accessibilityIdentifier("list-banner-use-current")
       }
-      if model.states[listID]?.failed == true { Text("Could not read list settings from X.") }
+      if model.states[listID]?.failed == true {
+        StatusRow(tone: .failure, Text("Could not read list settings from X."))
+      }
     }.confirmationDialog(
       "Keep the banner currently on X?", isPresented: $confirmingCurrent, titleVisibility: .visible
     ) {

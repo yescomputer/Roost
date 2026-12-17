@@ -24,29 +24,34 @@ struct SnoozeTopicsView: View {
   var body: some View {
     Form {
       if preferences.account != owner || preferences.accountState == .loading {
-        ProgressView("Loading preferences…")
+        StatusRow(working: Text("Loading preferences…"))
       } else if selected == nil {
         Section {
-          Text(
-            "Saved topic choices could not be read. For You will wait until they can be read or reset."
-          )
+          StatusRow(
+            tone: .failure,
+            Text(
+              "Saved topic choices could not be read. For You will wait until they can be read or reset."
+            ),
+            retry: preferences.disabledKeys.contains(.topicExclusions)
+              ? nil
+              : RetryAction(title: "Retry saved choices") { preferences.retryAccount() })
           if preferences.disabledKeys.contains(.topicExclusions) {
-            Text("Some saved settings require a newer version of Roost.")
-          } else {
-            Button("Retry saved choices") { preferences.retryAccount() }
+            StatusRow(tone: .unknown, Text("Some saved settings require a newer version of Roost."))
           }
         }
       }
       Section {
         if model.owner == owner {
           switch model.state {
-          case .idle, .loading: ProgressView("Loading topics…")
+          case .idle, .loading: InlineState(loading: Text("Loading topics…"))
           case .failed:
-            Text("Topics could not be loaded. Your saved choices have been kept.")
-            Button("Retry") { attempt += 1 }
+            StatusRow(
+              tone: .failure,
+              Text("Topics could not be loaded. Your saved choices have been kept."),
+              retry: RetryAction { attempt += 1 })
           case .ready:
             if topics.isEmpty {
-              Text("No topics are available right now.")
+              InlineState(empty: Text("No topics are available right now."))
             }
             ForEach(topics) { topic in
               Toggle(isOn: selection(topic.id)) { Text(verbatim: topic.label) }
@@ -54,9 +59,11 @@ struct SnoozeTopicsView: View {
                 .accessibilityIdentifier("snooze-topic-" + topic.id)
             }
             if !unknown.isEmpty {
-              Text(
-                "Some saved topics are no longer offered by X. Remove those choices to resume refreshing For You."
-              )
+              StatusRow(
+                tone: .unknown,
+                Text(
+                  "Some saved topics are no longer offered by X. Remove those choices to resume refreshing For You."
+                ))
               Button("Remove unavailable choices") {
                 preferences.setTopicExclusions(
                   (selected ?? []).filter { !unknown.contains($0) }, owner: owner)
@@ -65,7 +72,7 @@ struct SnoozeTopicsView: View {
             }
           }
         } else {
-          ProgressView("Loading topics…")
+          InlineState(loading: Text("Loading topics…"))
         }
       } header: {
         Text("Topics to hide")
@@ -76,12 +83,12 @@ struct SnoozeTopicsView: View {
         Button("Reset topic choices", role: .destructive) { confirmingReset = true }
           .disabled(!canWrite || selected?.isEmpty == true)
           .accessibilityIdentifier("snooze-reset")
-        if preferences.saving { ProgressView("Saving…") }
         if preferences.writeFailed {
-          Text("The setting could not be saved. Please try again.").foregroundStyle(.secondary)
+          StatusRow(tone: .failure, Text("The setting could not be saved. Please try again."))
         }
       }
     }
+    .savingStatus(preferences.saving)
     .navigationTitle("Hidden topics")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)

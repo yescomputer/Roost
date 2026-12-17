@@ -234,32 +234,44 @@ struct ProfileEditorView: View {
   @ViewBuilder private var status: some View {
     VStack(alignment: .leading, spacing: 8) {
       switch model.phase {
-      case .loading: ProgressView("Loading profile")
+      case .loading: StatusRow(working: Text("Loading profile"))
       case .ready: EmptyView()
-      case .saving: ProgressView("Saving profile")
+      case .saving: StatusRow(working: Text("Saving profile"))
       case .saved:
-        Label {
-          Text("Profile saved and confirmed").accessibilityIdentifier("profile-edit-saved")
-        } icon: {
-          Image(systemName: "checkmark.circle")
+        StatusRow(tone: .success, Text("Profile saved and confirmed"))
+          .accessibilityIdentifier("profile-edit-saved")
+        if !model.cacheSaved {
+          StatusRow(
+            tone: .failure, Text("Saved on X. The local profile cache could not be updated."))
         }
-        if !model.cacheSaved { Text("Saved on X. The local profile cache could not be updated.") }
       case .changed:
-        Text("Your profile changed while you were editing. Reload it before saving.")
-        Button("Reload profile") { Task { await model.load() } }
+        StatusRow(
+          tone: .unknown,
+          Text("Your profile changed while you were editing. Reload it before saving."),
+          retry: reload)
       case .unavailable:
-        Text("The profile could not be loaded or saved. Reload it to review the current values.")
-        Button("Reload profile") { Task { await model.load() } }
+        StatusRow(
+          tone: .failure,
+          Text("The profile could not be loaded or saved. Reload it to review the current values."),
+          retry: reload)
       case .notSaved:
-        Text("The profile was not saved. Your edits are kept; try saving again.")
-          .accessibilityIdentifier("profile-edit-not-saved")
-      case .uncertain:
-        Text(
-          "The previous save has an unknown result. Read the current profile before starting another edit."
+        StatusRow(
+          tone: .failure,
+          Text("The profile was not saved. Your edits are kept; try saving again.")
         )
+        .accessibilityIdentifier("profile-edit-not-saved")
+      case .uncertain:
+        StatusRow(
+          tone: .unknown,
+          Text(
+            "The previous save has an unknown result. Read the current profile before starting another edit."
+          ))
         Button("Read and use current profile") { Task { await model.useCurrent() } }
           .accessibilityIdentifier("profile-edit-confirm-current")
       }
     }.font(.callout)
+  }
+  private var reload: RetryAction {
+    RetryAction(title: "Reload profile") { Task { await model.load() } }
   }
 }

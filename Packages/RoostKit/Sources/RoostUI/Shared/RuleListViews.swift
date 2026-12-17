@@ -22,8 +22,7 @@ struct RuleListRow: View {
         Text("Rules: \(bundle.rules.count) · Commit \(String(bundle.manifest.version.prefix(7)))")
           .font(.caption).foregroundStyle(.secondary)
         if let status = filters.listStatus[id], let message = Self.message(status) {
-          Text(message).font(.caption)
-            .foregroundStyle(status == .upToDate || status == .updated ? Color.secondary : .red)
+          StatusRow(tone: Self.tone(status), Text(message))
             .accessibilityIdentifier("rule-list-status")
         }
       }
@@ -39,6 +38,10 @@ struct RuleListRow: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("rule-list")
+  }
+
+  static func tone(_ outcome: FilterRulesModel.RuleListOutcome) -> NoticeTone {
+    outcome == .upToDate || outcome == .updated ? .success : .failure
   }
 
   static func message(_ outcome: FilterRulesModel.RuleListOutcome) -> String? {
@@ -177,10 +180,9 @@ struct AddRuleListView: View {
         Button("Add Rule List", action: add)
           .disabled(file == nil || checking || filters.owner != owner)
           .accessibilityIdentifier("add-rule-list")
-        if checking { ProgressView("Checking the file on GitHub…") }
+        if checking { StatusRow(working: Text("Checking the file on GitHub…")) }
         if let outcome, let message = RuleListRow.message(outcome) {
-          Label(message, systemImage: "exclamationmark.triangle")
-            .font(.callout).foregroundStyle(.red)
+          StatusRow(tone: RuleListRow.tone(outcome), Text(message))
             .accessibilityIdentifier("rule-list-failure")
         }
       } footer: {

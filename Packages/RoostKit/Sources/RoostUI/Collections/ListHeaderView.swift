@@ -74,12 +74,9 @@ struct ListHeaderView: View {
       if let pinning, pinning.available, pinning.owner == owner {
         PinDirectoryStatus(model: pinning)
         if let confirmation = pinning.confirmation, confirmation.target == .list(list.id) {
-          Label {
-            Text(confirmation.pinned ? "Pinned to Home" : "Unpinned from Home")
-          } icon: {
-            Image(systemName: "checkmark.circle").accessibilityHidden(true)
-          }
-          .font(.callout).accessibilityElement(children: .combine)
+          StatusRow(
+            tone: .success, Text(confirmation.pinned ? "Pinned to Home" : "Unpinned from Home")
+          )
           .accessibilityIdentifier("list-pin-confirmed")
         }
       }

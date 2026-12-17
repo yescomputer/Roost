@@ -376,21 +376,24 @@
             if publication.failureCause == .rateLimited {
               PostingLimitNotice()
             } else {
-              Text("X refused this post. Your draft is kept and can be sent again.")
-                .foregroundStyle(.secondary).accessibilityIdentifier("composer-post-refused")
+              StatusRow(
+                tone: .failure,
+                Text("X refused this post. Your draft is kept and can be sent again.")
+              )
+              .accessibilityIdentifier("composer-post-refused")
             }
             Text(
               "Refusal codes: \(publication.refusalCodes.map(String.init).joined(separator: ", "))"
             )
             .font(.footnote).foregroundStyle(.secondary)
           } else {
-            Text("The post wasn't sent. Your draft is kept.")
-              .foregroundStyle(.secondary).accessibilityIdentifier("composer-post-failed")
+            StatusRow(tone: .failure, Text("The post wasn't sent. Your draft is kept."))
+              .accessibilityIdentifier("composer-post-failed")
           }
         case .failed(.publishing):
           if model.publication?.failureCause == .rateLimited { PostingLimitNotice() }
-          Text("The result is unconfirmed.")
-            .foregroundStyle(.secondary).accessibilityIdentifier("composer-post-failed")
+          StatusRow(tone: .unknown, Text("The result is unconfirmed."))
+            .accessibilityIdentifier("composer-post-failed")
           if let onReviewProfile {
             Button("View my profile") {
               guard !reviewingProfile else { return }
@@ -412,30 +415,37 @@
           .disabled(reviewingProfile || model.saveState == .saving)
           .accessibilityIdentifier("composer-confirm-unsent")
         case .failed(.uploading):
-          Text("An attachment couldn't be uploaded, so nothing was posted. Your draft is kept.")
-            .foregroundStyle(.secondary).accessibilityIdentifier("composer-post-failed")
+          StatusRow(
+            tone: .failure,
+            Text("An attachment couldn't be uploaded, so nothing was posted. Your draft is kept.")
+          )
+          .accessibilityIdentifier("composer-post-failed")
         case .failed(.metadata):
-          Text("A photo description wasn't confirmed, so nothing was posted. Your draft is kept.")
-            .foregroundStyle(.secondary).accessibilityIdentifier("composer-post-failed")
+          StatusRow(
+            tone: .failure,
+            Text("A photo description wasn't confirmed, so nothing was posted. Your draft is kept.")
+          )
+          .accessibilityIdentifier("composer-post-failed")
         case .needsVerification, .failed(.verifying):
-          Text(verificationMessage)
-            .foregroundStyle(.secondary).accessibilityIdentifier("composer-media-unverified")
+          StatusRow(tone: .unknown, Text(verificationMessage))
+            .accessibilityIdentifier("composer-media-unverified")
           Button(verificationTitle) {
             Task { if await model.confirmPostedPost() { dismissConfirmedPost() } }
           }
           .disabled(!model.canConfirmPostedPost)
           .accessibilityIdentifier("composer-confirm-media")
         case .failed:
-          Text("The post wasn't sent. Your draft is kept.")
-            .foregroundStyle(.secondary).accessibilityIdentifier("composer-post-failed")
+          StatusRow(tone: .failure, Text("The post wasn't sent. Your draft is kept."))
+            .accessibilityIdentifier("composer-post-failed")
         case .cancelled:
           Text("Posting stopped before the post was sent. Your draft is kept.")
             .foregroundStyle(.secondary)
         case .interrupted:
-          Text("Upload time ended. Nothing was posted; your draft is kept. Retry when ready.")
-            .foregroundStyle(.secondary)
+          StatusRow(
+            tone: .failure,
+            Text("Upload time ended. Nothing was posted; your draft is kept. Retry when ready."))
         case .posted:
-          Label("Post confirmed", systemImage: "checkmark.circle")
+          StatusRow(tone: .success, Text("Post confirmed"))
           if model.edited {
             Text("This draft was already posted. Copy any new edits into a new draft.")
               .font(.footnote).foregroundStyle(.secondary)
@@ -549,17 +559,19 @@
     }
     @ViewBuilder var status: some View {
       switch model.saveState {
-      case .saving: ProgressView("Saving…")
+      case .saving: StatusRow(working: Text("Saving…"))
       case .saved where !model.edited:
-        Label("Draft saved", systemImage: "checkmark.circle").foregroundStyle(.secondary)
-          .accessibilityIdentifier("composer-saved")
+        StatusRow(tone: .success, Text("Draft saved")).accessibilityIdentifier("composer-saved")
       case .conflict:
-        Text(
-          "This draft was changed elsewhere. Your text is still here; close and reopen the draft to continue."
+        StatusRow(
+          tone: .failure,
+          Text(
+            "This draft was changed elsewhere. Your text is still here; close and reopen the draft to continue."
+          )
         )
-        .foregroundStyle(.secondary).accessibilityIdentifier("composer-save-conflict")
+        .accessibilityIdentifier("composer-save-conflict")
       case .failed:
-        Text("The draft could not be saved. Your text is still here.").foregroundStyle(.secondary)
+        StatusRow(tone: .failure, Text("The draft could not be saved. Your text is still here."))
           .accessibilityIdentifier("composer-save-failed")
       default: EmptyView()
       }

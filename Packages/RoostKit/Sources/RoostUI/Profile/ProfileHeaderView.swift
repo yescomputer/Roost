@@ -102,26 +102,25 @@ struct ProfileHeaderView: View {
       actionStatus
       // Only a write the person made reports back here; the preference read stays quiet.
       if let relations, let result = relations.results[target], result.outcome != .confirmed(.ack) {
+        let retry =
+          result.outcome == .unknown
+          ? RetryAction(
+            disabled: relations.busy.contains(target), identifier: "profile-reposts-retry"
+          ) { Task { await relations.refresh(target) } } : nil
         Group {
           if !result.dispatched {
-            Text("Preference was not sent.")
+            StatusRow(tone: .failure, Text("Preference was not sent."), retry: retry)
           } else if case .refused(let codes) = result.outcome {
             let reason = codes.map(String.init).joined(separator: ", ")
-            Text("X refused the preference change (\(reason)).")
+            StatusRow(
+              tone: .failure, Text("X refused the preference change (\(reason))."), retry: retry)
           } else if result.outcome == .unknown {
-            Text("Repost preference could not be confirmed. Check before trying again.")
+            StatusRow(
+              tone: .unknown,
+              Text("Repost preference could not be confirmed. Check before trying again."),
+              retry: retry)
           }
-        }.font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier(
-          "profile-reposts-status")
-        if result.outcome == .unknown {
-          Button {
-            Task { await relations.refresh(target) }
-          } label: {
-            Text("Retry").minimumTapTarget(alignment: .leading)
-          }
-          .disabled(relations.busy.contains(target))
-          .accessibilityIdentifier("profile-reposts-retry")
-        }
+        }.accessibilityIdentifier("profile-reposts-status")
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -512,24 +511,28 @@ struct ProfileHeaderView: View {
 
   @ViewBuilder private var actionStatus: some View {
     if user.id.userID != owner.id.userID {
-      if actionPending { ProgressView("Checking account status…") }
+      if actionPending { StatusRow(working: Text("Checking account status…")) }
+      let retry =
+        actions.map { actions in
+          actions.available && actions.needsRefresh(user: user, owner: owner)
+            ? RetryAction(disabled: actionPending, identifier: "profile-relationship-retry") {
+              actions.refresh(user: user, owner: owner)
+            } : nil
+        } ?? nil
       if actionUncertain {
-        Text("Couldn't confirm the change. Check account status before trying again.")
-          .foregroundStyle(.secondary)
-      }
-      if let actions, actions.available,
-        actions.needsRefresh(user: user, owner: owner)
-      {
-        Button {
-          actions.refresh(user: user, owner: owner)
-        } label: {
-          Text("Retry").minimumTapTarget(alignment: .leading)
+        StatusRow(
+          tone: .unknown,
+          Text("Couldn't confirm the change. Check account status before trying again."),
+          retry: retry)
+      } else if let retry {
+        Button(action: retry.perform) {
+          Text(retry.title).minimumTapTarget(alignment: .leading)
         }
-        .disabled(actionPending).accessibilityIdentifier("profile-relationship-retry")
+        .disabled(retry.disabled).accessibilityIdentifier("profile-relationship-retry")
       }
       if actions?.unsaved.contains(target) == true {
-        Text("Status confirmed on X, but couldn't be saved for offline use.")
-          .foregroundStyle(.secondary)
+        StatusRow(
+          tone: .failure, Text("Status confirmed on X, but couldn't be saved for offline use."))
       }
       if user.muted == true { Label("Muted", systemImage: "speaker.slash") }
       if user.blocked == true { Label("Blocked", systemImage: "hand.raised") }

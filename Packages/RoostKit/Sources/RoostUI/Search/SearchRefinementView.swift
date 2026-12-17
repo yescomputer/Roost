@@ -75,12 +75,13 @@ struct SearchRefinementView: View {
                 !value.selectable)
             }
           }.accessibilityIdentifier("search-language")
-          if languages.loading { ProgressView("Loading languages…") }
+          if languages.loading { StatusRow(working: Text("Loading languages…")) }
           if languages.failed {
-            Text("Languages are unavailable. Retry or choose Any language.")
-            Button("Retry") { Task { await languages.load(owner: owner, source: source) } }
-              .disabled(source == nil)
-              .accessibilityIdentifier("search-language-retry")
+            StatusRow(
+              tone: .failure, Text("Languages are unavailable. Retry or choose Any language."),
+              retry: RetryAction(disabled: source == nil, identifier: "search-language-retry") {
+                Task { await languages.load(owner: owner, source: source) }
+              })
           }
         }
         Section {

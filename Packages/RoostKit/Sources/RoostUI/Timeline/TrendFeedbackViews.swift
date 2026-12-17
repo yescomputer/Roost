@@ -77,14 +77,14 @@ struct TrendFeedbackControls: View {
       } else {
         if let state = model.states[identity] {
           if state.result?.outcome == .unknown {
-            Text("Result unknown. This feedback will not be resent automatically.")
-              .accessibilityIdentifier("trend-feedback-unknown")
-            Button {
-              Task { await model.retry(identity) }
-            } label: {
-              Text("Retry feedback").minimumTapTarget()
-            }
-            .accessibilityIdentifier("trend-feedback-explicit-retry")
+            StatusRow(
+              tone: .unknown,
+              Text("Result unknown. This feedback will not be resent automatically."),
+              retry: RetryAction(
+                title: "Retry feedback", identifier: "trend-feedback-explicit-retry"
+              ) { Task { await model.retry(identity) } }
+            )
+            .accessibilityIdentifier("trend-feedback-unknown")
           } else if state.hidden {
             Button {
               Task { await model.undo(identity) }
@@ -95,15 +95,19 @@ struct TrendFeedbackControls: View {
           }
           PostActionStatus(outcome: state.result?.outcome)
           if state.restored == false, state.retired {
-            Text("Feedback was undone. Refresh to read the current trends.")
-              .accessibilityIdentifier("trend-feedback-refresh-needed")
+            StatusRow(
+              tone: .unknown, Text("Feedback was undone. Refresh to read the current trends.")
+            )
+            .accessibilityIdentifier("trend-feedback-refresh-needed")
           }
         }
         if model.failed.contains(identity) {
-          Text("Trend feedback is unavailable.").accessibilityIdentifier(
-            "trend-feedback-unavailable")
+          StatusRow(tone: .failure, Text("Trend feedback is unavailable."))
+            .accessibilityIdentifier("trend-feedback-unavailable")
         }
-        if model.busy.contains(identity) || model.reading.contains(identity) { ProgressView() }
+        if model.busy.contains(identity) || model.reading.contains(identity) {
+          ProgressView().controlSize(.small)
+        }
       }
     }.font(.caption).disabled(model.busy.contains(identity) || model.reading.contains(identity))
       .confirmationDialog("Trend feedback", isPresented: $showingChoices) {
@@ -128,9 +132,7 @@ struct TrendFeedbackControls: View {
   }
   private var menuLabel: some View {
     Label("Trend feedback", systemImage: "ellipsis").labelStyle(.iconOnly)
-      .frame(width: ReadingStyle.minimumTap, height: ReadingStyle.minimumTap).contentShape(
-        Rectangle()
-      )
+      .minimumTapTarget()
       .foregroundStyle(PostActionBar.actionColor)
   }
   @ViewBuilder private var menuButton: some View {

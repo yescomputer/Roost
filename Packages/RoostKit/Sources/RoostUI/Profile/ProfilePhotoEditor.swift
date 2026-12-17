@@ -360,15 +360,22 @@ nonisolated enum ProfilePhotoEditorWork {
                 .font(.footnote).foregroundStyle(.secondary)
             }.disabled(busy)
           }
-          if session.preparing { ProgressView("Preparing edited media…") }
-          if model.busy { ProgressView("Saving profile") }
+          if session.preparing { StatusRow(working: Text("Preparing edited media…")) }
+          if model.busy { StatusRow(working: Text("Saving profile")) }
           if session.failed {
-            Text("This photo could not be prepared. Choose a static photo and try again.")
+            StatusRow(
+              tone: .failure,
+              Text("This photo could not be prepared. Choose a static photo and try again."))
           }
           if model.phase == .uncertain || model.phase == .unavailable || model.phase == .changed {
-            Text("Return to the profile editor to review the current profile before another save.")
+            StatusRow(
+              tone: model.phase == .unavailable ? .failure : .unknown,
+              Text(
+                "Return to the profile editor to review the current profile before another save."))
           } else if model.phase == .notSaved {
-            Text("The profile was not saved. Your edits are kept; try saving again.")
+            StatusRow(
+              tone: .failure,
+              Text("The profile was not saved. Your edits are kept; try saving again."))
           }
         }
         .navigationTitle(

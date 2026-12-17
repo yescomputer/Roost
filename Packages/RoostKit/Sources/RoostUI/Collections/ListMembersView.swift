@@ -311,19 +311,16 @@ import SwiftUI
     }
     @ViewBuilder private func resultStatus(empty filteredIsEmpty: Bool) -> some View {
       if model.phase == .opening || model.state?.loads[.refresh].isLoading == true {
-        ProgressView("Loading…").padding(.vertical).readingColumn()
+        if filteredIsEmpty { PageState() } else { InlineState().readingColumn() }
       } else if failedRead || model.phase == .failed {
-        ContentUnavailableView {
-          Label("People could not be read", systemImage: "exclamationmark.circle")
-        } description: {
-          Text("Try again. Any loaded results are kept.")
-        } actions: {
-          if filteredIsEmpty {
-            Button(readLatestTitle) { reloadDirectory() }
-              .buttonStyle(.bordered)
-              .disabled(model.cooldown.waiting)
-              .accessibilityIdentifier("list-read-latest-members")
-          }
+        // Loaded results stay below a failed read; with none, the failure is the page.
+        if filteredIsEmpty {
+          PageState(
+            failure: Text("People could not be read"),
+            description: Text("Try again. Any loaded results are kept."), retry: readLatest)
+        } else {
+          InlineState(failure: Text("People could not be read"), retry: readLatest)
+            .readingColumn()
         }
       } else if filteredIsEmpty, suggestions {
         ContentUnavailableView(
@@ -372,18 +369,14 @@ import SwiftUI
               .disabled(model.cooldown.waiting || model.state?.loads[.append].isLoading == true)
           }
           if memberDirectory, localSearch.isEmpty, canManage, let findPeople {
-            Button("Find people", action: findPeople).accessibilityIdentifier(
-              "list-empty-find-people")
+            Button("Find people", action: findPeople)
+              .buttonStyle(.bordered)
+              .accessibilityIdentifier("list-empty-find-people")
           }
         }
       }
     }
     @ViewBuilder private var pageControls: some View {
-      if failedRead || model.phase == .failed {
-        Button(readLatestTitle) { reloadDirectory() }.buttonStyle(.bordered).padding(.vertical)
-          .readingColumn().disabled(model.cooldown.waiting)
-          .accessibilityIdentifier("list-read-latest-members")
-      }
       if TimelineContinuation.hasMore(in: model.state) {
         Button(loadMoreTitle) { model.load(.append) }
           .buttonStyle(.bordered).padding(.vertical).readingColumn()
@@ -394,8 +387,11 @@ import SwiftUI
           .font(.footnote).foregroundStyle(.secondary).padding(.vertical).readingColumn()
       }
     }
-    private var readLatestTitle: LocalizedStringKey {
-      memberDirectory ? "Read latest members" : "Retry"
+    private var readLatest: RetryAction {
+      RetryAction(
+        title: memberDirectory ? "Read latest members" : "Retry",
+        disabled: model.cooldown.waiting, identifier: "list-read-latest-members"
+      ) { reloadDirectory() }
     }
     private var loadMoreTitle: LocalizedStringKey {
       memberDirectory

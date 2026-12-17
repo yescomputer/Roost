@@ -134,18 +134,12 @@
       NavigationStack {
         Group {
           if presentation.saving {
-            ProgressView("Saving account…").accessibilityIdentifier("login-saving")
+            PageState(loading: Text("Saving account…")).accessibilityIdentifier("login-saving")
           } else if let error = presentation.errorMessage {
-            ContentUnavailableView {
-              Label("Unable to save account", systemImage: "exclamationmark.triangle")
-            } description: {
-              Text(error)
-            } actions: {
-              if presentation.canRetry {
-                Button("Try again", action: retry).buttonStyle(.borderedProminent)
-                  .accessibilityIdentifier("login-retry")
-              }
-            }
+            PageState(
+              failure: Text("Unable to save account"), description: Text(verbatim: error),
+              retry: presentation.canRetry
+                ? RetryAction(identifier: "login-retry", perform: retry) : nil)
           } else {
             loginContent
           }
@@ -228,19 +222,20 @@
             .accessibilityIdentifier("login-passkey-notice")
           }
           if let failure = presentation.webState.failure {
-            VStack(spacing: 8) {
-              Text(message(for: failure)).font(.callout).multilineTextAlignment(.center)
+            VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+              StatusRow(tone: .failure, Text(message(for: failure)))
               if presentation.webState.canRetry {
                 Button("Retry") { presentation.controller?.retry() }.failureRetryStyle()
               }
-            }.padding().frame(maxWidth: .infinity).background(.regularMaterial)
+            }
+            .padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading).background(.regularMaterial)
           }
           if let controller = presentation.controller {
             ZStack {
               LoginWebView(controller: controller)
               if presentation.webState.isLanding {
-                ProgressView("Saving account…")
-                  .frame(maxWidth: .infinity, maxHeight: .infinity)
+                PageState(loading: Text("Saving account…"))
                   .background(.background)
                   .accessibilityIdentifier("login-landing-saving")
               }

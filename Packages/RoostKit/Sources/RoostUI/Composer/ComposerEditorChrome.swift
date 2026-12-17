@@ -200,10 +200,12 @@
 
     var body: some View {
       if let blocked = model.optionsBlockedPart {
-        Text(
-          "Part \(blocked.index + 1) has post options that only the first part can carry. Open that part and remove its post options before publishing."
+        StatusRow(
+          tone: .unknown,
+          Text(
+            "Part \(blocked.index + 1) has post options that only the first part can carry. Open that part and remove its post options before publishing."
+          )
         )
-        .font(.footnote).foregroundStyle(.orange)
         .accessibilityIdentifier("thread-options-blocked")
       }
     }

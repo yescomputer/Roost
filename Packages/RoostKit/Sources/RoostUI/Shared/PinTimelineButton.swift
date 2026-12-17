@@ -75,27 +75,22 @@ struct PinDirectoryStatus: View {
       VStack(alignment: .leading, spacing: 6) {
         LocalRequestCooldownNotice(cooldown: model.cooldown)
         if model.busy {
-          ProgressView("Saving order…")
+          StatusRow(working: Text("Saving order…"))
         } else if !model.current {
           if model.readFailure != nil {
-            Text("Couldn't read the latest pinned timelines.")
-            Button {
-              model.requestFresh()
-            } label: {
-              Text("Retry").minimumTapTarget(alignment: .leading)
-            }.disabled(model.cooldown.waiting)
-              .accessibilityIdentifier("pin-directory-retry")
+            StatusRow(
+              tone: .failure, Text("Couldn't read the latest pinned timelines."),
+              retry: RetryAction(
+                disabled: model.cooldown.waiting, identifier: "pin-directory-retry"
+              ) { model.requestFresh() })
           } else {
-            ProgressView("Reading pinned timelines…")
+            StatusRow(working: Text("Reading pinned timelines…"))
           }
         } else if !model.complete {
-          Text("Some pinned timelines could not be read. Refresh before changing their order.")
-          Button {
-            model.requestFresh()
-          } label: {
-            Text("Retry").minimumTapTarget(alignment: .leading)
-          }
-          .accessibilityIdentifier("pin-directory-retry")
+          StatusRow(
+            tone: .failure,
+            Text("Some pinned timelines could not be read. Refresh before changing their order."),
+            retry: RetryAction(identifier: "pin-directory-retry") { model.requestFresh() })
         }
       }.font(.callout)
     }

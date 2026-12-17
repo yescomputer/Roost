@@ -5025,22 +5025,6 @@
         }
       }
     },
-    "Conversations on your X account appear here.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Conversations on your X account appear here."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "你 X 账号上的私信会话会显示在这里。"
-          }
-        }
-      }
-    },
     "Copy": {
       "localizations": {
         "en": {
@@ -5549,22 +5533,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法确认个人资料置顶。再次更改前，请重新检查。"
-          }
-        }
-      }
-    },
-    "Couldn't load GIFs. Try again.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't load GIFs. Try again."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "无法载入 GIF，请重试。"
           }
         }
       }
@@ -8721,6 +8689,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "GIF 动图"
+          }
+        }
+      }
+    },
+    "GIFs could not be read.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GIFs could not be read."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取 GIF。"
           }
         }
       }
@@ -12989,22 +12973,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "还没有诊断报告"
-          }
-        }
-      }
-    },
-    "No drafts yet.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No drafts yet."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还没有草稿。"
           }
         }
       }
@@ -27409,22 +27377,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "换个词或搜索分类再试一次。"
-          }
-        }
-      }
-    },
-    "Try again": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Try again"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重试"
           }
         }
       }

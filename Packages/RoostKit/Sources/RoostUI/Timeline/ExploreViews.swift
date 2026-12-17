@@ -68,21 +68,16 @@ struct ExplorePage: View {
         )
         TrendFeedbackHistoryView(model: reading.explore?.feedback, owner: account)
       } else if model.loading {
-        ProgressView("Loading…")
+        PageState(loading: Text("Loading…"))
       }
       if model.failed {
-        ContentUnavailableView {
-          Label("Could not load Explore", systemImage: "wifi.exclamationmark")
-        } description: {
-          Text("Check your connection, then try again.")
-        } actions: {
-          Button {
+        PageState(
+          failure: Text("Could not load Explore"),
+          description: Text("Check your connection, then try again."),
+          retry: RetryAction(disabled: model.loading, identifier: "explore-retry") {
             Task { await load() }
-          } label: {
-            Text("Retry")
           }
-          .failureRetryStyle().disabled(model.loading).accessibilityIdentifier("explore-retry")
-        }
+        )
         .accessibilityElement(children: .contain).accessibilityIdentifier("explore-read-error")
       }
     }
@@ -167,26 +162,23 @@ struct NewsStoryView: View {
         ScrollView {
           VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
             summary(story)
-            Text("No posts to show").accessibilityIdentifier("news-story-empty")
-          }.padding().frame(maxWidth: ReadingStyle.readingWidth, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            InlineState(empty: Text("No posts to show"))
+              .accessibilityIdentifier("news-story-empty")
+          }
+          .padding(.vertical, ReadingStyle.rowTop)
+          .readingColumn()
         }
       } else if model.loading {
-        ProgressView("Loading…")
+        PageState(loading: Text("Loading…"))
       }
       if model.failed {
-        ContentUnavailableView {
-          Label("Could not load this story", systemImage: "wifi.exclamationmark")
-        } description: {
-          Text("Check your connection, then try again.")
-        } actions: {
-          Button {
+        PageState(
+          failure: Text("Could not load this story"),
+          description: Text("Check your connection, then try again."),
+          retry: RetryAction(disabled: model.loading, identifier: "news-story-retry") {
             Task { await load() }
-          } label: {
-            Text("Retry")
           }
-          .failureRetryStyle().disabled(model.loading).accessibilityIdentifier("news-story-retry")
-        }
+        )
         .accessibilityElement(children: .contain).accessibilityIdentifier("news-story-error")
       }
     }.navigationTitle("News story")
@@ -290,7 +282,8 @@ struct ExploreSettingsView: View {
         .accessibilityIdentifier("explore-personalized-trends")
         Section {
           if value.places.isEmpty {
-            Text("No selected location").accessibilityIdentifier("explore-places-empty")
+            InlineState(empty: Text("No selected location"))
+              .accessibilityIdentifier("explore-places-empty")
           } else {
             ForEach(value.places.enumerated(), id: \.offset) { _, place in
               Text(verbatim: place.at(["name"])?.stringValue ?? "")
@@ -323,16 +316,19 @@ struct ExploreSettingsView: View {
             .disabled(!model.canChange("places")).accessibilityIdentifier("explore-undo-location")
         }
         if model.placesRecovery == .conflict {
-          Text("Explore settings changed on X. Undo is unavailable.")
+          StatusRow(tone: .unknown, Text("Explore settings changed on X. Undo is unavailable."))
             .accessibilityIdentifier("explore-places-conflict")
         }
         if model.placesRecovery == .awaitingRead {
-          Text("Read from X to check whether the location change took effect.")
-            .accessibilityIdentifier("explore-places-awaiting-read")
+          StatusRow(
+            tone: .unknown, Text("Read from X to check whether the location change took effect.")
+          )
+          .accessibilityIdentifier("explore-places-awaiting-read")
         }
-        if model.loading || model.placeBusy { ProgressView("Loading…") }
+        if model.loading || model.placeBusy { StatusRow(working: Text("Loading…")) }
         if model.failed {
-          Text("Could not read Explore settings.").accessibilityIdentifier("explore-settings-error")
+          StatusRow(tone: .failure, Text("Could not read Explore settings."))
+            .accessibilityIdentifier("explore-settings-error")
         }
         if !model.loading,
           model.failed || model.value == nil || model.result?.outcome == .unknown
@@ -364,7 +360,7 @@ struct ExploreLocationsView: View {
   }
   var body: some View {
     List {
-      if model.loading { ProgressView("Loading…") }
+      if model.loading { InlineState(loading: Text("Loading…")) }
       if let selection = model.selection {
         ForEach(selection.choices) { location in
           Button {
@@ -378,12 +374,16 @@ struct ExploreLocationsView: View {
             .accessibilityIdentifier("explore-location-" + location.id)
         }
         if selection.choices.isEmpty {
-          Text("No locations found.").accessibilityIdentifier("explore-locations-empty")
+          InlineState(empty: Text("No locations found."))
+            .accessibilityIdentifier("explore-locations-empty")
         }
       }
       if model.failed {
-        Text("Could not read locations.").accessibilityIdentifier("explore-locations-error")
-        Button("Retry") { Task { await model.search(prefix, owner: owner) } }
+        StatusRow(
+          tone: .failure, Text("Could not read locations."),
+          retry: RetryAction { Task { await model.search(prefix, owner: owner) } }
+        )
+        .accessibilityIdentifier("explore-locations-error")
       }
       ExploreSettingsWriteStatus(model: settings)
     }.navigationTitle("Locations").searchable(text: $prefix, prompt: "Search locations")
@@ -406,14 +406,17 @@ struct ExploreSettingsWriteStatus: View {
     if let result = model.result, case .notSent(let cause) = result.outcome, !result.dispatched {
       if result.localRetryAfter != nil {
         if model.cooldown.waiting {
-          Text("This change was not sent. Try again after the waiting period.")
-            .accessibilityIdentifier("x-filter-not-sent")
+          StatusRow(
+            tone: .failure, Text("This change was not sent. Try again after the waiting period.")
+          )
+          .accessibilityIdentifier("x-filter-not-sent")
         } else {
-          Text("This change was not sent. You can try again now.")
+          StatusRow(tone: .failure, Text("This change was not sent. You can try again now."))
             .accessibilityIdentifier("x-filter-not-sent")
         }
       } else {
-        Text(ExploreSettingsFailure.message(cause)).accessibilityIdentifier("x-filter-not-sent")
+        StatusRow(tone: .failure, Text(verbatim: ExploreSettingsFailure.message(cause)))
+          .accessibilityIdentifier("x-filter-not-sent")
       }
     } else {
       NotificationWriteStatus(

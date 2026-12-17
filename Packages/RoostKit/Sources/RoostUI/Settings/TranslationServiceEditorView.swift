@@ -181,8 +181,7 @@ struct TranslationServiceEditorView: View {
       Text("Service details")
     } footer: {
       if draftService.resolvedEndpointURL == nil {
-        Text("Enter a valid HTTPS API address and required model name.")
-          .foregroundStyle(.red)
+        StatusRow(tone: .failure, Text("Enter a valid HTTPS API address and required model name."))
       } else if let endpoint = draftService.resolvedEndpointURL {
         Text("Request endpoint: \(endpoint.absoluteString)")
       }
@@ -232,22 +231,16 @@ struct TranslationServiceEditorView: View {
       case .idle:
         EmptyView()
       case .testing:
-        HStack(spacing: 8) {
-          ProgressView()
-          Text("Testing with sample post…").foregroundStyle(.secondary)
-        }
+        StatusRow(working: Text("Testing with sample post…"))
       case .succeeded(let sample, let translated, _, _):
         VStack(alignment: .leading, spacing: 6) {
-          Label("Configuration works", systemImage: "checkmark.circle.fill")
-            .foregroundStyle(.green)
+          StatusRow(tone: .success, Text("Configuration works"))
           Text(verbatim: sample).font(.caption).foregroundStyle(.secondary)
           Text(verbatim: translated).font(.subheadline)
         }
         .accessibilityIdentifier("translation-test-success")
       case .failed(let error):
-        Label(translationErrorMessage(error), systemImage: "exclamationmark.triangle.fill")
-          .foregroundStyle(.red)
-          .font(.subheadline)
+        StatusRow(tone: .failure, Text(translationErrorMessage(error)))
           .accessibilityIdentifier("translation-test-failure")
       }
     } header: {
@@ -260,14 +253,13 @@ struct TranslationServiceEditorView: View {
   private var authorizationSection: some View {
     Section {
       if draftService.isAuthorizedForCurrentDestination {
-        Label("Authorized for current destination", systemImage: "checkmark.shield")
-          .foregroundStyle(.secondary)
+        StatusRow(tone: .success, Text("Authorized for current destination"))
       } else {
-        Text(
-          "Changing the API address resets authorization. You will be asked to confirm again before translating posts."
-        )
-        .font(.footnote)
-        .foregroundStyle(.orange)
+        StatusRow(
+          tone: .unknown,
+          Text(
+            "Changing the API address resets authorization. You will be asked to confirm again before translating posts."
+          ))
       }
     }
   }

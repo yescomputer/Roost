@@ -73,15 +73,16 @@ struct NotificationFiltersView: View {
       }
       Section {
         NotificationWriteStatus(outcome: model.outcome, dispatched: model.dispatched)
-        if model.loading { ProgressView("Loading…") }
+        if model.loading { StatusRow(working: Text("Loading…")) }
+        // A failed read carries its own retry; a value X left unknown is read again here.
         if model.failed {
-          Text("Could not read X notification settings.").accessibilityIdentifier(
-            "x-notification-read-error")
-        }
-        if !model.loading,
-          model.failed || model.quality == nil || model.advanced == nil || model.outcome == .unknown
-        {
-          Button("Retry") { Task { await model.load() } }
+          StatusRow(
+            tone: .failure, Text("Could not read X notification settings."),
+            retry: canRetry ? retry : nil
+          )
+          .accessibilityIdentifier("x-notification-read-error")
+        } else if canRetry {
+          Button("Retry", action: retry.perform)
             .disabled(model.busy).accessibilityIdentifier("x-notification-refresh")
         }
       }
@@ -91,6 +92,18 @@ struct NotificationFiltersView: View {
         await model.loadIfNeeded()
       }
       .refreshable { await model.load() }
+  }
+}
+extension NotificationFiltersView {
+  fileprivate var canRetry: Bool {
+    !model.loading
+      && (model.failed || model.quality == nil || model.advanced == nil
+        || model.outcome == .unknown)
+  }
+  fileprivate var retry: RetryAction {
+    RetryAction(disabled: model.busy, identifier: "x-notification-refresh") {
+      Task { await model.load() }
+    }
   }
 }
 extension AdvancedNotificationFilter {
@@ -110,12 +123,15 @@ struct CommunityNotificationsView: View {
   let owner: AccountRef
   var body: some View {
     List {
-      if model.loading && !model.directoryLoaded { ProgressView("Loading…") }
+      if model.loading && !model.directoryLoaded { InlineState(loading: Text("Loading…")) }
       if model.directoryFailed {
-        Text("Could not read joined communities.").accessibilityIdentifier(
-          "x-communities-read-error")
-        Button("Retry") { Task { await model.load() } }
-          .disabled(model.loading).accessibilityIdentifier("x-communities-retry")
+        InlineState(
+          failure: Text("Could not read joined communities."),
+          retry: RetryAction(disabled: model.loading, identifier: "x-communities-retry") {
+            Task { await model.load() }
+          }
+        )
+        .accessibilityIdentifier("x-communities-read-error")
       }
       ForEach(model.communities) { community in
         NavigationLink {
@@ -136,12 +152,20 @@ struct CommunityNotificationsView: View {
               "X has not confirmed which notification channels this setting changes. It is read-only in Roost."
             )
             .accessibilityIdentifier("x-community-notification-readonly")
-            if model.loading { ProgressView("Loading…") }
-            if model.failed { Text("Could not read X notification settings.") }
-            if !model.loading,
-              model.failed || model.selected != community.id || model.setting?.pinnedTweet == nil
-            {
-              Button("Retry") { Task { await model.load(community.id) } }
+            if model.loading { StatusRow(working: Text("Loading…")) }
+            let canRetry =
+              !model.loading
+              && (model.failed || model.selected != community.id
+                || model.setting?.pinnedTweet == nil)
+            let retry = RetryAction(identifier: "x-community-notification-refresh") {
+              Task { await model.load(community.id) }
+            }
+            if model.failed {
+              StatusRow(
+                tone: .failure, Text("Could not read X notification settings."),
+                retry: canRetry ? retry : nil)
+            } else if canRetry {
+              Button("Retry", action: retry.perform)
                 .accessibilityIdentifier("x-community-notification-refresh")
             }
           }.navigationTitle(community.name)
@@ -152,7 +176,9 @@ struct CommunityNotificationsView: View {
         }
         .accessibilityIdentifier("x-community-notifications-" + community.id)
       }
-      if model.directoryLoaded, model.communities.isEmpty { Text("No joined communities") }
+      if model.directoryLoaded, model.communities.isEmpty {
+        InlineState(empty: Text("No joined communities"))
+      }
     }.navigationTitle("Community notifications")
       .task(id: owner) {
         guard !Task.isCancelled else { return }
@@ -169,18 +195,24 @@ struct NotificationWriteStatus: View {
     switch outcome {
     case .confirmed: EmptyView()
     case .unknown:
-      Text("The result is unknown. Read from X before making another change.")
-        .accessibilityIdentifier("x-filter-unknown")
+      StatusRow(
+        tone: .unknown, Text("The result is unknown. Read from X before making another change.")
+      )
+      .accessibilityIdentifier("x-filter-unknown")
     case .refused(let codes):
       let reason = codes.map(String.init).joined(separator: ", ")
-      Text("X refused this change (\(reason)).")
+      StatusRow(tone: .failure, Text("X refused this change (\(reason))."))
         .accessibilityIdentifier("x-filter-refused")
     case .notSent:
       if dispatched {
-        Text("The result is unknown. Read from X before making another change.")
-          .accessibilityIdentifier("x-filter-unknown")
+        StatusRow(
+          tone: .unknown,
+          Text("The result is unknown. Read from X before making another change.")
+        )
+        .accessibilityIdentifier("x-filter-unknown")
       } else {
-        Text("This change was not sent.").accessibilityIdentifier("x-filter-not-sent")
+        StatusRow(tone: .failure, Text("This change was not sent."))
+          .accessibilityIdentifier("x-filter-not-sent")
       }
     case nil: EmptyView()
     }

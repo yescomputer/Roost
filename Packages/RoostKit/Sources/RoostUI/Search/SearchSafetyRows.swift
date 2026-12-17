@@ -7,7 +7,9 @@ import SwiftUI
 struct SearchSafetyRows: View {
   let model: SearchSafetyModel
   var body: some View {
-    if model.loading { ProgressView().accessibilityIdentifier("search-safety-loading") }
+    if model.loading {
+      StatusRow(working: Text("Loading…")).accessibilityIdentifier("search-safety-loading")
+    }
     if let value = model.value {
       Toggle(
         isOn: Binding(
@@ -34,11 +36,18 @@ struct SearchSafetyRows: View {
     } else if !model.loading {
       Text("Search settings unknown").accessibilityIdentifier("search-safety-unknown")
     }
-    if model.failed { Text("Could not read search settings from X.") }
+    let retry =
+      !model.loading && (model.failed || model.value == nil || model.result?.outcome == .unknown)
+      ? RetryAction(disabled: model.busy, identifier: "search-safety-check") {
+        Task { await model.load() }
+      } : nil
+    if model.failed {
+      StatusRow(tone: .failure, Text("Could not read search settings from X."), retry: retry)
+    }
     PostActionStatus(outcome: model.result?.outcome)
-    if !model.loading, model.failed || model.value == nil || model.result?.outcome == .unknown {
-      Button("Retry") { Task { await model.load() } }
-        .disabled(model.busy).accessibilityIdentifier("search-safety-check")
+    if !model.failed, let retry {
+      Button(retry.title, action: retry.perform)
+        .disabled(retry.disabled).accessibilityIdentifier("search-safety-check")
     }
   }
 }

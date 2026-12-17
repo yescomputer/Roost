@@ -566,13 +566,15 @@ nonisolated enum ListBannerEditorWork {
                 .font(.footnote).foregroundStyle(.secondary)
             }.disabled(busy)
           }
-          if session.preparing { ProgressView("Preparing edited media…") }
+          if session.preparing { StatusRow(working: Text("Preparing edited media…")) }
           if session.failed {
-            Text("This photo could not be prepared. Choose a static photo and try again.")
+            StatusRow(
+              tone: .failure,
+              Text("This photo could not be prepared. Choose a static photo and try again."))
           }
           ListBannerNotice(listID: listID, model: model)
           if session.cleanupFailed || model.fileCleanupFailed {
-            Text("Temporary banner files could not be removed.")
+            StatusRow(tone: .failure, Text("Temporary banner files could not be removed."))
           }
         }
         .navigationTitle(

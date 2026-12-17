@@ -232,15 +232,16 @@ struct PreferenceBackupView: View {
         importing = true
       }
       .accessibilityIdentifier("backup-import-" + scope.rawValue)
-      if target.applied { Text("Settings applied") }
+      if target.applied { StatusRow(tone: .success, Text("Settings applied")) }
       if target.undo != nil {
         Button("Undo settings change") { Task { await target.undoImport() } }
       }
       if target.failed {
-        Text(
-          "Settings weren't changed. Check the file, account and current settings, then try again."
-        )
-        .foregroundStyle(.red)
+        StatusRow(
+          tone: .failure,
+          Text(
+            "Settings weren't changed. Check the file, account and current settings, then try again."
+          ))
       }
     } footer: {
       if scope == .device {
@@ -272,10 +273,12 @@ struct PreferenceBackupView: View {
             }.font(.subheadline)
           }
         }
-        if preview.values.isEmpty { Text("No settings need to change") }
+        if preview.values.isEmpty { InlineState(empty: Text("No settings need to change")) }
         if preview.ignored > 0 { Text("Unrecognized settings skipped: \(preview.ignored)") }
         if target.failed {
-          Text("Settings changed while you were reviewing. Cancel and preview again.")
+          StatusRow(
+            tone: .failure,
+            Text("Settings changed while you were reviewing. Cancel and preview again."))
         }
       }.navigationTitle("Review settings changes")
         #if os(iOS)

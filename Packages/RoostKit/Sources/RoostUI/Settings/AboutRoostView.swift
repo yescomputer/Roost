@@ -93,10 +93,14 @@ struct AboutRoostView: View {
       VStack(alignment: .leading, spacing: 4) {
         Text("Check for updates")
         if let status = updateStatus {
-          Text(status)
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .accessibilityIdentifier("about-update-status")
+          Group {
+            if let tone = updateTone {
+              StatusRow(tone: tone, Text(status))
+            } else {
+              Text(status).font(.footnote).foregroundStyle(.secondary)
+            }
+          }
+          .accessibilityIdentifier("about-update-status")
         }
       }
       Spacer(minLength: 12)
@@ -129,6 +133,15 @@ struct AboutRoostView: View {
       .contentShape(Rectangle())
     }
     .accessibilityIdentifier(identifier)
+  }
+
+  /// A finished check names how it went; a release or its absence is news, not a status.
+  private var updateTone: NoticeTone? {
+    switch updates.lastOutcome {
+    case .upToDate: .success
+    case .failed(.rateLimited), .failed(.network), .failed(.unexpectedResponse): .failure
+    default: nil
+    }
   }
 
   private var updateStatus: LocalizedStringKey? {

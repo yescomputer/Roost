@@ -53,23 +53,21 @@ struct ListMembershipRequest: Identifiable {
         List {
           Section {
             if loading, lists.isEmpty {
-              ProgressView("Loading…")
+              InlineState()
             } else if refreshFailed, lists.isEmpty {
-              ContentUnavailableView {
-                Label("Lists could not be read", systemImage: "exclamationmark.circle")
-              } description: {
-                Text("Try again to see which lists include this account.")
-              } actions: {
-                Button("Retry") { model.reload() }.failureRetryStyle()
-              }
+              PageState(
+                failure: Text("Lists could not be read"),
+                description: Text("Try again to see which lists include this account."),
+                retry: RetryAction { model.reload() })
             } else if lists.isEmpty, fresh {
-              ContentUnavailableView(
-                "No lists yet", systemImage: "list.bullet",
+              PageState(
+                empty: Text("No lists yet"), systemImage: "list.bullet",
                 description: Text("Lists you create appear here."))
             }
             ForEach(lists, id: \.id) { list in row(list) }
             if refreshFailed, !lists.isEmpty {
-              Button("Retry") { model.reload() }.failureRetryStyle()
+              InlineState(
+                failure: Text("Lists could not be read"), retry: RetryAction { model.reload() })
             }
           } footer: {
             if let username = user.username {

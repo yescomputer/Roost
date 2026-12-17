@@ -42,20 +42,15 @@ struct PostLikesEmptyStateView: View {
   let retryDisabled: Bool
 
   var body: some View {
-    ContentUnavailableView {
-      Label(title, systemImage: symbol)
-    } description: {
-      Text(description)
-    } actions: {
-      if case .failed(let failure) = state, TimelinePageView.canRetry(failure) {
-        Button {
-          retry()
-        } label: {
-          Text("Retry")
-        }
-        .failureRetryStyle()
-        .disabled(retryDisabled)
-        .accessibilityIdentifier("timeline-retry")
+    Group {
+      if case .failed(let failure) = state {
+        PageState(
+          failure: Text(title), description: Text(description),
+          retry: TimelinePageView.canRetry(failure)
+            ? RetryAction(disabled: retryDisabled, identifier: "timeline-retry", perform: retry)
+            : nil)
+      } else {
+        PageState(empty: Text(title), systemImage: symbol, description: Text(description))
       }
     }
     .accessibilityIdentifier(identifier)

@@ -21,6 +21,7 @@ struct TranslationSettingsView: View {
       PreferencesStatus(preferences: preferences)
     }
     .navigationTitle("Translation")
+    .savingStatus(preferences.saving)
     .accessibilityIdentifier("translation-settings")
     .task {
       if translation.loadState == .idle {
@@ -132,9 +133,11 @@ struct TranslationSettingsView: View {
             Text(verbatim: service.displayName).foregroundStyle(.primary)
             Text(verbatim: serviceSubtitle(service))
               .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            Text(serviceStatusLabel(hasKey: hasKey, authorized: authorized))
-              .font(.caption2)
-              .foregroundStyle(hasKey && authorized ? Color.secondary : Color.orange)
+            if hasKey && authorized {
+              Text("Authorized").font(.caption2).foregroundStyle(.secondary)
+            } else {
+              StatusRow(tone: .unknown, Text(serviceStatusLabel(hasKey: hasKey)))
+            }
           }
           Spacer()
           if selected {
@@ -284,10 +287,8 @@ struct TranslationSettingsView: View {
     return "\(providerKindTitle(service.kind)) · \(host)"
   }
 
-  private func serviceStatusLabel(hasKey: Bool, authorized: Bool) -> LocalizedStringKey {
-    if !hasKey { return "Missing API key" }
-    if !authorized { return "Needs destination authorization" }
-    return "Authorized"
+  private func serviceStatusLabel(hasKey: Bool) -> LocalizedStringKey {
+    hasKey ? "Needs destination authorization" : "Missing API key"
   }
 
   private func targetLanguageTitle(_ code: String) -> String {

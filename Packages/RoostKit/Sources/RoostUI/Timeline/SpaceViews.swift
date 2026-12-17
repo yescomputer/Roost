@@ -19,8 +19,7 @@ struct SpaceListeningView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 12) {
         if model.loading {
-          ProgressView("Loading Space…")
-            .frame(maxWidth: .infinity).padding(.vertical, 40)
+          PageState(loading: Text("Loading Space…"))
         } else if let summary = model.space {
           // One card: the state, the count or start time on the same line, the title, and the
           // player under it.
@@ -149,8 +148,7 @@ struct BroadcastListeningView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
         if model.player.loading {
-          ProgressView("Loading broadcast…")
-            .frame(maxWidth: .infinity).padding(.vertical, 40)
+          PageState(loading: Text("Loading broadcast…"))
         } else if let summary = model.player.broadcast {
           VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
             Label(
@@ -288,8 +286,7 @@ private struct SpaceTransportControls: View {
       // Large bordered controls are already tall enough to tap; their labels keep their size.
       .controlSize(.large)
       if model.phase == .failed {
-        Text("Audio stream could not be played.")
-          .font(.footnote).foregroundStyle(.secondary)
+        StatusRow(tone: .failure, Text("Audio stream could not be played."))
           .accessibilityIdentifier("space-stream-failed")
       }
     }

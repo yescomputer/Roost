@@ -44,7 +44,7 @@
                 .accessibilityIdentifier("post-image-static-preview-note")
             }
             if model.preparing {
-              ProgressView("Preparing sharing image…")
+              StatusRow(working: Text("Preparing sharing image…"))
                 .accessibilityIdentifier("post-image-preparing")
             }
             if let artifact = model.artifact {
@@ -54,9 +54,12 @@
               Text("Image: \(artifact.width) × \(artifact.height) pixels")
                 .font(.caption).accessibilityIdentifier("post-image-dimensions")
             }
-            if let failure = model.failure { Text(failureMessage(failure)) }
+            if let failure = model.failure {
+              StatusRow(tone: .failure, Text(failureMessage(failure)))
+            }
             if let failure = model.saveFailure {
-              Text(saveFailureMessage(failure)).accessibilityIdentifier("post-image-save-failed")
+              StatusRow(tone: .failure, Text(saveFailureMessage(failure)))
+                .accessibilityIdentifier("post-image-save-failed")
               // Declined access is changed in Settings, as for saving from the gallery.
               if failure == .notAllowed, let url = URL(string: UIApplication.openSettingsURLString)
               {
@@ -126,18 +129,20 @@
       }
     }
     private var actions: some View {
-      ViewThatFits(in: .horizontal) {
-        HStack(spacing: 12) { actionButtons }
-        VStack(alignment: .leading, spacing: 8) { actionButtons }
+      VStack(alignment: .leading, spacing: 8) {
+        if model.saving { StatusRow(working: Text("Saving…")) }
+        if model.sharing { StatusRow(working: Text("Preparing media file…")) }
+        if model.saved {
+          StatusRow(tone: .success, Text("Image saved"))
+            .accessibilityIdentifier("post-image-saved")
+        }
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 12) { actionButtons }
+          VStack(alignment: .leading, spacing: 8) { actionButtons }
+        }
       }
     }
     @ViewBuilder private var actionButtons: some View {
-      if model.saving { ProgressView("Saving…") }
-      if model.sharing { ProgressView("Preparing media file…") }
-      if model.saved {
-        Label("Image saved", systemImage: "checkmark.circle")
-          .accessibilityIdentifier("post-image-saved")
-      }
       Button {
         model.save(snapshot, saver: saver, validateSources: sourceValidation)
       } label: {

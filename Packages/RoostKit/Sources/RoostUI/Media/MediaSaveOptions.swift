@@ -270,10 +270,24 @@ struct MediaSaveResultRow: View {
       }
       VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
         Text("Media \(index + 1)").font(ReadingStyle.name)
-        Text(mediaSaveMessage(state)).font(.subheadline)
+        MediaSaveStateLine(state: state)
         if let alt = media.alt { Text(alt).font(.footnote).foregroundStyle(.secondary) }
       }
     }.padding(.vertical, 4)
+  }
+}
+
+/// One item's save, with the symbol of how it went.
+private struct MediaSaveStateLine: View {
+  let state: MediaSaveBatch.State
+  var body: some View {
+    let message = Text(mediaSaveMessage(state))
+    switch state {
+    case .pending, .cancelled: message.font(.footnote).foregroundStyle(.secondary)
+    case .preparing, .submitting: StatusRow(working: message)
+    case .saved: StatusRow(tone: .success, message)
+    case .failed: StatusRow(tone: .failure, message)
+    }
   }
 }
 

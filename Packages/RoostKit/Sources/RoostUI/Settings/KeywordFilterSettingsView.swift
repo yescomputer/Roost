@@ -49,13 +49,13 @@ struct KeywordFilterSettingsView: View {
           }
         }
       }
-      if saving { ProgressView("Saving…").accessibilityIdentifier("saving-keywords") }
       if let message = message {
-        Text(message).foregroundStyle(.secondary)
+        StatusRow(tone: .failure, Text(verbatim: message))
           .accessibilityIdentifier("keyword-save-error-\(scope.rawValue)")
       }
     }
     .navigationTitle(title)
+    .savingStatus(saving)
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         Button("Save") {

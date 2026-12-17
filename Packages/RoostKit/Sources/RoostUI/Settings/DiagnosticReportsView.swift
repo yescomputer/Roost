@@ -22,23 +22,22 @@ struct DiagnosticReportsView: View {
     List {
       Section {
         Text("Reports stay on this device until you export them.")
-        if loading { ProgressView("Loading…") }
+        if loading { StatusRow(working: Text("Loading…")) }
         if loadFailed {
-          Text("Diagnostic reports could not be read.").foregroundStyle(.secondary)
-          Button("Retry") { Task { await load() } }
-        } else if !loading, reports.isEmpty {
-          ContentUnavailableView(
-            "No diagnostic reports yet", systemImage: "chart.xyaxis.line",
-            description: Text(
-              exporter == nil
-                ? String(
-                  localized: "Reports arrive periodically. A new installation may have none.")
-                : String(
-                  localized:
-                    "You can still export device and version information and available app events.")
-            )
-          )
-          .accessibilityIdentifier("diagnostics-empty")
+          StatusRow(
+            tone: .failure, Text("Diagnostic reports could not be read."),
+            retry: RetryAction { Task { await load() } })
+        } else if empty {
+          InlineState(empty: Text("No diagnostic reports yet"))
+            .accessibilityIdentifier("diagnostics-empty")
+        }
+      } footer: {
+        if empty {
+          if exporter == nil {
+            Text("Reports arrive periodically. A new installation may have none.")
+          } else {
+            Text("You can still export device and version information and available app events.")
+          }
         }
       }
       if !reports.isEmpty {
@@ -77,17 +76,22 @@ struct DiagnosticReportsView: View {
       }
       if exporter != nil {
         Section {
-          if exportRequest != nil { ProgressView("Preparing diagnostics…") }
+          if exportRequest != nil { StatusRow(working: Text("Preparing diagnostics…")) }
           if logsUnavailable {
-            Text("App events could not be read. The export includes the other diagnostics.")
+            StatusRow(
+              tone: .failure,
+              Text("App events could not be read. The export includes the other diagnostics."))
           }
           if omittedReports > 0 {
             LabeledContent("Reports omitted from export", value: omittedReports, format: .number)
           }
           if authenticationFailed {
-            Text("Device authentication is required to export diagnostics.")
+            StatusRow(
+              tone: .failure, Text("Device authentication is required to export diagnostics."))
           }
-          if exportFailed { Text("Diagnostics could not be exported. Please try again.") }
+          if exportFailed {
+            StatusRow(tone: .failure, Text("Diagnostics could not be exported. Please try again."))
+          }
         } footer: {
           Text(
             "Exports include redacted metrics, controlled app events, and device and version information. Unreadable or oversized reports are omitted."
@@ -157,6 +161,8 @@ struct DiagnosticReportsView: View {
       loadFailed = false
     } catch { if !Task.isCancelled { loadFailed = true } }
   }
+
+  private var empty: Bool { !loading && !loadFailed && reports.isEmpty }
 
   /// Event names stay untranslated so a reader can quote them; the stage says where it stopped.
   private func title(_ entry: ControlledLogEvent) -> String {

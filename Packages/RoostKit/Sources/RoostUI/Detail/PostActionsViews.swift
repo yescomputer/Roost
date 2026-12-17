@@ -6,21 +6,27 @@ import SwiftUI
 
 struct PostActionStatus: View {
   let outcome: PostActionOutcome?
+  /// Inside a menu, which shows only the text of a row.
+  var inMenu = false
   var body: some View {
     // A confirmed change shows in the control itself; how X confirmed it is not the reader's
     // concern, so only an unfinished or refused change says anything.
     switch outcome {
     case .confirmed: EmptyView()
-    case .notSent: Text("Not sent").accessibilityIdentifier("post-action-not-sent")
+    case .notSent:
+      status(.failure, Text("Not sent")).accessibilityIdentifier("post-action-not-sent")
     case .refused(let codes):
       let codeText = codes.map(String.init).joined(separator: ", ")
-      Text("X refused this change (\(codeText)).")
-        .accessibilityIdentifier("post-action-refused")
+      status(.failure, Text("X refused this change (\(codeText)).")).accessibilityIdentifier(
+        "post-action-refused")
     case .unknown:
-      Text("Result unknown. Check before trying again.").accessibilityIdentifier(
+      status(.unknown, Text("Result unknown. Check before trying again.")).accessibilityIdentifier(
         "post-action-unknown")
     case nil: EmptyView()
     }
+  }
+  @ViewBuilder private func status(_ tone: NoticeTone, _ message: Text) -> some View {
+    if inMenu { message } else { StatusRow(tone: tone, message) }
   }
 }
 
@@ -29,7 +35,9 @@ struct PostActionStatus: View {
 struct SensitiveMediaRows: View {
   let model: SensitiveMediaSettingsModel
   var body: some View {
-    if model.loading { ProgressView().accessibilityIdentifier("sensitive-settings-loading") }
+    if model.loading {
+      StatusRow(working: Text("Loading…")).accessibilityIdentifier("sensitive-settings-loading")
+    }
     if let enabled = model.value?.displaySensitiveMedia {
       Toggle(
         isOn: Binding(
@@ -50,17 +58,25 @@ struct SensitiveMediaRows: View {
       Text("X does not allow this account to enable sensitive media.")
         .accessibilityIdentifier("sensitive-settings-not-eligible")
     }
+    let retry = canRetry ? check : nil
     if model.failed {
-      Text("Could not read the setting from X.").accessibilityIdentifier(
-        "sensitive-settings-failed")
+      StatusRow(tone: .failure, Text("Could not read the setting from X."), retry: retry)
+        .accessibilityIdentifier("sensitive-settings-failed")
     }
     PostActionStatus(outcome: model.result?.outcome)
-    if !model.loading,
-      model.failed || model.value == nil || model.result?.outcome == .unknown
-        || (model.value?.canAllow != false && !model.writable)
-    {
-      Button("Retry") { Task { await model.load() } }
-        .disabled(model.busy).accessibilityIdentifier("sensitive-settings-check")
+    if !model.failed, let retry {
+      Button(retry.title, action: retry.perform)
+        .disabled(retry.disabled).accessibilityIdentifier("sensitive-settings-check")
+    }
+  }
+  private var canRetry: Bool {
+    !model.loading
+      && (model.failed || model.value == nil || model.result?.outcome == .unknown
+        || (model.value?.canAllow != false && !model.writable))
+  }
+  private var check: RetryAction {
+    RetryAction(disabled: model.busy, identifier: "sensitive-settings-check") {
+      Task { await model.load() }
     }
   }
 }
@@ -93,7 +109,7 @@ struct ConversationMuteMenu: View {
           Button("Unmute this conversation") { Task { await model.changeMute(false, post: post) } }
             .disabled(unknown).accessibilityIdentifier("conversation-unmute")
         }
-        PostActionStatus(outcome: state?.result?.outcome)
+        PostActionStatus(outcome: state?.result?.outcome, inMenu: true)
         if unknown {
           Button("Retry muting conversation") {
             Task { await model.changeMute(true, post: post, retryUnknown: true) }
@@ -128,14 +144,12 @@ struct PostAnalyticsView: View {
   var body: some View {
     NavigationStack {
       List {
-        if model.loading { ProgressView().accessibilityIdentifier("post-analytics-loading") }
-        if model.failed {
-          Text("Could not read post analytics.").accessibilityIdentifier("post-analytics-failed")
+        // A failed refresh keeps the numbers already shown, with the failure above them.
+        if model.failed, model.value != nil {
+          InlineState(failure: Text("Could not read post analytics."), retry: retry)
+            .accessibilityIdentifier("post-analytics-failed")
         }
         if let value = model.value {
-          if value.metrics.isEmpty {
-            Text("No analytics data yet").accessibilityIdentifier("post-analytics-empty")
-          }
           ForEach(value.metrics) { metric in
             VStack(alignment: .leading) {
               LabeledContent {
@@ -154,14 +168,8 @@ struct PostAnalyticsView: View {
             }
           }
         }
-        // Retry follows a failure; a shown result reads again by pulling down.
-        if model.failed {
-          Button("Retry") {
-            Task { await model.load(post, createdAt: createdAt, owner: owner, source: source) }
-          }
-          .disabled(model.loading).accessibilityIdentifier("post-analytics-retry")
-        }
       }
+      .overlay { PostAnalyticsState(model: model, retry: retry) }
       .refreshable { await model.load(post, createdAt: createdAt, owner: owner, source: source) }
       .navigationTitle("Post analytics")
       #if canImport(UIKit)
@@ -185,6 +193,12 @@ struct PostAnalyticsView: View {
       }
     }
   }
+  // Retry follows a failure; a shown result reads again by pulling down.
+  private var retry: RetryAction {
+    RetryAction(disabled: model.loading, identifier: "post-analytics-retry") {
+      Task { await model.load(post, createdAt: createdAt, owner: owner, source: source) }
+    }
+  }
   private func metricLabel(_ name: String) -> String {
     switch name {
     case "DetailExpands": String(localized: "Detail expands")
@@ -194,6 +208,25 @@ struct PostAnalyticsView: View {
     case "LinkClicks": String(localized: "Link clicks")
     case "ProfileVisits": String(localized: "Profile visits")
     default: name
+    }
+  }
+}
+
+/// The analytics sheet while it has no numbers to show.
+private struct PostAnalyticsState: View {
+  let model: PostAnalyticsModel
+  let retry: RetryAction
+  var body: some View {
+    if let value = model.value {
+      if value.metrics.isEmpty {
+        PageState(empty: Text("No analytics data yet"), systemImage: "chart.bar")
+          .accessibilityIdentifier("post-analytics-empty")
+      }
+    } else if model.failed {
+      PageState(failure: Text("Could not read post analytics."), retry: retry)
+        .accessibilityIdentifier("post-analytics-failed")
+    } else if model.loading {
+      PageState(loading: Text("Loading…")).accessibilityIdentifier("post-analytics-loading")
     }
   }
 }

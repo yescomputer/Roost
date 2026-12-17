@@ -69,7 +69,7 @@
             keyboardSelection.select(query(for: selectedSegment), owner: account)
           }
         } else {
-          ProgressView("Loading preferences…").frame(maxWidth: .infinity, maxHeight: .infinity)
+          PageState(loading: Text("Loading preferences…"))
         }
       }
       // The header names the community; the bar says what kind of page this is, as a
@@ -541,7 +541,7 @@
     }
 
     private var loadingPreferences: some View {
-      ProgressView("Loading preferences…").frame(maxWidth: .infinity, maxHeight: .infinity)
+      PageState(loading: Text("Loading preferences…"))
     }
   }
 

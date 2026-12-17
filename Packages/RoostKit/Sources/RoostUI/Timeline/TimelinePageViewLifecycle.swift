@@ -328,8 +328,13 @@ extension TimelinePageView {
               .font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
               .accessibilityIdentifier("timeline-offline")
             } else if let failure = statusFailure {
-              Label(message(failure), systemImage: "exclamationmark.circle")
-                .accessibilityIdentifier("timeline-failure")
+              Label {
+                Text(message(failure))
+              } icon: {
+                Image(systemName: NoticeTone.failure.symbol)
+                  .foregroundStyle(NoticeTone.failure.color)
+              }
+              .accessibilityIdentifier("timeline-failure")
             }
             if saved {
               Label {

@@ -224,26 +224,31 @@ struct PostPollView: View {
       }
     }
     if confirmed != nil {
-      Label("You voted", systemImage: "checkmark.circle.fill")
-        .font(.subheadline).accessibilityIdentifier("poll-voted")
+      StatusRow(tone: .success, Text("You voted")).accessibilityIdentifier("poll-voted")
     } else if let target, let voting, voting.state(target) == .submitting {
-      ProgressView("Submitting vote…").accessibilityIdentifier("poll-submitting")
+      StatusRow(working: Text("Submitting vote…")).accessibilityIdentifier("poll-submitting")
     } else if let target, let voting, voting.state(target) == .uncertain {
-      Text("Your vote could not be confirmed. Refresh the post to check the result.")
-        .font(.footnote).accessibilityIdentifier("poll-vote-uncertain")
-      if voting.isChecking(target) {
-        ProgressView("Checking result…").accessibilityIdentifier("poll-checking-result")
-      } else if let pollPostRefresh {
-        Button("Check result") {
-          voting.checkResult(target) { await pollPostRefresh(target.post) }
-        }
-        .buttonStyle(.bordered)
-        .accessibilityIdentifier("poll-check-result")
+      let checking = voting.isChecking(target)
+      StatusRow(
+        tone: .unknown,
+        Text("Your vote could not be confirmed. Refresh the post to check the result."),
+        retry: checking
+          ? nil
+          : pollPostRefresh.map { refresh in
+            RetryAction(title: "Check result", identifier: "poll-check-result") {
+              voting.checkResult(target) { await refresh(target.post) }
+            }
+          }
+      )
+      .accessibilityIdentifier("poll-vote-uncertain")
+      if checking {
+        StatusRow(working: Text("Checking result…"))
+          .accessibilityIdentifier("poll-checking-result")
       }
     } else if !ended {
       if let target, let voting, voting.isUnsent(target) {
-        Text("Your vote was not sent. Try again.")
-          .font(.footnote).accessibilityIdentifier("poll-vote-unsent")
+        StatusRow(tone: .failure, Text("Your vote was not sent. Try again."))
+          .accessibilityIdentifier("poll-vote-unsent")
       }
       if let target, let voting, canChoose(at: now) {
         // Peeking at the results sits beside the vote, not on a line of its own.
@@ -268,8 +273,8 @@ struct PostPollView: View {
           .buttonStyle(.borderedProminent).disabled(true)
           .accessibilityIdentifier("poll-submit")
       } else {
-        Text("Voting is unavailable for this poll.")
-          .font(.footnote).accessibilityIdentifier("poll-vote-unavailable")
+        StatusRow(tone: .failure, Text("Voting is unavailable for this poll."))
+          .accessibilityIdentifier("poll-vote-unavailable")
       }
     }
   }

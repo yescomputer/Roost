@@ -54,16 +54,16 @@
     @ViewBuilder private var postWindowStatus: some View {
       switch PostWindowAdmission.resolve(postWindow, in: model.service?.current) {
       case .loading:
-        ProgressView("Loading accounts…")
+        PageState(loading: Text("Loading accounts…"))
       case .unavailable:
-        ContentUnavailableView(
-          "Post window unavailable", systemImage: "rectangle.badge.exclamationmark",
+        PageState(
+          empty: Text("Post window unavailable"), systemImage: "rectangle.badge.exclamationmark",
           description: Text(
             "The original account is unavailable. Reopen the post from an account you choose.")
         )
         .accessibilityIdentifier("post-window-unavailable")
       case .ready:
-        ProgressView("Loading…")
+        PageState(loading: Text("Loading…"))
       }
     }
 
@@ -117,7 +117,7 @@
               )
               .id(account.reference)
             } else {
-              ProgressView("Loading…")
+              PageState(loading: Text("Loading…"))
             }
           } else {
             makeAccountManagementView(service: service)
@@ -713,7 +713,7 @@
         .accessibilityIdentifier("account-recovery-reason")
         if locked {
           Button("Retry") { Task { await service.retryUnavailableSessions() } }
-            .buttonStyle(.borderedProminent)
+            .failureRetryStyle()
             .accessibilityIdentifier("account-recovery-retry")
         } else if canSignIn {
           Button("Sign in again") { beginLogin(target: account.id) }

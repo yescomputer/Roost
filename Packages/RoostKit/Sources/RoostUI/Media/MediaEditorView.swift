@@ -85,19 +85,22 @@ enum VideoTrimBounds {
             case .photo(let photo): photoControls(photo)
             case .video(let video): videoControls(video)
             case nil:
-              if !failed { ProgressView("Loading media…") }
+              if !failed { InlineState(loading: Text("Loading media…")) }
             }
             Text("The original is kept. Edits can be undone after saving or reopening the draft.")
               .font(.footnote).foregroundStyle(.secondary)
             if applying {
-              ProgressView("Preparing edited media…").accessibilityIdentifier(
+              StatusRow(working: Text("Preparing edited media…")).accessibilityIdentifier(
                 "media-edit-preparing")
             }
             if failed {
-              Text(
-                "This media could not be edited. The original and your previous selection are still available."
+              StatusRow(
+                tone: .failure,
+                Text(
+                  "This media could not be edited. The original and your previous selection are still available."
+                )
               )
-              .foregroundStyle(.secondary).accessibilityIdentifier("media-edit-failed")
+              .accessibilityIdentifier("media-edit-failed")
             }
           }.padding(ReadingStyle.pageInset).frame(maxWidth: ReadingStyle.readingWidth)
             .frame(maxWidth: .infinity)

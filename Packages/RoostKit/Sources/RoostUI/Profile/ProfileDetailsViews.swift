@@ -16,11 +16,15 @@ struct AccountAboutView: View {
   var body: some View {
     NavigationStack {
       Form {
-        if model.loading { ProgressView().accessibilityIdentifier("profile-about-loading") }
-        if model.failed {
-          Text("Could not read account details.").accessibilityIdentifier("profile-about-error")
-          Button("Retry") { Task { await model.load() } }.accessibilityIdentifier(
-            "profile-about-retry")
+        // Without details yet, the page's own state stands in the middle of it.
+        if model.value != nil {
+          if model.loading {
+            StatusRow(working: Text("Loading…")).accessibilityIdentifier("profile-about-loading")
+          }
+          if model.failed {
+            StatusRow(tone: .failure, Text("Could not read account details."), retry: retry)
+              .accessibilityIdentifier("profile-about-error")
+          }
         }
         if let value = model.value {
           if let date = value.createdAt {
@@ -66,17 +70,32 @@ struct AccountAboutView: View {
               "profile-about-learn-more")
           }
           if !value.hasDisplayDetails {
-            Text("No account details provided.").accessibilityIdentifier("profile-about-empty")
+            InlineState(empty: Text("No account details provided."))
+              .accessibilityIdentifier("profile-about-empty")
           }
         }
-      }.navigationTitle("About this account")
-        .toolbar {
-          ToolbarItem(placement: .confirmationAction) {
-            ModalDoneButton { dismiss() }.accessibilityIdentifier("profile-about-done")
+      }
+      .overlay {
+        if model.value == nil {
+          if model.failed {
+            PageState(failure: Text("Could not read account details."), retry: retry)
+              .accessibilityIdentifier("profile-about-error")
+          } else if model.loading {
+            PageState().accessibilityIdentifier("profile-about-loading")
           }
         }
-        .task { await model.load() }.onDisappear { model.stop() }
+      }
+      .navigationTitle("About this account")
+      .toolbar {
+        ToolbarItem(placement: .confirmationAction) {
+          ModalDoneButton { dismiss() }.accessibilityIdentifier("profile-about-done")
+        }
+      }
+      .task { await model.load() }.onDisappear { model.stop() }
     }.accessibilityIdentifier("profile-about")
+  }
+  private var retry: RetryAction {
+    RetryAction(identifier: "profile-about-retry") { Task { await model.load() } }
   }
 }
 

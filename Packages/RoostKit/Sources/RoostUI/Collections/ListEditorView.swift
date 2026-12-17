@@ -87,15 +87,22 @@ nonisolated struct ListEditorValidation: Equatable, Sendable {
         initialValue: list.map { $0.isPrivate != nil && $0.ownerID == owner.id.userID } ?? true)
     }
     private var working: Bool { manager.isBusy(list?.id ?? ListManagementModel.creationKey) }
+    private var readRetry: RetryAction? {
+      guard !ready && !working && !loading else { return nil }
+      return RetryAction(disabled: manager.cooldown.waiting, identifier: "list-read-latest") {
+        Task { await load() }
+      }
+    }
 
     var body: some View {
       NavigationStack {
         Form {
-          if loading { ProgressView("Reading the latest list…") }
-          if let readProblem { Text(readProblem).foregroundStyle(.secondary) }
-          if !ready && !working && !loading {
-            Button("Retry") { Task { await load() } }
-              .disabled(manager.cooldown.waiting).accessibilityIdentifier("list-read-latest")
+          if loading { StatusRow(working: Text("Reading the latest list…")) }
+          if let readProblem {
+            StatusRow(tone: .failure, Text(readProblem), retry: readRetry)
+          } else if let readRetry {
+            Button(readRetry.title, action: readRetry.perform)
+              .disabled(readRetry.disabled).accessibilityIdentifier("list-read-latest")
           }
           if manager.error == .uncertainCreation {
             Section {
@@ -171,15 +178,9 @@ nonisolated struct ListEditorValidation: Equatable, Sendable {
               if !validation.issues.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                   ForEach(validation.issues, id: \.self) { issue in
-                    Label {
-                      Text(validationMessage(issue))
-                        .fixedSize(horizontal: false, vertical: true)
-                    } icon: {
-                      Image(systemName: "exclamationmark.circle.fill")
-                    }
+                    StatusRow(tone: .failure, Text(validationMessage(issue)))
                   }
                 }
-                .foregroundStyle(.red)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("list-edit-validation")
               }
@@ -373,32 +374,43 @@ nonisolated struct ListEditorValidation: Equatable, Sendable {
     let manager: ListManagementModel
     var body: some View {
       LocalRequestCooldownNotice(cooldown: manager.cooldown)
-      if manager.busy { ProgressView("Confirming with X…") }
+      if manager.busy { StatusRow(working: Text("Confirming with X…")) }
       if let error = manager.error {
         Section {
           switch error {
           case .uncertainCreation:
-            Text(
-              "The creation result is unknown. Check your lists before starting another creation; Roost won’t resend this attempt."
-            )
+            StatusRow(
+              tone: .unknown,
+              Text(
+                "The creation result is unknown. Check your lists before starting another creation; Roost won’t resend this attempt."
+              ))
           case .notOwner:
-            Text("Only the list’s current owner can change it.")
+            StatusRow(tone: .failure, Text("Only the list’s current owner can change it."))
           case .invalidFields:
-            Text(
-              "Use a name up to 25 characters and a description up to 100 characters. Names can’t start with a number."
-            )
+            StatusRow(
+              tone: .failure,
+              Text(
+                "Use a name up to 25 characters and a description up to 100 characters. Names can’t start with a number."
+              ))
           case .corruptJournal:
-            Text(
-              "The saved creation receipt is unavailable. Check your lists before creating another list."
-            )
+            StatusRow(
+              tone: .failure,
+              Text(
+                "The saved creation receipt is unavailable. Check your lists before creating another list."
+              ))
           default:
-            Text("X hasn’t confirmed the change. Read the latest list before trying again.")
+            StatusRow(
+              tone: .unknown,
+              Text("X hasn’t confirmed the change. Read the latest list before trying again."))
           }
         }.accessibilityIdentifier("list-management-error")
       }
       if manager.cacheFailed {
-        Text("The server confirmed the change, but the local cache couldn’t be updated.")
-          .font(.callout).accessibilityIdentifier("list-management-cache-error")
+        StatusRow(
+          tone: .failure,
+          Text("The server confirmed the change, but the local cache couldn’t be updated.")
+        )
+        .accessibilityIdentifier("list-management-cache-error")
       }
     }
   }

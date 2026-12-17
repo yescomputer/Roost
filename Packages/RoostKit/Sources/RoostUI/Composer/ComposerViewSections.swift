@@ -141,35 +141,35 @@
     let cancel: () -> Void
     var body: some View {
       if model.importing {
-        ProgressView("Adding…").accessibilityIdentifier("composer-importing")
+        StatusRow(working: Text("Adding…")).accessibilityIdentifier("composer-importing")
         Button("Cancel adding") {
           cancel()
         }
         .accessibilityIdentifier("composer-cancel-import")
       }
       if model.mediaEditFailed && !model.editingMedia {
-        Text(
-          "This media could not be edited. The original and your previous selection are still available."
-        )
-        .font(.footnote).foregroundStyle(.secondary)
+        StatusRow(
+          tone: .failure,
+          Text(
+            "This media could not be edited. The original and your previous selection are still available."
+          ))
       }
       if let failure = model.importFailure {
-        Group {
-          switch failure {
-          case .capacity:
-            Text("Not enough attachment slots. Select fewer files; nothing was added.")
-          case .unavailable:
-            Text(
-              "The selected items could not be added. Nothing was added; try selecting them again."
-            )
-          case .choiceImage:
-            Text(
-              "This image could not be added. Choose a single PNG, JPEG, HEIC or HEIF image; animated images aren't supported."
-            )
-          }
-        }
-        .foregroundStyle(.secondary)
-        .accessibilityIdentifier("composer-import-failed")
+        StatusRow(tone: .failure, message(failure))
+          .accessibilityIdentifier("composer-import-failed")
+      }
+    }
+    private func message(_ failure: ComposerModel.ImportFailure) -> Text {
+      switch failure {
+      case .capacity:
+        Text("Not enough attachment slots. Select fewer files; nothing was added.")
+      case .unavailable:
+        Text(
+          "The selected items could not be added. Nothing was added; try selecting them again.")
+      case .choiceImage:
+        Text(
+          "This image could not be added. Choose a single PNG, JPEG, HEIC or HEIF image; animated images aren't supported."
+        )
       }
     }
   }
@@ -610,9 +610,11 @@
             .accessibilityIdentifier("composer-remove-thread-options")
           }
           if !model.options.isDefault {
-            Text("This part has post options that block publishing. Remove them to continue.")
-              .font(.footnote).foregroundStyle(.orange)
-              .accessibilityIdentifier("composer-thread-options-blocked")
+            StatusRow(
+              tone: .unknown,
+              Text("This part has post options that block publishing. Remove them to continue.")
+            )
+            .accessibilityIdentifier("composer-thread-options-blocked")
           }
         } else {
           DisclosureGroup(isExpanded: $expanded) {

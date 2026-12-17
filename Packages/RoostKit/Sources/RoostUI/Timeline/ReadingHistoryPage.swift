@@ -58,12 +58,22 @@ struct ReadingHistoryView: View {
       }
       if model.failed {
         Section {
-          Text("Reading history could not be updated.")
-          Button("Retry") { Task { await model.load(query) } }
+          StatusRow(
+            tone: .failure, Text("Reading history could not be updated."),
+            retry: RetryAction { Task { await model.load(query) } })
         }
       }
       if model.unreadableCount > 0 {
-        Text("Some saved history could not be read.").foregroundStyle(.secondary)
+        StatusRow(tone: .unknown, Text("Some saved history could not be read."))
+      }
+      if model.entries.isEmpty && !model.loading && !model.failed {
+        // An empty history is the page's state, not a row under the "Most recently read" header.
+        Section {
+          PageState(
+            empty: Text(emptyTitle), systemImage: "clock",
+            description: Text("Only locally recorded posts from this account appear here."))
+        }
+        .listRowBackground(Color.clear)
       }
       Section {
         ForEach(model.entries) { entry in
@@ -84,22 +94,14 @@ struct ReadingHistoryView: View {
           }
           .disabled(model.changing)
         }
-        if model.loading { ProgressView("Loading history…") }
+        if model.loading { InlineState(loading: Text("Loading history…")) }
         if model.hasMore {
           Button("Older history") { Task { await model.load(model.query, more: true) } }
             .disabled(model.loading || model.changing)
             .accessibilityIdentifier("history-older")
         }
-        if model.entries.isEmpty && !model.loading && !model.failed {
-          ContentUnavailableView {
-            Label(
-              emptyTitle, systemImage: "clock")
-          } description: {
-            Text("Only locally recorded posts from this account appear here.")
-          }
-        }
       } header: {
-        Text("Most recently read")
+        if !model.entries.isEmpty { Text("Most recently read") }
       }
       Section {
       } footer: {

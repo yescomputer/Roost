@@ -156,15 +156,11 @@
             .padding(.vertical, 6)
             .background(.bar)
             if state.failure != nil {
-              HStack(spacing: 12) {
-                Text("Page could not be loaded.")
-                  .font(.footnote)
-                Spacer()
-                Button("Retry") { controller.reload() }
-                  .font(.footnote.weight(.semibold))
-              }
+              StatusRow(
+                tone: .failure, Text("Page could not be loaded."),
+                retry: RetryAction { controller.reload() }
+              )
               .padding(.horizontal, ReadingStyle.pageInset)
-              .padding(.vertical, 6)
               .background(.regularMaterial)
             }
             SnifferWebRepresentable(controller: controller)
@@ -178,7 +174,7 @@
             "This account’s isolated browser session is not available on this device.")
         )
       } else {
-        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        PageState(loading: Text("Loading…"))
       }
     }
 
@@ -186,16 +182,12 @@
       List {
         Section {
           if displayedCandidates.isEmpty {
-            VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
-              Text("No read queries captured yet.")
-                .font(.subheadline.weight(.medium))
-              Text(
+            PageState(
+              empty: Text("No read queries captured yet."),
+              systemImage: "dot.radiowaves.left.and.right",
+              description: Text(
                 "Open a list, topic, community, or search above — read-only GraphQL timeline requests appear here automatically."
-              )
-              .font(.footnote)
-              .foregroundStyle(.secondary)
-            }
-            .padding(.vertical, 6)
+              ))
           } else {
             ForEach(displayedCandidates) { candidate in
               Button {
@@ -371,14 +363,9 @@
 
         Section {
           if testing {
-            HStack(spacing: 10) {
-              ProgressView()
-              Text("Testing timeline read…")
-                .foregroundStyle(.secondary)
-            }
+            StatusRow(working: Text("Testing timeline read…"))
           } else if let preview {
-            Label("Verified URT timeline", systemImage: "checkmark.circle.fill")
-              .foregroundStyle(.green)
+            StatusRow(tone: .success, Text("Verified URT timeline"))
               .accessibilityIdentifier("sniffer-preview-verified")
             LabeledContent("Decoded page") {
               Text("\(preview.postCount) posts · \(preview.entryCount) entries")
@@ -399,12 +386,10 @@
                 .lineLimit(2)
             }
           } else if previewFailed {
-            Label(
-              "This query did not return a URT timeline that Roost can render.",
-              systemImage: "exclamationmark.triangle.fill"
+            StatusRow(
+              tone: .failure,
+              Text("This query did not return a URT timeline that Roost can render.")
             )
-            .foregroundStyle(.orange)
-            .font(.footnote)
             .accessibilityIdentifier("sniffer-preview-error")
           }
           Button {
@@ -418,7 +403,7 @@
           Text("Native pipeline preview")
         } footer: {
           if let saveError {
-            Text(verbatim: saveError).foregroundStyle(.red)
+            StatusRow(tone: .failure, Text(verbatim: saveError))
           } else {
             Text(
               "Roost executes a single read through the account’s native pipeline to verify URT timeline compatibility before saving."

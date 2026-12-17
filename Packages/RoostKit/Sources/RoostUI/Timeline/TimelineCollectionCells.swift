@@ -542,20 +542,14 @@
         DelayedLoadingIndicator()
 
       case .inlineRetry(let payload):
-        VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
-          Label(TimelineFailureLabel.key(payload.failure), systemImage: "exclamationmark.circle")
-            .font(.footnote).foregroundStyle(.secondary)
-            .accessibilityIdentifier("timeline-failure")
-          Button {
+        InlineState(
+          failure: Text(TimelineFailureLabel.key(payload.failure)),
+          retry: RetryAction(disabled: payload.disabled, identifier: "timeline-retry") {
             dependencies.onRetryRefresh()
-          } label: {
-            Text("Retry").minimumTapTarget()
           }
-          .buttonStyle(.bordered)
-          .disabled(payload.disabled)
-          .accessibilityIdentifier("timeline-retry")
-        }
-        .padding(.vertical, 16)
+        )
+        .accessibilityIdentifier("timeline-failure")
+        .padding(.vertical, ReadingStyle.rowTop)
         .readingColumn()
 
       case .detailEmptyReplies(let empty):

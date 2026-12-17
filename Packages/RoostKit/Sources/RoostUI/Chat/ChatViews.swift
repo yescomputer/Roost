@@ -32,7 +32,7 @@ struct ChatInboxView: View {
         List {
           if let error = model.error {
             Section {
-              Text(ChatErrorMessage.text(error)).foregroundStyle(.secondary)
+              ChatErrorRow(error: error) { await model.loadInbox() }
             }.accessibilityIdentifier("chat-error")
           }
           if model.pendingSharedMessageText != nil {
@@ -123,13 +123,9 @@ struct ChatInboxView: View {
             }
             Section("Conversations") {
               if model.loadingInbox && model.conversations.isEmpty {
-                ProgressView("Loading messages…")
+                InlineState(loading: Text("Loading messages…"))
               } else if model.conversations.isEmpty {
-                ContentUnavailableView(
-                  "No messages yet", systemImage: "envelope",
-                  description: Text("Conversations on your X account appear here.")
-                )
-                .accessibilityIdentifier("chat-empty")
+                InlineState(empty: Text("No messages yet")).accessibilityIdentifier("chat-empty")
               } else {
                 ForEach(model.conversations) { conversation in
                   NavigationLink(value: AppRoute.conversation(conversation.id)) {
@@ -241,7 +237,7 @@ struct ChatConversationView: View {
         List {
           if let error = model.error {
             Section {
-              Text(ChatErrorMessage.text(error)).foregroundStyle(.secondary)
+              ChatErrorRow(error: error) { await model.loadConversation(conversationID) }
             }.accessibilityIdentifier("chat-error")
           }
           if model.keyringState == .locked {
@@ -278,12 +274,10 @@ struct ChatConversationView: View {
             }
             Section {
               if model.loadingConversationIDs.contains(conversationID) && messages.isEmpty {
-                ProgressView("Loading conversation…")
+                InlineState(loading: Text("Loading conversation…"))
               } else if messages.isEmpty && pendingItems.isEmpty {
-                ContentUnavailableView(
-                  "No messages in this conversation", systemImage: "envelope"
-                )
-                .accessibilityIdentifier("chat-conversation-empty")
+                InlineState(empty: Text("No messages in this conversation"))
+                  .accessibilityIdentifier("chat-conversation-empty")
               } else {
                 let timed = ChatMessageRuns.timedIDs(messages)
                 ForEach(messages) { message in
@@ -338,26 +332,26 @@ struct ChatConversationView: View {
                       .quaternary, in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius))
                   switch item.state {
                   case .queued, .dispatching:
-                    ProgressView("Sending…").font(.caption)
+                    StatusRow(working: Text("Sending…")).fixedSize()
                   case .uncertain:
-                    Text(
-                      "Delivery could not be confirmed. Check the conversation before sending again."
-                    )
-                    .font(.caption).foregroundStyle(.secondary)
-                    if model.checkingOutboxKeys.contains(item.dedupKey) {
-                      ProgressView("Checking result…")
-                        .font(.caption)
+                    let checking = model.checkingOutboxKeys.contains(item.dedupKey)
+                    StatusRow(
+                      tone: .unknown,
+                      Text(
+                        "Delivery could not be confirmed. Check the conversation before sending again."
+                      ),
+                      retry: checking
+                        ? nil
+                        : RetryAction(title: "Check result", identifier: "chat-check-result") {
+                          Task { await model.checkOutboxResult(dedupKey: item.dedupKey) }
+                        })
+                    if checking {
+                      StatusRow(working: Text("Checking result…")).fixedSize()
                         .accessibilityIdentifier("chat-checking-result")
-                    } else {
-                      Button("Check result") {
-                        Task { await model.checkOutboxResult(dedupKey: item.dedupKey) }
-                      }
-                      .buttonStyle(.bordered)
-                      .accessibilityIdentifier("chat-check-result")
                     }
                   case .exhausted:
-                    Text("Message was not delivered after automatic retries.")
-                      .font(.caption).foregroundStyle(.secondary)
+                    StatusRow(
+                      tone: .failure, Text("Message was not delivered after automatic retries."))
                   case .confirmed:
                     EmptyView()
                   }
@@ -498,6 +492,17 @@ private enum ChatSystemEventText {
     case .messageRequestAccepted: "checkmark.circle"
     case .unsupported: "info.circle"
     }
+  }
+}
+
+/// A chat failure with its symbol; one that a fresh read can clear offers to read again.
+private struct ChatErrorRow: View {
+  let error: ChatError
+  let reload: () async -> Void
+  var body: some View {
+    StatusRow(
+      tone: error == .uncertainDelivery ? .unknown : .failure, Text(ChatErrorMessage.text(error)),
+      retry: error == .unavailable ? RetryAction { Task { await reload() } } : nil)
   }
 }
 

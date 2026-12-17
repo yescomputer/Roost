@@ -74,7 +74,7 @@
             ForEach(pinned.filter(matches)) { item in
               row(item, pinned: true, changeable: canChange(item, pinned: true, availableRoutes))
             }
-            if pinned.isEmpty { Text("No pinned timelines yet.").foregroundStyle(.secondary) }
+            if pinned.isEmpty { InlineState(empty: Text("No pinned timelines yet.")) }
           } header: {
             HStack {
               Text("Pinned timelines")
@@ -101,43 +101,47 @@
           Section {
             LocalRequestCooldownNotice(cooldown: directory.cooldown)
             if loadingDirectory {
-              ProgressView("Loading timelines…")
+              InlineState(loading: Text("Loading timelines…"))
             } else if directory.phase == .failed || !directoryCurrent {
-              Text("Timelines could not be loaded. Your pinned choices have been kept.")
-              Button("Retry") {
-                requestedAt = .now
-                directory.reload()
-              }.disabled(directory.cooldown.waiting)
+              StatusRow(
+                tone: .failure,
+                Text("Timelines could not be loaded. Your pinned choices have been kept."),
+                retry: RetryAction(disabled: directory.cooldown.waiting) {
+                  requestedAt = .now
+                  directory.reload()
+                })
             } else if availableItems.isEmpty {
-              Text("No more matching timelines.").foregroundStyle(.secondary)
+              InlineState(empty: Text("No more matching timelines."))
             }
           }
           Section {
             LocalRequestCooldownNotice(cooldown: model.cooldown)
             if !model.busy && !model.current {
               if readFailed {
-                Text("Couldn't read the latest pinned timelines. Your changes are kept here.")
-                Button("Retry") { model.requestFresh() }.disabled(model.cooldown.waiting)
+                StatusRow(
+                  tone: .failure,
+                  Text("Couldn't read the latest pinned timelines. Your changes are kept here."),
+                  retry: RetryAction(disabled: model.cooldown.waiting) { model.requestFresh() })
               } else {
-                ProgressView("Reading pinned timelines…")
+                StatusRow(working: Text("Reading pinned timelines…"))
               }
             } else if !model.busy && !model.complete {
-              Text("Some pinned timelines could not be read. Refresh before changing their order.")
-              Button("Retry") { model.requestFresh() }.disabled(model.cooldown.waiting)
+              StatusRow(
+                tone: .unknown,
+                Text(
+                  "Some pinned timelines could not be read. Refresh before changing their order."),
+                retry: RetryAction(disabled: model.cooldown.waiting) { model.requestFresh() })
             }
             if pinnedPage.cacheWriteFailed {
-              Text("The latest order could not be saved on this device. It is still saved on X.")
+              StatusRow(
+                tone: .unknown,
+                Text("The latest order could not be saved on this device. It is still saved on X."))
             }
           } footer: {
             Text("Pinned content appears at the top of Home.")
           }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-          if model.busy {
-            ProgressView("Saving…").frame(maxWidth: .infinity).padding(12).background(.bar)
-              .accessibilityIdentifier("manage-timelines-progress")
-          }
-        }
+        .savingStatus(model.busy)
         .searchable(text: $search, prompt: Text("Search timelines"))
         .navigationTitle("Timelines")
         .navigationBarTitleDisplayMode(.inline)

@@ -53,24 +53,27 @@
           )
           .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).padding()
           if let controller {
-            if controller.state.loading { ProgressView() }
-            if controller.state.failed {
-              Text("The official report page could not be loaded.")
-                .multilineTextAlignment(.center).padding()
-                .accessibilityIdentifier("post-report-failed")
-              retryButton
-            }
+            // The page's own state covers it instead of pushing it down.
             ReportPostWebView(controller: controller)
+              .overlay {
+                if controller.state.failed {
+                  PageState(
+                    failure: Text("The official report page could not be loaded."), retry: retry
+                  )
+                  .background(.background)
+                  .accessibilityIdentifier("post-report-failed")
+                } else if controller.state.loading {
+                  ProgressView()
+                }
+              }
           } else if failed {
-            ContentUnavailableView {
-              Label("Report unavailable", systemImage: "flag")
-            } description: {
-              Text("The post or this account’s browser session could not be confirmed.")
-            } actions: {
-              retryButton
-            }
+            PageState(
+              failure: Text("Report unavailable"),
+              description: Text(
+                "The post or this account’s browser session could not be confirmed."),
+              retry: retry)
           } else {
-            ProgressView().frame(maxHeight: .infinity)
+            PageState()
           }
         }
         .navigationTitle("Report on X").navigationBarTitleDisplayMode(.inline)
@@ -96,13 +99,12 @@
       .onDisappear { stop() }
       .accessibilityIdentifier("post-report-sheet")
     }
-    private var retryButton: some View {
-      Button("Retry") {
+    private var retry: RetryAction {
+      RetryAction(identifier: "post-report-retry") {
         stop()
         failed = false
         attempt += 1
       }
-      .accessibilityIdentifier("post-report-retry")
     }
     private func prepare() async {
       guard active else {

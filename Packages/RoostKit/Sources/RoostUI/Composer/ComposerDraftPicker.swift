@@ -22,12 +22,13 @@
               }.foregroundStyle(.primary).accessibilityIdentifier(
                 "composer-drafts-local-\(draft.id.uuidString)")
             }
-            if model.localLoading { ProgressView() }
+            if model.localLoading { InlineState(loading: Text("Loading…")) }
             if model.localFailed || model.unreadable {
-              Text("Drafts could not be read. They are still on this device.")
-              retry
+              InlineState(
+                failure: Text("Drafts could not be read. They are still on this device."),
+                retry: retry)
             } else if model.local.isEmpty && !model.localLoading {
-              Text("No drafts yet.")
+              InlineState(empty: Text("No on-device drafts yet"))
             }
           }
           if model.hasRemote {
@@ -43,17 +44,16 @@
                 }
                 .foregroundStyle(.primary).accessibilityIdentifier("composer-drafts-x-\(post.id)")
               }
-              if model.remoteLoading { ProgressView() }
+              if model.remoteLoading { InlineState(loading: Text("Loading…")) }
               if model.remoteFailed {
-                Text("X drafts could not be read.")
-                retry
+                InlineState(failure: Text("X drafts could not be read."), retry: retry)
               } else if model.remote.isEmpty && !model.remoteLoading {
-                Text("No drafts yet.")
+                InlineState(empty: Text("No X drafts yet"))
               }
             }
           }
           if model.switchFailed {
-            Text("Couldn't switch drafts. Keep editing and try again.")
+            StatusRow(tone: .failure, Text("Couldn't switch drafts. Keep editing and try again."))
               .accessibilityIdentifier("composer-drafts-error")
           }
         }
@@ -71,9 +71,10 @@
       .task { await model.load() }
       .onDisappear { model.stop() }
     }
-    private var retry: some View {
-      Button("Read again") { Task { await model.load() } }
-        .disabled(model.localLoading || model.remoteLoading)
+    private var retry: RetryAction {
+      RetryAction(title: "Read again", disabled: model.localLoading || model.remoteLoading) {
+        Task { await model.load() }
+      }
     }
   }
   struct DraftContentSummary: View {

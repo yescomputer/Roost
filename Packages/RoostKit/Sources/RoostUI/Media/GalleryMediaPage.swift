@@ -84,13 +84,9 @@ struct GalleryMediaPage: View {
               .accessibilityIdentifier("gallery-buffering")
           }
         } else if selected, playback.phase == .failed {
-          ContentUnavailableView {
-            Label("Video unavailable", systemImage: "play.slash")
-          } actions: {
-            Button("Retry", action: retry)
-          }
+          PageState(failure: Text("Video unavailable"), retry: RetryAction(perform: retry))
         } else {
-          ProgressView("Loading video…")
+          PageState(loading: Text("Loading video…"))
         }
       } else if let url = media.previewURL,
         let resource = try? ImageVariantResolver.resolve(url)
@@ -235,6 +231,8 @@ struct GalleryMediaPage: View {
                 .overlay {
                   if phase == .failed {
                     Image(systemName: "photo").foregroundStyle(.secondary)
+                  } else if phase == .loading {
+                    ProgressView()
                   }
                 }
                 .allowsHitTesting(false)

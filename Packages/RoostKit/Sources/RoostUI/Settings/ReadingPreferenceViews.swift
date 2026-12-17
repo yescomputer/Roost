@@ -148,7 +148,9 @@ struct PostDisplaySettingsView: View {
         )
       }
       PreferencesStatus(preferences: preferences)
-    }.navigationTitle("Post display")
+    }
+    .navigationTitle("Post display")
+    .savingStatus(preferences.saving)
   }
 }
 
@@ -216,6 +218,7 @@ struct PostActionBarSettingsView: View {
     .alwaysEditing(writable)
     .accessibilityIdentifier("post-actions-settings")
     .navigationTitle("Post action bar")
+    .savingStatus(preferences.saving)
   }
 
   @ViewBuilder private func moveActions(_ action: TimelinePostAction, index: Int) -> some View {
@@ -293,7 +296,9 @@ struct BrowsingSettingsView: View {
         )
       }
       PreferencesStatus(preferences: preferences)
-    }.navigationTitle("Browsing and navigation")
+    }
+    .navigationTitle("Browsing and navigation")
+    .savingStatus(preferences.saving)
   }
 }
 
@@ -335,7 +340,9 @@ struct PostingSettingsView: View {
         )
       }
       PreferencesStatus(preferences: preferences)
-    }.navigationTitle("Posting and interactions")
+    }
+    .navigationTitle("Posting and interactions")
+    .savingStatus(preferences.saving)
   }
 }
 
@@ -408,6 +415,8 @@ struct PlaybackSettingsView: View {
         Text("Videos stay open at the end while you share, save or use picture in picture.")
       }
       PreferencesStatus(preferences: preferences)
-    }.navigationTitle("Playback and media")
+    }
+    .navigationTitle("Playback and media")
+    .savingStatus(preferences.saving)
   }
 }

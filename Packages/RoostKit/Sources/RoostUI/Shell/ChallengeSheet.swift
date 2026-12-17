@@ -52,11 +52,11 @@
           if let session {
             content(session)
           } else if prepared {
-            ContentUnavailableView(
-              "Verification unavailable", systemImage: "checkmark.shield",
+            PageState(
+              empty: Text("Verification unavailable"), systemImage: "checkmark.shield",
               description: Text("This account’s browser session is not available on this device."))
           } else {
-            ProgressView()
+            PageState(loading: Text("Loading…"))
           }
         }
         .navigationTitle(title)
@@ -128,8 +128,8 @@
           }
           .padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8)
           if let failure = state.failure {
-            VStack(spacing: ReadingStyle.columnSpacing) {
-              Text(message(failure)).font(.callout).multilineTextAlignment(.center)
+            VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+              StatusRow(tone: .failure, Text(message(failure)))
               // Retry sits with the failure it answers, as well as in the navigation bar.
               if state.canRetry {
                 Button {
@@ -140,7 +140,9 @@
                 .failureRetryStyle().disabled(session.saving)
                 .accessibilityIdentifier("challenge-inline-retry")
               }
-            }.padding().frame(maxWidth: .infinity).background(.regularMaterial)
+            }
+            .padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading).background(.regularMaterial)
           }
           ChallengeWebView(controller: session.controller)
         }

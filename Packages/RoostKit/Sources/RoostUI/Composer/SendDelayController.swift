@@ -167,7 +167,7 @@ struct SendDelayControls: View {
     if controller.showsFeedback {
       VStack(alignment: .leading, spacing: 8) {
         switch controller.phase {
-        case .saving: ProgressView("Saving draft before sending…")
+        case .saving: StatusRow(working: Text("Saving draft before sending…"))
         case .waiting(let deadline):
           HStack {
             Text("Sending in")

@@ -699,21 +699,15 @@ struct TimelineDirectionControl: View {
   let title: LocalizedStringKey
   let load: () -> Void
   var body: some View {
+    // Each state keeps at least the same 44 pt, so switching between them does not jump.
     if state.isLoading {
-      ProgressView().frame(maxWidth: .infinity)
+      InlineState(loading: Text("Loading…"))
+    } else if case .failed(let failure) = state {
+      InlineState(
+        failure: Text(TimelineFailureLabel.key(failure)), retry: RetryAction(perform: load))
     } else if state != .exhausted {
-      VStack(spacing: ReadingStyle.componentSpacing) {
-        if case .failed(let failure) = state {
-          Text(TimelineFailureLabel.key(failure)).font(.caption).foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-        }
-        // After a failure the same control says what it does now.
-        if case .failed = state {
-          Button("Retry", action: load).buttonStyle(.bordered).frame(maxWidth: .infinity)
-        } else {
-          Button(title, action: load).buttonStyle(.bordered).frame(maxWidth: .infinity)
-        }
-      }
+      Button(title, action: load).buttonStyle(.bordered)
+        .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap)
     }
   }
 }

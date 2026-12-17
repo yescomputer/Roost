@@ -105,16 +105,6 @@ struct SearchPage: View {
           idlePage
         }
       }
-      if history.failed {
-        HStack {
-          Text("Recent searches unavailable").font(.footnote).foregroundStyle(.secondary)
-          Button {
-            history.reload()
-          } label: {
-            Text("Retry").minimumTapTarget()
-          }
-        }.padding(.horizontal, ReadingStyle.pageInset)
-      }
     }
     .stackedTimelineNavigation(
       query: unsupportedFilter ? nil : model.selection?.query, account: account
@@ -336,8 +326,13 @@ struct SearchPage: View {
           Label("Discover communities", systemImage: "person.3")
         }.accessibilityIdentifier("open-discover-communities")
       }
-      if !history.entries.isEmpty {
+      if !history.entries.isEmpty || history.failed {
         Section {
+          if history.failed {
+            StatusRow(
+              tone: .failure, Text("Recent searches unavailable"),
+              retry: RetryAction { history.reload() })
+          }
           ForEach(history.entries) { entry in
             Button {
               choose(entry)
@@ -358,8 +353,10 @@ struct SearchPage: View {
               Button("Remove", systemImage: "trash", role: .destructive) { history.remove(entry) }
             }
           }
-          Button("Clear search history", role: .destructive) { confirmingClear = true }
-            .accessibilityIdentifier("clear-search-history")
+          if !history.entries.isEmpty {
+            Button("Clear search history", role: .destructive) { confirmingClear = true }
+              .accessibilityIdentifier("clear-search-history")
+          }
         } header: {
           Text("Recent searches")
         } footer: {

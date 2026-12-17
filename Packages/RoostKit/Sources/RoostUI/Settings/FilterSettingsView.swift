@@ -22,11 +22,13 @@ struct FilterSettingsView: View {
     Form {
       switch filters.state {
       case .loading, .idle:
-        ProgressView("Loading filters…")
+        InlineState(loading: Text("Loading filters…"))
       case .failed:
         Section {
-          Text("Filters could not be read. Posts are shown without them until they load.")
-          Button("Retry") { filters.retry() }
+          StatusRow(
+            tone: .failure,
+            Text("Filters could not be read. Posts are shown without them until they load."),
+            retry: RetryAction { filters.retry() })
         }
       case .ready:
         Section {
@@ -44,21 +46,24 @@ struct FilterSettingsView: View {
         rulesSection
         bundlesSection
         if !filters.unreadableSources.isEmpty {
-          Text("Some filters were saved by a newer version of Roost and are not applied.")
-            .foregroundStyle(.secondary)
+          StatusRow(
+            tone: .unknown,
+            Text("Some filters were saved by a newer version of Roost and are not applied."))
         }
         if !filters.storedRejections.isEmpty {
-          Text("Some saved filters could not be applied: \(filters.storedRejections.count).")
-            .foregroundStyle(.secondary)
+          StatusRow(
+            tone: .failure,
+            Text("Some saved filters could not be applied: \(filters.storedRejections.count)."))
         }
       }
-      if filters.saving { ProgressView("Saving…") }
       if filters.saveFailed {
-        Text("The filters could not be saved. Your previous filters are still applied.")
-          .foregroundStyle(.secondary)
+        StatusRow(
+          tone: .failure,
+          Text("The filters could not be saved. Your previous filters are still applied."))
       }
     }
     .navigationTitle("Local filters")
+    .savingStatus(filters.saving)
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif
@@ -142,9 +147,11 @@ struct FilterSettingsView: View {
               let message = Self.hardLaborMessage(
                 status, hasCachedHandles: !filters.hardLabor.handles.isEmpty)
             {
-              Text(message).font(.caption)
-                .foregroundStyle(Self.hardLaborStatusIsError(status) ? .red : Color.secondary)
-                .accessibilityIdentifier("hard-labor-status")
+              StatusRow(
+                tone: Self.hardLaborStatusIsError(status) ? .failure : .success,
+                Text(verbatim: message)
+              )
+              .accessibilityIdentifier("hard-labor-status")
             }
           }
           Spacer()
@@ -213,7 +220,7 @@ struct FilterSettingsView: View {
   private var rulesSection: some View {
     Section("Your filters") {
       if filters.local.isEmpty {
-        Text("No filters yet.").foregroundStyle(.secondary)
+        InlineState(empty: Text("No filters yet."))
       }
       ForEach(filters.local) { rule in
         Button {
@@ -237,7 +244,7 @@ struct FilterSettingsView: View {
   private var bundlesSection: some View {
     Section {
       if filters.bundles.isEmpty {
-        Text("No rule lists yet.").foregroundStyle(.secondary)
+        InlineState(empty: Text("No rule lists yet."))
       }
       ForEach(filters.bundles, id: \.manifest.source.id) { bundle in
         RuleListRow(filters: filters, bundle: bundle)
@@ -368,20 +375,23 @@ private struct FilterRuleEditor: View {
             )
           }
         }.disabled(saving)
-        if saving { ProgressView("Saving…") }
         if let rejection = filters.rejection {
-          Label(FilterSettingsView.message(rejection), systemImage: "exclamationmark.triangle")
-            .foregroundStyle(.red).accessibilityIdentifier("filter-rejection")
+          StatusRow(tone: .failure, Text(verbatim: FilterSettingsView.message(rejection)))
+            .accessibilityIdentifier("filter-rejection")
         }
         if outcome == .failed || outcome == .discarded {
-          Text("The filters could not be saved. Your previous filters are still applied.")
+          StatusRow(
+            tone: .failure,
+            Text("The filters could not be saved. Your previous filters are still applied."))
         } else if outcome == .changed {
-          Text("This filter changed. Close and reopen it before editing.")
+          StatusRow(
+            tone: .failure, Text("This filter changed. Close and reopen it before editing."))
         }
       }
       .navigationTitle(
         rule == nil ? String(localized: "Add Filter") : String(localized: "Edit filter")
       )
+      .savingStatus(saving)
       #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
       #endif

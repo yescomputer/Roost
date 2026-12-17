@@ -38,9 +38,11 @@ import SwiftUI
                 .accessibilityIdentifier("composer-gif-" + item.assetID)
               }
             }.padding(6)
-            if model.loadingMore { ProgressView().padding() }
+            if model.loadingMore { InlineState(loading: Text("Loading…")) }
             if model.failed && !model.items.isEmpty {
-              Button("Retry") { Task { await model.retry() } }
+              InlineState(
+                failure: Text("GIFs could not be read."),
+                retry: RetryAction { Task { await model.retry() } })
             }
             if model.canLoadMore && !model.failed {
               Button {
@@ -56,15 +58,14 @@ import SwiftUI
         .overlay {
           if model.items.isEmpty {
             if model.loading {
-              ProgressView("Loading…").accessibilityIdentifier("composer-gif-loading")
+              PageState(loading: Text("Loading…")).accessibilityIdentifier("composer-gif-loading")
             } else if model.failed {
-              ContentUnavailableView {
-                Label("Couldn't load GIFs. Try again.", systemImage: "photo.on.rectangle")
-              } actions: {
-                Button("Retry") { Task { await model.loadCategory() } }
-              }.accessibilityIdentifier("composer-gif-failed")
+              PageState(
+                failure: Text("GIFs could not be read."),
+                retry: RetryAction { Task { await model.loadCategory() } }
+              ).accessibilityIdentifier("composer-gif-failed")
             } else {
-              ContentUnavailableView("No GIFs found", systemImage: "magnifyingglass")
+              PageState(empty: Text("No GIFs found"), systemImage: "magnifyingglass")
                 .accessibilityIdentifier("composer-gif-empty")
             }
           }
@@ -188,13 +189,14 @@ import SwiftUI
             }
           } footer: {
             if model.loading {
-              ProgressView()
+              InlineState(loading: Text("Loading…"))
             } else if model.failed {
-              Text("Couldn't search people.")
-                .accessibilityIdentifier("composer-tag-failed")
-              Button("Retry") { model.update(model.text) }
-                .minimumTapTarget(alignment: .leading)
-                .accessibilityIdentifier("composer-tag-retry")
+              InlineState(
+                failure: Text("Couldn't search people."),
+                retry: RetryAction(identifier: "composer-tag-retry") { model.update(model.text) }
+              )
+              .accessibilityElement(children: .contain)
+              .accessibilityIdentifier("composer-tag-failed")
             }
           }
         }

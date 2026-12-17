@@ -19,11 +19,15 @@ public struct AudioSpaceSpeaker: Sendable, Equatable, Codable, Identifiable {
   public let id: UserIdentity
   public let name: String
   public let username: String?
+  public let avatar: URL?
   public let role: Role
-  public init(id: UserIdentity, name: String, username: String? = nil, role: Role) {
+  public init(
+    id: UserIdentity, name: String, username: String? = nil, avatar: URL? = nil, role: Role
+  ) {
     self.id = id
     self.name = name
     self.username = username
+    self.avatar = avatar
     self.role = role
   }
 }

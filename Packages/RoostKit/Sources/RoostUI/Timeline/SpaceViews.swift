@@ -8,78 +8,44 @@ import SwiftUI
 struct SpaceListeningView: View {
   let spaceID: String
   let owner: AccountRef
+  let images: any ImageLoading
   let environment: MediaEnvironment
   @Environment(\.readingServices.audioSpaceCoordinator) private var coordinator
   @Environment(\.readingServices.inlinePlaybackPool) private var pool
   @Environment(\.openURL) private var openURL
   @Environment(\.isPresented) private var isPresented
+  @Environment(\.locale) private var locale
+  @Environment(\.calendar) private var calendar
+  @Environment(\.timeZone) private var timeZone
   @State private var model = SpacePlayerModel()
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: ReadingStyle.groupGap) {
         if model.loading {
           PageState(loading: Text("Loading Space…"))
         } else if let summary = model.space {
-          // One card: the state, the count or start time on the same line, the title, and the
-          // player under it.
-          VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-              Label(statusTitle(summary.state), systemImage: "waveform")
-                .font(.subheadline.weight(.semibold))
-                // A state, not a link: no accent. Live reads in the primary colour.
-                .foregroundStyle(summary.state == .live ? Color.primary : .secondary)
-                .accessibilityIdentifier("space-lifecycle")
-              if let listeners = summary.listenerCount {
-                Text(verbatim: "·").foregroundStyle(.secondary).accessibilityHidden(true)
-                Text("\(listeners) listening")
-                  .font(.footnote).foregroundStyle(.secondary)
-              } else if let scheduled = summary.scheduledStart, summary.state == .scheduled {
-                Text(verbatim: "·").foregroundStyle(.secondary).accessibilityHidden(true)
-                HStack(spacing: 4) {
-                  Text("Scheduled:")
-                  ReadingDate(date: scheduled, exact: true, includesTime: true)
-                }
-                .font(.footnote).foregroundStyle(.secondary)
-              }
-            }
-            Text(verbatim: summary.title)
-              .font(.title3.weight(.semibold))
-              .accessibilityIdentifier("space-title")
+          // The state with the count or start time on one line, the title, then the player:
+          // the same header as a broadcast's and a news story's.
+          TopicPageHeader(
+            status: Text(statusTitle(summary.state)), systemImage: "waveform",
+            live: summary.state == .live, detail: detail(summary),
+            title: Text(verbatim: summary.title), titleIdentifier: "space-title"
+          ) {
             if summary.streamURL != nil {
-              SpaceTransportControls(
-                model: model, pool: pool, environment: environment
-              )
+              SpaceTransportControls(model: model, pool: pool, environment: environment)
             }
           }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .readingCard()
+          .accessibilityIdentifier("space-lifecycle")
 
           if !summary.speakers.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-              Text("Speakers").font(.headline)
+            VStack(alignment: .leading, spacing: 0) {
+              TopicPageSectionTitle(title: Text("Speakers"))
               ForEach(summary.speakers) { speaker in
-                NavigationLink(value: AppRoute.user(.id(speaker.id))) {
-                  HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                      Text(verbatim: speaker.name).font(ReadingStyle.name)
-                      if let username = speaker.username {
-                        Text(verbatim: "@" + username)
-                          .font(ReadingStyle.metadata).foregroundStyle(.secondary)
-                      }
-                    }
-                    Spacer()
-                    Text(speaker.role == .host ? "Host" : "Speaker")
-                      .font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                  }
-                  .frame(minHeight: ReadingStyle.minimumTap)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("space-speaker-" + speaker.id.userID)
+                SpaceSpeakerRow(
+                  speaker: speaker, owner: owner, images: images, environment: environment)
               }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .readingCard()
           }
         } else if coordinator?.isAvailable != true {
           ContentUnavailableView {
@@ -123,6 +89,16 @@ struct SpaceListeningView: View {
     .onDisappear { if !isPresented { model.stop() } }
   }
 
+  private func detail(_ summary: AudioSpaceSummary) -> Text? {
+    if let listeners = summary.listenerCount { return Text("\(listeners) listening") }
+    if let scheduled = summary.scheduledStart, summary.state == .scheduled {
+      return Text(
+        "Scheduled: \(ReadingDate.text(scheduled, exact: true, includesTime: true, locale: locale, calendar: calendar, timeZone: timeZone))"
+      )
+    }
+    return nil
+  }
+
   private func statusTitle(_ state: AudioSpaceLifecycle) -> LocalizedStringKey {
     switch state {
     case .live: "Live Space"
@@ -146,22 +122,15 @@ struct BroadcastListeningView: View {
 
   var body: some View {
     ScrollView {
-      VStack(alignment: .leading, spacing: 16) {
+      VStack(alignment: .leading, spacing: ReadingStyle.groupGap) {
         if model.player.loading {
           PageState(loading: Text("Loading broadcast…"))
         } else if let summary = model.player.broadcast {
-          VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
-            Label(
-              summary.isLive ? "Live broadcast" : "Recorded broadcast",
-              systemImage: "dot.radiowaves.left.and.right"
-            )
-            .font(.subheadline.weight(.semibold))
-            // A state, not a link: no accent. Live reads in the primary colour.
-            .foregroundStyle(summary.isLive ? Color.primary : .secondary)
-            .accessibilityIdentifier("broadcast-lifecycle")
-            Text(verbatim: summary.title)
-              .font(.title3.weight(.semibold))
-              .accessibilityIdentifier("broadcast-title")
+          TopicPageHeader(
+            status: summary.isLive ? Text("Live broadcast") : Text("Recorded broadcast"),
+            systemImage: "dot.radiowaves.left.and.right", live: summary.isLive,
+            title: Text(verbatim: summary.title), titleIdentifier: "broadcast-title"
+          ) {
             if let broadcaster = summary.broadcasterName {
               HStack(spacing: ReadingStyle.componentSpacing) {
                 Text(verbatim: broadcaster).font(ReadingStyle.name)
@@ -171,23 +140,19 @@ struct BroadcastListeningView: View {
                 }
               }
             }
+            if let player = model.player.player {
+              VideoPlayer(player: player)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
+                .hairline(cornerRadius: ReadingStyle.mediaRadius)
+                .accessibilityIdentifier("broadcast-player")
+            }
+            // The controls under the title, as a Space's are.
+            if summary.streamURL != nil {
+              SpaceTransportControls(model: model.player, pool: pool, environment: environment)
+            }
           }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .readingCard()
-
-          if let player = model.player.player {
-            VideoPlayer(player: player)
-              .aspectRatio(16 / 9, contentMode: .fit)
-              .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
-              .accessibilityIdentifier("broadcast-player")
-          }
-
-          if summary.streamURL != nil {
-            SpaceTransportControls(
-              model: model.player, pool: pool, environment: environment
-            )
-            .readingCard()
-          }
+          .accessibilityIdentifier("broadcast-lifecycle")
         } else if coordinator?.isAvailable != true {
           ContentUnavailableView {
             Label("Broadcasts unavailable in Roost", systemImage: "dot.radiowaves.left.and.right")
@@ -233,6 +198,41 @@ struct BroadcastListeningView: View {
   let player = SpacePlayerModel()
 }
 
+/// A speaker as a people row elsewhere: avatar, name over handle, the role as a value, and the
+/// chevron of a row that opens a profile (colour rule 2).
+private struct SpaceSpeakerRow: View {
+  let speaker: AudioSpaceSpeaker
+  let owner: AccountRef
+  let images: any ImageLoading
+  let environment: MediaEnvironment
+  var body: some View {
+    NavigationLink(value: AppRoute.user(.id(speaker.id))) {
+      HStack(spacing: ReadingStyle.columnSpacing) {
+        ReadingAvatar(
+          url: speaker.avatar, owner: owner, images: images, environment: environment)
+        VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+          Text(verbatim: speaker.name).font(ReadingStyle.name).lineLimit(1)
+          if let username = speaker.username {
+            Text(verbatim: "@" + username)
+              .font(ReadingStyle.metadata).foregroundStyle(.secondary).lineLimit(1)
+          }
+        }
+        Spacer(minLength: ReadingStyle.columnSpacing)
+        Text(speaker.role == .host ? "Host" : "Speaker")
+          .font(ReadingStyle.metadata).foregroundStyle(.secondary)
+        Image(systemName: "chevron.right")
+          .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+          .accessibilityHidden(true)
+      }
+      .padding(.vertical, ReadingStyle.componentSpacing)
+      .frame(minHeight: ReadingStyle.minimumTap)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("space-speaker-" + speaker.id.userID)
+  }
+}
+
 private struct SpaceLoadKey: Hashable {
   let id: String
   let owner: AccountRef
@@ -248,8 +248,8 @@ private struct SpaceTransportControls: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      HStack(spacing: 12) {
+    VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+      HStack(spacing: ReadingStyle.columnSpacing) {
         Button {
           model.togglePlayPause(pool: pool, environment: environment)
         } label: {

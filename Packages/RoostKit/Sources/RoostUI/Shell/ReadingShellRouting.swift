@@ -20,7 +20,7 @@
             SceneNoticeHost(
               reader: features.reading.reader, actions: features.actions,
               collections: features.collections, account: account, service: service,
-              notices: notices
+              notices: notices, trendFeedback: features.reading.explore?.feedback
             ) { fallback in
               publicationNotice(tab, fallback: fallback)
             }
@@ -64,7 +64,8 @@
               SceneNoticeHost(
                 reader: features.reading.reader, actions: features.actions,
                 collections: features.collections, account: account, service: service,
-                includeWriteFailures: !route.isSetting, notices: notices
+                includeWriteFailures: !route.isSetting, notices: notices,
+                trendFeedback: features.reading.explore?.feedback
               ) { fallback in
                 publicationNotice(tab, fallback: fallback)
               }
@@ -487,7 +488,8 @@
         ChatConversationView(conversationID: id, owner: account, model: features.reading.chat)
       case .space(let id):
         SpaceListeningView(
-          spaceID: id, owner: account, environment: features.reading.network.environment)
+          spaceID: id, owner: account, images: features.reading.images,
+          environment: features.reading.network.environment)
       case .broadcast(let id):
         BroadcastListeningView(
           broadcastID: id, owner: account, environment: features.reading.network.environment)

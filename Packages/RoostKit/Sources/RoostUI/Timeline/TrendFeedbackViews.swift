@@ -10,6 +10,7 @@ struct ExploreTrendRow: View {
   @Environment(\.readingServices.trendFeedback) private var feedback
   @Environment(\.openRoute) private var openRoute
   @Environment(\.locale) private var locale
+  @Environment(\.readingDisplay.typography) private var typography
   var body: some View {
     VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
       HStack(alignment: .top, spacing: ReadingStyle.columnSpacing) {
@@ -48,16 +49,18 @@ struct ExploreTrendRow: View {
     case nil: nil
     }
   }
+  /// As X lists a trend: its context and post count on one line, then its name, in the post
+  /// rows' sizes so the in-app text size scales them together.
   private var label: some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text(verbatim: trend.name).font(.headline)
-      if let context = trend.context {
-        Text(verbatim: TrendContextFormat.string(context, locale: locale)).font(.caption)
+    VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+      let details = [
+        trend.context.map { TrendContextFormat.string($0, locale: locale) }, trend.postCount,
+      ].compactMap(\.self)
+      if !details.isEmpty {
+        Text(verbatim: details.joined(separator: " · ")).font(typography.metadata)
           .foregroundStyle(.secondary)
       }
-      if let count = trend.postCount {
-        Text(verbatim: count).font(.caption).foregroundStyle(.secondary)
-      }
+      Text(verbatim: trend.name).font(typography.name)
     }.frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
       .contentShape(Rectangle())
   }
@@ -86,12 +89,9 @@ struct TrendFeedbackControls: View {
             )
             .accessibilityIdentifier("trend-feedback-unknown")
           } else if state.hidden {
-            Button {
+            PageStatusBarButton("Undo feedback", identifier: "trend-feedback-undo") {
               Task { await model.undo(identity) }
-            } label: {
-              Text("Undo feedback").minimumTapTarget()
             }
-            .accessibilityIdentifier("trend-feedback-undo")
           }
           PostActionStatus(outcome: state.result?.outcome)
           if state.restored == false, state.retired {
@@ -109,7 +109,9 @@ struct TrendFeedbackControls: View {
           ProgressView().controlSize(.small)
         }
       }
-    }.font(.caption).disabled(model.busy.contains(identity) || model.reading.contains(identity))
+    }.disabled(model.busy.contains(identity) || model.reading.contains(identity))
+      // Cached rows carry no feedback credentials, so their choices are read on the first tap
+      // and offered here; once read, the row's "…" is the same menu as any other row's.
       .confirmationDialog("Trend feedback", isPresented: $showingChoices) {
         if let state = model.states[identity], !state.retired, !state.hidden,
           state.result?.outcome != .unknown
@@ -171,22 +173,29 @@ struct TrendFeedbackControls: View {
   }
 }
 
-struct TrendFeedbackHistoryView: View {
-  let model: TrendFeedbackModel?
-  let owner: AccountRef
+/// A hidden trend or an unknown feedback result, as the scene's one bottom notice: undo or retry
+/// stay reachable after the trend's row has gone from the page.
+struct TrendFeedbackNotice: View {
+  let state: TrendFeedbackState
+  let model: TrendFeedbackModel
+  let dismiss: () -> Void
   var body: some View {
-    if let model, model.owner == owner {
-      let states = model.history
-      if !states.isEmpty {
-        ScrollView {
-          VStack(alignment: .leading) {
-            ForEach(states, id: \.id) { state in
-              Text(verbatim: state.identity.name).font(.caption)
-              TrendFeedbackControls(identity: state.identity, model: model)
-            }
-          }.padding()
-        }.frame(maxHeight: 140).accessibilityIdentifier("trend-feedback-retained")
-      }
+    let busy = model.busy.contains(state.identity) || model.reading.contains(state.identity)
+    if state.result?.outcome == .unknown {
+      FeedbackBanner(
+        message: String(localized: "Result unknown. This feedback will not be resent automatically."),
+        busy: busy,
+        action: .init(title: "Retry feedback") { Task { await model.retry(state.identity) } },
+        tone: .unknown, dismiss: dismiss
+      )
+      .accessibilityIdentifier("trend-feedback-unknown-notice")
+    } else {
+      FeedbackBanner(
+        message: String(localized: "Trend hidden: \(state.identity.name)"), busy: busy,
+        action: .init(title: "Undo") { Task { await model.undo(state.identity) } },
+        tone: .success, dismiss: dismiss
+      )
+      .accessibilityIdentifier("trend-feedback-hidden-notice")
     }
   }
 }

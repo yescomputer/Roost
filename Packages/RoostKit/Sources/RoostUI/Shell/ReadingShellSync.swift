@@ -209,6 +209,9 @@
     var includeWriteFailures = true
     /// The shell's notices, read only inside the host so a new one animates in its place.
     var notices: NoticeHost? = nil
+    /// Explore's trend feedback: a hidden trend can be undone, and an unknown result retried,
+    /// from the one bottom notice, after the page's rows have changed or scrolled away.
+    var trendFeedback: TrendFeedbackModel? = nil
     /// The shell's notices, then `fallback` (Home's topic notice) when none of them shows.
     @ViewBuilder let publicationNotice: (_ fallback: HomeTopicFallbackNotice?) -> PublicationNotice
     @Environment(\.scenePhase) private var scenePhase
@@ -222,6 +225,7 @@
     @State private var retryReadFailed = false
     @State private var retryTask: Task<Void, Never>?
     @State private var topicFallback = false
+    @State private var dismissedTrendNotices: Set<UUID> = []
     /// The account whose topic notice was dismissed; another account shows its own again.
     @State private var topicNoticeDismissed: AccountRef?
     private var current: Bool {
@@ -240,6 +244,11 @@
             Group {
               if hasWriteFailure {
                 writeFailureNotice
+              } else if let trendFeedback, let state = trendNotice {
+                TrendFeedbackNotice(state: state, model: trendFeedback) {
+                  dismissedTrendNotices.insert(state.id)
+                }
+                .id(state.id)
               } else {
                 publicationNotice(topicFallbackNotice)
               }
@@ -255,6 +264,7 @@
               value: [
                 Self.hasWriteNotice(actions: actions, collections: collections, account: account)
                   ? 1 : 0, notices?.revision ?? 0, topicFallback ? 1 : 0,
+                trendNotice?.id.hashValue ?? 0,
               ])
           }
         }
@@ -265,6 +275,12 @@
           retryTask?.cancel()
           retryTask = nil
         }
+    }
+    /// A hidden trend or an unknown feedback result of this account that is still open.
+    private var trendNotice: TrendFeedbackState? {
+      guard current, includeWriteFailures, let trendFeedback, trendFeedback.owner == account
+      else { return nil }
+      return trendFeedback.history.first { !dismissedTrendNotices.contains($0.id) }
     }
     private var topicFallbackNotice: HomeTopicFallbackNotice? {
       guard topicFallback, topicNoticeDismissed != account, let preferences else { return nil }

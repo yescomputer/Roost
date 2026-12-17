@@ -21085,18 +21085,18 @@
         }
       }
     },
-    "Scheduled:": {
+    "Scheduled: %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scheduled:"
+            "value": "Scheduled: %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "排期时间："
+            "value": "排期时间：%@"
           }
         }
       }
@@ -27329,6 +27329,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已隐藏趋势"
+          }
+        }
+      }
+    },
+    "Trend hidden: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trend hidden: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已隐藏趋势：%@"
           }
         }
       }

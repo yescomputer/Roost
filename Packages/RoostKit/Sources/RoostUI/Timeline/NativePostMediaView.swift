@@ -154,6 +154,8 @@
     private var itemLeadingOffsets: [CGFloat] = []
     private var isMasked = false
     private var isRTL = false
+    /// Between carousel items: the reading density's column spacing, as SwiftUI's carousel.
+    private var carouselSpacing = ReadingStyle.columnSpacing
     private var rowState: TimelineRowStateStore?
     private weak var playbackCoordinator: TimelineInlinePlaybackCoordinator?
     private var stateKey: TimelineRowStateKey?
@@ -250,6 +252,7 @@
     ) {
       let keyChanged = self.stateKey != rowStateKey
       self.isMasked = false
+      carouselSpacing = ReadingLayout(environment.readingDisplay.density).columnSpacing
       self.isRTL = isRTL
       self.mediaItems = post.media
       self.rowState = environment.postContext.rowState
@@ -439,7 +442,7 @@
       }
 
       scrollView.frame = bounds
-      let spacing = ReadingStyle.columnSpacing
+      let spacing = carouselSpacing
       var offsets: [CGFloat] = []
       offsets.reserveCapacity(activeTileCount)
       var totalW: CGFloat = 0

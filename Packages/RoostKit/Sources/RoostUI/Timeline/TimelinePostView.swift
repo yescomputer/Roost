@@ -178,12 +178,15 @@ struct TimelinePostView: View {
             }
             HStack(alignment: .top, spacing: ReadingLayout(density).columnSpacing) {
               // A focused post spans the column: its avatar moves into the header row.
-              if post.available, let author = post.author, !dynamicType.isAccessibilitySize,
-                !expanded
-              {
-                avatarColumn(author)
+              if showsAvatarColumn, let author = post.author {
+                authorAvatar(author)
               }
               PostStage { postContent(translationSnapshot, isDeleting: isDeleting) }
+            }
+            .overlay(alignment: .topLeading) {
+              if showsAvatarColumn, conversationConnection.isConnected {
+                TimelineConversationLines(connection: conversationConnection)
+              }
             }
           }
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -206,12 +209,6 @@ struct TimelinePostView: View {
         .accessibilityIdentifier("post-deleting")
       }
       if post.available {
-        if expanded, !dynamicType.isAccessibilitySize, post.author != nil,
-          conversationConnection.connectsAbove || conversationConnection.hasGapAbove
-        {
-          TimelineConversationLineSegment(dashed: conversationConnection.hasGapAbove)
-            .frame(width: ReadingStyle.avatar, height: 10)
-        }
         if post.author != nil || hasPostMenu {
           PostStage { postHeaderRow(translationSnapshot) }
         }
@@ -348,6 +345,12 @@ struct TimelinePostView: View {
       )
       .overlay(alignment: .trailing) {
         if showsHeaderMenu { headerPostMenu(translationSnapshot) }
+      }
+      // The line from the post it replies to ends above the avatar, as in a row.
+      .overlay(alignment: .topLeading) {
+        if conversationConnection.connectsAbove || conversationConnection.hasGapAbove {
+          TimelineConversationLines(connection: conversationConnection, below: false)
+        }
       }
     } else if let author = post.author, !dynamicType.isAccessibilitySize {
       // As on X, one line: "Name ✓ @handle · 2h". The handle truncates before the name and
@@ -561,23 +564,9 @@ struct TimelinePostView: View {
           translation: translation, input: translationSnapshot.input, previewOnly: previewOnly,
           pageOwned: sharedTranslation != nil, enabled: section != .articleTail))
   }
-  @ViewBuilder func avatarColumn(_ author: UserRowModel) -> some View {
-    if conversationConnection.isConnected {
-      VStack(spacing: 3) {
-        if conversationConnection.connectsAbove || conversationConnection.hasGapAbove {
-          TimelineConversationLineSegment(dashed: conversationConnection.hasGapAbove)
-            .frame(height: 10)
-        }
-        authorAvatar(author)
-        if conversationConnection.connectsBelow || conversationConnection.hasGapBelow {
-          TimelineConversationLineSegment(dashed: conversationConnection.hasGapBelow)
-            .frame(minHeight: 16, maxHeight: .infinity)
-        }
-      }
-      .frame(width: ReadingStyle.avatar)
-    } else {
-      authorAvatar(author)
-    }
+  /// A timeline row's avatar sits in a column of its own beside the content.
+  var showsAvatarColumn: Bool {
+    post.available && post.author != nil && !dynamicType.isAccessibilitySize && !expanded
   }
   @ViewBuilder func authorAvatar(_ author: UserRowModel) -> some View {
     let avatar = ReadingAvatar(

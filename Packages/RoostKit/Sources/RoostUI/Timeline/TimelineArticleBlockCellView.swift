@@ -26,7 +26,6 @@ struct TimelineArticleBlockCellView: View {
   @Environment(\.postContext.rowState) private var rowState
   @Environment(\.postContext.timelineContainerWidth) private var containerWidth
   @Environment(\.mediaPlaybackResumeScope) private var playbackResumeScope
-  @Environment(\.displayScale) private var scale
   @Environment(\.verticalSizeClass) private var verticalSizeClass
 
   private var postStateKey: TimelineRowStateKey {
@@ -47,10 +46,6 @@ struct TimelineArticleBlockCellView: View {
       hasAvatarColumn: false,
       density: display.density,
       previewOnly: false)
-  }
-
-  private var mediaMaximumHeight: CGFloat {
-    verticalSizeClass == .compact ? 220 : ReadingStyle.mediaMaximumHeight
   }
 
   private var playbackContext: MediaPlaybackContext? {
@@ -74,84 +69,22 @@ struct TimelineArticleBlockCellView: View {
         articleMedia(media)
       }
     }
-    .padding(.horizontal, ReadingStyle.pageInset)
-    .padding(.vertical, 8)
-    .frame(maxWidth: ReadingStyle.readingWidth, alignment: .leading)
-    .frame(maxWidth: .infinity)
+    .padding(.vertical, ReadingStyle.columnSpacing)
+    .readingColumn()
     .background(focused ? display.accent.opacity(0.12) : .clear)
     .disabled(isDeleting)
     .allowsHitTesting(!isDeleting)
   }
 
-  @ViewBuilder private func articleMedia(_ media: Media) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
-      ZStack(alignment: .bottomTrailing) {
-        if media.kind == .video || media.kind == .animatedGIF {
-          InlineMediaTile(
-            media: media, owner: post.owner, images: images, environment: environment,
-            openGallery: { openMedia(media, revealedMediaWarning) },
-            zoomIdentity: mediaZoomIdentity(media), zoomScope: zoomScope,
-            playbackContext: playbackContext, preview: { mediaTile(media) })
-        } else {
-          Button {
-            openMedia(media, revealedMediaWarning)
-          } label: {
-            mediaTile(media)
-          }
-          .buttonStyle(.plain)
-          .modifier(
-            GalleryZoomAnchorModifier(identity: mediaZoomIdentity(media), scope: zoomScope))
-        }
-        MediaDescriptionButton(description: media.alt, isImage: media.kind == .image)
-          .padding(MediaBadgeMetrics.inset)
-      }
-      .modifier(
-        MediaContextMenu(
-          media: media, post: post, images: images,
-          environment: environment, open: { openMedia(media, revealedMediaWarning) }))
-      MediaAttributionLine(media: media)
-    }
-  }
-
-  @ViewBuilder private func mediaTile(_ media: Media) -> some View {
-    let resource = media.previewURL.flatMap { try? ImageVariantResolver.resolve($0) }
-    let ratio: CGFloat = {
-      if let w = media.width, let h = media.height, w > 0, h > 0 {
-        return CGFloat(w) / CGFloat(h)
-      }
-      if let resource,
-        let locked = services.mediaLayout?.aspectRatio(
-          for: resource.identity, account: post.owner.id)
-      {
-        return locked
-      }
-      return 1
-    }()
-    let needsDimensionLock = (media.width ?? 0) <= 0 || (media.height ?? 0) <= 0
-    MediaPreviewTile(aspectRatio: ratio, maximumHeight: mediaMaximumHeight) {
-      if let resource,
-        let request = TimelineImageRequestPlanner.postMediaRequest(
-          media: media, resource: resource, columnWidth: contentWidth, owner: post.owner,
-          imageQuality: display.imageQuality, environment: environment, scale: scale)
-      {
-        RemoteImage(
-          request: request,
-          loader: images, contentMode: .fill,
-          showsRetryControl: true, imageLabel: media.alt ?? String(localized: "Post media"),
-          onDecodedDimensions: needsDimensionLock
-            ? { sourceWidth, sourceHeight in
-              services.mediaLayout?.record(
-                width: sourceWidth, height: sourceHeight, for: resource.identity,
-                owner: post.owner)
-            } : nil)
-      } else {
-        Rectangle().fill(.quaternary).overlay {
-          Image(systemName: "photo").foregroundStyle(.secondary)
-        }
-      }
-    }
-    .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
-    .hairline()
-    .accessibilityLabel(media.alt ?? String(localized: "Post media"))
+  private func articleMedia(_ media: Media) -> some View {
+    PostMediaCell(
+      media: media, post: post, images: images, environment: environment,
+      columnWidth: contentWidth,
+      aspectRatio: PostMediaCell.aspectRatio(
+        of: media, owner: post.owner, mediaLayout: services.mediaLayout) ?? 1,
+      maximumHeight: PostMediaGeometry.maximumHeight(
+        verticalSizeClassCompact: verticalSizeClass == .compact, compactMedia: false),
+      zoomIdentity: mediaZoomIdentity(media), zoomScope: zoomScope,
+      playbackContext: playbackContext, open: { openMedia(media, revealedMediaWarning) })
   }
 }

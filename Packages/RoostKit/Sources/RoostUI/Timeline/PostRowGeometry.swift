@@ -27,6 +27,8 @@ nonisolated enum PostRowMetrics {
   static let headerMenuGap: CGFloat = 6
   static let headerMenuHitSize = ReadingStyle.minimumTap
   static let headerNameBadgeSpacing: CGFloat = 4
+  /// A conversation's thread line in the avatar column.
+  static let connectorWidth: CGFloat = 2
   /// A social context line ("Pinned", "Name reposted") is a 32 pt target, short of 44 so a
   /// near miss above the author opens the post rather than the reposter.
   static let socialContextMinHeight: CGFloat = 32

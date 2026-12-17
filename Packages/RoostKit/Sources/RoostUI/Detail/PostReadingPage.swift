@@ -50,10 +50,10 @@ struct PostReadingPage: View {
     }
   }
   private func replyOrder(_ current: ReplySort) -> some View {
-    VStack(alignment: .leading, spacing: 0) {
+    VStack(alignment: .leading, spacing: ReadingStyle.inlineGap) {
       if reading.preferences.disabledKeys.contains(.replySort) {
         Text("Some saved settings require a newer version of Roost.")
-          .font(.footnote).foregroundStyle(.secondary)
+          .font(ReadingStyle.metadata).foregroundStyle(.secondary)
       }
       Menu {
         Picker(
@@ -71,7 +71,7 @@ struct PostReadingPage: View {
         }
       } label: {
         // The order a tap changes, drawn as the profile's post order and Explore's segments.
-        MenuValueLabel { Text(title(current)) }.font(.subheadline)
+        ReplyOrderLabel(title: title(current))
       }.accessibilityIdentifier("post-reply-sort")
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
@@ -81,5 +81,14 @@ struct PostReadingPage: View {
     case .recent: "Most recent replies"
     case .likes: "Most liked replies"
     }
+  }
+}
+
+/// The reply order's current value, at the size of the post's quoted text above it.
+private struct ReplyOrderLabel: View {
+  let title: LocalizedStringKey
+  @Environment(\.readingDisplay.typography) private var typography
+  var body: some View {
+    MenuValueLabel { Text(title) }.font(typography.secondary)
   }
 }

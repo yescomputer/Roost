@@ -407,6 +407,8 @@ struct PostMediaCarousel<Cell: View>: View {
   let media: [Media]
   let rowState: TimelineRowStateStore?
   let stateKey: TimelineRowStateKey?
+  /// Between items: the reading density's column spacing, as the native carousel uses.
+  let spacing: CGFloat
   let aspectRatio: (Media) -> CGFloat
   let itemWidth: (CGFloat) -> CGFloat
   @ViewBuilder let cell: (Media, CGFloat, Bool) -> Cell
@@ -422,6 +424,7 @@ struct PostMediaCarousel<Cell: View>: View {
     media: [Media],
     rowState: TimelineRowStateStore?,
     stateKey: TimelineRowStateKey?,
+    spacing: CGFloat,
     aspectRatio: @escaping (Media) -> CGFloat,
     itemWidth: @escaping (CGFloat) -> CGFloat,
     @ViewBuilder cell: @escaping (Media, CGFloat, Bool) -> Cell
@@ -429,6 +432,7 @@ struct PostMediaCarousel<Cell: View>: View {
     self.media = media
     self.rowState = rowState
     self.stateKey = stateKey
+    self.spacing = spacing
     self.aspectRatio = aspectRatio
     self.itemWidth = itemWidth
     self.cell = cell
@@ -469,7 +473,7 @@ struct PostMediaCarousel<Cell: View>: View {
     let activeID = current ?? media.first?.id
     ScrollViewReader { proxy in
       ScrollView(.horizontal) {
-        HStack(alignment: .top, spacing: ReadingStyle.columnSpacing) {
+        HStack(alignment: .top, spacing: spacing) {
           ForEach(media) { item in
             let ratio = aspectRatio(item)
             cell(item, ratio, item.id == activeID)

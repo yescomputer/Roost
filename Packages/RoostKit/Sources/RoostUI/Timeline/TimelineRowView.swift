@@ -248,11 +248,12 @@ struct TimelineRowView: View, Equatable {
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier("filtered-post")
     } else {
-      TimelinePostCell(
+      // A post page shows its focal post in full; replies in its thread stay rows.
+      let focal = query.timeline == .post && post.id?.postID == query.owner
+      let cell = TimelinePostCell(
         post: post, occurrence: occurrence, model: model, renderingID: renderingID,
         images: images, environment: environment,
-        // A post page shows its focal post in full; replies in its thread stay rows.
-        expanded: query.timeline == .post && post.id?.postID == query.owner,
+        expanded: focal,
         openMedia: { media, origin, revealed in
           guard ownsPage, scope.valid, scope.owner == account else { return }
           openMedia(
@@ -263,13 +264,19 @@ struct TimelineRowView: View, Equatable {
         rowStateItem: rowStateItem,
         mediaGrid: mediaGrid, conversationConnection: connection, section: postSection,
         pinned: pinned, focalPostID: query.timeline == .post ? query.owner : nil)
+      if focal, postSection != .articleHeader {
+        // The reply order follows the focused post's action bar directly, its 44 pt target
+        // standing in for the spacing; the row's hairline then closes the post.
+        VStack(alignment: .leading, spacing: 0) {
+          cell
+          FocalReplyOrderControl()
+        }
+      } else {
+        cell
+      }
     }
     if query.timeline == .bookmarks {
       BookmarkRemovalNotice(post: post, rowStateItem: rowStateItem).id(post.id)
-    }
-    if postSection != .articleHeader, query.timeline == .post, post.id?.postID == query.owner {
-      // Its 44 pt target sets the gap under the footer's hairline instead of adding to it.
-      FocalReplyOrderControl().padding(.top, -layout.moduleSpacing)
     }
   }
   @ViewBuilder private func nonPostChildView(
@@ -382,10 +389,13 @@ struct TimelineRowView: View, Equatable {
         Label(topic.name, systemImage: "number").fullWidthTapTarget()
       }.buttonStyle(.plain).pointerHighlight()
     case .gap(let direction):
-      directionControl(
-        direction,
-        title: TimelineConversationLayout.isConversationGap(at: childIndex, in: row)
-          ? "Show more replies" : "Load more")
+      if TimelineConversationLayout.isConversationGap(at: childIndex, in: row) {
+        TimelineConversationGapControl(state: loads[direction]) {
+          if ownsPage { model.load(direction) }
+        }
+      } else {
+        directionControl(direction, title: "Load more")
+      }
     case .notification(let notification):
       notificationRow(notification, unread: unread == true)
     case .label(let text): Text(text).font(.callout).foregroundStyle(.secondary)

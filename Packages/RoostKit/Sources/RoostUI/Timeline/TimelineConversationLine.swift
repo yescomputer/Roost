@@ -115,7 +115,38 @@ nonisolated enum TimelineConversationLayout {
   }
 }
 
-/// Vertical thread connector stroke rendered in the avatar column.
+/// The lines of a conversation in the avatar column, drawn over the row rather than set in it,
+/// so a post's avatar stays level with its name wherever it sits in a thread. The line above
+/// reaches up through the spacing between posts to meet the line below the post before; the
+/// line below runs from under the avatar to the post's bottom. Both stop `inlineGap` short of
+/// the avatar.
+struct TimelineConversationLines: View {
+  let connection: TimelineConversationConnection
+  var below = true
+  @Environment(\.readingDisplay.density) private var density
+
+  var body: some View {
+    let gap = ReadingStyle.inlineGap
+    let between = ReadingLayout(density).moduleSpacing
+    ZStack(alignment: .top) {
+      if connection.connectsAbove || connection.hasGapAbove {
+        TimelineConversationLineSegment(dashed: connection.hasGapAbove)
+          .frame(height: between - gap)
+          .offset(y: -between)
+      }
+      if below, connection.connectsBelow || connection.hasGapBelow {
+        TimelineConversationLineSegment(dashed: connection.hasGapBelow)
+          .padding(.top, ReadingStyle.avatar + gap)
+      }
+    }
+    .frame(width: ReadingStyle.avatar)
+    .frame(maxHeight: .infinity, alignment: .top)
+    .allowsHitTesting(false)
+  }
+}
+
+/// Vertical thread connector stroke rendered in the avatar column: `connectorWidth` in the
+/// separator colour, the one line spec for threads (dividers and card edges are hairlines).
 struct TimelineConversationLineSegment: View {
   let dashed: Bool
 
@@ -127,12 +158,34 @@ struct TimelineConversationLineSegment: View {
         path.addLine(to: CGPoint(x: midX, y: geometry.size.height))
       }
       .stroke(
-        Color.secondary.opacity(0.35),
+        .separator,
         style: StrokeStyle(
-          lineWidth: 2, lineCap: .round, dash: dashed ? [3, 4] : []))
+          lineWidth: PostRowMetrics.connectorWidth, lineCap: .round, dash: dashed ? [3, 4] : []))
     }
     .frame(width: ReadingStyle.avatar)
     .accessibilityHidden(true)
+  }
+}
+
+/// "Posts in between are not shown" inside a conversation: a dashed line in the avatar column
+/// that continues the thread through the spacing above, and an accent title on the text's edge,
+/// across a 44 pt target. Both an omitted earlier reply and a "Show more replies" gap use it.
+struct TimelineConversationGapLabel: View {
+  let title: LocalizedStringKey
+  @Environment(\.readingDisplay) private var display
+
+  var body: some View {
+    let layout = ReadingLayout(display.density)
+    HStack(spacing: layout.columnSpacing) {
+      Color.clear.frame(width: ReadingStyle.avatar)
+      Text(title).font(display.typography.metadata).foregroundStyle(.tint)
+      Spacer(minLength: 0)
+    }
+    .frame(minHeight: ReadingStyle.minimumTap)
+    .overlay(alignment: .topLeading) {
+      TimelineConversationLineSegment(dashed: true).padding(.top, -layout.moduleSpacing)
+    }
+    .contentShape(Rectangle())
   }
 }
 
@@ -145,18 +198,30 @@ struct TimelineConversationGapCueView: View {
     Button {
       open(target)
     } label: {
-      HStack(alignment: .center, spacing: ReadingStyle.columnSpacing) {
-        TimelineConversationLineSegment(dashed: true)
-          .frame(height: 24)
-        Text("View earlier posts")
-          .font(ReadingStyle.metadata)
-          .foregroundStyle(.tint)
-        Spacer(minLength: 0)
-      }
-      .frame(minHeight: 36)
-      .contentShape(Rectangle())
+      TimelineConversationGapLabel(title: "View earlier posts")
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("timeline-thread-gap")
+  }
+}
+
+/// "Show more replies" between two posts of a conversation: the cue's look while it can load,
+/// and the list's inline loading or failure while it does.
+struct TimelineConversationGapControl: View {
+  let state: DirectionLoadState?
+  let load: () -> Void
+
+  var body: some View {
+    if state.isLoading {
+      InlineState(loading: Text("Loading…"))
+    } else if case .failed(let failure) = state {
+      InlineState(
+        failure: Text(TimelineFailureLabel.key(failure)), retry: RetryAction(perform: load))
+    } else if state != .exhausted {
+      Button(action: load) {
+        TimelineConversationGapLabel(title: "Show more replies")
+      }
+      .buttonStyle(.plain)
+    }
   }
 }

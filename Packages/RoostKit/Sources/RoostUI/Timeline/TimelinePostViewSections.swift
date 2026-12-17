@@ -66,15 +66,15 @@ extension TimelinePostView {
       content: .media(media.id))
   }
 
-  /// Time, views and the counts that open who reposted, quoted or liked, then the actions and
-  /// a hairline above the replies. The counts sit above the bar, apart from its targets, so a
-  /// first like or repost never moves the bar under the finger. The bar has the same actions in
-  /// the same columns as a timeline row, ending on the bookmark; the more menu is in the header.
+  /// Time, views and the counts that open who reposted, quoted or liked, then the actions. The
+  /// counts sit above the bar, apart from its targets, so a first like or repost never moves the
+  /// bar under the finger. The bar has the same actions in the same columns as a timeline row,
+  /// ending on the bookmark; the more menu is in the header. The reply order follows the bar,
+  /// and the row's one full-width hairline closes the post above the replies.
   var detailFooter: some View {
     VStack(alignment: .leading, spacing: 0) {
       detailMetadata
       PostActionBar(post: post)
-      Divider().padding(.top, 4)
     }
   }
 
@@ -396,34 +396,12 @@ extension TimelinePostView {
     String(localized: translatedBy(result, locale: locale))
   }
 
-  @ViewBuilder func articleMedia(_ media: Media) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
-      ZStack(alignment: .bottomTrailing) {
-        if media.kind == .video || media.kind == .animatedGIF {
-          InlineMediaTile(
-            media: media, owner: post.owner, images: images, environment: environment,
-            openGallery: { openMedia(media, revealedMediaWarning) },
-            zoomIdentity: mediaZoomIdentity(media), zoomScope: zoomScope,
-            playbackContext: playbackContext, preview: { mediaTile(media) })
-        } else {
-          Button {
-            openMedia(media, revealedMediaWarning)
-          } label: {
-            mediaTile(media)
-          }
-          .buttonStyle(.plain)
-          .modifier(
-            GalleryZoomAnchorModifier(identity: mediaZoomIdentity(media), scope: zoomScope))
-        }
-        MediaDescriptionButton(description: media.alt, isImage: media.kind == .image)
-          .padding(MediaBadgeMetrics.inset)
-      }
-      .modifier(
-        MediaContextMenu(
-          media: media, post: post, images: images,
-          environment: environment, open: { openMedia(media, revealedMediaWarning) }))
-      MediaAttributionLine(media: media)
-    }
+  func articleMedia(_ media: Media) -> some View {
+    PostMediaCell(
+      media: media, post: post, images: images, environment: environment, columnWidth: width,
+      aspectRatio: resolvedMediaRatio(media) ?? 1, maximumHeight: mediaMaximumHeight,
+      zoomIdentity: mediaZoomIdentity(media), zoomScope: zoomScope,
+      playbackContext: playbackContext, open: { openMedia(media, revealedMediaWarning) })
   }
 
   /// A landscape phone has about 440 pt of height; media keeps the post's text in view there.
@@ -439,15 +417,8 @@ extension TimelinePostView {
     PostMediaGeometry.maximumHeight(
       verticalSizeClassCompact: verticalSizeClass == .compact, compactMedia: compactMedia)
   }
-  func resolvedMediaRatio(_ media: Media, resource: RoostMedia.ImageResource? = nil) -> CGFloat? {
-    if let w = media.width, let h = media.height, w > 0, h > 0 {
-      return CGFloat(w) / CGFloat(h)
-    }
-    let resolved = resource ?? media.previewURL.flatMap { try? ImageVariantResolver.resolve($0) }
-    if let resolved {
-      return mediaLayout?.aspectRatio(for: resolved.identity, account: post.owner.id)
-    }
-    return nil
+  func resolvedMediaRatio(_ media: Media) -> CGFloat? {
+    PostMediaCell.aspectRatio(of: media, owner: post.owner, mediaLayout: mediaLayout)
   }
 
   func carouselWidth(ratio: CGFloat) -> CGFloat {
@@ -458,68 +429,42 @@ extension TimelinePostView {
   static let carouselPeek: CGFloat = PostMediaGeometry.carouselPeek
 
   @ViewBuilder var mediaGrid: some View {
+    let spacing = ReadingLayout(density).columnSpacing
     if post.media.count > 1, !dynamicType.isAccessibilitySize {
       PostMediaCarousel(
         media: post.media,
         rowState: activeRowState,
         stateKey: postStateKey,
+        spacing: spacing,
         aspectRatio: {
           PostMediaGeometry.carouselItemAspectRatio(resolvedRatio: resolvedMediaRatio($0))
         },
         itemWidth: { carouselWidth(ratio: $0) },
         cell: { media, ratio, isCurrent in
-          mediaCell(media, aspectRatio: ratio, fullWidth: true, isCarouselCurrent: isCurrent)
+          mediaCell(
+            media, aspectRatio: ratio,
+            tileHeight: PostMediaGeometry.carouselItemHeight(
+              columnWidth: width, carouselHeight: carouselHeight, itemRatio: ratio),
+            isCarouselCurrent: isCurrent)
         }
       )
     } else {
-      VStack(spacing: ReadingStyle.columnSpacing) {
-        ForEach(post.media) { mediaCell($0) }
+      VStack(spacing: spacing) {
+        ForEach(post.media) { mediaCell($0, aspectRatio: resolvedMediaRatio($0) ?? 1) }
       }
     }
   }
 
   func mediaCell(
-    _ media: Media, aspectRatio: CGFloat? = nil, fullWidth: Bool = false,
+    _ media: Media, aspectRatio: CGFloat, tileHeight: CGFloat? = nil,
     isCarouselCurrent: Bool = true
-  )
-    -> some View
-  {
-    VStack(alignment: .leading, spacing: 4) {
-      ZStack(alignment: .bottomTrailing) {
-        if media.kind == .video || media.kind == .animatedGIF {
-          InlineMediaTile(
-            media: media, owner: post.owner, images: images, environment: environment,
-            openGallery: { openMedia(media, revealedMediaWarning) },
-            zoomIdentity: mediaZoomIdentity(media), zoomScope: zoomScope,
-            playbackContext: playbackContext,
-            isCarouselCurrent: isCarouselCurrent
-          ) { mediaTile(media, grid: true, aspectRatio: aspectRatio, fullWidth: fullWidth) }
-        } else {
-          Button {
-            openMedia(media, revealedMediaWarning)
-          } label: {
-            mediaTile(media, grid: true, aspectRatio: aspectRatio, fullWidth: fullWidth)
-          }.buttonStyle(.plain).pointerHighlight(lift: true)
-            .accessibilityIdentifier("post-media-open")
-            .modifier(
-              GalleryZoomAnchorModifier(identity: mediaZoomIdentity(media), scope: zoomScope))
-        }
-        MediaDescriptionButton(description: media.alt, isImage: media.kind == .image)
-          .padding(MediaBadgeMetrics.inset)
-      }
-      .modifier(
-        MediaContextMenu(
-          media: media, post: post, images: images,
-          environment: environment, open: { openMedia(media, revealedMediaWarning) })
-      )
-      .frame(
-        height: aspectRatio.map {
-          PostMediaGeometry.carouselItemHeight(
-            columnWidth: width, carouselHeight: carouselHeight, itemRatio: $0)
-        }
-      )
-      MediaAttributionLine(media: media)
-    }.frame(maxWidth: .infinity)
+  ) -> some View {
+    PostMediaCell(
+      media: media, post: post, images: images, environment: environment, columnWidth: width,
+      aspectRatio: aspectRatio, maximumHeight: mediaMaximumHeight, tileHeight: tileHeight,
+      isCarouselCurrent: isCarouselCurrent, zoomIdentity: mediaZoomIdentity(media),
+      zoomScope: zoomScope, playbackContext: playbackContext,
+      open: { openMedia(media, revealedMediaWarning) })
   }
 
   var playbackContext: MediaPlaybackContext? {
@@ -527,44 +472,5 @@ extension TimelinePostView {
       return nil
     }
     return playbackResumeScope.context(MediaPlaybackPlacement(entry: entry, child: child, post: id))
-  }
-
-  @ViewBuilder func mediaTile(
-    _ media: Media, grid: Bool = false, aspectRatio: CGFloat? = nil, fullWidth: Bool = false
-  ) -> some View {
-    let resource = media.previewURL.flatMap { try? ImageVariantResolver.resolve($0) }
-    let ratio: CGFloat = {
-      if let aspectRatio { return aspectRatio }
-      if grid, post.media.count > 1, !dynamicType.isAccessibilitySize { return 1 }
-      return resolvedMediaRatio(media, resource: resource) ?? 1
-    }()
-    let needsDimensionLock = (media.width ?? 0) <= 0 || (media.height ?? 0) <= 0
-    MediaPreviewTile(aspectRatio: ratio, maximumHeight: mediaMaximumHeight) {
-      if let resource,
-        let request = TimelineImageRequestPlanner.postMediaRequest(
-          media: media, resource: resource, columnWidth: width, owner: post.owner,
-          imageQuality: imageQuality, environment: environment, scale: scale,
-          halfWidth: grid && post.media.count > 1 && !dynamicType.isAccessibilitySize && !fullWidth)
-      {
-        RemoteImage(
-          request: request,
-          loader: images, contentMode: .fill,
-          showsRetryControl: true, imageLabel: media.alt ?? String(localized: "Post media"),
-          onDecodedDimensions: needsDimensionLock
-            ? { sourceWidth, sourceHeight in
-              mediaLayout?.record(
-                width: sourceWidth, height: sourceHeight, for: resource.identity,
-                owner: post.owner)
-            } : nil)
-      } else {
-        Rectangle().fill(ReadingStyle.placeholderFill).overlay {
-          Image(systemName: "photo").font(.system(ReadingStyle.placeholderSymbolStyle))
-            .foregroundStyle(.secondary)
-        }
-      }
-    }
-    .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
-    .hairline()
-    .accessibilityLabel(media.alt ?? String(localized: "Post media"))
   }
 }

@@ -387,15 +387,28 @@ struct ExploreLocationsView: View {
     List {
       if model.loading { InlineState(loading: Text("Loading…")) }
       if let selection = model.selection {
+        let chosen = Set(
+          settings.value?.places.compactMap { $0.at(["place_id"])?.stringValue } ?? [])
         ForEach(selection.choices) { location in
+          // A row that picks a value (colour rule 3): the name in the primary colour, and a
+          // check on the location already chosen.
           Button {
             Task { await settings.select(location, from: selection) }
           } label: {
-            VStack(alignment: .leading) {
-              Text(verbatim: location.name)
-              Text(verbatim: location.type).font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: ReadingStyle.columnSpacing) {
+              VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+                Text(verbatim: location.name).foregroundStyle(Color.primary)
+                Text(verbatim: location.type).font(.footnote).foregroundStyle(.secondary)
+              }
+              Spacer(minLength: 0)
+              if chosen.contains(location.id) {
+                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
+                  .accessibilityHidden(true)
+              }
             }
+            .contentShape(Rectangle())
           }.disabled(!settings.canChooseLocation)
+            .accessibilityAddTraits(chosen.contains(location.id) ? .isSelected : [])
             .accessibilityIdentifier("explore-location-" + location.id)
         }
         if selection.choices.isEmpty {

@@ -13,6 +13,7 @@ struct ReadingHistoryView: View {
   @State private var confirmingRetention = false
   @State private var initialized = false
   @Environment(\.dynamicTypeSize) private var typeSize
+  @State private var width: CGFloat = 0
 
   init(account: AccountRef, store: any ReadingHistoryStoring) {
     self.account = account
@@ -27,32 +28,33 @@ struct ReadingHistoryView: View {
   var body: some View {
     List {
       // The filters take one compact row at regular sizes, so the first screen is mostly
-      // history; at accessibility sizes each keeps its own labelled row.
+      // history; at accessibility sizes each keeps its own labelled row. Either way a filter is
+      // a menu that shows its value in the accent (colour rule 3).
       Section {
         if typeSize.isAccessibilitySize {
-          HistoryPicker(
+          filter(
             Text("Content type"), value: Text(kind?.historyTitle ?? "All types"),
             selection: $kind
-          ) {
-            typeOptions
-          }.accessibilityIdentifier("history-type")
-          HistoryPicker(Text("Read during"), value: Text(periodTitle), selection: $period) {
+          ) { typeOptions }
+          .accessibilityIdentifier("history-type")
+          filter(Text("Read during"), value: Text(periodTitle), selection: $period) {
             periodOptions
-          }.accessibilityIdentifier("history-period")
+          }
+          .accessibilityIdentifier("history-period")
         } else {
-          HStack(spacing: 8) {
-            filterChip(
+          HStack(spacing: ReadingStyle.groupGap) {
+            filter(
               Text("Content type"), value: Text(kind?.historyTitle ?? "All types"),
               selection: $kind
             ) { typeOptions }
             .accessibilityIdentifier("history-type")
-            filterChip(Text("Read during"), value: Text(periodTitle), selection: $period) {
+            filter(Text("Read during"), value: Text(periodTitle), selection: $period) {
               periodOptions
             }
             .accessibilityIdentifier("history-period")
             Spacer(minLength: 0)
           }
-          .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
+          // Lines up with the rows' text below it; the row itself takes no background.
           .listRowBackground(Color.clear)
         }
       }
@@ -113,6 +115,12 @@ struct ReadingHistoryView: View {
         )
       }
     }
+    // On a wide screen the list keeps the timeline's reading width, so opening a post from it
+    // does not change the column's width.
+    .contentMargins(
+      .horizontal, max(0, (width - ReadingStyle.readingWidth) / 2), for: .scrollContent
+    )
+    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
     .navigationTitle("Reading history")
     // Retention and clearing sit in the bar: at the end of up to 10,000 rows they were hard to
     // reach, and the bottom rows sat under the tab bar.
@@ -164,14 +172,8 @@ struct ReadingHistoryView: View {
     } message: {
       Text("This removes only this account's local reading history. This cannot be undone.")
     }
-    // The page describes searching, so the field stays visible instead of hiding above the list.
-    #if os(iOS)
-      .searchable(
-        text: $text, placement: .navigationBarDrawer(displayMode: .always),
-        prompt: Text("Search saved text or author"))
-    #else
-      .searchable(text: $text, prompt: Text("Search saved text or author"))
-    #endif
+    // The system's placement, as on every page that searches its own content.
+    .searchable(text: $text, prompt: Text("Search saved text or author"))
     .refreshable { await model.load(query) }
     .task(id: account) {
       guard !initialized else {
@@ -203,8 +205,9 @@ struct ReadingHistoryView: View {
     Text("Last 7 days").tag(7)
     Text("Last 30 days").tag(30)
   }
-  /// A filter as a small capsule that shows its current value and opens its choices.
-  private func filterChip<Value: Hashable, Options: View>(
+  /// A filter as a menu of its choices. In the compact row it shows only its value; at
+  /// accessibility sizes its own row names it, as a settings picker does.
+  private func filter<Value: Hashable, Options: View>(
     _ title: Text, value: Text, selection: Binding<Value>, @ViewBuilder options: () -> Options
   ) -> some View {
     Menu {
@@ -214,16 +217,12 @@ struct ReadingHistoryView: View {
         title
       }
     } label: {
-      HStack(spacing: 4) {
-        value.lineLimit(1)
-        Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+      if typeSize.isAccessibilitySize {
+        MenuPickerLabel { title } value: { value }
+      } else {
+        MenuValueLabel { value.lineLimit(1) }
       }
-      .font(.subheadline).foregroundStyle(.primary)
-      .padding(.horizontal, 12).padding(.vertical, 6)
-      .background(.quaternary.opacity(0.6), in: Capsule())
-      .frame(minHeight: ReadingStyle.minimumTap).contentShape(Rectangle())
     }
-    .buttonStyle(.plain)
     .accessibilityLabel(title)
     .accessibilityValue(value)
   }
@@ -237,97 +236,48 @@ struct ReadingHistoryView: View {
   }
 }
 
-/// Native menu selection with a wrapping value at accessibility sizes. Picker's
-/// automatic List label can truncate the selected value even after stacking its title.
-private struct HistoryPicker<Selection: Hashable, Options: View>: View {
-  @Environment(\.dynamicTypeSize) private var typeSize
-  let title: Text
-  let value: Text
-  @Binding var selection: Selection
-  let options: Options
-
-  init(
-    _ title: Text, value: Text, selection: Binding<Selection>,
-    @ViewBuilder options: () -> Options
-  ) {
-    self.title = title
-    self.value = value
-    _selection = selection
-    self.options = options()
-  }
-  var body: some View {
-    if typeSize.isAccessibilitySize {
-      Menu {
-        Picker(selection: $selection) {
-          options
-        } label: {
-          title
-        }
-      } label: {
-        HStack(alignment: .firstTextBaseline) {
-          // As the system picker row: the title in the primary colour, the value and its
-          // chevron in the accent. Inside a menu label hierarchical styles are shades of the
-          // tint, so the title takes a concrete colour.
-          VStack(alignment: .leading, spacing: 4) {
-            title.font(.subheadline).foregroundStyle(Color.primary)
-            value.lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-              .foregroundStyle(.tint)
-          }
-          Spacer(minLength: 12)
-          Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.tint)
-        }
-        .multilineTextAlignment(.leading)
-        .frame(maxWidth: .infinity, alignment: .leading)
-      }
-
-    } else {
-      Picker(selection: $selection) {
-        options
-      } label: {
-        title
-      }
-    }
-  }
-}
-
 private struct HistoryEntryLabel: View {
   let entry: ReadingHistoryEntry
+  /// The timeline's sizes, so the in-app text size scales history as it scales posts.
+  @Environment(\.readingDisplay.typography) private var typography
   var body: some View {
     VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
       if let content = entry.content {
         if content.authorName != nil || content.authorHandle != nil {
           // "Name @handle · 2h" on one line, as a timeline row reads.
-          HStack(alignment: .firstTextBaseline, spacing: 4) {
+          HStack(alignment: .firstTextBaseline, spacing: ReadingStyle.inlineGap) {
             if let name = content.authorName {
-              Text(name).font(ReadingStyle.name).lineLimit(1).layoutPriority(1)
+              Text(name).font(typography.name).lineLimit(1).layoutPriority(1)
             }
             if let handle = content.authorHandle {
-              Text("@\(handle)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
+              Text("@\(handle)").font(typography.metadata).foregroundStyle(.secondary)
                 .lineLimit(1)
             }
             Group {
               Text(verbatim: "·").accessibilityHidden(true)
               ReadingDate(date: entry.lastObservedAt)
             }
-            .font(ReadingStyle.metadata).foregroundStyle(.secondary).fixedSize()
+            .font(typography.metadata).foregroundStyle(.secondary).fixedSize()
           }
         }
         if let text = content.text, !text.isEmpty {
-          Text(text).readingLineSpacing(text, size: 17).lineLimit(4)
+          Text(text).font(typography.body)
+            .readingLineSpacing(text, size: typography.bodySize).lineLimit(4)
         }
         if content.authorName == nil, content.authorHandle == nil {
-          ReadingDate(date: entry.lastObservedAt).font(.caption).foregroundStyle(.secondary)
+          ReadingDate(date: entry.lastObservedAt).font(typography.metadata)
+            .foregroundStyle(.secondary)
         }
       } else {
-        Text(status).font(.headline)
-        Text("Open the post to check its current availability.").font(.caption).foregroundStyle(
+        Text(status).font(typography.name)
+        Text("Open the post to check its current availability.").font(typography.metadata).foregroundStyle(
           .secondary)
         // The same row rule as posts and drafts: relative this week, then the date.
         ReadingDate(date: entry.lastObservedAt)
-          .font(.caption).foregroundStyle(.secondary)
+          .font(typography.metadata).foregroundStyle(.secondary)
       }
     }
-    .padding(.vertical, 4)
+    .padding(.vertical, ReadingStyle.inlineGap)
 
   }
   private var status: LocalizedStringKey {

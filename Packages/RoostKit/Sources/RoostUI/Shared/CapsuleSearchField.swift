@@ -32,8 +32,10 @@ struct CapsuleSearchField: View {
   }
 
   var body: some View {
-    HStack(spacing: 8) {
-      Image(systemName: "magnifyingglass").foregroundStyle(.primary).accessibilityHidden(true)
+    HStack(spacing: ReadingStyle.columnSpacing) {
+      // The system bar's glass reads secondary, as the placeholder beside it does.
+      Image(systemName: "magnifyingglass").foregroundStyle(Color.secondary)
+        .accessibilityHidden(true)
       // A concrete colour: with the hierarchical `.secondary` the placeholder draws far paler
       // than the system search bar's.
       TextField(text: $text, prompt: prompt.foregroundStyle(Color.secondary)) { prompt }
@@ -60,7 +62,7 @@ struct CapsuleSearchField: View {
       .accessibilityIdentifier(clearIdentifier)
     }
     .font(.body)
-    .padding(.leading, 12)
+    .padding(.leading, ReadingStyle.cardInset)
     // At large text sizes the text grows past 44 pt and keeps a margin inside the capsule.
     .padding(.vertical, 4)
     .frame(minHeight: ReadingStyle.minimumTap)

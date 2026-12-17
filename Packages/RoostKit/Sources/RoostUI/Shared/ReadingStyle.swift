@@ -457,14 +457,27 @@ extension DisclosureGroupStyle where Self == DisclosureRowStyle {
 /// A menu's label drawn as a settings menu picker row: the title in the primary colour, and the
 /// current value with an up-and-down chevron in the accent. A hierarchical style inside a menu
 /// label is a shade of the tint, so the title takes a concrete colour.
+/// At accessibility sizes the value goes under the title and wraps instead of truncating.
 struct MenuPickerLabel<Title: View, Value: View>: View {
   @ViewBuilder let title: Title
   @ViewBuilder let value: Value
+  @Environment(\.dynamicTypeSize) private var dynamicType
   var body: some View {
-    HStack(spacing: ReadingStyle.columnSpacing) {
-      title.foregroundStyle(Color.primary)
-      Spacer(minLength: 12)
-      MenuValueLabel { value }
+    Group {
+      if dynamicType.isAccessibilitySize {
+        VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+          title.foregroundStyle(Color.primary)
+          MenuValueLabel { value.fixedSize(horizontal: false, vertical: true) }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      } else {
+        HStack(spacing: ReadingStyle.columnSpacing) {
+          title.foregroundStyle(Color.primary)
+          Spacer(minLength: 12)
+          MenuValueLabel { value }
+        }
+      }
     }
     .frame(minHeight: ReadingStyle.minimumTap).contentShape(Rectangle())
   }

@@ -3,12 +3,24 @@
   import SwiftUI
   import UIKit
 
+  /// The crop canvas's own marks: the dim outside the kept area (darker than the 35% under
+  /// glass, since here it shows what is cut away), the handles and frame line, and its height
+  /// on a landscape phone.
+  nonisolated enum PhotoCropMetrics {
+    static let dim: CGFloat = 0.55
+    static let handle: CGFloat = 12
+    static let frameLine: CGFloat = 2
+    static let compactHeight: CGFloat = 180
+  }
+
   struct PhotoCropCanvas: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     let image: UIImage
     let sourceSize: CGSize
     let aspect: PhotoCropAspect
     @Binding var selection: CGRect
+    /// An avatar's crop: what is kept is the circle the profile shows, so outside it is dimmed.
+    var circular = false
     @State private var activeHandle: PhotoCropHandle?
     @State private var initialSelection = CGRect.zero
     @GestureState private var dragging = false
@@ -27,8 +39,9 @@
             ZStack(alignment: .topLeading) {
               Path { path in
                 path.addRect(imageFrame)
-                path.addRect(selected)
-              }.fill(.black.opacity(0.55), style: FillStyle(eoFill: true)).allowsHitTesting(false)
+                if circular { path.addEllipse(in: selected) } else { path.addRect(selected) }
+              }.fill(.black.opacity(PhotoCropMetrics.dim), style: FillStyle(eoFill: true))
+                .allowsHitTesting(false)
               Rectangle().fill(.clear).contentShape(Rectangle())
                 .frame(width: selected.width, height: selected.height)
                 .position(x: selected.midX, y: selected.midY)
@@ -37,7 +50,8 @@
                 .accessibilityIdentifier("media-edit-crop-move")
               cropLines(selected).allowsHitTesting(false)
               ForEach(PhotoCropHandle.allCases.filter { $0 != .move }, id: \.self) { handle in
-                Circle().fill(.white).frame(width: 12, height: 12)
+                Circle().fill(.white)
+                  .frame(width: PhotoCropMetrics.handle, height: PhotoCropMetrics.handle)
                   .shadow(color: .black.opacity(0.8), radius: 1)
                   .frame(width: ReadingStyle.minimumTap, height: ReadingStyle.minimumTap)
                   .contentShape(Rectangle())
@@ -54,15 +68,22 @@
             }.coordinateSpace(name: "photo-crop-canvas")
           }
         }
-        .frame(maxHeight: verticalSizeClass == .compact ? 180 : ReadingStyle.mediaMaximumHeight)
+        .frame(
+          maxHeight: verticalSizeClass == .compact
+            ? PhotoCropMetrics.compactHeight : ReadingStyle.mediaMaximumHeight)
         .onChange(of: dragging) { if !dragging { activeHandle = nil } }
     }
 
     private func cropLines(_ selected: CGRect) -> some View {
       ZStack {
-        Rectangle().stroke(.white, lineWidth: 2)
+        Rectangle().stroke(.white, lineWidth: PhotoCropMetrics.frameLine)
           .frame(width: selected.width, height: selected.height)
           .position(x: selected.midX, y: selected.midY)
+        if circular {
+          Circle().stroke(.white, lineWidth: PhotoCropMetrics.frameLine)
+            .frame(width: selected.width, height: selected.height)
+            .position(x: selected.midX, y: selected.midY)
+        }
         Path { path in
           for fraction in [CGFloat(1) / 3, CGFloat(2) / 3] {
             let x = selected.minX + selected.width * fraction

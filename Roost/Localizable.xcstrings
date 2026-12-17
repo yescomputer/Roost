@@ -9285,22 +9285,6 @@
         }
       }
     },
-    "Horizontal position": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Horizontal position"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "水平位置"
-          }
-        }
-      }
-    },
     "Host": {
       "localizations": {
         "en": {
@@ -11237,18 +11221,18 @@
         }
       }
     },
-    "Loading profile": {
+    "Loading profile…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loading profile"
+            "value": "Loading profile…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在读取资料"
+            "value": "正在读取资料…"
           }
         }
       }
@@ -20845,18 +20829,18 @@
         }
       }
     },
-    "Saving list banner": {
+    "Saving list banner…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saving list banner"
+            "value": "Saving list banner…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在保存列表横幅"
+            "value": "正在保存列表横幅…"
           }
         }
       }
@@ -20893,18 +20877,18 @@
         }
       }
     },
-    "Saving profile": {
+    "Saving profile…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saving profile"
+            "value": "Saving profile…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在保存资料"
+            "value": "正在保存资料…"
           }
         }
       }
@@ -28781,22 +28765,6 @@
         }
       }
     },
-    "Vertical position": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vertical position"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "垂直位置"
-          }
-        }
-      }
-    },
     "Video": {
       "localizations": {
         "en": {
@@ -30873,22 +30841,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已是最新版本。"
-          }
-        }
-      }
-    },
-    "Zoom": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zoom"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "缩放"
           }
         }
       }

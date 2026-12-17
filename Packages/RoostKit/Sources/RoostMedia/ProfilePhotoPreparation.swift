@@ -7,21 +7,6 @@ import UniformTypeIdentifiers
 /// Local static-photo preparation policy. These budgets do not describe X's image limits.
 public enum ProfilePhotoPreparation {
   public static let maximumPreparedBytes = 5_000_000
-  public static func crop(
-    _ source: PhotoEditSource, slot: ProfileImageSlot,
-    horizontal: Double, vertical: Double, zoom: Double
-  ) throws -> MediaPhotoCrop {
-    guard (0...1).contains(horizontal), (0...1).contains(vertical), (1...4).contains(zoom)
-    else { throw MediaEditError.invalidSelection }
-    let aspect = slot == .avatar ? 1.0 : 3.0
-    let sourceAspect = Double(source.width) / Double(source.height)
-    let width = min(1, aspect / sourceAspect) / zoom
-    let height = min(1, sourceAspect / aspect) / zoom
-    return MediaPhotoCrop(
-      x: horizontal * (1 - width), y: vertical * (1 - height),
-      width: width, height: height, sourceWidth: source.width, sourceHeight: source.height,
-      sourceOrientation: source.orientation)
-  }
   /// One decode of the original, the crop and scale in memory, and one metadata-free PNG
   /// encode; nothing intermediate is written or read back.
   public static func prepare(

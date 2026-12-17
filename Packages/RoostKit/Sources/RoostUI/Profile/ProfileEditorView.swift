@@ -55,7 +55,7 @@ struct ProfileEditorView: View {
                     if let url = URL(string: baseline.banner),
                       let resource = try? ImageVariantResolver.resolve(url)
                     {
-                      MediaPreviewTile(aspectRatio: 3) {
+                      MediaPreviewTile(aspectRatio: EntityHeaderMetrics.bannerAspectRatio) {
                         RemoteImage(
                           request: ImageRequest(
                             resource: resource, access: .account(model.owner),
@@ -67,8 +67,13 @@ struct ProfileEditorView: View {
                       url: URL(string: baseline.avatar), owner: model.owner,
                       images: images, environment: environment, diameter: ReadingStyle.profileAvatar
                     )
-                    .padding(3).background(.background, in: Circle())
-                    .padding(.top, baseline.banner.isEmpty ? 0 : -40)
+                    // The ring is the row's own colour, as on the page it is the page's.
+                    .padding(EntityHeaderMetrics.pictureRing)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
+                    .padding(
+                      .top,
+                      baseline.banner.isEmpty
+                        ? 0 : -(ReadingStyle.profileAvatar / 2 + EntityHeaderMetrics.pictureRing))
                     // The row has no inset so the banner reaches the edges; the avatar keeps it.
                     .padding(.leading, ReadingStyle.pageInset)
                     .accessibilityIdentifier("profile-edit-avatar-preview")
@@ -97,26 +102,34 @@ struct ProfileEditorView: View {
           #endif
           // The four texts form one group, each named above its field.
           Section {
-            field("Name", count: count(model.fields.name, maximum: 50, field: .name)) {
+            field("Name", text: model.fields.name, limit: 50, field: .name) {
               TextField("Name", text: $model.fields.name).focused($focused, equals: .name)
                 .accessibilityIdentifier("profile-edit-name")
             }
-            field("Bio", count: count(model.fields.bio, maximum: 160, field: .bio)) {
+            field("Bio", text: model.fields.bio, limit: 160, field: .bio) {
               TextField("Bio", text: $model.fields.bio, axis: .vertical).lineLimit(3...8).focused(
                 $focused, equals: .bio
               ).accessibilityIdentifier("profile-edit-bio")
             }
-            field(
-              "Location", count: count(model.fields.location, maximum: 30, field: .location)
-            ) {
+            field("Location", text: model.fields.location, limit: 30, field: .location) {
               TextField("Location", text: $model.fields.location).focused(
                 $focused, equals: .location
               ).accessibilityIdentifier("profile-edit-location")
             }
-            field("Website", count: count(model.fields.website, maximum: 100, field: .website)) {
+            field("Website", text: model.fields.website, limit: 100, field: .website) {
               websiteField.focused($focused, equals: .website)
             }
-          }.disabled(!model.canEditFields)
+          } footer: {
+            // Why the profile cannot be saved, where every editor says it.
+            if !ProfileEditValidation.valid(model.fields), model.canEditFields {
+              StatusRow(
+                tone: .failure,
+                Text("Check the field lengths and enter a complete http or https website address.")
+              )
+              .accessibilityIdentifier("profile-edit-validation")
+            }
+          }
+          .disabled(!model.canEditFields)
           if let birthdate = model.baseline?.birthdate {
             // X limits birth date changes, so the date and its audiences are shown, not edited.
             Section {
@@ -137,10 +150,6 @@ struct ProfileEditorView: View {
                 "Birth date editing is unavailable because X limits changes. Your saved date and visibility are preserved."
               ).accessibilityIdentifier("profile-birthday-read-only")
             }
-          }
-          if !ProfileEditValidation.valid(model.fields), model.canEditFields {
-            Text("Check the field lengths and enter a complete http or https website address.")
-              .foregroundStyle(.secondary)
           }
         }
       }
@@ -211,28 +220,21 @@ struct ProfileEditorView: View {
         .accessibilityIdentifier("profile-edit-website")
     #endif
   }
-  /// One text of the profile, named above its field, with its length near the limit.
-  private func field<Input: View, Count: View>(
-    _ title: LocalizedStringKey, count: Count, @ViewBuilder input: () -> Input
+  /// One text of the profile in the shared editor field, its length counted as X counts it.
+  private func field<Input: View>(
+    _ title: LocalizedStringKey, text: String, limit: Int, field: Field,
+    @ViewBuilder input: () -> Input
   ) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text(title).font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
-      input()
-      count
-    }
-    .padding(.vertical, 2)
-  }
-  @ViewBuilder private func count(_ text: String, maximum: Int, field: Field) -> some View {
-    if focused == field || text.utf16.count >= maximum - 10 {
-      Text("\(text.utf16.count) / \(maximum) characters").font(.caption).foregroundStyle(.secondary)
-    }
+    EditorField(
+      title: title, count: text.utf16.count, limit: limit, focused: focused == field,
+      input: input)
   }
   @ViewBuilder private var status: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
       switch model.phase {
-      case .loading: StatusRow(working: Text("Loading profile"))
+      case .loading: StatusRow(working: Text("Loading profile…"))
       case .ready: EmptyView()
-      case .saving: StatusRow(working: Text("Saving profile"))
+      case .saving: StatusRow(working: Text("Saving profile…"))
       case .saved:
         StatusRow(tone: .success, Text("Profile saved and confirmed"))
           .accessibilityIdentifier("profile-edit-saved")
@@ -263,9 +265,9 @@ struct ProfileEditorView: View {
             "The previous save has an unknown result. Read the current profile before starting another edit."
           ))
         Button("Read and use current profile") { Task { await model.useCurrent() } }
-          .accessibilityIdentifier("profile-edit-confirm-current")
+          .font(.footnote).accessibilityIdentifier("profile-edit-confirm-current")
       }
-    }.font(.callout)
+    }
   }
   private var reload: RetryAction {
     RetryAction(title: "Reload profile") { Task { await model.load() } }

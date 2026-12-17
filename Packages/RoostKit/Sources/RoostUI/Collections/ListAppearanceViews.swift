@@ -77,7 +77,7 @@ struct ListBannerNotice: View {
   @State private var confirmingCurrent = false
   var body: some View {
     Group {
-      if model.busy.contains(listID) { StatusRow(working: Text("Saving list banner")) }
+      if model.busy.contains(listID) { StatusRow(working: Text("Saving list banner…")) }
       if case .confirmed = model.states[listID]?.bannerResult?.outcome {
         StatusRow(tone: .success, Text("Banner saved")).accessibilityIdentifier("list-banner-saved")
       } else {

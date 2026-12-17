@@ -55,8 +55,9 @@ nonisolated struct ListEditorValidation: Equatable, Sendable {
     let manager: ListManagementModel
     let completed: (ListSummary) -> Void
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.socialActions.listAppearance) private var appearance
+    private enum Field: Hashable { case name, description }
+    @FocusState private var focused: Field?
     @State private var editingBanner = false
     @State private var details: ListDetails
     @State private var ready = false
@@ -97,13 +98,6 @@ nonisolated struct ListEditorValidation: Equatable, Sendable {
     var body: some View {
       NavigationStack {
         Form {
-          if loading { StatusRow(working: Text("Reading the latest list…")) }
-          if let readProblem {
-            StatusRow(tone: .failure, Text(readProblem), retry: readRetry)
-          } else if let readRetry {
-            Button(readRetry.title, action: readRetry.perform)
-              .disabled(readRetry.disabled).accessibilityIdentifier("list-read-latest")
-          }
           if manager.error == .uncertainCreation {
             Section {
               Button("Check your lists") {
@@ -137,46 +131,28 @@ nonisolated struct ListEditorValidation: Equatable, Sendable {
           }
           let validation = ListEditorValidation.evaluate(details)
           Section {
-            // Each count trails its own field at ordinary sizes and stacks at accessibility sizes
-            // so neither the field nor the counter truncates.
-            if dynamicType.isAccessibilitySize {
-              VStack(alignment: .leading, spacing: 4) {
-                TextField("Name", text: $details.name)
-                  .accessibilityIdentifier("list-edit-name")
-                fieldCount(
-                  validation.nameCount, limit: ListEditorValidation.nameLimit,
-                  overLimit: validation.nameOverLimit, identifier: "list-edit-name-count")
-              }
-              VStack(alignment: .leading, spacing: 4) {
-                TextField("Description", text: $details.description, axis: .vertical)
-                  .lineLimit(3...8).accessibilityIdentifier("list-edit-description")
-                fieldCount(
-                  validation.descriptionCount, limit: ListEditorValidation.descriptionLimit,
-                  overLimit: validation.descriptionOverLimit,
-                  identifier: "list-edit-description-count")
-              }
-            } else {
-              HStack(alignment: .firstTextBaseline) {
-                TextField("Name", text: $details.name)
-                  .accessibilityIdentifier("list-edit-name")
-                fieldCount(
-                  validation.nameCount, limit: ListEditorValidation.nameLimit,
-                  overLimit: validation.nameOverLimit, identifier: "list-edit-name-count")
-              }
-              HStack(alignment: .lastTextBaseline) {
-                TextField("Description", text: $details.description, axis: .vertical)
-                  .lineLimit(3...8).accessibilityIdentifier("list-edit-description")
-                fieldCount(
-                  validation.descriptionCount, limit: ListEditorValidation.descriptionLimit,
-                  overLimit: validation.descriptionOverLimit,
-                  identifier: "list-edit-description-count")
-              }
+            // Named above, counted below, as the profile editor's texts are.
+            EditorField(
+              title: "Name", count: validation.nameCount, limit: ListEditorValidation.nameLimit,
+              focused: focused == .name, countIdentifier: "list-edit-name-count"
+            ) {
+              TextField("Name", text: $details.name).focused($focused, equals: .name)
+                .accessibilityIdentifier("list-edit-name")
+            }
+            EditorField(
+              title: "Description", count: validation.descriptionCount,
+              limit: ListEditorValidation.descriptionLimit, focused: focused == .description,
+              countIdentifier: "list-edit-description-count"
+            ) {
+              TextField("Description", text: $details.description, axis: .vertical)
+                .lineLimit(3...8).focused($focused, equals: .description)
+                .accessibilityIdentifier("list-edit-description")
             }
             Toggle("Private", isOn: $details.isPrivate).accessibilityIdentifier("list-edit-private")
           } footer: {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
               if !validation.issues.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: ReadingStyle.inlineGap) {
                   ForEach(validation.issues, id: \.self) { issue in
                     StatusRow(tone: .failure, Text(validationMessage(issue)))
                   }
@@ -218,6 +194,21 @@ nonisolated struct ListEditorValidation: Equatable, Sendable {
                 .disabled(!ready || working || manager.cooldown.waiting)
                 .accessibilityIdentifier("list-edit-delete")
             }
+          }
+        }
+        // Reading the list before editing reports in the editors' bottom status bar.
+        .pageStatusBars(edge: .bottom) {
+          if loading || readProblem != nil || readRetry != nil {
+            VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+              if loading { StatusRow(working: Text("Reading the latest list…")) }
+              if let readProblem {
+                StatusRow(tone: .failure, Text(readProblem), retry: readRetry)
+              } else if let readRetry {
+                Button(readRetry.title, action: readRetry.perform).font(.footnote)
+                  .disabled(readRetry.disabled).accessibilityIdentifier("list-read-latest")
+              }
+            }
+            .pageStatusBarLayout()
           }
         }
         .navigationTitle(list == nil ? "Create list" : "Edit list")
@@ -273,17 +264,6 @@ nonisolated struct ListEditorValidation: Equatable, Sendable {
           }
         }
       }
-    }
-
-    private func fieldCount(
-      _ count: Int, limit: Int, overLimit: Bool, identifier: String
-    ) -> some View {
-      Text(verbatim: "\(count) / \(limit)")
-        .font(.caption)
-        .foregroundStyle(overLimit ? .red : .secondary)
-        .monospacedDigit()
-        .fixedSize()
-        .accessibilityIdentifier(identifier)
     }
 
     private func validationMessage(_ issue: ListEditorValidationIssue) -> LocalizedStringKey {

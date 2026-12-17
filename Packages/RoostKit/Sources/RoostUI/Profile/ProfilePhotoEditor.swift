@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Observation
 import RoostDomain
@@ -117,9 +118,10 @@ nonisolated enum ProfilePhotoEditorWork {
   var source: PhotoEditSource?
   var file: URL?
   var mediaType: String?
-  var horizontal = 0.5
-  var vertical = 0.5
-  var zoom = 1.0
+  /// The kept part of the photo in the upright source's unit square, at the slot's ratio.
+  var selection = CGRect(x: 0, y: 0, width: 1, height: 1)
+  /// The slot the editor crops for; a new photo starts with its largest centred crop.
+  var slot = ProfileImageSlot.avatar
   var preparing = false
   var saving = false
   var failed = false
@@ -141,10 +143,11 @@ nonisolated enum ProfilePhotoEditorWork {
   }
 
   func crop(for slot: ProfileImageSlot) -> MediaPhotoCrop? {
-    guard let source else { return nil }
-    return try? ProfilePhotoPreparation.crop(
-      source, slot: slot,
-      horizontal: horizontal, vertical: vertical, zoom: zoom)
+    guard let source, selection.width > 0, selection.height > 0 else { return nil }
+    return MediaPhotoCrop(
+      x: selection.minX, y: selection.minY, width: selection.width,
+      height: selection.height, sourceWidth: source.width, sourceHeight: source.height,
+      sourceOrientation: source.orientation)
   }
 
   @discardableResult
@@ -291,9 +294,11 @@ nonisolated enum ProfilePhotoEditorWork {
     file = staged.file
     mediaType = staged.mediaType
     failed = false
-    horizontal = 0.5
-    vertical = 0.5
-    zoom = 1
+    selection =
+      PhotoCropGeometry(source: CGSize(width: staged.preview.width, height: staged.preview.height))
+      .preset(
+        slot == .avatar ? .square : .banner, within: CGRect(x: 0, y: 0, width: 1, height: 1))
+      ?? .zero
     if let previous { scheduleRemoval(previous) }
   }
 
@@ -336,47 +341,31 @@ nonisolated enum ProfilePhotoEditorWork {
             PhotosPicker(selection: $picked, matching: .images, preferredItemEncoding: .current) {
               Label("Choose photo", systemImage: "photo")
             }.accessibilityIdentifier("profile-photo-library")
-            Button("Choose file") { importing = true }.accessibilityIdentifier("profile-photo-file")
+            Button("Choose file", systemImage: "folder") { importing = true }
+              .accessibilityIdentifier("profile-photo-file")
           }.disabled(busy)
-          if let source = session.source, let image = previews.image(for: source), let crop {
-            Section("Preview") {
-              Image(uiImage: image).resizable().scaledToFit()
-                .overlay {
-                  GeometryReader { geometry in
-                    Rectangle().stroke(.white, lineWidth: 3).shadow(color: .black, radius: 1)
-                      .frame(
-                        width: geometry.size.width * crop.width,
-                        height: geometry.size.height * crop.height
-                      )
-                      .position(
-                        x: geometry.size.width * (crop.x + crop.width / 2),
-                        y: geometry.size.height * (crop.y + crop.height / 2))
-                  }.allowsHitTesting(false)
-                }.accessibilityIdentifier("profile-photo-preview")
-              slider("Horizontal position", value: $session.horizontal, range: 0...1)
-              slider("Vertical position", value: $session.vertical, range: 0...1)
-              slider("Zoom", value: $session.zoom, range: 1...4)
-              Text("Only the selected crop is uploaded. Image metadata is removed.")
+          if let source = session.source, let image = previews.image(for: source) {
+            // The same direct crop as a list's banner; an avatar shows the circle it becomes.
+            Section {
+              PhotoCropCanvas(
+                image: image, sourceSize: CGSize(width: source.width, height: source.height),
+                aspect: slot == .avatar ? .square : .banner, selection: $session.selection,
+                circular: slot == .avatar
+              )
+              .accessibilityIdentifier("profile-photo-preview")
+              Text("Drag the corners or edges to crop. Drag inside the frame to move it.")
                 .font(.footnote).foregroundStyle(.secondary)
-            }.disabled(busy)
+            } header: {
+              Text("Preview")
+            } footer: {
+              Text("Only the selected crop is uploaded. Image metadata is removed.")
+            }
+            .disabled(busy)
           }
-          if session.preparing { StatusRow(working: Text("Preparing edited media…")) }
-          if model.busy { StatusRow(working: Text("Saving profile")) }
-          if session.failed {
-            StatusRow(
-              tone: .failure,
-              Text("This photo could not be prepared. Choose a static photo and try again."))
-          }
-          if model.phase == .uncertain || model.phase == .unavailable || model.phase == .changed {
-            StatusRow(
-              tone: model.phase == .unavailable ? .failure : .unknown,
-              Text(
-                "Return to the profile editor to review the current profile before another save."))
-          } else if model.phase == .notSaved {
-            StatusRow(
-              tone: .failure,
-              Text("The profile was not saved. Your edits are kept; try saving again."))
-          }
+        }
+        // An editor's status sits in a bar over the bottom edge, as the profile editor's does.
+        .pageStatusBars(edge: .bottom) {
+          status
         }
         .navigationTitle(
           slot == .avatar ? String(localized: "Edit avatar") : String(localized: "Edit banner")
@@ -423,19 +412,38 @@ nonisolated enum ProfilePhotoEditorWork {
           }
         }
         .onChange(of: model.phase) { if model.phase == .saved { dismiss() } }
+        .onAppear { session.slot = slot }
         .onDisappear { session.close() }
+      }
+    }
+    @ViewBuilder private var status: some View {
+      if session.preparing || model.busy || session.failed || model.phase == .uncertain
+        || model.phase == .unavailable || model.phase == .changed || model.phase == .notSaved
+      {
+        VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+            if session.preparing { StatusRow(working: Text("Preparing edited media…")) }
+            if model.busy { StatusRow(working: Text("Saving profile…")) }
+            if session.failed {
+              StatusRow(
+                tone: .failure,
+                Text("This photo could not be prepared. Choose a static photo and try again."))
+            }
+            if model.phase == .uncertain || model.phase == .unavailable || model.phase == .changed {
+              StatusRow(
+                tone: model.phase == .unavailable ? .failure : .unknown,
+                Text(
+                  "Return to the profile editor to review the current profile before another save."))
+            } else if model.phase == .notSaved {
+              StatusRow(
+                tone: .failure,
+                Text("The profile was not saved. Your edits are kept; try saving again."))
+            }
+        }
+        .pageStatusBarLayout()
       }
     }
     private var busy: Bool { session.preparing || session.saving || model.busy }
     private var crop: MediaPhotoCrop? { session.crop(for: slot) }
-    private func slider(
-      _ label: LocalizedStringKey, value: Binding<Double>, range: ClosedRange<Double>
-    ) -> some View {
-      VStack(alignment: .leading) {
-        Text(label)
-        Slider(value: value, in: range)
-      }
-    }
     private func save() {
       session.save(slot: slot) { prepared in
         await model.saveImage(.photo(slot: slot, file: prepared))

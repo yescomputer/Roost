@@ -69,14 +69,13 @@ struct AccountAboutView: View {
             Link("Learn more", destination: link).accessibilityIdentifier(
               "profile-about-learn-more")
           }
-          if !value.hasDisplayDetails {
-            InlineState(empty: Text("No account details provided."))
-              .accessibilityIdentifier("profile-about-empty")
-          }
         }
       }
       .overlay {
-        if model.value == nil {
+        if let value = model.value, !value.hasDisplayDetails {
+          PageState(empty: Text("No account details provided."), systemImage: "info.circle")
+            .accessibilityIdentifier("profile-about-empty")
+        } else if model.value == nil {
           if model.failed {
             PageState(failure: Text("Could not read account details."), retry: retry)
               .accessibilityIdentifier("profile-about-error")
@@ -86,13 +85,19 @@ struct AccountAboutView: View {
         }
       }
       .navigationTitle("About this account")
+      #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+      #endif
       .toolbar {
         ToolbarItem(placement: .confirmationAction) {
           ModalDoneButton { dismiss() }.accessibilityIdentifier("profile-about-done")
         }
       }
       .task { await model.load() }.onDisappear { model.stop() }
-    }.accessibilityIdentifier("profile-about")
+    }
+    // A short list of facts: half height first, as the other light sheets open.
+    .presentationDetents([.medium, .large])
+    .accessibilityIdentifier("profile-about")
   }
   private var retry: RetryAction {
     RetryAction(identifier: "profile-about-retry") { Task { await model.load() } }
@@ -102,7 +107,6 @@ struct AccountAboutView: View {
 struct ProfileFollowingContextView: View {
   let owner: AccountRef
   let user: UserIdentity
-  @Environment(\.dynamicTypeSize) private var dynamicType
   @Environment(\.timelinePageVisible) private var active
   @Environment(\.socialActions.profileFollowingContexts) private var contexts
   @Environment(\.openRoute) private var openRoute
@@ -134,8 +138,9 @@ struct ProfileFollowingContextView: View {
             Text("Followed by \(names(closing: true))")
           }
         }.lineLimit(2)
-          .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
-          .contentShape(Rectangle())
+          .frame(maxWidth: .infinity, alignment: .leading)
+          // The target hangs into the header's spacing, so the line keeps its own height.
+          .overhangingTarget()
         Group {
           if let openRoute {
             Button {
@@ -150,8 +155,6 @@ struct ProfileFollowingContextView: View {
           }
         }
         .buttonStyle(.plain).font(.footnote).foregroundStyle(.secondary)
-        // The target hangs into the header's spacing, so the line keeps about its own height.
-        .padding(.vertical, dynamicType.isAccessibilitySize ? 0 : -10)
         .accessibilityIdentifier("profile-followed-by")
       }
     }.task(id: active ? target : nil) {

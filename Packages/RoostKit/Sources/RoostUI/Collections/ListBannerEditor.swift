@@ -554,7 +554,7 @@ nonisolated enum ListBannerEditorWork {
             PhotosPicker(selection: $picked, matching: .images, preferredItemEncoding: .current) {
               Label("Choose photo", systemImage: "photo")
             }.accessibilityIdentifier("list-banner-photo-library")
-            Button("Choose file") { importing = true }
+            Button("Choose file", systemImage: "folder") { importing = true }
               .accessibilityIdentifier("list-banner-photo-file")
           }.disabled(busy)
           if let source = session.source, let image = previews.image(for: source) {
@@ -566,16 +566,22 @@ nonisolated enum ListBannerEditorWork {
                 .font(.footnote).foregroundStyle(.secondary)
             }.disabled(busy)
           }
-          if session.preparing { StatusRow(working: Text("Preparing edited media…")) }
-          if session.failed {
-            StatusRow(
-              tone: .failure,
-              Text("This photo could not be prepared. Choose a static photo and try again."))
+        }
+        // An editor's status sits in a bar over the bottom edge, as the profile editor's does.
+        .pageStatusBars(edge: .bottom) {
+          VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+            if session.preparing { StatusRow(working: Text("Preparing edited media…")) }
+            if session.failed {
+              StatusRow(
+                tone: .failure,
+                Text("This photo could not be prepared. Choose a static photo and try again."))
+            }
+            ListBannerNotice(listID: listID, model: model)
+            if session.cleanupFailed || model.fileCleanupFailed {
+              StatusRow(tone: .failure, Text("Temporary banner files could not be removed."))
+            }
           }
-          ListBannerNotice(listID: listID, model: model)
-          if session.cleanupFailed || model.fileCleanupFailed {
-            StatusRow(tone: .failure, Text("Temporary banner files could not be removed."))
-          }
+          .pageStatusBarLayout()
         }
         .navigationTitle(
           String(localized: "Edit list banner")

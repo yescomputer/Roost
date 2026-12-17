@@ -191,9 +191,7 @@
     @Environment(\.timelinePageVisible) private var active
     @Environment(\.socialActions.listManagement) private var listManagement
     @State private var showingTopics = false
-    @State private var topicNoticeDismissed = false
     @State private var stripHeight: CGFloat = 0
-    @State private var topicNoticeHeight: CGFloat = 0
     @State private var retention: HomeSegmentRetentionPolicy
     @State private var stripBridge = HomeStripBridge()
     @State private var keyboardSelection = ReadingKeyboardSelection()
@@ -277,9 +275,6 @@
     private var activeResolution: HomeSegmentQueryResolution {
       resolveQuery(for: selectedFeed)
     }
-    private var showsTopicFallbackNotice: Bool {
-      activeResolution.usesTopicFallback && !topicNoticeDismissed
-    }
     private var activeNavigationQuery: QueryIdentity? {
       guard let query = activeResolution.query else { return nil }
       if query.timeline == .list,
@@ -317,15 +312,11 @@
             retention.recordAnchor(
               stripBridge.currentActiveAnchor(), for: previous, account: old.account)
           }
-          let result = retention.synchronize(
+          _ = retention.synchronize(
             account: new.account,
             selected: new.selected,
             availablePinIDs: Set(new.pinIDs),
             hidesForYou: new.hidesForYou)
-          if result.accountChanged {
-            topicNoticeDismissed = false
-            topicNoticeHeight = 0
-          }
           if let query = activeResolution.query {
             keyboardSelection.select(query, owner: account)
           }
@@ -333,11 +324,6 @@
         .onChange(of: activeResolution.query) {
           if let query = activeResolution.query {
             keyboardSelection.select(query, owner: account)
-          }
-        }
-        .onChange(of: showsTopicFallbackNotice) {
-          if !showsTopicFallbackNotice, topicNoticeHeight != 0 {
-            topicNoticeHeight = 0
           }
         }
         // Hidden Topics covers Home as any sheet does: reads stay active under it.
@@ -379,17 +365,10 @@
             // `TimelinePageView`, and keeps the material mounted to avoid mid-scroll blur churn.
             .modifier(HomeStripChromeSurface(account: account))
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-          if showsTopicFallbackNotice {
-            topicNotice
-              .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
-                let next = HomeScrollControllerMetrics.sanitizedInsetHeight(height)
-                if abs(topicNoticeHeight - next) > 0.5 {
-                  topicNoticeHeight = next
-                }
-              }
-          }
-        }
+        // The scene's one bottom notice host shows the topic fallback notice, after any
+        // newer notice, so two banners never stack.
+        .preference(
+          key: HomeTopicFallbackNoticeKey.self, value: activeResolution.usesTopicFallback)
     }
 
     private var strip: some View {
@@ -460,10 +439,7 @@
             environment: mediaEnvironment, seen: seen
           )
           .ownsNavigationChrome(false)
-          .extraSafeAreaInsets(
-            top: stripHeight,
-            bottom: isSelected && showsTopicFallbackNotice ? topicNoticeHeight : 0
-          )
+          .extraSafeAreaInsets(top: stripHeight)
           .hardTopScrollEdge(true)
           .initialViewportFallback(
             retention.savedAnchor(for: entry.instance.feed, account: account)
@@ -489,16 +465,6 @@
         communitySort: preferences.communitySort(for: account),
         homeQuery: { preferences.homeQuery(for: account, sort: $0) },
         homeFallbackQuery: { preferences.homeFallbackQuery(for: account, sort: $0) })
-    }
-
-    private var topicNotice: some View {
-      FeedbackBanner(
-        message: String(
-          localized: "Saved topic choices could not be read, so hidden topics may show."),
-        action: .init(title: "Retry", perform: { preferences.retryAccount() }),
-        tone: .unknown, dismiss: { topicNoticeDismissed = true }
-      )
-      .accessibilityIdentifier("home-topic-choices-unavailable")
     }
 
     private var feeds: [FeedStrip<HomeFeed>.Item] {
@@ -566,6 +532,30 @@
             .accessibilityHidden(true)
         }
         .animation(reduceMotion ? nil : ReadingStyle.fade, value: barsHidden)
+    }
+  }
+
+  /// Whether Home shows For You without the saved topic choices, which the scene's notice host
+  /// reports at the lowest priority.
+  struct HomeTopicFallbackNoticeKey: SwiftUI.PreferenceKey {
+    nonisolated static let defaultValue = false
+    nonisolated static func reduce(value: inout Bool, nextValue: () -> Bool) {
+      value = value || nextValue()
+    }
+  }
+
+  /// Home's For You is shown without the saved topic choices, so hidden topics may appear.
+  struct HomeTopicFallbackNotice: View {
+    let retry: () -> Void
+    let dismiss: () -> Void
+    var body: some View {
+      FeedbackBanner(
+        message: String(
+          localized: "Saved topic choices could not be read, so hidden topics may show."),
+        action: .init(title: "Retry", perform: retry),
+        tone: .unknown, dismiss: dismiss
+      )
+      .accessibilityIdentifier("home-topic-choices-unavailable")
     }
   }
 #endif

@@ -3478,13 +3478,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Refreshing…"
+            "value": "Checking account status…"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在刷新…"
+            "value": "正在检查账号状态…"
           }
         }
       }
@@ -6725,22 +6725,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "放弃更改"
-          }
-        }
-      }
-    },
-    "Discard changes to the order?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Discard changes to the order?"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "放弃对顺序的更改？"
           }
         }
       }
@@ -19176,7 +19160,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "报告不可用"
+            "value": "无法举报"
           }
         }
       }
@@ -19208,7 +19192,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "举报账号：%@"
+            "value": "使用账号：%@"
           }
         }
       }
@@ -31081,6 +31065,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "hardlabor.ai 当前限制请求，请稍后再试。"
+          }
+        }
+      }
+    },
+    "hardlabor.ai list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hardlabor.ai list"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hardlabor.ai 名单"
           }
         }
       }

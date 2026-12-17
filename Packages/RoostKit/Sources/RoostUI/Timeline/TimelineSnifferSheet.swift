@@ -103,9 +103,10 @@
                     selected ? readingAccent.opacity(0.16) : Color.secondary.opacity(0.1))
                 )
                 .foregroundStyle(selected ? readingAccent : Color.primary)
+                // A plain button answers taps on its label only, so the 44 pt target is there.
+                .frame(minHeight: ReadingStyle.minimumTap).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .frame(minHeight: ReadingStyle.minimumTap)
             .accessibilityIdentifier("sniffer-preset-" + item.rawValue)
           }
         }

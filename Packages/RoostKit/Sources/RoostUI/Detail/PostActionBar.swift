@@ -182,7 +182,7 @@ struct PostActionBar: View {
   private func shareAction(url: URL, alignment: PostActionAlignment) -> some View {
     ShareLink(item: url) {
       Label("Share post", systemImage: "square.and.arrow.up").labelStyle(.iconOnly)
-        .foregroundStyle(Self.iconColor)
+        .font(.system(PostActionBarGeometry.iconStyle)).foregroundStyle(Self.iconColor)
         .frame(
           minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap,
           alignment: alignment.frameAlignment
@@ -295,7 +295,8 @@ struct PostActionBar: View {
     alignment: PostActionAlignment = .leading
   ) -> some View {
     HStack(spacing: 4) {
-      Image(systemName: systemImage).font(.body).foregroundStyle(tint ?? Self.iconColor)
+      Image(systemName: systemImage).font(.system(PostActionBarGeometry.iconStyle))
+        .foregroundStyle(tint ?? Self.iconColor)
         .accessibilityHidden(true)
       if let count, count != 0 {
         Text(displayCount(count)).monospacedDigit()

@@ -206,7 +206,8 @@
     let service: AccountService
     /// Settings pages leave reading/write failures to the pages where they happened.
     var includeWriteFailures = true
-    @ViewBuilder let publicationNotice: () -> PublicationNotice
+    /// The shell's notices, then `fallback` (Home's topic notice) when none of them shows.
+    @ViewBuilder let publicationNotice: (_ fallback: HomeTopicFallbackNotice?) -> PublicationNotice
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.readingServices.preferences) private var preferences
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -217,6 +218,9 @@
     @State private var retriedFollow: FollowTarget?
     @State private var retryReadFailed = false
     @State private var retryTask: Task<Void, Never>?
+    @State private var topicFallback = false
+    /// The account whose topic notice was dismissed; another account shows its own again.
+    @State private var topicNoticeDismissed: AccountRef?
     private var current: Bool {
       scope.valid && scenePhase == .active && service.current?.isAccountVisible(account.id) == true
         && service.current?.accounts.contains { $0.reference == account && $0.status == .ready }
@@ -234,7 +238,7 @@
               if hasWriteFailure {
                 writeFailureNotice
               } else {
-                publicationNotice()
+                publicationNotice(topicFallbackNotice)
               }
             }
             // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
@@ -247,6 +251,7 @@
                 actions: actions, collections: collections, account: account))
           }
         }
+        .onPreferenceChange(HomeTopicFallbackNoticeKey.self) { topicFallback = $0 }
         // A change X did not confirm rolls back with one error tap, from the visible page only.
         .sensoryFeedback(.error, trigger: actions.interactions.failureFeedback) { old, new in
           new > old && current && includeWriteFailures && preferences?.haptics != false
@@ -257,6 +262,12 @@
           retryTask?.cancel()
           retryTask = nil
         }
+    }
+    private var topicFallbackNotice: HomeTopicFallbackNotice? {
+      guard topicFallback, topicNoticeDismissed != account, let preferences else { return nil }
+      let account = account
+      return HomeTopicFallbackNotice(
+        retry: { preferences.retryAccount() }, dismiss: { topicNoticeDismissed = account })
     }
     /// Whether a write-failure banner is active for the account, apart from page lifetime.
     static func hasWriteNotice(

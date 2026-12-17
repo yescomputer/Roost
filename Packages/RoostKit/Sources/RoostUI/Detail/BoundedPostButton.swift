@@ -159,11 +159,12 @@
   }
 
   class BoundedPostControl: UIButton {
-    private static let symbolConfiguration = UIImage.SymbolConfiguration(textStyle: .body)
+    private static let symbolConfiguration = UIImage.SymbolConfiguration(
+      textStyle: PostActionBarGeometry.iconUIStyle)
     /// A reading link's symbol is as quiet as its title beside it.
     private static let readingConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote)
     private static let emphasizedConfiguration = UIImage.SymbolConfiguration(
-      textStyle: .body
+      textStyle: PostActionBarGeometry.iconUIStyle
     ).applying(UIImage.SymbolConfiguration(weight: .bold))
     /// Shown on the symbol's corner while a slow write waits; the app's clock means history.
     static let pendingBadge = "ellipsis.circle.fill"

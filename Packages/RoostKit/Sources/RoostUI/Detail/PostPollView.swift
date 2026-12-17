@@ -149,13 +149,9 @@ struct PostPollView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
               }
-              // The same card as a result row, so the choices stay put when results are shown.
-              .padding(10).frame(minHeight: ReadingStyle.minimumTap)
-              .background(
-                .quaternary.opacity(0.5),
-                in: RoundedRectangle(cornerRadius: ReadingStyle.controlRadius)
-              )
-              .contentShape(RoundedRectangle(cornerRadius: ReadingStyle.controlRadius))
+              .pollChoiceCard()
+              .background(.quaternary.opacity(PollChoiceCard.fill), in: PollChoiceCard.shape)
+              .contentShape(PollChoiceCard.shape)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("poll-select-" + choice.id)
@@ -345,17 +341,17 @@ struct PostPollView: View {
         }
       }
     }
-    .padding(.horizontal, 10).padding(.vertical, 7)
+    .pollChoiceCard()
     .frame(maxWidth: .infinity, alignment: .leading)
     .background {
       GeometryReader { geometry in
         ZStack(alignment: .leading) {
-          Rectangle().fill(.quaternary.opacity(0.35))
+          Rectangle().fill(.quaternary.opacity(PollChoiceCard.fill))
           if let fraction {
             Rectangle().fill(readingAccent.opacity(leading ? 0.28 : 0.14))
               .frame(width: geometry.size.width * (barsShown ? fraction : 0))
           }
-        }.clipShape(RoundedRectangle(cornerRadius: ReadingStyle.controlRadius))
+        }.clipShape(PollChoiceCard.shape)
       }
     }
     .onAppear {
@@ -393,5 +389,20 @@ struct PostPollView: View {
       aspect = 1
     }
     return min(260, max(100, width / max(0.25, aspect)))
+  }
+}
+
+/// A choice is one card before and after voting: the same padding, height, fill and corner, so
+/// the rows stay put when results replace the choices. Inside the poll's card, its corner is
+/// concentric with the card's.
+nonisolated enum PollChoiceCard {
+  static let padding: CGFloat = 10
+  static let fill: Double = 0.4
+  static var shape: RoundedRectangle { RoundedRectangle(cornerRadius: ReadingStyle.concentric()) }
+}
+
+extension View {
+  fileprivate func pollChoiceCard() -> some View {
+    padding(PollChoiceCard.padding).frame(minHeight: ReadingStyle.minimumTap)
   }
 }

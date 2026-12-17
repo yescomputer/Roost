@@ -166,7 +166,7 @@ struct FilterSettingsView: View {
         }
       }
     } header: {
-      Text(verbatim: "hard-labor")
+      Text("hardlabor.ai list")
     } footer: {
       Text(
         "Collapses posts and replies from accounts on the hardlabor.ai list behind a notice you can tap to show. While on, Roost fetches the public handle list about once a day; nothing from your X account is sent."

@@ -343,7 +343,7 @@
           )
           .safeAreaInset(edge: .bottom, spacing: 0) {
             // The list's own undo bar comes first; one banner shows at a time.
-            if !list.canUndoDeletion { publicationNotice(navigation.selectedTab) }
+            if !list.canUndoDeletion { publicationNotice(navigation.selectedTab, fallback: nil) }
           }
           .sheet(item: $router.composing, onDismiss: dismissedComposer) { composerEditor($0) }
           .sheet(item: $router.composingThread, onDismiss: { Task { await list.load() } }) {

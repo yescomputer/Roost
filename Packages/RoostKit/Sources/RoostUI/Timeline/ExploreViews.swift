@@ -150,9 +150,8 @@ struct NewsStoryView: View {
           account: account, reader: reading.reader, images: reading.images,
           environment: reading.network.environment, seen: reading.seen, model: timeline
         )
-        .ownerHeader(id: model.revision) {
-          summary(story).padding(.horizontal, ReadingStyle.pageInset)
-        }
+        // The header's cell already sets it in the reading column, as the posts below it are.
+        .ownerHeader(id: model.revision) { summary(story) }
         .sectionControls(id: "\(model.revision)-\(selected.id)") {
           Picker("Story posts", selection: Binding(get: { selected.id }, set: model.select)) {
             ForEach(story.timelines) { timeline in Text(verbatim: timeline.label).tag(timeline.id) }

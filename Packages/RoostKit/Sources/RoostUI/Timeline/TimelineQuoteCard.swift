@@ -280,7 +280,7 @@ struct TimelineQuoteCard: View {
       availableWidth: availableWidth, hasSideThumbnail: hasSideThumbnail)
     HStack(alignment: .top, spacing: PostQuoteGeometry.bilingualBarSpacing) {
       RoundedRectangle(cornerRadius: 1.5)
-        .fill(Color.accentColor.opacity(0.45))
+        .fill(display.accent.opacity(0.45))
         .frame(width: PostQuoteGeometry.bilingualBarWidth)
       PostBodyTextView(
         text: translated.text,

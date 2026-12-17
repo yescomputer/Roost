@@ -80,12 +80,14 @@ struct ReplyPermissionsView: View {
     Section("Who can reply") {
       if replyBusy { StatusRow(working: Text("Checking reply permissions…")) }
       if allowsReplyPermissions, let value = model.values[target.post], value.target == target {
-        current(value.control)
+        // The checkmark names the current choice; the sentence is only for a list that can't
+        // be changed.
         if value.canChange, value.control != .unavailable {
           ForEach(ReplyPermission.allCases) { policy in
             choice(policy, selected: value.control == policy.control)
           }
         } else {
+          current(value.control)
           Text("Reply permissions cannot be changed for this post or account.")
             .foregroundStyle(.secondary)
         }
@@ -245,17 +247,20 @@ struct ReplyPermissionsView: View {
 
   private func choice(_ policy: ReplyPermission, selected: Bool) -> some View {
     // Who can reply is changed back from the same list, so a choice applies at once.
+    // The current choice stays at full strength (dimming means disabled); tapping it does nothing.
     Button {
+      guard !selected else { return }
       confirmed = false
       Task { confirmed = await model.change(policy, target: target) }
     } label: {
       HStack {
-        Text(title(policy))
+        Text(title(policy)).foregroundStyle(Color.primary)
         Spacer()
-        if selected { Image(systemName: "checkmark") }
-      }.frame(minHeight: ReadingStyle.minimumTap)
+        if selected { Image(systemName: "checkmark").foregroundStyle(.tint) }
+      }.frame(minHeight: ReadingStyle.minimumTap).contentShape(Rectangle())
     }
-    .disabled(selected || replyBusy || model.failure(for: target.post) == .unknown)
+    .disabled(replyBusy || model.failure(for: target.post) == .unknown)
+    .accessibilityAddTraits(selected ? .isSelected : [])
     .accessibilityIdentifier("reply-permission-" + policy.rawValue)
   }
 

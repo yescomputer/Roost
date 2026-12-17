@@ -9,7 +9,6 @@
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicType
 
-    @State private var confirmingDiscard = false
     @State private var dismissed = false
 
     private var readFailed: Bool {
@@ -66,28 +65,27 @@
         Section {
           status
           if draft.failed {
-            Text(
-              "The order could not be confirmed. Your changes are kept here. Check the latest order before trying again."
-            )
+            StatusRow(
+              tone: .unknown,
+              Text(
+                "The order could not be confirmed. Your changes are kept here. Check the latest order before trying again."
+              ))
           }
           if page.cacheWriteFailed {
-            Text("The latest order could not be saved on this device. It is still saved on X.")
+            StatusRow(
+              tone: .unknown,
+              Text("The latest order could not be saved on this device. It is still saved on X."))
           }
         }
       }
       .environment(\.editMode, .constant(.active))
       .navigationTitle("Pinned timelines")
       .navigationBarTitleDisplayMode(.inline)
-      .navigationBarBackButtonHidden(draft.hasChanges || model.busy)
+      // Without changes the system back button is the only one; with changes it asks first.
+      .modifier(
+        UnsavedBackConfirmation(hasChanges: draft.hasChanges, identifier: "pinned-order-back")
+      )
       .toolbar {
-        ToolbarItem(placement: .topBarLeading) {
-          Button {
-            if draft.hasChanges { confirmingDiscard = true } else { dismiss() }
-          } label: {
-            Label("Back", systemImage: "chevron.left")
-          }
-          .disabled(model.busy).accessibilityIdentifier("pinned-order-back")
-        }
         ToolbarItem(placement: .confirmationAction) {
           Button("Save") { Task { await draft.save(model) } }
             .primaryConfirmation()
@@ -96,10 +94,6 @@
         }
       }
       .interactiveDismissDisabled(model.busy || draft.hasChanges)
-      .alert("Discard changes to the order?", isPresented: $confirmingDiscard) {
-        Button("Discard changes", role: .destructive) { dismiss() }
-        Button("Keep editing", role: .cancel) {}
-      }
       .onChange(of: model.items, initial: true) { update() }
       .onChange(of: model.current) { update() }
       .onChange(of: model.complete) { update() }
@@ -110,23 +104,32 @@
     @ViewBuilder private var status: some View {
       LocalRequestCooldownNotice(cooldown: model.cooldown)
       if model.busy {
-        ProgressView("Saving order…")
+        StatusRow(working: Text("Saving order…"))
       } else if !model.current {
         if readFailed {
-          Text("Couldn't read the latest pinned timelines. Your changes are kept here.")
-          Button("Retry") { model.requestFresh() }.disabled(model.cooldown.waiting)
+          StatusRow(
+            tone: .failure,
+            Text("Couldn't read the latest pinned timelines. Your changes are kept here."),
+            retry: RetryAction(disabled: model.cooldown.waiting) { model.requestFresh() })
         } else {
-          ProgressView("Reading pinned timelines…")
+          StatusRow(working: Text("Reading pinned timelines…"))
         }
       } else if !model.complete {
-        Text("Some pinned timelines could not be read. Refresh before changing their order.")
-        Button("Retry") { model.requestFresh() }.disabled(model.cooldown.waiting)
+        StatusRow(
+          tone: .unknown,
+          Text("Some pinned timelines could not be read. Refresh before changing their order."),
+          retry: RetryAction(disabled: model.cooldown.waiting) { model.requestFresh() })
       } else if let confirmed = draft.confirmed, confirmed != model.targets {
-        Text(
-          "X confirmed the saved order, but it has changed since. Close and reopen to edit the latest order."
-        )
+        StatusRow(
+          tone: .unknown,
+          Text(
+            "X confirmed the saved order, but it has changed since. Close and reopen to edit the latest order."
+          ))
       } else if let base = draft.base, base != model.targets {
-        Text("Pinned timelines changed while you were editing. Load the latest order to continue.")
+        StatusRow(
+          tone: .unknown,
+          Text(
+            "Pinned timelines changed while you were editing. Load the latest order to continue."))
         Button("Load latest order") { draft.load(model) }
       } else if model.items.count < 2 {
         Text("Pin at least two timelines to change their order here.")

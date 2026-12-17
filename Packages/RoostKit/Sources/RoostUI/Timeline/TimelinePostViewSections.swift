@@ -237,7 +237,7 @@ extension TimelinePostView {
     let size = expanded ? typography.detailSize : typography.bodySize
     HStack(alignment: .top, spacing: PostRowMetrics.bilingualBarSpacing) {
       RoundedRectangle(cornerRadius: 1.5)
-        .fill(Color.accentColor.opacity(0.45))
+        .fill(display.accent.opacity(0.45))
         .frame(width: PostRowMetrics.bilingualBarWidth)
       PostBodyTextView(
         text: translated.text,

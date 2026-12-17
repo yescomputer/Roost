@@ -20,8 +20,8 @@
             SceneNoticeHost(
               reader: features.reading.reader, actions: features.actions,
               collections: features.collections, account: account, service: service
-            ) {
-              publicationNotice(tab)
+            ) { fallback in
+              publicationNotice(tab, fallback: fallback)
             }
           )
           .navigationTitle(title(tab))
@@ -63,8 +63,8 @@
                 reader: features.reading.reader, actions: features.actions,
                 collections: features.collections, account: account, service: service,
                 includeWriteFailures: !route.isSetting
-              ) {
-                publicationNotice(tab)
+              ) { fallback in
+                publicationNotice(tab, fallback: fallback)
               }
             )
             .modifier(ReadingNavigationBarVisibility(owner: account, tab: tab))
@@ -82,7 +82,7 @@
         \.openRoute,
         RouteOpener(stack: path, zoom: zoomNavigation, tab: tab, account: account))
     }
-    @ViewBuilder func publicationNotice(_ tab: AppTab)
+    @ViewBuilder func publicationNotice(_ tab: AppTab, fallback: HomeTopicFallbackNotice?)
       -> some View
     {
       if let failure = notices.failedDeletion, failure.owner == account, failure.tab == tab,
@@ -122,6 +122,8 @@
             }
           },
           dismiss: { notices.resultNotice = nil }, opensDrafts: router.browsingDrafts == nil)
+      } else if let fallback {
+        fallback
       }
     }
     var deleteAction: DeletePostAction? {

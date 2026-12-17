@@ -312,6 +312,11 @@ nonisolated enum PostActionBarGeometry {
   static let boundedMinimumDimension = ReadingStyle.minimumTap + 1
   static let swiftUIMinimumDimension = ReadingStyle.minimumTap
   static let iconTitleGap: CGFloat = 4
+  /// Every action's symbol, native or SwiftUI, reply to share, is drawn at the body text style.
+  static let iconStyle = Font.TextStyle.body
+  #if canImport(UIKit)
+    static let iconUIStyle = UIFont.TextStyle.body
+  #endif
 
   /// Evenly spaced column starts, or `nil` when an action would reach the next column.
   static func columns(_ widths: [CGFloat], width: CGFloat, last: CGFloat) -> [CGFloat]? {

@@ -399,9 +399,7 @@ struct PostPollView: View {
     } else {
       aspect = 1
     }
-    return min(
-      PollChoiceCard.imageMaximumHeight,
-      max(PollChoiceCard.imageMinimumHeight, width / max(0.25, aspect)))
+    return PollChoiceCard.imageHeight(width: width, aspect: aspect)
   }
 }
 
@@ -419,6 +417,11 @@ nonisolated enum PollChoiceCard {
   }
   static let imageMinimumHeight: CGFloat = 100
   static let imageMaximumHeight: CGFloat = 260
+  /// A choice's picture at this width and width-over-height: its own shape, within the bounds,
+  /// in the poll editor and the posted poll alike.
+  static func imageHeight(width: CGFloat, aspect: CGFloat) -> CGFloat {
+    min(imageMaximumHeight, max(imageMinimumHeight, width / max(0.25, aspect)))
+  }
   /// The accent behind a choice's share of the votes; the leading choice reads stronger.
   static let bar: Double = 0.14
   static let leaderBar: Double = 0.28

@@ -33,7 +33,7 @@
     }
 
     private var title: some View {
-      Text("Poll length")
+      ComposerFieldTitle(Text("Poll length"))
         .accessibilityIdentifier("composer-poll-duration")
     }
 

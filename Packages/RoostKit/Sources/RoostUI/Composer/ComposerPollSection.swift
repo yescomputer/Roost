@@ -15,6 +15,7 @@
     let previewImage: (UUID, URL, String) -> Void
     @State private var confirmingTextOnly = false
     @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Scroll anchor for a poll choice row so its title, field and (for image polls) photo
     /// controls scroll cleanly above the bottom tools.
@@ -26,107 +27,14 @@
       if let poll = model.poll {
         Section {
           ForEach(poll.choices.enumerated(), id: \.element.id) { index, choice in
-            VStack(alignment: .leading, spacing: 6) {
-              HStack {
-                Text("Choice \(index + 1)").font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                if poll.choices.count > 2 {
-                  Button(role: .destructive) {
-                    let nextFocus = ComposerPollFocusPolicy.nextFocusedChoiceAfterRemoval(
-                      removingID: choice.id,
-                      focusedID: focusedChoice.wrappedValue,
-                      choiceIDs: poll.choices.map(\.id))
-                    if focusedChoice.wrappedValue == choice.id {
-                      focusedChoice.wrappedValue = nextFocus
-                    }
-                    model.removePollChoice(choice.id)
-                  } label: {
-                    Label("Remove Choice \(index + 1)", systemImage: "minus.circle")
-                      .labelStyle(.iconOnly).frame(
-                        minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap)
-                  }
-                  .buttonStyle(.borderless)
-                  .disabled(!model.canRemovePollChoice)
-                  .accessibilityIdentifier("composer-remove-poll-choice-\(index + 1)")
-                }
-              }
-              TextField(
-                "Choice \(index + 1)",
-                text: Binding(
-                  get: { model.poll?.choices.first { $0.id == choice.id }?.label ?? "" },
-                  set: { model.setPollChoice($0, for: choice.id) }), axis: .vertical
-              )
-              .autocorrectionDisabled()
-              // The same fill and corners as the choice in the posted poll.
-              .padding(12).background(
-                .quaternary.opacity(0.5),
-                in: RoundedRectangle(cornerRadius: ReadingStyle.controlRadius)
-              )
-              .focused(focusedChoice, equals: choice.id)
-              .reportComposerFrame("composer-poll-choice-\(index + 1)")
-              .accessibilityIdentifier("composer-poll-choice-\(index + 1)")
-              // A text size change while the editor is open leaves the native field at its old
-              // height, clipping the text; a new field measures at the new size.
-              .id(dynamicType)
-              if poll.isImagePoll {
-                if let image = choice.image, let url = model.url(for: image) {
-                  Button {
-                    previewImage(image.id, url, choice.label)
-                  } label: {
-                    ComposerChoicePhoto(url: url)
-                      .frame(maxWidth: .infinity).frame(height: 160)
-                  }
-                  .buttonStyle(.plain)
-                  .accessibilityIdentifier("composer-poll-image-preview-\(index + 1)")
-                }
-                Menu {
-                  Button("Choose from Photos", systemImage: "photo") {
-                    chooseImage(choice.id, .photos)
-                  }
-                  Button("Choose from Files", systemImage: "folder") {
-                    chooseImage(choice.id, .files)
-                  }
-                } label: {
-                  HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: "photo.badge.plus")
-                      .fixedSize()
-                    Text(imageMenuTitle(hasImage: choice.image != nil))
-                      .lineLimit(nil)
-                      .fixedSize(horizontal: false, vertical: true)
-                      .frame(maxWidth: .infinity, alignment: .leading)
-                  }
-                  .fixedSize(horizontal: false, vertical: true)
-                  .frame(
-                    maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading
-                  )
-                  .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .accessibilityIdentifier("composer-poll-image-menu-\(index + 1)")
-                if choice.image != nil {
-                  Button(role: .destructive) {
-                    model.removePollChoiceImage(choice.id)
-                  } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                      Image(systemName: "xmark.circle")
-                        .fixedSize()
-                      Text("Remove choice photo")
-                        .lineLimit(nil)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(
-                      maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading
-                    )
-                    .contentShape(Rectangle())
-                  }
-                  .buttonStyle(.borderless)
-                  .accessibilityIdentifier("composer-poll-image-remove-\(index + 1)")
-                }
-              }
-            }
+            ComposerPollChoiceRow(
+              model: model, poll: poll, index: index, choice: choice,
+              focusedChoice: focusedChoice, chooseImage: chooseImage, previewImage: previewImage
+            )
             .id(Self.choiceScrollAnchor(choice.id))
+            // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
+            .transition(
+              unsafe reduceMotion ? .opacity : .scale(scale: 0.96).combined(with: .opacity))
           }
           Button {
             if let newID = model.addPollChoice() {
@@ -163,7 +71,8 @@
           Button(role: .destructive) {
             model.removePoll()
           } label: {
-            Label("Remove poll", systemImage: "xmark.circle").minimumTapTarget(alignment: .leading)
+            Label("Remove poll", systemImage: "xmark.circle.fill")
+              .minimumTapTarget(alignment: .leading)
           }
           .accessibilityIdentifier("composer-remove-poll")
           if model.hasUnsupportedPoll, !poll.isImagePoll,
@@ -171,8 +80,9 @@
               !$0.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             })
           {
-            Text("This poll can't be posted from Roost yet. You can keep it as a draft.")
-              .font(.footnote).foregroundStyle(.secondary)
+            StatusRow(
+              tone: .unknown,
+              Text("This poll can't be posted from Roost yet. You can keep it as a draft."))
           }
         } header: {
           // Outside a List the header and footer are plain views, so they take the editor's own
@@ -196,6 +106,9 @@
           }.font(.footnote).foregroundStyle(.secondary)
         }
         .disabled(!model.canEditPoll)
+        // Choices settle into place as they are added or removed, and when photos come or go.
+        .animation(ReadingStyle.motion(reduced: reduceMotion), value: poll.choices.map(\.id))
+        .animation(ReadingStyle.motion(reduced: reduceMotion), value: poll.isImagePoll)
         .onChange(of: dynamicType) {
           // The rebuilt field takes the focus back, so typing continues where it was.
           guard let focused = focusedChoice.wrappedValue else { return }
@@ -213,11 +126,6 @@
       }
     }
 
-    private func imageMenuTitle(hasImage: Bool) -> LocalizedStringKey {
-      if hasImage { return "Replace choice photo" }
-      return "Add choice photo"
-    }
-
     private var pollSectionTitle: LocalizedStringKey {
       if model.poll?.isImagePoll == true { return "Poll images" }
       return "Poll"
@@ -231,14 +139,12 @@
     var body: some View {
       switch ComposerPollRequirement.primary(text: model.text, poll: poll) {
       case .needsText:
-        Text("Add post text before publishing a poll.")
-          .font(.footnote).foregroundStyle(.secondary)
+        StatusRow(tone: .unknown, Text("Add post text before publishing a poll."))
           .fixedSize(horizontal: false, vertical: true)
           .reportComposerFrame("composer-poll-needs-text")
           .accessibilityIdentifier("composer-poll-needs-text")
       case .emptyChoice:
-        Text("Fill in every choice before posting the poll.")
-          .font(.footnote).foregroundStyle(.secondary)
+        StatusRow(tone: .unknown, Text("Fill in every choice before posting the poll."))
           .fixedSize(horizontal: false, vertical: true)
           .reportComposerFrame("composer-poll-empty-choice")
           .accessibilityIdentifier("composer-poll-empty-choice")
@@ -269,19 +175,130 @@
     }
   }
 
-  /// Card-choice preview, deliberately separate from ordinary post media and its gallery.
+  /// One choice of the poll being written: its title, the field in a posted choice's fill and
+  /// corner, and for a photo poll its picture at the posted poll's shape and height.
+  private struct ComposerPollChoiceRow: View {
+    let model: ComposerModel
+    let poll: DraftPoll
+    let index: Int
+    let choice: DraftPoll.Choice
+    let focusedChoice: FocusState<UUID?>.Binding
+    let chooseImage: (UUID, ComposerChoiceImageSource) -> Void
+    let previewImage: (UUID, URL, String) -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicType
+
+    var body: some View {
+      VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
+        HStack {
+          ComposerFieldTitle(Text("Choice \(index + 1)"))
+          Spacer()
+          if poll.choices.count > 2 { removeButton }
+        }
+        TextField(
+          "Choice \(index + 1)",
+          text: Binding(
+            get: { model.poll?.choices.first { $0.id == choice.id }?.label ?? "" },
+            set: { model.setPollChoice($0, for: choice.id) }), axis: .vertical
+        )
+        .autocorrectionDisabled()
+        .composerField()
+        .focused(focusedChoice, equals: choice.id)
+        .reportComposerFrame("composer-poll-choice-\(index + 1)")
+        .accessibilityIdentifier("composer-poll-choice-\(index + 1)")
+        // A text size change while the editor is open leaves the native field at its old
+        // height, clipping the text; a new field measures at the new size.
+        .id(dynamicType)
+        if poll.isImagePoll { photoControls }
+      }
+    }
+
+    private var removeButton: some View {
+      Button(role: .destructive) {
+        let nextFocus = ComposerPollFocusPolicy.nextFocusedChoiceAfterRemoval(
+          removingID: choice.id,
+          focusedID: focusedChoice.wrappedValue,
+          choiceIDs: poll.choices.map(\.id))
+        if focusedChoice.wrappedValue == choice.id {
+          focusedChoice.wrappedValue = nextFocus
+        }
+        model.removePollChoice(choice.id)
+      } label: {
+        Label("Remove Choice \(index + 1)", systemImage: "xmark.circle.fill")
+          .labelStyle(.iconOnly).overhangingTarget(alignment: .trailing)
+      }
+      .buttonStyle(.borderless)
+      .disabled(!model.canRemovePollChoice)
+      .accessibilityIdentifier("composer-remove-poll-choice-\(index + 1)")
+    }
+
+    @ViewBuilder private var photoControls: some View {
+      if let image = choice.image, let url = model.url(for: image) {
+        Button {
+          previewImage(image.id, url, choice.label)
+        } label: {
+          ComposerChoicePhoto(url: url, fitsChoice: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("composer-poll-image-preview-\(index + 1)")
+      }
+      Menu {
+        Button("Choose from Photos", systemImage: "photo") {
+          chooseImage(choice.id, .photos)
+        }
+        Button("Choose from Files", systemImage: "folder") {
+          chooseImage(choice.id, .files)
+        }
+      } label: {
+        Label(
+          choice.image != nil ? "Replace choice photo" : "Add choice photo",
+          systemImage: "photo.badge.plus"
+        )
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.borderless)
+      .accessibilityIdentifier("composer-poll-image-menu-\(index + 1)")
+      if choice.image != nil {
+        Button(role: .destructive) {
+          model.removePollChoiceImage(choice.id)
+        } label: {
+          Label("Remove choice photo", systemImage: "xmark.circle.fill")
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier("composer-poll-image-remove-\(index + 1)")
+      }
+    }
+  }
+
+  /// Card-choice preview, deliberately separate from ordinary post media and its gallery. In a
+  /// choice it takes the posted choice's picture shape, hairline and height for its width and
+  /// shape; the full preview fits the photo whole.
   struct ComposerChoicePhoto: View {
     let url: URL
+    var fitsChoice = false
     @State private var image: UIImage?
     @State private var loadedURL: URL?
+    @State private var width: CGFloat = 0
     var body: some View {
       Group {
         if loadedURL == url, let image {
-          Image(uiImage: image).resizable().scaledToFit()
+          Image(uiImage: image).resizable().aspectRatio(contentMode: fitsChoice ? .fill : .fit)
         } else {
-          Image(systemName: "photo").frame(maxWidth: .infinity, minHeight: 80)
-            .background(.quaternary)
+          Image(systemName: "photo").font(.system(ReadingStyle.placeholderSymbolStyle))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(ReadingStyle.placeholderFill)
         }
+      }
+      .modifier(ChoicePhotoFrame(fits: fitsChoice, height: height))
+      .onGeometryChange(for: CGFloat.self) {
+        $0.size.width
+      } action: {
+        width = $0
       }
       .task(id: url) {
         image = nil
@@ -292,6 +309,25 @@
         else { return }
         image = UIImage(cgImage: thumbnail)
         loadedURL = url
+      }
+    }
+
+    private var height: CGFloat {
+      let aspect = image.map { $0.size.width / max(1, $0.size.height) } ?? 1
+      return PollChoiceCard.imageHeight(width: max(1, width), aspect: aspect)
+    }
+  }
+
+  private struct ChoicePhotoFrame: ViewModifier {
+    let fits: Bool
+    let height: CGFloat
+    func body(content: Content) -> some View {
+      if fits {
+        content.frame(maxWidth: .infinity).frame(height: height)
+          .clipShape(PollChoiceCard.imageShape).hairline(in: PollChoiceCard.imageShape)
+          .contentShape(PollChoiceCard.imageShape)
+      } else {
+        content.frame(minHeight: PollChoiceCard.imageMinimumHeight)
       }
     }
   }

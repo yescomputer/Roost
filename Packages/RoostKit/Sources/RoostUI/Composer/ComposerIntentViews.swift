@@ -217,12 +217,16 @@ import SwiftUI
   struct ComposerGifDescription: View {
     let model: ComposerModel
     var body: some View {
-      VStack(alignment: .leading, spacing: 4) {
+      VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
+        ComposerFieldTitle(Text("Description (ALT)")).accessibilityHidden(true)
         TextField(
           "GIF description",
           text: Binding(
-            get: { model.gifAltText ?? "" }, set: { model.setGifAltText($0) })
+            get: { model.gifAltText ?? "" }, set: { model.setGifAltText($0) }),
+          axis: .vertical
         )
+        .lineLimit(1...4)
+        .composerField()
         .accessibilityIdentifier("composer-gif-alt")
       }
     }

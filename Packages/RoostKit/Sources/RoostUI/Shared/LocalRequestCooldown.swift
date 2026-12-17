@@ -53,16 +53,31 @@ import SwiftUI
   }
 }
 
+/// The wait before X can be asked again, as a status: an hourglass, then the reason and the
+/// time left. Over a page's edge (`bar`) it takes a status bar's column and padding.
 struct LocalRequestCooldownNotice: View {
   let cooldown: LocalRequestCooldown
+  var bar = false
   var body: some View {
     if let until = cooldown.until {
-      VStack(alignment: .leading, spacing: 4) {
-        Text("Requests are too close together. Try again when the timer ends.")
-          .accessibilityIdentifier("local-request-wait")
-        Text(until, style: .timer).monospacedDigit()
-          .accessibilityIdentifier("local-request-countdown")
-      }.font(.callout)
+      let notice = Label {
+        VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+          Text("Requests are too close together. Try again when the timer ends.")
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("local-request-wait")
+          Text(until, style: .timer).monospacedDigit()
+            .accessibilityIdentifier("local-request-countdown")
+        }
+      } icon: {
+        Image(systemName: "hourglass").accessibilityHidden(true)
+      }
+      .font(.footnote).foregroundStyle(.secondary)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      if bar {
+        notice.pageStatusBarLayout().transition(.opacity)
+      } else {
+        notice
+      }
     }
   }
 }

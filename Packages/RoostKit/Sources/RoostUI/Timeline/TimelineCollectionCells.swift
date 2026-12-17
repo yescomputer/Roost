@@ -62,22 +62,18 @@
   @MainActor
   final class TimelineHostedSupplementaryView: UICollectionReusableView {
     private var hostedView: (any UIView & UIContentView)?
-    private let topCoverView: UIVisualEffectView = {
-      let view = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
-      view.isUserInteractionEnabled = false
-      view.isAccessibilityElement = false
-      view.accessibilityElementsHidden = true
-      view.isHidden = true
-      return view
-    }()
-    private var topCoverHeight: CGFloat = 0
+    /// While pinned, the controls are the list's top edge: the scroll edge effect reaches down
+    /// to them (and over the status bar when the navigation bar is hidden), so posts soften
+    /// under them as under the bars, with no material of their own.
+    private let edgeInteraction = UIScrollEdgeElementContainerInteraction()
     var configuredEnvironmentGeneration: UInt64 = 0
     var configuredToken: AnyHashable?
 
     override init(frame: CGRect) {
       super.init(frame: frame)
       clipsToBounds = false
-      addSubview(topCoverView)
+      edgeInteraction.edge = .top
+      addInteraction(edgeInteraction)
     }
 
     @available(*, unavailable)
@@ -85,25 +81,10 @@
       fatalError("init(coder:) has not been implemented")
     }
 
-    override func layoutSubviews() {
-      super.layoutSubviews()
-      updateTopCoverFrame()
-    }
-
-    func setTopCoverHeight(_ height: CGFloat) {
-      let clamped = max(0, height)
-      guard abs(topCoverHeight - clamped) > 0.5 || topCoverView.isHidden != (clamped <= 0.5) else {
-        return
-      }
-      topCoverHeight = clamped
-      topCoverView.isHidden = clamped <= 0.5
-      updateTopCoverFrame()
-    }
-
-    private func updateTopCoverFrame() {
-      guard topCoverHeight > 0.5 else { return }
-      topCoverView.frame = CGRect(
-        x: 0, y: -topCoverHeight, width: bounds.width, height: topCoverHeight)
+    /// Joins the list's top edge effect while pinned; scrolled with the posts it stays apart.
+    func setPinned(_ pinned: Bool, in scrollView: UIScrollView?) {
+      let target = pinned ? scrollView : nil
+      if edgeInteraction.scrollView !== target { edgeInteraction.scrollView = target }
     }
 
     func apply(configuration: any UIContentConfiguration) {
@@ -138,7 +119,7 @@
       super.prepareForReuse()
       configuredEnvironmentGeneration = 0
       configuredToken = nil
-      setTopCoverHeight(0)
+      setPinned(false, in: nil)
     }
 
     override func preferredLayoutAttributesFitting(
@@ -635,42 +616,18 @@
     }
   }
 
-  /// Single sticky section-controls root hosted inside `TimelineHostedSupplementaryView`.
-  /// Keeps identical vertical height whether pinned or scrolling, fading in the bar material and
-  /// bottom hairline when `surface.sectionControlsPinned` flips true.
+  /// Single sticky section-controls root hosted inside `TimelineHostedSupplementaryView`, in a
+  /// status bar's column and padding. It keeps one height whether pinned or scrolling and draws
+  /// no material when pinned: the supplementary view joins the list's top edge effect instead.
   struct TimelineStickySectionControlsRootView: View {
     let content: AnyView
-    let surface: TimelineScrollSurfaceState
     let environment: TimelineHostedEnvironment
 
     var body: some View {
-      TimelineStickySectionControlsLeaf(content: content, surface: surface)
-        .modifier(TimelineHostedEnvironmentModifier(values: environment))
-    }
-  }
-
-  private struct TimelineStickySectionControlsLeaf: View {
-    let content: AnyView
-    let surface: TimelineScrollSurfaceState
-
-    var body: some View {
       content
-        .padding(.vertical, 8)
-        .readingColumn()
+        .pageStatusBarLayout()
         .frame(maxWidth: .infinity)
-        .background {
-          Rectangle()
-            .fill(.bar)
-            .opacity(surface.sectionControlsPinned ? 1 : 0)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-        .overlay(alignment: .bottom) {
-          Divider()
-            .opacity(surface.sectionControlsPinned ? 1 : 0)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
+        .modifier(TimelineHostedEnvironmentModifier(values: environment))
     }
   }
 

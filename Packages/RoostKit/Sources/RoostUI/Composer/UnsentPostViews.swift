@@ -418,7 +418,7 @@
           .listSectionSpacing(12)
           .contentMargins(.top, 8, for: .scrollContent)
           .scrollDismissesKeyboard(.interactively)
-          .safeAreaInset(edge: .top, spacing: 0) {
+          .pageStatusBars(edge: .top) {
             if model.busy || snapshot != nil || model.actionFailed
               || model.localCopyResult?.saved == false
             {

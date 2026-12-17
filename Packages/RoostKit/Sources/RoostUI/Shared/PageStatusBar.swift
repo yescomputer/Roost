@@ -1,0 +1,95 @@
+package import SwiftUI
+
+// A page's fixed top or bottom status (offline, a save that failed, a wait before X can be asked
+// again, the host a sheet's web page comes from) is a `PageStatusBar` inside `pageStatusBars`.
+// The bars draw no material, fill or divider of their own: `safeAreaBar` lets the system's scroll
+// edge effect soften the content scrolling under them, the way it does under the navigation
+// bar, in SwiftUI lists and in the UIKit timelines alike. Every bar has the same footnote text,
+// leading symbol and vertical padding, so bars that stack line up, and each fades in and out.
+
+/// One status fixed over the edge of a page: its symbol, footnote text and an optional trailing
+/// accessory such as a `PageStatusBarButton`.
+package struct PageStatusBar<Accessory: View>: View {
+  private let symbol: String
+  private let symbolColor: Color?
+  private let message: Text
+  private let accessory: Accessory
+
+  /// A status with its tone's symbol and colour.
+  package init(
+    tone: NoticeTone, _ message: Text, @ViewBuilder accessory: () -> Accessory = { EmptyView() }
+  ) {
+    symbol = tone.symbol
+    symbolColor = tone.color
+    self.message = message
+    self.accessory = accessory()
+  }
+  /// A neutral status, such as a filter in effect or a wait, named by its own symbol.
+  package init(
+    systemImage: String, _ message: Text,
+    @ViewBuilder accessory: () -> Accessory = { EmptyView() }
+  ) {
+    symbol = systemImage
+    symbolColor = nil
+    self.message = message
+    self.accessory = accessory()
+  }
+
+  package var body: some View {
+    HStack(spacing: ReadingStyle.columnSpacing) {
+      Label {
+        message.fixedSize(horizontal: false, vertical: true)
+      } icon: {
+        Image(systemName: symbol).foregroundStyle(symbolColor ?? .secondary)
+          .accessibilityHidden(true)
+      }
+      Spacer(minLength: 0)
+      accessory
+    }
+    .font(.footnote).foregroundStyle(.secondary)
+    .pageStatusBarLayout()
+    .transition(.opacity)
+    .accessibilityElement(children: .contain)
+  }
+}
+
+/// A status bar's action: accent footnote text whose tap target reaches past the bar's padding
+/// instead of making the bar taller.
+package struct PageStatusBarButton: View {
+  let title: LocalizedStringKey
+  let identifier: String
+  let action: () -> Void
+  package init(_ title: LocalizedStringKey, identifier: String, action: @escaping () -> Void) {
+    self.title = title
+    self.identifier = identifier
+    self.action = action
+  }
+  package var body: some View {
+    Button(action: action) {
+      Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.tint)
+        .overhangingTarget(alignment: .trailing)
+    }
+    .buttonStyle(.borderless)
+    .accessibilityIdentifier(identifier)
+  }
+}
+
+package nonisolated enum PageStatusBarMetrics {
+  /// The space above and below a status bar's line.
+  package static let verticalPadding: CGFloat = 8
+}
+
+extension View {
+  /// The reading column and vertical padding of a status bar, for a bar with a layout of its own.
+  package func pageStatusBarLayout() -> some View {
+    padding(.vertical, PageStatusBarMetrics.verticalPadding).readingColumn()
+  }
+
+  /// Fixes `bars` over this page's top or bottom edge, where the content scrolls under them
+  /// behind the scroll edge effect.
+  package func pageStatusBars<Bars: View>(edge: VerticalEdge, @ViewBuilder _ bars: () -> Bars)
+    -> some View
+  {
+    safeAreaBar(edge: edge, spacing: 0) { bars() }
+  }
+}

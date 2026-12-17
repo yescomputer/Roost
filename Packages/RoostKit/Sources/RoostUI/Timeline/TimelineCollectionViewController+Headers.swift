@@ -34,7 +34,6 @@
       let config = UIHostingConfiguration {
         TimelineStickySectionControlsRootView(
           content: content,
-          surface: input.surface,
           environment: cellEnvironment
         )
       }
@@ -43,7 +42,7 @@
       view.configuredEnvironmentGeneration = environmentGeneration
       view.configuredToken = input.sectionControlsToken
       view.backgroundColor = .clear
-      view.setTopCoverHeight(stickyTopCoverHeight(pinned: layout.isStickyPinned()))
+      view.setPinned(layout.isStickyPinned(), in: collectionView)
     }
 
     func syncLiveStickySectionControlsViewIfNeeded(
@@ -109,13 +108,8 @@
           at: TimelineCollectionLayout.sectionControlsIndexPath)
           as? TimelineHostedSupplementaryView
       {
-        supplementary.setTopCoverHeight(stickyTopCoverHeight(pinned: pinned))
+        supplementary.setPinned(pinned, in: collectionView)
       }
-    }
-
-    private func stickyTopCoverHeight(pinned: Bool) -> CGFloat {
-      guard pinned, chromeAdapter.hidden, topStatusInsetHeight <= 0.5 else { return 0 }
-      return max(0, view.safeAreaInsets.top)
     }
 
     func updateEntityHeaderVisibilityIfNeeded(normalizedOffset: CGFloat) {

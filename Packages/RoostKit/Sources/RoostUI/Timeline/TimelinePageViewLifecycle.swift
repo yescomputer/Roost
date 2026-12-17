@@ -28,9 +28,9 @@ extension TimelinePageView {
           }
         }
       }
-      .safeAreaInset(edge: .top, spacing: 0) {
+      .pageStatusBars(edge: .top) {
         VStack(spacing: 0) {
-          LocalRequestCooldownNotice(cooldown: model.cooldown).readingColumn()
+          LocalRequestCooldownNotice(cooldown: model.cooldown, bar: true)
           TimelineReadingStatusBar(
             surface: measurements.surface, inputs: readingStatusInputs,
             supportsChrome: ReadingChromeState.supports(query),
@@ -42,23 +42,32 @@ extension TimelinePageView {
             TimelineStage { localSearchControls }
           }
           if model.historyWriteFailed || model.cacheWriteFailed {
-            VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
-              if model.historyWriteFailed { Text("Reading history could not be saved.") }
+            VStack(spacing: 0) {
+              if model.historyWriteFailed {
+                PageStatusBar(tone: .failure, Text("Reading history could not be saved."))
+              }
               if model.cacheWriteFailed {
                 if model.cacheSaveResult == .oversized {
-                  Text(
-                    "This timeline is too large to update its offline copy. You can keep reading online; the previous copy is retained."
-                  )
+                  PageStatusBar(
+                    tone: .failure,
+                    Text(
+                      "This timeline is too large to update its offline copy. You can keep reading online; the previous copy is retained."
+                    ))
                 } else {
-                  Text("The offline copy could not be updated.")
+                  PageStatusBar(tone: .failure, Text("The offline copy could not be updated."))
                 }
               }
-            }.font(.footnote).foregroundStyle(.secondary)
-              .padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 12)
-              .frame(maxWidth: .infinity, alignment: .leading).background(.bar)
-              .accessibilityIdentifier("timeline-save-warning")
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("timeline-save-warning")
           }
         }
+        .animation(
+          ReadingStyle.motion(reduced: reduceMotion),
+          value: [
+            model.cooldown.until != nil, model.historyWriteFailed, model.cacheWriteFailed,
+          ]
+        )
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
           let next = height.isFinite && height > 0.5 ? height : 0
           if abs(topStatusBarHeight - next) > 0.5 {
@@ -347,28 +356,20 @@ extension TimelinePageView {
           }
           .labelStyle(.titleAndIcon)
           .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
-          .padding(.horizontal, dynamicType.isAccessibilitySize ? 0 : 10)
-          .padding(.vertical, dynamicType.isAccessibilitySize ? 0 : 5)
-          .background {
-            if !dynamicType.isAccessibilitySize {
-              Capsule().fill(.quaternary.opacity(0.6))
-            }
-          }
+          .modifier(ReadingStatusCapsule(enabled: !dynamicType.isAccessibilitySize))
           Spacer(minLength: 0)
           if let failure = statusFailure, Self.canRetry(failure) {
-            Button {
+            PageStatusBarButton("Retry", identifier: "timeline-status-retry") {
               model.load(.refresh)
-            } label: {
-              Text("Retry").minimumTapTarget()
             }
             .disabled(
               model.hasActiveLoad || model.cooldown.waiting || !networkSatisfied
             )
-            .accessibilityIdentifier("timeline-status-retry")
           }
         }
-        .font(.caption).foregroundStyle(.secondary).padding(.horizontal, ReadingStyle.pageInset)
-        .padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).background(.bar)
+        .font(.footnote).foregroundStyle(.secondary)
+        .pageStatusBarLayout()
+        .transition(.opacity)
         .accessibilityElement(children: .contain).accessibilityIdentifier("timeline-reading-status")
       }
     }
@@ -695,5 +696,21 @@ struct TimelineNetworkPathSync: ViewModifier {
       .onChange(of: renderingID) {
         model.networkPath(networkPath, renderingID: renderingID)
       }
+  }
+}
+
+/// At regular sizes the reading statuses share one glass capsule: a fixed label over the
+/// content, as `FloatingGlass` describes. At accessibility sizes each takes its own lines.
+private struct ReadingStatusCapsule: ViewModifier {
+  let enabled: Bool
+  func body(content: Content) -> some View {
+    if enabled {
+      content.padding(.horizontal, ReadingStyle.cardInset).padding(
+        .vertical, ReadingStyle.inlineGap
+      )
+      .floatingGlass(in: Capsule())
+    } else {
+      content
+    }
   }
 }

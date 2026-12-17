@@ -17,7 +17,7 @@ struct BookmarksPage: View {
   var body: some View {
     VStack(spacing: 0) {
       if search.source != .server {
-        LocalRequestCooldownNotice(cooldown: search.cooldown).readingColumn()
+        LocalRequestCooldownNotice(cooldown: search.cooldown, bar: true)
       }
       BookmarkSearchSourceBanner(
         source: search.source, cooldownWaiting: search.cooldown.waiting, retry: submit,
@@ -108,30 +108,32 @@ struct BookmarkSearchSourceBanner: View {
   let searchAgain: () -> Void
 
   var body: some View {
+    // Status bars above the results, in the one status bar look.
     if source == .server {
-      Text("Source: X bookmark search").font(.caption).foregroundStyle(.secondary)
-        .readingColumn().accessibilityIdentifier("bookmark-search-server-source")
+      PageStatusBar(systemImage: "magnifyingglass", Text("Source: X bookmark search"))
+        .accessibilityIdentifier("bookmark-search-server-source")
     } else if source == .localFallback {
-      VStack(alignment: .leading, spacing: 4) {
+      PageStatusBar(
+        tone: .failure,
         Text("X search failed. Showing loaded or cached bookmarks on this device.")
-          .accessibilityIdentifier("bookmark-search-local-source")
-        Button(action: retry) {
-          Text("Retry search on X").minimumTapTarget(alignment: .leading)
-        }.accessibilityIdentifier("bookmark-search-retry")
-      }.font(.caption).readingColumn()
+      ) {
+        PageStatusBarButton("Retry search on X", identifier: "bookmark-search-retry") {
+          retry()
+        }
+      }
+      .accessibilityIdentifier("bookmark-search-local-source")
     } else if source == .localAfterEmpty {
-      VStack(alignment: .leading, spacing: 4) {
+      PageStatusBar(
+        systemImage: "bookmark",
         Text(
-          "X found no matching bookmarks. Showing matches from loaded bookmarks on this device."
-        )
-        .foregroundStyle(.secondary)
-        .accessibilityIdentifier("bookmark-search-local-empty-fallback-source")
-        Button(action: searchAgain) {
-          Text("Search on X again").minimumTapTarget(alignment: .leading)
+          "X found no matching bookmarks. Showing matches from loaded bookmarks on this device.")
+      ) {
+        PageStatusBarButton("Search on X again", identifier: "bookmark-search-again") {
+          searchAgain()
         }
         .disabled(cooldownWaiting)
-        .accessibilityIdentifier("bookmark-search-again")
-      }.font(.caption).readingColumn()
+      }
+      .accessibilityIdentifier("bookmark-search-local-empty-fallback-source")
     }
   }
 }

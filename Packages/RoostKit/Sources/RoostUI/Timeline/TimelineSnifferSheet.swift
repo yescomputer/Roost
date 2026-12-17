@@ -145,27 +145,23 @@
         if state.failure == .tls {
           WebTLSFailureView(host: state.currentHost)
         } else {
-          VStack(spacing: 0) {
-            HStack(spacing: ReadingStyle.componentSpacing) {
-              Image(systemName: "lock.fill").foregroundStyle(.secondary)
-              Text(verbatim: state.currentHost).lineLimit(1)
-              Spacer()
-              if state.loading { ProgressView().controlSize(.small) }
+          SnifferWebRepresentable(controller: controller)
+            .pageStatusBars(edge: .top) {
+              VStack(spacing: 0) {
+                PageStatusBar(systemImage: "lock.fill", Text(verbatim: state.currentHost)) {
+                  if state.loading { ProgressView().controlSize(.small) }
+                }
+                .lineLimit(1)
+                if state.failure != nil {
+                  PageStatusBar(tone: .failure, Text("Page could not be loaded.")) {
+                    PageStatusBarButton("Retry", identifier: "sniffer-page-retry") {
+                      controller.reload()
+                    }
+                  }
+                }
+              }
+              .animation(ReadingStyle.motion, value: state.failure != nil)
             }
-            .font(.caption)
-            .padding(.horizontal, ReadingStyle.pageInset)
-            .padding(.vertical, 6)
-            .background(.bar)
-            if state.failure != nil {
-              StatusRow(
-                tone: .failure, Text("Page could not be loaded."),
-                retry: RetryAction { controller.reload() }
-              )
-              .padding(.horizontal, ReadingStyle.pageInset)
-              .background(.regularMaterial)
-            }
-            SnifferWebRepresentable(controller: controller)
-          }
         }
       } else if prepared {
         ContentUnavailableView(

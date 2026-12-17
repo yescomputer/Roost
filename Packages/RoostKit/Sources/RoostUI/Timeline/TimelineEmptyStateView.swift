@@ -317,10 +317,10 @@ struct TimelineAuthRecoveryBar: View {
         .accessibilityIdentifier("timeline-status-sign-in")
       }
     }
-    .padding(.horizontal, ReadingStyle.pageInset)
-    .padding(.vertical, 8)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(.bar)
+    // A prominent action in a bar keeps the bar's height: the small size, not a 44 pt capsule.
+    .controlSize(.small)
+    .pageStatusBarLayout()
+    .transition(.opacity)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("timeline-reading-status")
   }

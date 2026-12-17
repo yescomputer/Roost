@@ -146,12 +146,15 @@ struct ProfileEditorView: View {
       }
       .accessibilityIdentifier("profile-edit-form")
       .scrollDismissesKeyboard(.interactively)
-      .safeAreaInset(edge: .bottom, spacing: 0) {
+      .pageStatusBars(edge: .bottom) {
         if model.phase != .ready && !(model.phase == .saved && model.hasUnsavedChanges) {
+          // A long status scrolls inside the bar instead of covering the form.
           ScrollView {
-            status.padding(12).frame(maxWidth: .infinity, alignment: .leading)
+            status.frame(maxWidth: .infinity, alignment: .leading).pageStatusBarLayout()
               .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { statusHeight = $0 }
-          }.frame(height: min(statusHeight, 180)).background(.bar)
+          }
+          .frame(height: min(statusHeight, 180))
+          .transition(.opacity)
         }
       }
       .onChange(of: model.phase) { if model.phase == .saved { focused = nil } }

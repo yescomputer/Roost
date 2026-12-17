@@ -105,47 +105,42 @@
       if state.failure == .tls {
         WebTLSFailureView(host: state.host)
       } else {
-        VStack(spacing: 0) {
-          VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
-            HStack {
-              Image(systemName: "checkmark.shield")
-              Text(state.host).lineLimit(1)
-              Spacer()
-              if state.phase == .loading || session.saving { ProgressView() }
-            }.font(.caption)
-            Group {
-              if state.confirmsAccount {
-                Text(
-                  "X requires account confirmation. Complete the steps below to return to Home; Roost will then try once more."
-                )
-              } else {
-                Text(
-                  "X needs to confirm this browser before Roost can continue. Nothing is retried until you finish or cancel."
-                )
+        // The page's host and what X asks for sit over the web page as status bars.
+        ChallengeWebView(controller: session.controller)
+          .pageStatusBars(edge: .top) {
+            VStack(spacing: 0) {
+              PageStatusBar(systemImage: "checkmark.shield", Text(verbatim: state.host)) {
+                if state.phase == .loading || session.saving { ProgressView().controlSize(.small) }
               }
-            }
-            .font(.footnote).foregroundStyle(.secondary)
-          }
-          .padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8)
-          if let failure = state.failure {
-            VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
-              StatusRow(tone: .failure, Text(message(failure)))
-              // Retry sits with the failure it answers, as well as in the navigation bar.
-              if state.canRetry {
-                Button {
-                  session.controller.reload()
-                } label: {
-                  Text("Retry")
+              .lineLimit(1)
+              Group {
+                if state.confirmsAccount {
+                  Text(
+                    "X requires account confirmation. Complete the steps below to return to Home; Roost will then try once more."
+                  )
+                } else {
+                  Text(
+                    "X needs to confirm this browser before Roost can continue. Nothing is retried until you finish or cancel."
+                  )
                 }
-                .failureRetryStyle().disabled(session.saving)
-                .accessibilityIdentifier("challenge-inline-retry")
+              }
+              .font(.footnote).foregroundStyle(.secondary)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .padding(.bottom, PageStatusBarMetrics.verticalPadding).readingColumn()
+              if let failure = state.failure {
+                // Retry sits with the failure it answers, as well as in the navigation bar.
+                PageStatusBar(tone: .failure, Text(message(failure))) {
+                  if state.canRetry {
+                    PageStatusBarButton("Retry", identifier: "challenge-inline-retry") {
+                      session.controller.reload()
+                    }
+                    .disabled(session.saving)
+                  }
+                }
               }
             }
-            .padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading).background(.regularMaterial)
+            .animation(ReadingStyle.motion, value: state.failure != nil)
           }
-          ChallengeWebView(controller: session.controller)
-        }
       }
     }
 

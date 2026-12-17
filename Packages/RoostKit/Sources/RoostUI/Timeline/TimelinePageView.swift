@@ -332,26 +332,27 @@ public struct TimelinePageView: View {
   }
   @ViewBuilder func timelineTypeControls<Content: View>(_ content: Content) -> some View {
     if TimelineContentFilters.supports(query) && !listDeleted {
-      let inset = content.safeAreaInset(edge: .top, spacing: 0) {
+      let inset = content.pageStatusBars(edge: .top) {
         VStack(spacing: 0) {
           if !hiddenPostTypes.isEmpty {
-            HStack {
-              Text("Post types are hidden in this timeline.").font(.caption)
-              Spacer()
-              Button {
+            PageStatusBar(
+              systemImage: "line.3.horizontal.decrease.circle",
+              Text("Post types are hidden in this timeline.")
+            ) {
+              PageStatusBarButton("Show all", identifier: "timeline-clear-type-filters") {
                 readingPreferences?.setHiddenPostTypes([], for: query, owner: account)
-              } label: {
-                Text("Show all").minimumTapTarget()
-              }.disabled(!canSetPostTypes)
-                .accessibilityIdentifier("timeline-clear-type-filters")
-            }.padding(.horizontal, ReadingStyle.pageInset).background(.bar)
+              }
+              .disabled(!canSetPostTypes)
+            }
           }
           if readingPreferences?.writeFailed == true {
-            Text("Settings could not be saved.").font(.caption).foregroundStyle(.secondary)
-              .padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 6)
-              .frame(maxWidth: .infinity, alignment: .leading).background(.bar)
+            PageStatusBar(tone: .failure, Text("Settings could not be saved."))
           }
         }
+        .animation(
+          ReadingStyle.motion(reduced: reduceMotion),
+          value: [hiddenPostTypes.isEmpty, readingPreferences?.writeFailed == true]
+        )
         .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
           let next = height.isFinite && height > 0.5 ? height : 0
           if abs(typeControlsBarHeight - next) > 0.5 {

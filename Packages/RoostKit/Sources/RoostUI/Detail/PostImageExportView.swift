@@ -81,13 +81,20 @@
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Share as Image").navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .bottom) {
-          if model.artifact != nil {
-            actions.padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8)
-              .frame(maxWidth: .infinity, alignment: .leading).background(.bar)
-          }
+        .pageStatusBars(edge: .bottom) {
+          if model.artifact != nil { actions.pageStatusBarLayout() }
         }
         .toolbar {
+          // Sharing the file is a page action in the bar; saving is the bottom's one button.
+          if model.artifact != nil {
+            ToolbarItem(placement: .primaryAction) {
+              Button("Share image file", systemImage: "square.and.arrow.up") {
+                model.share(snapshot, saver: saver, validateSources: sourceValidation)
+              }
+              .disabled(model.saving || model.sharing || scenePhase != .active)
+              .accessibilityIdentifier("post-image-share")
+            }
+          }
           ToolbarItem(placement: .cancellationAction) {
             ModalCloseButton {
               model.cancel()
@@ -136,29 +143,16 @@
           StatusRow(tone: .success, Text("Image saved"))
             .accessibilityIdentifier("post-image-saved")
         }
-        ViewThatFits(in: .horizontal) {
-          HStack(spacing: 12) { actionButtons }
-          VStack(alignment: .leading, spacing: 8) { actionButtons }
+        Button {
+          model.save(snapshot, saver: saver, validateSources: sourceValidation)
+        } label: {
+          Label("Save image", systemImage: "square.and.arrow.down")
+            .frame(maxWidth: .infinity)
         }
+        .buttonStyle(.glassProminent).controlSize(.large)
+        .disabled(model.saving || model.sharing || model.saved || scenePhase != .active)
+        .accessibilityIdentifier("post-image-save")
       }
-    }
-    @ViewBuilder private var actionButtons: some View {
-      Button {
-        model.save(snapshot, saver: saver, validateSources: sourceValidation)
-      } label: {
-        Label("Save image", systemImage: "square.and.arrow.down")
-          .minimumTapTarget()
-      }
-      .disabled(model.saving || model.sharing || model.saved || scenePhase != .active)
-      .accessibilityIdentifier("post-image-save")
-      Button {
-        model.share(snapshot, saver: saver, validateSources: sourceValidation)
-      } label: {
-        Label("Share image file", systemImage: "square.and.arrow.up")
-          .minimumTapTarget()
-      }
-      .disabled(model.saving || model.sharing || scenePhase != .active)
-      .accessibilityIdentifier("post-image-share")
     }
     private var sourceValidation: (@Sendable () async throws -> Void)? {
       guard let validator else { return nil }

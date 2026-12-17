@@ -34,15 +34,16 @@
       ScrollView {
         VStack(alignment: .leading, spacing: 8) { content }
           .font(.footnote).buttonStyle(FeedbackActionButtonStyle())
-          .padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8)
           .frame(maxWidth: .infinity, alignment: .leading)
+          .pageStatusBarLayout()
           .onGeometryChange(for: CGFloat.self) {
             $0.size.height
           } action: {
             contentHeight = $0
           }
       }
-      .frame(height: min(contentHeight, 180)).background(.bar)
+      // A status bar: no material of its own; a long status scrolls inside it.
+      .frame(height: min(contentHeight, 180))
       .accessibilityElement(children: .contain).accessibilityIdentifier("composer-feedback")
     }
   }

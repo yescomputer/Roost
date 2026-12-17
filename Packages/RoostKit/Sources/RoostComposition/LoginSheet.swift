@@ -192,57 +192,64 @@
       if presentation.webState.failure == .tls {
         WebTLSFailureView(host: presentation.webState.host)
       } else {
-        VStack(spacing: 0) {
-          HStack {
-            Image(systemName: "lock.shield")
-            Text(presentation.webState.host).lineLimit(1)
-            if presentation.lease.target != nil, let targetLabel = presentation.targetLabel {
-              Text("·")
-              Text(targetLabel).lineLimit(1)
-            }
-            Spacer()
-            if presentation.webState.isLoading { ProgressView() }
-          }
-          .font(.caption).padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8)
-          if presentation.webState.notice == .passkeyUnavailable {
-            HStack(alignment: .top, spacing: 8) {
-              Image(systemName: "key.slash").foregroundStyle(.secondary)
-              Text(
-                "Passkeys aren’t available in the embedded sign-in window. Use your password or a verification code instead."
-              )
-              .font(.footnote)
-              Spacer(minLength: 0)
-              NoticeDismissButton(identifier: "login-passkey-dismiss") {
-                presentation.webState.notice = nil
-              }
-            }
-            .padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.regularMaterial)
-            .accessibilityIdentifier("login-passkey-notice")
-          }
-          if let failure = presentation.webState.failure {
-            VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
-              StatusRow(tone: .failure, Text(message(for: failure)))
-              if presentation.webState.canRetry {
-                Button("Retry") { presentation.controller?.retry() }.failureRetryStyle()
-              }
-            }
-            .padding(.horizontal, ReadingStyle.pageInset).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading).background(.regularMaterial)
-          }
+        ZStack {
           if let controller = presentation.controller {
-            ZStack {
-              LoginWebView(controller: controller)
-              if presentation.webState.isLanding {
-                PageState(loading: Text("Saving account…"))
-                  .background(.background)
-                  .accessibilityIdentifier("login-landing-saving")
-              }
+            LoginWebView(controller: controller)
+            if presentation.webState.isLanding {
+              PageState(loading: Text("Saving account…"))
+                .background(.background)
+                .accessibilityIdentifier("login-landing-saving")
             }
           }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The page's host, the account and any notice sit over the web page as status bars.
+        .pageStatusBars(edge: .top) {
+          VStack(spacing: 0) {
+            PageStatusBar(systemImage: "lock.shield", Text(verbatim: hostLine)) {
+              if presentation.webState.isLoading { ProgressView().controlSize(.small) }
+            }
+            .lineLimit(1)
+            if presentation.webState.notice == .passkeyUnavailable {
+              PageStatusBar(
+                systemImage: "key.slash",
+                Text(
+                  "Passkeys aren’t available in the embedded sign-in window. Use your password or a verification code instead."
+                )
+              ) {
+                NoticeDismissButton(identifier: "login-passkey-dismiss") {
+                  presentation.webState.notice = nil
+                }
+                .padding(.vertical, -PageStatusBarMetrics.verticalPadding)
+              }
+              .accessibilityIdentifier("login-passkey-notice")
+            }
+            if let failure = presentation.webState.failure {
+              PageStatusBar(tone: .failure, Text(message(for: failure))) {
+                if presentation.webState.canRetry {
+                  PageStatusBarButton("Retry", identifier: "login-inline-retry") {
+                    presentation.controller?.retry()
+                  }
+                }
+              }
+            }
+          }
+          .animation(
+            ReadingStyle.motion,
+            value: [
+              presentation.webState.notice == .passkeyUnavailable,
+              presentation.webState.failure != nil,
+            ])
+        }
       }
+    }
+
+    /// The sign-in page's host, then the account being signed in again.
+    private var hostLine: String {
+      guard presentation.lease.target != nil, let target = presentation.targetLabel else {
+        return presentation.webState.host
+      }
+      return "\(presentation.webState.host) · \(target)"
     }
 
     private func message(for failure: WebLoginFailure) -> LocalizedStringKey {

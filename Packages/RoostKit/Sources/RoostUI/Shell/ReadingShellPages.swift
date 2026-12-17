@@ -359,11 +359,8 @@
               }
               stripBridge.updateStripHeight(next)
             }
-            // With the bars hidden while reading, the strip is the top edge: it takes the bar's
-            // material and a separator so posts don't run into it. Observed in a dedicated leaf
-            // modifier so toggling chrome never re-evaluates `HomeTimelinePage`, `FeedStrip`, or
-            // `TimelinePageView`, and keeps the material mounted to avoid mid-scroll blur churn.
-            .modifier(HomeStripChromeSurface(account: account))
+          // With the bars hidden while reading, the strip is the top edge on its own: its host
+          // joins the list's top scroll edge effect, so it needs no material or separator.
         }
         // The scene's one bottom notice host shows the topic fallback notice, after any
         // newer notice, so two banners never stack.
@@ -508,30 +505,6 @@
 
     private var loadingPreferences: some View {
       PageState(loading: Text("Loading preferences…"))
-    }
-  }
-
-  /// Isolates the Home strip's `.bar` backdrop and bottom hairline from `HomeTimelinePage.body`.
-  private struct HomeStripChromeSurface: ViewModifier {
-    let account: AccountRef
-    @Environment(\.readingServices.readingChromeCoordinator) private var chrome
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private var barsHidden: Bool { chrome?.hides(owner: account, tab: .home, depth: 0) == true }
-    func body(content: Content) -> some View {
-      content
-        .background {
-          Rectangle().fill(.bar).ignoresSafeArea(edges: [.top, .horizontal])
-            .opacity(barsHidden ? 1 : 0)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-        .overlay(alignment: .bottom) {
-          Divider().ignoresSafeArea(edges: .horizontal)
-            .opacity(barsHidden ? 1 : 0)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-        .animation(reduceMotion ? nil : ReadingStyle.fade, value: barsHidden)
     }
   }
 

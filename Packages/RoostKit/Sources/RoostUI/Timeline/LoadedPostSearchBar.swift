@@ -23,15 +23,24 @@ struct LoadedPostSearchBar: View {
           model.searchLoadedPosts("")
         })
       if bookmarks || focus.wrappedValue || model.isSearchingLoadedPosts {
-        Text(scope).font(.caption).foregroundStyle(.secondary)
+        Text(scope).font(.footnote).foregroundStyle(.secondary)
           .accessibilityIdentifier(bookmarks ? "bookmark-search-scope" : "community-search-scope")
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    // Bookmarks show it as a bar the rows scroll under, so it takes their inset and a bar
-    // behind it; a community's sits in its header row, already inside the page inset.
-    .padding(.horizontal, bookmarks ? ReadingStyle.pageInset : 0)
-    .padding(.vertical, 8)
-    .background { if bookmarks { Rectangle().fill(.bar) } }
+    // Bookmarks show it as a status bar the rows scroll under, behind the scroll edge effect;
+    // a community's sits in its header row, already inside the page inset.
+    .modifier(LoadedPostSearchBarLayout(bar: bookmarks))
+  }
+}
+
+private struct LoadedPostSearchBarLayout: ViewModifier {
+  let bar: Bool
+  func body(content: Content) -> some View {
+    if bar {
+      content.pageStatusBarLayout()
+    } else {
+      content.padding(.vertical, PageStatusBarMetrics.verticalPadding)
+    }
   }
 }

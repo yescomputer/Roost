@@ -82,14 +82,14 @@ struct AppearanceSettingsForm<Content: View>: View {
         }
         content
       }
-      .safeAreaInset(edge: .top, spacing: 0) {
+      // The pinned preview is a bar the settings scroll under; a hard edge keeps their text from
+      // showing through the post.
+      .pageStatusBars(edge: .top) {
         if pinned {
-          PostAppearancePreview(preferences: preferences)
-            .padding(.vertical, 12).readingColumn()
-            .background(.background)
-            .overlay(alignment: .bottom) { Divider() }
+          PostAppearancePreview(preferences: preferences).readingColumn()
         }
       }
+      .topBarScrollEdge(pinned)
     }
   }
 }

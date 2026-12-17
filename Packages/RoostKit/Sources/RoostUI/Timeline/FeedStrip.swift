@@ -18,6 +18,7 @@ struct FeedStrip<ID: Hashable>: View {
   @State private var natural: CGFloat = 0
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private static var padding: CGFloat { 14 }
+  private static var glassSlack: CGFloat { 6 }
   var body: some View {
     // Space left over when every title fits is shared out as padding, so no title is narrower
     // than its text.
@@ -31,6 +32,8 @@ struct FeedStrip<ID: Hashable>: View {
             // The VStack keeps ForEach on SwiftUI's fast path; a bare button row did not.
             ForEach(items) { item in VStack { button(item, padding: Self.padding + extra / 2) } }
           }
+          // Room for the glass to grow and shine when pressed, inside the clip below.
+          .padding(.vertical, Self.glassSlack)
         }
       }
       // The first title starts at the page's text margin.
@@ -52,6 +55,8 @@ struct FeedStrip<ID: Hashable>: View {
           }
         }
       }
+      // The slack takes no room in the layout.
+      .padding(.vertical, -Self.glassSlack)
       .scrollDisabled(extra > 0)
       .onAppear { proxy.scrollTo(selection, anchor: .center) }
       .onChange(of: selection) {

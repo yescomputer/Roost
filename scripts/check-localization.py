@@ -37,7 +37,7 @@ INITIALIZERS = (
     'Text|Button|Label|navigationTitle|Toggle|Picker|LabeledContent|ContentUnavailableView|Section|'
     'ProgressView|TextField|SecureField|Link|NavigationLink|Tab|TabSection|confirmationDialog|alert|'
     'accessibilityLabel|ShareLink|LocalizedStringResource|IntentDescription|Menu|DisclosureGroup|'
-    'Stepper|DatePicker|GroupBox|PhotosPicker|ControlGroup|Summary')
+    'Stepper|DatePicker|GroupBox|PhotosPicker|ControlGroup|Summary|PageStatusBarButton')
 LITERAL = r'"((?:[^"\\]|\\.)*)"'
 FIRST_LITERAL = re.compile(r'\b(?:' + INITIALIZERS + r')\(\s*' + LITERAL)
 LOCALIZED = re.compile(r'String\(\s*localized:\s*' + LITERAL)

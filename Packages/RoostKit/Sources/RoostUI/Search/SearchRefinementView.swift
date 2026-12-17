@@ -144,11 +144,10 @@ struct SearchRefinementView: View {
       .scrollDismissesKeyboard(.interactively)
       .environment(\.calendar, Calendar(identifier: .gregorian))
       .environment(\.timeZone, TimeZone(secondsFromGMT: 0)!)
-      .safeAreaInset(edge: .top, spacing: 0) {
+      .pageStatusBars(edge: .top) {
         if case .failure(let failure) = result, failure != .empty {
-          Text(message(failure)).font(.callout).foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading).padding()
-            .background(.bar).accessibilityIdentifier("search-refinement-error")
+          PageStatusBar(tone: .failure, Text(message(failure)))
+            .accessibilityIdentifier("search-refinement-error")
         }
       }
       .navigationTitle("Advanced search")

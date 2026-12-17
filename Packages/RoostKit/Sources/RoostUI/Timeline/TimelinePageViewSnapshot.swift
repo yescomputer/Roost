@@ -182,7 +182,7 @@ extension TimelinePageView {
           replyOrderToken: replyOrderToken,
           extraTopInsetHeight: extraTopInsetHeight,
           topStatusInsetHeight: topStatusBarHeight + typeControlsBarHeight,
-          bottomStatusInsetHeight: extraBottomInsetHeight,
+          bottomStatusInsetHeight: extraBottomInsetHeight + bottomNewPostsBarHeight,
           initialFallbackAnchor: initialFallbackAnchor,
           homeStripBridge: homeStripBridge,
           scrollRequest: scrollRequest,

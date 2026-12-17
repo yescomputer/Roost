@@ -37,6 +37,13 @@
       guard isViewLoaded else { return }
       view.layoutIfNeeded()
       observeReadingChrome(forceLayoutChanged: true)
+      if bottomChanged {
+        let desiredBottomEdge: UIScrollEdgeEffect.Style =
+          bottomStatusInsetHeight > 0.5 ? .hard : .automatic
+        if collectionView.bottomEdgeEffect.style !== desiredBottomEdge {
+          collectionView.bottomEdgeEffect.style = desiredBottomEdge
+        }
+      }
       if topChanged {
         preserveVisibleTopAcrossTopInsetChangeIfNeeded(statusBarInsetChanged: true)
         syncStickyPositionForTopInsetChangeIfNeeded()

@@ -8,9 +8,10 @@ import SwiftUI
 extension TimelinePageView {
   func searchPresentation<Content: View>(_ content: Content, renderingID: UUID) -> some View {
     readingStatusNavigation(content)
-      .overlay(alignment: .bottom) {
-        // Only the overlay's own leaf view observes bar hiding; the page under it
-        // keeps one identity and does not re-evaluate when scrolling toggles it.
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        // Only the bar's own leaf view observes bar hiding; the page under it keeps one identity
+        // and does not re-evaluate when scrolling toggles it. Measuring its height into
+        // `bottomNewPostsBarHeight` reserves real bottom safe-area inset in the collection view.
         TimelineNewPostsOverlay(
           surface: measurements.surface, model: model, query: query, onScreen: onScreen,
           exposureEnabled: exposureEnabled, exposureIsActive: exposureIsActive,
@@ -19,6 +20,12 @@ extension TimelinePageView {
           guard model.consumeNewPosts(renderingID: renderingID) else { return }
           resetReadingChrome()
           enqueueScrollRequest(.top(animated: !reduceMotion))
+        }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
+          let next = height.isFinite && height > 0.5 ? height : 0
+          if abs(bottomNewPostsBarHeight - next) > 0.5 {
+            bottomNewPostsBarHeight = next
+          }
         }
       }
       .safeAreaInset(edge: .top, spacing: 0) {
@@ -227,6 +234,7 @@ extension TimelinePageView {
         scrollRequest = nil
         topStatusBarHeight = 0
         typeControlsBarHeight = 0
+        bottomNewPostsBarHeight = 0
         retainedPreheatedPost = nil
         atTop = true
       }
@@ -597,10 +605,11 @@ struct TimelineNewPostsFrameKey: SwiftUI.PreferenceKey {
   }
 }
 
-/// Hosts the floating new-posts notice at the bottom edge in its own observation scope, so
-/// toggling bar hiding never re-evaluates `TimelinePageView`. Because the parent `ZStack` respects
-/// bottom safe-area insets, the capsule automatically stays above the tab bar, home indicator,
-/// software keyboard, and bottom `SceneNoticeHost` / topic banners without overlapping them.
+/// Hosts the docked new-posts notice at the bottom edge in its own observation scope, so toggling
+/// bar hiding never re-evaluates `TimelinePageView`. Placed in `.safeAreaInset(edge: .bottom)` and
+/// forwarded into `additionalSafeAreaInsets.bottom`, it sits strictly above the tab bar, home
+/// indicator, keyboard, and bottom `SceneNoticeHost` / topic banners without floating over or
+/// intersecting post text, and without shifting the top scroll anchor when it appears.
 private struct TimelineNewPostsOverlay: View {
   let surface: TimelineScrollSurfaceState
   let model: TimelinePageModel
@@ -641,10 +650,7 @@ private struct TimelineNewPostsOverlay: View {
           .fixedSize(horizontal: false, vertical: true)
           .padding(.horizontal, dynamicType.isAccessibilitySize ? 18 : 14)
           .padding(.vertical, 8)
-          // It lies over a post's content, so it is solid in the reader's accent rather than
-          // glass: the text under it must not show through its label.
           .background(.tint, in: Capsule())
-          .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
           .minimumTapTarget()
         }
         .buttonStyle(.plain).foregroundStyle(.white)
@@ -656,7 +662,10 @@ private struct TimelineNewPostsOverlay: View {
           }
         }
         .padding(.horizontal, ReadingStyle.pageInset)
-        .padding(.bottom, 10)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
         // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
         .transition(unsafe reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
       }

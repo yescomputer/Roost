@@ -107,6 +107,8 @@ public struct TimelinePageView: View {
   @State var topStatusBarHeight: CGFloat = 0
   /// Measured height of the SwiftUI post-type filter banner inset forwarded to the collection controller.
   @State var typeControlsBarHeight: CGFloat = 0
+  /// Measured height of the SwiftUI bottom new-posts bar inset forwarded to the collection controller.
+  @State var bottomNewPostsBarHeight: CGFloat = 0
   @State var scrollRequest: TimelineListScrollRequest?
   @State var managementPageRevision = PostManagementPageRevision()
   /// Posts collapsed by a warning rule that the person chose to show on this page.

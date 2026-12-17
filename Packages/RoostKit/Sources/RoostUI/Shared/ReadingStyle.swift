@@ -433,7 +433,7 @@ struct DisclosureRowHeader<Label: View>: View {
   @ViewBuilder let label: Label
   var body: some View {
     Button {
-      withAnimation { isExpanded.toggle() }
+      withAnimation(ReadingStyle.motion) { isExpanded.toggle() }
     } label: {
       HStack(spacing: ReadingStyle.columnSpacing) {
         label.foregroundStyle(Color.primary)

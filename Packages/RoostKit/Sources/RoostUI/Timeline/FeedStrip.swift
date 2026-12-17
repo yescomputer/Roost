@@ -60,7 +60,7 @@ struct FeedStrip<ID: Hashable>: View {
       .scrollDisabled(extra > 0)
       .onAppear { proxy.scrollTo(selection, anchor: .center) }
       .onChange(of: selection) {
-        withAnimation(reduceMotion ? nil : .default) {
+        withAnimation(reduceMotion ? nil : ReadingStyle.motion) {
           proxy.scrollTo(selection, anchor: .center)
         }
       }
@@ -70,7 +70,7 @@ struct FeedStrip<ID: Hashable>: View {
       // The row at its natural width, with every title as wide as it is when chosen.
       HStack(spacing: ReadingStyle.columnSpacing) {
         ForEach(items) { item in
-          HStack(spacing: 5) {
+          HStack(spacing: ReadingStyle.inlineGap) {
             item.title.font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize()
             if item.id == actionID { Image(systemName: "chevron.down").font(.caption) }
           }.padding(.horizontal, Self.padding)
@@ -90,7 +90,7 @@ struct FeedStrip<ID: Hashable>: View {
       }
     } label: {
       // The chosen weight is reserved for every title, so choosing one does not move the others.
-      HStack(spacing: 5) {
+      HStack(spacing: ReadingStyle.inlineGap) {
         ZStack {
           item.title.fontWeight(.semibold).hidden()
           item.title.fontWeight(selected ? .semibold : .medium)

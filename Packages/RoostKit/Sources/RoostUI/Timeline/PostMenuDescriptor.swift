@@ -427,6 +427,7 @@ nonisolated enum PostMenuBuilder {
       .item(
         PostMenuItem(
           title: String(localized: "Save all post media (\(media.count))"),
+          systemImage: "square.and.arrow.down.on.square",
           identifier: "media-save-all",
           disabled: media.isEmpty,
           action: .saveMedia(media.map(\.id), nil)))
@@ -437,15 +438,18 @@ nonisolated enum PostMenuBuilder {
         .item(
           PostMenuItem(
             title: String(localized: "Save post videos only (\(videos.count))"),
+            systemImage: "video",
             identifier: "media-save-videos",
             action: .saveMedia(videos.map(\.id), nil))))
     }
+    // Each item is "Media n" with its kind's symbol: a photo saves at once, a video or GIF
+    // opens its quality choices.
     for (index, item) in media.enumerated() {
       if item.kind == .video || item.kind == .animatedGIF {
         children.append(
           .submenu(
             title: String(localized: "Media \(index + 1)"),
-            systemImage: nil,
+            systemImage: item.kind == .video ? "video" : "photo.on.rectangle",
             identifier: nil,
             disabled: false,
             children: videoSaveNodes(media: item)))
@@ -453,8 +457,8 @@ nonisolated enum PostMenuBuilder {
         children.append(
           .item(
             PostMenuItem(
-              title: String(localized: "Save media \(index + 1)"),
-              systemImage: "square.and.arrow.down",
+              title: String(localized: "Media \(index + 1)"),
+              systemImage: "photo",
               action: .saveMedia([item.id], .best))))
       }
     }

@@ -79,6 +79,7 @@ struct MediaSaveBanner: View {
   var glass = FloatingGlass.regular
   @Environment(\.dynamicTypeSize) private var dynamicType
   @Environment(\.openURL) private var openURL
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private var batch: MediaSaveBatch { presentation.batch }
   private var failures: [MediaSaveBatch.State] {
     presentation.media.compactMap { batch.states[$0.id] }.filter {
@@ -145,6 +146,12 @@ struct MediaSaveBanner: View {
       }
       NoticeDismissButton(identifier: "media-save-dismiss", action: dismiss)
     }
+    // "Saving to Photos…" turns into the result in place: the words and the symbol fade
+    // into the new ones and the card takes the new size with motion.
+    .animation(
+      ReadingStyle.motion(reduced: reduceMotion),
+      value: [batch.running, batch.failedCount > 0, batch.savedCount > 0]
+    )
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("media-save-notice")
     .task(id: succeeded) {

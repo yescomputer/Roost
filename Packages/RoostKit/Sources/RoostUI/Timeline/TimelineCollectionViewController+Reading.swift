@@ -212,7 +212,16 @@
       if animated {
         pendingAnimatedScrollToTop = true
         layout.suppressesAboveTopCompensation = true
-        collectionView.setContentOffset(topOffset, animated: true)
+        // From far down, scrolling the whole way would lay out and measure every row passed;
+        // jump to a screen from the top and scroll the last screen, as Mail and Photos do.
+        let screen = collectionView.bounds.height
+        if screen > 0, collectionView.contentOffset.y - topOffset.y > screen * 2 {
+          collectionView.setContentOffset(
+            CGPoint(x: 0, y: topOffset.y + screen), animated: false)
+          collectionView.layoutIfNeeded()
+        }
+        collectionView.setContentOffset(
+          CGPoint(x: 0, y: -collectionView.adjustedContentInset.top), animated: true)
       } else {
         pendingAnimatedScrollToTop = false
         layout.suppressesAboveTopCompensation = true
@@ -225,6 +234,18 @@
           collectionView.layoutIfNeeded()
         }
       }
+    }
+
+    /// A tap on the status bar goes the way choosing the tab again does, rather than the
+    /// system's own scroll: the hidden bars and the new-posts pill reset, rows measured on the
+    /// way up do not shift what shows, and a long way up starts a screen from the top.
+    func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+      guard scrollView === collectionView, let input = currentInput else { return true }
+      if chromeAdapter.hidden { input.onReadingChromeHiddenChanged(false) }
+      input.model.clearNewPostNotice()
+      let reduceMotion = unsafe UIAccessibility.isReduceMotionEnabled
+      performScrollToTop(animated: !reduceMotion)
+      return false
     }
 
     func finishAnimatedScrollToTopIfNeeded() {
@@ -551,6 +572,57 @@
         }
       }
       restoreStateMachine.markCompleted(token: token)
+    }
+
+    // MARK: - Refresh Control
+
+    func syncRefreshControl(enabled: Bool) {
+      guard isViewLoaded else { return }
+      if enabled {
+        if collectionView.refreshControl == nil {
+          let control = UIRefreshControl()
+          control.addTarget(self, action: #selector(handleRefreshControl), for: .valueChanged)
+          collectionView.refreshControl = control
+        }
+      } else {
+        collectionView.refreshControl = nil
+      }
+    }
+
+    /// A refresh the reader asked for without pulling (choosing Home again at its top) shows
+    /// as one: the list moves down to show the refresh control spinning until the read ends.
+    /// A list without the control, or off screen, just reads.
+    func refreshVisibly(_ read: @escaping @MainActor () async -> Void) {
+      guard isViewLoaded, collectionView.window != nil, scrollPhase == .idle,
+        let control = collectionView.refreshControl, !control.isRefreshing
+      else {
+        Task { await read() }
+        return
+      }
+      refreshTask?.cancel()
+      let top = -collectionView.adjustedContentInset.top
+      control.beginRefreshing()
+      let reduceMotion = unsafe UIAccessibility.isReduceMotionEnabled
+      collectionView.setContentOffset(
+        CGPoint(x: 0, y: top - control.frame.height), animated: !reduceMotion)
+      refreshTask = Task { @MainActor [weak self, weak control] in
+        await read()
+        control?.endRefreshing()
+        self?.refreshTask = nil
+      }
+    }
+
+    @objc private func handleRefreshControl(_ sender: UIRefreshControl) {
+      guard let action = currentInput?.refreshAction else {
+        sender.endRefreshing()
+        return
+      }
+      refreshTask?.cancel()
+      refreshTask = Task { @MainActor [weak self, weak sender] in
+        await action()
+        sender?.endRefreshing()
+        self?.refreshTask = nil
+      }
     }
   }
 #endif

@@ -46,6 +46,7 @@
     var extraTopInsetHeight: CGFloat = 0
     var topStatusInsetHeight: CGFloat = 0
     var bottomStatusInsetHeight: CGFloat = 0
+    var bottomFloatingInsetHeight: CGFloat = 0
     var hasRestoredInitialAnchor = false
     var hasRestoredSavedArticleAnchor = false
     var hasUserInteracted = false
@@ -482,7 +483,8 @@
       applyAdditionalSafeAreaInsets(
         extraTop: resolvedExtraTop,
         topStatus: input.topStatusInsetHeight,
-        bottomStatus: input.bottomStatusInsetHeight)
+        bottomStatus: input.bottomStatusInsetHeight,
+        bottomFloating: input.bottomFloatingInsetHeight)
 
       // Check global layout cache key (width + typography + line height + density + media size + Dynamic Type).
       let currentKey = makeLayoutCacheKey(for: input)

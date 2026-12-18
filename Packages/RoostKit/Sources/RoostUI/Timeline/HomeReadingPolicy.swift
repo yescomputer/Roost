@@ -196,9 +196,12 @@ struct ReadingChromeVisibility: ViewModifier {
   func body(content: Content) -> some View {
     content
       .onChange(of: request, initial: true) { old, new in
-        // The bars slide with the reading direction instead of jumping.
+        // The bars slide with the reading direction instead of jumping, with motion, the
+        // pace of the tab bar shrinking beside them.
         if old.hidden != new.hidden, !reduceMotion {
-          withAnimation(ReadingStyle.fade) { coordinator?.update(new, replacing: old) }
+          withAnimation(ReadingStyle.motion(reduced: reduceMotion)) {
+            coordinator?.update(new, replacing: old)
+          }
         } else {
           coordinator?.update(new, replacing: old)
         }

@@ -249,6 +249,14 @@ struct UnreadDot: View {
 }
 
 extension View {
+  /// A page whose `PageState`s (loading, empty, failed) take turns: one fades into the next
+  /// (`ReadingStyle.fade`, kept under Reduce Motion) whenever `phase` changes. Put it on the
+  /// container that chooses between them, which stays while they change, and let `phase` cover
+  /// every input of that choice.
+  func pageStateFade<Phase: Equatable>(_ phase: Phase) -> some View {
+    animation(ReadingStyle.fade, value: phase)
+  }
+
   /// What says something is loading (a spinner, a skeleton): hidden for `delay`, then it fades
   /// in, so a quick load never flashes it. Its place is kept from the start, so nothing moves
   /// when it shows.

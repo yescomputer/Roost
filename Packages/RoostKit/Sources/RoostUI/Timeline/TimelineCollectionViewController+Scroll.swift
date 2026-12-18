@@ -14,40 +14,60 @@
       applyAdditionalSafeAreaInsets(
         extraTop: next,
         topStatus: topStatusInsetHeight,
-        bottomStatus: bottomStatusInsetHeight)
+        bottomStatus: bottomStatusInsetHeight,
+        bottomFloating: bottomFloatingInsetHeight)
     }
 
+    /// The bars over the list (the page's status bars, the strip, the new-posts capsule) as
+    /// additional safe area. Status bars fixed over the bottom edge make it hard; floating glass
+    /// only takes room. A bar that comes or goes while the list rests moves the list with the
+    /// same motion SwiftUI gives the bar, rather than the bar sliding in over a list that has
+    /// already jumped; during a scroll, a restore or before the list shows, it applies at once.
     func applyAdditionalSafeAreaInsets(
-      extraTop: CGFloat, topStatus: CGFloat, bottomStatus: CGFloat
+      extraTop: CGFloat, topStatus: CGFloat, bottomStatus: CGFloat, bottomFloating: CGFloat
     ) {
       let nextExtraTop = HomeScrollControllerMetrics.sanitizedInsetHeight(extraTop)
       let nextTopStatus = HomeScrollControllerMetrics.sanitizedInsetHeight(topStatus)
       let nextBottom = HomeScrollControllerMetrics.sanitizedInsetHeight(bottomStatus)
+      let nextFloating = HomeScrollControllerMetrics.sanitizedInsetHeight(bottomFloating)
       let oldTotalTop = extraTopInsetHeight + topStatusInsetHeight
       let newTotalTop = nextExtraTop + nextTopStatus
       let topChanged = abs(newTotalTop - oldTotalTop) > 0.5
-      let bottomChanged = abs(nextBottom - bottomStatusInsetHeight) > 0.5
+      let bottomChanged =
+        abs(nextBottom - bottomStatusInsetHeight) > 0.5
+        || abs(nextFloating - bottomFloatingInsetHeight) > 0.5
       guard topChanged || bottomChanged else { return }
 
       extraTopInsetHeight = nextExtraTop
       topStatusInsetHeight = nextTopStatus
       bottomStatusInsetHeight = nextBottom
-      additionalSafeAreaInsets.top = newTotalTop
-      additionalSafeAreaInsets.bottom = nextBottom
-      guard isViewLoaded else { return }
-      view.layoutIfNeeded()
-      observeReadingChrome(forceLayoutChanged: true)
-      if bottomChanged {
-        let desiredBottomEdge: UIScrollEdgeEffect.Style =
-          bottomStatusInsetHeight > 0.5 ? .hard : .automatic
-        if collectionView.bottomEdgeEffect.style !== desiredBottomEdge {
+      bottomFloatingInsetHeight = nextFloating
+      let desiredBottomEdge: UIScrollEdgeEffect.Style =
+        bottomStatusInsetHeight > 0.5 ? .hard : .automatic
+      let resting =
+        isViewLoaded && collectionView.window != nil && lastLayoutWidth > 0
+        && scrollPhase == .idle && !restoreStateMachine.isUserInteracting
+        && !pendingAnimatedScrollToTop && !(unsafe UIAccessibility.isReduceMotionEnabled)
+      let apply = { [self] in
+        additionalSafeAreaInsets.top = newTotalTop
+        additionalSafeAreaInsets.bottom = nextBottom + nextFloating
+        guard isViewLoaded else { return }
+        view.layoutIfNeeded()
+        observeReadingChrome(forceLayoutChanged: true)
+        if bottomChanged, collectionView.bottomEdgeEffect.style !== desiredBottomEdge {
           collectionView.bottomEdgeEffect.style = desiredBottomEdge
         }
+        if topChanged {
+          preserveVisibleTopAcrossTopInsetChangeIfNeeded(statusBarInsetChanged: true)
+          syncStickyPositionForTopInsetChangeIfNeeded()
+        }
       }
-      if topChanged {
-        preserveVisibleTopAcrossTopInsetChangeIfNeeded(statusBarInsetChanged: true)
-        syncStickyPositionForTopInsetChangeIfNeeded()
+      if resting {
+        UIView.animate(ReadingStyle.motion, changes: apply)
+      } else {
+        apply()
       }
+      guard isViewLoaded else { return }
       reconfigureEmptyStateIfViewportHeightChanged()
       updateShortThreadTrailingInsetIfNeeded()
       reportViewportMetrics()
@@ -309,34 +329,6 @@
         abs(collectionView.bounds.height - lastLayoutHeight) <= 0.5
       else { return }
       lastStableVisualAnchor = captureCurrentVisualAnchor()
-    }
-
-    // MARK: - Refresh Control
-
-    func syncRefreshControl(enabled: Bool) {
-      guard isViewLoaded else { return }
-      if enabled {
-        if collectionView.refreshControl == nil {
-          let control = UIRefreshControl()
-          control.addTarget(self, action: #selector(handleRefreshControl), for: .valueChanged)
-          collectionView.refreshControl = control
-        }
-      } else {
-        collectionView.refreshControl = nil
-      }
-    }
-
-    @objc private func handleRefreshControl(_ sender: UIRefreshControl) {
-      guard let action = currentInput?.refreshAction else {
-        sender.endRefreshing()
-        return
-      }
-      refreshTask?.cancel()
-      refreshTask = Task { @MainActor [weak self, weak sender] in
-        await action()
-        sender?.endRefreshing()
-        self?.refreshTask = nil
-      }
     }
 
     // MARK: - Article Outline Navigation & Disappear/Reappear Persistence

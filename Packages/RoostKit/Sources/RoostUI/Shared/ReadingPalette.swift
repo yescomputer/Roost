@@ -48,6 +48,25 @@ package struct ReadingList<SelectionValue: Hashable, Content: View>: View {
   package var body: some View {
     List(selection: selection) { content.modifier(ReadingGroupedRows()) }
       .modifier(ReadingGroupedBackground())
+      .modifier(ReadingListReselection())
+  }
+}
+
+/// A tab's root list (Drafts, History, Messages, Search) returns to its top when its tab is
+/// chosen again, as the timelines do; the request only reaches the root page shown.
+private struct ReadingListReselection: ViewModifier {
+  @Environment(\.readingTopRequest) private var request
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var position = ScrollPosition()
+  func body(content: Content) -> some View {
+    content
+      .scrollPosition($position)
+      .onChange(of: request) {
+        guard request != nil else { return }
+        withAnimation(ReadingStyle.scroll(reduced: reduceMotion)) {
+          position.scrollTo(edge: .top)
+        }
+      }
   }
 }
 extension ReadingList where SelectionValue == Never {

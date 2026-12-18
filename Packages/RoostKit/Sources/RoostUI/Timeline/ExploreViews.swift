@@ -73,6 +73,7 @@ struct ExplorePage: View {
         .accessibilityElement(children: .contain).accessibilityIdentifier("explore-read-error")
       }
     }
+    .pageStateFade([model.value != nil, model.loading, model.failed])
     // One title: inline in the bar, with the section choice under it instead of a second
     // large heading.
     .navigationTitle("Explore")
@@ -218,16 +219,18 @@ struct NewsStoryView: View {
         )
         .accessibilityElement(children: .contain).accessibilityIdentifier("news-story-error")
       }
-    }.navigationTitle("News story")
-      .toolbar {
-        Button("Refresh", systemImage: "arrow.clockwise") { Task { await refresh() } }
-          .secondaryToolbarTool()
-          .disabled(model.loading).accessibilityIdentifier("news-story-refresh")
-      }
-      // Coming back from a pushed post or profile keeps the story and its place.
-      .task(id: Target(id: id, owner: account)) {
-        await model.loadIfNeeded(id: id, owner: account, source: reading.explore?.source)
-      }
+    }
+    .pageStateFade([model.value != nil, model.loading, model.failed])
+    .navigationTitle("News story")
+    .toolbar {
+      Button("Refresh", systemImage: "arrow.clockwise") { Task { await refresh() } }
+        .secondaryToolbarTool()
+        .disabled(model.loading).accessibilityIdentifier("news-story-refresh")
+    }
+    // Coming back from a pushed post or profile keeps the story and its place.
+    .task(id: Target(id: id, owner: account)) {
+      await model.loadIfNeeded(id: id, owner: account, source: reading.explore?.source)
+    }
   }
   private func query(_ selected: ExploreSegment) -> QueryIdentity {
     QueryIdentity(account: account.id, timeline: .newsStory, owner: id, child: selected.timelineID)

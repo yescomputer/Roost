@@ -36,8 +36,12 @@ struct FeedStrip<ID: Hashable>: View {
             // The VStack keeps ForEach on SwiftUI's fast path; a bare button row did not.
             ForEach(items) { item in VStack { button(item, padding: Self.padding + extra / 2) } }
           }
+          // The tint, the weight and the chevron move to the chosen title with motion; the
+          // timeline below it changes in its own transaction.
+          .animation(ReadingStyle.motion(reduced: reduceMotion), value: selection)
           // Room for the glass to grow and shine when pressed, inside the clip below.
           .padding(.vertical, Self.glassSlack)
+          .leavesStatusBarTapToPage()
         }
       }
       // The first title starts at the page's text margin.

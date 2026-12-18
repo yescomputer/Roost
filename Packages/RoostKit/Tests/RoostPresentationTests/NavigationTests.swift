@@ -213,6 +213,51 @@ struct NavigationTests {
     scene.open(.unsupported)
     #expect(scene.drawerPresented)
   }
+  @Test @MainActor func theTabsAreCoveredOnlyOnceTheDrawerHasSettled() {
+    let scene = SceneNavigation()
+    scene.bind(account)
+    scene.presentDrawer()
+    // The slide starts before the page under it learns it is covered.
+    #expect(scene.drawerPresented && !scene.drawerCoversTabs)
+    scene.drawerSettled(open: true)
+    #expect(scene.drawerCoversTabs)
+    // A row's page is pushed once the drawer has finished closing, not while it slides.
+    var pushed = 0
+    scene.dismissDrawer { pushed += 1 }
+    #expect(pushed == 0 && scene.drawerCoversTabs)
+    // A late report of the opening that was overtaken changes nothing.
+    scene.drawerSettled(open: true)
+    #expect(pushed == 0)
+    scene.drawerSettled(open: false)
+    #expect(pushed == 1 && !scene.drawerCoversTabs)
+    // Closed already: at once.
+    scene.dismissDrawer { pushed += 1 }
+    #expect(pushed == 2)
+    // A link arriving meanwhile drops the row's page.
+    scene.presentDrawer()
+    scene.drawerSettled(open: true)
+    scene.dismissDrawer { pushed += 1 }
+    scene.open(.route(.settings))
+    scene.drawerSettled(open: false)
+    #expect(pushed == 2 && scene.home.path == [.settings])
+  }
+  @Test func drawerReleaseCarriesTheFingersSpeedTowardWhereItSettles() {
+    // Half open, flicked open at 640 pt/s with 160 pt left: four distances a second.
+    #expect(
+      ReadingDrawerLayout.releaseVelocity(offset: 160, velocity: 640, width: 320, open: true) == 4)
+    // Moving away from where it settles, or already there: no carried speed.
+    #expect(
+      ReadingDrawerLayout.releaseVelocity(offset: 200, velocity: -100, width: 320, open: true) == 0)
+    #expect(
+      ReadingDrawerLayout.releaseVelocity(offset: 320, velocity: 900, width: 320, open: true) == 0)
+    // Closing: leftward speed over what is left to close, capped near the end.
+    #expect(
+      ReadingDrawerLayout.releaseVelocity(offset: 100, velocity: -500, width: 320, open: false)
+        == 5)
+    #expect(
+      ReadingDrawerLayout.releaseVelocity(offset: 2, velocity: -900, width: 320, open: false)
+        == 12)
+  }
   @Test func drawerWidthIsCappedAndWiderAtAccessibilitySizes() {
     #expect(ReadingDrawerLayout.width(container: 0, accessibility: false) == 0)
     #expect(ReadingDrawerLayout.width(container: 390, accessibility: false) == 312)

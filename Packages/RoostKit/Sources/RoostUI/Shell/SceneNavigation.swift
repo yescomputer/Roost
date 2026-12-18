@@ -37,6 +37,13 @@ public final class SceneNavigation {
   /// The account drawer over the tabs: opened from a tab root's account picture or its left
   /// edge, closed by any navigation the scene receives.
   public private(set) var drawerPresented = false
+  /// Whether the drawer has finished sliding over the tabs, as the drawer's host reports: the
+  /// tabs pause exposure and playback only then, so the first frames of the slide are not spent
+  /// redrawing the page under it, and resume once it has gone.
+  public private(set) var drawerCoversTabs = false
+  /// What to do once the drawer has finished closing, such as pushing the page a drawer row
+  /// chose onto tabs that are back in place.
+  @ObservationIgnored private var afterDrawerCloses: (@MainActor () -> Void)?
   public init() {
     extraStacks = [
       .messages: RouteStack(),
@@ -66,13 +73,33 @@ public final class SceneNavigation {
     drawerPresented = true
   }
 
-  public func dismissDrawer() {
+  /// Closes the drawer; `then` runs once it has finished closing (at once when it is closed).
+  public func dismissDrawer(then action: (@MainActor () -> Void)? = nil) {
+    let showing = drawerPresented || drawerCoversTabs
     drawerPresented = false
+    afterDrawerCloses = action
+    if !showing { drawerSettled(open: false) }
+  }
+
+  /// The drawer's host reports where the drawer came to rest after sliding.
+  public func drawerSettled(open: Bool) {
+    guard open == drawerPresented else { return }
+    drawerCoversTabs = open
+    guard !open, let action = afterDrawerCloses else { return }
+    afterDrawerCloses = nil
+    action()
+  }
+
+  /// Any navigation the scene receives closes the drawer and drops what a drawer row had
+  /// waiting for it to close.
+  private func closeDrawerForNavigation() {
+    drawerPresented = false
+    afterDrawerCloses = nil
   }
 
   /// Choosing the tab already shown goes back to its root page, or from there to the top.
   public func reselect(_ tab: AppTab) {
-    drawerPresented = false
+    closeDrawerForNavigation()
     guard configuredTabs.contains(tab) else {
       open(.tab(tab))
       return
@@ -109,7 +136,8 @@ public final class SceneNavigation {
     guard self.account != account else { return }
     let initial = self.account == nil
     self.account = account
-    drawerPresented = false
+    closeDrawerForNavigation()
+    drawerCoversTabs = false
     for tab in AppTab.allCases { stack(tab).path.removeAll() }
     pinned = []
     homePinned = nil
@@ -134,7 +162,7 @@ public final class SceneNavigation {
   /// A job belonging to an older account session cannot move the current reader.
   @discardableResult public func showPostedCommunity(_ id: String, owner: AccountRef) -> Bool {
     guard account == owner, !id.isEmpty, id.utf8.count <= 1024 else { return false }
-    drawerPresented = false
+    closeDrawerForNavigation()
     let current = stack(selectedTab)
     let route = AppRoute.community(id)
     if let index = current.path.lastIndex(of: route) {
@@ -153,7 +181,7 @@ public final class SceneNavigation {
       pendingLink = resolution
       return
     }
-    drawerPresented = false
+    closeDrawerForNavigation()
     switch resolution {
     case .tab(let tab):
       if configuredTabs.contains(tab) {

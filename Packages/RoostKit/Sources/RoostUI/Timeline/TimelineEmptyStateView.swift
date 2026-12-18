@@ -86,7 +86,26 @@ struct TimelineEmptyStateView: View {
       } else {
         emptyContent
       }
-    }.frame(maxWidth: .infinity)
+    }
+    .frame(maxWidth: .infinity)
+    .pageStateFade(
+      StateKey(
+        postDeleted: postDeleted, listDeleted: listDeleted, opening: pagePhase == .opening,
+        failed: pagePhase == .failed,
+        refreshing: refreshing, searching: searching, recovers: sessionRecovery != nil,
+        failure: refreshFailure, entriesRemain: entriesRemain))
+  }
+  /// Everything the state above is chosen from.
+  nonisolated private struct StateKey: Equatable {
+    let postDeleted: Bool
+    let listDeleted: Bool
+    let opening: Bool
+    let failed: Bool
+    let refreshing: Bool
+    let searching: Bool
+    let recovers: Bool
+    let failure: TimelineFailure?
+    let entriesRemain: Bool
   }
   private var failureContent: some View {
     PageState(
@@ -500,6 +519,7 @@ struct TimelineSkeleton: View {
   }
   private static let lines = [3, 1, 2, 2, 1]
   @Environment(\.readingDisplay.density) private var density
+  @Environment(\.readingDisplay.typography) private var typography
   var body: some View {
     VStack(spacing: 0) {
       ForEach(Self.lines.enumerated(), id: \.offset) { _, lines in
@@ -513,23 +533,25 @@ struct TimelineSkeleton: View {
     .accessibilityLabel(Text("Loading…"))
     .accessibilityIdentifier("timeline-skeleton")
   }
+  /// Laid out as a post row is (D26): the author's line at the name size, the text at the
+  /// reader's post size and line spacing, then the actions' height, so the rows that replace
+  /// it land where it stood.
   private func row(lines: Int) -> some View {
     let layout = ReadingLayout(density)
+    // Redacted shapes only; the words are never shown.
+    let text = (0..<lines).map { String(repeating: "word ", count: $0 == lines - 1 ? 4 : 7) }
     return HStack(alignment: .top, spacing: layout.columnSpacing) {
       Circle().fill(.quaternary).frame(width: ReadingStyle.avatar, height: ReadingStyle.avatar)
       VStack(alignment: .leading, spacing: layout.componentSpacing) {
-        Text(verbatim: "Placeholder name").font(ReadingStyle.name)
-        Text(verbatim: "@placeholder").font(ReadingStyle.metadata)
-        ForEach(0..<lines, id: \.self) { line in
-          // Redacted shapes only; the words are never shown.
-          Text(verbatim: String(repeating: "word ", count: line == lines - 1 ? 5 : 12))
-            .lineLimit(1)
-        }
+        Text(verbatim: "Placeholder name @placeholder").font(typography.name).lineLimit(1)
+        Text(verbatim: text.joined(separator: "\n")).font(typography.body)
+          .readingLineSpacing(cjk: false).lineLimit(lines)
+        Color.clear.frame(height: PostRowMetrics.actionBarDefaultHeight)
       }
       .redacted(reason: .placeholder)
       .frame(maxWidth: .infinity, alignment: .leading)
     }
-    .padding(.top, layout.rowTop).padding(.bottom, layout.rowBottom + 12)
+    .padding(.top, layout.rowTop).padding(.bottom, layout.rowBottom)
     .readingColumn()
   }
 }

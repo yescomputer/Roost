@@ -181,7 +181,8 @@ extension TimelinePageView {
           pollPostRefresh: PollPostRefreshAction(reader: reader, owner: account),
           replyOrderToken: replyOrderToken,
           extraTopInsetHeight: extraTopInsetHeight,
-          bottomStatusInsetHeight: extraBottomInsetHeight + bottomNewPostsBarHeight,
+          bottomStatusInsetHeight: extraBottomInsetHeight,
+          bottomFloatingInsetHeight: bottomNewPostsBarHeight,
           initialFallbackAnchor: initialFallbackAnchor,
           homeStripBridge: homeStripBridge,
           scrollRequest: scrollRequest,
@@ -268,8 +269,14 @@ extension TimelinePageView {
           case .scrollToTop(let animated, let clearNewPosts, let refreshLatest):
             resetReadingChrome()
             if clearNewPosts { model.clearNewPostNotice() }
-            enqueueScrollRequest(.top(animated: animated))
-            if refreshLatest { model.load(.refresh, showLatest: true) }
+            // At the top, the refresh shows as a pull would; from further down the scroll to
+            // the newest posts is what shows.
+            if refreshLatest, controller?.isAtTopForReselection ?? atTop, let controller {
+              controller.refreshVisibly { [model] in await model.refresh(showLatest: true) }
+            } else {
+              enqueueScrollRequest(.top(animated: animated))
+              if refreshLatest { model.load(.refresh, showLatest: true) }
+            }
           case .restoreAnchor(let anchor):
             resetReadingChrome()
             enqueueScrollRequest(.anchor(anchor))

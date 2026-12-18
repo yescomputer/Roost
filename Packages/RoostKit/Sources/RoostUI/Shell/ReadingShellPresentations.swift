@@ -343,9 +343,17 @@
                   Draft(owner: account.id, target: .newPost, text: ""), owner: account))
             }
           )
-          .safeAreaInset(edge: .bottom, spacing: 0) {
-            publicationNotice(navigation.selectedTab, fallback: nil)
-          }
+          // The scene's notice host, without write failures (those stay with their pages), so
+          // the notices here come and go and replace one another as they do over the tabs.
+          .modifier(
+            SceneNoticeHost(
+              reader: features.reading.reader, actions: features.actions,
+              collections: features.collections, account: account, service: service,
+              includeWriteFailures: false, notices: notices
+            ) { _ in
+              publicationNotice(navigation.selectedTab, fallback: nil)
+            }
+          )
           .sheet(item: $router.composing, onDismiss: dismissedComposer) { composerEditor($0) }
           .sheet(item: $router.composingThread, onDismiss: { Task { await list.load() } }) {
             threadEditor($0)

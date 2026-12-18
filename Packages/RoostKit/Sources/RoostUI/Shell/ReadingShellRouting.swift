@@ -195,10 +195,9 @@
     /// notifications mark the picture's corner, as they mark the drawer's Notifications row.
     var drawerButton: some View {
       let marked = hasUnreadNotifications && !effectiveTabs.contains(.notifications)
+      // The drawer's host slides it in.
       return Button {
-        withAnimation(ReadingStyle.motion(reduced: reduceMotion)) {
-          navigation.presentDrawer()
-        }
+        navigation.presentDrawer()
       } label: {
         AccountPanelAvatar(
           owner: account, url: ownAvatarURL, reading: features.reading,
@@ -230,15 +229,8 @@
         stack.path.append(route)
       }
     }
-    func closeDrawer(then action: @escaping () -> Void) {
-      withAnimation(
-        ReadingStyle.motion(reduced: reduceMotion),
-        completionCriteria: .logicallyComplete
-      ) {
-        navigation.dismissDrawer()
-      } completion: {
-        action()
-      }
+    func closeDrawer(then action: @escaping @MainActor () -> Void) {
+      navigation.dismissDrawer(then: action)
     }
     var homeRootView: some View {
       HomeTimelinePage(
@@ -248,7 +240,7 @@
     }
     var accountDrawer: some View {
       AccountDrawer(
-        account: account, user: ownUser,
+        account: account, user: ownUser, loadedPicture: avatar.picture,
         registration: service.current?.accounts.first { $0.id == account.id }?.registration,
         reading: features.reading,
         entries: AppTab.meEntries(

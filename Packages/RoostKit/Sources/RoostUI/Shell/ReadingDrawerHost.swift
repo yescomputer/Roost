@@ -18,6 +18,19 @@ nonisolated package enum ReadingDrawerLayout {
     if abs(velocity) >= flickVelocity { return velocity > 0 }
     return width > 0 && offset >= width / 2
   }
+
+  /// The speed a released drawer carries into its settling spring, as a fraction of the
+  /// distance left per second (`ReadingStyle.motion(reduced:velocity:)`): the finger's speed
+  /// toward where the drawer settles, none when it was moving away, capped so a release right
+  /// at the end does not overshoot.
+  package static func releaseVelocity(
+    offset: CGFloat, velocity: CGFloat, width: CGFloat, open: Bool
+  ) -> Double {
+    let remaining = abs((open ? width : 0) - offset)
+    let toward = open ? velocity : -velocity
+    guard remaining >= 1, toward > 0 else { return 0 }
+    return min(Double(toward / remaining), 12)
+  }
 }
 
 #if canImport(UIKit)
@@ -36,8 +49,15 @@ nonisolated package enum ReadingDrawerLayout {
     @State private var containerWidth: CGFloat = 0
     /// How far a finger has moved the drawer from where it rests; nil while none does.
     @State private var drag: CGFloat?
-    /// The drawer is built on first use and then kept, so opening it again is immediate.
+    /// Where the drawer rests. It follows `navigation.drawerPresented` with the motion whoever
+    /// opens or closes it (the picture, a drawer row, a link, a shortcut, a key command), and
+    /// only the drawer and the dimming move: the same change's tab switch or push does not.
+    @State private var open = false
+    /// The drawer is built after the first idle second, or on first use, and then kept, so it
+    /// slides in rather than appearing in place, and opening it again is immediate.
     @State private var built = false
+    /// Opening was asked before the drawer was built: it slides in once it exists.
+    @State private var openOnceBuilt = false
     @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var displayScale
@@ -51,7 +71,7 @@ nonisolated package enum ReadingDrawerLayout {
     var body: some View {
       let width = width
       let presented = navigation.drawerPresented
-      let offset = min(max((presented ? width : 0) + (drag ?? 0), 0), width)
+      let offset = min(max((open ? width : 0) + (drag ?? 0), 0), width)
       let progress = width > 0 ? offset / width : 0
       // With Reduce Motion nothing slides: the drawer fades in over the dimmed tabs.
       let slide = reduceMotion ? 0 : offset
@@ -81,9 +101,13 @@ nonisolated package enum ReadingDrawerLayout {
               },
               ended: { translation, velocity in
                 guard !reduceMotion, drag != nil else { return }
+                let offset = max(0, translation)
+                let open = ReadingDrawerLayout.settlesOpen(
+                  offset: offset, velocity: velocity, width: width)
                 settle(
-                  open: ReadingDrawerLayout.settlesOpen(
-                    offset: max(0, translation), velocity: velocity, width: width))
+                  open: open,
+                  velocity: ReadingDrawerLayout.releaseVelocity(
+                    offset: offset, velocity: velocity, width: width, open: open))
               }))
         if built {
           drawer
@@ -104,6 +128,12 @@ nonisolated package enum ReadingDrawerLayout {
             .accessibilityHidden(!presented)
             .accessibilityAddTraits(presented ? .isModal : [])
             .accessibilityAction(.escape) { settle(open: false) }
+            .onAppear {
+              // Laid out closed first, so the opening that waited for it slides.
+              guard openOnceBuilt else { return }
+              openOnceBuilt = false
+              move(to: navigation.drawerPresented, velocity: 0)
+            }
         }
       }
       .onGeometryChange(for: CGFloat.self) {
@@ -111,9 +141,12 @@ nonisolated package enum ReadingDrawerLayout {
       } action: {
         containerWidth = $0
       }
+      .task {
+        try? await Task.sleep(for: .seconds(1))
+        built = true
+      }
       .onChange(of: presented) {
-        if presented { built = true }
-        drag = nil
+        move(to: presented, velocity: 0)
         // VoiceOver moves into the drawer when it opens and back to the page when it closes.
         unsafe UIAccessibility.post(notification: .screenChanged, argument: nil)
       }
@@ -135,16 +168,38 @@ nonisolated package enum ReadingDrawerLayout {
             return
           }
           guard let drag else { return }
+          let offset = width + drag
+          let open = ReadingDrawerLayout.settlesOpen(
+            offset: offset, velocity: value.velocity.width, width: width)
           settle(
-            open: ReadingDrawerLayout.settlesOpen(
-              offset: width + drag, velocity: value.velocity.width, width: width))
+            open: open,
+            velocity: ReadingDrawerLayout.releaseVelocity(
+              offset: offset, velocity: value.velocity.width, width: width, open: open))
         }
     }
 
-    private func settle(open: Bool) {
-      withAnimation(ReadingStyle.motion(reduced: reduceMotion)) {
+    /// A finger or a tap here decides: the scene learns at once, the drawer carries on from
+    /// the finger's speed.
+    private func settle(open target: Bool, velocity: Double = 0) {
+      move(to: target, velocity: velocity)
+      if target { navigation.presentDrawer() } else { navigation.dismissDrawer() }
+    }
+
+    private func move(to target: Bool, velocity: Double) {
+      guard target != open || drag != nil else { return }
+      if target, !built {
+        built = true
+        openOnceBuilt = true
+        return
+      }
+      withAnimation(
+        ReadingStyle.motion(reduced: reduceMotion, velocity: velocity),
+        completionCriteria: .logicallyComplete
+      ) {
         drag = nil
-        if open { navigation.presentDrawer() } else { navigation.dismissDrawer() }
+        open = target
+      } completion: {
+        if open == target { navigation.drawerSettled(open: target) }
       }
     }
   }

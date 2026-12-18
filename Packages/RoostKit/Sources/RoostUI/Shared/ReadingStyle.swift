@@ -199,6 +199,12 @@ package enum ReadingStyle {
   nonisolated static let fadeDuration: TimeInterval = 0.2
   /// `motion`, or `fade` under Reduce Motion.
   package static func motion(reduced: Bool) -> Animation { reduced ? fade : motion }
+  /// `motion` carrying on from a finger that let go (a drawer flicked open or shut): the same
+  /// spring, starting at `velocity`, the finger's speed as a fraction of the distance left per
+  /// second, so a quick flick is not caught and slowed. `fade` under Reduce Motion.
+  package static func motion(reduced: Bool, velocity: Double) -> Animation {
+    reduced ? fade : .interpolatingSpring(.snappy(duration: 0.25), initialVelocity: velocity)
+  }
   /// A scroll the app makes (to a chosen tab of a strip, to a field that gained focus): `motion`,
   /// or none under Reduce Motion, where the content is simply there; a fade cannot stand in for
   /// a scroll. UIKit scrolls the same way (`setContentOffset(_:animated: !reduceMotion)`).

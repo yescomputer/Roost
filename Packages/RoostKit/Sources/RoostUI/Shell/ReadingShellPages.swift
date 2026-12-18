@@ -447,7 +447,12 @@
           )
           .homeStripBridge(stripBridge)
           .environment(\.timelinePageVisible, active && isSelected)
+          // The timeline left fades out over the one chosen, which shows at once: a page still
+          // opening is not a sudden blank while its skeleton waits, and a kept page does not
+          // dip through the background.
           .opacity(isSelected ? 1 : 0)
+          .animation(isSelected ? nil : ReadingStyle.fade, value: isSelected)
+          .zIndex(isSelected ? 0 : 1)
           .allowsHitTesting(isSelected)
           .accessibilityHidden(!isSelected)
         }

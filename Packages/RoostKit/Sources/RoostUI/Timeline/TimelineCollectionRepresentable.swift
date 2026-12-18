@@ -257,6 +257,9 @@
     let extraTopInsetHeight: CGFloat
     let topStatusInsetHeight: CGFloat
     let bottomStatusInsetHeight: CGFloat
+    /// Floating glass over the bottom (the new-posts capsule): it takes safe area so the last
+    /// row clears it, but the rows scroll on behind it with the soft edge.
+    let bottomFloatingInsetHeight: CGFloat
     let initialFallbackAnchor: ViewportAnchor?
     let homeStripBridge: HomeStripBridge?
     let scrollRequest: TimelineListScrollRequest?
@@ -317,6 +320,7 @@
     let replyOrderToken: String
     let extraTopInsetHeight: CGFloat
     let bottomStatusInsetHeight: CGFloat
+    let bottomFloatingInsetHeight: CGFloat
     let initialFallbackAnchor: ViewportAnchor?
     let homeStripBridge: HomeStripBridge?
     let scrollRequest: TimelineListScrollRequest?
@@ -406,6 +410,7 @@
         // The page's own status bars and the segments or bars of the page holding it.
         topStatusInsetHeight: pageBars.top,
         bottomStatusInsetHeight: bottomStatusInsetHeight + pageBars.bottom,
+        bottomFloatingInsetHeight: bottomFloatingInsetHeight,
         initialFallbackAnchor: initialFallbackAnchor,
         homeStripBridge: homeStripBridge,
         scrollRequest: scrollRequest,

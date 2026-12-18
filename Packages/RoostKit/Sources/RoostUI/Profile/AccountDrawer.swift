@@ -14,6 +14,9 @@
     let account: AccountRef
     /// The account's profile as last saved or read; nil until one is known.
     let user: UserRowModel?
+    /// The account picture the tab root's button already shows, drawn until the drawer's
+    /// larger one has loaded, so the drawer never opens on a grey circle.
+    var loadedPicture: CGImage? = nil
     /// The names saved at sign-in, shown until the profile is known.
     let registration: AccountRegistration?
     let reading: ReadingServices
@@ -39,6 +42,7 @@
     /// Whether an account change may start now; none can while another is being saved.
     var switchingEnabled = true
     @State private var draftCount: Int?
+    @State private var pictureLoaded = false
     /// The other accounts' profiles as saved on this device; nothing is read from X for them.
     @State private var profiles: [AccountID: UserRecord] = [:]
     @Environment(\.displayScale) private var scale
@@ -64,6 +68,8 @@
         }
         .padding(.horizontal, ReadingStyle.pageInset)
         .padding(.vertical, ReadingStyle.rowTop)
+        // The drawer stays built beside the tabs; the status bar scrolls the page's list.
+        .leavesStatusBarTapToPage()
       }
       .refreshable { await refresh() }
       // The counts open their lists through the same route as the rows.
@@ -190,13 +196,21 @@
 
     @ViewBuilder private var avatar: some View {
       if let url = user?.avatar, let resource = try? ImageVariantResolver.resolve(url) {
-        RemoteImage(
-          request: ImageRequest(
-            resource: resource, access: .account(account),
-            environment: reading.network.environment,
-            maximumDimension: max(1, Int(avatarSize * scale))), loader: reading.images,
-          contentMode: .fill, avatarDiameter: avatarSize
-        )
+        let standIn = pictureLoaded ? nil : loadedPicture
+        ZStack {
+          if let standIn {
+            Image(decorative: standIn, scale: scale).resizable()
+          }
+          RemoteImage(
+            request: ImageRequest(
+              resource: resource, access: .account(account),
+              environment: reading.network.environment,
+              maximumDimension: max(1, Int(avatarSize * scale))), loader: reading.images,
+            contentMode: .fill, avatarDiameter: avatarSize,
+            onLoadedChange: { pictureLoaded = $0 }
+          )
+          .opacity(standIn == nil ? 1 : 0)
+        }
         .frame(width: avatarSize, height: avatarSize).clipShape(Circle())
         .hairline(in: Circle())
       } else {

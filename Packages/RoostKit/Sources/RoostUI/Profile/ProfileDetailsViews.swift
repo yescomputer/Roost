@@ -72,17 +72,22 @@ struct AccountAboutView: View {
         }
       }
       .overlay {
-        if let value = model.value, !value.hasDisplayDetails {
-          PageState(empty: Text("No account details provided."), systemImage: "info.circle")
-            .accessibilityIdentifier("profile-about-empty")
-        } else if model.value == nil {
-          if model.failed {
-            PageState(failure: Text("Could not read account details."), retry: retry)
-              .accessibilityIdentifier("profile-about-error")
-          } else if model.loading {
-            PageState().accessibilityIdentifier("profile-about-loading")
+        Group {
+          if let value = model.value, !value.hasDisplayDetails {
+            PageState(empty: Text("No account details provided."), systemImage: "info.circle")
+              .accessibilityIdentifier("profile-about-empty")
+          } else if model.value == nil {
+            if model.failed {
+              PageState(failure: Text("Could not read account details."), retry: retry)
+                .accessibilityIdentifier("profile-about-error")
+            } else if model.loading {
+              PageState().accessibilityIdentifier("profile-about-loading")
+            }
           }
         }
+        .pageStateFade([
+          model.value?.hasDisplayDetails, model.value != nil, model.failed, model.loading,
+        ])
       }
       .navigationTitle("About this account")
       #if os(iOS)

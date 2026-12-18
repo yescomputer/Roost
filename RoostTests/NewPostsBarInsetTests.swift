@@ -208,7 +208,9 @@ struct NewPostsBarInsetTests {
     // The docked bar must reserve real bottom safe-area inset and exclude itself from visible content.
     #expect(insetAfter >= baselineInset + buttonFrame.height - 0.5)
     #expect(visibleBottomInWindow <= buttonFrame.minY + 0.5)
-    #expect(cv.bottomEdgeEffect.style === UIScrollEdgeEffect.Style.hard)
+    // The capsule is floating glass: it takes room, but the rows scroll on behind it with the
+    // soft edge (only status bars fixed over the bottom make it hard).
+    #expect(cv.bottomEdgeEffect.style === UIScrollEdgeEffect.Style.automatic)
     // Reading position stays anchored with zero drift when the bar appears.
     #expect(anchorAfter.itemID == baselineAnchor.itemID)
     #expect(abs(anchorAfter.intraRowOffset - baselineAnchor.intraRowOffset) <= 0.5)
@@ -218,6 +220,57 @@ struct NewPostsBarInsetTests {
     try await waitForNativeFrame {
       abs(controller.additionalSafeAreaInsets.bottom - baselineInset) <= 0.5
         && cv.bottomEdgeEffect.style === UIScrollEdgeEffect.Style.automatic
+    }
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func statusBarTapScrollsTheTimelineItselfStartingAScreenFromTheTop() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let query = QueryIdentity(account: owner.id, timeline: .home, sort: "chronological")
+    let posts = makePosts(query: query, items: (1...40).map { ("p-\($0)", "\(1000 - $0)") })
+    let reader = TimelineReader(
+      store: TimelineStore(), cache: try TimelineFileCache(root: root),
+      source: NewPostsScriptedSource([posts]))
+    let model = TimelinePageModel()
+    let persistence = try await PersistenceActor.open(inMemory: true)
+    let prefs = PreferencesModel(store: PreferenceStore(persistence: persistence))
+    await prefs.loadDevice()
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previous = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    let host = UIHostingController(
+      rootView: NewPostsHostView(
+        query: query, account: owner, reader: reader, model: model, preferences: prefs,
+        pool: InlinePlaybackPool(), box: NewPostsFrameBox()))
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer {
+      model.stop()
+      window.isHidden = true
+      window.rootViewController = nil
+      previous?.makeKey()
+    }
+    try await waitForNativeFrame {
+      guard let c = findCollectionController(in: host) else { return false }
+      return (c.currentInput?.rows.count ?? 0) >= 40
+        && c.collectionView.contentSize.height > c.collectionView.bounds.height * 4
+    }
+    let controller = try #require(findCollectionController(in: host))
+    let cv = controller.collectionView
+    let screen = cv.bounds.height
+    cv.setContentOffset(
+      CGPoint(x: 0, y: -cv.adjustedContentInset.top + screen * 3), animated: false)
+    controller.scrollViewDidScroll(cv)
+    try await nextNativeFrame()
+
+    // The timeline takes the tap itself instead of the system's scroll.
+    #expect(controller.scrollViewShouldScrollToTop(cv) == false)
+    // From three screens down it starts one screen from the top, then scrolls the rest.
+    #expect(cv.contentOffset.y <= -cv.adjustedContentInset.top + screen + 0.5)
+    try await waitForNativeFrame {
+      abs(cv.contentOffset.y + cv.adjustedContentInset.top) <= 0.5
     }
   }
 }

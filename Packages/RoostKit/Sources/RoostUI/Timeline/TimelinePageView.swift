@@ -284,8 +284,10 @@ public struct TimelinePageView: View {
       hidden: ReadingChromeState.supports(query) && measurements.surface.chromeHidden
         && chromeIsActive && !reduceMotion,
       active: chromeIsActive)
+    // The title bar slides with motion, the tab bar's own spring beside it; Reduce Motion
+    // never hides them.
     if animated {
-      withAnimation(ReadingStyle.fade) {
+      withAnimation(ReadingStyle.motion(reduced: reduceMotion)) {
         readingServices.readingChromeCoordinator?.update(request)
       }
     } else {
@@ -744,7 +746,19 @@ struct TimelineReadingStatusBar<Status: View>: View {
       supportsChrome: supportsChrome, exposureIsActive: exposureIsActive,
       reduceMotion: reduceMotion, surface: surface) == .bar
   }
+  /// The bar comes and goes with motion whether the inputs changed (offline, a failure) or
+  /// the title bar hid and moved "Showing cached content" here from its subtitle; the list
+  /// under it moves alike (`applyAdditionalSafeAreaInsets`).
   var body: some View {
-    if showsBar { status() }
+    let showsBar = showsBar
+    VStack(spacing: 0) {
+      if showsBar { status() }
+    }
+    .animation(
+      ReadingStyle.motion(reduced: reduceMotion), value: Shown(bar: showsBar, inputs: inputs))
+  }
+  nonisolated private struct Shown: Equatable {
+    let bar: Bool
+    let inputs: TimelineReadingStatusInputs
   }
 }

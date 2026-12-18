@@ -207,6 +207,8 @@
       backgroundColor = .clear
 
       scrollView.showsHorizontalScrollIndicator = false
+      // The status bar scrolls the timeline, not this row's sideways strip.
+      scrollView.scrollsToTop = false
       scrollView.showsVerticalScrollIndicator = false
       scrollView.isHidden = true
       addSubview(scrollView)

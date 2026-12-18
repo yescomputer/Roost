@@ -48,7 +48,7 @@
       let shown = navigation.selectedTab == tab
       // The drawer, a sheet, an alert or the browser pauses exposure and playback while the
       // same tab stays active for reads, so closing one never refreshes the page.
-      let covered = shown && (!uncovered || navigation.drawerPresented)
+      let covered = shown && (!uncovered || navigation.drawerCoversTabs)
       content
         .environment(\.timelinePageVisible, shown)
         .environment(\.timelineOverlayPresented, covered)
@@ -244,41 +244,25 @@
       content
         .safeAreaInset(edge: .bottom, spacing: 0) {
           Isolated {
-            Group {
-              if hasWriteFailure {
-                writeFailureNotice
-              } else if let pinned = pinConfirmation {
-                // A pin or unpin X confirmed, from a list's or community's menu or Home's.
-                FeedbackBanner(
-                  message: pinned
-                    ? String(localized: "Pinned to Home")
-                    : String(localized: "Unpinned from Home"),
-                  tone: .success,
-                  dismiss: { collections.pinning.confirmation = nil }
-                )
-                .accessibilityIdentifier("pin-confirmed")
-              } else if let trendFeedback, let state = trendNotice {
-                TrendFeedbackNotice(state: state, model: trendFeedback) {
-                  dismissedTrendNotices.insert(state.id)
+            let key = noticeKey
+            ZStack {
+              if let key {
+                // A notice arriving or leaving slides with the card; one notice replacing
+                // another (a like's failure, then a follow's; a failure turning unknown) fades
+                // in its place, so two cards never pass each other.
+                ZStack {
+                  notice
+                    .id(key)
+                    .transition(.opacity.animation(ReadingStyle.fade))
                 }
-                .id(state.id)
-              } else {
-                publicationNotice(topicFallbackNotice)
+                .transition(
+                  unsafe reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
               }
             }
-            // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
-            .transition(
-              unsafe reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
-            )
-            // Any notice arriving, leaving or replacing another moves; each banner taps once by
-            // its tone as it arrives (`NoticeCardLayout`).
+            // Each banner taps once by its tone as it arrives (`NoticeCardLayout`).
             .animation(
               ReadingStyle.motion(reduced: reduceMotion),
-              value: [
-                Self.hasWriteNotice(actions: actions, collections: collections, account: account)
-                  ? 1 : 0, notices?.revision ?? 0, topicFallback ? 1 : 0,
-                trendNotice?.id.hashValue ?? 0, pinConfirmation.map { $0 ? 2 : 1 } ?? 0,
-              ])
+              value: NoticeState(key: key, busy: noticeBusy))
           }
         }
         // A pin confirmation is a passing notice: it leaves after a few seconds.
@@ -295,6 +279,68 @@
           retryTask?.cancel()
           retryTask = nil
         }
+    }
+    @ViewBuilder private var notice: some View {
+      if hasWriteFailure {
+        writeFailureNotice
+      } else if let pinned = pinConfirmation {
+        // A pin or unpin X confirmed, from a list's or community's menu or Home's.
+        FeedbackBanner(
+          message: pinned
+            ? String(localized: "Pinned to Home")
+            : String(localized: "Unpinned from Home"),
+          tone: .success,
+          dismiss: { collections.pinning.confirmation = nil }
+        )
+        .accessibilityIdentifier("pin-confirmed")
+      } else if let trendFeedback, let state = trendNotice {
+        TrendFeedbackNotice(state: state, model: trendFeedback) {
+          dismissedTrendNotices.insert(state.id)
+        }
+      } else {
+        publicationNotice(topicFallbackNotice)
+      }
+    }
+    /// Which notice shows, and about what: a new key is another notice in the card's place.
+    nonisolated enum NoticeKey: Hashable {
+      case postUnknown(PostInteractionTarget)
+      case post(PostInteractionTarget)
+      case follow(FollowTarget)
+      case list, community, pinning, cacheWrite
+      case pinned(Bool)
+      case trend(UUID)
+      case shell(Int)
+      case topic
+    }
+    nonisolated struct NoticeState: Equatable {
+      let key: NoticeKey?
+      let busy: Bool
+    }
+    /// Follows the choice in `notice` and `writeFailureNotice`, branch for branch.
+    private var noticeKey: NoticeKey? {
+      if hasWriteFailure {
+        if let target = actions.interactions.failure, target.owner == account {
+          if case .unknown = actions.interactions.state(target) { return .postUnknown(target) }
+          return .post(target)
+        }
+        if let target = actions.follows.failure, target.owner == account { return .follow(target) }
+        if collections.listFollows.failed { return .list }
+        if collections.memberships.failed { return .community }
+        if collections.pinning.failed, collections.pinning.owner == account { return .pinning }
+        return .cacheWrite
+      }
+      if let pinned = pinConfirmation { return .pinned(pinned) }
+      if trendFeedback != nil, let state = trendNotice { return .trend(state.id) }
+      // The shell's own notices say themselves whether they show on this tab.
+      if let notices, notices.active != nil { return .shell(notices.revision) }
+      if topicFallback, topicNoticeDismissed != account, preferences != nil { return .topic }
+      return nil
+    }
+    /// A Retry or Check result under way swaps its button for a spinner in the same card.
+    private var noticeBusy: Bool {
+      retrying || notices?.retryingDeletion == true
+        || actions.interactions.failure.map { actions.interactions.isChecking($0) } == true
+        || (collections.pinning.failed && collections.pinning.cooldown.waiting)
     }
     /// Whether X confirmed a pin (true) or an unpin (false) for this account just now.
     private var pinConfirmation: Bool? {

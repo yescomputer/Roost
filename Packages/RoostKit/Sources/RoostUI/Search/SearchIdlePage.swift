@@ -114,7 +114,6 @@ extension View {
 private struct SearchExploreCard: View {
   @Environment(\.openRoute) private var openRoute
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: ReadingStyle.cardRadius)
     Button {
       openRoute?.open(.explore)
     } label: {
@@ -136,32 +135,35 @@ private struct SearchExploreCard: View {
         maxWidth: .infinity, minHeight: SearchPlaceMetrics.exploreHeight, alignment: .leading
       )
       .background { SearchPlaceSurface(lit: true) }
-      .contentShape(shape)
+      .contentShape(ContainerRelativeShape())
     }
     .buttonStyle(SearchPlacePress())
     .accessibilityIdentifier("open-explore")
   }
 }
 
-/// Accounts, lists and communities in three tiles of one width. When the widest title would not
-/// fit whole in its third (a narrow screen at a large text size), the tiles stack instead.
+/// Accounts, lists and communities in three tiles of one width. Their names take the larger
+/// size when every one fits whole in its third, the smaller one when the widest does not
+/// ("Communities" on a 375 pt screen), and when that does not fit either (a narrow screen at a
+/// large text size) the tiles stack instead.
 private struct SearchDiscoverTiles: View {
   var body: some View {
     ViewThatFits(in: .horizontal) {
-      EqualColumns(spacing: SearchPlaceMetrics.tileSpacing) { tiles(.vertical) }
-      VStack(spacing: SearchPlaceMetrics.tileSpacing) { tiles(.horizontal) }
+      EqualColumns(spacing: SearchPlaceMetrics.tileSpacing) { tiles(.vertical, .subheadline) }
+      EqualColumns(spacing: SearchPlaceMetrics.tileSpacing) { tiles(.vertical, .footnote) }
+      VStack(spacing: SearchPlaceMetrics.tileSpacing) { tiles(.horizontal, .subheadline) }
     }
   }
-  @ViewBuilder private func tiles(_ axis: Axis) -> some View {
+  @ViewBuilder private func tiles(_ axis: Axis, _ size: Font) -> some View {
     SearchDiscoverTile(
       title: "Accounts", label: "Discover people", systemImage: "person.badge.plus",
-      route: .connectPeople, identifier: "open-discover-people", axis: axis)
+      route: .connectPeople, identifier: "open-discover-people", axis: axis, size: size)
     SearchDiscoverTile(
       title: "Lists", label: "Discover lists", systemImage: "list.bullet",
-      route: .listDiscovery, identifier: "open-discover-lists", axis: axis)
+      route: .listDiscovery, identifier: "open-discover-lists", axis: axis, size: size)
     SearchDiscoverTile(
       title: "Communities", label: "Discover communities", systemImage: "person.3",
-      route: .communityDiscovery, identifier: "open-discover-communities", axis: axis)
+      route: .communityDiscovery, identifier: "open-discover-communities", axis: axis, size: size)
   }
 }
 
@@ -174,6 +176,7 @@ private struct SearchDiscoverTile: View {
   let route: AppRoute
   let identifier: String
   let axis: Axis
+  let size: Font
   @Environment(\.openRoute) private var openRoute
   var body: some View {
     Button {
@@ -186,7 +189,7 @@ private struct SearchDiscoverTile: View {
           alignment: .topLeading
         )
         .background { SearchPlaceSurface(lit: false) }
-        .contentShape(RoundedRectangle(cornerRadius: ReadingStyle.cardRadius))
+        .contentShape(ContainerRelativeShape())
     }
     .buttonStyle(SearchPlacePress())
     .accessibilityLabel(Text(label))
@@ -194,9 +197,6 @@ private struct SearchDiscoverTile: View {
   }
   @ViewBuilder private var content: some View {
     let symbol = Image(systemName: systemImage).font(.title3).foregroundStyle(.tint)
-    // A tile's name is footnote-sized so "Communities" keeps three tiles across a 375 pt
-    // screen at the default size; stacked, the names have the row to themselves.
-    let size: Font = axis == .vertical ? .footnote : .subheadline
     let name = Text(title).font(size.weight(.semibold)).foregroundStyle(.primary)
     if axis == .vertical {
       VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
@@ -244,14 +244,17 @@ private struct EqualColumns: Layout {
 }
 
 /// A place card's ground: the grouped rows' surface for the appearance (Dim and Paper have their
-/// own), and on Explore the accent from the top-leading corner with a faint accent edge.
+/// own), and on Explore the accent from the top-leading corner with a faint accent edge. The
+/// list clips a row to its section's corners whatever the row draws (on a device a card of
+/// `cardRadius` lost its edge at the corners, and the outer tiles had two kinds of corner), so
+/// every card takes that shape from its container and matches the recent searches' card.
 private struct SearchPlaceSurface: View {
   let lit: Bool
   @Environment(\.readingDisplay.groupedSurface) private var surface
   @Environment(\.readingDisplay.accent) private var accent
   @Environment(\.colorScheme) private var colorScheme
   var body: some View {
-    let shape = RoundedRectangle(cornerRadius: ReadingStyle.cardRadius)
+    let shape = ContainerRelativeShape()
     shape.fill(surface ?? Self.systemSurface)
       .overlay {
         if lit {

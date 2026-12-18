@@ -285,10 +285,10 @@ private struct AppearanceSettingsView: View {
             }.tag(choice)
           }
         } currentValueLabel: {
-          // The collapsed value draws a label's symbol against its text; the swatch keeps the
-          // inline gap a symbol beside text has everywhere else.
-          HStack(spacing: ReadingStyle.inlineGap) {
-            accentSwatch(preferences.accentColor)
+          // The collapsed value sets its image flush against its text whatever the stack's
+          // spacing, so the swatch carries the inline gap a symbol beside text has elsewhere.
+          HStack(spacing: 0) {
+            accentSwatch(preferences.accentColor, trailingGap: ReadingStyle.inlineGap)
             Text(preferenceValue(.accentColor, preferences.accentColor.rawValue))
           }
         }.disabled(!preferences.canWrite(.accentColor))
@@ -309,12 +309,18 @@ private struct AppearanceSettingsView: View {
   }
 
   /// An accent's colour as a dot, drawn as an image so the menu keeps its colour.
-  @ViewBuilder private func accentSwatch(_ choice: AccentChoice) -> some View {
+  @ViewBuilder private func accentSwatch(_ choice: AccentChoice, trailingGap: CGFloat = 0)
+    -> some View
+  {
     #if canImport(UIKit)
-      Image(uiImage: choice.swatchImage(colorScheme: colorScheme, displayScale: displayScale))
-        .renderingMode(.original)
+      Image(
+        uiImage: choice.swatchImage(
+          colorScheme: colorScheme, displayScale: displayScale, trailingGap: trailingGap)
+      )
+      .renderingMode(.original)
     #else
       Image(systemName: "circle.fill").foregroundStyle(choice.color)
+        .padding(.trailing, trailingGap)
     #endif
   }
 }

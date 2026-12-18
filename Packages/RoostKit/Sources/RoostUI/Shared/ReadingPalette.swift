@@ -126,7 +126,12 @@ extension AccentChoice {
 
     /// Pre-rendered original-mode circle so UIKit's `UIMenu` preserves each swatch's color
     /// instead of tinting a template SF Symbol with the active accent color.
-    func swatchImage(colorScheme: ColorScheme, displayScale: CGFloat) -> UIImage {
+    /// The accent as a 16 pt dot. `trailingGap` widens the canvas with clear space after the
+    /// dot: a menu's collapsed value sets its image flush against its text and ignores stack
+    /// spacing, so the gap has to travel inside the image.
+    func swatchImage(colorScheme: ColorScheme, displayScale: CGFloat, trailingGap: CGFloat = 0)
+      -> UIImage
+    {
       let traits = UITraitCollection { mutableTraits in
         mutableTraits.userInterfaceStyle = colorScheme == .dark ? .dark : .light
         mutableTraits.displayScale = max(displayScale, 1)
@@ -134,10 +139,11 @@ extension AccentChoice {
       let fill = swatchUIColor.resolvedColor(with: traits)
       let format = UIGraphicsImageRendererFormat(for: traits)
       format.opaque = false
-      let size = CGSize(width: 16, height: 16)
+      let dot = CGSize(width: 16, height: 16)
+      let size = CGSize(width: dot.width + max(0, trailingGap), height: dot.height)
       let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
         fill.setFill()
-        context.cgContext.fillEllipse(in: CGRect(origin: .zero, size: size))
+        context.cgContext.fillEllipse(in: CGRect(origin: .zero, size: dot))
       }
       return image.withRenderingMode(.alwaysOriginal)
     }

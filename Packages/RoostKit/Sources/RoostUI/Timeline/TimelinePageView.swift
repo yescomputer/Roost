@@ -259,7 +259,7 @@ public struct TimelinePageView: View {
         ReadingChromeVisibility(
           page: zoomScope.id, owner: account, surface: measurements.surface,
           supportsChrome: ReadingChromeState.supports(query),
-          active: exposureIsActive)
+          active: chromeIsActive)
       )
       .modifier(
         TimelineRowStatePolicySync(
@@ -283,8 +283,8 @@ public struct TimelinePageView: View {
     let request = ReadingChromeRequest(
       page: zoomScope.id, owner: account, tab: keyboardTab, depth: keyboardDepth,
       hidden: ReadingChromeState.supports(query) && measurements.surface.chromeHidden
-        && exposureIsActive && !reduceMotion,
-      active: exposureIsActive)
+        && chromeIsActive && !reduceMotion,
+      active: chromeIsActive)
     if animated {
       withAnimation(ReadingStyle.fade) {
         readingServices.readingChromeCoordinator?.update(request)

@@ -193,6 +193,9 @@
       } else {
         usesZoom = false
       }
+      if item.initialCover == nil {
+        item.initialCover = initialAnchor.flatMap(Self.displayedPicture(in:))
+      }
 
       let environmentBox = GalleryHostedEnvironmentBox(
         environment: input.environment, locale: input.locale)
@@ -264,6 +267,23 @@
         presentedGallery = nil
         rejectBlockedGalleryPresentation(id: item.id)
       }
+    }
+
+    /// The decoded picture a media tile shows: its image view's image, if one fills most of it.
+    /// A hosted tile draws without image views and gives none.
+    static func displayedPicture(in tile: UIView) -> UIImage? {
+      var queue: [UIView] = [tile]
+      while !queue.isEmpty {
+        let view = queue.removeFirst()
+        if let imageView = view as? UIImageView, let image = imageView.image, !imageView.isHidden,
+          imageView.bounds.width * imageView.bounds.height
+            >= tile.bounds.width * tile.bounds.height * 0.5
+        {
+          return image
+        }
+        queue.append(contentsOf: view.subviews)
+      }
+      return nil
     }
 
     private func requestDismissPresentedGallery(_ controller: GalleryHostingController) {

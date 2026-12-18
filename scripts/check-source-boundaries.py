@@ -139,6 +139,8 @@ ALLOWED_FIXED_SUITE_TESTS = {
 # UserDefaults.standard directly.
 ALLOWED_STANDARD_DEFAULTS_FILES = {
     'Packages/RoostKit/Sources/RoostPersistence/ActiveAccountPointer.swift',
+    # Mirrors the shown appearance so a launch's first frame is drawn in it.
+    'Packages/RoostKit/Sources/RoostComposition/LaunchAppearance.swift',
     'Roost/RoostApp.swift',
 }
 

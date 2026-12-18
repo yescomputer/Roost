@@ -1,13 +1,44 @@
 import RoostUI
 import SwiftUI
 
+/// What shows while the app opens its saved data. A quick launch never shows it: the page
+/// fades in only after `appearDelay`, and Stop loading only after `stopDelay`, so a launch
+/// that is merely slow does not flash a spinner and a button. A failure or a stop shows at once.
 struct ApplicationLoadingView: View {
+  static let appearDelay: Duration = .milliseconds(400)
+  static let stopDelay: Duration = .milliseconds(2500)
   let state: ApplicationLoadState
   let stage: ApplicationLoadStage
   let cancel: () -> Void
   let retry: () -> Void
+  @Environment(\.readingDisplay.pageBackground) private var pageBackground
+  @State private var shown = false
+  @State private var stoppable = false
+
+  private var loading: Bool {
+    switch state {
+    case .loading, .ready: true
+    case .failed, .cancelled, .cancelling: false
+    }
+  }
 
   var body: some View {
+    content
+      .opacity(shown || !loading ? 1 : 0)
+      .animation(ReadingStyle.fade, value: shown)
+      .animation(ReadingStyle.fade, value: stoppable)
+      .animation(ReadingStyle.fade, value: stage)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .background { if let pageBackground { pageBackground.ignoresSafeArea() } }
+      .task {
+        do { try await Task.sleep(for: Self.appearDelay) } catch { return }
+        shown = true
+        do { try await Task.sleep(for: Self.stopDelay - Self.appearDelay) } catch { return }
+        stoppable = true
+      }
+  }
+
+  private var content: some View {
     ScrollView {
       VStack(spacing: ReadingStyle.groupGap) {
         switch state {
@@ -39,6 +70,7 @@ struct ApplicationLoadingView: View {
           // The page's other action, as a page state's actions are: large bordered.
           Button("Stop loading", action: cancel).failureRetryStyle()
             .accessibilityIdentifier("cancel-startup")
+            .opacity(stoppable ? 1 : 0).disabled(!stoppable)
         }
       }
       .multilineTextAlignment(.center)

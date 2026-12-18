@@ -321,8 +321,7 @@ struct MediaGalleryView: View {
     // Chrome over black media is white, as the bottom capsules are, not the accent.
     ToolbarItem(placement: .cancellationAction) {
       ModalCloseButton {
-        close()
-        requestDismiss()
+        closeForDismissal()
       }
       .tint(.white)
     }
@@ -614,8 +613,7 @@ struct MediaGalleryView: View {
       exposureEnabled
     else { return }
     fullscreen = false
-    close()
-    requestDismiss()
+    closeForDismissal()
   }
   private func openFullscreenIfAllowed() {
     guard preferences?.landscapeVideoFullscreen == true, owns, scenePhase == .active,
@@ -629,8 +627,7 @@ struct MediaGalleryView: View {
   private var videoOverlayControls: some View {
     HStack {
       Button {
-        close()
-        requestDismiss()
+        closeForDismissal()
       } label: {
         Label("Close", systemImage: "xmark").labelStyle(.iconOnly)
           .minimumTapTarget().floatingGlass(in: Circle(), interactive: true)
@@ -689,5 +686,18 @@ struct MediaGalleryView: View {
     batch?.cancel()
     sharing.cancel()
     playback.stop()
+  }
+  /// Closing by the reader's choice: the video pauses under its cover, which flies back to the
+  /// post, and the gallery's own host ends playback once it has gone. Without that host the
+  /// gallery ends playback at once.
+  private func closeForDismissal() {
+    if bridge != nil {
+      batch?.cancel()
+      sharing.cancel()
+      playback.beginDismissal()
+    } else {
+      close()
+    }
+    requestDismiss()
   }
 }

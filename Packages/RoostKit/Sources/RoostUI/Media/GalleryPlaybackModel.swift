@@ -81,6 +81,9 @@ private actor SystemGalleryAudioBackend {
   private(set) var generation = UUID()
   private(set) var allowsPictureInPicture = false
   private(set) var holdRate = VideoHoldPlaybackRateModel()
+  /// The gallery is closing: the page shows the cover again over the paused player, so the
+  /// zoom flies back with the picture the post shows (`beginDismissal()`).
+  private(set) var dismissing = false
   var isHoldingPlaybackRate: Bool { holdRate.isActive }
   var activeHoldPlaybackRate: Float { holdRate.activeRate }
   @ObservationIgnored private var session: (any InlinePlaybackSession)?
@@ -321,6 +324,14 @@ private actor SystemGalleryAudioBackend {
     }
   }
 
+  /// The gallery starts closing: playback pauses and the page puts the cover back at once;
+  /// the session itself ends with the gallery (`stop()`), not before it has flown back.
+  func beginDismissal() {
+    _ = holdRate.end()
+    session?.pause()
+    dismissing = true
+  }
+
   func sceneChanged(_ phase: ScenePhase) {
     scene = phase
     if phase != .active { endHoldPlaybackRate() }
@@ -463,6 +474,7 @@ private actor SystemGalleryAudioBackend {
   func stop(keepingPositions: Bool = false, outcome: PlaybackOutcome = .cancelled) {
     recordGalleryEvent("stopping", fields: ["keepingPositions": String(keepingPositions)])
     rememberPosition()
+    dismissing = false
     _ = holdRate.end()
     playback.reset(outcome: outcome)
     generation = UUID()

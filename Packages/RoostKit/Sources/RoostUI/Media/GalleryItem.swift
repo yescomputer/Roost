@@ -3,6 +3,10 @@ import Observation
 import RoostDomain
 import RoostIdentity
 
+#if canImport(UIKit)
+  import UIKit
+#endif
+
 /// A presentation freezes one post's collection. Selection is always a media identity.
 @MainActor @Observable final class GalleryItem: Identifiable {
   let id = UUID()
@@ -15,6 +19,11 @@ import RoostIdentity
   let playbackContext: MediaPlaybackContext?
   /// A local one-view reveal grants viewing in the gallery without authorizing export or saving.
   let revealed: Bool
+  #if canImport(UIKit)
+    /// The picture the tapped tile showed, already decoded: the opening media's page shows it
+    /// from its first frame, so the zoom lands on the cover rather than on black.
+    @ObservationIgnored var initialCover: UIImage?
+  #endif
   var selectedID: MediaIdentity
   private var qualityChoices: [MediaIdentity: VideoQuality] = [:]
   func playbackQuality(fallback: VideoQuality) -> VideoQuality {

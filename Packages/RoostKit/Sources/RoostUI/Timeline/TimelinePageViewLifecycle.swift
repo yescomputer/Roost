@@ -517,7 +517,12 @@ extension TimelinePageView {
   }
 
   var exposureIsActive: Bool {
-    onScreen && scenePhase == .active && exposureEnabled && mediaItem == nil
+    chromeIsActive && mediaItem == nil
+  }
+  /// The page's hidden bars stay hidden under the gallery: opening media must not bring them
+  /// back and move the list under the zoom that starts from it.
+  var chromeIsActive: Bool {
+    onScreen && scenePhase == .active && exposureEnabled
   }
 
   var refreshFailure: TimelineFailure? {

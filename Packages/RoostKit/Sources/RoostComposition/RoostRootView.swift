@@ -25,6 +25,7 @@
     @State private var managingAccounts = false
     @State private var directLogin: LoginPresentation? = nil
     @State private var directLoginError: String? = nil
+    @State private var launchAppearance = LaunchAppearance.read()
     public init(model: ApplicationModel) {
       self.model = model
       postWindow = nil
@@ -99,7 +100,22 @@
 
     public var body: some View {
       accountPresentations(rootContent)
+        .onChange(of: shownAppearance) { _, shown in
+          guard let shown, shown != launchAppearance else { return }
+          launchAppearance = shown
+          shown.write()
+        }
     }
+
+    /// The chosen appearance and accent, or until the preferences are read, the ones the app
+    /// showed last (`LaunchAppearance`).
+    private var appearance: AppAppearance {
+      model.preferences?.appearance ?? launchAppearance.appearance
+    }
+    private var shownAppearance: LaunchAppearance? {
+      model.preferences.map { LaunchAppearance(appearance: $0.appearance, accent: $0.accentColor) }
+    }
+    private var accent: AccentChoice { model.preferences?.accentColor ?? launchAppearance.accent }
 
     private var rootContent: some View {
       Group {
@@ -129,8 +145,8 @@
             retry: { Task { await model.start(retry: true) } })
         }
       }
-      .preferredColorScheme(model.preferences?.appearance.colorScheme)
-      .tint(model.preferences?.accentColor.color ?? .accentColor)
+      .preferredColorScheme(appearance.colorScheme)
+      .tint(accent.color)
       .readingTypography(model.preferences?.textSize ?? .standard)
       .environment(
         \.readingDisplay,
@@ -138,9 +154,9 @@
           imageQuality: model.preferences?.imageQuality.mediaPreference ?? .auto,
           density: model.preferences?.readingDensity ?? .comfortable,
           lineHeight: model.preferences?.lineHeight ?? .standard,
-          accent: model.preferences?.accentColor.color ?? .accentColor,
-          pageBackground: model.preferences?.appearance.pageBackground,
-          groupedSurface: model.preferences?.appearance.groupedSurface,
+          accent: accent.color,
+          pageBackground: appearance.pageBackground,
+          groupedSurface: appearance.groupedSurface,
           mediaSize: model.preferences?.mediaSize ?? .standard)
       )
       .transformEnvironment(\.readingDiagnostics) {

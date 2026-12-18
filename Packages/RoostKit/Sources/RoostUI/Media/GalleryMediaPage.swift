@@ -24,6 +24,14 @@ struct GalleryMediaPage: View {
   @State private var imageLoaded = false
   @State private var isZoomed = false
   private var selected: Bool { media.id == selection.selectedID }
+  /// The tapped tile's picture, for the media the gallery opened on.
+  private var initialCover: PlatformImage? {
+    #if canImport(UIKit)
+      media.id == selection.initialID ? selection.initialCover : nil
+    #else
+      nil
+    #endif
+  }
   private var pagingNeighbors: GalleryPhotoZoomPolicy.PagingNeighbors {
     guard let index = selection.collection.firstIndex(where: { $0.id == media.id }) else {
       return .none
@@ -37,7 +45,8 @@ struct GalleryMediaPage: View {
     // changes the paging container's child during a swipe and can strand its transition.
     ZStack {
       if media.kind == .video || media.kind == .animatedGIF {
-        if selected, playback.presents(media, owner: owner) {
+        let presenting = selected && playback.presents(media, owner: owner)
+        if presenting {
           #if os(iOS)
             GalleryPlayerSurface(model: playback).id(playback.generation).accessibilityIdentifier(
               "gallery-player"
@@ -68,25 +77,28 @@ struct GalleryMediaPage: View {
           #else
             VideoPlayer(player: playback.player)
           #endif
-          if !playback.firstFrameReady, let url = media.previewURL,
-            let resource = try? ImageVariantResolver.resolve(url)
-          {
-            RemoteImage(
-              request: ImageRequest(
-                resource: resource, access: .account(owner),
-                preference: imageQuality, environment: environment, maximumDimension: 1920),
-              loader: images, imageLabel: media.alt ?? String(localized: "Post media")
-            )
-            .allowsHitTesting(false).accessibilityHidden(true)
-          }
-          if playback.phase == .preparing || playback.phase == .buffering {
-            GalleryLoadingIndicator(label: "Loading video…")
-              .accessibilityIdentifier("gallery-buffering")
-          }
         } else if selected, playback.phase == .failed {
           PageState(failure: Text("Video unavailable"), retry: RetryAction(perform: retry))
-        } else {
+        }
+        // The cover stays over the player until its first frame, then fades; it comes back at
+        // once when the gallery closes, so the zoom flies with the post's picture both ways.
+        if !(presenting && playback.firstFrameReady && !playback.dismissing),
+          !(selected && playback.phase == .failed)
+        {
+          GalleryVideoCover(
+            media: media, owner: owner, snapshot: initialCover, images: images,
+            environment: environment
+          )
+          .transition(
+            AsymmetricTransition(
+              insertion: IdentityTransition(),
+              removal: OpacityTransition().animation(ReadingStyle.fade)))
+        }
+        if selected, !presenting || playback.phase == .preparing || playback.phase == .buffering,
+          !playback.dismissing, playback.phase != .failed
+        {
           GalleryLoadingIndicator(label: "Loading video…")
+            .accessibilityIdentifier(presenting ? "gallery-buffering" : "")
         }
       } else if let url = media.previewURL,
         let resource = try? ImageVariantResolver.resolve(url)
@@ -108,6 +120,7 @@ struct GalleryMediaPage: View {
             neighbors: pagingNeighbors,
             reduceMotion: reduceMotion,
             resetToken: resetZoomToken,
+            placeholder: initialCover,
             onLoadedChange: { loaded in
               imageLoaded = loaded
               if !loaded {
@@ -165,16 +178,64 @@ struct GalleryMediaPage: View {
   }
 }
 
-/// A photo or video that is still loading: the spinner alone at the centre of the black canvas,
-/// with what is loading said to VoiceOver.
+/// A photo or video that is still loading: the spinner alone at the centre of the canvas, with
+/// what is loading said to VoiceOver. It fades in only after `delay`, so a short wait (a cached
+/// photo, a brief buffer) never flashes it.
 struct GalleryLoadingIndicator: View {
+  static let delay: Duration = .milliseconds(400)
   let label: LocalizedStringKey
+  @State private var shown = false
   var body: some View {
     ProgressView()
       .controlSize(.large)
+      .opacity(shown ? 1 : 0)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .allowsHitTesting(false)
       .accessibilityLabel(Text(label))
+      .task {
+        do { try await Task.sleep(for: Self.delay) } catch { return }
+        withAnimation(ReadingStyle.fade) { shown = true }
+      }
+  }
+}
+
+#if canImport(UIKit)
+  typealias PlatformImage = UIImage
+#else
+  typealias PlatformImage = Never
+#endif
+
+/// A video's cover in the gallery, until its first frame and while the gallery closes: the
+/// tapped tile's own decoded picture at once when there is one, then the full-size cover once it
+/// has loaded; never the grey placeholder, which would fly in and out with the zoom.
+private struct GalleryVideoCover: View {
+  let media: Media
+  let owner: AccountRef
+  let snapshot: PlatformImage?
+  let images: any ImageLoading
+  let environment: MediaEnvironment
+  @Environment(\.readingDisplay.imageQuality) private var imageQuality
+  @State private var loaded = false
+  var body: some View {
+    ZStack {
+      #if canImport(UIKit)
+        if let snapshot, !loaded {
+          Image(uiImage: snapshot).resizable().scaledToFit()
+        }
+      #endif
+      if let url = media.previewURL, let resource = try? ImageVariantResolver.resolve(url) {
+        RemoteImage(
+          request: ImageRequest(
+            resource: resource, access: .account(owner),
+            preference: imageQuality, environment: environment, maximumDimension: 1920),
+          loader: images, imageLabel: media.alt ?? String(localized: "Post media"),
+          onLoadedChange: { loaded = $0 }
+        )
+        .opacity(loaded ? 1 : 0)
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .allowsHitTesting(false).accessibilityHidden(true)
   }
 }
 
@@ -200,6 +261,8 @@ struct GalleryLoadingIndicator: View {
     let neighbors: GalleryPhotoZoomPolicy.PagingNeighbors
     let reduceMotion: Bool
     let resetToken: Int
+    /// The tapped tile's picture, shown until the photo has loaded (`GalleryItem.initialCover`).
+    let placeholder: UIImage?
     let onLoadedChange: (Bool) -> Void
     let onZoomedChange: (Bool) -> Void
     let onSingleTap: () -> Void
@@ -249,6 +312,11 @@ struct GalleryLoadingIndicator: View {
               resetToken: resetToken,
               onZoomedChange: onZoomedChange,
               onSingleTap: onSingleTap)
+            if displayedImage == nil, let placeholder {
+              Image(uiImage: placeholder).resizable().scaledToFit()
+                .frame(width: size.width, height: size.height)
+                .allowsHitTesting(false).accessibilityHidden(true)
+            }
           }
           .frame(width: size.width, height: size.height)
           .onAppear {

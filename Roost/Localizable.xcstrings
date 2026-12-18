@@ -6825,6 +6825,22 @@
         }
       }
     },
+    "Discover": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discover"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发现"
+          }
+        }
+      }
+    },
     "Discover communities": {
       "localizations": {
         "en": {
@@ -20477,22 +20493,6 @@
         }
       }
     },
-    "Saved only on this device when you submit a search.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved only on this device when you submit a search."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仅在提交搜索时保存在此设备上。"
-          }
-        }
-      }
-    },
     "Saved outbox data could not be read.": {
       "localizations": {
         "en": {
@@ -27313,6 +27313,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在流行"
+          }
+        }
+      }
+    },
+    "Trends and news": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trends and news"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "趋势与新闻"
           }
         }
       }

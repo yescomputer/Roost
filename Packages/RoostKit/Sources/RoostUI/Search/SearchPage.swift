@@ -341,65 +341,10 @@ struct SearchPage: View {
   /// Before a search, the page offers Explore and the discovery directories, then this
   /// device's recent searches.
   private var idlePage: some View {
-    ReadingList {
-      Section {
-        NavigationLink(value: AppRoute.explore) {
-          Label("Explore", systemImage: "binoculars")
-        }.accessibilityIdentifier("open-explore")
-        NavigationLink(value: AppRoute.connectPeople) {
-          Label("Discover people", systemImage: "person.badge.plus")
-        }.accessibilityIdentifier("open-discover-people")
-        NavigationLink(value: AppRoute.listDiscovery) {
-          Label("Discover lists", systemImage: "list.bullet")
-        }.accessibilityIdentifier("open-discover-lists")
-        NavigationLink(value: AppRoute.communityDiscovery) {
-          Label("Discover communities", systemImage: "person.3")
-        }.accessibilityIdentifier("open-discover-communities")
-      }
-      .labelStyle(.iconColumn)
-      if !history.entries.isEmpty || history.failed {
-        Section {
-          if history.failed {
-            StatusRow(
-              tone: .failure, Text("Recent searches unavailable"),
-              retry: RetryAction { history.reload() })
-          }
-          ForEach(history.entries) { entry in
-            Button {
-              choose(entry)
-            } label: {
-              HStack {
-                // The same symbol column as the suggestions', so titles start at one edge.
-                Label {
-                  Text(entry.term)
-                } icon: {
-                  suggestionIcon("clock")
-                }
-                Spacer()
-                Text(entry.filter.recentSearchTitle).font(.caption).foregroundStyle(.secondary)
-              }
-            }
-            .foregroundStyle(.primary)
-            .accessibilityIdentifier("recent-search-" + entry.id.uuidString)
-            // One search can go without clearing the rest, as in reading history.
-            .swipeActions {
-              Button("Remove", role: .destructive) { removeRecent(entry) }
-            }
-            .contextMenu {
-              Button("Remove", systemImage: "trash", role: .destructive) { removeRecent(entry) }
-            }
-          }
-          if !history.entries.isEmpty {
-            Button("Clear search history", role: .destructive) { confirmingClear = true }
-              .accessibilityIdentifier("clear-search-history")
-          }
-        } header: {
-          Text("Recent searches")
-        } footer: {
-          Text("Saved only on this device when you submit a search.")
-        }
-      }
-    }.accessibilityIdentifier("search-idle")
+    SearchIdlePage(
+      recent: history.entries, historyFailed: history.failed,
+      retryHistory: { history.reload() }, choose: choose, remove: removeRecent,
+      clear: { confirmingClear = true })
   }
   /// Symbols take the avatar's width, so suggestion and history titles start at one edge.
   private func suggestionIcon(_ systemImage: String) -> some View {
@@ -518,19 +463,6 @@ struct SearchPage: View {
       URLQueryItem(name: "q", value: text), URLQueryItem(name: "f", value: initialFilter),
     ].filter { $0.value != nil }
     return parts.url
-  }
-}
-
-extension SearchResultFilter {
-  fileprivate var recentSearchTitle: LocalizedStringKey {
-    switch self {
-    case .top: "Top"
-    case .latest: "Latest"
-    case .people: "People"
-    case .photos: "Photos"
-    case .videos: "Videos"
-    case .lists: "Lists"
-    }
   }
 }
 

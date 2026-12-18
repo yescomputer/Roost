@@ -367,7 +367,10 @@
           UnsentEditorView(model: unsent, post: post, local: nil, kind: .draft)
         } else {
           ComposerView(
-            model: presentation.model, images: features.reading.images,
+            model: presentation.model,
+            zoomsFromButton: ComposeButtonZoom.zooms(
+              from: presentation.composeButton, reduceMotion: reduceMotion),
+            images: features.reading.images,
             gifImages: features.reading.gifImages,
             unsent: features.publishing.unsentModel(owner: account),
             mediaEnvironment: features.reading.network.environment,
@@ -597,8 +600,11 @@
     /// not rebuild it.
     @State private var zooms: Bool?
     static func id(_ tab: AppTab) -> String { "compose-" + tab.rawValue }
+    static func zooms(from tab: AppTab?, reduceMotion: Bool) -> Bool {
+      tab != nil && !reduceMotion
+    }
     @ViewBuilder func body(content: Content) -> some View {
-      let zoom = zooms ?? (tab != nil && !reduceMotion)
+      let zoom = zooms ?? Self.zooms(from: tab, reduceMotion: reduceMotion)
       Group {
         if zoom, let tab {
           content.navigationTransition(.zoom(sourceID: Self.id(tab), in: namespace))

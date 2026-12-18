@@ -1,5 +1,6 @@
 import RoostDomain
 import RoostIdentity
+import RoostText
 import SwiftUI
 import Testing
 import UIKit
@@ -65,6 +66,121 @@ struct MotionUIKitTests {
     let sharper = UIImageView(image: picture)
     sharper.showLoaded(picture, fromNetwork: true)
     #expect(fade(sharper) == nil)
+  }
+
+  /// AVKit's player watches every touch on the video with a recognizer that does not cancel
+  /// touches and prevents every recognizer outside it, which kept a video page from closing
+  /// with a drag. Such a watcher inside the gallery page cannot stop the gallery's drag; a
+  /// recognizer that claims the touches, or a watcher outside the page, still can.
+  @Test func galleryDragToDismissIsNotStoppedByAWatcherInsideThePage() {
+    let page = UIView()
+    let player = UIView()
+    page.addSubview(player)
+    let pan = GalleryDismissPanGestureRecognizer()
+    page.addGestureRecognizer(pan)
+
+    let watcher = UIGestureRecognizer()
+    watcher.cancelsTouchesInView = false
+    player.addGestureRecognizer(watcher)
+    #expect(!pan.canBePrevented(by: watcher))
+
+    let tap = UITapGestureRecognizer()
+    player.addGestureRecognizer(tap)
+    #expect(pan.canBePrevented(by: tap))
+
+    let outside = UIView()
+    let outsideWatcher = UIGestureRecognizer()
+    outsideWatcher.cancelsTouchesInView = false
+    outside.addGestureRecognizer(outsideWatcher)
+    #expect(pan.canBePrevented(by: outsideWatcher))
+
+    let ownWatcher = UIGestureRecognizer()
+    ownWatcher.cancelsTouchesInView = false
+    page.addGestureRecognizer(ownWatcher)
+    #expect(pan.canBePrevented(by: ownWatcher))
+  }
+
+  /// A post editor that shrinks back into the New post button closes only once the keyboard
+  /// it lowered has gone, and at once when no keyboard was on screen.
+  @Test func composerClosesOnceTheKeyboardHasFallen() async {
+    let clock = ContinuousClock()
+    var start = clock.now
+    await ComposerKeyboardHandoff.resign({})
+    #expect(clock.now - start < .milliseconds(400))
+
+    start = clock.now
+    let center = NotificationCenter.default
+    await ComposerKeyboardHandoff.resign {
+      center.post(name: UIResponder.keyboardWillHideNotification, object: nil)
+      Task { @MainActor in
+        try? await Task.sleep(for: .milliseconds(250))
+        center.post(name: UIResponder.keyboardDidHideNotification, object: nil)
+      }
+    }
+    let waited = clock.now - start
+    #expect(waited >= .milliseconds(240))
+    #expect(waited < .milliseconds(600))
+
+    start = clock.now
+    await ComposerKeyboardHandoff.resign(
+      { center.post(name: UIResponder.keyboardWillHideNotification, object: nil) },
+      limit: .milliseconds(300))
+    #expect(clock.now - start >= .milliseconds(290))
+  }
+
+  private struct PresentedEditor: View {
+    let waits: Bool
+    @State private var text = ""
+    @State private var selection = TextOffsets(0, 0)
+    @State private var isComposing = false
+    var body: some View {
+      ComposerTextEditor(
+        text: $text, selection: $selection, isComposing: $isComposing,
+        focusesAfterPresentation: waits, tracksCaret: false, identifier: "presented-editor")
+    }
+  }
+
+  private func firstEditor(in view: UIView) -> UITextView? {
+    if let editor = view as? UITextView { return editor }
+    return view.subviews.lazy.compactMap { self.firstEditor(in: $0) }.first
+  }
+
+  /// A post editor growing out of the New post button takes the keyboard once its page has
+  /// grown, not while the page is still on its way; an ordinary sheet takes it at once.
+  @Test func zoomedEditorTakesTheKeyboardAfterItsPageHasGrown() async throws {
+    #expect(try await presentEditor(waits: true) == (duringTransition: false, after: true))
+    #expect(try await presentEditor(waits: false) == (duringTransition: true, after: true))
+  }
+
+  private func presentEditor(waits: Bool) async throws -> (duringTransition: Bool, after: Bool) {
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previous = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    let root = UIViewController()
+    window.rootViewController = root
+    window.makeKeyAndVisible()
+    defer {
+      root.dismiss(animated: false)
+      window.isHidden = true
+      window.rootViewController = nil
+      previous?.makeKey()
+    }
+    try await nextNativeFrame()
+    let sheet = UIHostingController(rootView: PresentedEditor(waits: waits))
+    root.present(sheet, animated: true)
+    var duringTransition = false
+    var frames = 0
+    while sheet.isBeingPresented || sheet.transitionCoordinator != nil, frames < 120 {
+      if firstEditor(in: sheet.view)?.isFirstResponder == true { duringTransition = true }
+      try await nextNativeFrame()
+      frames += 1
+    }
+    try await nextNativeFrame()
+    let editor = firstEditor(in: sheet.view)
+    let after = editor?.isFirstResponder == true
+    editor?.resignFirstResponder()
+    return (duringTransition, after)
   }
 
   private final class Source: NSObject, UICollectionViewDataSource {

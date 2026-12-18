@@ -88,6 +88,9 @@
     var detachedNormalizedOffset: CGFloat?
     var detachedVisualAnchor: TimelineVisualAnchor?
     var pendingReattachNormalizedOffset: CGFloat?
+    /// A page another kept page replaced stays on screen while SwiftUI fades it out
+    /// (`keptPage`), then leaves the window; this is that wait.
+    var pendingDetachTask: Task<Void, Never>?
     weak var homeStripBridge: HomeStripBridge?
     weak var boundRowState: TimelineRowStateStore?
     let inlinePlaybackCoordinator = TimelineInlinePlaybackCoordinator()
@@ -304,6 +307,8 @@
     func tearDown() {
       refreshTask?.cancel()
       refreshTask = nil
+      pendingDetachTask?.cancel()
+      pendingDetachTask = nil
       dismissPresentedGallery(animated: false)
       inlinePlaybackCoordinator.stopAll()
       imagePrefetcher.cancelAll()
@@ -631,8 +636,11 @@
       var toReconfigure: [TimelineListItemID] = []
       var reconfigureSet: Set<TimelineListItemID> = []
       var interactionOnlyNativeUpdates: [TimelineListItemID] = []
+      // A page fading out learns it is hidden once it has left the screen
+      // (`detachHiddenCollectionView`), so switching pages reconfigures only the page shown.
+      let fadingOut = becameHidden && pendingDetachTask != nil
       let visibleItemIDs: Set<TimelineListItemID> =
-        (envRenderingChanged || layoutKeyInvalidated)
+        (envRenderingChanged || layoutKeyInvalidated) && !fadingOut
         ? Set(
           collectionView.indexPathsForVisibleItems.compactMap { dataSource.itemIdentifier(for: $0) }
         )

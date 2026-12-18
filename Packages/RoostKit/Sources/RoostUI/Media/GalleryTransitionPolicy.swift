@@ -141,6 +141,18 @@ nonisolated enum GalleryTransitionPolicy {
     }
   }
 
+  /// Whether the media shows in AVKit's player (a video or an animated GIF).
+  static func playsInPlayer(_ mediaKind: MediaKind) -> Bool {
+    mediaKind == .video || mediaKind == .animatedGIF
+  }
+
+  /// Whether a downward drag on the current page is followed by the gallery's own recognizer
+  /// rather than UIKit's zoom swipe: always without the zoom transition, and over a player even
+  /// with it, because AVKit prevents gestures outside the player while a finger is on the video.
+  static func followsOwnDragDismiss(usesZoomTransition: Bool, mediaKind: MediaKind) -> Bool {
+    !usesZoomTransition || playsInPlayer(mediaKind)
+  }
+
   /// Computes the target horizontal `contentOffset.x` to align a carousel item with the leading
   /// edge of its horizontal scroll view (matching SwiftUI's `.leading` scroll anchor).
   static func carouselTargetOffsetX(

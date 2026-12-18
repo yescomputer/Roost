@@ -43,6 +43,9 @@
     @Binding var isComposing: Bool
     var replacement: ComposerEditorReplacement? = nil
     var focusChanged: ((Bool) -> Void)? = nil
+    /// The page presenting the editor grows into place (`ComposeButtonZoom`): the keyboard
+    /// rises once it has, not over the page while it is still small.
+    var focusesAfterPresentation = false
     var tracksCaret: Bool = true
     var caretTrackingToken: UInt64 = 0
     var caretRectChanged: ((CGRect?) -> Void)? = nil
@@ -344,7 +347,32 @@
         guard parent.focusesOnAppear, !focusedOnce,
           view.window?.windowScene?.activationState == .foregroundActive
         else { return }
+        // An editor growing out of the New post button takes the keyboard once it has grown,
+        // so the keyboard does not rise over the page while it is still small.
+        if parent.focusesAfterPresentation, let transition = Self.presentationTransition(of: view) {
+          focusedOnce = true
+          transition.animate(alongsideTransition: nil) { [weak view] context in
+            guard let view, !context.isCancelled, view.window != nil, !view.isFirstResponder
+            else { return }
+            _ = view.becomeFirstResponder()
+          }
+          return
+        }
         focusedOnce = view.becomeFirstResponder()
+      }
+
+      /// The transition presenting the view controller that shows `view`, while it runs.
+      static func presentationTransition(of view: UIView)
+        -> (any UIViewControllerTransitionCoordinator)?
+      {
+        var responder: UIResponder? = view
+        while let current = responder, !(current is UIViewController) { responder = current.next }
+        var controller = responder as? UIViewController
+        while let current = controller {
+          if let transition = current.transitionCoordinator { return transition }
+          controller = current.parent
+        }
+        return nil
       }
       func textViewDidChange(_ textView: UITextView) {
         guard !applying else { return }

@@ -115,7 +115,7 @@
 
       if hiddenFromAccessibility {
         homeStripBridge?.unbindController(self)
-        if collectionView.superview != nil {
+        if collectionView.superview != nil, pendingDetachTask == nil {
           if collectionView.refreshControl?.isRefreshing == true {
             collectionView.refreshControl?.endRefreshing()
           }
@@ -124,9 +124,27 @@
             collectionView.contentOffset.y + collectionView.adjustedContentInset.top
           pendingReattachNormalizedOffset = nil
           settleViewportIntoModelForDetachOrTeardown()
-          collectionView.removeFromSuperview()
+          if collectionView.window != nil, !view.isHidden {
+            // Another kept page took its place: SwiftUI fades this one out over it
+            // (`keptPage`), so the list stays until the fade has finished.
+            pendingDetachTask = Task { @MainActor [weak self] in
+              try? await Task.sleep(for: .seconds(ReadingStyle.fadeDuration + 0.05))
+              guard let self, !Task.isCancelled else { return }
+              self.pendingDetachTask = nil
+              self.detachHiddenCollectionView()
+            }
+          } else {
+            detachHiddenCollectionView()
+          }
         }
       } else {
+        if let pendingDetachTask {
+          // Shown again before it left: the list never moved, so nothing needs restoring.
+          pendingDetachTask.cancel()
+          self.pendingDetachTask = nil
+          detachedVisualAnchor = nil
+          detachedNormalizedOffset = nil
+        }
         if collectionView.superview !== view {
           attachCollectionViewToRootView()
           if let saved = detachedNormalizedOffset {
@@ -140,14 +158,15 @@
         homeStripBridge?.bindActiveController(self)
       }
 
-      if view.isHidden != hiddenFromAccessibility {
-        view.isHidden = hiddenFromAccessibility
+      let hiddenNow = hiddenFromAccessibility && pendingDetachTask == nil
+      if view.isHidden != hiddenNow {
+        view.isHidden = hiddenNow
       }
       if view.isUserInteractionEnabled == hiddenFromAccessibility {
         view.isUserInteractionEnabled = !hiddenFromAccessibility
       }
-      if collectionView.isHidden != hiddenFromAccessibility {
-        collectionView.isHidden = hiddenFromAccessibility
+      if collectionView.isHidden != hiddenNow {
+        collectionView.isHidden = hiddenNow
       }
       if view.accessibilityElementsHidden != hiddenFromAccessibility {
         view.accessibilityElementsHidden = hiddenFromAccessibility
@@ -155,6 +174,16 @@
       if collectionView.accessibilityElementsHidden != hiddenFromAccessibility {
         collectionView.accessibilityElementsHidden = hiddenFromAccessibility
       }
+    }
+
+    /// A hidden page's list leaves the window; its rows then learn the page is hidden.
+    func detachHiddenCollectionView() {
+      guard isViewLoaded, let input = currentInput, !input.environment.timelinePageVisible
+      else { return }
+      collectionView.removeFromSuperview()
+      view.isHidden = true
+      collectionView.isHidden = true
+      reconfigureStaleVisibleCellsIfNeeded()
     }
 
     /// Runs inside the reader's tap, before SwiftUI redraws a hosted row: the row starts its

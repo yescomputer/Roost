@@ -209,6 +209,7 @@
     let showsInlineSuggestions: Bool
     let tracksCaret: Bool
     let caretTrackingToken: UInt64
+    let focusesAfterPresentation: Bool
     let focusChanged: (Bool) -> Void
     let caretRectChanged: (CGRect?) -> Void
     let editorFrameChanged: (CGRect) -> Void
@@ -222,6 +223,7 @@
         ComposerTextEditor(
           text: $model.text, selection: $selection, isComposing: $isComposing,
           replacement: replacement, focusChanged: focusChanged,
+          focusesAfterPresentation: focusesAfterPresentation,
           tracksCaret: tracksCaret, caretTrackingToken: caretTrackingToken,
           caretRectChanged: caretRectChanged, maximumHeight: height,
           canImportImages: {

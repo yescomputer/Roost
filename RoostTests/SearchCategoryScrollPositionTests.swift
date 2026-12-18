@@ -419,6 +419,82 @@ struct SearchCategoryScrollPositionTests {
     #expect(abs(visibleTop(of: otherController)) <= 2)
   }
 
+  /// Switching back to a kept category fades the one left out over it: its list stays on
+  /// screen (not hidden, still in its view) until the fade is over and only then leaves, and
+  /// its rows are told the page is hidden only then, so the switch reconfigures only the page
+  /// shown. Coming back during the fade keeps the list where it was.
+  @Test(.timeLimit(.minutes(1)))
+  func keptCategoryLeftFadesOutBeforeItsListLeaves() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let photos = QueryIdentity(account: owner.id, timeline: .search, child: "image", filter: "cats")
+    let videos = QueryIdentity(account: owner.id, timeline: .search, child: "video", filter: "cats")
+    let source = SearchScrollScriptedSource([
+      photos: makePosts(query: photos, prefix: "fade-photo"),
+      videos: makePosts(query: videos, prefix: "fade-video"),
+    ])
+    let reader = TimelineReader(
+      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let persistence = try await PersistenceActor.open(inMemory: true)
+    let prefs = PreferencesModel(store: PreferenceStore(persistence: persistence))
+    await prefs.loadDevice()
+    let pool = InlinePlaybackPool()
+    let state = SearchStackHostState(
+      selection: SearchSelection(query: photos, account: owner), accounts: [owner])
+    let (window, host, previous) = try mount(
+      SearchStackHostView(state: state, reader: reader, preferences: prefs, pool: pool))
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+      previous?.makeKey()
+    }
+
+    try await waitForNativeFrame {
+      guard let c = controller(for: photos, in: host) else { return false }
+      return (c.currentInput?.rows.count ?? 0) >= 10 && c.collectionView.contentSize.height > 1000
+    }
+    let photosController = try #require(controller(for: photos, in: host))
+    state.selection = SearchSelection(query: videos, account: owner)
+    try await waitForNativeFrame {
+      guard let c = controller(for: videos, in: host) else { return false }
+      return (c.currentInput?.rows.count ?? 0) >= 10 && c.collectionView.contentSize.height > 1000
+    }
+    let videosController = try #require(controller(for: videos, in: host))
+    try await waitForNativeFrame { photosController.collectionView.superview == nil }
+    scrollToVisibleTop(180, in: videosController, settle: true)
+
+    // Back to the kept Photos: Videos is still drawn while it fades out.
+    state.selection = SearchSelection(query: photos, account: owner)
+    try await waitForNativeFrame { photosController.currentInput?.isPageVisible == true }
+    #expect(videosController.currentInput?.isPageVisible == false)
+    #expect(videosController.collectionView.superview === videosController.view)
+    #expect(!videosController.view.isHidden && !videosController.collectionView.isHidden)
+    #expect(!videosController.view.isUserInteractionEnabled)
+    #expect(
+      videosController.collectionView.visibleCells.contains {
+        videosController.isVisibleCellStale($0)
+      })
+    #expect(photosController.collectionView.superview === photosController.view)
+
+    // Returning to Videos during its fade keeps its list and position.
+    state.selection = SearchSelection(query: videos, account: owner)
+    try await waitForNativeFrame { videosController.currentInput?.isPageVisible == true }
+    #expect(videosController.collectionView.superview === videosController.view)
+    #expect(abs(visibleTop(of: videosController) - 180) <= 2)
+
+    // Left for good: it leaves once the fade is over.
+    state.selection = SearchSelection(query: photos, account: owner)
+    try await waitForNativeFrame { photosController.currentInput?.isPageVisible == true }
+    #expect(videosController.collectionView.superview === videosController.view)
+    try await Task.sleep(for: .seconds(ReadingStyle.fadeDuration + 0.2))
+    #expect(videosController.collectionView.superview == nil)
+    #expect(videosController.view.isHidden)
+    #expect(
+      videosController.collectionView.visibleCells.allSatisfy {
+        !videosController.isVisibleCellStale($0)
+      })
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func searchResultsStackGalleryReturnPreservesScrollPosition() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

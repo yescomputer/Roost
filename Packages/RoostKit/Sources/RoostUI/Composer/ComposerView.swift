@@ -243,6 +243,11 @@
     let onDraftSelected: ((ComposerDraftSelection) -> Void)?
     @State var choosingDestination = false
     @State var confirmingClose = false
+    /// Closing waits for the keyboard to fall (`dismissClearOfKeyboard`).
+    @State var closing = false
+    /// The editor grows out of a New post button and shrinks back into it
+    /// (`ComposeButtonZoom`): the keyboard rises once it has grown and falls before it shrinks.
+    let zoomsFromButton: Bool
     @State var confirmingStopSend = false
     @State var confirmingNotSent = false
     @State var reviewedAttempt: UUID?
@@ -278,7 +283,7 @@
     let onContinueAsThread: (() -> Void)?
 
     init(
-      model: ComposerModel, images: (any ImageLoading)? = nil,
+      model: ComposerModel, zoomsFromButton: Bool = false, images: (any ImageLoading)? = nil,
       gifImages: (any ImageLoading)? = nil, unsent: UnsentPostsModel? = nil,
       mediaEnvironment: MediaEnvironment = MediaEnvironment(
         isExpensive: false, isConstrained: false, isLowPower: false),
@@ -289,6 +294,7 @@
       onConfirmed: @escaping (DraftTarget, PostIdentity) -> Void = { _, _ in }
     ) {
       self.model = model
+      self.zoomsFromButton = zoomsFromButton
       _postConfirmation = State(initialValue: ActionConfirmation(owner: model.owner))
       self.unsent = unsent
       self.images = images
@@ -333,6 +339,7 @@
             showsInlineSuggestions: showsInlineSuggestions,
             tracksCaret: tracksCaret,
             caretTrackingToken: caretTrackingToken,
+            focusesAfterPresentation: zoomsFromButton,
             focusChanged: { editorFocused = $0 },
             caretRectChanged: { rect in
               if caret.updateCaretRect(rect, token: caretTrackingToken) { caretRevision &+= 1 }

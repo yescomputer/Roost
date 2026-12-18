@@ -347,11 +347,31 @@ final class GalleryPresentationBridge {
     }
   }
 
+  /// The gallery's own drag to dismiss. AVKit's player keeps gestures outside it from starting
+  /// while a finger is on the video: a recognizer that only watches touches (it does not cancel
+  /// them) recognizes on touch down and prevents every outside recognizer, UIKit's zoom swipe
+  /// included. Such a watcher inside the gallery's page cannot prevent this one; anything that
+  /// claims the touches (a tap, a scrubbing pan) still can.
+  final class GalleryDismissPanGestureRecognizer: UIPanGestureRecognizer {
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool {
+      if Self.onlyWatches(preventingGestureRecognizer, inside: view) { return false }
+      return super.canBePrevented(by: preventingGestureRecognizer)
+    }
+
+    static func onlyWatches(_ recognizer: UIGestureRecognizer, inside page: UIView?) -> Bool {
+      guard !recognizer.cancelsTouchesInView, let page, let view = recognizer.view,
+        view !== page
+      else { return false }
+      return view.isDescendant(of: page)
+    }
+  }
+
   /// Full-screen UIKit host controller for `MediaGalleryView`.
   /// Embeds a plain `UIHostingController` so SwiftUI's `NavigationStack` creates its native
-  /// `UINavigationController` and top bar reliably, uses UIKit's `.zoom` transition when a valid
-  /// source view is available, and installs a single minimal downward-drag fallback recognizer
-  /// when presented without a zoom transition (such as media deep links or Reduce Motion).
+  /// `UINavigationController` and top bar reliably, and uses UIKit's `.zoom` transition when a
+  /// valid source view is available. A downward drag on the page is UIKit's zoom swipe for a
+  /// photo; the gallery's own recognizer follows it without the zoom transition (media deep
+  /// links, Reduce Motion) and over a video or GIF, where AVKit stops UIKit's swipe.
   @MainActor
   final class GalleryHostingController: UIViewController, UIGestureRecognizerDelegate {
     let item: GalleryItem
@@ -362,7 +382,7 @@ final class GalleryPresentationBridge {
     var onWillDismiss: ((UUID, Bool) -> Void)?
     var onDidDismiss: ((UUID) -> Void)?
 
-    private(set) var fallbackDismissPanRecognizer: UIPanGestureRecognizer?
+    private(set) var dismissPanRecognizer: GalleryDismissPanGestureRecognizer?
     private var didNotifyDismiss = false
     /// The page already left the screen under the finger (a drag past the threshold without
     /// the zoom transition), so dismissing it plays no second animation.
@@ -419,13 +439,12 @@ final class GalleryPresentationBridge {
         hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
       ])
       hostingController.didMove(toParent: self)
-      if !usesZoomTransition {
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(handleFallbackDismissPan))
-        pan.maximumNumberOfTouches = 1
-        pan.delegate = self
-        view.addGestureRecognizer(pan)
-        fallbackDismissPanRecognizer = pan
-      }
+      let pan = GalleryDismissPanGestureRecognizer(
+        target: self, action: #selector(handleDismissPan))
+      pan.maximumNumberOfTouches = 1
+      pan.delegate = self
+      view.addGestureRecognizer(pan)
+      dismissPanRecognizer = pan
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -484,12 +503,18 @@ final class GalleryPresentationBridge {
       bridge.requestDismiss()
     }
 
-    // MARK: - Non-Zoom Fallback Drag-to-Dismiss
+    // MARK: - Drag to Dismiss
+
+    /// Whether the page shown now follows the finger down with the gallery's own recognizer.
+    var followsOwnDragDismiss: Bool {
+      GalleryTransitionPolicy.followsOwnDragDismiss(
+        usesZoomTransition: usesZoomTransition, mediaKind: item.media.kind)
+    }
 
     func gestureRecognizer(
       _ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch
     ) -> Bool {
-      guard gestureRecognizer === fallbackDismissPanRecognizer else { return true }
+      guard gestureRecognizer === dismissPanRecognizer else { return true }
       var cursor = touch.view
       while let current = cursor {
         if current is UIControl { return false }
@@ -500,10 +525,9 @@ final class GalleryPresentationBridge {
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-      guard gestureRecognizer === fallbackDismissPanRecognizer,
-        let pan = fallbackDismissPanRecognizer
+      guard gestureRecognizer === dismissPanRecognizer, let pan = dismissPanRecognizer
       else { return true }
-      guard allowsInteractiveDismissNow else { return false }
+      guard followsOwnDragDismiss, allowsInteractiveDismissNow else { return false }
       let coordinateView = view.superview ?? view
       let velocity = pan.velocity(in: coordinateView)
       let translation = pan.translation(in: coordinateView)
@@ -514,10 +538,25 @@ final class GalleryPresentationBridge {
         direction: direction)
     }
 
-    @objc private func handleFallbackDismissPan(_ recognizer: UIPanGestureRecognizer) {
+    /// Over a player, the drag runs alongside the page's long press for playback speed (SwiftUI
+    /// recognizes it from touch down; the speed hold itself stops the drag through
+    /// `allowsInteractiveDismissNow`) and AVKit's pinch, but not its taps or pans: once the
+    /// page moves, a tap no longer shows the controls and the timeline does not scrub.
+    func gestureRecognizer(
+      _ gestureRecognizer: UIGestureRecognizer,
+      shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+      guard gestureRecognizer === dismissPanRecognizer,
+        GalleryTransitionPolicy.playsInPlayer(item.media.kind)
+      else { return false }
+      return !(otherGestureRecognizer is UITapGestureRecognizer)
+        && !(otherGestureRecognizer is UIPanGestureRecognizer)
+    }
+
+    @objc private func handleDismissPan(_ recognizer: UIPanGestureRecognizer) {
       let reduceMotion = unsafe UIAccessibility.isReduceMotionEnabled
       guard allowsInteractiveDismissNow else {
-        resetFallbackTransform(animated: !reduceMotion)
+        resetDragTransform(animated: !reduceMotion)
         return
       }
       let coordinateView = view.superview ?? view
@@ -539,19 +578,26 @@ final class GalleryPresentationBridge {
         if GalleryPhotoZoomPolicy.shouldCompleteDragDismiss(
           translation: translation, velocity: velocity)
         {
-          finishFallbackDismiss(
-            translation: max(0, translation.y), velocity: velocity.y, reduceMotion: reduceMotion)
+          if usesZoomTransition {
+            // The zoom transition shrinks the page into its tile from where the finger left it.
+            dismissPanRecognizer?.isEnabled = false
+            bridge.requestDismiss()
+          } else {
+            finishFallbackDismiss(
+              translation: max(0, translation.y), velocity: velocity.y,
+              reduceMotion: reduceMotion)
+          }
         } else {
-          resetFallbackTransform(animated: !reduceMotion)
+          resetDragTransform(animated: !reduceMotion)
         }
       case .cancelled, .failed:
-        resetFallbackTransform(animated: !reduceMotion)
+        resetDragTransform(animated: !reduceMotion)
       default:
         break
       }
     }
 
-    private func resetFallbackTransform(animated: Bool) {
+    private func resetDragTransform(animated: Bool) {
       guard view.transform != .identity || view.alpha < 1 else { return }
       if animated {
         UIView.animate(ReadingStyle.motion) {
@@ -577,7 +623,7 @@ final class GalleryPresentationBridge {
     private func finishFallbackDismiss(
       translation: CGFloat, velocity: CGFloat, reduceMotion: Bool
     ) {
-      fallbackDismissPanRecognizer?.isEnabled = false
+      dismissPanRecognizer?.isEnabled = false
       let height = max(view.bounds.height, 1)
       let remaining = max(height - translation, 1)
       UIView.animate(

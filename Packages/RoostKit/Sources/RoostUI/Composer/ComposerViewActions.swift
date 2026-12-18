@@ -486,7 +486,8 @@
     }
 
     func close() {
-      guard !model.importing, !model.selectingAttachments, !model.handedOffToThread else { return }
+      guard !model.importing, !model.selectingAttachments, !model.handedOffToThread, !closing
+      else { return }
       // Closing during the hold before sending would silently stop the post.
       if model.sendDelay.isWaiting || model.sendDelay.phase == .paused {
         confirmingStopSend = true
@@ -497,6 +498,23 @@
         confirmingClose = true
       } else {
         if model.edited { model.abandonChanges() }
+        dismissClearOfKeyboard()
+      }
+    }
+
+    /// An editor that shrinks back into the New post button lets the keyboard fall first, so
+    /// the keyboard never covers the shrinking page; an ordinary sheet slides down with it.
+    func dismissClearOfKeyboard() {
+      guard zoomsFromButton, editorFocused || focusedPollChoice != nil else {
+        dismiss()
+        return
+      }
+      closing = true
+      Task { @MainActor in
+        await ComposerKeyboardHandoff.resign {
+          UIApplication.shared.sendAction(
+            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
         dismiss()
       }
     }

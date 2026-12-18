@@ -243,9 +243,12 @@
 
       if usesZoom {
         let zoomOptions = UIViewController.Transition.ZoomOptions()
+        // Over a video or GIF the gallery's own drag follows the finger (AVKit stops UIKit's
+        // swipe there); UIKit's would otherwise start too from a touch beside the player.
         zoomOptions.interactiveDismissShouldBegin = { [weak galleryController] context in
           guard let galleryController, context.willBegin else { return false }
           return galleryController.allowsInteractiveDismissNow
+            && !galleryController.followsOwnDragDismiss
         }
 
         galleryController.preferredTransition = .zoom(options: zoomOptions) {

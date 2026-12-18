@@ -59,6 +59,34 @@ struct ReaderMotionTests {
     #expect(GalleryPhotoZoomPolicy.dragDismissProgress(translation: 100, height: 0) == 0)
   }
 
+  /// A video or GIF page closes with the same drag as a photo: the gallery's own recognizer
+  /// follows it there even under the zoom transition, and a quick flick or a slow 300 pt drag
+  /// both complete it.
+  @Test func playerPagesFollowTheirOwnDragToDismiss() {
+    #expect(
+      GalleryTransitionPolicy.followsOwnDragDismiss(usesZoomTransition: true, mediaKind: .video))
+    #expect(
+      GalleryTransitionPolicy.followsOwnDragDismiss(
+        usesZoomTransition: true, mediaKind: .animatedGIF))
+    #expect(
+      !GalleryTransitionPolicy.followsOwnDragDismiss(usesZoomTransition: true, mediaKind: .image))
+    #expect(
+      GalleryTransitionPolicy.followsOwnDragDismiss(usesZoomTransition: false, mediaKind: .image))
+    #expect(
+      GalleryPhotoZoomPolicy.shouldBeginDragDismiss(
+        allowsDragDismiss: true, zoomScale: GalleryPhotoZoomPolicy.minimumScale,
+        direction: CGPoint(x: 0, y: 1300)))
+    #expect(
+      GalleryPhotoZoomPolicy.shouldCompleteDragDismiss(
+        translation: CGPoint(x: 0, y: 400), velocity: CGPoint(x: 0, y: 1300)))
+    #expect(
+      GalleryPhotoZoomPolicy.shouldCompleteDragDismiss(
+        translation: CGPoint(x: 0, y: 300), velocity: CGPoint(x: 0, y: 0)))
+    #expect(
+      !GalleryPhotoZoomPolicy.shouldCompleteDragDismiss(
+        translation: CGPoint(x: 0, y: 40), velocity: CGPoint(x: 0, y: 2000)))
+  }
+
   private func waitUntil(_ condition: @MainActor () async -> Bool) async throws {
     for _ in 0..<200 {
       if await condition() { return }

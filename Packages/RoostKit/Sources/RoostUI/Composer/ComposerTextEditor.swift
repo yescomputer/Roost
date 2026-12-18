@@ -69,6 +69,7 @@
         coordinator?.handleLayoutUpdate(view)
       }
       view.isEditable = enabled
+      context.coordinator.isEnabled = enabled
       view.backgroundColor = .clear
       // Text starts at the column's edge, like the avatar, media and poll around it.
       view.textContainer.lineFragmentPadding = 0
@@ -162,6 +163,10 @@
       private var caretPublishTask: Task<Void, Never>?
       private var lastCaretQuery: CaretQuerySignature?
       private var imagePasteHandler: ComposeImagePasteHandler?
+      /// The last `isEnabled` SwiftUI gave the editor; the native view may still be editable
+      /// until the deferred resign in `applyEditable` runs.
+      var isEnabled = true
+      private var pendingDisable: Task<Void, Never>?
       init(_ parent: ComposerTextEditor) {
         self.parent = parent
         appliedReplacement = parent.replacement?.id
@@ -169,12 +174,15 @@
       deinit {
         caretPublishTask?.cancel()
         stylingTask?.cancel()
+        pendingDisable?.cancel()
       }
       private var isTrackingCaret: Bool {
         !isTornDown && parent.tracksCaret && parent.caretRectChanged != nil
       }
       func tearDown() {
         isTornDown = true
+        pendingDisable?.cancel()
+        pendingDisable = nil
         sizer.reset()
         stopCaretTracking()
         cancelPendingStyling()
@@ -197,7 +205,7 @@
         let handler = ComposeImagePasteHandler(
           canImport: { [weak self] in
             guard let self else { return false }
-            return self.parent.enabled && (self.parent.canImportImages?() ?? true)
+            return self.isEnabled && (self.parent.canImportImages?() ?? true)
           },
           onImages: { [weak self] providers in
             self?.parent.onImportImages?(providers)
@@ -209,7 +217,7 @@
       func update(_ view: UITextView, enabled: Bool) {
         guard !isTornDown else { return }
         attachStorageObserverIfNeeded(to: view)
-        if view.isEditable != enabled { view.isEditable = enabled }
+        applyEditable(enabled, to: view)
         guard view.markedTextRange == nil else {
           markComposingEdit()
           publishCaretRect(view)
@@ -227,7 +235,15 @@
         {
           didReplace = true
           if edit.restoreFocus, !view.isFirstResponder, enabled, view.window != nil {
-            _ = view.becomeFirstResponder()
+            let focusSelection = NSRange(
+              location: edit.selection.start, length: edit.selection.length)
+            // Not inside SwiftUI's update: moving focus asks the hosting view for responders.
+            Task { @MainActor [weak self, weak view] in
+              guard let self, let view, !self.isTornDown, self.isEnabled, !view.isFirstResponder,
+                view.window != nil, view.becomeFirstResponder()
+              else { return }
+              view.scrollRangeToVisible(focusSelection)
+            }
           }
           if !ComposerTextStyling.sameCodeUnits(view.text ?? "", edit.text) {
             if let range = view.textRange(from: view.beginningOfDocument, to: view.endOfDocument) {
@@ -263,6 +279,40 @@
         if let scrollSelection { view.scrollRangeToVisible(scrollSelection) }
         publishCaretRect(view, force: didReplace)
       }
+      /// A focused editor is never made read-only here. `isEditable = false` resigns first
+      /// responder, and resigning inside SwiftUI's update makes UIKit ask the hosting view for
+      /// the next responder, which updates the view graph from within its own update:
+      /// AttributeGraph reported a cycle and, in the reply sheet waiting to send, the main
+      /// thread spun for good before the draft was saved. The editor refuses edits at once
+      /// (`shouldChangeTextIn`); SwiftUI's disabling takes the keyboard after its update, and the
+      /// editor turns read-only after that.
+      private func applyEditable(_ enabled: Bool, to view: UITextView) {
+        isEnabled = enabled
+        if enabled {
+          pendingDisable?.cancel()
+          pendingDisable = nil
+          if !view.isEditable { view.isEditable = true }
+          return
+        }
+        guard view.isEditable else { return }
+        guard view.isFirstResponder else {
+          view.isEditable = false
+          return
+        }
+        guard pendingDisable == nil else { return }
+        pendingDisable = Task { @MainActor [weak self, weak view] in
+          guard let self, !Task.isCancelled else { return }
+          self.pendingDisable = nil
+          guard let view, !self.isTornDown, !self.isEnabled, view.isEditable else { return }
+          if view.isFirstResponder { _ = view.resignFirstResponder() }
+          view.isEditable = false
+        }
+      }
+      func textView(
+        _ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String
+      ) -> Bool {
+        applying || isEnabled
+      }
       func textViewDidBeginEditing(_ textView: UITextView) {
         parent.focusChanged?(true)
         if isTrackingCaret {
@@ -281,7 +331,7 @@
         publishCaretRect(view)
       }
       func focusFirstPresentation(_ view: UITextView) {
-        guard parent.enabled, view.window != nil else { return }
+        guard isEnabled, view.window != nil else { return }
         if parent.focusRequest != 0, parent.focusRequest != handledFocusRequest {
           handledFocusRequest = parent.focusRequest
           focusedOnce = true
@@ -680,144 +730,6 @@
           styledComplete = false
         }
       }
-    }
-  }
-
-  nonisolated struct ComposerTextMeasurement: Sendable, Equatable {
-    let height: CGFloat
-    let isScrollEnabled: Bool
-    let usedPrefixShortCircuit: Bool
-  }
-
-  /// Measures a composer text view, short-circuiting long drafts only when a composed-sequence-safe
-  /// prefix already proves the full text exceeds `maximumHeight` with margin.
-  @MainActor final class ComposerTextSizer {
-    private struct LayoutConfiguration: Equatable {
-      let viewID: ObjectIdentifier
-      let width: CGFloat
-      let line: CGFloat
-      let font: UIFont?
-      let textContainerInset: UIEdgeInsets
-      let lineFragmentPadding: CGFloat
-      let lineBreakMode: NSLineBreakMode
-      let semanticContentAttribute: UISemanticContentAttribute
-      let textAlignment: NSTextAlignment
-      let legibilityWeight: UILegibilityWeight
-    }
-
-    private struct Overflow {
-      let layout: LayoutConfiguration
-      let prefix: NSAttributedString
-      let height: CGFloat
-    }
-
-    private var probe: UITextView?
-    private var overflow: Overflow?
-
-    func reset() {
-      overflow = nil
-      probe = nil
-    }
-
-    func measure(
-      _ view: UITextView, width: CGFloat, maximumHeight: CGFloat, bodySize: CGFloat
-    ) -> ComposerTextMeasurement {
-      // UIKit may still have the previous font when SwiftUI proposes a new text size.
-      let environmentFont = ComposerTextEditor.font(bodySize)
-      let line = ceil(
-        environmentFont.lineHeight + view.textContainerInset.top + view.textContainerInset.bottom)
-      let length = view.textStorage.length
-      let size = CGSize(width: width, height: .greatestFiniteMagnitude)
-      let prefixLimit =
-        view.markedTextRange.map {
-          max(0, view.offset(from: view.beginningOfDocument, to: $0.start))
-        } ?? length
-      if length >= 768, prefixLimit >= 512, width.isFinite, maximumHeight.isFinite,
-        maximumHeight > 0, view.textContainer.maximumNumberOfLines == 0,
-        view.textContainer.exclusionPaths.isEmpty,
-        exceedsLimit(
-          view, size: size, line: line, font: environmentFont, maximumHeight: maximumHeight,
-          prefixLimit: prefixLimit)
-      {
-        return ComposerTextMeasurement(
-          height: maximumHeight, isScrollEnabled: true, usedPrefixShortCircuit: true)
-      }
-
-      overflow = nil
-      let natural = length == 0 ? line : view.sizeThatFits(size).height
-      let height = min(maximumHeight, max(44, natural, line))
-      return ComposerTextMeasurement(
-        height: height, isScrollEnabled: natural > height, usedPrefixShortCircuit: false)
-    }
-
-    private func exceedsLimit(
-      _ view: UITextView, size: CGSize, line: CGFloat, font: UIFont, maximumHeight: CGFloat,
-      prefixLimit: Int
-    ) -> Bool {
-      let storage = view.textStorage
-      // Do not rely on the last line of a truncated paragraph to decide overflow.
-      let threshold =
-        maximumHeight + max(44, ceil(max(font.lineHeight, view.font?.lineHeight ?? 0) * 2))
-      let configuration = LayoutConfiguration(
-        viewID: ObjectIdentifier(view),
-        width: size.width,
-        line: line,
-        font: view.font,
-        textContainerInset: view.textContainerInset,
-        lineFragmentPadding: view.textContainer.lineFragmentPadding,
-        lineBreakMode: view.textContainer.lineBreakMode,
-        semanticContentAttribute: Self.resolvedSemanticContentAttribute(for: view),
-        textAlignment: view.textAlignment,
-        legibilityWeight: view.traitCollection.legibilityWeight)
-
-      if let cached = overflow, configuration == cached.layout, cached.height > threshold,
-        cached.prefix.length <= prefixLimit, cached.prefix.length < storage.length
-      {
-        let range = NSRange(location: 0, length: cached.prefix.length)
-        if storage.mutableString.rangeOfComposedCharacterSequences(for: range) == range,
-          storage.attributedSubstring(from: range).isEqual(to: cached.prefix)
-        {
-          return true
-        }
-      }
-
-      // A wide editor or a run of emoji can fit many UTF-16 units on one line.
-      // The second probe is only worth doing when it still avoids at least half the text.
-      for length in [512, 2048]
-      where (length == 512 || storage.length >= 4096) && length <= prefixLimit {
-        let range = storage.mutableString.rangeOfComposedCharacterSequences(
-          for: NSRange(location: 0, length: length))
-        guard range.length <= prefixLimit, range.length < storage.length,
-          range.length <= length + 256
-        else { continue }
-        let prefix = storage.attributedSubstring(from: range)
-        let scratch = probe ?? UITextView()
-        probe = scratch
-        scratch.adjustsFontForContentSizeCategory = false
-        scratch.textContainerInset = configuration.textContainerInset
-        scratch.textContainer.lineFragmentPadding = configuration.lineFragmentPadding
-        scratch.textContainer.lineBreakMode = configuration.lineBreakMode
-        scratch.semanticContentAttribute = configuration.semanticContentAttribute
-        scratch.textAlignment = configuration.textAlignment
-        scratch.font = configuration.font
-        scratch.attributedText = prefix
-        let height = scratch.sizeThatFits(size).height
-        if height.isFinite, height > threshold {
-          overflow = Overflow(layout: configuration, prefix: prefix, height: height)
-          return true
-        }
-      }
-      return false
-    }
-
-    private static func resolvedSemanticContentAttribute(for view: UITextView)
-      -> UISemanticContentAttribute
-    {
-      if view.semanticContentAttribute != .unspecified {
-        return view.semanticContentAttribute
-      }
-      return view.effectiveUserInterfaceLayoutDirection == .rightToLeft
-        ? .forceRightToLeft : .forceLeftToRight
     }
   }
 #endif

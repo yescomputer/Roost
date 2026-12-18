@@ -306,7 +306,8 @@ public final class TimelinePageModel {
   /// A reload asked for while the page was still opening; it runs once the snapshot is back.
   @ObservationIgnored var reloadWhenOpen = false
   /// The opening read of a page that `opensAtLatest` shows the latest rows from the top, as a
-  /// refresh at the top does, until a refresh lands.
+  /// refresh at the top does, until a refresh lands; the cached rows meanwhile open at the
+  /// top too, not at the saved reading position.
   @ObservationIgnored var refreshShowsLatest = false
   @ObservationIgnored var requiredReadAfter: ContinuousClock.Instant?
   @ObservationIgnored var confirmedReadAfter: ContinuousClock.Instant?

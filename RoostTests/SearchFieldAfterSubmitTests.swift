@@ -18,14 +18,20 @@ import UIKit
 private actor SearchFieldSource: TimelineDataSource {
   private let deliveries: [(rows: ([TimelineEntry], EntityDelta), age: TimeInterval)]
   private var index = 0
+  private let delay: Duration
 
-  init(_ deliveries: [(rows: ([TimelineEntry], EntityDelta), age: TimeInterval)]) {
+  init(
+    _ deliveries: [(rows: ([TimelineEntry], EntityDelta), age: TimeInterval)],
+    delay: Duration = .zero
+  ) {
     self.deliveries = deliveries
+    self.delay = delay
   }
 
   func fetch(_ ticket: TimelineLoadTicket) async throws -> TimelineReadDelivery {
     let delivery = deliveries[min(index, deliveries.count - 1)]
     index += 1
+    if delay > .zero { try await Task.sleep(for: delay) }
     let batch = NormalizedBatch(
       entities: delivery.rows.1,
       patch: TimelinePatch(
@@ -79,6 +85,7 @@ private actor SearchFieldStubImages: ImageLoading {
         }
       }
     }
+    .tabBarMinimizeBehavior(.onScrollDown)
     .transformEnvironment(\.readingServices) {
       $0.preferences = preferences
       $0.inlinePlaybackPool = pool
@@ -111,6 +118,16 @@ private actor SearchFieldStubImages: ImageLoading {
     }
     .stackedTimelineNavigation(query: state.selection?.query, account: account)
     .searchable(text: $state.text, isPresented: $state.presented, prompt: "Search")
+    .toolbar {
+      if state.selection != nil {
+        ToolbarItem(placement: .topBarLeading) {
+          Button(role: .close) { state.selection = nil }
+        }
+      }
+      ToolbarItem(placement: .topBarTrailing) {
+        Button("Advanced", systemImage: "slider.horizontal.3") {}
+      }
+    }
   }
 }
 
@@ -163,6 +180,37 @@ struct SearchFieldAfterSubmitTests {
     return (entries, delta)
   }
 
+  private struct Mounted {
+    let window: UIWindow
+    let host: UIViewController
+    let previous: UIWindow?
+    func unmount() {
+      window.isHidden = true
+      window.rootViewController = nil
+      previous?.makeKey()
+    }
+  }
+
+  private func mount(_ state: SearchFieldHostState, reader: TimelineReader) async throws
+    -> Mounted
+  {
+    let persistence = try await PersistenceActor.open(inMemory: true)
+    let prefs = PreferencesModel(store: PreferenceStore(persistence: persistence))
+    await prefs.loadDevice()
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previous = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    let host = UIHostingController(
+      rootView: SearchFieldHostView(
+        state: state, account: owner, reader: reader, preferences: prefs,
+        pool: InlinePlaybackPool()))
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    for _ in 0..<6 { try await nextNativeFrame() }
+    return Mounted(window: window, host: host, previous: previous)
+  }
+
   /// Opens the field, types the term and submits it, as `SearchPage` does.
   private func submit(
     _ query: QueryIdentity, rows: Int, state: SearchFieldHostState, host: UIViewController
@@ -172,10 +220,16 @@ struct SearchFieldAfterSubmitTests {
     for _ in 0..<12 { try await nextNativeFrame() }
     state.selection = SearchSelection(query: query, account: owner)
     state.presented = false
-    try await waitForNativeFrame {
+    try await waitForNativeFrame(timeout: .seconds(10)) {
       controllers(in: host).first?.currentInput?.rows.count == rows
     }
-    for _ in 0..<20 { try await nextNativeFrame() }
+    for _ in 0..<30 { try await nextNativeFrame() }
+  }
+
+  private func endSearch(_ state: SearchFieldHostState) async throws {
+    state.selection = nil
+    state.text = ""
+    for _ in 0..<12 { try await nextNativeFrame() }
   }
 
   /// The results sit at their top, X's first result first, with the field in the bar.
@@ -200,39 +254,75 @@ struct SearchFieldAfterSubmitTests {
         (makePosts(query: query, range: 1..<15), 86_400),
         (makePosts(query: query, range: 0..<15), 0),
       ]))
-    let persistence = try await PersistenceActor.open(inMemory: true)
-    let prefs = PreferencesModel(store: PreferenceStore(persistence: persistence))
-    await prefs.loadDevice()
     let state = SearchFieldHostState()
+    let mounted = try await mount(state, reader: reader)
+    defer { mounted.unmount() }
 
-    let scene = try #require(
-      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-    let previous = scene.keyWindow
-    let window = UIWindow(windowScene: scene)
-    let host = UIHostingController(
-      rootView: SearchFieldHostView(
-        state: state, account: owner, reader: reader, preferences: prefs,
-        pool: InlinePlaybackPool()))
-    window.rootViewController = host
-    window.makeKeyAndVisible()
-    defer {
-      window.isHidden = true
-      window.rootViewController = nil
-      previous?.makeKey()
-    }
-    for _ in 0..<6 { try await nextNativeFrame() }
+    try await submit(query, rows: 14, state: state, host: mounted.host)
+    try expectFieldShownAtTop(mounted.host, firstEntry: "entry-search-field-1")
+    try await endSearch(state)
 
-    try await submit(query, rows: 14, state: state, host: host)
-    try expectFieldShownAtTop(host, firstEntry: "entry-search-field-1")
+    // The cached rows open first; X's read then puts a new post above them. Holding the old
+    // first row in place scrolled the list by that post, and the bar folded the field away.
+    try await submit(query, rows: 15, state: state, host: mounted.host)
+    try expectFieldShownAtTop(mounted.host, firstEntry: "entry-search-field-0")
+  }
 
-    // Ending the search closes the page; its cached rows open first when the term returns.
-    state.selection = nil
-    state.text = ""
+  @Test(.timeLimit(.minutes(1)))
+  func reopeningARecentSearchAfterReadingDownStaysAtTheTopWithTheFieldShown() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let query = QueryIdentity(account: owner.id, timeline: .search, filter: "SwiftUI")
+    // X answers after a moment, so the cached rows show first.
+    let reader = TimelineReader(
+      store: TimelineStore(), cache: try TimelineFileCache(root: root),
+      source: SearchFieldSource(
+        [
+          (makePosts(query: query, range: 0..<14), 86_400),
+          (makePosts(query: query, range: 0..<14), 0),
+        ], delay: .milliseconds(500)))
+    let state = SearchFieldHostState()
+    let mounted = try await mount(state, reader: reader)
+    defer { mounted.unmount() }
+
+    try await submit(query, rows: 14, state: state, host: mounted.host)
+    // Reading down the results saves a position several rows in.
+    let first = try #require(controllers(in: mounted.host).first)
+    let collection = first.collectionView
+    first.scrollViewWillBeginDragging(collection)
+    collection.setContentOffset(
+      CGPoint(x: 0, y: collection.contentOffset.y + 700), animated: false)
+    first.scrollViewDidScroll(collection)
+    first.scrollViewDidEndDragging(collection, willDecelerate: false)
     for _ in 0..<12 { try await nextNativeFrame() }
+    #expect(first.currentInput?.model.currentViewport?.entryID != "entry-search-field-0")
+    try await endSearch(state)
 
-    // X's read then puts a new post above the cached first row. Holding that row in place
-    // scrolled the list by the new post, and the navigation bar folded the field away.
-    try await submit(query, rows: 15, state: state, host: host)
-    try expectFieldShownAtTop(host, firstEntry: "entry-search-field-0")
+    // Chosen again from recent searches. The stale cache used to open at the saved row and the
+    // read then jumped to the top: the bar took the jump down as a scroll and kept the field
+    // folded away at the top, until a pull past the top.
+    var furthestBelowTop: CGFloat = 0
+    let watch = Task { @MainActor in
+      while !Task.isCancelled {
+        if let c = controllers(in: mounted.host).first, c !== first {
+          let cv = c.collectionView
+          furthestBelowTop = max(
+            furthestBelowTop, cv.contentOffset.y + cv.adjustedContentInset.top)
+        }
+        try? await nextNativeFrame()
+      }
+    }
+    state.text = query.filter
+    state.selection = SearchSelection(query: query, account: owner)
+    try await waitForNativeFrame(timeout: .seconds(10)) {
+      controllers(in: mounted.host).first?.currentInput?.rows.count == 14
+    }
+    try await waitForNativeFrame(timeout: .seconds(10)) {
+      controllers(in: mounted.host).first?.currentInput?.model.refreshShowsLatest == false
+    }
+    for _ in 0..<30 { try await nextNativeFrame() }
+    watch.cancel()
+    #expect(furthestBelowTop <= 1)
+    try expectFieldShownAtTop(mounted.host, firstEntry: "entry-search-field-0")
   }
 }

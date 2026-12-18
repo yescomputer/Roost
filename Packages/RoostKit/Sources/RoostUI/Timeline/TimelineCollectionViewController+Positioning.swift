@@ -115,7 +115,12 @@
         if let rev = input.pageState?.revision {
           lastHandledEffectRevision = rev
         }
-        let savedViewport = input.pageState?.viewport ?? input.initialFallbackAnchor
+        // A page whose opening read lands at the latest rows starts there: restoring a row
+        // further down first and then jumping to the top reads as a scroll, and a search's
+        // navigation bar folds its field away for good on it.
+        let savedViewport =
+          (input.model.refreshShowsLatest ? nil : input.pageState?.viewport)
+          ?? input.initialFallbackAnchor
         let projected = savedViewport.flatMap { input.model.projectedAnchor($0) }
         let target = projected.flatMap { resolveVisualAnchor(for: $0, input: input) }
         switch TimelineInitialRestorePolicy.resolve(

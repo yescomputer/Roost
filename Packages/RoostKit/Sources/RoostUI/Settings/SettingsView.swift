@@ -281,16 +281,15 @@ private struct AppearanceSettingsView: View {
             Label {
               Text(preferenceValue(.accentColor, choice.rawValue))
             } icon: {
-              #if canImport(UIKit)
-                Image(
-                  uiImage: choice.swatchImage(
-                    colorScheme: colorScheme, displayScale: displayScale)
-                )
-                .renderingMode(.original)
-              #else
-                Image(systemName: "circle.fill").foregroundStyle(choice.color)
-              #endif
+              accentSwatch(choice)
             }.tag(choice)
+          }
+        } currentValueLabel: {
+          // The collapsed value draws a label's symbol against its text; the swatch keeps the
+          // inline gap a symbol beside text has everywhere else.
+          HStack(spacing: ReadingStyle.inlineGap) {
+            accentSwatch(preferences.accentColor)
+            Text(preferenceValue(.accentColor, preferences.accentColor.rawValue))
           }
         }.disabled(!preferences.canWrite(.accentColor))
           .accessibilityIdentifier("setting-accentColor")
@@ -307,6 +306,16 @@ private struct AppearanceSettingsView: View {
     }
     .navigationTitle("Appearance")
     .savingStatus(preferences.saving)
+  }
+
+  /// An accent's colour as a dot, drawn as an image so the menu keeps its colour.
+  @ViewBuilder private func accentSwatch(_ choice: AccentChoice) -> some View {
+    #if canImport(UIKit)
+      Image(uiImage: choice.swatchImage(colorScheme: colorScheme, displayScale: displayScale))
+        .renderingMode(.original)
+    #else
+      Image(systemName: "circle.fill").foregroundStyle(choice.color)
+    #endif
   }
 }
 

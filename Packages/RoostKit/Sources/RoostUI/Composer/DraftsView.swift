@@ -263,12 +263,15 @@
       }
     }
 
+    /// The post, then its status with the time it was saved: "✓ Posted · 5m".
     private func row(_ activity: DraftActivity) -> some View {
-      DraftRow(draft: activity.draft) {
+      DraftRow(draft: activity.draft, dated: activity.publication == nil) {
         if let snapshot = activity.publication {
-          PublishProgressView(snapshot: snapshot) {
+          PublishProgressView(snapshot: snapshot, date: activity.draft.updatedAt) {
             Task { await list.cancelPublication(snapshot.id) }
           }
+          // Under the post's text, the status's symbol stays beside it, not in the list's column.
+          .labelStyle(.readingInline)
         }
       }
     }

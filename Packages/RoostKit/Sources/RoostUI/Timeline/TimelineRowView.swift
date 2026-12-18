@@ -353,13 +353,17 @@ struct TimelineRowView: View, Equatable {
     case .community(let community)
     where query.timeline == .community && community.id == query.owner:
       CommunityHeaderView(
-        community: community, owner: account, readStartedAt: readStartedAt)
+        community: community, owner: account, readStartedAt: readStartedAt, images: images,
+        environment: environment)
     case .community(let community):
       routeLink(.community(community.id)) {
         entityRowLayout(
           centered: query.timeline == .communities || community.description == nil
         ).callAsFunction {
-          entityIcon("person.3.fill")
+          entityIcon(
+            "person.3.fill",
+            picture: EntityPicture(
+              url: community.banner, owner: account, images: images, environment: environment))
           VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
             Text(community.name).font(typography.name)
             if let members = community.memberCount {
@@ -580,8 +584,8 @@ struct TimelineRowView: View, Equatable {
   }
 
   /// A list's or community's symbol, as round as an avatar and growing with the text.
-  private func entityIcon(_ symbol: String) -> some View {
-    EntityIcon(symbol: symbol, size: min(entityIconSize, 64))
+  private func entityIcon(_ symbol: String, picture: EntityPicture? = nil) -> some View {
+    EntityIcon(symbol: symbol, size: min(entityIconSize, 64), picture: picture)
   }
 
   /// The visible avatar keeps its size in the grid; its link answers taps across 44 pt.

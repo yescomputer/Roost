@@ -135,12 +135,4 @@ public nonisolated enum AppUpdateMetadata {
     let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     return trimmed.isEmpty ? nil : trimmed
   }
-
-  public static func displayVersion(from bundle: Bundle = .main) -> String {
-    let version = currentVersion(from: bundle)
-    if let parsed = AppVersion(version) {
-      return parsed.displayTag
-    }
-    return "V" + version
-  }
 }

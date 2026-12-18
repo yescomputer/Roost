@@ -120,11 +120,14 @@ public struct CommunitySummary: Sendable, Equatable, Codable {
   /// When the community was created and the creator's username, from its own page's read.
   public let createdAt: Date?
   public let creatorUsername: String?
+  /// The community's own banner picture (`custom_banner_media`). X's preset default banner is
+  /// not kept, as a list's is not.
+  public let banner: URL?
   public init(
     id: String, name: String, memberCount: Int? = nil, role: String? = nil,
     description: String? = nil, rules: [CommunityRule]? = nil, joinPolicy: String? = nil,
     joinActionType: String? = nil, joinActionReason: String? = nil, question: String? = nil,
-    createdAt: Date? = nil, creatorUsername: String? = nil
+    createdAt: Date? = nil, creatorUsername: String? = nil, banner: URL? = nil
   ) {
     self.id = id
     self.name = name
@@ -138,6 +141,7 @@ public struct CommunitySummary: Sendable, Equatable, Codable {
     self.question = question
     self.createdAt = createdAt
     self.creatorUsername = creatorUsername
+    self.banner = banner
   }
 
   /// Approval state comes only from the observed action result, never moderation state.

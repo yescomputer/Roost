@@ -536,11 +536,11 @@ func preferenceValue(_ key: RoostDomain.PreferenceKey, _ value: String) -> Strin
   case "relevance": String(localized: "Most relevant")
   case "recent": String(localized: "Most recent")
   case "likes": String(localized: "Most liked")
-  case "topThenRefresh": String(localized: "First tap: top; next tap: refresh")
-  case "topAndRefresh": String(localized: "Every tap: top and refresh")
-  case "topThenReturn": String(localized: "First tap: top; next tap: return")
-  case "title": String(localized: "Hide title bar")
-  case "titleAndTabs": String(localized: "Hide title bar, shrink tab bar")
+  case "topThenRefresh": String(localized: "Top, then refresh")
+  case "topAndRefresh": String(localized: "Top and refresh")
+  case "topThenReturn": String(localized: "Top, then back")
+  case "title": String(localized: "Title bar")
+  case "titleAndTabs": String(localized: "Title and tab bars")
   default: String(localized: "Unavailable")
   }
 }

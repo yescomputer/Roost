@@ -22,7 +22,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't save"
+            "value": "Couldn’t save"
           }
         },
         "zh-Hans": {
@@ -54,13 +54,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Items Roost doesn't keep were left out: %lld."
+            "value": "Items Roost doesn’t keep were left out: %lld."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "有 %lld 项 Roost 不保存的内容未加入。"
+            "value": "有 %lld 项 Roost 不保存的内容未加入。"
           }
         }
       }
@@ -118,7 +118,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Roost can't save shares"
+            "value": "Roost can’t save shares"
           }
         },
         "zh-Hans": {
@@ -166,7 +166,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Roost's shared storage is not available on this device."
+            "value": "Roost’s shared storage is not available on this device."
           }
         },
         "zh-Hans": {
@@ -246,7 +246,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The next time you open Roost, this is added to the drafts of the account you're using. Nothing is posted."
+            "value": "The next time you open Roost, this is added to the drafts of the account you’re using. Nothing is posted."
           }
         },
         "zh-Hans": {

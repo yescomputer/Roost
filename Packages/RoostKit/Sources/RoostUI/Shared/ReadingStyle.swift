@@ -121,15 +121,16 @@ struct DatedText: View {
     if let date {
       let time = ReadingDate.text(date, locale: locale, calendar: calendar, timeZone: timeZone)
         .font(ReadingStyle.metadata).foregroundStyle(.secondary)
-      // No-break spaces keep the time with the message's last word, so a wrapped line never
-      // starts with the dot.
-      let dot = Text(verbatim: "\u{00A0}·\u{00A0}").font(ReadingStyle.metadata)
-        .foregroundStyle(.secondary)
+      let dot = Self.separator.font(ReadingStyle.metadata).foregroundStyle(.secondary)
       Text("\(message)\(dot)\(time)")
     } else {
       message
     }
   }
+
+  /// " · " between a message and its time. No-break spaces keep the time with the message's last
+  /// word, so a wrapped line never starts with the dot.
+  static var separator: Text { Text(verbatim: "\u{00A0}·\u{00A0}") }
 }
 
 /// Shared reading geometry. Visible marks stay compact; actions keep at least 44 pt bounds.

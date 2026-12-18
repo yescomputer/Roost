@@ -10,12 +10,11 @@ struct AboutRoostView: View {
   let preferences: PreferencesModel
   let updates: AppUpdateModel
   @Environment(\.openURL) private var openURL
-  @Environment(\.readingDiagnostics.metricArchive) private var metricArchive
 
   var body: some View {
     ReadingForm {
       Section {
-        BrandHeader(detail: updates.displayVersionWithBuild)
+        BrandHeader(detail: updates.versionDescription)
       }
       .listRowBackground(Color.clear)
       Section {
@@ -31,15 +30,10 @@ struct AboutRoostView: View {
           Text("Open-source licenses").foregroundStyle(.primary)
         }
         .accessibilityIdentifier("about-open-source-licenses")
-        if metricArchive != nil {
-          NavigationLink(value: AppRoute.setting(.diagnostics)) {
-            Text("Diagnostics").foregroundStyle(.primary)
-          }
-          .accessibilityIdentifier("open-diagnostics")
-        }
+        // Diagnostics has its one entry on the Settings page, beside About Roost.
       }
     }
-    .navigationTitle("About")
+    .navigationTitle("About Roost")
     #if os(iOS)
       .navigationBarTitleDisplayMode(.inline)
     #endif

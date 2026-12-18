@@ -146,7 +146,7 @@ struct ProfileHeaderView: View {
   /// Location, work, joined date, protection and website flow along one line and wrap as
   /// needed, as on X, instead of taking a line each.
   private var profileFacts: some View {
-    FlowLayout(spacing: 12, lineSpacing: 4) {
+    FlowLayout(spacing: ReadingStyle.cardInset, lineSpacing: ReadingStyle.inlineGap) {
       if let location = user.location, !location.isEmpty {
         // The symbol's own spoken name ("remove map pin" in Chinese) misdescribes it; the
         // item reads as one element that says what the text is.
@@ -467,9 +467,13 @@ private struct ProfileBioText: View, Equatable {
 
 /// A bio's links, mentions and tags, each address shown as the profile's website is.
 nonisolated enum ProfileBio {
+  /// Blank lines X keeps before or after a bio are not shown: a trailing newline would leave an
+  /// empty line between the bio and the facts under it.
   static func rendered(_ bio: String) -> RenderedText {
     TextRenderer.render(
-      TextDocument(rawText: bio, textRevision: "profile-bio", indexUnit: .utf16),
+      TextDocument(
+        rawText: bio.trimmingCharacters(in: .whitespacesAndNewlines),
+        textRevision: "profile-bio", indexUnit: .utf16),
       recognizedURLDisplay: ProfileWebsite.displayText)
   }
 }

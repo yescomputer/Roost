@@ -174,15 +174,18 @@ struct PostPollView: View {
         // One quiet line under the choices; it wraps only when it does not fit.
         HStack(alignment: .center, spacing: ReadingStyle.columnSpacing) {
           ViewThatFits(in: .horizontal) {
-            HStack(spacing: ReadingStyle.inlineGap) { footerFacts(separated: true) }.fixedSize()
+            HStack(spacing: ReadingStyle.inlineGap) {
+              footerFacts(separated: true, at: now)
+            }.fixedSize()
             VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
-              footerFacts(separated: false)
+              footerFacts(separated: false, at: now)
             }
           }
           .font(typography.metadata).foregroundStyle(.secondary)
           .frame(maxWidth: .infinity, alignment: .leading)
+          // The link's target hangs above and below the footer, which keeps its text's height.
           Link(destination: destination) {
-            Text("View poll on X").minimumTapTarget(alignment: .trailing)
+            Text("View poll on X").overhangingTarget(alignment: .trailing)
           }
           .font(typography.metadata)
           .pointerHighlight().accessibilityIdentifier("poll-open-web")
@@ -214,18 +217,11 @@ struct PostPollView: View {
 
   @ViewBuilder private func votingStatus(at now: Date) -> some View {
     let ended = Self.hasEnded(poll, now: now)
-    if ended {
-      // Final counts say the poll ended; the footer does not repeat it.
-      if poll.countsAreFinal == true {
-        Text("Final results").font(typography.metadata.weight(.semibold))
-          .accessibilityIdentifier("poll-final")
-      } else {
-        Text("Poll ended").font(typography.metadata.weight(.semibold))
-          .accessibilityIdentifier("poll-ended")
-        Text("The loaded counts have not been confirmed as final.")
-          .font(typography.metadata).foregroundStyle(.secondary)
-          .accessibilityIdentifier("poll-final-unconfirmed")
-      }
+    // The footer says the poll ended; only counts X has not confirmed need a word more.
+    if ended, poll.countsAreFinal != true {
+      Text("The loaded counts have not been confirmed as final.")
+        .font(typography.metadata).foregroundStyle(.secondary)
+        .accessibilityIdentifier("poll-final-unconfirmed")
     }
     if confirmed != nil {
       StatusRow(tone: .success, Text("You voted")).accessibilityIdentifier("poll-voted")
@@ -283,7 +279,22 @@ struct PostPollView: View {
     }
   }
 
-  @ViewBuilder private func footerFacts(separated: Bool) -> some View {
+  /// What the footer says after the total: when an open poll closes, or that it has closed.
+  nonisolated enum FooterState: Equatable {
+    case deadline(Date)
+    case finalResults
+    case ended
+    case none
+  }
+
+  nonisolated static func footerState(_ poll: PostPoll, now: Date) -> FooterState {
+    if hasEnded(poll, now: now) {
+      return poll.countsAreFinal == true ? .finalResults : .ended
+    }
+    return poll.endsAt.map(FooterState.deadline) ?? .none
+  }
+
+  @ViewBuilder private func footerFacts(separated: Bool, at now: Date) -> some View {
     let separator = Text(verbatim: "·").accessibilityHidden(true)
     if let total = poll.totalVotes {
       Text("Total votes: \(total)").monospacedDigit()
@@ -292,7 +303,8 @@ struct PostPollView: View {
       Text("Total votes unavailable")
         .accessibilityIdentifier("poll-counts-unknown")
     }
-    if let date = poll.endsAt {
+    switch Self.footerState(poll, now: now) {
+    case .deadline(let date):
       if separated { separator }
       HStack(spacing: ReadingStyle.inlineGap) {
         Text("Deadline")
@@ -300,6 +312,14 @@ struct PostPollView: View {
       }
       .accessibilityElement(children: .combine)
       .accessibilityIdentifier("poll-deadline")
+    case .finalResults:
+      if separated { separator }
+      Text("Final results").accessibilityIdentifier("poll-final")
+    case .ended:
+      if separated { separator }
+      Text("Poll ended").accessibilityIdentifier("poll-ended")
+    case .none:
+      EmptyView()
     }
   }
 

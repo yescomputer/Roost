@@ -61,7 +61,7 @@
   extension DraftRow {
     /// An on-device draft: whether it answers or quotes a post, what it carries, and when it was
     /// saved.
-    init(draft: Draft, @ViewBuilder accessory: () -> Accessory) {
+    init(draft: Draft, dated: Bool = true, @ViewBuilder accessory: () -> Accessory) {
       var details: [Text] = []
       if case .reply = draft.target { details.append(Text("Reply")) }
       if case .quote = draft.target { details.append(Text("Quote")) }
@@ -72,7 +72,7 @@
         text: draft.text,
         placeholder: media.first ?? Text("Untitled draft"),
         details: hasText ? details : details + media.dropFirst(),
-        date: draft.updatedAt, accessory: accessory)
+        date: dated ? draft.updatedAt : nil, accessory: accessory)
     }
 
     /// An on-device thread: its first part, how many parts it has and how many are posted.

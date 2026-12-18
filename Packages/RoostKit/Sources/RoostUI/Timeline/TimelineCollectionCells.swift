@@ -339,7 +339,8 @@
       case .localSearchCommunityHeader(let payload):
         CommunityHeaderView(
           community: payload.community, owner: dependencies.account,
-          readStartedAt: payload.readStartedAt
+          readStartedAt: payload.readStartedAt, images: dependencies.images,
+          environment: dependencies.mediaEnvironment
         )
         .padding(.top, ReadingStyle.rowTop)
         .readingColumn()

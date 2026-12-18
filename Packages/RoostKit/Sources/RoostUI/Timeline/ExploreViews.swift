@@ -56,7 +56,8 @@ struct ExplorePage: View {
             segments: value.segments.map { [$0.id, $0.label] }, selected: selected.id)
         ) {
           ExploreSegmentControl(
-            segments: value.segments, selected: selected, select: model.select)
+            segments: value.segments, initialID: value.initialID, selected: selected,
+            select: model.select)
         }
       } else if model.loading {
         PageState(loading: Text("Loading…"))
@@ -121,6 +122,7 @@ struct ExplorePage: View {
 /// section only says its name when the page title doesn't already.
 private struct ExploreSegmentControl: View {
   let segments: [ExploreSegment]
+  let initialID: String
   let selected: ExploreSegment
   let select: @MainActor (String) -> Void
   var body: some View {
@@ -128,18 +130,33 @@ private struct ExploreSegmentControl: View {
       Menu {
         Picker("Explore segment", selection: Binding(get: { selected.id }, set: select)) {
           ForEach(segments) { segment in
-            Text(verbatim: segment.label).tag(segment.id)
+            Text(verbatim: ExploreSegmentLabel.shown(segment, initialID: initialID)).tag(segment.id)
           }
         }
       } label: {
-        MenuValueLabel { Text(verbatim: selected.label) }
+        MenuValueLabel { Text(verbatim: ExploreSegmentLabel.shown(selected, initialID: initialID)) }
       }.accessibilityIdentifier("explore-segments")
-    } else if selected.label.localizedCaseInsensitiveCompare(String(localized: "Explore"))
-      != .orderedSame
-    {
+    } else if !ExploreSegmentLabel.repeatsTitle(selected.label) {
       Text(verbatim: selected.label).font(.subheadline.weight(.semibold))
         .frame(minHeight: ReadingStyle.minimumTap)
     }
+  }
+}
+
+/// What Explore's section menu calls a section X names.
+nonisolated enum ExploreSegmentLabel {
+  /// Whether X named a section after the page itself ("Explore"), in either language.
+  static func repeatsTitle(_ label: String) -> Bool {
+    [String(localized: "Explore"), "Explore"].contains {
+      label.localizedCaseInsensitiveCompare($0) == .orderedSame
+    }
+  }
+
+  /// X names Explore's first section after the page; in the menu under that title it reads as
+  /// the section it is, as X's own tab does: For You.
+  static func shown(_ segment: ExploreSegment, initialID: String) -> String {
+    segment.id == initialID && repeatsTitle(segment.label)
+      ? String(localized: "For You") : segment.label
   }
 }
 

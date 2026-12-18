@@ -1,6 +1,7 @@
 import Foundation
 public import RoostDomain
 public import RoostIdentity
+import RoostLinks
 
 /// How an endpoint's response becomes a timeline patch. Each request description declares one.
 public enum TimelineResponseShape: String, Sendable, Codable {
@@ -224,7 +225,9 @@ extension NormalizationState {
       joinActionType: raw.at(["actions", "join_action_result", "__typename"])?.stringValue,
       joinActionReason: raw.at(["actions", "join_action_result", "reason"])?.stringValue,
       question: raw.at(["question"])?.stringValue, createdAt: created,
-      creatorUsername: creator?.isEmpty == false ? creator : nil)
+      creatorUsername: creator?.isEmpty == false ? creator : nil,
+      banner: SafeTextURL.parse(
+        raw.at(["custom_banner_media", "media_info", "original_img_url"])?.stringValue))
   }
 }
 

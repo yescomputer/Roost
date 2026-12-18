@@ -192,7 +192,10 @@ package struct StatusRow: View {
         Label {
           message
         } icon: {
+          // A spinner has no text baseline; beside a line of text (`readingInline`) it centres
+          // on the line's lowercase letters instead of standing on the baseline.
           ProgressView().controlSize(.small)
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + $0.height / 4 }
         }
       }
       if let retry {

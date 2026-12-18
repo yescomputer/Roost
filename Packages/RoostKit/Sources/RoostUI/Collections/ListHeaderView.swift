@@ -24,7 +24,10 @@ struct ListHeaderView: View {
   }
 
   var body: some View {
-    EntityHeader(banner: banner, pictureSize: EntityHeaderMetrics.iconSize) {
+    EntityHeader(
+      banner: banner, pictureSize: EntityHeaderMetrics.iconSize,
+      squarePictureCorner: EntityHeaderMetrics.iconCorner(size: EntityHeaderMetrics.iconSize)
+    ) {
       EntityIcon(symbol: "list.bullet")
     } actions: { trailing in
       if trailing {
@@ -83,8 +86,8 @@ struct ListHeaderView: View {
     if let pinning, pinning.available, pinning.owner == owner {
       PinDirectoryStatus(model: pinning)
     }
-    if let description = list.description,
-      !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    if let description = list.description?.trimmingCharacters(in: .whitespacesAndNewlines),
+      !description.isEmpty
     {
       Text(description).font(typography.body)
         .readingLineSpacing(description, size: typography.bodySize).textSelection(.enabled)

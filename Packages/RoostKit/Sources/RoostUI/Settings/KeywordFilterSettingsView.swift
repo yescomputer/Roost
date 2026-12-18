@@ -29,6 +29,15 @@ struct KeywordFilterSettingsView: View {
       Section {
         TextEditor(text: $text)
           .frame(minHeight: editorHeight)
+          .overlay(alignment: .topLeading) {
+            if text.isEmpty {
+              // Set where the editor's first line starts: its text inset and line padding.
+              Text("One keyword per line").foregroundStyle(.tertiary)
+                .padding(.top, KeywordEditorPlaceholder.top)
+                .padding(.leading, KeywordEditorPlaceholder.leading)
+                .allowsHitTesting(false).accessibilityHidden(true)
+            }
+          }
           .autocorrectionDisabled()
           #if os(iOS)
             .textInputAutocapitalization(.never)
@@ -123,4 +132,11 @@ struct KeywordFilterSettingsView: View {
       String(localized: "The account changed. Reopen this page to edit its keywords.")
     }
   }
+}
+
+/// Where a `TextEditor`'s first line of text starts inside it: UITextView's default text
+/// container inset (8) above and its line fragment padding (5) before.
+nonisolated enum KeywordEditorPlaceholder {
+  static let top: CGFloat = 8
+  static let leading: CGFloat = 5
 }

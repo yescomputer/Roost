@@ -284,14 +284,34 @@ struct BrowsingSettingsView: View {
         }.disabled(!preferences.canWrite(.homeChrome)).accessibilityIdentifier("setting-homeChrome")
         readingPreferenceToggle(key: .hideHomeComposer, preferences: preferences)
       } footer: {
-        Text(
-          "Scroll up to show the bars. They stay visible with Reduce Motion. With Home compose buttons hidden, you can still start a post from menus."
-        )
+        // The menus keep their choices short; what the chosen ones do is said here in full.
+        SettingsFooterLines {
+          Text(Self.reselectionDetail(preferences.homeReselection))
+          if preferences.homeChrome == .titleAndTabs {
+            Text(
+              "While you scroll, the title bar hides and the tab bar shrinks to its selected tab."
+            )
+          }
+          Text(
+            "Scroll up to show the bars. They stay visible with Reduce Motion. With Home compose buttons hidden, you can still start a post from menus."
+          )
+        }
       }
       PreferencesStatus(preferences: preferences)
     }
     .navigationTitle("Browsing and navigation")
     .savingStatus(preferences.saving)
+  }
+
+  /// What tapping Home again does, in full, for the footer under the short menu choice.
+  static func reselectionDetail(_ choice: HomeReselection) -> LocalizedStringKey {
+    switch choice {
+    case .topThenRefresh:
+      "Tapping Home scrolls to the top; tapping it again at the top refreshes."
+    case .topAndRefresh: "Every tap on Home scrolls to the top and refreshes."
+    case .topThenReturn:
+      "Tapping Home scrolls to the top; tapping it again returns to where you were."
+    }
   }
 }
 

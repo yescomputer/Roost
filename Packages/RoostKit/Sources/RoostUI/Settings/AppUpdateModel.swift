@@ -30,13 +30,13 @@ public final class AppUpdateModel {
     self.issuesURL = issuesURL
   }
 
-  public var displayVersion: String {
-    AppVersion(currentVersion)?.displayTag ?? ("V" + currentVersion)
-  }
-
-  public var displayVersionWithBuild: String {
-    guard let buildNumber, !buildNumber.isEmpty else { return displayVersion }
-    return "\(displayVersion) (\(buildNumber))"
+  /// "Version 1.2.2 (6)", as iOS writes an app's version and build in Settings and the App Store.
+  public var versionDescription: String {
+    let version = AppVersion(currentVersion)?.raw ?? currentVersion
+    guard let buildNumber, !buildNumber.isEmpty else {
+      return String(localized: "Version \(version)")
+    }
+    return String(localized: "Version \(version) (\(buildNumber))")
   }
 
   public func checkManually() async {

@@ -1192,6 +1192,60 @@ struct NormalizerTests {
     #expect(CommunitySummary(id: "7", name: "Open", role: "Admin").membershipStatus == nil)
   }
 
+  /// A community keeps its own banner for its row and page; X's preset default and anything
+  /// that is not a web address are not kept.
+  @Test func communityKeepsItsOwnBannerOnly() async throws {
+    let query = QueryIdentity(
+      account: AccountID(userID: "reader"), timeline: .communities, owner: "reader")
+    let profile = try NormalizationProfile(
+      name: "banner", version: 1, timelinePath: ["slice"], indexUnit: .utf16)
+    func banner(_ url: String) -> JSONValue {
+      .object(["media_info": .object(["original_img_url": .string(url)])])
+    }
+    let preset = banner("https://pbs.twimg.com/community_banner_img/default.jpg")
+    let response: JSONValue = .object([
+      "slice": .object([
+        "items_results": .array([
+          .object([
+            "result": .object([
+              "id_str": .string("1"), "name": .string("Own"),
+              "custom_banner_media": banner("https://pbs.twimg.com/community_banner_img/1.jpg"),
+              "default_banner_media": preset,
+            ])
+          ]),
+          .object([
+            "result": .object([
+              "id_str": .string("2"), "name": .string("Preset"), "default_banner_media": preset,
+            ])
+          ]),
+          .object([
+            "result": .object([
+              "id_str": .string("3"), "name": .string("Script"),
+              "custom_banner_media": banner("javascript:alert(1)"),
+            ])
+          ]),
+        ])
+      ])
+    ])
+    let batch = try await TimelineResponseShape.communityMemberships.normalize(
+      response, profile: profile,
+      context: NormalizationContext(query: query, direction: .refresh, responseRevision: "b"))
+    guard case .add(let entries) = batch.patch.instructions.last else {
+      Issue.record("Missing communities")
+      return
+    }
+    let banners = entries.map { entry -> URL? in
+      guard case .item(.community(let community)) = entry.content else { return nil }
+      return community.banner
+    }
+    #expect(
+      banners == [URL(string: "https://pbs.twimg.com/community_banner_img/1.jpg"), nil, nil])
+    // A community cached before banners were read still decodes, without one.
+    let cached = try JSONDecoder().decode(
+      CommunitySummary.self, from: Data(#"{"id":"6","name":"Feedback"}"#.utf8))
+    #expect(cached.banner == nil)
+  }
+
   @Test func joinedCommunitiesReplaceTheSetWithoutInventingAnotherPage() async throws {
     let query = QueryIdentity(
       account: AccountID(userID: "synthetic-reader"), timeline: .communities,

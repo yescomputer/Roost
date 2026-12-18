@@ -20,7 +20,32 @@ struct PostingLimitNotice: View {
 /// publication looks the same in the editor, in Drafts and for each part of a thread.
 struct PublishProgressView: View {
   let snapshot: PublishTaskSnapshot
+  /// When the draft was last saved, in a list of drafts: the status line ends with it, as a row's
+  /// details end with their time.
+  var date: Date? = nil
   let cancel: () -> Void
+  @Environment(\.locale) private var locale
+  @Environment(\.calendar) private var calendar
+  @Environment(\.timeZone) private var timeZone
+
+  init(snapshot: PublishTaskSnapshot, date: Date? = nil, cancel: @escaping () -> Void) {
+    self.snapshot = snapshot
+    self.date = date
+    self.cancel = cancel
+  }
+
+  /// The status, then " · 5m" when the row has a time.
+  private func dated(_ message: Text) -> Text {
+    guard let date else { return message }
+    let time = ReadingDate.text(date, locale: locale, calendar: calendar, timeZone: timeZone)
+    return Text("\(message)\(DatedText.separator)\(time)")
+  }
+  private func status(_ tone: NoticeTone, _ message: Text) -> StatusRow {
+    StatusRow(tone: tone, dated(message))
+  }
+  private func working(_ message: Text) -> StatusRow {
+    StatusRow(working: dated(message))
+  }
 
   static func codeSummary(_ codes: [Int]) -> String? {
     let text = codes.map(String.init).joined(separator: ", ")
@@ -38,33 +63,33 @@ struct PublishProgressView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
       if snapshot.stopping {
-        StatusRow(working: Text("Stopping…"))
+        working(Text("Stopping…"))
       } else {
         switch snapshot.phase {
-        case .preparing: StatusRow(working: Text("Preparing post…"))
+        case .preparing: working(Text("Preparing post…"))
         case .uploading:
           AttachmentUploadProgressView(
             progress: snapshot.upload,
             index: min(snapshot.totalAttachments, snapshot.completedAttachments + 1),
             total: snapshot.totalAttachments)
-        case .metadata: StatusRow(working: Text("Saving photo descriptions…"))
+        case .metadata: working(Text("Saving photo descriptions…"))
         case .publishing:
-          StatusRow(working: Text("Waiting for X to confirm the post…"))
-        case .verifying: StatusRow(working: Text(verificationTitle))
-        case .needsVerification: StatusRow(tone: .unknown, Text(verificationMessage))
-        case .completed: StatusRow(tone: .success, Text("Post confirmed"))
+          working(Text("Waiting for X to confirm the post…"))
+        case .verifying: working(Text(verificationTitle))
+        case .needsVerification: status(.unknown, Text(verificationMessage))
+        case .completed: status(.success, Text("Post confirmed"))
         case .confirmedEarlier:
-          StatusRow(tone: .success, Text("Earlier post confirmed; edited draft kept."))
+          status(.success, Text("Earlier post confirmed; edited draft kept."))
         case .cancelled:
-          Text("Posting stopped. Your draft is kept.").foregroundStyle(.secondary)
+          dated(Text("Posting stopped. Your draft is kept.")).foregroundStyle(.secondary)
         case .interrupted:
-          StatusRow(tone: .failure, Text("Upload interrupted. Your draft is kept."))
+          status(.failure, Text("Upload interrupted. Your draft is kept."))
         case .failed(.publishing) where !snapshot.refusalCodes.isEmpty:
           // X answered and refused: this is a refusal, not an uncertain attempt.
           if snapshot.failureCause == .rateLimited {
             PostingLimitNotice()
           } else {
-            StatusRow(tone: .failure, Text("X refused this post. Your draft is kept."))
+            status(.failure, Text("X refused this post. Your draft is kept."))
           }
           if let codes = Self.codeSummary(snapshot.refusalCodes) {
             Text(codes).foregroundStyle(.secondary)
@@ -74,16 +99,14 @@ struct PublishProgressView: View {
         where snapshot.refusalCodes.isEmpty && !snapshot.dispatched
           && stage != .publishing && stage != .verifying:
           // Nothing was handed to the transport, so the draft is simply unsent.
-          StatusRow(
-            tone: .failure, Text("Posting failed before anything was sent. Your draft is kept."))
+          status(.failure, Text("Posting failed before anything was sent. Your draft is kept."))
         case .failed(.publishing) where !snapshot.dispatched:
-          StatusRow(
-            tone: .failure, Text("Posting failed before anything was sent. Your draft is kept."))
+          status(.failure, Text("Posting failed before anything was sent. Your draft is kept."))
         case .failed(.publishing):
           // The request left the device, so it may have been accepted even without an answer.
           if snapshot.failureCause == .rateLimited { PostingLimitNotice() }
-          StatusRow(tone: .unknown, Text("This post may already be on X. Check your profile."))
-        case .failed: StatusRow(tone: .failure, Text("Posting failed. Your draft is kept."))
+          status(.unknown, Text("This post may already be on X. Check your profile."))
+        case .failed: status(.failure, Text("Posting failed. Your draft is kept."))
         }
       }
       if snapshot.canCancel {

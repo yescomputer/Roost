@@ -24,6 +24,11 @@ nonisolated struct PostBodyTail: Equatable, Hashable, Sendable {
     line: ClosedRange<CGFloat>, glyphs: [ClosedRange<CGFloat>], bounds: ClosedRange<CGFloat>,
     metrics: Metrics, rightToLeft: Bool
   ) -> PostBodyTail {
+    // A blank last line (the gap between two paragraphs) has nothing to keep a gap from: the
+    // link starts the line where its text would, flush with the lines above.
+    if glyphs.isEmpty {
+      return PostBodyTail(link: rightToLeft ? line.lowerBound - metrics.link : line.upperBound)
+    }
     let beside = metrics.gap + metrics.link
     if rightToLeft {
       if line.lowerBound - bounds.lowerBound >= beside {

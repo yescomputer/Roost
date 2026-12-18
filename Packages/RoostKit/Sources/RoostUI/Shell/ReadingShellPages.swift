@@ -98,7 +98,8 @@
       )
       .ownerHeader(id: BorrowedHeaderToken(account: account, community: community)) {
         CommunityBorrowedHeader(
-          latestModel: latestModel, topModel: topModel, community: community, account: account)
+          latestModel: latestModel, topModel: topModel, community: community, account: account,
+          images: reading.images, environment: reading.network.environment)
       }
       .fallbackEntityTitle(from: fallbackTitleModel)
       .sectionControls(id: SectionsToken(selected: selectedSegment, canWrite: canWrite)) {
@@ -153,11 +154,14 @@
     let topModel: TimelinePageModel
     let community: String
     let account: AccountRef
+    let images: any ImageLoading
+    let environment: MediaEnvironment
 
     var body: some View {
       if let resolved = resolvedHeader {
         CommunityHeaderView(
-          community: resolved.summary, owner: account, readStartedAt: resolved.readStartedAt)
+          community: resolved.summary, owner: account, readStartedAt: resolved.readStartedAt,
+          images: images, environment: environment)
       }
     }
 

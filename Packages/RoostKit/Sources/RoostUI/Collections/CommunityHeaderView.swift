@@ -1,6 +1,7 @@
 import Foundation
 import RoostDomain
 import RoostIdentity
+import RoostMedia
 import SwiftUI
 
 /// The top of a community's page, from the community read by ID: its name, description, member
@@ -12,6 +13,8 @@ struct CommunityHeaderView: View {
   let owner: AccountRef
   /// When the latest remote community refresh began; absent for a cache-only page.
   let readStartedAt: ContinuousClock.Instant?
+  let images: any ImageLoading
+  let environment: MediaEnvironment
   @Environment(\.postActions.compose) private var compose
   @Environment(\.socialActions.memberships) private var memberships
   @Environment(\.openRoute) private var openRoute
@@ -20,7 +23,11 @@ struct CommunityHeaderView: View {
   @State private var showingRules = false
 
   var body: some View {
-    EntityHeader(pictureSize: EntityHeaderMetrics.iconSize) {
+    EntityHeader(
+      banner: banner, pictureSize: EntityHeaderMetrics.iconSize,
+      squarePictureCorner: EntityHeaderMetrics.iconCorner(size: EntityHeaderMetrics.iconSize)
+    ) {
+      // The banner is across the top; the square under it keeps the community's symbol.
       EntityIcon(symbol: "person.3.fill")
     } actions: { trailing in
       // Membership and posting are sibling actions: one capsule family and one height, with at
@@ -44,9 +51,20 @@ struct CommunityHeaderView: View {
     .onChange(of: community.id) { closeConfirmations() }
   }
 
+  /// The community's own banner, as a list's or a profile's: the same 3:1 picture at the top.
+  private var banner: EntityBanner? {
+    guard let url = community.banner, let resource = try? ImageVariantResolver.resolve(url)
+    else { return nil }
+    return EntityBanner(
+      resource: resource, owner: owner, images: images, environment: environment,
+      label: String(localized: "Community banner"), identifier: "community-banner-image")
+  }
+
   @ViewBuilder private var details: some View {
     membershipNote
-    if let description = community.description {
+    if let description = community.description?.trimmingCharacters(in: .whitespacesAndNewlines),
+      !description.isEmpty
+    {
       Text(description).font(typography.body)
         .readingLineSpacing(description, size: typography.bodySize).textSelection(.enabled)
     }

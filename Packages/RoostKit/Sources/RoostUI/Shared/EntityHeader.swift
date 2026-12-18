@@ -12,6 +12,14 @@ nonisolated enum EntityHeaderMetrics {
   static let pictureRing: CGFloat = 3
   /// A list's or community's symbol in its header, the row's `entityIcon` grown.
   static let iconSize: CGFloat = 56
+  /// A list's or community's rounded square: the control corner at row size, the media corner
+  /// once grown for a header.
+  static func iconCorner(size: CGFloat) -> CGFloat {
+    size > ReadingStyle.minimumTap ? ReadingStyle.mediaRadius : ReadingStyle.controlRadius
+  }
+  static func iconShape(size: CGFloat) -> RoundedRectangle {
+    RoundedRectangle(cornerRadius: iconCorner(size: size))
+  }
 }
 
 /// The top of a profile, list or community page, in one order: an optional 3:1 banner; the
@@ -24,6 +32,9 @@ struct EntityHeader<Picture: View, Actions: View, Identity: View, Details: View>
   var banner: EntityBanner? = nil
   /// The picture's diameter, which sets how far it rises over a banner.
   let pictureSize: CGFloat
+  /// A list's or community's square picture (`EntityIcon`) takes a ring of its own corner over a
+  /// banner; nil for an avatar's circle.
+  var squarePictureCorner: CGFloat? = nil
   @ViewBuilder let picture: Picture
   /// The page's actions, given whether they end the picture's row (main action last) or start
   /// a row of their own (main action first).
@@ -72,7 +83,13 @@ struct EntityHeader<Picture: View, Actions: View, Identity: View, Details: View>
 
   @ViewBuilder private var framedPicture: some View {
     if banner != nil {
-      picture.padding(EntityHeaderMetrics.pictureRing).background(.background, in: Circle())
+      let ring = EntityHeaderMetrics.pictureRing
+      if let corner = squarePictureCorner {
+        picture.padding(ring).background(
+          .background, in: RoundedRectangle(cornerRadius: corner + ring))
+      } else {
+        picture.padding(ring).background(.background, in: Circle())
+      }
     } else {
       picture
     }
@@ -106,19 +123,58 @@ struct EntityName: View {
   }
 }
 
-/// A list's or community's symbol in a circle, as its directory row shows it, grown for the
-/// header.
+/// A list's or community's picture, as its directory row shows it and grown for the header: its
+/// banner's centre when it has one, otherwise its symbol. A rounded square, not a circle — lists
+/// and communities are not people, whose avatars are round.
 struct EntityIcon: View {
   let symbol: String
   var size: CGFloat = EntityHeaderMetrics.iconSize
+  var picture: EntityPicture? = nil
+  @Environment(\.displayScale) private var scale
+  @State private var pictureShown = false
+
   var body: some View {
-    // The symbol keeps its proportion to the circle, so it never pokes out of it.
+    let shape = EntityHeaderMetrics.iconShape(size: size)
+    // The symbol keeps its proportion to the square, so it never pokes out of it; it stays
+    // under the picture while that loads or if it cannot be read.
     Image(systemName: symbol)
       .font(.system(size: size * 0.42, weight: .medium))
       .frame(width: size, height: size).foregroundStyle(.secondary)
-      .background(ReadingStyle.placeholderFill, in: Circle())
-      .hairline(in: Circle())
+      .background(ReadingStyle.placeholderFill, in: shape)
+      .overlay {
+        if let picture {
+          RemoteImage(
+            request: ImageRequest(
+              resource: picture.resource, access: .account(picture.owner),
+              environment: picture.environment,
+              maximumDimension: ImageRequest.displayDimension(size * scale)),
+            loader: picture.images, contentMode: .fill, showsRetryControl: false,
+            onLoadedChange: { pictureShown = $0 }
+          )
+          .frame(width: size, height: size).opacity(pictureShown ? 1 : 0)
+        }
+      }
+      .clipShape(shape)
+      .hairline(in: shape)
       .accessibilityHidden(true)
+  }
+}
+
+/// The picture an `EntityIcon` shows in place of its symbol: a community's banner.
+struct EntityPicture {
+  let resource: RoostMedia.ImageResource
+  let owner: AccountRef
+  let images: any ImageLoading
+  let environment: MediaEnvironment
+
+  init?(
+    url: URL?, owner: AccountRef, images: any ImageLoading, environment: MediaEnvironment
+  ) {
+    guard let url, let resource = try? ImageVariantResolver.resolve(url) else { return nil }
+    self.resource = resource
+    self.owner = owner
+    self.images = images
+    self.environment = environment
   }
 }
 

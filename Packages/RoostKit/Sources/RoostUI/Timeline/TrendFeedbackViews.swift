@@ -225,9 +225,11 @@ nonisolated enum TrendContextFormat {
 /// since its exact value is not known.
 nonisolated enum TrendPostCountFormat {
   static func string(_ text: String, style: CountDisplay, locale: Locale) -> String {
+    // ASCII digits: `\d` takes any character with a numeric value, 万 and 亿 among them, so
+    // X's "3.4万 条帖子" read as one number and stayed as X wrote it.
     guard
       let match = text.prefixMatch(
-        of: /(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?:\s*([KkMmBb万亿]))?/),
+        of: /([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+(?:\.[0-9]+)?)(?:\s*([KkMmBb万亿]))?/),
       let base = Double(match.1.replacing(",", with: ""))
     else { return text }
     let rest = text[match.range.upperBound...]

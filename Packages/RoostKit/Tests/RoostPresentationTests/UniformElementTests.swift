@@ -50,6 +50,19 @@ struct UniformElementTests {
       TrendPostCountFormat.string("19.2K 条帖子", style: .compact, locale: chinese)
         == "1.9万 条帖子")
     #expect(TrendPostCountFormat.string("131K", style: .compact, locale: chinese) == "13万")
+    // As X wrote one on the Explore page: the unit follows the number directly, as in every
+    // other compact count, and only the noun is set apart.
+    #expect(
+      TrendPostCountFormat.string("33.8K 条帖子", style: .compact, locale: chinese)
+        == ReadingCountFormat.string(33_800, style: .compact, locale: chinese) + " 条帖子")
+    #expect(
+      TrendPostCountFormat.string("33.8K 条帖子", style: .compact, locale: chinese)
+        == "3.4万 条帖子")
+    // X's Chinese notation is a number too, not text that stays as X wrote it.
+    #expect(
+      TrendPostCountFormat.string("3.4万 条帖子", style: .compact, locale: english)
+        == "34K 条帖子")
+    #expect(TrendPostCountFormat.string("1.2亿", style: .compact, locale: english) == "120M")
     #expect(
       TrendPostCountFormat.string("3,270 条帖子", style: .compact, locale: chinese) == "3270 条帖子")
     #expect(

@@ -550,23 +550,26 @@
     var accountHeader: some View {
       ComposerAccountHeader(account: account, owner: model.owner)
     }
-    var showsStatus: Bool {
+    /// A saved draft says so in the title's subtitle until the next edit.
+    var savedSubtitle: Text? {
+      model.saveState == .saved && !model.edited ? Text("Draft saved") : nil
+    }
+    /// The page's status bar: posting under way, or something the writer has to act on. Saving
+    /// and a saved draft are the title's subtitle instead (`savingStatus`), so typing never
+    /// moves the text.
+    var showsFeedbackBar: Bool {
       switch model.saveState {
-      case .saving, .conflict, .failed: return true
-      case .saved where !model.edited: return true
+      case .conflict, .failed: return true
       default: break
       }
       if !model.publishingAvailable && !model.isThreadItem { return true }
       switch model.postState {
-      case .idle, .posting: return false
+      case .idle: return false
       default: return true
       }
     }
     @ViewBuilder var status: some View {
       switch model.saveState {
-      case .saving: StatusRow(working: Text("Saving…"))
-      case .saved where !model.edited:
-        StatusRow(tone: .success, Text("Draft saved")).accessibilityIdentifier("composer-saved")
       case .conflict:
         StatusRow(
           tone: .failure,

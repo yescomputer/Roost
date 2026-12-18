@@ -221,6 +221,7 @@
     @Environment(\.dismiss) private var dismiss
     @Environment(\.readingAccount.composerAccount) private var account
     @Environment(\.readingDisplay) private var display
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let model: UnsentPostsModel
     let post: UnsentPost?
     let kind: UnsentKind
@@ -281,6 +282,9 @@
     private var saveProgressTitle: LocalizedStringKey {
       kind == .scheduled ? "Scheduling…" : "Saving…"
     }
+    private var showsFeedbackBar: Bool {
+      model.busy || snapshot != nil || model.actionFailed || model.localCopyResult?.saved == false
+    }
     var body: some View {
       NavigationStack {
         VStack(spacing: 0) {
@@ -290,25 +294,29 @@
           }
           .scrollDismissesKeyboard(.interactively)
           .pageStatusBars(edge: .top) {
-            if model.busy || snapshot != nil || model.actionFailed
-              || model.localCopyResult?.saved == false
-            {
-              ComposerFeedback {
-                if model.busy { StatusRow(working: Text(operation)) }
-                if let snapshot { UnsentTaskStatus(model: model, snapshot: snapshot) }
-                if model.localCopyResult?.saved == false {
-                  StatusRow(tone: .failure, Text("The local copy could not be saved. Try again."))
-                    .accessibilityIdentifier("unsent-local-copy-error")
+            VStack(spacing: 0) {
+              if showsFeedbackBar {
+                ComposerFeedback {
+                  if model.busy { StatusRow(working: Text(operation)) }
+                  if let snapshot { UnsentTaskStatus(model: model, snapshot: snapshot) }
+                  if model.localCopyResult?.saved == false {
+                    StatusRow(tone: .failure, Text("The local copy could not be saved. Try again."))
+                      .accessibilityIdentifier("unsent-local-copy-error")
+                  }
+                  if model.actionFailed && !hasDetailedFailure {
+                    StatusRow(
+                      tone: .failure,
+                      Text("The action could not be completed. Your content is kept.")
+                    )
+                    .accessibilityIdentifier("unsent-operation-error")
+                  }
                 }
-                if model.actionFailed && !hasDetailedFailure {
-                  StatusRow(
-                    tone: .failure, Text("The action could not be completed. Your content is kept.")
-                  )
-                  .accessibilityIdentifier("unsent-operation-error")
-                }
+                .transition(.opacity)
               }
             }
           }
+          // The bar and the space it takes move in together, as in the composer.
+          .animation(ReadingStyle.motion(reduced: reduceMotion), value: showsFeedbackBar)
           // A sibling reserves its actual height above the keyboard so Form rows never sit
           // behind the bottom tools.
           tools

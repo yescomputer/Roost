@@ -16,15 +16,9 @@
           .modifier(ReadingPageBackground())
           .modifier(ReadingNavigationBarVisibility(owner: account, tab: tab))
           .transformEnvironment(\.readingAccount) { $0.followingCount = ownUser?.following }
-          .modifier(
-            SceneNoticeHost(
-              reader: features.reading.reader, actions: features.actions,
-              collections: features.collections, account: account, service: service,
-              notices: notices, trendFeedback: features.reading.explore?.feedback
-            ) { fallback in
-              publicationNotice(tab, fallback: fallback)
-            }
-          )
+          .onPreferenceChange(HomeTopicFallbackNoticeKey.self) { fallback in
+            if tab == .home { notices.homeTopicFallback = fallback }
+          }
           .navigationTitle(title(tab))
           .navigationBarTitleDisplayMode(.inline)
           .toolbar {
@@ -66,21 +60,25 @@
             ) { destination(route) }
             .modifier(ReadingPageBackground())
             .environment(\.readingKeyboardSelection, nil)
-            .modifier(
-              SceneNoticeHost(
-                reader: features.reading.reader, actions: features.actions,
-                collections: features.collections, account: account, service: service,
-                includeWriteFailures: !route.isSetting, notices: notices,
-                trendFeedback: features.reading.explore?.feedback
-              ) { fallback in
-                publicationNotice(tab, fallback: fallback)
-              }
-            )
             .modifier(ReadingNavigationBarVisibility(owner: account, tab: tab))
             .modifier(ReadingKeyboardDestination(depth: path.path.count))
           }
           .onChange(of: path.path) { zoomNavigation.reconcile(path.path, tab: tab) }
       }
+      // One notice host per tab, around its stack rather than on each page: a notice stays put
+      // while pages push and pop under it. A settings page leaves write failures to the pages
+      // where they happened; Home's topic notice shows on Home itself.
+      .modifier(
+        SceneNoticeHost(
+          reader: features.reading.reader, actions: features.actions,
+          collections: features.collections, account: account, service: service,
+          includeWriteFailures: path.path.last?.isSetting != true, notices: notices,
+          trendFeedback: features.reading.explore?.feedback,
+          topicFallback: tab == .home && path.path.isEmpty && notices.homeTopicFallback
+        ) { fallback in
+          publicationNotice(tab, fallback: fallback)
+        }
+      )
       .modifier(
         TabSelectionScope(navigation: navigation, tab: tab, uncovered: readingUncovered)
       )

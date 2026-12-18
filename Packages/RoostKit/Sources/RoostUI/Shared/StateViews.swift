@@ -249,16 +249,24 @@ struct UnreadDot: View {
 
 extension View {
   /// A save under way shows as the page's subtitle once it takes long enough to notice,
-  /// instead of a row that appears in the form and pushes everything below it.
-  func savingStatus(_ saving: Bool) -> some View { modifier(SavingStatus(saving: saving)) }
+  /// instead of a row that appears in the form and pushes everything below it; `saved`, such as
+  /// an editor's "Draft saved", takes the subtitle once it is done.
+  func savingStatus(_ saving: Bool, saved: Text? = nil) -> some View {
+    modifier(SavingStatus(saving: saving, saved: saved))
+  }
 }
 
 private struct SavingStatus: ViewModifier {
   let saving: Bool
+  let saved: Text?
   @State private var shown = false
+  private var subtitle: Text {
+    if shown { return Text("Saving…") }
+    return saving ? Text(verbatim: "") : saved ?? Text(verbatim: "")
+  }
   func body(content: Content) -> some View {
     content
-      .navigationSubtitle(shown ? Text("Saving…") : Text(verbatim: ""))
+      .navigationSubtitle(subtitle)
       .task(id: saving) {
         guard saving else {
           shown = false

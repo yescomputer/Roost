@@ -53,6 +53,24 @@ package struct PageStatusBar<Accessory: View>: View {
   }
 }
 
+/// The rows of a status that can run long, such as an editor's: its natural height from the
+/// first frame, up to `maximumHeight`, past which it scrolls inside the bar instead of covering
+/// the page. Each row lays itself out (`pageStatusBarLayout()`).
+package struct PageStatusBarStack<Content: View>: View {
+  package static var maximumHeight: CGFloat { 180 }
+  private let content: Content
+  package init(@ViewBuilder _ content: () -> Content) { self.content = content() }
+  package var body: some View {
+    ViewThatFits(in: .vertical) {
+      content
+      ScrollView { content }
+    }
+    // Sized from the rows' own height, not from the room the bar is offered.
+    .frame(maxHeight: Self.maximumHeight)
+    .fixedSize(horizontal: false, vertical: true)
+  }
+}
+
 /// A status bar's action: accent footnote text whose tap target reaches past the bar's padding
 /// instead of making the bar taller.
 package struct PageStatusBarButton: View {

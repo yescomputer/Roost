@@ -113,7 +113,7 @@ struct PostResultNoticeView: View {
   var opensDrafts = false
   @Environment(\.dynamicTypeSize) private var dynamicType
   var body: some View {
-    NoticeCardLayout(stacked: dynamicType.isAccessibilitySize, tone: tone) {
+    NoticeCardLayout(stacked: dynamicType.isAccessibilitySize, tone: tone, noticeID: notice.id) {
       title
     } actions: {
       actions

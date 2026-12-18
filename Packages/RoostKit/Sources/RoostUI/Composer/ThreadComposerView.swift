@@ -97,10 +97,10 @@
             .savingStatus(model.busy)
             // A sibling reserves its actual height above the keyboard so parts never sit behind
             // the bottom tools.
-            if model.sendDelay.showsFeedback {
-              SendDelayControls(controller: model.sendDelay).composerSendDelayBar()
-            } else {
-              tools
+            ComposerBottomGlass(showsCountdown: model.sendDelay.showsFeedback) { morph in
+              tools(morph: morph)
+            } countdown: { morph in
+              SendDelayControls(controller: model.sendDelay).composerSendDelayBar(morph: morph)
             }
           }
           .navigationTitle("Thread")
@@ -381,7 +381,7 @@
 
     /// The current part's attachments and details, its count, and the thread's other actions,
     /// as the post editor keeps its tools, count and Drafts. Ordering is in each part's menu.
-    private var tools: some View {
+    private func tools(morph: FloatingGlassMorph) -> some View {
       HStack(spacing: ReadingStyle.columnSpacing) {
         Button {
           if let activePartID { openDetails(activePartID) }
@@ -413,7 +413,7 @@
           .accessibilityIdentifier("thread-actions")
         }
       }
-      .composerToolCapsule(identifier: "thread-tools")
+      .composerToolCapsule(identifier: "thread-tools", morph: morph)
       .reportComposerFrame("thread-tools")
       .disabled(model.sendDelay.locksEditing)
     }

@@ -16,10 +16,8 @@
     var openCustomSource: ((CustomTimelineSource) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.readingServices.preferences) private var preferences
     @State private var directory = TimelinePageModel()
     /// Counts pin changes X confirmed, for one haptic each.
-    @State private var confirmedPinChanges = 0
     @State private var search = ""
     @State private var order: PinnedOrderDraft?
     @State private var requestedAt: ContinuousClock.Instant?
@@ -183,9 +181,6 @@
           Button("Cancel", role: .cancel) { renamingSource = nil }
         }
         .interactiveDismissDisabled(model.busy || customModel.busy)
-        .sensoryFeedback(trigger: confirmedPinChanges) { _, _ in
-          preferences?.haptics == false ? nil : .success
-        }
       }
       .task(id: owner) {
         requestedAt = .now
@@ -331,11 +326,6 @@
       Task {
         let pinned = !source.pinnedToHome
         await customModel.setPinned(id: source.id, pinned: pinned, owner: owner)
-        if customModel.sources(owner: owner).first(where: { $0.id == source.id })?.pinnedToHome
-          == pinned
-        {
-          confirmedPinChanges &+= 1
-        }
       }
     }
 
@@ -383,7 +373,6 @@
               } else {
                 await model.pin(target, owner: owner, title: item.title)
               }
-              if model.isPinned(target) != pinned { confirmedPinChanges &+= 1 }
             }
           } label: {
             // The mark keeps the line's height; its target reaches 44 pt around it.

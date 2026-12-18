@@ -38,6 +38,8 @@ struct DraftRemovalNotice {
   /// Counts every change of notice, so the bottom host animates one replacing another.
   private(set) var revision = 0
   var retryingDeletion = false
+  /// Home shows For You without the saved topic choices; Home's notice host reports it.
+  var homeTopicFallback = false
 
   var resultNotice: PostResultNotice? {
     get {

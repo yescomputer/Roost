@@ -70,6 +70,26 @@
     }
   }
 
+  /// An editor's bottom glass: its tools capsule or, while a post waits before sending, the
+  /// countdown card. Both are one glass shape (`FloatingGlassMorph`): pressing Post grows the
+  /// capsule into the card and the card shrinks back when the wait ends, with
+  /// `ReadingStyle.motion` (a fade under Reduce Motion), so the editor above gives way smoothly
+  /// instead of jumping.
+  struct ComposerBottomGlass<Tools: View, Countdown: View>: View {
+    let showsCountdown: Bool
+    @ViewBuilder let tools: (FloatingGlassMorph) -> Tools
+    @ViewBuilder let countdown: (FloatingGlassMorph) -> Countdown
+    @Namespace private var glass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+      let morph = FloatingGlassMorph(id: "composer-bottom", namespace: glass)
+      FloatingGlassGroup {
+        if showsCountdown { countdown(morph) } else { tools(morph) }
+      }
+      .animation(ReadingStyle.motion(reduced: reduceMotion), value: showsCountdown)
+    }
+  }
+
   extension View {
     /// The floating capsule under an editor that holds its tools, the remaining count and its
     /// secondary actions, so the navigation bar keeps only close, a centred title and the primary
@@ -79,12 +99,12 @@
     /// accessibility size, the count and text actions keep their full width on one line, and an
     /// editor whose tools would not fit folds its insert tools into one menu (the post editor does
     /// so at accessibility sizes and in compact height) rather than squeezing a label.
-    func composerToolCapsule(identifier: String) -> some View {
+    func composerToolCapsule(identifier: String, morph: FloatingGlassMorph? = nil) -> some View {
       padding(.horizontal, 12).padding(.vertical, 4)
         // The tools are chrome: they stop growing at the first accessibility size, and a
         // long press on one shows it in the large content viewer instead.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .floatingGlass(in: Capsule())
+        .floatingGlass(in: Capsule(), morph: morph)
         .padding(.horizontal, 12).padding(.vertical, 6)
         .composerReadingWidth()
         .accessibilityElement(children: .contain)
@@ -96,13 +116,14 @@
     /// floating glass instead of turning into a bar. Its text stops growing at the same size: at
     /// the largest sizes in landscape a full-size card would push its own Send now button and
     /// the editor's header off screen; its buttons show in the large content viewer instead. The
-    /// card keeps its own height; the scrolling editor above it gives way.
-    func composerSendDelayBar() -> some View {
+    /// card keeps its own height; the scrolling editor above it gives way. With the capsule's
+    /// `morph`, the capsule's glass grows into the card and back (`ComposerBottomGlass`).
+    func composerSendDelayBar(morph: FloatingGlassMorph? = nil) -> some View {
       padding(ReadingStyle.cardInset)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
-        .floatingGlass(in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius))
+        .floatingGlass(in: RoundedRectangle(cornerRadius: ReadingStyle.cardRadius), morph: morph)
         .padding(.horizontal, 12).padding(.vertical, 6)
         .composerReadingWidth()
     }

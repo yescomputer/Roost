@@ -17,10 +17,11 @@ package enum NoticeTone {
     case .failure: .red
     }
   }
-  /// The tap a notice of this tone gives as it arrives.
-  var feedback: SensoryFeedback {
+  /// The tap a notice of this tone gives as it arrives. An asynchronous result speaks only
+  /// when it went wrong: a success is shown, not felt.
+  var feedback: SensoryFeedback? {
     switch self {
-    case .success: .success
+    case .success: nil
     case .unknown: .warning
     case .failure: .error
     }
@@ -41,9 +42,15 @@ struct FeedbackBanner: View {
   let dismiss: (() -> Void)?
   /// `.overMedia` where the notice floats over photos or video, as in the gallery.
   var glass = FloatingGlass.regular
+  /// What the notice is about, such as the post whose like failed; by default its message.
+  /// The same notice taps once however many hosts show it (`NoticeHapticLedger`).
+  var noticeID: AnyHashable? = nil
   @Environment(\.dynamicTypeSize) private var dynamicType
   var body: some View {
-    NoticeCardLayout(stacked: dynamicType.isAccessibilitySize, tone: tone, glass: glass) {
+    NoticeCardLayout(
+      stacked: dynamicType.isAccessibilitySize, tone: tone,
+      noticeID: noticeID ?? AnyHashable(message), glass: glass
+    ) {
       Label {
         Text(verbatim: message).font(.callout)
       } icon: {
@@ -91,6 +98,8 @@ struct NoticeCardLayout<Message: View, Actions: View>: View {
   var stacked = false
   /// What the notice reports; its arrival, or a change to another tone, taps once in that tone.
   var tone: NoticeTone? = nil
+  /// What the notice is about; see `NoticeHapticLedger`.
+  var noticeID: AnyHashable? = nil
   var glass = FloatingGlass.regular
   @ViewBuilder let message: Message
   @ViewBuilder let actions: Actions
@@ -110,7 +119,7 @@ struct NoticeCardLayout<Message: View, Actions: View>: View {
       }
     }
     .floatingNoticeCard(glass)
-    .modifier(NoticeFeedback(tone: tone))
+    .modifier(NoticeFeedback(tone: tone, noticeID: noticeID))
   }
   private var stackedLayout: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -124,19 +133,67 @@ struct NoticeCardLayout<Message: View, Actions: View>: View {
   }
 }
 
-/// One haptic per notice, by its tone, when the reader has haptics on: success, warning for an
-/// unknown result, error for a failure.
+/// Which notices have tapped. A notice can show in several hosts at once (each loaded tab's
+/// stack, another window) and again after a push, a tab switch or a return to the app; it taps
+/// once, when the first host shows it. A notice no host has shown for a second taps again when
+/// it comes back. Haptics belong to the device, so one ledger serves every scene.
+@MainActor final class NoticeHapticLedger {
+  static let shared = NoticeHapticLedger()
+  private var hosts: [AnyHashable: Int] = [:]
+  private var leaving: [AnyHashable: Task<Void, Never>] = [:]
+
+  /// True when no host shows the notice yet: the caller taps.
+  func appear(_ key: AnyHashable) -> Bool {
+    leaving.removeValue(forKey: key)?.cancel()
+    defer { hosts[key, default: 0] += 1 }
+    return hosts[key] == nil
+  }
+
+  func disappear(_ key: AnyHashable) {
+    guard let count = hosts[key] else { return }
+    hosts[key] = max(0, count - 1)
+    guard count <= 1 else { return }
+    leaving[key]?.cancel()
+    leaving[key] = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(1))
+      guard let self, !Task.isCancelled, self.hosts[key] == 0 else { return }
+      self.hosts[key] = nil
+      self.leaving[key] = nil
+    }
+  }
+}
+
+/// One haptic per notice, by its tone, when the reader has haptics on: a warning for an unknown
+/// result, an error for a failure (`NoticeTone.feedback`), once per notice in the app
+/// (`NoticeHapticLedger`), never once per host.
 private struct NoticeFeedback: ViewModifier {
+  private struct Key: Hashable {
+    let notice: AnyHashable
+    let tone: NoticeTone
+  }
   let tone: NoticeTone?
+  let noticeID: AnyHashable?
   @Environment(\.readingServices.preferences) private var preferences
-  @State private var reported: NoticeTone?
+  @State private var held: Key?
+  @State private var taps = 0
+  private var key: Key? {
+    guard let tone, tone.feedback != nil, let noticeID else { return nil }
+    return Key(notice: noticeID, tone: tone)
+  }
   func body(content: Content) -> some View {
     content
-      .onChange(of: tone, initial: true) { reported = tone }
-      .sensoryFeedback(trigger: reported) { _, new in
-        guard let new, preferences?.haptics != false else { return nil }
-        return new.feedback
+      .onAppear { hold(key) }
+      .onChange(of: key) { _, new in hold(new) }
+      .onDisappear { hold(nil) }
+      .sensoryFeedback(trigger: taps) { _, _ in
+        preferences?.haptics == false ? nil : tone?.feedback
       }
+  }
+  private func hold(_ next: Key?) {
+    guard next != held else { return }
+    if let held { NoticeHapticLedger.shared.disappear(held) }
+    held = next
+    if let next, NoticeHapticLedger.shared.appear(next) { taps &+= 1 }
   }
 }
 

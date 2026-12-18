@@ -55,6 +55,7 @@ nonisolated struct ListEditorValidation: Equatable, Sendable {
     let manager: ListManagementModel
     let completed: (ListSummary) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.socialActions.listAppearance) private var appearance
     private enum Field: Hashable { case name, description }
     @FocusState private var focused: Field?
@@ -88,6 +89,7 @@ nonisolated struct ListEditorValidation: Equatable, Sendable {
         initialValue: list.map { $0.isPrivate != nil && $0.ownerID == owner.id.userID } ?? true)
     }
     private var working: Bool { manager.isBusy(list?.id ?? ListManagementModel.creationKey) }
+    private var showsReadStatus: Bool { loading || readProblem != nil || readRetry != nil }
     private var readRetry: RetryAction? {
       guard !ready && !working && !loading else { return nil }
       return RetryAction(disabled: manager.cooldown.waiting, identifier: "list-read-latest") {
@@ -203,19 +205,24 @@ nonisolated struct ListEditorValidation: Equatable, Sendable {
         }
         // Reading the list before editing reports in the editors' bottom status bar.
         .pageStatusBars(edge: .bottom) {
-          if loading || readProblem != nil || readRetry != nil {
-            VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
-              if loading { StatusRow(working: Text("Reading the latest list…")) }
-              if let readProblem {
-                StatusRow(tone: .failure, Text(readProblem), retry: readRetry)
-              } else if let readRetry {
-                Button(readRetry.title, action: readRetry.perform).font(.footnote)
-                  .disabled(readRetry.disabled).accessibilityIdentifier("list-read-latest")
+          VStack(spacing: 0) {
+            if showsReadStatus {
+              VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
+                if loading { StatusRow(working: Text("Reading the latest list…")) }
+                if let readProblem {
+                  StatusRow(tone: .failure, Text(readProblem), retry: readRetry)
+                } else if let readRetry {
+                  Button(readRetry.title, action: readRetry.perform).font(.footnote)
+                    .disabled(readRetry.disabled).accessibilityIdentifier("list-read-latest")
+                }
               }
+              .pageStatusBarLayout()
+              .transition(.opacity)
             }
-            .pageStatusBarLayout()
           }
         }
+        // The bar and the space it takes move in and out together.
+        .animation(ReadingStyle.motion(reduced: reduceMotion), value: showsReadStatus)
         .navigationTitle(list == nil ? "Create list" : "Edit list")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

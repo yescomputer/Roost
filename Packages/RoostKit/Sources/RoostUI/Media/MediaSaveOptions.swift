@@ -101,7 +101,10 @@ struct MediaSaveBanner: View {
     // The same card as the other bottom notices, with the same wrapping of its actions.
     let tone: NoticeTone? =
       batch.running ? nil : batch.failedCount > 0 ? .failure : batch.savedCount > 0 ? .success : nil
-    return NoticeCardLayout(stacked: dynamicType.isAccessibilitySize, tone: tone, glass: glass) {
+    return NoticeCardLayout(
+      stacked: dynamicType.isAccessibilitySize, tone: tone, noticeID: ObjectIdentifier(batch),
+      glass: glass
+    ) {
       Group {
         if batch.running {
           Label {

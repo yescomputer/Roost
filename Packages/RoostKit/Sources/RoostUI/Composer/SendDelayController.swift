@@ -164,6 +164,7 @@ struct SendDelayCloseConfirmation: ViewModifier {
 struct SendDelayControls: View {
   let controller: SendDelayController
   @Environment(\.readingServices.preferences) private var preferences
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
     if controller.showsFeedback {
       VStack(alignment: .leading, spacing: 8) {
@@ -182,9 +183,11 @@ struct SendDelayControls: View {
         }
         if controller.changed { Text("The draft changed. Review it before sending.") }
       }.accessibilityElement(children: .contain).accessibilityIdentifier("send-delay")
-        // A tap as the countdown starts, so the wait is felt as well as seen.
+        // Saving, then the countdown, then paused: the card resizes with its glass.
+        .animation(ReadingStyle.motion(reduced: reduceMotion), value: controller.phase)
+        // A light tap as the countdown starts, so the wait is felt as well as seen.
         .sensoryFeedback(trigger: controller.isWaiting) { _, waiting in
-          waiting && preferences?.haptics != false ? .impact(weight: .medium) : nil
+          waiting && preferences?.haptics != false ? .impact(weight: .light) : nil
         }
     }
   }

@@ -3,10 +3,6 @@ import RoostIdentity
 import RoostPlatform
 import SwiftUI
 
-#if canImport(UIKit)
-  import UIKit
-#endif
-
 /// Shares the same pin controls on Home and detail pages. A list's eligibility comes from
 /// its account-bound header, never its name or an optimistic Follow button value.
 struct PinTimelineButton: View {
@@ -16,7 +12,6 @@ struct PinTimelineButton: View {
   var list: ListSummary? = nil
   var readStartedAt: ContinuousClock.Instant? = nil
   @Environment(\.socialActions.listFollows) private var listFollows
-  @Environment(\.readingServices.preferences) private var preferences
 
   private var kind: String {
     switch target {
@@ -51,7 +46,6 @@ struct PinTimelineButton: View {
           Task {
             guard !followPending else { return }
             await pinning.unpin(target, owner: owner)
-            if !pinning.isPinned(target) { confirmed() }
           }
         }
         .disabled(followPending || !pinning.canUnpin(target))
@@ -61,7 +55,6 @@ struct PinTimelineButton: View {
           Task {
             guard eligible else { return }
             await pinning.pin(target, owner: owner, title: list?.name)
-            if pinning.isPinned(target) { confirmed() }
           }
         } label: {
           Label(
@@ -71,17 +64,6 @@ struct PinTimelineButton: View {
         .accessibilityIdentifier("pin-" + kind)
       }
     }
-  }
-}
-
-extension PinTimelineButton {
-  /// One success tap once X confirmed the change. The button sits in a menu that has closed by
-  /// then, so the tap is played directly rather than by a view that is gone.
-  fileprivate func confirmed() {
-    #if canImport(UIKit)
-      guard preferences?.haptics != false else { return }
-      UINotificationFeedbackGenerator().notificationOccurred(.success)
-    #endif
   }
 }
 

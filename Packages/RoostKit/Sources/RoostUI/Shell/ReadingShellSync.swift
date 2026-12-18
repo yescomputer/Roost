@@ -212,9 +212,10 @@
     /// Explore's trend feedback: a hidden trend can be undone, and an unknown result retried,
     /// from the one bottom notice, after the page's rows have changed or scrolled away.
     var trendFeedback: TrendFeedbackModel? = nil
+    /// Home shows For You without the saved topic choices (`HomeTopicFallbackNoticeKey`).
+    var topicFallback = false
     /// The shell's notices, then `fallback` (Home's topic notice) when none of them shows.
     @ViewBuilder let publicationNotice: (_ fallback: HomeTopicFallbackNotice?) -> PublicationNotice
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.readingServices.preferences) private var preferences
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scope = FeedbackScope()
@@ -224,12 +225,14 @@
     @State private var retriedFollow: FollowTarget?
     @State private var retryReadFailed = false
     @State private var retryTask: Task<Void, Never>?
-    @State private var topicFallback = false
     @State private var dismissedTrendNotices: Set<UUID> = []
     /// The account whose topic notice was dismissed; another account shows its own again.
     @State private var topicNoticeDismissed: AccountRef?
+    /// The notice stays while the scene is briefly inactive (Control Center, a call banner):
+    /// it neither leaves nor taps again on return. Timers that only run in the foreground
+    /// check the scene themselves.
     private var current: Bool {
-      scope.valid && scenePhase == .active && service.current?.isAccountVisible(account.id) == true
+      scope.valid && service.current?.isAccountVisible(account.id) == true
         && service.current?.accounts.contains { $0.reference == account && $0.status == .ready }
           == true
     }
@@ -278,7 +281,6 @@
               ])
           }
         }
-        .onPreferenceChange(HomeTopicFallbackNoticeKey.self) { topicFallback = $0 }
         // A pin confirmation is a passing notice: it leaves after a few seconds.
         .task(id: collections.pinning.revision) {
           guard collections.pinning.confirmation != nil else { return }
@@ -335,7 +337,8 @@
           tone: .unknown,
           dismiss: {
             if actions.interactions.failure == target { actions.interactions.failure = nil }
-          }
+          },
+          noticeID: target
         )
         .id(target).accessibilityIdentifier("interaction-unknown")
       } else if let target = actions.interactions.failure, target.owner == account {
@@ -344,7 +347,8 @@
           busy: retrying, action: .init(title: "Retry", perform: { retryPost() }),
           dismiss: {
             if actions.interactions.failure == target { actions.interactions.failure = nil }
-          }
+          },
+          noticeID: target
         )
         .id(target).accessibilityIdentifier("interaction-failure")
       } else if let target = actions.follows.failure, target.owner == account {
@@ -353,7 +357,8 @@
             String(localized: "Following couldn't be updated."),
             retried: retriedFollow == target),
           busy: retrying, action: .init(title: "Retry", perform: { retryFollow() }),
-          dismiss: { if actions.follows.failure == target { actions.follows.failure = nil } }
+          dismiss: { if actions.follows.failure == target { actions.follows.failure = nil } },
+          noticeID: target
         )
         .id(target).accessibilityIdentifier("follow-failure")
       } else if collections.listFollows.failed {

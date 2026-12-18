@@ -406,9 +406,6 @@
             // Text scrolled under the header stops at a hairline instead of a hard cut.
             .overlay(alignment: .bottom) { ComposerHeaderDivider(scrollEdge: scrollEdge) }
         }
-        if showsStatus || model.postState == .posting {
-          ComposerFeedback { publicationFeedback }
-        }
         ScrollViewReader { proxy in
           GeometryReader { geometry in
             let suggestionsEnabled =
@@ -483,7 +480,13 @@
             .onChange(of: model.poll?.choices.map(\.id)) { previous, current in
               handlePollChoiceIDsChanged(previous: previous, current: current, proxy: proxy)
             }
-            .onChange(of: geometry.size) {
+            // The visible height, under the status bar: a bar coming or going moves the
+            // text as a keyboard does, and what is being edited is brought back into view.
+            .onChange(
+              of: CGSize(
+                width: geometry.size.width,
+                height: geometry.size.height - geometry.safeAreaInsets.top)
+            ) {
               if let focusedPollChoice {
                 proxy.scrollTo(
                   ComposerPollSection.choiceScrollAnchor(focusedPollChoice), anchor: .top)
@@ -502,7 +505,19 @@
                 model: model, focusedChoice: focusedPollChoice, proxy: proxy))
           }
         }
-        if model.sendDelay.showsFeedback {
+        // Posting and what needs the writer sit in the page's status bar over the text, which
+        // scrolls under it; the bar and the space it takes move in together.
+        .pageStatusBars(edge: .top) {
+          VStack(spacing: 0) {
+            if showsFeedbackBar {
+              ComposerFeedback { publicationFeedback }.transition(.opacity)
+            }
+          }
+        }
+        .animation(ReadingStyle.motion(reduced: reduceMotion), value: showsFeedbackBar)
+        ComposerBottomGlass(showsCountdown: model.sendDelay.showsFeedback) { morph in
+          editorTools(morph: morph)
+        } countdown: { morph in
           VStack(alignment: .leading, spacing: 6) {
             if !model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
               Text(model.text).lineLimit(2).font(.footnote)
@@ -510,16 +525,14 @@
             }
             SendDelayControls(controller: model.sendDelay)
           }
-          .composerSendDelayBar()
-        } else {
-          editorTools
+          .composerSendDelayBar(morph: morph)
         }
       }
     }
 
     /// A sibling reserves its actual height before measuring the scrolling editor, including
     /// keyboard and Dynamic Type changes; scroll content insets are not a second height budget.
-    var editorTools: some View {
+    func editorTools(morph: FloatingGlassMorph) -> some View {
       Group {
         if verticalSizeClass == .compact || dynamicType.isAccessibilitySize {
           compactTools
@@ -530,7 +543,7 @@
           }
         }
       }
-      .composerToolCapsule(identifier: "composer-insert-tools")
+      .composerToolCapsule(identifier: "composer-insert-tools", morph: morph)
       .reportComposerFrame("composer-insert-tools")
       .disabled(model.sendDelay.locksEditing)
     }
@@ -648,6 +661,7 @@
           .modifier(ActionConfirmationPresenter(confirmation: postConfirmation, owner: model.owner))
           .modifier(SendDelayLifecycle(controller: model.sendDelay, owner: model.owner))
           .navigationTitle(title)
+          .savingStatus(model.saveState == .saving, saved: savedSubtitle)
           .modifier(ReadingPageBackground())
           .navigationBarTitleDisplayMode(.inline)
           .toolbar {

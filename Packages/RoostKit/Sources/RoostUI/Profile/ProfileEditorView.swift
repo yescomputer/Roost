@@ -21,6 +21,7 @@ nonisolated enum BirthdateVisibilityLabel {
 struct ProfileEditorView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.locale) private var locale
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var model: ProfileEditorModel
   private let images: any ImageLoading
   private let environment: MediaEnvironment
@@ -33,7 +34,6 @@ struct ProfileEditorView: View {
   @State private var photoSheet: PhotoSheet?
   @State private var removingBanner = false
   @State private var confirmingDiscard = false
-  @State private var statusHeight: CGFloat = 44
   init(
     owner: AccountRef, username: String, editor: any OwnProfileEditing, images: any ImageLoading,
     environment: MediaEnvironment
@@ -168,16 +168,17 @@ struct ProfileEditorView: View {
       .accessibilityIdentifier("profile-edit-form")
       .scrollDismissesKeyboard(.interactively)
       .pageStatusBars(edge: .bottom) {
-        if model.phase != .ready && !(model.phase == .saved && model.hasUnsavedChanges) {
-          // A long status scrolls inside the bar instead of covering the form.
-          ScrollView {
-            status.frame(maxWidth: .infinity, alignment: .leading).pageStatusBarLayout()
-              .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { statusHeight = $0 }
+        VStack(spacing: 0) {
+          if showsStatus {
+            PageStatusBarStack {
+              status.frame(maxWidth: .infinity, alignment: .leading).pageStatusBarLayout()
+            }
+            .transition(.opacity)
           }
-          .frame(height: min(statusHeight, 180))
-          .transition(.opacity)
         }
       }
+      // The bar and the space it takes move in and out together.
+      .animation(ReadingStyle.motion(reduced: reduceMotion), value: showsStatus)
       .onChange(of: model.phase) { if model.phase == .saved { focused = nil } }
       .navigationTitle("Edit profile")
       #if canImport(UIKit)
@@ -245,6 +246,9 @@ struct ProfileEditorView: View {
     EditorField(
       title: title, count: text.utf16.count, limit: limit, focused: focused == field,
       input: input)
+  }
+  private var showsStatus: Bool {
+    model.phase != .ready && !(model.phase == .saved && model.hasUnsavedChanges)
   }
   @ViewBuilder private var status: some View {
     VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {

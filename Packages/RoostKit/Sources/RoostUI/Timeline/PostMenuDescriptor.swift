@@ -374,6 +374,9 @@ nonisolated enum PostMenuBuilder {
         .item(
           PostMenuItem(
             title: action.prompt,
+            // X's own prompts carry no symbol; every one says "less of this", so they share one,
+            // and the menu keeps a symbol on every item.
+            systemImage: "hand.thumbsdown",
             identifier: "feedback-action-" + action.id,
             disabled: context.recommendationUncertain || context.recommendationBusy,
             action: .feedback(position, key: action.id)))

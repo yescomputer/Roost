@@ -84,6 +84,27 @@ struct UserRow<Detail: View, Trailing: View>: View {
   }
 }
 
+/// The hairline under every row of a list of accounts, the one a timeline row ends with: the
+/// full reading column, so recommendations, search results, followers and list members divide
+/// alike whether each account is a row of its own or one of a module's accounts.
+struct UserRowDivider: View {
+  var body: some View {
+    Divider().frame(maxWidth: ReadingStyle.readingWidth).frame(maxWidth: .infinity)
+  }
+}
+
+extension TimelineEntryRow {
+  /// Whether a hairline goes above the child at `index`: between two accounts of one module
+  /// (Who to follow, Discover people), which read as separate rows.
+  nonisolated func dividesAccount(before index: Int) -> Bool {
+    guard index > 0, index < children.count else { return false }
+    guard case .user = children[index].content, case .user = children[index - 1].content else {
+      return false
+    }
+    return true
+  }
+}
+
 /// A user's bio under the handle, when the account has one.
 struct UserRowBio: View {
   let bio: String?

@@ -44,6 +44,7 @@ import SwiftUI
           } label: {
             Label("Discover lists", systemImage: "list.bullet")
           }
+          .secondaryToolbarTool()
           .accessibilityIdentifier("lists-discover")
         }
         if collections.listManagement.available {

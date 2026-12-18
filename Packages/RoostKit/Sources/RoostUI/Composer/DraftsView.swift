@@ -135,6 +135,7 @@
         if list.unsent?.xDrafts.isEmpty == false {
           ToolbarItem(placement: .topBarTrailing) {
             EditButton().environment(\.editMode, $editMode)
+              .secondaryToolbarTool()
               .accessibilityIdentifier("x-drafts-select")
           }
         }
@@ -189,31 +190,45 @@
     }
 
     /// Every way to start something new, in one place instead of rows inside the sections.
-    private var newMenu: some View {
-      Menu {
-        if let newPost {
-          Button("New post", systemImage: "square.and.pencil") { newPost() }
-            .accessibilityIdentifier("drafts-new-post")
+    /// Where a new post can start here, the menu is the timeline roots' New post: a tap writes
+    /// a post and holding it offers the other kinds.
+    @ViewBuilder private var newMenu: some View {
+      if let newPost {
+        Menu {
+          otherNewItems
+        } label: {
+          Label("New post", systemImage: "square.and.pencil")
+        } primaryAction: {
+          newPost()
         }
-        if let openThread {
-          Button("New thread", systemImage: "bubble.left.and.bubble.right") { openThread(nil) }
-            .accessibilityIdentifier("drafts-new-thread")
+        .menuIndicator(.hidden)
+        .accessibilityIdentifier("drafts-new")
+      } else {
+        Menu {
+          otherNewItems
+        } label: {
+          Label("Create", systemImage: "plus")
         }
-        if let unsent = list.unsent {
-          Button("New X draft", systemImage: "icloud.and.arrow.up") {
-            unsentPresentation.editor = UnsentEditorSelection(owner: unsent.owner, kind: .draft)
-          }
-          .disabled(unsent.busy).accessibilityIdentifier("x-drafts-new")
-          Button("New scheduled post", systemImage: "calendar.badge.clock") {
-            unsentPresentation.editor = UnsentEditorSelection(
-              owner: unsent.owner, kind: .scheduled)
-          }
-          .disabled(unsent.busy).accessibilityIdentifier("scheduled-posts-new")
-        }
-      } label: {
-        Label("Create", systemImage: "plus")
+        .accessibilityIdentifier("drafts-new")
       }
-      .accessibilityIdentifier("drafts-new")
+    }
+
+    @ViewBuilder private var otherNewItems: some View {
+      if let openThread {
+        Button("New thread", systemImage: "bubble.left.and.bubble.right") { openThread(nil) }
+          .accessibilityIdentifier("drafts-new-thread")
+      }
+      if let unsent = list.unsent {
+        Button("New X draft", systemImage: "icloud.and.arrow.up") {
+          unsentPresentation.editor = UnsentEditorSelection(owner: unsent.owner, kind: .draft)
+        }
+        .disabled(unsent.busy).accessibilityIdentifier("x-drafts-new")
+        Button("New scheduled post", systemImage: "calendar.badge.clock") {
+          unsentPresentation.editor = UnsentEditorSelection(
+            owner: unsent.owner, kind: .scheduled)
+        }
+        .disabled(unsent.busy).accessibilityIdentifier("scheduled-posts-new")
+      }
     }
     /// Loaded and readable, so an empty section really is empty.
     private var settled: Bool { !list.loading && !list.failed }

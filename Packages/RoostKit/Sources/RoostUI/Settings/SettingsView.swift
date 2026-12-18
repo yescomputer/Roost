@@ -104,6 +104,7 @@ private struct SettingsLink: View {
       } icon: {
         Image(systemName: systemImage).symbolRenderingMode(.hierarchical).foregroundStyle(.tint)
       }
+      .labelStyle(.iconColumn)
     }
   }
 }
@@ -330,6 +331,7 @@ struct TabBarSettingsView: View {
         // the same moves in each row's menu and as VoiceOver actions.
         ForEach(configuration.tabs.enumerated(), id: \.element) { index, tab in
           Label(appTabTitleString(tab), systemImage: appTabSystemImage(tab))
+            .labelStyle(.iconColumn)
             .foregroundStyle(.primary)
             .contextMenu {
               if writable { tabActions(tab, index: index) }
@@ -378,16 +380,9 @@ struct TabBarSettingsView: View {
               // size, white mark on its colour, same gap), so the tab symbols and titles of
               // both groups line up.
               HStack(spacing: ReadingStyle.groupGap) {
-                Image(systemName: "plus.circle.fill")
-                  .imageScale(.large)
-                  .symbolRenderingMode(.palette)
-                  .foregroundStyle(
-                    .white, writable && configuration.canAddMore ? Color.green : Color.secondary
-                  )
-                  // The large symbol overhangs the line instead of making the row taller.
-                  .padding(.vertical, -ReadingStyle.inlineGap)
-                  .accessibilityHidden(true)
+                RowEditMark(adding: true, enabled: writable && configuration.canAddMore)
                 Label(appTabTitleString(tab), systemImage: appTabSystemImage(tab))
+                  .labelStyle(.iconColumn)
                   .foregroundStyle(.primary)
                 Spacer()
               }

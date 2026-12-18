@@ -485,11 +485,13 @@ extension TimelinePageView {
               if case .item(.cursor) = $0.content { return false }
               return true
             } == true
+          // A page with only its section controls above (Explore's categories) still centres
+          // its state in the space under them; a header or controls with content of their own
+          // keep the state right under that content.
           let hasHeaderAbove =
             result.items.contains(.ownerHeader)
             || result.items.contains(.localSearchCommunityHeader)
             || result.items.contains(.communityLocalSearchControls)
-            || result.hasStickySectionControls
           let fills =
             !hasHeaderAbove
             && (query.timeline == .search

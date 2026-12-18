@@ -16,7 +16,6 @@
     var openCustomSource: ((CustomTimelineSource) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.readingServices.preferences) private var preferences
     @State private var directory = TimelinePageModel()
     /// Counts pin changes X confirmed, for one haptic each.
@@ -245,20 +244,19 @@
     }
 
     private func customRow(_ source: CustomTimelineSource) -> some View {
-      HStack(spacing: PinnedTimelineIcon.spacing) {
-        if !dynamicType.isAccessibilitySize {
-          PinnedTimelineIcon(customSource: source.id)
-        }
+      HStack(spacing: ReadingStyle.columnSpacing) {
         Button {
           openCustomSource?(source)
           dismiss()
         } label: {
-          VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
-            Text(verbatim: source.title)
-              .foregroundStyle(.primary)
-            Text(verbatim: source.operationName)
-              .font(.caption.monospaced())
-              .foregroundStyle(.secondary)
+          PinnedTimelineLabel(customSource: source.id) {
+            VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+              Text(verbatim: source.title)
+                .foregroundStyle(.primary)
+              Text(verbatim: source.operationName)
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+            }
           }
           .frame(maxWidth: .infinity, alignment: .leading)
           .contentShape(Rectangle())
@@ -372,16 +370,10 @@
         requestedAt: requestedAt, listFollows: collections.listFollows)
     }
 
+    /// Pinning writes to X at once, so the rows are not in edit mode; their add and remove
+    /// marks still lead the row in the edit control's look, as the bottom bar editor's do.
     private func row(_ item: PinnedTimelineItem, pinned: Bool, changeable: Bool) -> some View {
-      let layout =
-        dynamicType.isAccessibilitySize
-        ? AnyLayout(VStackLayout(alignment: .leading, spacing: ReadingStyle.columnSpacing))
-        : AnyLayout(HStackLayout(spacing: PinnedTimelineIcon.spacing))
-      return layout {
-        if !dynamicType.isAccessibilitySize {
-          PinnedTimelineIcon(item: item)
-        }
-        Text(verbatim: item.title).frame(maxWidth: .infinity, alignment: .leading)
+      HStack(spacing: ReadingStyle.groupGap) {
         if let target = PinningModel.target(item.route) {
           Button {
             Task {
@@ -394,19 +386,17 @@
               if model.isPinned(target) != pinned { confirmedPinChanges &+= 1 }
             }
           } label: {
-            // Removing and adding read apart at a glance, as in the system's edit controls.
-            // A control that can't change now reads in the disabled colour, once.
-            Image(systemName: pinned ? "minus.circle.fill" : "plus.circle.fill")
-              .font(.title2)
-              .foregroundStyle(
-                changeable ? (pinned ? Color.red : Color.green) : Color(uiColor: .tertiaryLabel)
-              )
-              .minimumTapTarget()
+            // The mark keeps the line's height; its target reaches 44 pt around it.
+            RowEditMark(adding: !pinned, enabled: changeable)
+              .frame(minWidth: ReadingStyle.minimumTap / 2)
+              .contentShape(Rectangle().inset(by: -ReadingStyle.cardInset))
           }
           .buttonStyle(.borderless)
+          .accessibilityLabel(pinned ? Text("Unpin from Home") : Text("Pin to Home"))
           .accessibilityIdentifier((pinned ? "manage-unpin-" : "manage-pin-") + item.id)
           .disabled(!changeable)
         }
+        PinnedTimelineLabel(item: item).frame(maxWidth: .infinity, alignment: .leading)
       }.accessibilityElement(children: .contain)
     }
 

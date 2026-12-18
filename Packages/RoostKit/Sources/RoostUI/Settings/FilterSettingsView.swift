@@ -81,6 +81,7 @@ struct FilterSettingsView: View {
           EditButton().disabled(
             (filters.local.isEmpty && filters.bundles.isEmpty) || filters.saving
           )
+          .secondaryToolbarTool()
           .accessibilityIdentifier("edit-local-filters")
         }
         // Edit and Add are separate actions, each in its own glass.

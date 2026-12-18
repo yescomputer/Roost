@@ -32,10 +32,11 @@
             // The picture is the control, so it sits on the bar without a glass circle around it.
             ToolbarItem(placement: .topBarLeading) { Isolated { drawerButton } }
               .sharedBackgroundVisibility(.hidden)
-            // Search and Bookmarks keep that corner for their field's close button; directory
-            // and drafts tabs supply their own primary actions.
-            if (tab == .home && !features.settings.preferences.hideHomeComposer)
-              || tab == .notifications || tab == .likes
+            // Every timeline root has New post in its bar (Home's only while its setting keeps
+            // it); Lists and Drafts have their own Create there, Search its filters, and
+            // Messages nothing.
+            if AppTab.showsComposeButton(
+              tab, hideHomeComposer: features.settings.preferences.hideHomeComposer)
             {
               ToolbarItem(placement: .primaryAction) {
                 Menu {
@@ -50,6 +51,11 @@
                 }
                 .menuIndicator(.hidden)
                 .accessibilityIdentifier("compose")
+              }
+              if AppTab.hasOwnBarTools(tab) {
+                // The bar lists these items before the page's own tools (preview-checked), so
+                // the spacer after New post gives those tools their own glass.
+                ToolbarSpacer(.fixed, placement: .primaryAction)
               }
             }
           }
@@ -371,7 +377,7 @@
         ProfileDirectoryPage(
           owner: account, user: user, reading: features.reading, selection: directory)
       case .relationshipDirectory(let directory):
-        page(.relationshipDirectory, owner: account.id.userID, child: directory.rawValue)
+        RelationshipDirectoryPage(directory: directory, owner: account, reading: features.reading)
           .navigationTitle(directory == .blocked ? "Blocked accounts" : "Muted accounts")
           .navigationBarTitleDisplayMode(.inline)
       case .editHistory(let post):
@@ -441,7 +447,7 @@
                   target: .community(id), owner: account, pinning: features.collections.pinning)
               } label: {
                 Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
-              }.accessibilityIdentifier("community-more-actions")
+              }.secondaryToolbarTool().accessibilityIdentifier("community-more-actions")
             }
           }
       case .communityMembers(let id):

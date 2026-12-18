@@ -67,6 +67,7 @@
               Button("Retry", systemImage: "arrow.clockwise") { session.controller.reload() }
                 .labelStyle(.iconOnly)
                 .disabled(!session.controller.state.canRetry || session.saving)
+                .secondaryToolbarTool()
                 .accessibilityIdentifier("challenge-retry")
             }
           }

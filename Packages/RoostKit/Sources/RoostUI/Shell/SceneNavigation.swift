@@ -213,3 +213,21 @@ public final class SceneNavigation {
     }
   }
 }
+
+extension AppTab {
+  /// Whether a tab's root page has New post in its bar. Every timeline root does (Home only
+  /// while "Hide Home compose buttons" is off); Lists and Drafts have their own Create there,
+  /// Search its filters, and Messages nothing.
+  nonisolated static func showsComposeButton(_ tab: AppTab, hideHomeComposer: Bool) -> Bool {
+    switch tab {
+    case .home: !hideHomeComposer
+    case .notifications, .bookmarks, .communities, .history, .likes: true
+    case .search, .messages, .lists, .drafts: false
+    }
+  }
+
+  /// Roots whose page puts tools of its own in the bar beside New post.
+  nonisolated static func hasOwnBarTools(_ tab: AppTab) -> Bool {
+    tab == .communities || tab == .history
+  }
+}

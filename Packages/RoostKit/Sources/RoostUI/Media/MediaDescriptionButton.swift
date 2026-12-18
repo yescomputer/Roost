@@ -67,6 +67,7 @@ struct MediaDescriptionSheetView: View {
             ReadingClipboard.copy(description)
             copied &+= 1
           }
+          .secondaryToolbarTool()
           .accessibilityIdentifier("media-alt-copy")
         }
       }

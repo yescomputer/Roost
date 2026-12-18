@@ -40,6 +40,7 @@ struct ProfileDirectoryPage: View {
           NavigationLink(value: AppRoute.connectPeople) {
             Label("Discover people", systemImage: "person.badge.plus")
           }
+          .secondaryToolbarTool()
           .accessibilityIdentifier("following-discover-people")
         }
       }

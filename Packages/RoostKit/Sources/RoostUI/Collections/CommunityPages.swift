@@ -138,6 +138,7 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
           } label: {
             Label("Discover communities", systemImage: "person.3")
           }
+          .secondaryToolbarTool()
           .accessibilityIdentifier("communities-discover")
         }
       }
@@ -161,39 +162,23 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
       [query.timeline.rawValue, query.sort, query.child ?? ""].joined(separator: "\u{1F}")
     }
 
-    /// X's topics for Explore; All shows every community's popular posts.
+    /// X's topics for Explore; All shows every community's popular posts. A row of choices
+    /// floating over the page is the Home feeds' strip, in the same glass capsules.
     private var topicChips: some View {
       let names: [TopicTimelineSummary] =
         topics.owns(query: topicQuery, account: account)
         ? topics.rows.flatMap(\.children).compactMap {
           if case .topic(let topic) = $0.content { topic } else { nil }
         } : []
-      // The chips scroll to the screen's edges, but start at the reading column's leading edge,
-      // under the segments, on an iPad as on a phone.
-      return ScrollView(.horizontal) {
-        HStack(spacing: ReadingStyle.columnSpacing) {
-          chip(String(localized: "All"), id: nil)
-          ForEach(names, id: \.id) { chip($0.name, id: $0.id) }
-          if topics.phase == .opening || topics.state?.loads[.refresh].isLoading == true {
-            ProgressView()
-          }
+      let items =
+        [FeedStrip<String?>.Item(id: nil, title: Text("All"), identifier: "communities-topic-all")]
+        + names.map {
+          FeedStrip<String?>.Item(
+            id: $0.id, title: Text(verbatim: $0.name), identifier: "communities-topic-" + $0.id)
         }
-        .controlSize(.regular).buttonBorderShape(.capsule)
-        .padding(.horizontal, ReadingStyle.pageInset)
-      }
-      .scrollIndicators(.hidden)
-      .frame(maxWidth: ReadingStyle.readingWidth).frame(maxWidth: .infinity)
-      .accessibilityIdentifier("communities-topics")
-    }
-
-    /// The chosen topic is the prominent capsule; the others are bordered.
-    @ViewBuilder private func chip(_ title: String, id: String?) -> some View {
-      if topic == id {
-        Button(title) { topic = id }.buttonStyle(.borderedProminent)
-          .accessibilityAddTraits(.isSelected)
-      } else {
-        Button(title) { topic = id }.buttonStyle(.bordered)
-      }
+      return FeedStrip(items: items, selection: $topic)
+        .frame(maxWidth: ReadingStyle.readingWidth).frame(maxWidth: .infinity)
+        .accessibilityIdentifier("communities-topics")
     }
   }
 

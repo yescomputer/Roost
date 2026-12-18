@@ -172,6 +172,7 @@ struct ArticleReadingPageToolbar: ViewModifier {
           } label: {
             Label(preferenceTitle(.textSize), systemImage: "textformat.size")
           }
+          .secondaryToolbarTool()
           .accessibilityIdentifier("article-text-size")
         }
       }
@@ -184,7 +185,7 @@ struct ArticleReadingPageToolbar: ViewModifier {
           if headings.isEmpty {
             Button("Article beginning", systemImage: "arrow.up.to.line") {
               navigation.scroll(makeAnchor(.beginning(article: article.id)))
-            }.accessibilityIdentifier("article-beginning")
+            }.secondaryToolbarTool().accessibilityIdentifier("article-beginning")
           } else {
             Menu {
               Button("Article beginning") {
@@ -196,7 +197,7 @@ struct ArticleReadingPageToolbar: ViewModifier {
               }
             } label: {
               Label("Article contents", systemImage: "list.bullet.indent")
-            }.accessibilityIdentifier("article-contents")
+            }.secondaryToolbarTool().accessibilityIdentifier("article-contents")
           }
         }
       }

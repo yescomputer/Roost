@@ -10697,22 +10697,6 @@
         }
       }
     },
-    "Lists you create appear here.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lists you create appear here."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "你创建的列表会显示在这里。"
-          }
-        }
-      }
-    },
     "Lists you create or follow appear here.": {
       "localizations": {
         "en": {
@@ -12821,18 +12805,18 @@
         }
       }
     },
-    "No blocked accounts to show": {
+    "No blocked accounts yet": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No blocked accounts to show"
+            "value": "No blocked accounts yet"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有已屏蔽的账号"
+            "value": "还没有已屏蔽的账号"
           }
         }
       }
@@ -13301,18 +13285,18 @@
         }
       }
     },
-    "No muted accounts to show": {
+    "No muted accounts yet": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No muted accounts to show"
+            "value": "No muted accounts yet"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "没有已静音的账号"
+            "value": "还没有已静音的账号"
           }
         }
       }
@@ -27285,22 +27269,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "换个词或搜索分类再试一次。"
-          }
-        }
-      }
-    },
-    "Try again to see which lists include this account.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Try again to see which lists include this account."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "请重试，以查看哪些列表包含此账号。"
           }
         }
       }

@@ -36,25 +36,57 @@ public nonisolated struct PinnedTimelineItem: Sendable, Hashable, Identifiable {
   }
 }
 
-struct PinnedTimelineIcon: View {
+/// A timeline's title after its kind's symbol, in the symbol column every symbol row shares
+/// (`IconColumnLabelStyle`); at accessibility sizes the title alone takes the row.
+struct PinnedTimelineLabel<Title: View>: View {
   let symbol: String
   let identifier: String
+  @ViewBuilder let title: Title
+  @Environment(\.dynamicTypeSize) private var dynamicType
+  var body: some View {
+    if dynamicType.isAccessibilitySize {
+      title
+    } else {
+      Label {
+        title
+      } icon: {
+        Image(systemName: symbol).accessibilityIdentifier(identifier)
+      }
+      .labelStyle(.iconColumn)
+    }
+  }
+}
+
+extension PinnedTimelineLabel where Title == Text {
   init(item: PinnedTimelineItem) {
     symbol = item.symbol
     identifier = "pinned-type-" + item.id
+    title = Text(verbatim: item.title)
   }
+}
+
+extension PinnedTimelineLabel {
   /// A custom source's row, beside the directory's lists, communities and topics.
-  init(customSource id: UUID) {
+  init(customSource id: UUID, @ViewBuilder title: () -> Title) {
     symbol = "antenna.radiowaves.left.and.right"
     identifier = "custom-source-type-" + id.uuidString
+    self.title = title()
   }
-  /// The space between the symbol and the row's title, on every page that lists timelines.
-  static let spacing = ReadingStyle.columnSpacing
+}
+
+/// The add or remove mark that leads a row of an editor whose rows join or leave a set (the
+/// bottom bar's tabs, Home's pinned timelines): the system edit control's look, a white mark on
+/// green or red, overhanging the line instead of making the row taller. A mark that can't act
+/// now is gray.
+struct RowEditMark: View {
+  let adding: Bool
+  var enabled = true
   var body: some View {
-    // One text style for every symbol keeps their weight and optical size equal; a resizable
-    // symbol would stretch each glyph to the frame by its own aspect ratio.
-    Image(systemName: symbol).font(.title3).imageScale(.medium)
-      .foregroundStyle(.primary).frame(width: 36, height: ReadingStyle.minimumTap)
-      .accessibilityIdentifier(identifier)
+    Image(systemName: adding ? "plus.circle.fill" : "minus.circle.fill")
+      .imageScale(.large)
+      .symbolRenderingMode(.palette)
+      .foregroundStyle(.white, enabled ? (adding ? Color.green : Color.red) : Color.secondary)
+      .padding(.vertical, -ReadingStyle.inlineGap)
+      .accessibilityHidden(true)
   }
 }

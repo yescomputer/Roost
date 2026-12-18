@@ -255,9 +255,7 @@ import SwiftUI
           }
           ForEach(visible, id: \.id) { user in
             personRow(user, overrides: overrides, knownSnapshot: knownSnapshot)
-            // The separator starts under the text, as a list row's does, within the column.
-            Divider().padding(.leading, ReadingStyle.avatar + ReadingStyle.columnSpacing)
-              .readingColumn()
+            UserRowDivider()
           }
           if !visible.isEmpty { pageControls }
         }
@@ -465,9 +463,11 @@ import SwiftUI
             }
           }
           .disabled(pending || (!memberDirectory && member))
+        } else {
+          UserFollowButton(user: user, owner: owner, identifier: "user-row-follow")
         }
       }
-      .padding(.vertical, ReadingStyle.rowTop)
+      .padding(.top, ReadingStyle.rowTop).padding(.bottom, ReadingStyle.rowBottom)
       .readingColumn()
       .id(user.id)
     }

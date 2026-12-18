@@ -392,7 +392,7 @@
       }
 
       let containerWidth = collectionView.bounds.width
-      let viewportHeight = visibleViewportHeight()
+      let viewportHeight = fillingViewportHeight()
       if itemID == .emptyState || itemID == .deletedPostDetail {
         lastConfiguredEmptyStateHeight = viewportHeight
       }

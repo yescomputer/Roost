@@ -162,9 +162,7 @@ struct TimelineRowView: View, Equatable {
       .padding(.top, topPadding)
       .padding(.bottom, bottomPadding)
       .frame(maxWidth: ReadingStyle.readingWidth, alignment: .leading).frame(maxWidth: .infinity)
-      if !mediaGrid, showsBottomFooter {
-        Divider().frame(maxWidth: ReadingStyle.readingWidth).frame(maxWidth: .infinity)
-      }
+      if !mediaGrid, showsBottomFooter { UserRowDivider() }
     }
     .background(focused ? readingAccent.opacity(0.12) : .clear)
   }
@@ -183,6 +181,12 @@ struct TimelineRowView: View, Equatable {
           if case .gap = row.children[index - 1].content { true } else { false }
         }()
       VStack(alignment: .leading, spacing: layout.moduleSpacing) {
+        if row.dividesAccount(before: index) {
+          // Accounts in one module are rows of their own, divided by the row hairline.
+          UserRowDivider().padding(.horizontal, -ReadingStyle.pageInset)
+            .padding(.top, layout.rowBottom - layout.moduleSpacing)
+            .padding(.bottom, layout.rowTop - layout.moduleSpacing)
+        }
         if childPostSection != .articleTail {
           if showsWindowGaps, row.windowGaps.contains(child.id) {
             TimelineWindowGapView(
@@ -293,21 +297,15 @@ struct TimelineRowView: View, Equatable {
           entry: entry, child: row.preservesContext ? child : nil), owner: account)
     case .user(let user) where isProfileOwner(user):
       ProfileHeaderView(user: user, images: images, environment: environment, owner: account)
-    case .user(let user) where query.timeline == .relationshipDirectory:
-      if let directory = RelationshipDirectory(rawValue: query.child ?? "") {
-        RelationshipDirectoryRow(
-          user: user, owner: account, directory: directory, images: images, environment: environment
-        )
-      }
     case .user(let user):
       UserRow(
         user: user, owner: account, images: images, environment: environment,
         route: .user(.id(user.id)), identifier: "timeline-user"
       ) {
-        // Recommendations and the followers and following directories follow in place, as on X.
-        if [.explore, .exploreSegment, .connectPeople, .userDirectory].contains(query.timeline) {
-          UserFollowButton(user: user, owner: account, identifier: "recommendation-follow")
-        }
+        // Every account listed as a row follows in place, as on X: recommendations, search,
+        // followers and following, likes and reposts, members. The button hides itself for
+        // the signed-in account and while X has not said whether it is followed.
+        UserFollowButton(user: user, owner: account, identifier: "user-row-follow")
       }
     case .list(let list) where query.timeline == .list && list.id == query.owner:
       ListHeaderView(

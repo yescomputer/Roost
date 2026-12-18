@@ -53,20 +53,14 @@ struct ListMembershipRequest: Identifiable {
       NavigationStack {
         ReadingList {
           Section {
+            // A grouped sheet says what its group holds inside the group, as settings pages do.
             if loading, lists.isEmpty {
               InlineState()
-            } else if refreshFailed, lists.isEmpty {
-              PageState(
-                failure: Text("Lists could not be read"),
-                description: Text("Try again to see which lists include this account."),
-                retry: RetryAction { model.reload() })
-            } else if lists.isEmpty, fresh {
-              PageState(
-                empty: Text("No lists yet"), systemImage: "list.bullet",
-                description: Text("Lists you create appear here."))
+            } else if lists.isEmpty, fresh, !refreshFailed {
+              InlineState(empty: Text("No lists yet"))
             }
             ForEach(lists, id: \.id) { list in row(list) }
-            if refreshFailed, !lists.isEmpty {
+            if refreshFailed {
               InlineState(
                 failure: Text("Lists could not be read"), retry: RetryAction { model.reload() })
             }

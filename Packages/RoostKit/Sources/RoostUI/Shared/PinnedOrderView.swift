@@ -7,7 +7,6 @@
     let model: PinningModel
     let page: TimelinePageModel
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.readingServices.preferences) private var preferences
 
     @State private var dismissed = false
@@ -25,24 +24,21 @@
             ForEach(draft.items.enumerated(), id: \.element.id) { index, item in
               // The row's drag handle reorders; VoiceOver and Switch Control move a row one place
               // at a time with its actions instead of extra buttons in every row.
-              HStack(spacing: PinnedTimelineIcon.spacing) {
-                if !dynamicType.isAccessibilitySize { PinnedTimelineIcon(item: item) }
-                Text(item.title).frame(maxWidth: .infinity, alignment: .leading)
-              }
-              .accessibilityElement(children: .combine)
-              .accessibilityIdentifier("pinned-order-" + item.id)
-              .accessibilityActions {
-                if canMove, index > 0 {
-                  Button("Move up") {
-                    draft.move(from: IndexSet(integer: index), to: index - 1)
+              PinnedTimelineLabel(item: item).frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("pinned-order-" + item.id)
+                .accessibilityActions {
+                  if canMove, index > 0 {
+                    Button("Move up") {
+                      draft.move(from: IndexSet(integer: index), to: index - 1)
+                    }
+                  }
+                  if canMove, index < draft.items.count - 1 {
+                    Button("Move down") {
+                      draft.move(from: IndexSet(integer: index), to: index + 2)
+                    }
                   }
                 }
-                if canMove, index < draft.items.count - 1 {
-                  Button("Move down") {
-                    draft.move(from: IndexSet(integer: index), to: index + 2)
-                  }
-                }
-              }
             }
             .onMove { draft.move(from: $0, to: $1) }
             .moveDisabled(!canMove)

@@ -295,16 +295,15 @@
       @ViewBuilder trailing: () -> Trailing
     ) -> some View {
       Button(action: action) {
-        HStack(spacing: primary ? DrawerMetrics.primarySpacing : DrawerMetrics.secondarySpacing) {
+        HStack(spacing: DrawerMetrics.iconSpacing) {
           Label {
             title.font(primary ? .title3.weight(.semibold) : .body)
               .multilineTextAlignment(.leading)
           } icon: {
-            Image(systemName: systemImage).font(primary ? .title3 : .body)
+            Image(systemName: systemImage)
           }
           .labelStyle(
-            DrawerRowLabelStyle(
-              spacing: primary ? DrawerMetrics.primarySpacing : DrawerMetrics.secondarySpacing))
+            .iconColumn(spacing: DrawerMetrics.iconSpacing, iconFont: primary ? .title3 : .body))
           Spacer(minLength: ReadingStyle.columnSpacing)
           trailing()
         }
@@ -329,23 +328,12 @@
 
   /// The drawer's own sizes: its place rows read larger than Settings and About below them.
   private nonisolated enum DrawerMetrics {
-    static let primarySpacing: CGFloat = 18
-    static let secondarySpacing: CGFloat = 14
+    /// Between the symbol column, as wide as Communities' symbol, and the title.
+    static let iconSpacing = ReadingStyle.cardInset
     static let primaryRowHeight: CGFloat = 52
     static let headerBottom: CGFloat = ReadingStyle.pageInset
     /// The ring of page colour around the corner mark on an account that needs attention.
     static let badgeRing: CGFloat = 1.5
   }
 
-  /// Icons in one column, so the titles line up whatever each symbol's width.
-  private struct DrawerRowLabelStyle: LabelStyle {
-    let spacing: CGFloat
-    @ScaledMetric private var iconWidth: CGFloat = 28
-    func makeBody(configuration: Configuration) -> some View {
-      HStack(spacing: spacing) {
-        configuration.icon.frame(width: iconWidth)
-        configuration.title
-      }
-    }
-  }
 #endif

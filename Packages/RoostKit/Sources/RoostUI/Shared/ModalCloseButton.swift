@@ -76,6 +76,7 @@ struct UnsavedBackConfirmation: ViewModifier {
               } label: {
                 Label("Back", systemImage: "chevron.left")
               }
+              .secondaryToolbarTool()
               .accessibilityIdentifier(identifier)
             }
           }

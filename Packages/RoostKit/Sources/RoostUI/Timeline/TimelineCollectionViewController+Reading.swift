@@ -328,7 +328,7 @@
 
     func reconfigureEmptyStateIfViewportHeightChanged() {
       guard isViewLoaded, currentInput != nil else { return }
-      let height = visibleViewportHeight()
+      let height = fillingViewportHeight()
       guard height > 1, abs(height - lastConfiguredEmptyStateHeight) > 1.0 else { return }
       var targets: [TimelineListItemID] = []
       if appliedItems.contains(.emptyState) { targets.append(.emptyState) }
@@ -389,7 +389,7 @@
       case .retainedFeedback:
         return 64
       case .emptyState, .deletedPostDetail:
-        return max(200, visibleViewportHeight())
+        return max(200, fillingViewportHeight())
       case .ownerHeader, .localSearchCommunityHeader:
         return 180
       case .communityLocalSearchControls:

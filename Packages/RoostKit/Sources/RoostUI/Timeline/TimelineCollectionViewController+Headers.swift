@@ -83,6 +83,7 @@
           abs(measured - layout.engine.stickyHeight) > 0.5
         {
           layout.applyMeasuredStickyHeight(measured)
+          reconfigureEmptyStateIfViewportHeightChanged()
         }
       }
     }

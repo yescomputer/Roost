@@ -11,6 +11,7 @@ struct ExploreTrendRow: View {
   @Environment(\.openRoute) private var openRoute
   @Environment(\.locale) private var locale
   @Environment(\.readingDisplay.typography) private var typography
+  @Environment(\.readingServices.preferences) private var preferences
   var body: some View {
     VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
       HStack(alignment: .top, spacing: ReadingStyle.columnSpacing) {
@@ -54,7 +55,11 @@ struct ExploreTrendRow: View {
   private var label: some View {
     VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
       let details = [
-        trend.context.map { TrendContextFormat.string($0, locale: locale) }, trend.postCount,
+        trend.context.map { TrendContextFormat.string($0, locale: locale) },
+        trend.postCount.map {
+          TrendPostCountFormat.string(
+            $0, style: preferences?.countDisplay ?? .compact, locale: locale)
+        },
       ].compactMap(\.self)
       if !details.isEmpty {
         Text(verbatim: details.joined(separator: " · ")).font(typography.metadata)
@@ -210,5 +215,37 @@ nonisolated enum TrendContextFormat {
     guard !topic.isEmpty else { return context }
     let subject = topic.hasSuffix("的") ? String(topic.dropLast()) : topic
     return subject + String(localized: "Trend context suffix", defaultValue: "的趋势", locale: locale)
+  }
+}
+
+/// X writes a trend's post count as text in its own notation ("19.2K posts", "3,270 条帖子").
+/// The number is shown as every other count in Roost is, by the Numbers setting and the app's
+/// language (1.9万 in Chinese), with X's noun after it. Text that does not start with a number
+/// stays as X wrote it, and so does a number X already shortened when counts are shown in full,
+/// since its exact value is not known.
+nonisolated enum TrendPostCountFormat {
+  static func string(_ text: String, style: CountDisplay, locale: Locale) -> String {
+    guard
+      let match = text.prefixMatch(
+        of: /(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?:\s*([KkMmBb万亿]))?/),
+      let base = Double(match.1.replacing(",", with: ""))
+    else { return text }
+    let rest = text[match.range.upperBound...]
+    // "12Kids" is a name, not a count; X's noun follows after a space or in Chinese directly.
+    if let next = rest.first, next.isLetter, next.isASCII { return text }
+    let multiplier: Double
+    switch match.2.map(String.init) {
+    case nil: multiplier = 1
+    case "K", "k": multiplier = 1e3
+    case "M", "m": multiplier = 1e6
+    case "B", "b": multiplier = 1e9
+    case "万": multiplier = 1e4
+    case "亿": multiplier = 1e8
+    default: return text
+    }
+    if match.2 != nil, style == .full { return text }
+    let value = base * multiplier
+    guard value.isFinite, value < Double(Int.max) else { return text }
+    return ReadingCountFormat.string(Int(value.rounded()), style: style, locale: locale) + rest
   }
 }

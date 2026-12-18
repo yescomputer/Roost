@@ -20,9 +20,12 @@ struct DiagnosticReportsView: View {
 
   var body: some View {
     ReadingList {
-      // With no reports the section is only its footer: the empty state is a line of text under
-      // the heading, not a card of its own.
+      // With no reports the card says so, as every grouped page's empty section does.
       Section {
+        if empty {
+          InlineState(empty: Text("No diagnostic reports yet"))
+            .accessibilityIdentifier("diagnostics-empty")
+        }
         ForEach(reports) { report in
           NavigationLink {
             DiagnosticReportDetail(report: report)
@@ -41,7 +44,6 @@ struct DiagnosticReportsView: View {
       } footer: {
         SettingsFooterLines {
           if empty {
-            Text("No diagnostic reports yet").accessibilityIdentifier("diagnostics-empty")
             if exporter == nil {
               Text("Reports arrive periodically. A new installation may have none.")
             } else {
@@ -113,6 +115,7 @@ struct DiagnosticReportsView: View {
             exportRequest = UUID()
           }
           .disabled(exportRequest != nil || prepared != nil)
+          .secondaryToolbarTool()
           .accessibilityIdentifier("export-diagnostics")
         }
       }

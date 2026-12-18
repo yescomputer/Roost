@@ -128,7 +128,7 @@ struct ReadingHistoryView: View {
       ToolbarItem(placement: .primaryAction) {
         Menu {
           Picker(
-            "Keep reading history",
+            "Keep reading history", systemImage: "clock",
             selection: Binding(
               get: { model.retentionDays },
               set: { days in

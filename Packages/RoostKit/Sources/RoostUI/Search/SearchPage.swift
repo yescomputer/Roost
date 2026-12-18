@@ -113,10 +113,13 @@ struct SearchPage: View {
     .searchable(text: $text, isPresented: $searchPresented, prompt: "Search")
     .toolbar {
       // The field names the submitted query, so ending the search sits in the bar instead of
-      // a row of its own above the results.
+      // a row of its own above the results: the system close mark, where a sheet's close
+      // goes, so no title capsule crowds the account picture or pushes the title aside.
       if model.selection != nil, !unsupportedFilter, initialQuery == nil {
         ToolbarItem(placement: Self.endSearchPlacement) {
-          Button("End search", action: endSearch).accessibilityIdentifier("search-end")
+          Button(role: .close, action: endSearch)
+            .accessibilityLabel(Text("End search"))
+            .accessibilityIdentifier("search-end")
         }
       }
       // Advanced search is a page action, in the bar where it stays reachable from the
@@ -327,6 +330,7 @@ struct SearchPage: View {
           Label("Discover communities", systemImage: "person.3")
         }.accessibilityIdentifier("open-discover-communities")
       }
+      .labelStyle(.iconColumn)
       if !history.entries.isEmpty || history.failed {
         Section {
           if history.failed {

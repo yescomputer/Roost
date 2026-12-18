@@ -99,6 +99,7 @@
                 model.share(snapshot, saver: saver, validateSources: sourceValidation)
               }
               .disabled(model.saving || model.sharing || scenePhase != .active)
+              .secondaryToolbarTool()
               .accessibilityIdentifier("post-image-share")
             }
           }

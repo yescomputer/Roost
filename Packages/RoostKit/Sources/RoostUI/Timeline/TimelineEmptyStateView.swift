@@ -173,17 +173,6 @@ struct TimelineEmptyStateView: View {
           query.child == "memberships"
             ? String(localized: "Lists that include this account appear here.")
             : String(localized: "Lists this account made or follows appear here.")))
-    } else if query.timeline == .relationshipDirectory {
-      PageState(
-        empty: Text(
-          query.child == "blocked"
-            ? String(localized: "No blocked accounts to show")
-            : String(localized: "No muted accounts to show")),
-        systemImage: query.child == "blocked" ? "hand.raised" : "speaker.slash",
-        description: Text(
-          query.child == "blocked"
-            ? String(localized: "Accounts you block on X appear here.")
-            : String(localized: "Accounts you mute on X appear here.")))
     } else if query.timeline == .hiddenReplies {
       PageState(
         empty: Text("No hidden replies to show"), systemImage: "bubble.left",
@@ -445,15 +434,17 @@ struct TimelineTypeFilterMenuContent: View {
       })
   }
   var body: some View {
+    // Every item of the menu has a symbol, as its last action does; a hidden type shows the
+    // system's check beside it.
     Section("Hide in this timeline") {
-      Toggle("Reposts", isOn: postTypeBinding(.reposts))
-      Toggle("Replies", isOn: postTypeBinding(.replies))
-      Toggle("Quotes", isOn: postTypeBinding(.quotes))
+      Toggle("Reposts", systemImage: "arrow.2.squarepath", isOn: postTypeBinding(.reposts))
+      Toggle("Replies", systemImage: "bubble.left", isOn: postTypeBinding(.replies))
+      Toggle("Quotes", systemImage: "quote.bubble", isOn: postTypeBinding(.quotes))
       if TimelineContentFilters.availableTypes(in: query).contains(.media) {
-        Toggle("Posts with media", isOn: postTypeBinding(.media))
+        Toggle("Posts with media", systemImage: "photo", isOn: postTypeBinding(.media))
       }
     }.disabled(!canSetPostTypes)
-    Button("Show all post types") {
+    Button("Show all post types", systemImage: "eye") {
       readingPreferences?.setHiddenPostTypes([], for: query, owner: account)
     }.disabled(!canSetPostTypes || hiddenPostTypes.isEmpty)
   }

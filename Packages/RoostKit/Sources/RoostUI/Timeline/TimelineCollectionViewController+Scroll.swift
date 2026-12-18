@@ -760,6 +760,16 @@
         0, collectionView.bounds.height - collectionView.adjustedContentInset.top - baseBottom)
     }
 
+    /// The height a page-filling state (empty, deleted post) centres in: the viewport under the
+    /// section controls when they lead the list, so the state sits in the middle of what is left
+    /// and the list does not scroll by the controls' height.
+    func fillingViewportHeight() -> CGFloat {
+      let leadingControls =
+        layout.hasStickySectionControls && layout.stickyAfterItemID == nil
+        ? layout.engine.stickyHeight : 0
+      return max(0, visibleViewportHeight() - leadingControls)
+    }
+
     func clampedContentOffsetY(forVisibleTop visibleTop: CGFloat) -> CGFloat {
       let contentHeight =
         layout.engine.contentHeight > 0

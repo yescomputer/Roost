@@ -76,6 +76,10 @@
       return changed
     }
 
+    /// The section controls' height as the next rebuild places them. Item estimates are resolved
+    /// before that rebuild, while `engine.stickyHeight` still holds the previous value.
+    var plannedStickyHeight: CGFloat { stickyMeasuredHeight ?? 56 }
+
     func invalidateStickyMeasuredHeight() {
       stickyMeasuredHeight = nil
     }
@@ -233,15 +237,22 @@
         placement = .atTop
       }
 
+      // Estimates come from the controller, which reads this layout; resolve them before the
+      // mutating rebuild so no callback runs while `engine` is being written.
+      var heights: [TimelineListItemID: CGFloat] = [:]
+      heights.reserveCapacity(ids.count)
+      for id in ids {
+        heights[id] = heightCache.height(for: id, overrideEstimate: estimatedHeightOverride?(id))
+      }
       engine.rebuild(
         items: ids,
         modes: resolvedModes,
         width: width,
         gridMetrics: .mediaGrid,
         stickyPlacement: placement,
-        stickyHeight: stickyMeasuredHeight ?? 56
-      ) { [heightCache, estimatedHeightOverride] id in
-        heightCache.height(for: id, overrideEstimate: estimatedHeightOverride?(id))
+        stickyHeight: plannedStickyHeight
+      ) { [defaultHeight = heightCache.defaultEstimatedHeight] id in
+        heights[id] ?? defaultHeight
       }
       lastAppliedStickyTopInset = cv.adjustedContentInset.top
       needsFullRebuild = false

@@ -766,7 +766,7 @@
     func fillingViewportHeight() -> CGFloat {
       let leadingControls =
         layout.hasStickySectionControls && layout.stickyAfterItemID == nil
-        ? layout.engine.stickyHeight : 0
+        ? layout.plannedStickyHeight : 0
       return max(0, visibleViewportHeight() - leadingControls)
     }
 

@@ -88,8 +88,8 @@ struct ProfilePage: View {
   }
 
   /// The sections, then what orders or lays out the shown one at the row's trailing end, so the
-  /// list starts right under them. The trailing slot keeps one width in every section, so the
-  /// segments do not move when the section changes. Accessibility sizes stack the two.
+  /// list starts right under them. A section with neither gives the segments the whole row
+  /// rather than an empty slot. Accessibility sizes stack the two.
   @ViewBuilder private func controls(for feed: ProfileSection) -> some View {
     if dynamicType.isAccessibilitySize {
       VStack(alignment: .leading, spacing: 8) {
@@ -99,10 +99,10 @@ struct ProfilePage: View {
     } else {
       HStack(alignment: .center, spacing: 12) {
         picker.categoryPickerStyle().accessibilityIdentifier("profile-sections")
-        ZStack(alignment: .trailing) {
-          sortMenu.opacity(feed == .posts ? 1 : 0).allowsHitTesting(feed == .posts)
-            .accessibilityHidden(feed != .posts)
-          if feed == .media { mediaLayoutToggle }
+        switch feed {
+        case .posts: sortMenu
+        case .media: mediaLayoutToggle
+        default: EmptyView()
         }
       }
     }

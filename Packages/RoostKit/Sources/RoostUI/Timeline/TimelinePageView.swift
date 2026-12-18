@@ -102,10 +102,6 @@ public struct TimelinePageView: View {
   @Environment(\.readingDisplay.typography) var typography
   @Environment(\.readingDisplay.lineHeight) var readingLineHeight
   @State var retainedPreheatedPost: (post: PostRowModel, revision: UInt64)?
-  /// Measured height of the SwiftUI top status bar inset forwarded to the collection controller.
-  @State var topStatusBarHeight: CGFloat = 0
-  /// Measured height of the SwiftUI post-type filter banner inset forwarded to the collection controller.
-  @State var typeControlsBarHeight: CGFloat = 0
   /// Measured height of the SwiftUI bottom new-posts bar inset forwarded to the collection controller.
   @State var bottomNewPostsBarHeight: CGFloat = 0
   @State var scrollRequest: TimelineListScrollRequest?
@@ -353,12 +349,6 @@ public struct TimelinePageView: View {
           ReadingStyle.motion(reduced: reduceMotion),
           value: [hiddenPostTypes.isEmpty, readingPreferences?.writeFailed == true]
         )
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
-          let next = height.isFinite && height > 0.5 ? height : 0
-          if abs(typeControlsBarHeight - next) > 0.5 {
-            typeControlsBarHeight = next
-          }
-        }
       }
       if ownsNavigationChrome {
         inset.toolbarTitleMenu {

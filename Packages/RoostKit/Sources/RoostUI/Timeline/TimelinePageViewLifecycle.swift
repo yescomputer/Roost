@@ -68,12 +68,6 @@ extension TimelinePageView {
             model.cooldown.until != nil, model.historyWriteFailed, model.cacheWriteFailed,
           ]
         )
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
-          let next = height.isFinite && height > 0.5 ? height : 0
-          if abs(topStatusBarHeight - next) > 0.5 {
-            topStatusBarHeight = next
-          }
-        }
       }
       .refreshable {
         let previous = pageState?.lastRefresh?.startedAt
@@ -244,8 +238,6 @@ extension TimelinePageView {
           measurements.cachedListSnapshot = nil
         #endif
         scrollRequest = nil
-        topStatusBarHeight = 0
-        typeControlsBarHeight = 0
         bottomNewPostsBarHeight = 0
         retainedPreheatedPost = nil
         atTop = true

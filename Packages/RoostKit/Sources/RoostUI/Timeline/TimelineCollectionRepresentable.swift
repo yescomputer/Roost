@@ -316,7 +316,6 @@
     let pollPostRefresh: PollPostRefreshAction
     let replyOrderToken: String
     let extraTopInsetHeight: CGFloat
-    let topStatusInsetHeight: CGFloat
     let bottomStatusInsetHeight: CGFloat
     let initialFallbackAnchor: ViewportAnchor?
     let homeStripBridge: HomeStripBridge?
@@ -330,6 +329,8 @@
     let onVisibleEntriesChanged: @MainActor ([EntryIdentity]) -> Void
     let onAtTopChanged: @MainActor (Bool) -> Void
     let onReadingChromeHiddenChanged: @MainActor (Bool) -> Void
+    /// The bars over the list: it ignores the SwiftUI safe area, so it reserves them itself.
+    @Environment(\.readingDisplay.pageBars) private var pageBars
 
     func makeUIViewController(context: Context) -> TimelineCollectionViewController {
       let controller = TimelineCollectionViewController()
@@ -402,8 +403,9 @@
         galleryItem: galleryItem,
         refreshAction: context.environment.refresh,
         extraTopInsetHeight: extraTopInsetHeight,
-        topStatusInsetHeight: topStatusInsetHeight,
-        bottomStatusInsetHeight: bottomStatusInsetHeight,
+        // The page's own status bars and the segments or bars of the page holding it.
+        topStatusInsetHeight: pageBars.top,
+        bottomStatusInsetHeight: bottomStatusInsetHeight + pageBars.bottom,
         initialFallbackAnchor: initialFallbackAnchor,
         homeStripBridge: homeStripBridge,
         scrollRequest: scrollRequest,

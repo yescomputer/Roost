@@ -93,7 +93,7 @@ extension View {
   package func pageSegments<Segments: View>(@ViewBuilder _ segments: () -> Segments)
     -> some View
   {
-    safeAreaBar(edge: .top, spacing: 0) {
+    pageBar(edge: .top) {
       VStack(spacing: ReadingStyle.componentSpacing) { segments() }
         .padding(.vertical, ReadingStyle.componentSpacing)
     }
@@ -104,6 +104,51 @@ extension View {
   package func pageStatusBars<Bars: View>(edge: VerticalEdge, @ViewBuilder _ bars: () -> Bars)
     -> some View
   {
-    safeAreaBar(edge: edge, spacing: 0) { bars() }
+    pageBar(edge: edge, bars)
+  }
+
+  private func pageBar<Bars: View>(edge: VerticalEdge, @ViewBuilder _ bars: () -> Bars)
+    -> some View
+  {
+    modifier(PageBarModifier(edge: edge, bars: bars()))
+  }
+}
+
+/// The height of the `pageSegments` and `pageStatusBars` over a page's edges, added up from the
+/// outermost bar in. A SwiftUI list or scroll view keeps clear of them through the safe area;
+/// a timeline's `UICollectionView` ignores the SwiftUI safe area to reach under the system
+/// bars, so it takes these heights as `additionalSafeAreaInsets` instead and its first row
+/// starts under the bars, as with the navigation bar. They travel in `readingDisplay.pageBars`;
+/// a sheet or a pushed page presented from inside the content under the bars would inherit
+/// them, so pages are pushed from outside it (`stackedTimelineNavigation`) and sheets there
+/// never hold a timeline.
+package nonisolated struct PageBarInsets: Equatable, Sendable {
+  package var top: CGFloat = 0
+  package var bottom: CGFloat = 0
+  package init(top: CGFloat = 0, bottom: CGFloat = 0) {
+    self.top = top
+    self.bottom = bottom
+  }
+}
+
+private struct PageBarModifier<Bars: View>: ViewModifier {
+  let edge: VerticalEdge
+  let bars: Bars
+  @State private var height: CGFloat = 0
+
+  func body(content: Content) -> some View {
+    content
+      .transformEnvironment(\.readingDisplay) { display in
+        switch edge {
+        case .top: display.pageBars.top += height
+        case .bottom: display.pageBars.bottom += height
+        }
+      }
+      .safeAreaBar(edge: edge, spacing: 0) {
+        bars.onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { measured in
+          let next = measured.isFinite && measured > 0.5 ? measured : 0
+          if abs(height - next) > 0.5 { height = next }
+        }
+      }
   }
 }

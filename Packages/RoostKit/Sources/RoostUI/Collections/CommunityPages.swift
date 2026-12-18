@@ -103,7 +103,7 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
       }
       .pageSegments {
         // The posts' order is a menu at the end of the sections' row, not a second row of
-        // segments; its slot keeps one width so the segments stay put between sections.
+        // segments; the other sections give the segments the whole row.
         HStack(alignment: .center, spacing: ReadingStyle.cardInset) {
           Picker("Communities", selection: $section) {
             Text("Joined").tag(Section.joined)
@@ -112,20 +112,20 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
           }
           .categoryPickerStyle()
           .accessibilityIdentifier("communities-section")
-          Menu {
-            Picker("Sort posts", selection: $feedSort) {
-              Text("Latest").tag("recent")
-              Text("Trending").tag("trending")
+          if section == .posts {
+            Menu {
+              Picker("Sort posts", selection: $feedSort) {
+                Text("Latest").tag("recent")
+                Text("Trending").tag("trending")
+              }
+            } label: {
+              MenuValueLabel { Text(feedSort == "trending" ? "Trending" : "Latest") }
+                .font(.subheadline)
             }
-          } label: {
-            MenuValueLabel { Text(feedSort == "trending" ? "Trending" : "Latest") }
-              .font(.subheadline)
+            .fixedSize()
+            .accessibilityLabel(Text("Sort posts"))
+            .accessibilityIdentifier("communities-feed-sort")
           }
-          .fixedSize()
-          .opacity(section == .posts ? 1 : 0).allowsHitTesting(section == .posts)
-          .accessibilityHidden(section != .posts)
-          .accessibilityLabel(Text("Sort posts"))
-          .accessibilityIdentifier("communities-feed-sort")
         }
         .readingColumn()
         if section == .explore { topicChips }

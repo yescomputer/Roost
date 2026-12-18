@@ -181,7 +181,6 @@ extension TimelinePageView {
           pollPostRefresh: PollPostRefreshAction(reader: reader, owner: account),
           replyOrderToken: replyOrderToken,
           extraTopInsetHeight: extraTopInsetHeight,
-          topStatusInsetHeight: topStatusBarHeight + typeControlsBarHeight,
           bottomStatusInsetHeight: extraBottomInsetHeight + bottomNewPostsBarHeight,
           initialFallbackAnchor: initialFallbackAnchor,
           homeStripBridge: homeStripBridge,

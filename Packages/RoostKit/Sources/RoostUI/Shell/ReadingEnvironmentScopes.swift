@@ -21,6 +21,8 @@ package struct ReadingDisplayScope: Equatable {
   package var pageBackground: Color? = nil
   package var groupedSurface: Color? = nil
   package var mediaSize: MediaSize = .standard
+  /// The `pageSegments` and `pageStatusBars` over the page this view is in (`PageBarInsets`).
+  package var pageBars = PageBarInsets()
 
   package init(
     imageQuality: ImageQualityPreference = .auto,

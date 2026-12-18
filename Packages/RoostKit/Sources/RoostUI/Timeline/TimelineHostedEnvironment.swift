@@ -48,7 +48,11 @@
       replyOrderToken: String,
       dismissPage: @escaping @MainActor () -> Void
     ) {
-      self.readingDisplay = env.readingDisplay
+      var display = env.readingDisplay
+      // The bars over the page size the list, not its rows: a bar coming or going must not
+      // reconfigure every visible cell.
+      display.pageBars = PageBarInsets()
+      self.readingDisplay = display
       self.readingServices = env.readingServices
       self.postActions = env.postActions
       self.socialActions = env.socialActions

@@ -305,6 +305,9 @@ public final class TimelinePageModel {
   @ObservationIgnored var loadedContentOnly = false
   /// A reload asked for while the page was still opening; it runs once the snapshot is back.
   @ObservationIgnored var reloadWhenOpen = false
+  /// The opening read of a page that `opensAtLatest` shows the latest rows from the top, as a
+  /// refresh at the top does, until a refresh lands.
+  @ObservationIgnored var refreshShowsLatest = false
   @ObservationIgnored var requiredReadAfter: ContinuousClock.Instant?
   @ObservationIgnored var confirmedReadAfter: ContinuousClock.Instant?
   @ObservationIgnored var path = NetworkPathState.unknown
@@ -502,6 +505,7 @@ public final class TimelinePageModel {
     automaticRefreshBlocked = false
     loadedContentOnly = false
     reloadWhenOpen = false
+    refreshShowsLatest = false
     requiredReadAfter = nil
     confirmedReadAfter = nil
     cooldown.reset()
@@ -605,13 +609,22 @@ public final class TimelinePageModel {
       }
     }
   }
+  /// X search results rank the moment: the read that opens a search lands at the top of what X
+  /// returns now instead of holding the row an earlier visit left at the top. Held there, a
+  /// new first result scrolls the list by its height and the navigation bar folds away the
+  /// field that names the search.
+  nonisolated static func opensAtLatest(_ query: QueryIdentity) -> Bool {
+    query.timeline == .search
+  }
   func didRestore(_ cache: TimelineCacheState, token: UUID, refresh: Bool) {
     guard token == renderingID else { return }
     cacheState = cache
     phase = .ready
+    let opensAtLatest = binding.map { Self.opensAtLatest($0.query) } ?? false
     // A required reload can be queued either while visible or while covered. Returning
     // before restoration finishes must consume that intent even when the cache is fresh.
     if reloadWhenOpen || pendingRefresh != nil {
+      refreshShowsLatest = opensAtLatest
       let reason = reloadWhenOpen ? ReadReason.confirmation : (pendingRefresh ?? .confirmation)
       reloadWhenOpen = false
       pendingRefresh = sceneActive ? nil : reason
@@ -619,6 +632,7 @@ public final class TimelinePageModel {
       return
     }
     guard refresh, cache != .fresh else { return }
+    refreshShowsLatest = opensAtLatest
     let reason: ReadReason = cache == .stale ? .automatic : .initial
     if sceneActive { load(.refresh, reason: reason) } else { pendingRefresh = reason }
   }

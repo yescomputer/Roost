@@ -425,6 +425,7 @@ extension TimelinePageModel {
     let token = renderingID
     let generation = path.generation
     let viewport = viewportUpdate()
+    let showLatest = showLatest || (direction == .refresh && refreshShowsLatest)
     let readNotBefore: ContinuousClock.Instant? =
       reason == .confirmation ? (requiredReadAfter ?? .now) : requiredReadAfter
     let task = Task { @MainActor [weak self, reader] in
@@ -631,6 +632,7 @@ extension TimelinePageModel {
   func refreshed(_ token: UUID, notBefore: ContinuousClock.Instant?) {
     guard token == renderingID else { return }
     cacheState = .fresh
+    refreshShowsLatest = false
     if let notBefore { confirmedReadAfter = max(confirmedReadAfter ?? notBefore, notBefore) }
   }
 }

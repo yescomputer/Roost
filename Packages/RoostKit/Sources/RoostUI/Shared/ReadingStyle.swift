@@ -222,6 +222,15 @@ package enum ReadingStyle {
       ? .opacity : .scale(scale: insertionScale, anchor: anchor).combined(with: .opacity)
   }
   nonisolated static let insertionScale: CGFloat = 0.94
+  /// Floating glass that arrives or leaves on its own (a bottom notice card, the new-posts
+  /// capsule): the glass materializes, as the system's glass does (`glassEffectTransition`
+  /// `.materialize`, the default for glass outside a `FloatingGlassGroup`), so the view adds no
+  /// fade of its own: a fade over glass shows the posts behind through the card's words. It
+  /// slides in from `edge` with the transaction's `motion`; under Reduce Motion it only
+  /// materializes. Not for `.overMedia` glass, whose dim is not glass and would cut in.
+  package static func glassArrival(from edge: Edge, reduced: Bool) -> AnyTransition {
+    reduced ? .identity : .move(edge: edge)
+  }
   /// How long a load may take before anything says it is loading: a spinner, a skeleton or a
   /// "Saving…" subtitle then fades in (`fade`), so a quick load or save never flashes one. The
   /// launch page and the gallery's buffering spinner wait twice as long, since a cached launch

@@ -95,6 +95,9 @@
             path.addLine(to: CGPoint(x: selected.maxX, y: y))
           }
         }.stroke(.white.opacity(0.6), lineWidth: 0.5)
+          // The thirds show only while a finger moves the crop, as in Photos; they fade (the
+          // path itself follows the finger at once).
+          .animation(ReadingStyle.fade) { $0.opacity(dragging ? 1 : 0) }
       }
     }
 

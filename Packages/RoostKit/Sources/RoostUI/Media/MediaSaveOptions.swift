@@ -98,6 +98,12 @@ struct MediaSaveBanner: View {
     #endif
   }
   private var succeeded: Bool { !batch.running && batch.failedCount == 0 && batch.savedCount > 0 }
+  /// The result's symbol takes the spinner's place with the symbol Appear effect as its words
+  /// fade in; under Reduce Motion both only fade.
+  private var resultTransition: AnyTransition {
+    // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
+    unsafe reduceMotion ? .opacity : AnyTransition(.symbolEffect).combined(with: .opacity)
+  }
   var body: some View {
     // The same card as the other bottom notices, with the same wrapping of its actions.
     let tone: NoticeTone? =
@@ -119,12 +125,14 @@ struct MediaSaveBanner: View {
           } icon: {
             Image(systemName: NoticeTone.failure.symbol).foregroundStyle(NoticeTone.failure.color)
           }
+          .transition(resultTransition)
         } else if batch.savedCount > 0 {
           Label {
             Text("Saved to Photos")
           } icon: {
             Image(systemName: NoticeTone.success.symbol).foregroundStyle(NoticeTone.success.color)
           }
+          .transition(resultTransition)
         } else {
           Label("Save cancelled", systemImage: "xmark.circle")
         }

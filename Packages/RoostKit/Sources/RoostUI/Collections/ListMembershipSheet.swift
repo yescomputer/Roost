@@ -147,6 +147,7 @@ struct ListMembershipRequest: Identifiable {
             if let members = list.memberCount {
               ReadingCount(value: members, noun: .members).font(ReadingStyle.metadata)
                 .foregroundStyle(.secondary)
+                .rollingCount(members)
             }
           }
           Spacer()
@@ -175,15 +176,15 @@ struct ListMembershipRequest: Identifiable {
       ZStack {
         if let member {
           Image(systemName: member ? "checkmark.circle.fill" : "circle")
-            .contentTransition(.symbolEffect(.replace))
             .foregroundStyle(member ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
             .font(.title3)
+            .symbolSwap(member)
             .opacity(busy ? 0 : 1)
         }
         if busy { ProgressView().transition(.opacity) }
       }
       .animation(ReadingStyle.fade, value: busy)
-      .animation(ReadingStyle.fade, value: member)
+      .animation(ReadingStyle.fade, value: member == nil)
     }
   }
 #endif

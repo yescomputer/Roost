@@ -135,6 +135,8 @@ struct ProfilePage: View {
         systemImage: mediaGrid ? "list.bullet" : "square.grid.3x3"
       )
       .labelStyle(.iconOnly)
+      // The grid and list symbols replace each other as the layout changes.
+      .symbolSwap(mediaGrid)
       .minimumTapTarget()
     }.accessibilityIdentifier("profile-media-layout")
   }

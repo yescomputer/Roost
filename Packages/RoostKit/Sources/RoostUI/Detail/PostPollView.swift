@@ -155,8 +155,7 @@ struct PostPollView: View {
                   // The circle turns into the tick (`replace`) as the reader chooses.
                   Image(systemName: selection == choice.id ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(.tint)
-                    .contentTransition(.symbolEffect(.replace))
-                    .animation(ReadingStyle.motion(reduced: reduceMotion), value: selection)
+                    .symbolSwap(selection)
                   Text(verbatim: choice.label).font(typography.body)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)

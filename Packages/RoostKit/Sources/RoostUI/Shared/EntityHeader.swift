@@ -252,7 +252,9 @@ struct CountLink: View {
 
   private var label: some View {
     HStack(alignment: .firstTextBaseline, spacing: ReadingStyle.inlineGap) {
+      // A header shows one profile, list or community: its count rolls to a new value.
       ReadingCount(value: value).fontWeight(.semibold).foregroundStyle(.primary)
+        .rollingCount(value)
       noun.foregroundStyle(.secondary)
     }
     .font(.subheadline)

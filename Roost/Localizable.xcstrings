@@ -132,9 +132,21 @@
     "%lld new posts": {
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld new posts"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new post"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new posts"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -365,22 +377,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lldp MP4"
-          }
-        }
-      }
-    },
-    "1 new post": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 new post"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1 条新帖"
           }
         }
       }

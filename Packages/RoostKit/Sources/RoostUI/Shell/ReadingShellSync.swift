@@ -248,15 +248,15 @@
             ZStack {
               if let key {
                 // A notice arriving or leaving slides with the card; one notice replacing
-                // another (a like's failure, then a follow's; a failure turning unknown) fades
-                // in its place, so two cards never pass each other.
+                // another (a like's failure, then a follow's; a failure turning unknown) turns
+                // into it in its place, so two cards never pass each other. The glass
+                // materializes and dissolves rather than fading (`glassArrival`).
                 ZStack {
                   notice
                     .id(key)
-                    .transition(.opacity.animation(ReadingStyle.fade))
+                    .transition(.identity)
                 }
-                .transition(
-                  unsafe reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                .transition(ReadingStyle.glassArrival(from: .bottom, reduced: reduceMotion))
               }
             }
             // Each banner taps once by its tone as it arrives (`NoticeCardLayout`).

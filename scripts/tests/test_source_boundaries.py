@@ -603,6 +603,7 @@ let package = Package(
             ('UIView.animate(ReadingStyle.motion) {}; usingSpringWithDamping: 1\n', r'bare UIKit spring'),
             ('transition.duration = 0.2\n', r'bare Core Animation duration'),
             ('withAnimation(.default) { x = 1 }\n', r'animation outside ReadingStyle'),
+            ('withAnimation { x = 1 }\n', r'system default'),
             ('let a = Animation.easeInOut(duration: 0.2)\n', r'animation outside ReadingStyle'),
             ('v.animation(nil, value: x)\n', r'\.animation\(nil\)'),
             ('withAnimation(ReadingStyle.motion) { x = 1 }\n', r'without Reduce Motion'),

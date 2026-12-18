@@ -203,10 +203,12 @@ extension TimelinePostView {
     }
   }
 
-  /// The number reads in the primary colour and the noun stays quiet, as on X.
+  /// The number reads in the primary colour and the noun stays quiet, as on X. The detail shows
+  /// one post, so a like or repost of it rolls its count as the action bar's does.
   func countLabel(_ value: Int, title: String) -> some View {
     HStack(spacing: PostRowMetrics.metadataCountSpacing) {
       ReadingCount(value: value).fontWeight(.semibold).foregroundStyle(.primary)
+        .rollingCount(value)
       Text(verbatim: title)
     }
   }

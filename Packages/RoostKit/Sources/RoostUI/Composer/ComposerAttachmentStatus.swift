@@ -141,6 +141,7 @@ public nonisolated enum ComposerAttachmentUploadState: Sendable, Equatable {
   struct ComposerAttachmentThumbnailStatusOverlay: View {
     let state: ComposerAttachmentUploadState
     let attachmentID: UUID
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
       Group {
@@ -159,7 +160,8 @@ public nonisolated enum ComposerAttachmentUploadState: Sendable, Equatable {
             .font(.caption.weight(.semibold))
             .padding(MediaBadgeMetrics.symbolPadding)
             .mediaBadge(in: Circle())
-            .transition(.scale.combined(with: .opacity))
+            // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
+            .transition(unsafe reduceMotion ? .opacity : .scale.combined(with: .opacity))
         case .failed:
           Image(systemName: "exclamationmark")
             .font(.caption.weight(.bold))
@@ -182,8 +184,7 @@ public nonisolated enum ComposerAttachmentUploadState: Sendable, Equatable {
     }
 
     private func percentage(_ value: Int) -> some View {
-      Text(verbatim: "\(value)%").mediaBadgeLabel()
-        .contentTransition(.numericText(value: Double(value)))
+      Text(verbatim: "\(value)%").mediaBadgeLabel().rollingCount(value)
     }
 
     static func statusText(for state: ComposerAttachmentUploadState) -> String? {

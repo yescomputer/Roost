@@ -277,6 +277,7 @@
           Image(systemName: source.pinnedToHome ? "pin.slash" : "pin")
             .font(.body)
             .foregroundStyle(readingAccent)
+            .symbolSwap(source.pinnedToHome)
             .minimumTapTarget()
         }
         .buttonStyle(.borderless)

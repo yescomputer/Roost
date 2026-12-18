@@ -78,7 +78,8 @@
         Text("Reply").hidden()
         Text("Schedule").hidden()
         Text("Continue").hidden()
-        Text(title)
+        // Post and Schedule fade into each other in the width kept for the longest.
+        Text(title).contentTransition(.opacity).animation(ReadingStyle.fade, value: title)
       }.fixedSize()
     }
   }

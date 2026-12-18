@@ -63,19 +63,22 @@ import SwiftUI
           }
         }
         .overlay {
-          if model.items.isEmpty {
-            if model.loading {
-              PageState(loading: Text("Loading…")).accessibilityIdentifier("composer-gif-loading")
-            } else if model.failed {
-              PageState(
-                failure: Text("GIFs could not be read."),
-                retry: RetryAction { Task { await model.loadCategory() } }
-              ).accessibilityIdentifier("composer-gif-failed")
-            } else {
-              PageState(empty: Text("No GIFs found"), systemImage: "magnifyingglass")
-                .accessibilityIdentifier("composer-gif-empty")
+          ZStack {
+            if model.items.isEmpty {
+              if model.loading {
+                PageState(loading: Text("Loading…")).accessibilityIdentifier("composer-gif-loading")
+              } else if model.failed {
+                PageState(
+                  failure: Text("GIFs could not be read."),
+                  retry: RetryAction { Task { await model.loadCategory() } }
+                ).accessibilityIdentifier("composer-gif-failed")
+              } else {
+                PageState(empty: Text("No GIFs found"), systemImage: "magnifyingglass")
+                  .accessibilityIdentifier("composer-gif-empty")
+              }
             }
           }
+          .pageStateFade([model.items.isEmpty, model.loading, model.failed])
         }
         .searchable(
           text: Binding(get: { model.query }, set: { model.search($0) }),

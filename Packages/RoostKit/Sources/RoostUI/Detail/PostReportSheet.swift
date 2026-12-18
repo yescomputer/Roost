@@ -51,15 +51,18 @@
             // The page's own state covers it instead of pushing it down.
             ReportPostWebView(controller: controller)
               .overlay {
-                if controller.state.failed {
-                  PageState(
-                    failure: Text("The official report page could not be loaded."), retry: retry
-                  )
-                  .background(.background)
-                  .accessibilityIdentifier("post-report-failed")
-                } else if controller.state.loading {
-                  ProgressView()
+                ZStack {
+                  if controller.state.failed {
+                    PageState(
+                      failure: Text("The official report page could not be loaded."), retry: retry
+                    )
+                    .background(.background)
+                    .accessibilityIdentifier("post-report-failed")
+                  } else if controller.state.loading {
+                    ProgressView().loadingReveal()
+                  }
                 }
+                .pageStateFade([controller.state.failed, controller.state.loading])
               }
           } else if failed {
             PageState(
@@ -72,6 +75,7 @@
           }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .pageStateFade([controller == nil, failed])
         // How to report stays over the page as X's own page scrolls under it.
         .pageStatusBars(edge: .top) {
           PageStatusBar(

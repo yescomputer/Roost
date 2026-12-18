@@ -288,6 +288,7 @@
             if model.isRunning || !model.group.confirmed.isEmpty {
               Text("\(confirmedCount) of \(model.group.items.count) posted")
                 .font(.footnote).foregroundStyle(.secondary)
+                .rollingCount(confirmedCount)
                 .accessibilityIdentifier("thread-progress")
             }
             if !recoversCurrentPart { status }

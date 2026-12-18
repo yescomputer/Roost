@@ -148,6 +148,9 @@ struct TimelinePostView: View {
   func revealMediaWarning(byReader: Bool = true) {
     if let activeRowState, let postStateKey {
       activeRowState.setMediaWarningRevealed(true, for: postStateKey, byReader: byReader)
+    } else if byReader {
+      // Outside a list nothing else moves for it: the media takes the mask's place with motion.
+      withAnimation(ReadingStyle.motion(reduced: reduceMotion)) { localRevealedMediaWarning = true }
     } else {
       localRevealedMediaWarning = true
     }

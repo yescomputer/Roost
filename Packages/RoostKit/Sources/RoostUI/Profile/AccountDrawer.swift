@@ -126,8 +126,15 @@
         .accessibilityElement(children: .combine)
         if user?.posts != nil || user?.following != nil || user?.followers != nil {
           counts
+        } else if user == nil {
+          // The counts' line is kept until the profile is known, so they fade in where they
+          // belong instead of pushing the rows down.
+          CountRow { CountLink(value: 0, noun: Text("Following")) }.hidden()
+            .accessibilityHidden(true)
         }
       }
+      // A profile read for the first time fades its name and counts in.
+      .animation(ReadingStyle.fade, value: user == nil)
     }
 
     /// Up to two other accounts, one tap from switching, then the account panel, where
@@ -255,10 +262,15 @@
           action: openDrafts
         ) {
           // How many are waiting, as Settings shows a value beside its row.
-          if let draftCount, draftCount > 0 {
-            Text(draftCount, format: .number).monospacedDigit().foregroundStyle(.secondary)
-              .accessibilityIdentifier("me-drafts-count")
+          // It fades in when first counted, then rolls as drafts come and go.
+          ZStack {
+            if let draftCount, draftCount > 0 {
+              Text(draftCount, format: .number).monospacedDigit().foregroundStyle(.secondary)
+                .rollingCount(draftCount)
+                .accessibilityIdentifier("me-drafts-count")
+            }
           }
+          .animation(ReadingStyle.fade, value: (draftCount ?? 0) > 0)
         }
         .accessibilityIdentifier("me-drafts")
       } else {
@@ -266,7 +278,10 @@
           verbatim: appTabTitleString(tab), systemImage: appTabSystemImage(tab),
           action: { open(tab.fallbackRoute) }
         ) {
-          if tab == .notifications, unreadNotifications { UnreadDot() }
+          ZStack {
+            if tab == .notifications, unreadNotifications { UnreadDot() }
+          }
+          .animation(ReadingStyle.fade, value: unreadNotifications)
         }
         .accessibilityValue(
           tab == .notifications && unreadNotifications ? Text("New") : Text(verbatim: "")

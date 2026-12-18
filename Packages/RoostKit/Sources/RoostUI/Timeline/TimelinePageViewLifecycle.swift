@@ -636,11 +636,8 @@ private struct TimelineNewPostsOverlay: View {
           jumpToNewPosts()
         } label: {
           Label {
-            if model.newPostCount == 1 {
-              Text("1 new post")
-            } else {
-              Text("\(model.newPostCount) new posts")
-            }
+            // One text, so a count that grows while the capsule shows rolls to the new number.
+            Text("\(model.newPostCount) new posts").rollingCount(model.newPostCount)
           } icon: {
             Image(systemName: "arrow.up")
           }
@@ -660,8 +657,8 @@ private struct TimelineNewPostsOverlay: View {
         .padding(.horizontal, ReadingStyle.pageInset)
         .padding(.vertical, ReadingStyle.columnSpacing)
         .frame(maxWidth: .infinity)
-        // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
-        .transition(unsafe reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+        // The capsule's glass materializes as it slides in (`glassArrival`), with no fade.
+        .transition(ReadingStyle.glassArrival(from: .bottom, reduced: reduceMotion))
       }
     }
     .animation(ReadingStyle.motion(reduced: reduceMotion), value: showsNewPostsNotice)

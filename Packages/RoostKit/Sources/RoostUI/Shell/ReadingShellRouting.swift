@@ -211,12 +211,16 @@
           loaded: avatar.picture
         )
         .overlay(alignment: .topTrailing) {
-          if marked {
-            // A ring of the page's colour parts the dot from the picture under it.
-            UnreadDot(diameter: 10)
-              .padding(1.5).background(.background, in: Circle())
-              .offset(x: 2, y: -2)
+          // The dot fades in and out; it says something arrived, nothing moves for it.
+          ZStack {
+            if marked {
+              // A ring of the page's colour parts the dot from the picture under it.
+              UnreadDot(diameter: 10)
+                .padding(1.5).background(.background, in: Circle())
+                .offset(x: 2, y: -2)
+            }
           }
+          .animation(ReadingStyle.fade, value: marked)
         }
       }
       .buttonStyle(.plain).accessibilityLabel(Text("Profile and settings"))

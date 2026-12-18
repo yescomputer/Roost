@@ -231,17 +231,22 @@ private struct PostAnalyticsState: View {
   let model: PostAnalyticsModel
   let retry: RetryAction
   var body: some View {
-    if let value = model.value {
-      if value.metrics.isEmpty {
-        PageState(empty: Text("No analytics data yet"), systemImage: "chart.bar")
-          .accessibilityIdentifier("post-analytics-empty")
+    ZStack {
+      if let value = model.value {
+        if value.metrics.isEmpty {
+          PageState(empty: Text("No analytics data yet"), systemImage: "chart.bar")
+            .accessibilityIdentifier("post-analytics-empty")
+        }
+      } else if model.failed {
+        PageState(failure: Text("Could not read post analytics."), retry: retry)
+          .accessibilityIdentifier("post-analytics-failed")
+      } else if model.loading {
+        PageState(loading: Text("Loading…")).accessibilityIdentifier("post-analytics-loading")
       }
-    } else if model.failed {
-      PageState(failure: Text("Could not read post analytics."), retry: retry)
-        .accessibilityIdentifier("post-analytics-failed")
-    } else if model.loading {
-      PageState(loading: Text("Loading…")).accessibilityIdentifier("post-analytics-loading")
     }
+    .pageStateFade([
+      model.value == nil, model.value?.metrics.isEmpty == true, model.failed, model.loading,
+    ])
   }
 }
 

@@ -151,10 +151,22 @@ struct ArticleReadingPageToolbar: ViewModifier {
   let navigation: ArticleNavigation?
   @Environment(\.readingServices.preferences) private var preferences
   @State private var renderCacheBox = LazyStateBox<ArticleBlockRenderCache>()
+  /// Whether the tools show: set at once for an article already read, and with `fade` when its
+  /// text arrives while the page is open, so the tools fade into the bar instead of popping in.
+  @State private var toolsShown: Bool
+
+  init(article: ArticlePreview?, scrollScope: ArticleScrollScope?, navigation: ArticleNavigation?) {
+    self.article = article
+    self.scrollScope = scrollScope
+    self.navigation = navigation
+    _toolsShown = State(initialValue: article?.body != nil)
+  }
 
   func body(content: Content) -> some View {
     content.toolbar {
-      if let article, article.body != nil, let preferences, preferences.canWrite(.textSize) {
+      if toolsShown, let article, article.body != nil, let preferences,
+        preferences.canWrite(.textSize)
+      {
         ToolbarItem(placement: .primaryAction) {
           Menu {
             Picker(
@@ -176,7 +188,7 @@ struct ArticleReadingPageToolbar: ViewModifier {
           .accessibilityIdentifier("article-text-size")
         }
       }
-      if let article, article.body != nil, let scrollScope, let navigation {
+      if toolsShown, let article, article.body != nil, let scrollScope, let navigation {
         ToolbarItem(placement: .primaryAction) {
           let headings = renderCacheBox.value.outline(for: article).headings
           let makeAnchor: (ArticleScrollTarget) -> ArticleScrollAnchor = {
@@ -201,6 +213,9 @@ struct ArticleReadingPageToolbar: ViewModifier {
           }
         }
       }
+    }
+    .onChange(of: article?.body != nil) { _, hasBody in
+      withAnimation(ReadingStyle.fade) { toolsShown = hasBody }
     }
   }
 }

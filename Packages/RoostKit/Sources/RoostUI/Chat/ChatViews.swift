@@ -91,20 +91,24 @@ struct ChatInboxView: View {
       }
     }
     .overlay {
-      // With nothing else to show, the inbox's state is the page.
-      if model.keyringState != .locked, model.conversations.isEmpty, model.requests.isEmpty,
-        model.error == nil
-      {
-        if model.loadingInbox {
-          PageState(loading: Text("Loading messages…"))
-        } else {
-          PageState(
-            empty: Text("No messages yet"), systemImage: "envelope",
-            description: Text("Conversations on X appear here.")
-          )
-          .accessibilityIdentifier("chat-empty")
+      // With nothing else to show, the inbox's state is the page; loading fades into empty.
+      let shown =
+        model.keyringState != .locked && model.conversations.isEmpty && model.requests.isEmpty
+        && model.error == nil
+      ZStack {
+        if shown {
+          if model.loadingInbox {
+            PageState(loading: Text("Loading messages…"))
+          } else {
+            PageState(
+              empty: Text("No messages yet"), systemImage: "envelope",
+              description: Text("Conversations on X appear here.")
+            )
+            .accessibilityIdentifier("chat-empty")
+          }
         }
       }
+      .pageStateFade([shown, model.loadingInbox])
     }
     .pageStatusBars(edge: .top) {
       if model.pendingSharedMessageText != nil {
@@ -432,17 +436,22 @@ struct ChatConversationView: View {
     .defaultScrollAnchor(.bottom, for: .sizeChanges)
     .scrollDismissesKeyboard(.interactively)
     .overlay {
-      if messages.isEmpty, pendingItems.isEmpty, model.error == nil {
-        if model.loadingConversationIDs.contains(conversationID) {
-          PageState(loading: Text("Loading conversation…"))
-        } else {
-          PageState(
-            empty: Text("No messages in this conversation"),
-            systemImage: "bubble.left.and.bubble.right"
-          )
-          .accessibilityIdentifier("chat-conversation-empty")
+      let shown = messages.isEmpty && pendingItems.isEmpty && model.error == nil
+      let loading = model.loadingConversationIDs.contains(conversationID)
+      ZStack {
+        if shown {
+          if loading {
+            PageState(loading: Text("Loading conversation…"))
+          } else {
+            PageState(
+              empty: Text("No messages in this conversation"),
+              systemImage: "bubble.left.and.bubble.right"
+            )
+            .accessibilityIdentifier("chat-conversation-empty")
+          }
         }
       }
+      .pageStateFade([shown, loading])
     }
     .refreshable { await model.loadConversation(conversationID) }
     .safeAreaBar(edge: .bottom, spacing: 0) { composer }
@@ -477,8 +486,10 @@ struct ChatConversationView: View {
           // its message in place. Messages that arrive are just there.
           // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
           .transition(
-            unsafe .asymmetric(
-              insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
+            unsafe reduceMotion
+              ? .opacity
+              : .asymmetric(
+                insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
       }
     }
     // Only the reader's own sends move: a send starting, and a send turning into its message.

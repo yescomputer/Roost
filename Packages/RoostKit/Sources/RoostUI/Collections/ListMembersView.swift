@@ -249,7 +249,13 @@ import SwiftUI
         LazyVStack(alignment: .leading, spacing: 0) {
           LocalRequestCooldownNotice(cooldown: model.cooldown).readingColumn()
           if visible.isEmpty {
-            resultStatus(empty: true).containerRelativeFrame(.vertical)
+            // With no one to show, its state is the page: loading, failed and empty fade.
+            ZStack { resultStatus(empty: true) }
+              .pageStateFade([
+                model.phase == .opening || model.state?.loads[.refresh].isLoading == true,
+                failedRead || model.phase == .failed,
+              ])
+              .containerRelativeFrame(.vertical)
           } else {
             resultStatus(empty: false)
           }

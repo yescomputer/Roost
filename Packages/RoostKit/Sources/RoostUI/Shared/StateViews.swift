@@ -141,6 +141,9 @@ package struct InlineState: View {
           message
         }
         .accessibilityElement(children: .combine)
+        // A list's footer keeps its row from the start and fades in only for a slow load, as
+        // a page's spinner does.
+        .loadingReveal()
       case .empty:
         message
       case .failure(let retry):
@@ -269,6 +272,21 @@ extension View {
       .accessibilityHidden(!selected)
   }
 
+  /// A count shown in place (new posts waiting, a profile's followers, a list's members, an
+  /// upload's percentage) rolls its digits to the next value of the same thing, with `motion`
+  /// keyed on `value`; under Reduce Motion the number fades into the next. A count that moves
+  /// to another item (a reused row) must not use it: the row would roll from someone else's.
+  func rollingCount(_ value: some BinaryInteger) -> some View {
+    modifier(RollingCount(value: Double(value)))
+  }
+
+  /// A symbol that names a state the reader switches (grid or list, pinned or not, play or
+  /// pause) is replaced with the symbol Replace effect when `state` changes, keyed on it;
+  /// under Reduce Motion the symbols fade. Not for a symbol a refresh or a reused row changes.
+  func symbolSwap(_ state: some Equatable) -> some View {
+    modifier(SymbolSwap(state: state))
+  }
+
   /// What says something is loading (a spinner, a skeleton): hidden for `delay`, then it fades
   /// in, so a quick load never flashes it. Its place is kept from the start, so nothing moves
   /// when it shows.
@@ -281,6 +299,26 @@ extension View {
   /// an editor's "Draft saved", takes the subtitle once it is done.
   func savingStatus(_ saving: Bool, saved: Text? = nil) -> some View {
     modifier(SavingStatus(saving: saving, saved: saved))
+  }
+}
+
+private struct RollingCount: ViewModifier {
+  let value: Double
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  func body(content: Content) -> some View {
+    content
+      .contentTransition(reduceMotion ? .opacity : .numericText(value: value))
+      .animation(ReadingStyle.motion(reduced: reduceMotion), value: value)
+  }
+}
+
+private struct SymbolSwap<Value: Equatable>: ViewModifier {
+  let state: Value
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  func body(content: Content) -> some View {
+    content
+      .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+      .animation(ReadingStyle.motion(reduced: reduceMotion), value: state)
   }
 }
 

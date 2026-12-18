@@ -767,6 +767,10 @@ MOTION_RULES = (
         'an animation outside ReadingStyle; use ReadingStyle.motion(reduced:), fade, press or scroll(reduced:)',
     ),
     (
+        re.compile(r'\bwithAnimation\s*(?:\{|\(\s*\))'),
+        'withAnimation with the system default; use ReadingStyle.motion(reduced:), fade, press or scroll(reduced:)',
+    ),
+    (
         re.compile(r'\bAnimation\s*\.\s*' + _ANIMATION_CURVES),
         'an animation outside ReadingStyle; use ReadingStyle.motion(reduced:), fade, press or scroll(reduced:)',
     ),

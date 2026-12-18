@@ -353,8 +353,7 @@ struct MediaGalleryView: View {
             .font(.subheadline).monospacedDigit().foregroundStyle(.white).frame(
               minHeight: ReadingStyle.minimumTap
             )
-            .contentTransition(.numericText(value: Double(item.index)))
-            .animation(ReadingStyle.motion(reduced: reduceMotion), value: item.index)
+            .rollingCount(item.index)
             .accessibilityLabel(Text("\(item.index + 1) of \(item.collection.count)"))
         }
         .accessibilityShowsLargeContentViewer()

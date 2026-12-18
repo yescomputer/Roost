@@ -70,6 +70,7 @@ struct SpaceListeningView: View {
           .accessibilityIdentifier("space-unavailable")
         }
       }
+      .pageStateFade([model.loading, model.space == nil])
       .padding(.vertical, 16)
       .readingColumn()
     }
@@ -176,6 +177,7 @@ struct BroadcastListeningView: View {
           .accessibilityIdentifier("broadcast-unavailable")
         }
       }
+      .pageStateFade([model.player.loading, model.player.broadcast == nil])
       .padding(.vertical, 16)
       .readingColumn()
     }
@@ -257,6 +259,7 @@ private struct SpaceTransportControls: View {
             isRunning ? "Pause" : "Listen",
             systemImage: isRunning ? "pause.fill" : "play.fill"
           )
+          .symbolSwap(isRunning)
         }
         .buttonStyle(.borderedProminent)
         .accessibilityIdentifier("space-play-pause")

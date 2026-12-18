@@ -111,11 +111,19 @@ private actor SearchFieldStubImages: ImageLoading {
         List { Text(verbatim: "Idle") }
       }
     }
+    .animation(
+      SearchPage.contentAnimation(showingResults: state.selection != nil),
+      value: state.selection != nil
+    )
     .pageSegments {
       if state.presented || state.selection != nil {
         Text(verbatim: "Segments").frame(maxWidth: .infinity, minHeight: 32)
+          .transition(.opacity)
       }
     }
+    .animation(
+      ReadingStyle.motion(reduced: false), value: state.presented || state.selection != nil
+    )
     .stackedTimelineNavigation(query: state.selection?.query, account: account)
     .searchable(text: $state.text, isPresented: $state.presented, prompt: "Search")
     .toolbar {
@@ -227,8 +235,11 @@ struct SearchFieldAfterSubmitTests {
   }
 
   private func endSearch(_ state: SearchFieldHostState) async throws {
-    state.selection = nil
-    state.text = ""
+    // As `SearchPage.endSearch`: the results leave at once, under no animation.
+    SearchPage.withoutAnimation {
+      state.selection = nil
+      state.text = ""
+    }
     for _ in 0..<12 { try await nextNativeFrame() }
   }
 

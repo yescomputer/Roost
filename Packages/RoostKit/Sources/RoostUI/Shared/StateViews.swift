@@ -257,6 +257,18 @@ extension View {
     animation(ReadingStyle.fade, value: phase)
   }
 
+  /// One of the pages a stack keeps mounted (Home's timelines, a search's result types), shown
+  /// while `selected`. The page left fades out over the one chosen, which shows at once: a page
+  /// still opening is not a sudden blank while its skeleton waits, and a kept page does not dip
+  /// through the background.
+  func keptPage(selected: Bool) -> some View {
+    opacity(selected ? 1 : 0)
+      .animation(selected ? nil : ReadingStyle.fade, value: selected)
+      .zIndex(selected ? 0 : 1)
+      .allowsHitTesting(selected)
+      .accessibilityHidden(!selected)
+  }
+
   /// What says something is loading (a spinner, a skeleton): hidden for `delay`, then it fades
   /// in, so a quick load never flashes it. Its place is kept from the start, so nothing moves
   /// when it shows.

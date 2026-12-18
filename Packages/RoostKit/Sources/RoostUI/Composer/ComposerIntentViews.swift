@@ -103,22 +103,26 @@ import SwiftUI
     @State private var presentation = ImagePresentation()
 
     var body: some View {
-      Group {
+      // As every remote picture: a quiet placeholder while it loads, no spinner per tile, and
+      // a picture that came over the network fades in.
+      ZStack {
+        Rectangle().fill(ReadingStyle.placeholderFill)
+          .overlay {
+            if presentation.phase == .failed {
+              Image(systemName: "photo").foregroundStyle(.secondary)
+            }
+          }
         if let image = presentation.image {
           Image(decorative: image.decoded.image, scale: 1)
             .resizable()
             .scaledToFill()
-        } else {
-          Rectangle().fill(ReadingStyle.placeholderFill)
-            .overlay {
-              if presentation.phase == .failed {
-                Image(systemName: "photo").foregroundStyle(.secondary)
-              } else {
-                ProgressView()
-              }
-            }
+            .transition(.opacity)
         }
       }
+      .animation(
+        presentation.image?.source == .network ? ReadingStyle.fade : nil,
+        value: presentation.image != nil
+      )
       .clipped()
       .task(id: url) {
         guard let resource = try? ImageVariantResolver.resolve(url) else {

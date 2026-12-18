@@ -285,6 +285,68 @@ private actor ToggleFailThreadStore: ThreadDraftStoring {
     #expect(add.maxY <= tools.minY + 0.5)
   }
 
+  /// The tools keep their place as the text nears the limit: the count's number appearing
+  /// (within 20 of the limit) must not fold the regular tools into the "+" menu on a narrow
+  /// phone (375 pt), nor unfold them.
+  @Test(
+    .timeLimit(.minutes(1)),
+    arguments: [375.0, 402.0, 440.0], ["en", "zh-Hans"]) @MainActor
+  func toolsKeepTheirLayoutWhenTheCountShowsItsNumber(width: Double, language: String)
+    async throws
+  {
+    let owner = AccountRef(id: AccountID(userID: "tools-width-test"), sessionGeneration: 1)
+    let database = try await PersistenceActor.open(inMemory: true)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let drafts = DraftStore(persistence: database)
+    let attachments = AttachmentStore(root: root)
+    let publishing = PublishCoordinator(
+      drafts: drafts, attachments: attachments,
+      uploader: MediaUploader(
+        commands: StubUploadCommands(), policy: try ProcessingWaitPolicy(),
+        scratch: root.appendingPathComponent("segments")),
+      publisher: StubPublisher(),
+      category: { _, _ in "tweet_image" }, threadDrafts: ThreadDraftStore(persistence: database),
+      threadMediaPolicy: .ordinary)
+    let model = ComposerModel(
+      owner: owner, drafts: drafts, attachments: attachments, publishing: publishing)
+    model.text = String(repeating: "a", count: 100)
+
+    let box = FrameCaptureBox()
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previous = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    let host = UIHostingController(
+      rootView: ComposerView(model: model)
+        .frame(width: width, height: 700)
+        .fixedSize()
+        .environment(\.locale, Locale(identifier: language))
+        .environment(\.dynamicTypeSize, .large)
+        .onPreferenceChange(ComposerRenderedFramesKey.self) { box.frames = $0 })
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+      previous?.makeKey()
+    }
+
+    try await waitForNativeFrame { box.frames["composer-insert-tools"]?.first != nil }
+    for _ in 0..<6 { try await nextNativeFrame() }
+    // Measured on iOS 27: none of these widths folds the tools, with or without the number.
+    let folded = box.frames["composer-add-menu"]?.first != nil
+
+    // 270 of 280: the count now shows "10" beside its ring.
+    model.text = String(repeating: "a", count: 270)
+    for _ in 0..<12 { try await nextNativeFrame() }
+    #expect((box.frames["composer-add-menu"]?.first != nil) == folded)
+    model.text = String(repeating: "a", count: 300)
+    for _ in 0..<12 { try await nextNativeFrame() }
+    #expect((box.frames["composer-add-menu"]?.first != nil) == folded)
+  }
+
   @Test func threadFooterRevealAnchorHandlesTightKeyboardTallEditAndAccessibilitySizes() {
     let keyboardViewport = 170.0...550.0
     let editViewport = 120.0...870.0

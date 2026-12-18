@@ -17,8 +17,20 @@
     let editable: Bool
     /// Reports which part has the keyboard, so the tools count that part.
     let focusChanged: (UUID, Bool) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The part "Add to thread…" just added: it takes the keyboard when it arrives and is then
+    /// brought into view above it, as in the thread editor.
+    @State private var addedPart: UUID?
 
     var body: some View {
+      ScrollViewReader { proxy in
+        VStack(alignment: .leading, spacing: 0) {
+          parts(proxy: proxy)
+        }
+      }
+    }
+
+    @ViewBuilder private func parts(proxy: ScrollViewProxy) -> some View {
       ForEach(Array(zip(partIDs, parts.indices)), id: \.0) { partID, index in
         ComposerThreadColumn(owner: owner) {
           ComposerThreadTitle(owner: owner) {
@@ -27,8 +39,12 @@
               guard values.indices.contains(index), partIDs.indices.contains(index)
               else { return }
               values.remove(at: index)
-              partIDs.remove(at: index)
-              content.fields["thread_tweets"] = .array(values)
+              // The part leaves in place and the rest close up behind it.
+              withAnimation(ReadingStyle.motion(reduced: reduceMotion)) {
+                partIDs.remove(at: index)
+                content.fields["thread_tweets"] = .array(values)
+              }
+              if addedPart == partID { addedPart = nil }
             } label: {
               Label("Remove post", systemImage: "xmark.circle.fill").labelStyle(.iconOnly)
                 .symbolRenderingMode(.hierarchical).foregroundStyle(.secondary)
@@ -55,16 +71,29 @@
                 content.fields["thread_tweets"] = .array(values)
               }),
             identifier: "unsent-thread-text-\(index)",
+            focusesOnAppear: partID == addedPart,
             focusChanged: { focusChanged(partID, $0) }
           )
           .disabled(!editable)
         }
+        .id(partID)
+        .transition(.opacity)
       }
       ComposerAddToThreadRow(owner: owner) {
         var values = content.fields["thread_tweets"]?.arrayValue ?? []
         values.append(.object(["status": .string(""), "media_ids": .array([])]))
-        partIDs.append(UUID())
-        content.fields["thread_tweets"] = .array(values)
+        let added = UUID()
+        addedPart = added
+        withAnimation(ReadingStyle.motion(reduced: reduceMotion)) {
+          partIDs.append(added)
+          content.fields["thread_tweets"] = .array(values)
+        }
+        Task { @MainActor in
+          // The keyboard comes up in the new part first; the part then moves once, above it.
+          try? await Task.sleep(for: .milliseconds(250))
+          guard addedPart == added else { return }
+          withAnimation(ReadingStyle.scroll(reduced: reduceMotion)) { proxy.scrollTo(added) }
+        }
       }
       .disabled(
         !editable || content.replyTo != nil || content.quoteURL != nil || parts.count >= 24

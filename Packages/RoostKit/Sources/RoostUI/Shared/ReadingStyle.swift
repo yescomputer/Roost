@@ -213,6 +213,15 @@ package enum ReadingStyle {
   /// shrinking a little: quicker than `motion`, so the press keeps up with the finger. Reduce
   /// Motion leaves the press out.
   package static let press = Animation.easeOut(duration: 0.1)
+  /// Something the person adds to or removes from what they are writing (an attachment, a poll
+  /// choice): it grows from `insertionScale` as it fades in, with `motion`; under Reduce Motion
+  /// it only fades.
+  package static func insertion(reduced: Bool, anchor: UnitPoint = .center) -> AnyTransition {
+    // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
+    unsafe reduced
+      ? .opacity : .scale(scale: insertionScale, anchor: anchor).combined(with: .opacity)
+  }
+  nonisolated static let insertionScale: CGFloat = 0.94
   /// How long a load may take before anything says it is loading: a spinner, a skeleton or a
   /// "Saving…" subtitle then fades in (`fade`), so a quick load or save never flashes one. The
   /// launch page and the gallery's buffering spinner wait twice as long, since a cached launch

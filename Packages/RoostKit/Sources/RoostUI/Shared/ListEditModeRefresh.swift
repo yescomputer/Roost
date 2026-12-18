@@ -18,15 +18,15 @@ import SwiftUI
     }
   }
 
-  private struct AlwaysEditingModifier<Trigger: Equatable>: ViewModifier {
+  private struct AlwaysEditingModifier<Row: Hashable>: ViewModifier {
     let active: Bool
-    let refreshTrigger: Trigger
+    let rows: [Row]
     @State private var editMode: EditMode
     @State private var refreshGeneration = 0
 
-    init(active: Bool, refreshTrigger: Trigger) {
+    init(active: Bool, rows: [Row]) {
       self.active = active
-      self.refreshTrigger = refreshTrigger
+      self.rows = rows
       _editMode = State(initialValue: active ? .active : .inactive)
     }
 
@@ -36,8 +36,10 @@ import SwiftUI
         .onChange(of: active) { _, next in
           editMode = next ? .active : .inactive
         }
-        .onChange(of: refreshTrigger) {
-          guard active else { return }
+        // Only a row that arrived lacks its controls: removing or reordering rows refreshes
+        // nothing, so the controls of the rows that stay do not blink.
+        .onChange(of: rows) { previous, current in
+          guard active, !Set(current).isSubset(of: previous) else { return }
           refreshGeneration &+= 1
         }
         .task(id: refreshGeneration) {
@@ -62,11 +64,11 @@ extension View {
     #endif
   }
 
-  /// Same as `alwaysEditing(_:)`, refreshing edit controls without animation whenever
-  /// `refreshTrigger` changes (for dynamic lists where rows can be inserted while active).
-  func alwaysEditing<Trigger: Equatable>(_ active: Bool, refreshTrigger: Trigger) -> some View {
+  /// Same as `alwaysEditing(_:)` for a list whose `rows` can be inserted while it is active:
+  /// edit controls are refreshed without animation when a row arrives.
+  func alwaysEditing<Row: Hashable>(_ active: Bool, rows: [Row]) -> some View {
     #if os(iOS)
-      modifier(AlwaysEditingModifier(active: active, refreshTrigger: refreshTrigger))
+      modifier(AlwaysEditingModifier(active: active, rows: rows))
     #else
       self
     #endif

@@ -151,14 +151,15 @@ public nonisolated enum ComposerAttachmentUploadState: Sendable, Equatable {
           ProgressView().controlSize(.mini).tint(.white)
             .padding(MediaBadgeMetrics.symbolPadding).mediaBadge(in: Circle())
         case .uploading(let fraction?):
-          Text(verbatim: "\(Int((fraction * 100).rounded()))%").mediaBadgeLabel()
+          percentage(Int((fraction * 100).rounded()))
         case .processing(let percent?):
-          Text(verbatim: "\(percent)%").mediaBadgeLabel()
+          percentage(percent)
         case .uploaded:
           Image(systemName: "checkmark")
             .font(.caption.weight(.semibold))
             .padding(MediaBadgeMetrics.symbolPadding)
             .mediaBadge(in: Circle())
+            .transition(.scale.combined(with: .opacity))
         case .failed:
           Image(systemName: "exclamationmark")
             .font(.caption.weight(.bold))
@@ -167,6 +168,8 @@ public nonisolated enum ComposerAttachmentUploadState: Sendable, Equatable {
             .background(.red, in: Circle())
         }
       }
+      // One badge turning into the next fades; the percentage counts up in place.
+      .animation(ReadingStyle.fade, value: state)
       .padding(MediaBadgeMetrics.inset)
       .accessibilityElement()
       .accessibilityHidden(state == .idle)
@@ -176,6 +179,11 @@ public nonisolated enum ComposerAttachmentUploadState: Sendable, Equatable {
 
     private var accessibilityLabel: String {
       Self.statusText(for: state) ?? ""
+    }
+
+    private func percentage(_ value: Int) -> some View {
+      Text(verbatim: "\(value)%").mediaBadgeLabel()
+        .contentTransition(.numericText(value: Double(value)))
     }
 
     static func statusText(for state: ComposerAttachmentUploadState) -> String? {

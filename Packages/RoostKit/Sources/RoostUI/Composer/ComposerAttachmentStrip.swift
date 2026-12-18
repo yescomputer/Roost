@@ -28,10 +28,7 @@
             HStack(spacing: ReadingStyle.columnSpacing) {
               ForEach(model.attachments) { attachment in
                 ComposerAttachmentCell(model: model, attachment: attachment, open: open)
-                  // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is
-                  // immutable.
-                  .transition(
-                    unsafe reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
+                  .transition(ReadingStyle.insertion(reduced: reduceMotion))
               }
               if model.canAddAttachment {
                 Menu {

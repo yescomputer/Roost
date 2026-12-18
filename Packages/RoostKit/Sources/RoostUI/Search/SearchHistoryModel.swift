@@ -87,8 +87,18 @@ public final class SearchHistoryModel {
     guard !term.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
     enqueue(.record(term, filter))
   }
-  public func clear() { enqueue(.clear) }
-  public func remove(_ entry: RecentSearch) { enqueue(.remove(entry.id)) }
+  /// Removing and clearing show at once, so the rows can leave in the person's own animation;
+  /// the stored list then confirms them.
+  public func clear() {
+    guard !isInvalidated, owner != nil else { return }
+    entries = []
+    enqueue(.clear)
+  }
+  public func remove(_ entry: RecentSearch) {
+    guard !isInvalidated, owner != nil else { return }
+    entries.removeAll { $0.id == entry.id }
+    enqueue(.remove(entry.id))
+  }
 
   private func enqueue(_ change: Change) {
     guard !isInvalidated, let owner else { return }

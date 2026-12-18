@@ -214,6 +214,8 @@
     let editorFrameChanged: (CGRect) -> Void
     let selectSuggestion: (ComposerCandidate) -> Void
     let importImages: ([NSItemProvider]) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var showsSuggestions: Bool { showsInlineSuggestions && !mentions.candidates.isEmpty }
     var body: some View {
       @Bindable var model = model
       Section {
@@ -237,13 +239,19 @@
         )
         .accessibilityIdentifier("composer-text")
         .id("composer-body")
-        if showsInlineSuggestions, !mentions.candidates.isEmpty {
+        if showsSuggestions {
           ComposerSuggestionsList(
-            candidates: mentions.candidates, floating: false, select: selectSuggestion)
+            candidates: mentions.candidates, floating: false, select: selectSuggestion
+          )
+          .transition(ReadingStyle.insertion(reduced: reduceMotion, anchor: .top))
         }
       }
       .disabled(
-        model.postState == .posting || model.mediaIntentLocked || model.checkingPublication)
+        model.postState == .posting || model.mediaIntentLocked || model.checkingPublication
+      )
+      // Suggestions open under the text and what follows makes room as they do; the list
+      // changing while it shows is not animated.
+      .animation(ReadingStyle.motion(reduced: reduceMotion), value: showsSuggestions)
     }
   }
 

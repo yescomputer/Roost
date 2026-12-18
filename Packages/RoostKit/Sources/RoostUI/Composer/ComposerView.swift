@@ -52,7 +52,12 @@
     let id = UUID()
     var model: ComposerModel
     var remote: UnsentPost?
-    init(model: ComposerModel) { self.model = model }
+    /// The tab whose New post button opened the editor, which it grows out of.
+    let composeButton: AppTab?
+    init(model: ComposerModel, composeButton: AppTab? = nil) {
+      self.model = model
+      self.composeButton = composeButton
+    }
   }
 
   /// A snapshot of the account visible in the shell; editors reject another owner's snapshot.
@@ -403,13 +408,16 @@
 
     var editorContent: some View {
       VStack(spacing: 0) {
-        // A reply's header scrolls under the post it answers; others stay over the text.
+        // A reply's header scrolls under the post it answers; others stay over the text. Short
+        // of height it moves into the navigation bar while the text is edited: it fades out
+        // and the text rises in its place, instead of jumping up.
         if !compactAccountIdentity && !isReplying {
           accountHeader
             .padding(.top, ReadingStyle.rowTop).padding(.bottom, ReadingStyle.rowBottom)
             .readingColumn()
             // Text scrolled under the header stops at a hairline instead of a hard cut.
             .overlay(alignment: .bottom) { ComposerHeaderDivider(scrollEdge: scrollEdge) }
+            .transition(.opacity)
         }
         ScrollViewReader { proxy in
           GeometryReader { geometry in
@@ -449,7 +457,11 @@
             }
             .coordinateSpace(name: composerViewportSpace)
             .accessibilityIdentifier("composer-scroll")
-            .scrollDismissesKeyboard(.immediately)
+            // The keyboard follows the finger down, as in the thread and X draft editors.
+            .scrollDismissesKeyboard(.interactively)
+            .onScrollPhaseChange { _, phase in
+              scrollEdge.userScrolling = phase == .interacting
+            }
             .clipped()
             .onScrollGeometryChange(for: Bool.self) {
               $0.contentOffset.y + $0.contentInsets.top > 1
@@ -459,14 +471,10 @@
               }
             }
             .overlay(alignment: .topLeading) {
-              if case .anchored(let frame, _) = suggestionPlacement {
+              ComposerAnchoredSuggestions(placement: suggestionPlacement) {
                 ComposerSuggestionsList(
                   candidates: mentions.candidates, floating: true,
-                  select: { selectSuggestion($0) }
-                )
-                .frame(width: frame.width, height: frame.height, alignment: .topLeading)
-                .offset(x: frame.minX, y: frame.minY)
-                .zIndex(2)
+                  select: { selectSuggestion($0) })
               }
             }
             .onChange(of: editorFocused) {
@@ -492,6 +500,9 @@
                 width: geometry.size.width,
                 height: geometry.size.height - geometry.safeAreaInsets.top)
             ) {
+              // A keyboard the finger is dragging down changes the height on every frame; the
+              // text stays where the finger puts it.
+              guard !scrollEdge.userScrolling else { return }
               if let focusedPollChoice {
                 proxy.scrollTo(
                   ComposerPollSection.choiceScrollAnchor(focusedPollChoice), anchor: .top)
@@ -503,7 +514,10 @@
               if editorFocused { proxy.scrollTo("composer-body") }
             }
             .onChange(of: model.poll != nil) {
-              if model.poll != nil { proxy.scrollTo("composer-body", anchor: .top) }
+              guard model.poll != nil else { return }
+              withAnimation(ReadingStyle.scroll(reduced: reduceMotion)) {
+                proxy.scrollTo("composer-body", anchor: .top)
+              }
             }
             .modifier(
               ComposerPollRequirementScroll(
@@ -533,6 +547,7 @@
           .composerSendDelayBar(morph: morph)
         }
       }
+      .animation(ReadingStyle.motion(reduced: reduceMotion), value: compactAccountIdentity)
     }
 
     /// A sibling reserves its actual height before measuring the scrolling editor, including
@@ -584,6 +599,7 @@
         }
         .labelStyle(.iconOnly).accessibilityIdentifier("composer-add-menu")
         .accessibilityShowsLargeContentViewer()
+        .reportComposerFrame("composer-add-menu")
         Spacer(minLength: 0)
         if showsCharacterCount { ComposerToolsRemainingCount(model: model) }
         draftMenu
@@ -623,9 +639,11 @@
     var showsCharacterCount: Bool {
       model.publishingAvailable || model.isThreadItem
     }
+    /// The poll comes in where it goes and the text it follows comes to the top in the same
+    /// motion (`onChange(of: model.poll != nil)`).
     func addPoll() {
       guard model.canAddPoll else { return }
-      model.addPoll()
+      withAnimation(ReadingStyle.motion(reduced: reduceMotion)) { model.addPoll() }
     }
 
     func openDraftPicker() {
@@ -720,16 +738,50 @@
 
   }
 
+  /// The suggestions floating under the caret: they come and go with a short grow and fade
+  /// from the caret's line. Only showing them is animated; following the caret is not.
+  private struct ComposerAnchoredSuggestions<Suggestions: View>: View {
+    let placement: ComposerSuggestionPlacement?
+    @ViewBuilder let list: () -> Suggestions
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var frame: CGRect? {
+      if case .anchored(let frame, _) = placement { return frame }
+      return nil
+    }
+    var body: some View {
+      ZStack(alignment: .topLeading) {
+        if let frame {
+          list()
+            .frame(width: frame.width, height: frame.height, alignment: .topLeading)
+            .transition(ReadingStyle.insertion(reduced: reduceMotion, anchor: .top))
+            .offset(x: frame.minX, y: frame.minY)
+            .zIndex(2)
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .animation(ReadingStyle.motion(reduced: reduceMotion), value: frame != nil)
+    }
+  }
+
   /// Holds the header-hairline scroll edge off `ComposerView`'s `@State`, so crossing the 1 pt
   /// threshold redraws only the hairline overlay instead of the whole editor.
   @MainActor @Observable final class ComposerScrollEdgeState {
     var scrolledUnderHeader = false
+    /// A finger is moving the text (and with it, perhaps, the keyboard). Nothing draws it.
+    @ObservationIgnored var userScrolling = false
   }
 
+  /// The app's hairline under the account header, fading in once text scrolls under it.
   private struct ComposerHeaderDivider: View {
     let scrollEdge: ComposerScrollEdgeState
+    @Environment(\.displayScale) private var displayScale
     var body: some View {
-      if scrollEdge.scrolledUnderHeader { Divider() }
+      Rectangle().fill(.separator.opacity(ReadingStyle.hairlineOpacity))
+        .frame(height: 1 / max(1, displayScale))
+        .opacity(scrollEdge.scrolledUnderHeader ? 1 : 0)
+        .animation(ReadingStyle.fade, value: scrollEdge.scrolledUnderHeader)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
   }
 

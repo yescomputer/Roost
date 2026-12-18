@@ -150,13 +150,7 @@ struct ListMembershipRequest: Identifiable {
             }
           }
           Spacer()
-          if manager.isBusy(list.id, user: user.id) {
-            ProgressView()
-          } else if let member {
-            Image(systemName: member ? "checkmark.circle.fill" : "circle")
-              .foregroundStyle(member ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-              .font(.title3)
-          }
+          MembershipMark(member: member, busy: manager.isBusy(list.id, user: user.id))
         }
         .contentShape(Rectangle())
       }
@@ -168,6 +162,28 @@ struct ListMembershipRequest: Identifiable {
       )
       .accessibilityAddTraits(member == true ? .isSelected : [])
       .accessibilityIdentifier("list-membership-row")
+    }
+  }
+
+  /// A list's membership mark: the circle, a spinner while X is asked, then the check (or the
+  /// circle again). The spinner fades over the mark's place and the mark's symbol is replaced,
+  /// not swapped in one frame.
+  private struct MembershipMark: View {
+    let member: Bool?
+    let busy: Bool
+    var body: some View {
+      ZStack {
+        if let member {
+          Image(systemName: member ? "checkmark.circle.fill" : "circle")
+            .contentTransition(.symbolEffect(.replace))
+            .foregroundStyle(member ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .font(.title3)
+            .opacity(busy ? 0 : 1)
+        }
+        if busy { ProgressView().transition(.opacity) }
+      }
+      .animation(ReadingStyle.fade, value: busy)
+      .animation(ReadingStyle.fade, value: member)
     }
   }
 #endif

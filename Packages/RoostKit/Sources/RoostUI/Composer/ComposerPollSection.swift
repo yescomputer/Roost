@@ -32,9 +32,7 @@
               focusedChoice: focusedChoice, chooseImage: chooseImage, previewImage: previewImage
             )
             .id(Self.choiceScrollAnchor(choice.id))
-            // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
-            .transition(
-              unsafe reduceMotion ? .opacity : .scale(scale: 0.96).combined(with: .opacity))
+            .transition(ReadingStyle.insertion(reduced: reduceMotion))
           }
           Button {
             if let newID = model.addPollChoice() {
@@ -69,7 +67,8 @@
           }
           ComposerPollDurationFields(model: model)
           Button(role: .destructive) {
-            model.removePoll()
+            // The poll leaves and the post's other sections close up behind it.
+            withAnimation(ReadingStyle.motion(reduced: reduceMotion)) { model.removePoll() }
           } label: {
             Label("Remove poll", systemImage: "xmark.circle.fill")
               .minimumTapTarget(alignment: .leading)

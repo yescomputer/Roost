@@ -5,6 +5,7 @@ import SwiftUI
 struct SearchRefinementView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.dynamicTypeSize) private var dynamicType
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State var draft: SearchRefinement
   let owner: AccountRef
   let source: (any SearchLanguageReading)?
@@ -200,9 +201,11 @@ struct SearchRefinementView: View {
       Text(title)
       Spacer(minLength: ReadingStyle.columnSpacing)
       if isOn.wrappedValue {
-        picker().labelsHidden().datePickerStyle(.compact)
+        picker().labelsHidden().datePickerStyle(.compact).transition(.opacity)
       }
-      Toggle(title, isOn: isOn).labelsHidden()
+      // The date comes in beside the switch as it turns on.
+      Toggle(title, isOn: isOn.animation(ReadingStyle.motion(reduced: reduceMotion)))
+        .labelsHidden()
     }
   }
 

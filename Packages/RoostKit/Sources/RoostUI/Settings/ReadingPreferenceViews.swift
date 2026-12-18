@@ -31,11 +31,14 @@ struct PreferenceToggle: View {
     self.preferences = preferences
     self.owner = owner
   }
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
+    // A row the switch brings with it (a stepper, a picker) slides in or out with the switch.
     Toggle(
       isOn: Binding(
         get: { preferences.enabled(key, owner: owner) },
-        set: { preferences.set(key, value: $0 ? "on" : "off", owner: owner) })
+        set: { preferences.set(key, value: $0 ? "on" : "off", owner: owner) }
+      ).animation(ReadingStyle.motion(reduced: reduceMotion))
     ) { title }
     .disabled(!preferences.canWrite(key, owner: owner))
     .accessibilityIdentifier("setting-" + key.rawValue)

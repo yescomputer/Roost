@@ -25,6 +25,11 @@
     @State private var sniffing = false
     @State private var renamingSource: CustomTimelineSource?
     @State private var renameDraft = ""
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Pin changes the reader asked for that X has not answered yet: while one is under way,
+    /// the rows move between the groups when X confirms it. A pinned set read from X changes
+    /// in place.
+    @State private var readerChanges = 0
     private var model: PinningModel { collections.pinning }
     private var customModel: CustomTimelinesModel { collections.customTimelines }
     private var query: QueryIdentity { QueryIdentity(account: owner.id, timeline: .pinnable) }
@@ -147,6 +152,10 @@
             Text("Pinned content appears at the top of Home.")
           }
         }
+        .animation(
+          readerChanges > 0 ? ReadingStyle.motion(reduced: reduceMotion) : nil,
+          value: pinned.map(\.id)
+        )
         .savingStatus(model.busy)
         .searchable(text: $search, prompt: Text("Search timelines"))
         .navigationTitle("Timelines")
@@ -369,12 +378,16 @@
           Button {
             guard changeable else { return }
             ReadingHaptic.press.play(preferences)
+            readerChanges += 1
             Task {
               if pinned {
                 await model.unpin(target, owner: owner)
               } else {
                 await model.pin(target, owner: owner, title: item.title)
               }
+              // The confirmed set is drawn, with its move, before the next read stops moving.
+              try? await Task.sleep(for: .milliseconds(300))
+              readerChanges -= 1
             }
           } label: {
             // The mark keeps the line's height; its target reaches 44 pt around it.

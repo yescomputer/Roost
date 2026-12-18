@@ -72,6 +72,8 @@
     @State private var listViewport = ThreadComposerListViewport.zero
     @State private var geometryStore = ThreadComposerGeometryStore()
     @State private var scrollTask: Task<Void, Never>?
+    /// The part a scroll waiting for the keyboard will bring into view.
+    @State private var settlingPart: UUID?
     @Namespace private var threadListSpace
 
     var body: some View {
@@ -250,7 +252,7 @@
               if pendingAddedPartID == partID {
                 scheduleScrollToPart(
                   partID, proxy: proxy, settleAfterKeyboard: false, includeFooter: true)
-              } else {
+              } else if settlingPart != partID {
                 scrollPartIfNeeded(partID, proxy: proxy, animated: false)
               }
             }
@@ -394,8 +396,12 @@
         .accessibilityIdentifier("thread-part-details")
         Spacer(minLength: 0)
         if let activePartID {
+          // Another part's count is another count: it fades in instead of rolling the number
+          // from the last part's.
           ThreadPartRemainingCount(model: model, itemID: activePartID)
             .reportComposerFrame("thread-remaining")
+            .id(activePartID)
+            .transition(.opacity)
         }
         // A thread with nothing saved (or an unconfirmed post continuation) is discarded on
         // close; there is nothing in Drafts to delete yet.
@@ -413,6 +419,7 @@
           .accessibilityIdentifier("thread-actions")
         }
       }
+      .animation(ReadingStyle.fade, value: activePartID)
       .composerToolCapsule(identifier: "thread-tools", morph: morph)
       .reportComposerFrame("thread-tools")
       .disabled(model.sendDelay.locksEditing)
@@ -461,7 +468,6 @@
       let generation = addPartGeneration
       let previousFocus = focusedPart
       pendingAddedPartID = addedID
-      scrollPartIfNeeded(addedID, proxy: proxy, animated: false)
       await Task.yield()
       guard addPartGeneration == generation, !Task.isCancelled, editing == nil else { return }
       if let focusID = ThreadComposerScrollPolicy.postAddFocusID(
@@ -516,6 +522,10 @@
       )
     }
 
+    /// Brings a part into view for one action of the writer's (adding it, moving the keyboard
+    /// into it) with one visible scroll: an action that brings the keyboard waits for it and
+    /// then moves once, and the corrections meanwhile (the keyboard changing the viewport,
+    /// the part's attachments) leave that move to it instead of jumping first.
     private func scheduleScrollToPart(
       _ partID: UUID, proxy: ScrollViewProxy, settleAfterKeyboard: Bool,
       requiresFocus: Bool = true, includeFooter: Bool = false,
@@ -525,9 +535,14 @@
         guard !Task.isCancelled else { return false }
         return requiresFocus ? focusedPart == partID : pendingAddedPartID == partID
       }
-      scrollPartIfNeeded(partID, proxy: proxy, animated: false)
+      if !settleAfterKeyboard {
+        guard settlingPart != partID else { return }
+        scrollPartIfNeeded(partID, proxy: proxy, animated: false)
+      }
+      settlingPart = settleAfterKeyboard ? partID : nil
       scrollTask?.cancel()
       scrollTask = Task { @MainActor in
+        defer { if settlingPart == partID, !Task.isCancelled { settlingPart = nil } }
         await Task.yield()
         if requiresFocus, focusedPart != partID,
           focusedPart == nil || focusedPart == retryFocusFrom,
@@ -543,12 +558,16 @@
           focusRequest.request(partID)
         }
         guard matchesTarget() else { return }
-        await settleScroll(partID, proxy: proxy, animated: false, includeFooter: includeFooter)
-        if settleAfterKeyboard || includeFooter {
-          try? await Task.sleep(for: .milliseconds(settleAfterKeyboard ? 250 : 100))
+        if settleAfterKeyboard {
+          try? await Task.sleep(for: .milliseconds(250))
           guard matchesTarget() else { return }
-          await settleScroll(
-            partID, proxy: proxy, animated: settleAfterKeyboard, includeFooter: includeFooter)
+          await settleScroll(partID, proxy: proxy, animated: true, includeFooter: includeFooter)
+        } else {
+          await settleScroll(partID, proxy: proxy, animated: false, includeFooter: includeFooter)
+          guard includeFooter else { return }
+          try? await Task.sleep(for: .milliseconds(100))
+          guard matchesTarget() else { return }
+          await settleScroll(partID, proxy: proxy, animated: false, includeFooter: includeFooter)
         }
       }
     }
@@ -567,7 +586,9 @@
       performScroll(
         proxy: proxy, id: ThreadComposerScrollPolicy.addPartRowID,
         anchor: UnitPoint(x: 0.5, y: anchorY), animated: animated)
-      await Task.yield()
+      // The corrections below are not animated; they wait for the move to finish instead of
+      // cutting it short, and are no-ops when it already landed in place.
+      if animated { try? await Task.sleep(for: .milliseconds(300)) } else { await Task.yield() }
       guard !Task.isCancelled else { return }
       if shouldRevealFooter(for: partID),
         ThreadComposerScrollPolicy.needsFooterReveal(
@@ -608,8 +629,8 @@
             canEdit: model.canEdit
           ) == targetID
         else { return }
+        // The keyboard comes back first; the part then moves once, above it.
         focusRequest.request(targetID)
-        scrollPartIfNeeded(targetID, proxy: proxy, animated: false)
         try? await Task.sleep(for: .milliseconds(250))
         guard !Task.isCancelled, focusedPart == targetID else { return }
         scrollPartIfNeeded(targetID, proxy: proxy, animated: true)

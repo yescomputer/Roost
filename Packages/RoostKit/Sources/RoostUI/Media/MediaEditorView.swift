@@ -431,22 +431,28 @@ enum VideoTrimBounds {
     }
 
     var body: some View {
+      // The thumbnail made from the file fades in over its placeholder, as a remote picture
+      // does, instead of replacing it in one frame.
       MediaPreviewTile(aspectRatio: 1) {
-        if let image {
-          Image(uiImage: image).resizable().scaledToFill()
-        } else {
+        ZStack {
           Image(systemName: attachment.contentType?.hasPrefix("video/") == true ? "video" : "photo")
             .font(.system(ReadingStyle.placeholderSymbolStyle)).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(ReadingStyle.placeholderFill)
+          if let image {
+            Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
+          }
         }
+        .animation(ReadingStyle.fade, value: image != nil)
       }
       .overlay(alignment: .bottomTrailing) {
         if let duration {
           Text(Duration.seconds(duration).formatted(.time(pattern: .minuteSecond)))
             .mediaBadgeLabel().padding(MediaBadgeMetrics.inset)
+            .transition(.opacity)
         }
       }
+      .animation(ReadingStyle.fade, value: duration != nil)
       .task(id: identity) {
         loadToken &+= 1
         let token = loadToken

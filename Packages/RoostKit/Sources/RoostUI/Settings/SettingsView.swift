@@ -334,7 +334,15 @@ struct TabBarSettingsView: View {
     preferences.tabBarConfiguration.normalizedConfiguration(
       canReadOwnLikes: canReadOwnLikes, canUseChat: canUseChat)
   }
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private var writable: Bool { preferences.canWrite(.tabBarTabs) }
+  /// A tab added, moved or removed (or the default tabs restored) moves between the groups
+  /// and into its place, instead of appearing there.
+  private func apply(_ next: TabBarConfiguration) {
+    withAnimation(ReadingStyle.motion(reduced: reduceMotion)) {
+      preferences.setTabBarConfiguration(next)
+    }
+  }
   private var available: [AppTab] {
     configuration.availableToAdd(canReadOwnLikes: canReadOwnLikes, canUseChat: canUseChat)
   }
@@ -362,6 +370,7 @@ struct TabBarSettingsView: View {
           guard writable,
             let next = configuration.moving(fromOffsets: source, toOffset: destination)
           else { return }
+          // The dragged row is already where it was dropped.
           preferences.setTabBarConfiguration(next)
         }
         .onDelete { offsets in
@@ -371,7 +380,7 @@ struct TabBarSettingsView: View {
             guard let removed = next.removing(tab) else { return }
             next = removed
           }
-          preferences.setTabBarConfiguration(next)
+          apply(next)
         }
       } header: {
         Text("Shown in tab bar")
@@ -388,7 +397,7 @@ struct TabBarSettingsView: View {
           ForEach(available, id: \.self) { tab in
             Button {
               if let next = configuration.adding(tab) {
-                preferences.setTabBarConfiguration(next)
+                apply(next)
               }
             } label: {
               // The insert control mirrors the system delete control on the rows above (same
@@ -418,7 +427,7 @@ struct TabBarSettingsView: View {
 
       Section {
         Button("Reset to default tabs") {
-          preferences.setTabBarConfiguration(.defaultValue)
+          apply(.defaultValue)
         }
         .disabled(!writable || configuration.isDefault)
         .accessibilityIdentifier("tab-bar-reset")
@@ -426,7 +435,7 @@ struct TabBarSettingsView: View {
 
       PreferencesStatus(preferences: preferences)
     }
-    .alwaysEditing(writable, refreshTrigger: Set(configuration.tabs))
+    .alwaysEditing(writable, rows: configuration.tabs)
     .accessibilityIdentifier("tab-bar-settings")
     .navigationTitle("Bottom tab bar")
     .savingStatus(preferences.saving)
@@ -436,7 +445,7 @@ struct TabBarSettingsView: View {
     if index > 0 {
       Button("Move up", systemImage: "chevron.up") {
         if let next = configuration.moving(tab, by: -1) {
-          preferences.setTabBarConfiguration(next)
+          apply(next)
         }
       }
       .accessibilityIdentifier("tab-bar-move-up-" + tab.rawValue)
@@ -444,7 +453,7 @@ struct TabBarSettingsView: View {
     if index < configuration.tabs.count - 1 {
       Button("Move down", systemImage: "chevron.down") {
         if let next = configuration.moving(tab, by: 1) {
-          preferences.setTabBarConfiguration(next)
+          apply(next)
         }
       }
       .accessibilityIdentifier("tab-bar-move-down-" + tab.rawValue)
@@ -452,7 +461,7 @@ struct TabBarSettingsView: View {
     if configuration.canRemove {
       Button("Remove tab", systemImage: "minus.circle", role: .destructive) {
         if let next = configuration.removing(tab) {
-          preferences.setTabBarConfiguration(next)
+          apply(next)
         }
       }
       .accessibilityIdentifier("tab-bar-remove-" + tab.rawValue)
@@ -463,6 +472,11 @@ struct TabBarSettingsView: View {
 private struct StorageSettingsView: View {
   let storage: CacheStorageModel
   @State private var confirmingClear = false
+  /// How the reader's last clear went, while this page stays open: its sizes count down to
+  /// what is left, and a success says so where a failure would. Sizes read again on a later
+  /// visit just change.
+  @State private var clearOutcome: Bool?
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
     ReadingForm {
       Section {
@@ -485,6 +499,11 @@ private struct StorageSettingsView: View {
       } footer: {
         Text("Saved pages and media are also removed after 60 days, and media beyond 256 MB.")
       }
+      .animation(
+        clearOutcome != nil ? ReadingStyle.motion(reduced: reduceMotion) : nil,
+        value: storage.usage
+      )
+      .animation(ReadingStyle.fade, value: storage.clearing)
       // The one destructive action, in a group of its own at the end.
       Section {
         // The size already shown names what goes; it is measured first only when unknown.
@@ -499,17 +518,30 @@ private struct StorageSettingsView: View {
         .alert(
           "Clear cached pages and media?", isPresented: $confirmingClear
         ) {
-          Button("Clear cache", role: .destructive) { Task { await storage.clear() } }
+          Button("Clear cache", role: .destructive) {
+            Task {
+              clearOutcome = nil
+              await storage.clear()
+              clearOutcome = !storage.failed
+            }
+          }
         } message: {
           Text(verbatim: clearMessage)
         }
         if storage.failed {
           StatusRow(tone: .failure, Text("Some cached content couldn't be removed. Try again."))
+            .transition(.opacity)
+        } else if clearOutcome == true {
+          StatusRow(tone: .success, Text("Cache cleared"))
+            .accessibilityIdentifier("storage-cleared")
+            .transition(.opacity)
         }
       }
+      .animation(ReadingStyle.fade, value: clearOutcome)
     }
     .navigationTitle("Storage")
     .task { await storage.refresh() }
+    .onDisappear { clearOutcome = nil }
   }
 
   private var clearMessage: String {
@@ -522,11 +554,15 @@ private struct StorageSettingsView: View {
     return String(localized: "Estimated space to free: \(size).") + "\n\n" + consequence
   }
 
+  /// A size stays shown while it is cleared, dimmed, then counts down to what is left; a
+  /// spinner stands in only for a size not known yet.
   @ViewBuilder private func cacheSize(_ bytes: Int?) -> some View {
-    if storage.measuring || storage.clearing {
-      ProgressView()
-    } else if let bytes {
+    if let bytes, !storage.measuring {
       Text(Int64(bytes).formatted(.byteCount(style: .file)))
+        .contentTransition(.numericText(value: Double(bytes)))
+        .opacity(storage.clearing ? 0.4 : 1)
+    } else if storage.measuring || storage.clearing {
+      ProgressView()
     } else {
       Text("Unknown")
     }

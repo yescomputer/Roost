@@ -26,6 +26,7 @@ struct SearchPage: View {
   /// The field is open, even while a menu or the keyboard has taken its focus.
   @State private var searchPresented = false
   @Environment(\.dynamicTypeSize) private var dynamicType
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var refinementSheet: RefinementSheet?
   @State private var refinement = SearchRefinement()
   /// X's own people and topic suggestions, next to this account's local search history.
@@ -69,6 +70,24 @@ struct SearchPage: View {
     searchPresented || searchFocused || !text.isEmpty || model.selection != nil
       || unsupportedFilter || initialQuery != nil
   }
+  private nonisolated enum Content: Equatable { case unsupported, results, idle }
+  /// Which page the search shows. Results fade in over the idle page, without a movement of
+  /// their own that would race the system field's. They leave at once (`endSearch`): results
+  /// still leaving would be taken back by a search chosen again in that moment, at the place
+  /// they were read to, with the field folded away (ba690600).
+  private var content: Content {
+    unsupportedFilter ? .unsupported : model.selection != nil ? .results : .idle
+  }
+  static func contentAnimation(showingResults: Bool) -> Animation? {
+    showingResults ? ReadingStyle.fade : nil
+  }
+  /// Ending a search: the results, the result types and the room they took go in one frame,
+  /// whatever animations the page has for its other changes.
+  static func withoutAnimation(_ changes: () -> Void) {
+    var transaction = Transaction()
+    transaction.disablesAnimations = true
+    withTransaction(transaction, changes)
+  }
   var body: some View {
     Group {
       if unsupportedFilter {
@@ -97,6 +116,7 @@ struct SearchPage: View {
         idlePage
       }
     }
+    .animation(Self.contentAnimation(showingResults: model.selection != nil), value: content)
     // The six result types sit over the results as every page's segments do; when their titles
     // do not fit, or at accessibility sizes, they become the same menu picker as elsewhere.
     .pageSegments {
@@ -105,8 +125,12 @@ struct SearchPage: View {
           .frame(maxWidth: .infinity, alignment: .leading)
           .readingColumn()
           .accessibilityIdentifier("search-filter")
+          .transition(.opacity)
       }
     }
+    // Opening the field brings the result types in and the page below makes room with them;
+    // ending the search takes them away the same way.
+    .animation(ReadingStyle.motion(reduced: reduceMotion), value: showsFilters)
     .stackedTimelineNavigation(
       query: unsupportedFilter ? nil : model.selection?.query, account: account
     )
@@ -249,7 +273,9 @@ struct SearchPage: View {
       schedule()
     }
     .alert("Clear recent searches?", isPresented: $confirmingClear) {
-      Button("Clear search history", role: .destructive) { history.clear() }
+      Button("Clear search history", role: .destructive) {
+        withAnimation(ReadingStyle.motion(reduced: reduceMotion)) { history.clear() }
+      }
       Button("Cancel", role: .cancel) {}
     } message: {
       Text("This removes this account’s recent searches from this device.")
@@ -357,10 +383,10 @@ struct SearchPage: View {
             .accessibilityIdentifier("recent-search-" + entry.id.uuidString)
             // One search can go without clearing the rest, as in reading history.
             .swipeActions {
-              Button("Remove", role: .destructive) { history.remove(entry) }
+              Button("Remove", role: .destructive) { removeRecent(entry) }
             }
             .contextMenu {
-              Button("Remove", systemImage: "trash", role: .destructive) { history.remove(entry) }
+              Button("Remove", systemImage: "trash", role: .destructive) { removeRecent(entry) }
             }
           }
           if !history.entries.isEmpty {
@@ -379,12 +405,17 @@ struct SearchPage: View {
   private func suggestionIcon(_ systemImage: String) -> some View {
     Image(systemName: systemImage).frame(width: ReadingStyle.smallAvatar)
   }
+  private func removeRecent(_ entry: RecentSearch) {
+    withAnimation(ReadingStyle.motion(reduced: reduceMotion)) { history.remove(entry) }
+  }
   /// Leaves the results for the page before a search; the category stays as chosen.
   private func endSearch() {
-    model.cancel()
-    text = ""
-    searchFocused = false
-    searchPresented = false
+    Self.withoutAnimation {
+      model.cancel()
+      text = ""
+      searchFocused = false
+      searchPresented = false
+    }
     suggestions.cancel()
   }
   private func choose(_ entry: RecentSearch) {
@@ -544,9 +575,7 @@ struct SearchResultsStack: View {
         )
         .ownsNavigationChrome(false)
         .environment(\.timelinePageVisible, pageVisible && isSelected)
-        .opacity(isSelected ? 1 : 0)
-        .allowsHitTesting(isSelected)
-        .accessibilityHidden(!isSelected)
+        .keptPage(selected: isSelected)
       }
     }
     .id(session)

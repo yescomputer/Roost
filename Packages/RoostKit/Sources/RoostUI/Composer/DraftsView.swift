@@ -282,18 +282,34 @@
     fileprivate func deletable(
       _ allowed: Bool, id: UUID, delete: @escaping () -> Void
     ) -> some View {
-      swipeActions(edge: .trailing, allowsFullSwipe: false) {
-        if allowed {
-          Button("Delete", role: .destructive, action: delete)
-            .accessibilityIdentifier("draft-swipe-delete-" + id.uuidString)
+      modifier(DraftDeletable(allowed: allowed, id: id, delete: delete))
+    }
+  }
+
+  /// The row leaves the list as it is deleted, and the rows after it close up; the menu's
+  /// delete moves the same way as a swipe's.
+  private struct DraftDeletable: ViewModifier {
+    let allowed: Bool
+    let id: UUID
+    let delete: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+      content
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+          if allowed {
+            Button("Delete", role: .destructive, action: animatedDelete)
+              .accessibilityIdentifier("draft-swipe-delete-" + id.uuidString)
+          }
         }
-      }
-      .contextMenu {
-        if allowed {
-          Button("Delete draft", systemImage: "trash", role: .destructive, action: delete)
-            .accessibilityIdentifier("draft-delete-action-" + id.uuidString)
+        .contextMenu {
+          if allowed {
+            Button("Delete draft", systemImage: "trash", role: .destructive, action: animatedDelete)
+              .accessibilityIdentifier("draft-delete-action-" + id.uuidString)
+          }
         }
-      }
+    }
+    private func animatedDelete() {
+      withAnimation(ReadingStyle.motion(reduced: reduceMotion)) { delete() }
     }
   }
 #endif

@@ -592,8 +592,13 @@
       if current.count > previous.count,
         let added = current.last(where: { !previous.contains($0) })
       {
-        if focusedPollChoice != added { focusedPollChoice = added }
-        scrollToPollChoice(added, proxy: proxy)
+        // Moving the keyboard into the new choice scrolls to it (`onChange(of:
+        // focusedPollChoice)`); only a choice that already had it is scrolled to here.
+        if focusedPollChoice != added {
+          focusedPollChoice = added
+        } else {
+          scrollToPollChoice(added, proxy: proxy)
+        }
       } else if current.count < previous.count,
         let focused = focusedPollChoice, !current.contains(focused),
         let next = ComposerPollFocusPolicy.nextFocusedChoiceAfterRemoval(
@@ -603,21 +608,20 @@
       }
     }
 
+    /// One visible move to a choice: once the choice it follows has been laid out (a choice
+    /// just added), then a correction without animation after that move, for a keyboard or
+    /// status that changed the viewport meanwhile; it does nothing when the move landed.
     func scrollToPollChoice(_ id: UUID, proxy: ScrollViewProxy) {
       let anchor = ComposerPollSection.choiceScrollAnchor(id)
-      let scroll = {
-        withAnimation(ReadingStyle.scroll(reduced: reduceMotion)) {
-          proxy.scrollTo(anchor, anchor: .top)
-        }
-      }
-      scroll()
       Task { @MainActor in
         await Task.yield()
         guard focusedPollChoice == id else { return }
-        scroll()
-        try? await Task.sleep(for: .milliseconds(200))
+        withAnimation(ReadingStyle.scroll(reduced: reduceMotion)) {
+          proxy.scrollTo(anchor, anchor: .top)
+        }
+        try? await Task.sleep(for: .milliseconds(300))
         guard focusedPollChoice == id else { return }
-        scroll()
+        proxy.scrollTo(anchor, anchor: .top)
       }
     }
   }

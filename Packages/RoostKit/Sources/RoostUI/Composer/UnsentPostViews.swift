@@ -643,13 +643,16 @@
   struct UnsentScheduleToggle: View {
     let composer: ComposerModel
     let model: UnsentPostsModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
       if composer.offersScheduling || composer.scheduleDate != nil {
+        // The date, time zone and what stops scheduling come in with the switch.
         Toggle(
           "Schedule",
           isOn: Binding(
             get: { composer.scheduleDate != nil },
-            set: { composer.setScheduling($0) })
+            set: { composer.setScheduling($0) }
+          ).animation(ReadingStyle.motion(reduced: reduceMotion))
         ).disabled(composer.mediaIntentLocked || model.busy)
           .frame(minHeight: ReadingStyle.minimumTap)
           .accessibilityIdentifier("composer-schedule")

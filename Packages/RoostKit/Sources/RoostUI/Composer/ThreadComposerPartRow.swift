@@ -248,6 +248,7 @@
     @State private var replacement: ComposerEditorReplacement?
     @State private var mentions: ComposerMentionsModel
     @Environment(\.readingDisplay.typography) private var typography
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
       model: ThreadComposerModel, itemID: UUID, enabled: Bool, focusRequest: UInt64,
@@ -280,9 +281,12 @@
         .reportComposerFrame("thread-text-" + itemID.uuidString)
         if !mentions.candidates.isEmpty {
           ComposerSuggestionsList(
-            candidates: mentions.candidates, floating: false, select: select)
+            candidates: mentions.candidates, floating: false, select: select
+          )
+          .transition(ReadingStyle.insertion(reduced: reduceMotion, anchor: .top))
         }
       }
+      .animation(ReadingStyle.motion(reduced: reduceMotion), value: mentions.candidates.isEmpty)
       .onChange(of: text) { update() }
       .onChange(of: selection) { update() }
       .onChange(of: isComposing) { update() }

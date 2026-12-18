@@ -76,14 +76,4 @@
       }
     }
   #endif
-#else
-  #if canImport(UIKit)
-    import SwiftUI
-
-    extension View {
-      func reportComposerFrame(_ identifier: String) -> Self {
-        self
-      }
-    }
-  #endif
 #endif

@@ -136,17 +136,22 @@ nonisolated struct ListEditorValidation: Equatable, Sendable {
               title: "Name", count: validation.nameCount, limit: ListEditorValidation.nameLimit,
               focused: focused == .name, countIdentifier: "list-edit-name-count"
             ) {
-              TextField("Name", text: $details.name).focused($focused, equals: .name)
-                .accessibilityIdentifier("list-edit-name")
+              TextField("Name", text: $details.name, prompt: Text("Give the list a name")).focused(
+                $focused, equals: .name
+              )
+              .accessibilityIdentifier("list-edit-name")
             }
             EditorField(
               title: "Description", count: validation.descriptionCount,
               limit: ListEditorValidation.descriptionLimit, focused: focused == .description,
               countIdentifier: "list-edit-description-count"
             ) {
-              TextField("Description", text: $details.description, axis: .vertical)
-                .lineLimit(3...8).focused($focused, equals: .description)
-                .accessibilityIdentifier("list-edit-description")
+              TextField(
+                "Description", text: $details.description,
+                prompt: Text("What the list is about"), axis: .vertical
+              )
+              .lineLimit(3...8).focused($focused, equals: .description)
+              .accessibilityIdentifier("list-edit-description")
             }
             Toggle("Private", isOn: $details.isPrivate).accessibilityIdentifier("list-edit-private")
           } footer: {

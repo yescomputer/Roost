@@ -1,6 +1,7 @@
 import Foundation
 import RoostDomain
 import RoostIdentity
+import RoostText
 import Testing
 
 @testable import RoostUI
@@ -78,5 +79,66 @@ struct CompactReadingTests {
     #expect(links.count == 1)
     #expect(links.first?.0 == "example.invalid/report" && links.first?.1 == cited)
     #expect(linked.unmatched.map(\.url) == [elsewhere])
+  }
+
+  @Test func carouselPositionBadgeIsShortAndVoiceOverReadsTheSentence() {
+    let badge = MediaPositionBadge(index: 0, count: 2)
+    #expect(badge.text == "1/2")
+    #expect(badge.accessibilityLabel == "1 of 2")
+  }
+
+  @Test func trailingLinksToTheCardArticleOrQuoteAreLeftOutOfTheText() throws {
+    func link(_ text: String, _ raw: String, expanded: String) -> TextEntity {
+      let range = (text as NSString).range(of: raw, options: .backwards)
+      return TextEntity(
+        range: TextOffsets(range.location, range.location + range.length), kind: .url,
+        textRevision: "r", rawURL: raw, expandedURL: expanded, display: "shown")
+    }
+    func rendered(_ raw: String, expanded: String, post: PostRecord) -> String {
+      let text = "Body \(raw)"
+      let document = TextDocument(
+        rawText: text, textRevision: "r", indexUnit: .utf16,
+        entities: [link(text, raw, expanded: expanded)])
+      return TextRenderer.render(
+        PostAttachmentLinks.document(document, post: post), recognizeEntities: false
+      ).text
+    }
+    var article = PostRecord(id: PostIdentity(postID: "SYNTHETIC-1"))
+    article.articlePreview = ArticlePreview(id: "200", title: "Title", preview: nil)
+    #expect(
+      rendered("https://t.co/a", expanded: "http://x.com/i/article/200", post: article)
+        == "Body ")
+    // Another Article's link stays.
+    #expect(
+      rendered("https://t.co/a", expanded: "https://x.com/i/article/201", post: article)
+        == "Body shown")
+
+    var card = PostRecord(id: PostIdentity(postID: "SYNTHETIC-2"))
+    card.card = PostCard(
+      kind: .summaryLargeImage, url: try #require(URL(string: "https://t.co/card")))
+    #expect(rendered("https://t.co/card", expanded: "https://example.com", post: card) == "Body ")
+    #expect(
+      rendered("https://t.co/else", expanded: "https://example.com", post: card) == "Body shown")
+
+    var quote = PostRecord(id: PostIdentity(postID: "SYNTHETIC-3"))
+    quote.quote = .present(PostIdentity(postID: "300"))
+    #expect(
+      rendered("https://t.co/q", expanded: "https://twitter.com/alice/status/300", post: quote)
+        == "Body ")
+    // Without an attachment nothing is hidden.
+    let plain = PostRecord(id: PostIdentity(postID: "SYNTHETIC-4"))
+    #expect(
+      rendered("https://t.co/q", expanded: "https://x.com/alice/status/300", post: plain)
+        == "Body shown")
+  }
+
+  @Test func articleLinksAreRecognizedOnlyOnX() throws {
+    func id(_ string: String) throws -> String? {
+      PostAttachmentLinks.articleID(try #require(URL(string: string)))
+    }
+    #expect(try id("https://x.com/i/article/42") == "42")
+    #expect(try id("https://www.twitter.com/alice/article/42") == "42")
+    #expect(try id("https://example.com/i/article/42") == nil)
+    #expect(try id("https://x.com/alice/status/42") == nil)
   }
 }

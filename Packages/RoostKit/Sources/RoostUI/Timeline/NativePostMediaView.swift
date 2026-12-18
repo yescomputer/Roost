@@ -494,7 +494,9 @@
     private func updatePositionBadge() {
       guard mediaItems.count > 1 else { return }
       let idx = mediaItems.firstIndex { $0.id == selectedMediaID } ?? 0
-      positionBadgeLabel.text = String(localized: "\(idx + 1) of \(mediaItems.count)")
+      let position = MediaPositionBadge(index: idx, count: mediaItems.count)
+      positionBadgeLabel.text = position.text
+      positionBadgeLabel.accessibilityLabel = position.accessibilityLabel
       setNeedsLayout()
     }
 

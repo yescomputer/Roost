@@ -1732,4 +1732,40 @@ struct NormalizerTests {
     let refreshed = try TimelineReducer.apply(refreshBatch.patch, to: legacyState)
     #expect(refreshed.entries.map(\.id.entryID) == ["c0", "c1"])
   }
+
+  @Test func bioShortLinksArePutBackAsTheAddressesXExpandedThemTo() async throws {
+    var value = try #require(post("post-bio").objectValue)
+    let short = "https://t.co/SYNTH1"
+    value["core"] = .object([
+      "user_results": .object([
+        "result": .object([
+          "__typename": .string("User"), "rest_id": .string("bio-author"),
+          "core": .object(["name": .string("Bio"), "screen_name": .string("bio")]),
+          "profile_bio": .object([
+            "description": .string("Read \(short) and \(short)9 and https://t.co/UNSAFE"),
+            "entities": .object([
+              "description": .object([
+                "urls": .array([
+                  .object([
+                    "url": .string(short), "expanded_url": .string("https://example.com/roost"),
+                    "display_url": .string("example.com/roost"),
+                  ]),
+                  .object([
+                    "url": .string("https://t.co/UNSAFE"),
+                    "expanded_url": .string("javascript:alert(1)"),
+                  ]),
+                ])
+              ])
+            ]),
+          ]),
+        ])
+      ])
+    ])
+    let result = try await normalize(response([entry("a", post: .object(value))]))
+    let user = try #require(
+      result.entities.users.first { $0.id == UserIdentity(userID: "bio-author") })
+    // Only the listed link, whole, and only to a safe web address.
+    #expect(
+      user.bio == .value("Read https://example.com/roost and \(short)9 and https://t.co/UNSAFE"))
+  }
 }

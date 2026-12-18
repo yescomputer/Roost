@@ -162,4 +162,45 @@ struct TextTests {
     #expect(SourceHTML.displayText("&amp;lt;") == "&lt;")
     #expect(SourceHTML.displayText("2 < 3") == "2 < 3")
   }
+
+  @Test func linksMarkedAsAttachmentsHideOnlyWhereTheyEndTheText() {
+    let article = "https://t.co/article"
+    let other = "https://t.co/other"
+    let text = "Read \(article) or \(other) then \(article) "
+    let entities = [
+      TextEntity(
+        range: range(article, in: text), kind: .url, textRevision: "r", rawURL: article,
+        expandedURL: "https://x.com/i/article/1", display: "x.com/i/article/1"),
+      TextEntity(
+        range: range(other, in: text), kind: .url, textRevision: "r", rawURL: other,
+        expandedURL: "https://example.com", display: "example.com"),
+      TextEntity(
+        range: range(article, in: text, last: true), kind: .url, textRevision: "r",
+        rawURL: article, expandedURL: "https://x.com/i/article/1", display: "x.com/i/article/1"),
+    ]
+    let document = TextDocument(
+      rawText: text, textRevision: "r", indexUnit: .utf16, entities: entities)
+    #expect(
+      TextRenderer.render(document, recognizeEntities: false).text
+        == "Read x.com/i/article/1 or example.com then x.com/i/article/1 ")
+    let marked = document.associatingLinks { $0.expandedURL == "https://x.com/i/article/1" }
+    #expect(marked.entities.map(\.associatedAttachment) == [true, false, true])
+    #expect(
+      TextRenderer.render(marked, recognizeEntities: false).text
+        == "Read x.com/i/article/1 or example.com then  ")
+    #expect(document.associatingLinks { _ in false } == document)
+  }
+
+  @Test func recognizedAddressesTakeTheCallersDisplayText() {
+    let document = TextDocument(
+      rawText: "Site https://www.example.com/roost/ and @alice", textRevision: "r",
+      indexUnit: .utf16)
+    let result = TextRenderer.render(
+      document, recognizedURLDisplay: { $0.host(percentEncoded: false) ?? "" })
+    #expect(result.text == "Site www.example.com and @alice")
+    #expect(result.runs.map(\.kind) == [.url, .mention])
+    #expect(result.runs.first?.target?.url?.absoluteString == "https://www.example.com/roost/")
+    #expect(
+      TextRenderer.render(document).text == "Site https://www.example.com/roost/ and @alice")
+  }
 }

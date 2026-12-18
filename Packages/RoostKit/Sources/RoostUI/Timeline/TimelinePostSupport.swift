@@ -524,8 +524,10 @@ struct PostMediaCarousel<Cell: View>: View {
     // The position sits at the leading corner of the current item, which snaps there; the
     // trailing corners belong to an image's Retry and the ALT button.
     .overlay(alignment: .topLeading) {
-      let index = media.firstIndex { $0.id == current } ?? 0
-      Text("\(index + 1) of \(media.count)").mediaBadgeLabel()
+      let position = MediaPositionBadge(
+        index: media.firstIndex { $0.id == current } ?? 0, count: media.count)
+      Text(verbatim: position.text).mediaBadgeLabel()
+        .accessibilityLabel(Text(verbatim: position.accessibilityLabel))
         .padding(MediaBadgeMetrics.inset)
         .allowsHitTesting(false).accessibilityIdentifier("post-media-position")
     }

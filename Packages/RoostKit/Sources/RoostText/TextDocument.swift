@@ -92,6 +92,27 @@ public struct TextDocument: Sendable, Equatable, Codable {
     self.displayEdits = displayEdits
   }
 
+  /// The document with the links that `isAttached` picks marked as standing for an attachment
+  /// the post shows itself (its link card, Article or quoted post). Rendering hides such a link
+  /// only where it ends the text; elsewhere it stays.
+  public func associatingLinks(where isAttached: (TextEntity) -> Bool) -> TextDocument {
+    var changed = false
+    let marked = entities.map { entity -> TextEntity in
+      guard entity.kind == .url, !entity.associatedAttachment, isAttached(entity) else {
+        return entity
+      }
+      changed = true
+      return TextEntity(
+        range: entity.range, kind: entity.kind, textRevision: entity.textRevision,
+        rawURL: entity.rawURL, expandedURL: entity.expandedURL, display: entity.display,
+        value: entity.value, targetID: entity.targetID, associatedAttachment: true)
+    }
+    guard changed else { return self }
+    return TextDocument(
+      rawText: rawText, textRevision: textRevision, indexUnit: indexUnit, entities: marked,
+      displayEdits: displayEdits)
+  }
+
   /// Network response revisions may change without a semantic content change.
   public func hasSameContent(as other: TextDocument) -> Bool {
     guard rawText == other.rawText, indexUnit == other.indexUnit,

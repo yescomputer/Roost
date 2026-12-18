@@ -172,7 +172,7 @@ let package = Package(
       name: "RoostPresentationTests",
       dependencies: [
         "RoostComposition", "RoostDomain", "RoostIdentity", "RoostLive", "RoostTestSupport",
-        "RoostUI",
+        "RoostText", "RoostUI",
       ],
       swiftSettings: core),
     .testTarget(name: "RoostIdentityTests", dependencies: ["RoostIdentity"], swiftSettings: core),

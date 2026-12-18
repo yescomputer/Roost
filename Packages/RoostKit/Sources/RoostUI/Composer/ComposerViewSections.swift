@@ -209,7 +209,7 @@
     @Binding var selection: TextOffsets
     @Binding var isComposing: Bool
     @Binding var replacement: ComposerEditorReplacement?
-    let placeholder: LocalizedStringKey
+    let placeholder: LocalizedStringResource
     let height: CGFloat
     let viewportSpace: Namespace.ID
     let showsInlineSuggestions: Bool

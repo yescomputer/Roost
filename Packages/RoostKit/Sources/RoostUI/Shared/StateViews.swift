@@ -152,6 +152,9 @@ package struct InlineState: View {
     .font(.footnote).foregroundStyle(.secondary)
     .multilineTextAlignment(.center)
     .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap)
+    // As a list row, the separator under it starts at the row's leading edge like its
+    // neighbours', not under the first letter of the centred text.
+    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     // An identifier set on the state names it as a whole; its retry keeps its own.
     .accessibilityElement(children: .contain)
   }

@@ -511,11 +511,22 @@
       }
     }
 
-    var placeholder: LocalizedStringKey {
-      switch model.target {
+    /// What the empty editor invites: a reply or a quote names what is being written, as X does.
+    nonisolated static func placeholder(for target: DraftTarget) -> LocalizedStringResource {
+      switch target {
+      case .newPost: "What would you like to share?"
+      case .reply: "Post your reply"
+      case .quote: "Add a comment"
       case .community: "Share with this community…"
-      default: "What would you like to share?"
       }
+    }
+
+    /// A reply's text, attachments and suggestions sit in the name column beside the account's
+    /// avatar, under "Replying to", the way a thread's parts do; at accessibility sizes the
+    /// header stacks, so the text keeps the whole column.
+    var replyBodyIndent: CGFloat {
+      guard isReplying, !dynamicType.isAccessibilitySize else { return 0 }
+      return ReadingStyle.avatar + ReadingLayout(display.density).columnSpacing
     }
     /// Short of height, the identity moves into the navigation bar while the text is edited, and
     /// at accessibility sizes also while the post waits before sending, so the editor or the

@@ -16,6 +16,28 @@ extension NormalizationState {
     ["location", "location"], ["legacy", "location"],
   ]
   private static let userWebsitePaths: [[String]] = [["website", "url"], ["legacy", "url"]]
+  private static let userBioLinkPaths: [[String]] = [
+    ["profile_bio", "entities", "description", "urls"],
+    ["legacy", "entities", "description", "urls"],
+  ]
+
+  /// A bio keeps only its text, so each t.co link X shortened in it is put back as the address
+  /// X expanded it to: readers see and open the real site, as in a post's text. Only a link X
+  /// listed for this exact bio is replaced, and only by a safe web address.
+  static func expandingBioLinks(_ bio: String, links: [JSONValue]) -> String {
+    var text = bio
+    for link in links {
+      guard let short = link.at(["url"])?.stringValue, !short.isEmpty,
+        let expanded = SafeTextURL.parse(link.at(["expanded_url"])?.stringValue)
+      else { continue }
+      // The whole short link only, not the start of a longer one.
+      text = text.replacingOccurrences(
+        of: NSRegularExpression.escapedPattern(for: short) + "(?![A-Za-z0-9])",
+        with: NSRegularExpression.escapedTemplate(for: expanded.absoluteString),
+        options: .regularExpression)
+    }
+    return text
+  }
   private static let userJoinedPaths: [[String]] = [
     ["core", "created_at_ms"], ["core", "created_at"], ["legacy", "created_at"],
   ]
@@ -105,6 +127,11 @@ extension NormalizationState {
     let bio = pick(
       value, WirePaths.userBio)
     patch.bio = string(bio, path: ["profile_bio", "description"])
+    if case .value(let text) = patch.bio {
+      patch.bio = .value(
+        Self.expandingBioLinks(
+          text, links: pick(value, Self.userBioLinkPaths)?.arrayValue ?? []))
+    }
     let banner = pick(value, Self.userBannerPaths)
     patch.bannerURL = field(banner == .string("") ? .null : banner, path: ["banner", "image_url"]) {
       SafeTextURL.parse($0.stringValue)

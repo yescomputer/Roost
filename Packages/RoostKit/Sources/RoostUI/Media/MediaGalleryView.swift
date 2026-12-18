@@ -318,17 +318,20 @@ struct MediaGalleryView: View {
     }
   }
   @ToolbarContentBuilder private var controls: some ToolbarContent {
+    // Chrome over black media is white, as the bottom capsules are, not the accent.
     ToolbarItem(placement: .cancellationAction) {
       ModalCloseButton {
         close()
         requestDismiss()
       }
+      .tint(.white)
     }
     // Resetting a zoomed photo sits in the bar's other corner, on the same row and glass as
     // closing.
     if canView, isPhoto, currentPhotoZoomed, !immersive {
       ToolbarItem(placement: .primaryAction) {
         Button("Reset zoom", systemImage: "1.magnifyingglass") { resetZoomToken &+= 1 }
+          .tint(.white)
           .accessibilityShowsLargeContentViewer()
           .accessibilityIdentifier("gallery-reset-zoom")
       }
@@ -497,16 +500,8 @@ struct MediaGalleryView: View {
       .disabled(!canView || playback.pipState != .idle)
       .accessibilityShowsLargeContentViewer()
       .accessibilityIdentifier("gallery-playback-quality")
-      Button {
-        fullscreen = true
-        showsVideoTools = false
-      } label: {
-        Label("Fullscreen", systemImage: "arrow.up.left.and.arrow.down.right")
-          .labelStyle(.iconOnly)
-          .minimumTapTarget()
-      }
-      .accessibilityShowsLargeContentViewer()
-      .accessibilityIdentifier("gallery-fullscreen")
+      // No full-screen button of our own: AVKit's transport row already has one, and two
+      // controls for one action sat a screen apart.
     }
   }
   @ViewBuilder private func trailingBottomControls(saver: MediaSaver) -> some View {

@@ -319,7 +319,7 @@
           ComposerTextSection(
             model: model, mentions: mentions, selection: $selection, isComposing: $isComposing,
             replacement: $editorReplacement,
-            placeholder: placeholder,
+            placeholder: Self.placeholder(for: model.target),
             height: min(
               viewport.height,
               max(ReadingStyle.minimumTap, max(bodyLine + 16, min(240, viewport.height - 32)))),
@@ -337,6 +337,7 @@
             selectSuggestion: { selectSuggestion($0) },
             importImages: { importPastedOrDroppedImages($0) }
           )
+          .padding(.leading, replyBodyIndent)
           if isQuoting {
             ComposerQuotePreview(
               context: model.context, owner: model.owner, images: images,
@@ -371,6 +372,7 @@
               model.cancelAttachmentImport()
             }
           }
+          .padding(.leading, replyBodyIndent)
           .disabled(
             model.postState == .posting || model.mediaIntentLocked || model.checkingPublication
           )

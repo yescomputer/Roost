@@ -458,12 +458,19 @@ private struct ProfileBioText: View, Equatable {
   static func == (lhs: Self, rhs: Self) -> Bool { lhs.bio == rhs.bio }
 
   var body: some View {
-    Text(
-      TextRenderer.render(
-        TextDocument(rawText: bio, textRevision: "profile-bio", indexUnit: .utf16)
-      ).attributedString()
-    ).font(typography.body).readingLineSpacing(bio, size: typography.bodySize)
-      .textSelection(.enabled)
+    Text(ProfileBio.rendered(bio).attributedString()).font(typography.body).readingLineSpacing(
+      bio, size: typography.bodySize
+    )
+    .textSelection(.enabled)
+  }
+}
+
+/// A bio's links, mentions and tags, each address shown as the profile's website is.
+nonisolated enum ProfileBio {
+  static func rendered(_ bio: String) -> RenderedText {
+    TextRenderer.render(
+      TextDocument(rawText: bio, textRevision: "profile-bio", indexUnit: .utf16),
+      recognizedURLDisplay: ProfileWebsite.displayText)
   }
 }
 

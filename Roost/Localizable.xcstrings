@@ -977,6 +977,22 @@
         }
       }
     },
+    "Add a comment": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a comment"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加评论"
+          }
+        }
+      }
+    },
     "Add a static image to every choice before posting. PNG, JPEG, HEIC and HEIF are supported.": {
       "localizations": {
         "en": {
@@ -8569,22 +8585,6 @@
         }
       }
     },
-    "Fullscreen": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fullscreen"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全屏"
-          }
-        }
-      }
-    },
     "Further quoted content is not included in this image.": {
       "localizations": {
         "en": {
@@ -8837,6 +8837,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "GitHub 返回了 Roost 无法识别的响应。"
+          }
+        }
+      }
+    },
+    "Give the list a name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Give the list a name"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给列表起个名字"
           }
         }
       }
@@ -13205,6 +13221,22 @@
         }
       }
     },
+    "No mentions yet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No mentions yet"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有提及"
+          }
+        }
+      }
+    },
     "No messages in this conversation": {
       "localizations": {
         "en": {
@@ -16465,6 +16497,22 @@
         }
       }
     },
+    "Post your reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post your reply"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发布你的回复"
+          }
+        }
+      }
+    },
     "Posted": {
       "localizations": {
         "en": {
@@ -16733,6 +16781,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "你加入的社区中的帖子会显示在这里。"
+          }
+        }
+      }
+    },
+    "Posts that mention you will appear here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posts that mention you will appear here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提及你的帖子会显示在这里。"
           }
         }
       }
@@ -23533,6 +23597,22 @@
         }
       }
     },
+    "Tell people about yourself": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tell people about yourself"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "介绍一下你自己"
+          }
+        }
+      }
+    },
     "Temporary banner files could not be removed.": {
       "localizations": {
         "en": {
@@ -29249,6 +29329,22 @@
         }
       }
     },
+    "What the list is about": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the list is about"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个列表关于什么"
+          }
+        }
+      }
+    },
     "What would you like to share?": {
       "localizations": {
         "en": {
@@ -29293,6 +29389,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "匹配时"
+          }
+        }
+      }
+    },
+    "Where you are": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where you are"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你所在的地方"
           }
         }
       }
@@ -30621,6 +30733,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "你的列表"
+          }
+        }
+      }
+    },
+    "Your name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your name"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的名字"
           }
         }
       }

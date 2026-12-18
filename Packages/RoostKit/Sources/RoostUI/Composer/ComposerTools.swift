@@ -64,7 +64,7 @@
   /// colour, on the editor's first line (the text view's own top inset). Every editor shows it
   /// the same way.
   struct ComposerEditorPlaceholder: View {
-    let title: LocalizedStringKey
+    let title: LocalizedStringResource
     @Environment(\.readingDisplay.typography) private var typography
     /// `UITextView`'s top text inset, where the first line starts.
     static let textInset: CGFloat = 8

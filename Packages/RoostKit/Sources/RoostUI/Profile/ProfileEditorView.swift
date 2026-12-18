@@ -70,10 +70,13 @@ struct ProfileEditorView: View {
                     // The ring is the row's own colour, as on the page it is the page's.
                     .padding(EntityHeaderMetrics.pictureRing)
                     .background(Color(uiColor: .secondarySystemGroupedBackground), in: Circle())
+                    // Over a banner the avatar overlaps its lower edge, as on the page; alone,
+                    // it keeps the row's inset from the card's top edge.
                     .padding(
                       .top,
                       baseline.banner.isEmpty
-                        ? 0 : -(ReadingStyle.profileAvatar / 2 + EntityHeaderMetrics.pictureRing)
+                        ? ReadingStyle.cardInset
+                        : -(ReadingStyle.profileAvatar / 2 + EntityHeaderMetrics.pictureRing)
                     )
                     // The row has no inset so the banner reaches the edges; the avatar keeps it.
                     .padding(.leading, ReadingStyle.pageInset)
@@ -101,19 +104,27 @@ struct ProfileEditorView: View {
               }
             }
           #endif
-          // The four texts form one group, each named above its field.
+          // The four texts form one group, each named above its field; an empty field hints at
+          // what goes in it rather than repeating the name.
           Section {
             field("Name", text: model.fields.name, limit: 50, field: .name) {
-              TextField("Name", text: $model.fields.name).focused($focused, equals: .name)
-                .accessibilityIdentifier("profile-edit-name")
+              TextField("Name", text: $model.fields.name, prompt: Text("Your name")).focused(
+                $focused, equals: .name
+              )
+              .accessibilityIdentifier("profile-edit-name")
             }
             field("Bio", text: model.fields.bio, limit: 160, field: .bio) {
-              TextField("Bio", text: $model.fields.bio, axis: .vertical).lineLimit(3...8).focused(
+              TextField(
+                "Bio", text: $model.fields.bio, prompt: Text("Tell people about yourself"),
+                axis: .vertical
+              ).lineLimit(3...8).focused(
                 $focused, equals: .bio
               ).accessibilityIdentifier("profile-edit-bio")
             }
             field("Location", text: model.fields.location, limit: 30, field: .location) {
-              TextField("Location", text: $model.fields.location).focused(
+              TextField(
+                "Location", text: $model.fields.location, prompt: Text("Where you are")
+              ).focused(
                 $focused, equals: .location
               ).accessibilityIdentifier("profile-edit-location")
             }
@@ -211,13 +222,18 @@ struct ProfileEditorView: View {
   private func close() {
     if model.hasUnsavedChanges { confirmingDiscard = true } else { dismiss() }
   }
+  /// The field's name is above it, so the empty field shows the shape of an address instead.
+  private static let websitePrompt = Text(verbatim: "example.com")
   @ViewBuilder private var websiteField: some View {
     #if canImport(UIKit)
-      TextField("Website", text: $model.fields.website).keyboardType(.URL)
-        .textInputAutocapitalization(.never).autocorrectionDisabled()
-        .accessibilityIdentifier("profile-edit-website")
+      TextField("Website", text: $model.fields.website, prompt: Self.websitePrompt).keyboardType(
+        .URL
+      )
+      .textInputAutocapitalization(.never).autocorrectionDisabled()
+      .accessibilityIdentifier("profile-edit-website")
     #else
-      TextField("Website", text: $model.fields.website).autocorrectionDisabled()
+      TextField("Website", text: $model.fields.website, prompt: Self.websitePrompt)
+        .autocorrectionDisabled()
         .accessibilityIdentifier("profile-edit-website")
     #endif
   }

@@ -82,9 +82,7 @@ struct TimelineEmptyStateView: View {
       } else if pagePhase == .failed || refreshFailure != nil {
         failureContent
       } else if query.timeline == .notifications {
-        PageState(
-          empty: Text("No notifications yet"), systemImage: "bell",
-          description: Text("Replies, mentions and other activity will appear here."))
+        NotificationsEmptyState(tab: NotificationTab(query: query) ?? .all)
       } else {
         emptyContent
       }
@@ -236,6 +234,23 @@ struct TimelineEmptyStateView: View {
   }
   private func message(_ failure: TimelineFailure) -> LocalizedStringKey {
     TimelineFailureLabel.key(failure)
+  }
+}
+
+/// Each notifications tab names what it collects: Mentions holds only posts that mention you.
+private struct NotificationsEmptyState: View {
+  let tab: NotificationTab
+  var body: some View {
+    switch tab {
+    case .all:
+      PageState(
+        empty: Text("No notifications yet"), systemImage: "bell",
+        description: Text("Replies, mentions and other activity will appear here."))
+    case .mentions:
+      PageState(
+        empty: Text("No mentions yet"), systemImage: "at",
+        description: Text("Posts that mention you will appear here."))
+    }
   }
 }
 

@@ -632,7 +632,9 @@ public actor TimelineProjector {
   private func body(_ projection: PostProjection) -> AttributedString? {
     let document: TextDocument
     switch projection.post.content {
-    case .plain(let text), .note(let text): document = text
+    case .plain, .note:
+      guard let text = textDocument(for: projection.post) else { return nil }
+      document = text
     case .article(let preview):
       return AttributedString(preview.title ?? preview.preview ?? String(localized: "Article"))
     case nil: return nil
@@ -644,9 +646,10 @@ public actor TimelineProjector {
     textCache.insert(CachedText(document: document, text: text), for: projection.post.id)
     return text
   }
-  private func textDocument(for content: PostContent?) -> TextDocument? {
-    switch content {
-    case .plain(let text), .note(let text): text
+  /// The text as rows render it, its card, Article and quote links marked as their attachments.
+  private func textDocument(for post: PostRecord) -> TextDocument? {
+    switch post.content {
+    case .plain(let text), .note(let text): PostAttachmentLinks.document(text, post: post)
     default: nil
     }
   }
@@ -717,7 +720,7 @@ public actor TimelineProjector {
         media: quoted.post.media ?? [],
         translatable: quoted.post.translatable,
         translation: quoted.post.translation,
-        textDocument: textDocument(for: quoted.post.content),
+        textDocument: textDocument(for: quoted.post),
         language: quoted.post.language)
     }
     return PostRowModel(
@@ -733,7 +736,7 @@ public actor TimelineProjector {
       viewer: projection.viewer.fields, translatable: value.translatable,
       translation: value.translation,
       language: value.language,
-      textDocument: textDocument(for: value.content),
+      textDocument: textDocument(for: value),
       card: value.card, replyTo: value.replyTo,
       replyAuthor: value.replyAuthor,
       replyHandle: value.replyAuthor.flatMap { snapshot.users[$0]?.username },

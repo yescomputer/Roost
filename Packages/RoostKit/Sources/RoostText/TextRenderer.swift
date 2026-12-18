@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import RoostLinks
 
 public enum TextCoordinates {
@@ -102,9 +102,10 @@ struct TextCoordinateMap {
 /// Validates and renders a `TextDocument` into display text and UTF-16 runs in a fixed order:
 /// verify revision and coordinates -> normalize targets -> resolve overlaps by explicit kind
 /// priority (so `@`/`#` inside a URL cannot become independent mentions or hashtags) -> compute
-/// display edits (hiding trailing media/quote links only when they sit at the exact end and match
-/// an associated attachment, never mid-body occurrences) -> remap all surviving ranges -> validate
-/// output boundaries. Malformed entities drop locally without discarding the post text.
+/// display edits (hiding trailing media, quote, card and article links only when they sit at the
+/// exact end and match an associated attachment, never mid-body occurrences) -> remap all
+/// surviving ranges -> validate output boundaries. Malformed entities drop locally without
+/// discarding the post text.
 public enum TextRenderer {
   private struct Candidate {
     let index: Int
@@ -127,14 +128,28 @@ public enum TextRenderer {
     let deltaAfter: Int
   }
 
+  /// `recognizedURLDisplay` shortens the web addresses found in plain text (a bio has no link
+  /// entities of its own); links the document lists keep their own display text.
   public static func render(
-    _ document: TextDocument, recognizeEntities: Bool = true, maximumEntities: Int = 10_000
+    _ document: TextDocument, recognizeEntities: Bool = true, maximumEntities: Int = 10_000,
+    recognizedURLDisplay: ((URL) -> String)? = nil
   ) -> RenderedText {
     var issues: [TextIssue] = []
     var inputCoordinates = TextCoordinateMap(document.rawText, unit: document.indexUnit)
     var entities = document.entities
     if recognizeEntities {
-      let recognized = TextRecognizer.entities(in: document, coordinates: &inputCoordinates)
+      var recognized = TextRecognizer.entities(in: document, coordinates: &inputCoordinates)
+      if let recognizedURLDisplay {
+        recognized = recognized.map { entity in
+          guard entity.kind == .url, let url = SafeTextURL.parse(entity.rawURL) else {
+            return entity
+          }
+          return TextEntity(
+            range: entity.range, kind: entity.kind, textRevision: entity.textRevision,
+            rawURL: entity.rawURL, expandedURL: entity.expandedURL,
+            display: recognizedURLDisplay(url), value: entity.value, targetID: entity.targetID)
+        }
+      }
       if !recognized.isEmpty { entities += recognized }
     }
     if entities.count > maximumEntities { issues.append(TextIssue(.budgetExceeded)) }
@@ -217,9 +232,7 @@ public enum TextRenderer {
     {
       guard let rawURL = candidate.entity.rawURL else { continue }
       let hidesTrailing: Bool
-      if (candidate.entity.kind == .media || candidate.entity.kind == .quote)
-        && candidate.entity.associatedAttachment
-      {
+      if candidate.entity.associatedAttachment {
         let trailingStart: Int
         if let cachedTrailingWhitespaceStart {
           trailingStart = cachedTrailingWhitespaceStart

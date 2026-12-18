@@ -2,6 +2,7 @@ import Foundation
 import RoostDomain
 import RoostIdentity
 import RoostMedia
+import RoostText
 import SwiftUI
 
 /// One account as a row, wherever accounts are listed (recommendations, followers and blocked
@@ -87,7 +88,8 @@ struct UserRow<Detail: View, Trailing: View>: View {
 struct UserRowBio: View {
   let bio: String?
   var body: some View {
-    if let bio, !bio.isEmpty { Text(verbatim: bio) }
+    // The row opens the account, so its bio's links are only text, shortened as on the profile.
+    if let bio, !bio.isEmpty { Text(verbatim: ProfileBio.rendered(bio).text) }
   }
 }
 

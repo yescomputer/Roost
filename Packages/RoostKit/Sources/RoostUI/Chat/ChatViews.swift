@@ -284,6 +284,7 @@ struct ChatConversationView: View {
   @State private var pinInput = ""
   @State private var rememberPIN = true
   @State private var sent = 0
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @FocusState private var composing: Bool
 
   private var conversation: ChatConversation? {
@@ -447,8 +448,45 @@ struct ChatConversationView: View {
     .safeAreaBar(edge: .bottom, spacing: 0) { composer }
   }
 
+  /// A message and the send that becomes it share one identity (its dedup key), so a sent
+  /// bubble stays in place when X confirms it and only its "Sending…" line goes.
+  private nonisolated enum ThreadRow: Identifiable {
+    case message(ChatMessage)
+    case pending(ChatOutboxItem)
+    var id: String {
+      switch self {
+      case .message(let message): message.dedupKey.map { "send-" + $0 } ?? message.id
+      case .pending(let item): "send-" + item.dedupKey
+      }
+    }
+  }
+
+  private var threadRows: [ThreadRow] {
+    let delivered = Set(messages.compactMap(\.dedupKey))
+    return messages.map(ThreadRow.message)
+      + pendingItems.filter { !delivered.contains($0.dedupKey) }.map(ThreadRow.pending)
+  }
+
   @ViewBuilder private func messages(_ timed: Set<String>) -> some View {
-    ForEach(messages) { message in
+    ForEach(threadRows) { row in
+      switch row {
+      case .message(let message): messageRow(message, timed: timed)
+      case .pending(let item):
+        pendingRow(item)
+          // A message sent comes up from the field; when X confirms it the bubble turns into
+          // its message in place. Messages that arrive are just there.
+          // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
+          .transition(
+            unsafe .asymmetric(
+              insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
+      }
+    }
+    // Only the reader's own sends move: a send starting, and a send turning into its message.
+    .animation(ReadingStyle.motion(reduced: reduceMotion), value: pendingItems.map(\.dedupKey))
+  }
+
+  @ViewBuilder private func messageRow(_ message: ChatMessage, timed: Set<String>) -> some View {
+    Group {
       if let systemKind = message.systemKind {
         ChatSystemEventRow(kind: systemKind, date: message.createdAt)
           .chatRow()
@@ -468,16 +506,17 @@ struct ChatConversationView: View {
         .accessibilityIdentifier("chat-message-" + message.id)
       }
     }
-    ForEach(pendingItems) { item in
-      // The bubble keeps its width limit; what is still on its way says so under it, across
-      // the column, so a longer status does not squeeze into the bubble's share.
-      VStack(alignment: .trailing, spacing: ReadingStyle.lineGap) {
-        ChatBubbleColumn(trailing: true) { ChatBubble(text: item.text, mine: true) }
-        outboxStatus(item)
-      }
-      .chatRow()
-      .accessibilityIdentifier("chat-outbox-" + item.dedupKey)
+  }
+
+  private func pendingRow(_ item: ChatOutboxItem) -> some View {
+    // The bubble keeps its width limit; what is still on its way says so under it, across
+    // the column, so a longer status does not squeeze into the bubble's share.
+    VStack(alignment: .trailing, spacing: ReadingStyle.lineGap) {
+      ChatBubbleColumn(trailing: true) { ChatBubble(text: item.text, mine: true) }
+      outboxStatus(item)
     }
+    .chatRow()
+    .accessibilityIdentifier("chat-outbox-" + item.dedupKey)
   }
 
   @ViewBuilder private func outboxStatus(_ item: ChatOutboxItem) -> some View {
@@ -515,9 +554,8 @@ struct ChatConversationView: View {
           .padding(.horizontal, ChatBubbleMetrics.horizontalPadding)
           .padding(.vertical, ChatBubbleMetrics.verticalPadding)
           .frame(minHeight: ReadingStyle.minimumTap)
-          .floatingGlass(
-            in: RoundedRectangle(cornerRadius: ReadingStyle.minimumTap / 2), interactive: true
-          )
+          // Plain glass: an interactive one would flex under a finger selecting text (D25).
+          .floatingGlass(in: RoundedRectangle(cornerRadius: ReadingStyle.minimumTap / 2))
           .accessibilityIdentifier("chat-compose-field")
         Button {
           let outgoing = draftText

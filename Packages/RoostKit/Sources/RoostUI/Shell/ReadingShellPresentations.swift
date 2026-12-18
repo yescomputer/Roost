@@ -302,6 +302,8 @@
           onDismiss: dismissedComposer
         ) { presentation in
           composerEditor(presentation)
+            .modifier(
+              ComposeButtonZoom(tab: presentation.composeButton, namespace: composeNamespace))
         }
         .sheet(
           item: Binding(
@@ -310,18 +312,13 @@
         ) { presentation in
           threadEditor(presentation)
         }
-        .sheet(isPresented: $router.managingTimelines) {
+        .sheet(isPresented: $router.managingTimelines, onDismiss: openChosenCustomSource) {
           ManageTimelinesView(
             owner: account, service: service, reading: features.reading,
             collections: features.collections, pinnedPage: pinned,
             openCustomSource: { source in
+              router.openingCustomSource = source
               router.managingTimelines = false
-              if source.pinnedToHome {
-                navigation.open(.tab(.home))
-                navigation.showPinned(source.homePinID)
-              } else {
-                navigation.open(.route(.customTimeline(source.id)))
-              }
             }
           )
           .id(account)
@@ -533,10 +530,7 @@
         router.browsingDrafts = nil
         let route = AppRoute.user(.id(UserIdentity(userID: account.id.userID)))
         let path = navigation.stack(review.tab)
-        if path.path.last != route {
-          zoomNavigation.append(route, source: nil, path: path.path, tab: review.tab)
-          path.path.append(route)
-        }
+        if path.path.last != route { path.path.append(route) }
         // The confirmed post already started a fresh read; reuse it rather than restart it.
         ownProfile.reload(notBefore: router.ownProfileReadAfter)
         return
@@ -553,7 +547,27 @@
       navigation.showPostedCommunity(destination.id, owner: account)
     }
 
+    /// The source chosen in Timelines opens after the sheet has slid away, so the page being
+    /// pushed is not hidden under it.
+    func openChosenCustomSource() {
+      guard let source = router.openingCustomSource else { return }
+      router.openingCustomSource = nil
+      guard navigation.account == account else { return }
+      if source.pinnedToHome {
+        navigation.open(.tab(.home))
+        navigation.showPinned(source.homePinID)
+      } else {
+        navigation.open(.route(.customTimeline(source.id)))
+      }
+    }
+
     func dismissedDrafts() {
+      if let opening = router.openingFromDrafts {
+        router.openingFromDrafts = nil
+        if navigation.account == account, navigation.selectedTab == opening.tab {
+          navigation.stack(opening.tab).path.append(opening.route)
+        }
+      }
       if let notice = router.waitingShareNotice {
         router.waitingShareNotice = nil
         router.shareNotice = notice
@@ -569,6 +583,30 @@
         communityReader: features.reading.reader,
         threadMediaPolicy: features.availability.threadMediaPolicy,
         uploads: features.availability.uploads)
+    }
+  }
+
+  /// A post editor opened from a tab's New post button grows out of that button and shrinks
+  /// back into it, as the system's apps do; opened any other way (a reply, a draft, a
+  /// shortcut), or under Reduce Motion, it is the ordinary sheet.
+  struct ComposeButtonZoom: ViewModifier {
+    let tab: AppTab?
+    let namespace: Namespace.ID
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Held from the first frame, so turning Reduce Motion on while the editor is open does
+    /// not rebuild it.
+    @State private var zooms: Bool?
+    static func id(_ tab: AppTab) -> String { "compose-" + tab.rawValue }
+    @ViewBuilder func body(content: Content) -> some View {
+      let zoom = zooms ?? (tab != nil && !reduceMotion)
+      Group {
+        if zoom, let tab {
+          content.navigationTransition(.zoom(sourceID: Self.id(tab), in: namespace))
+        } else {
+          content
+        }
+      }
+      .onAppear { if zooms == nil { zooms = zoom } }
     }
   }
 

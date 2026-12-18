@@ -82,7 +82,6 @@
           let tab = navigation.selectedTab
           let path = navigation.stack(tab)
           guard path.path.last != route else { return }
-          zoomNavigation.append(route, source: nil, path: path.path, tab: tab)
           path.path.append(route)
         }
         .keyboardShortcut("o", modifiers: [])
@@ -124,7 +123,8 @@
       case .tab(let tab): navigation.open(.tab(tab))
       }
     }
-    func openNewPost(text: String = "") {
+    /// `composeButton`: the tab whose New post button was tapped, so the editor grows out of it.
+    func openNewPost(text: String = "", from composeButton: AppTab? = nil) {
       guard readingUncovered, scenePhase == .active, navigation.account == account else { return }
       router.composing = ComposerPresentation(
         model: ComposerModel(
@@ -135,7 +135,8 @@
           gifSource: features.reading.gifs,
           communitySource: features.publishing.community, communityReader: features.reading.reader,
           threadMediaPolicy: features.availability.threadMediaPolicy,
-          uploads: features.availability.uploads))
+          uploads: features.availability.uploads),
+        composeButton: composeButton)
     }
     var composeCommands: some View {
       Button("New post") { openNewPost() }

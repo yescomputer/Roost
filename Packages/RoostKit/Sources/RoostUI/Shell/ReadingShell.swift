@@ -30,8 +30,9 @@
       func attachPlaybackObservation() {}
     #endif
     @State var router = ShellRouter()
+    /// The New post buttons the post editor grows out of (`ComposeButtonZoom`).
+    @Namespace var composeNamespace
     @State var notices = NoticeHost()
-    @State var zoomNavigation = ReadingZoomNavigation()
     @State var actionConfirmation: ActionConfirmation
     @State var keyboard: ReadingKeyboardCoordinator
     @State var chrome: ReadingChromeCoordinator
@@ -208,7 +209,6 @@
           }
         }
         .task(id: account) {
-          zoomNavigation.clear()
           features.collections.pinning.requestFresh(coalescing: true)
           pinned.start(
             query: pinnedQuery, account: account, reader: features.reading.reader,

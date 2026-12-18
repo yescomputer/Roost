@@ -26,6 +26,10 @@ import RoostIdentity
   var browsingDrafts: DraftListModel?
   var mediaSaveDetails: MediaSavePresentation?
   var managingTimelines = false
+  /// A custom source chosen in Timelines, opened once that sheet has gone so its push is seen.
+  var openingCustomSource: CustomTimelineSource?
+  /// A post opened from Drafts (one just published), pushed once Drafts has gone.
+  var openingFromDrafts: (route: AppRoute, tab: AppTab)?
   /// Why switching accounts from the drawer failed, shown until dismissed.
   var accountSwitchFailure: String?
   /// Shares the extension left that were not turned into drafts; shown once nothing else is.

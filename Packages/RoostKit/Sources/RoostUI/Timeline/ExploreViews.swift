@@ -61,8 +61,7 @@ struct ExplorePage: View {
         }
       } else if model.loading {
         PageState(loading: Text("Loading…"))
-      }
-      if model.failed {
+      } else if model.failed {
         PageState(
           failure: Text("Could not load Explore"),
           description: Text("Check your connection, then try again."),
@@ -74,6 +73,18 @@ struct ExplorePage: View {
       }
     }
     .pageStateFade([model.value != nil, model.loading, model.failed])
+    // With Explore already on screen, a read that fails says so in a bar over it instead of
+    // a second page squeezed under the posts.
+    .pageStatusBars(edge: .top) {
+      if model.failed, model.value != nil {
+        PageStatusBar(tone: .failure, Text("Could not load Explore")) {
+          PageStatusBarButton("Retry", identifier: "explore-retry") { Task { await load() } }
+            .disabled(model.loading)
+        }
+        .accessibilityIdentifier("explore-read-error")
+      }
+    }
+    .animation(ReadingStyle.fade, value: model.failed && model.value != nil)
     // One title: inline in the bar, with the section choice under it instead of a second
     // large heading.
     .navigationTitle("Explore")
@@ -208,8 +219,7 @@ struct NewsStoryView: View {
         }
       } else if model.loading {
         PageState(loading: Text("Loading…"))
-      }
-      if model.failed {
+      } else if model.failed {
         PageState(
           failure: Text("Could not load this story"),
           description: Text("Check your connection, then try again."),
@@ -221,6 +231,17 @@ struct NewsStoryView: View {
       }
     }
     .pageStateFade([model.value != nil, model.loading, model.failed])
+    // A story already shown keeps its place when reading it again fails: a bar says so.
+    .pageStatusBars(edge: .top) {
+      if model.failed, model.value != nil {
+        PageStatusBar(tone: .failure, Text("Could not load this story")) {
+          PageStatusBarButton("Retry", identifier: "news-story-retry") { Task { await load() } }
+            .disabled(model.loading)
+        }
+        .accessibilityIdentifier("news-story-error")
+      }
+    }
+    .animation(ReadingStyle.fade, value: model.failed && model.value != nil)
     .navigationTitle("News story")
     .toolbar {
       Button("Refresh", systemImage: "arrow.clockwise") { Task { await refresh() } }

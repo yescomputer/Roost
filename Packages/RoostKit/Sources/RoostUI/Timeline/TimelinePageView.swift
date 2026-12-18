@@ -135,7 +135,6 @@ public struct TimelinePageView: View {
   var model: TimelinePageModel { externalModel ?? ownedModelBox.model }
   @State private var measurementsStorage = TimelineScrollMeasurements()
   var measurements: TimelineScrollMeasurements { measurementsStorage }
-  @Namespace var zoomNamespace
   @State private var scopesStorage = TimelinePageScopes()
   var zoomScope: ReadingZoomScope { scopesStorage.zoom(for: account) }
   var localResultZoomScope: ReadingZoomScope { scopesStorage.localZoom(for: account) }

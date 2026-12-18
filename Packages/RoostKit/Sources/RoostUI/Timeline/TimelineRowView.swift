@@ -26,7 +26,6 @@ struct TimelineRowView: View, Equatable {
   let images: any ImageLoading
   let environment: MediaEnvironment
   let scope: ReadingZoomScope
-  let zoomNamespace: Namespace.ID
   let revealedPosts: Set<String>
   let loads: [LoadDirection: DirectionLoadState]
   let readStartedAt: ContinuousClock.Instant?
@@ -56,7 +55,7 @@ struct TimelineRowView: View, Equatable {
       && lhs.model === rhs.model && lhs.renderingID == rhs.renderingID
       && ObjectIdentifier(lhs.images) == ObjectIdentifier(rhs.images)
       && lhs.environment == rhs.environment && lhs.scope === rhs.scope
-      && lhs.zoomNamespace == rhs.zoomNamespace && lhs.revealedPosts == rhs.revealedPosts
+      && lhs.revealedPosts == rhs.revealedPosts
       && lhs.loads == rhs.loads && lhs.canReadEarlier == rhs.canReadEarlier
       && lhs.windowLoading == rhs.windowLoading
       && lhs.showsWindowGaps == rhs.showsWindowGaps
@@ -264,7 +263,7 @@ struct TimelineRowView: View, Equatable {
             post, media, origin,
             post.id.map { MediaPlaybackPlacement(entry: entry, child: child, post: $0) },
             revealed)
-        }, zoomScope: scope, zoomNamespace: zoomNamespace, entry: entry, child: child,
+        }, zoomScope: scope, entry: entry, child: child,
         rowStateItem: rowStateItem,
         mediaGrid: mediaGrid, conversationConnection: connection, section: postSection,
         pinned: pinned, focalPostID: query.timeline == .post ? query.owner : nil)

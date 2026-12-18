@@ -153,13 +153,16 @@ struct MediaGalleryView: View {
       }
       // Inside the safe area, so a full-screen video never puts it behind the Dynamic Island.
       .overlay(alignment: .top) {
-        if canView, item.media.kind == .video, playback.isHoldingPlaybackRate {
-          VideoHoldRateToast(rate: playback.activeHoldPlaybackRate)
-            .padding(.top, ReadingStyle.columnSpacing)
-            // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
-            .transition(
-              unsafe reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
+        ZStack {
+          if canView, item.media.kind == .video, playback.isHoldingPlaybackRate {
+            VideoHoldRateToast(rate: playback.activeHoldPlaybackRate)
+              .padding(.top, ReadingStyle.columnSpacing)
+              .transition(ReadingStyle.insertion(reduced: reduceMotion, anchor: .top))
+          }
         }
+        // The hold that shows the rate is what brings the toast in and takes it away.
+        .animation(
+          ReadingStyle.motion(reduced: reduceMotion), value: playback.isHoldingPlaybackRate)
       }
     }
     .onGeometryChange(for: Bool.self, of: { $0.size.width > $0.size.height }) { landscape in
@@ -345,10 +348,13 @@ struct MediaGalleryView: View {
             .accessibilityIdentifier("gallery-next")
         } label: {
           // "2 / 4" keeps the title short in every language; VoiceOver reads "2 of 4".
+          // The position rolls to the next number as the pages do.
           Text(verbatim: "\(item.index + 1) / \(item.collection.count)")
             .font(.subheadline).monospacedDigit().foregroundStyle(.white).frame(
               minHeight: ReadingStyle.minimumTap
             )
+            .contentTransition(.numericText(value: Double(item.index)))
+            .animation(ReadingStyle.motion(reduced: reduceMotion), value: item.index)
             .accessibilityLabel(Text("\(item.index + 1) of \(item.collection.count)"))
         }
         .accessibilityShowsLargeContentViewer()
@@ -638,7 +644,9 @@ struct MediaGalleryView: View {
       .accessibilityIdentifier("gallery-close-fullscreen")
       Spacer()
       Button {
-        showsVideoTools = true
+        // The bars come back and the video makes room for them in one motion; D31 keeps them
+        // beside the video rather than over it, so its size does change.
+        withAnimation(ReadingStyle.motion(reduced: reduceMotion)) { showsVideoTools = true }
       } label: {
         Label("Show media controls", systemImage: "ellipsis").labelStyle(.iconOnly)
           .minimumTapTarget().floatingGlass(in: Circle(), interactive: true)
@@ -668,7 +676,8 @@ struct MediaGalleryView: View {
       toggleChrome: { withAnimation(ReadingStyle.fade) { photoChromeHidden.toggle() } },
       onSelectedZoomedChange: { zoomed in
         if media.id == item.selectedID {
-          currentPhotoZoomed = zoomed
+          // "Reset zoom" comes into the bar with the zoom, and leaves with it.
+          withAnimation(ReadingStyle.motion(reduced: reduceMotion)) { currentPhotoZoomed = zoomed }
           bridge?.isCurrentPhotoZoomed = zoomed
         }
       })

@@ -116,6 +116,11 @@
       model.preferences.map { LaunchAppearance(appearance: $0.appearance, accent: $0.accentColor) }
     }
     private var accent: AccentChoice { model.preferences?.accentColor ?? launchAppearance.accent }
+    private struct WindowLook: Equatable {
+      let appearance: AppAppearance
+      let accent: AccentChoice
+      let account: AccountRef?
+    }
 
     private var rootContent: some View {
       Group {
@@ -168,6 +173,14 @@
       }
       .modifier(RootObservationModifier(model: model))
       .task { await model.start() }
+      // A new appearance, accent or account crossfades the window instead of cutting to it.
+      .background {
+        WindowCrossfade(
+          trigger: WindowLook(
+            appearance: appearance, accent: accent, account: selectedAccount?.reference)
+        )
+        .frame(width: 0, height: 0)
+      }
       .background {
         if !isPostWindow {
           SceneSessionReader { session in

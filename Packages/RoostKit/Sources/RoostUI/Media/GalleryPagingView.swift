@@ -161,27 +161,27 @@
       let targetID = collection[targetIndex].id
       let shouldAnimate = animated && !reduceMotion
 
-      let commit = {
-        if targetID != self.selectedID {
-          self.selectedID = targetID
-          self.onSelectionChanged?(targetID)
-        }
+      // The page chosen is chosen at once, so the title and position change with the move
+      // rather than after it; the update it brings finds the selection already in place and
+      // does not snap the scroll.
+      if targetID != selectedID {
+        selectedID = targetID
+        onSelectionChanged?(targetID)
       }
 
       if shouldAnimate {
+        // The page carries on at the finger's speed instead of stopping and starting again.
+        let remaining = targetOffset.x - pagingScrollView.contentOffset.x
+        let speed = abs(remaining) > 1 ? max(0, -velocityX / remaining) : 0
         isProgrammaticScroll = true
         UIView.animate(
-          ReadingStyle.motion,
+          ReadingStyle.motion(reduced: false, velocity: Double(speed)),
           changes: { self.pagingScrollView.contentOffset = targetOffset },
-          completion: {
-            self.isProgrammaticScroll = false
-            commit()
-          })
+          completion: { self.isProgrammaticScroll = false })
       } else {
         isProgrammaticScroll = true
         pagingScrollView.setContentOffset(targetOffset, animated: false)
         isProgrammaticScroll = false
-        commit()
       }
     }
 

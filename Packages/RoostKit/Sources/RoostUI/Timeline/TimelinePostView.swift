@@ -28,7 +28,6 @@ struct TimelinePostView: View {
   var recommendationFeedback: PostRecommendationFeedback? = nil
   let openMedia: (Media, Bool) -> Void
   var zoomScope: ReadingZoomScope? = nil
-  var zoomNamespace: Namespace.ID? = nil
   var entry: EntryIdentity? = nil
   var child: String? = nil
   var rowStateItem: TimelineRowStateKey.Item? = nil
@@ -482,19 +481,12 @@ struct TimelinePostView: View {
     }
   }
 
-  @ViewBuilder func postQuoteSection(_ quote: QuoteRowModel) -> some View {
-    let card = TimelineQuoteCard(
+  func postQuoteSection(_ quote: QuoteRowModel) -> some View {
+    TimelineQuoteCard(
       quote: quote, owner: post.owner, images: images, environment: environment,
       availableWidth: width, previewOnly: previewOnly, history: post.readOnlyHistory,
       rowStateItem: resolvedRowStateItem,
       openQuote: { openQuote($0) })
-    if let id = quote.id {
-      card.modifier(
-        ReadingZoomSourceModifier(
-          source: zoomSource(.quote(id)), owner: post.owner))
-    } else {
-      card
-    }
   }
 
   var bodyLayout: PostBodyLayout {
@@ -652,8 +644,10 @@ struct TimelinePostView: View {
       mediaAllowed: mediaAllowed, availableWidth: width, scale: scale)
     openRoute?.open(.post(id))
   }
+  /// A quoted post pushes as every post does, from a native row or a hosted one alike (as on
+  /// X); only media zooms out of its tile.
   func openQuote(_ id: PostIdentity) {
-    openRoute?.open(.post(id), zoomSource: zoomSource(.quote(id)))
+    openRoute?.open(.post(id))
   }
   nonisolated enum QuoteBody: Equatable { case unavailable, text, none }
   /// Only a quote X could not show is unavailable; an available one may have no text at all.

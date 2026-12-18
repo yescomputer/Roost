@@ -11,6 +11,10 @@ nonisolated enum GalleryPhotoZoomPolicy {
   static let dragDismissDistance: CGFloat = 120
   static let dragDismissFlickDistance: CGFloat = 60
   static let dragDismissFlickVelocity: CGFloat = 600
+  /// How small the media gets, and how far it fades under Reduce Motion, by the time a drag
+  /// to dismiss has covered half the screen.
+  static let dragDismissMinimumScale: CGFloat = 0.9
+  static let dragDismissFade: CGFloat = 0.6
   static let edgeHandoffCommitFraction: CGFloat = 0.25
   static let edgeHandoffCommitVelocity: CGFloat = 300
 
@@ -226,6 +230,12 @@ nonisolated enum GalleryPhotoZoomPolicy {
       && !isZoomed(zoomScale)
       && direction.y > 0
       && abs(direction.y) > abs(direction.x)
+  }
+
+  /// How far a drag to dismiss has gone, from 0 at rest to 1 at half the page's height.
+  static func dragDismissProgress(translation: CGFloat, height: CGFloat) -> CGFloat {
+    guard translation.isFinite, height.isFinite, height > 0 else { return 0 }
+    return min(1, max(0, translation / (height / 2)))
   }
 
   static func shouldCompleteDragDismiss(translation: CGPoint, velocity: CGPoint) -> Bool {

@@ -41,11 +41,13 @@
                 } label: {
                   Label("New post", systemImage: "square.and.pencil")
                 } primaryAction: {
-                  openNewPost()
+                  openNewPost(from: tab)
                 }
                 .menuIndicator(.hidden)
                 .accessibilityIdentifier("compose")
               }
+              // The post editor grows out of this button and shrinks back into it.
+              .matchedTransitionSource(id: ComposeButtonZoom.id(tab), in: composeNamespace)
               if AppTab.hasOwnBarTools(tab) {
                 // The bar lists these items before the page's own tools (preview-checked), so
                 // the spacer after New post gives those tools their own glass.
@@ -54,16 +56,12 @@
             }
           }
           .navigationDestination(for: AppRoute.self) { route in
-            ReadingRouteDestination(
-              route: route, tab: tab, owner: account, navigation: zoomNavigation,
-              path: path.path
-            ) { destination(route) }
-            .modifier(ReadingPageBackground())
-            .environment(\.readingKeyboardSelection, nil)
-            .modifier(ReadingNavigationBarVisibility(owner: account, tab: tab))
-            .modifier(ReadingKeyboardDestination(depth: path.path.count))
+            destination(route)
+              .modifier(ReadingPageBackground())
+              .environment(\.readingKeyboardSelection, nil)
+              .modifier(ReadingNavigationBarVisibility(owner: account, tab: tab))
+              .modifier(ReadingKeyboardDestination(depth: path.path.count))
           }
-          .onChange(of: path.path) { zoomNavigation.reconcile(path.path, tab: tab) }
       }
       // One notice host per tab, around its stack rather than on each page: a notice stays put
       // while pages push and pop under it. A settings page leaves write failures to the pages
@@ -85,7 +83,7 @@
       .environment(\.readingKeyboardTab, tab)
       .environment(
         \.openRoute,
-        RouteOpener(stack: path, zoom: zoomNavigation, tab: tab, account: account))
+        RouteOpener(stack: path))
     }
     @ViewBuilder func publicationNotice(_ tab: AppTab, fallback: HomeTopicFallbackNotice?)
       -> some View
@@ -96,7 +94,14 @@
         // Drafts' removal stays until Undo or until Drafts closes and commits it.
         FeedbackBanner(
           message: String(localized: "Draft deleted. You can undo until you close Drafts."),
-          action: .init(title: "Undo", perform: { removal.list.undoDeletion() }),
+          action: .init(
+            title: "Undo",
+            perform: {
+              // The draft comes back into its place in the list.
+              withAnimation(ReadingStyle.motion(reduced: reduceMotion)) {
+                removal.list.undoDeletion()
+              }
+            }),
           tone: .success, dismiss: nil
         )
         .accessibilityIdentifier("draft-delete-undo-notice")
@@ -181,8 +186,9 @@
           guard await list.commitDeletions(attachments: features.drafts.attachments),
             list.owner == account, navigation.account == account, navigation.selectedTab == tab
           else { return }
+          // Drafts slides away first; the post is pushed once it has gone (`dismissedDrafts`).
+          router.openingFromDrafts = (route, tab)
           router.browsingDrafts = nil
-          navigation.stack(tab).path.append(route)
           notices.resultNotice = nil
         }
         return
@@ -225,7 +231,6 @@
         guard navigation.account == account, navigation.selectedTab == tab else { return }
         let stack = navigation.stack(tab)
         guard stack.path.last != route else { return }
-        zoomNavigation.append(route, source: nil, path: stack.path, tab: tab)
         stack.path.append(route)
       }
     }

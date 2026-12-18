@@ -147,17 +147,14 @@ struct StatefulFollowButton: View {
   @Environment(\.readingServices.preferences) private var preferences
 
   var body: some View {
-    Group {
-      if prominent {
-        Button(action: press) { label }.buttonStyle(.borderedProminent)
-      } else {
-        Button(action: press) { label }.buttonStyle(.bordered)
-      }
-    }
-    .controlSize(.regular).buttonBorderShape(.capsule).fixedSize()
-    .animation(ReadingStyle.motion(reduced: reduceMotion), value: prominent)
-    .animation(ReadingStyle.motion(reduced: reduceMotion), value: pending)
-    .accessibilityIdentifier(identifier)
+    // One capsule that fills in or empties and takes the new title's width, rather than two
+    // buttons of different widths crossfading.
+    Button(action: press) { label }
+      .buttonStyle(FollowCapsuleStyle(prominent: prominent))
+      .fixedSize()
+      .animation(ReadingStyle.motion(reduced: reduceMotion), value: prominent)
+      .animation(ReadingStyle.motion(reduced: reduceMotion), value: pending)
+      .accessibilityIdentifier(identifier)
   }
 
   private func press() {
@@ -172,6 +169,51 @@ struct StatefulFollowButton: View {
       }
       .accessibilityLabel(Text(title))
   }
+}
+
+/// The look of the system's regular capsule buttons, `.borderedProminent` when `prominent` and
+/// `.bordered` otherwise, drawn as one view so a change between them can animate: the tint
+/// fades over the plain fill and the title's colour with it.
+private struct FollowCapsuleStyle: ButtonStyle {
+  let prominent: Bool
+  func makeBody(configuration: Configuration) -> some View {
+    Capsule(configuration: configuration, prominent: prominent)
+  }
+  private struct Capsule: View {
+    let configuration: Configuration
+    let prominent: Bool
+    @Environment(\.isEnabled) private var isEnabled
+    var body: some View {
+      let filled = prominent && isEnabled
+      configuration.label
+        .foregroundStyle(isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+        .overlay {
+          configuration.label.foregroundStyle(.white).opacity(filled ? 1 : 0)
+            .accessibilityHidden(true)
+        }
+        .padding(.horizontal, FollowCapsuleMetrics.horizontalPadding)
+        .frame(minHeight: FollowCapsuleMetrics.height)
+        .background {
+          ZStack {
+            SwiftUI.Capsule().fill(.fill.secondary)
+            SwiftUI.Capsule().fill(.tint).opacity(filled ? 1 : 0)
+          }
+        }
+        .contentShape(SwiftUI.Capsule())
+        // As the system's: dimmed at once under the finger, back with a fade.
+        .opacity(configuration.isPressed ? FollowCapsuleMetrics.pressedOpacity : 1)
+        .animation(
+          configuration.isPressed ? nil : ReadingStyle.fade, value: configuration.isPressed)
+    }
+  }
+}
+
+private nonisolated enum FollowCapsuleMetrics {
+  /// The regular control size's capsule, as `.bordered` draws it.
+  static let height: CGFloat = 34
+  static let horizontalPadding: CGFloat = 12
+  /// The dim of a press, as on the app's other tappable content (`ReadingPress`).
+  static let pressedOpacity: CGFloat = 0.6
 }
 
 /// Follow or Following for an account, once X has said which it is. Unfollowing asks first.

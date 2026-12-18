@@ -37,7 +37,7 @@ extension View {
 /// value and nothing below re-renders for it. A closure opener is a new value each time.
 nonisolated struct RouteOpener: Equatable {
   private nonisolated enum Target {
-    case stack(RouteStack, zoom: ReadingZoomNavigation, tab: AppTab, account: AccountRef)
+    case stack(RouteStack)
     case handler(Handler)
   }
   private nonisolated final class Handler {
@@ -47,39 +47,19 @@ nonisolated struct RouteOpener: Equatable {
   private let target: Target
 
   init(open: @escaping @MainActor (AppRoute) -> Void) { target = .handler(Handler(open)) }
-  init(stack: RouteStack, zoom: ReadingZoomNavigation, tab: AppTab, account: AccountRef) {
-    target = .stack(stack, zoom: zoom, tab: tab, account: account)
-  }
+  init(stack: RouteStack) { target = .stack(stack) }
 
   @MainActor func open(_ route: AppRoute) {
     switch target {
-    case .stack(let stack, let zoom, let tab, _):
-      if stack.path.last != route {
-        zoom.append(route, source: nil, path: stack.path, tab: tab)
-        stack.path.append(route)
-      }
+    case .stack(let stack):
+      if stack.path.last != route { stack.path.append(route) }
     case .handler(let handler): handler.open(route)
     }
-  }
-  /// Opens with a zoom transition from `source` where the stack supports one.
-  @MainActor func open(_ route: AppRoute, zoomSource source: ReadingZoomSource?) {
-    guard let source, case .stack(let stack, let zoom, let tab, let account) = target else {
-      open(route)
-      return
-    }
-    guard stack.path.last != route else { return }
-    let matched = source.isValid(for: account, reduceMotion: false) ? source : nil
-    zoom.append(route, source: matched, path: stack.path, tab: tab)
-    stack.path.append(route)
   }
 
   static func == (lhs: Self, rhs: Self) -> Bool {
     switch (lhs.target, rhs.target) {
-    case (
-      .stack(let a, let aZoom, let aTab, let aAccount),
-      .stack(let b, let bZoom, let bTab, let bAccount)
-    ):
-      a === b && aZoom === bZoom && aTab == bTab && aAccount == bAccount
+    case (.stack(let a), .stack(let b)): a === b
     case (.handler(let a), .handler(let b)): a === b
     default: false
     }
@@ -95,7 +75,6 @@ struct TimelinePostCell: View {
   let expanded: Bool
   let openMedia: (Media, GalleryZoomOrigin?, Bool) -> Void
   let zoomScope: ReadingZoomScope
-  let zoomNamespace: Namespace.ID
   let entry: EntryIdentity
   let child: String
   var rowStateItem: TimelineRowStateKey.Item? = nil
@@ -163,7 +142,7 @@ struct TimelinePostCell: View {
         recommendationFeedback: feedback,
         openMedia: { media, revealed in
           openMedia(media, galleryOrigin(), revealed)
-        }, zoomScope: zoomScope, zoomNamespace: zoomNamespace, entry: entry, child: child,
+        }, zoomScope: zoomScope, entry: entry, child: child,
         rowStateItem: rowStateItem ?? .entry(entry, child: child),
         conversationConnection: conversationConnection, pinned: pinned, focalPostID: focalPostID
       )

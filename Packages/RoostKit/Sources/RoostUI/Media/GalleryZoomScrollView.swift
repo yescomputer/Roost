@@ -175,8 +175,13 @@
         }
       }
 
+      // A zoomed photo left by paging past its edge zooms out as it slides away (the next page
+      // is chosen as the slide starts), instead of snapping to fit on its way out.
       if wasSelected, !isSelected, GalleryPhotoZoomPolicy.isZoomed(zoomScale) {
-        resetZoom(animated: false, deferCallback: true)
+        resetZoom(
+          animated: GalleryPhotoZoomPolicy.shouldAnimateProgrammaticZoom(
+            reduceMotion: reduceMotion),
+          deferCallback: true)
       }
       wasSelected = isSelected
 

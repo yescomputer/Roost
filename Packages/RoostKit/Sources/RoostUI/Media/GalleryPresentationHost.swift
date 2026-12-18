@@ -364,6 +364,9 @@ final class GalleryPresentationBridge {
 
     private(set) var fallbackDismissPanRecognizer: UIPanGestureRecognizer?
     private var didNotifyDismiss = false
+    /// The page already left the screen under the finger (a drag past the threshold without
+    /// the zoom transition), so dismissing it plays no second animation.
+    private(set) var dismissesWithoutAnimation = false
 
     init(
       item: GalleryItem,
@@ -522,15 +525,22 @@ final class GalleryPresentationBridge {
       let velocity = recognizer.velocity(in: coordinateView)
       switch recognizer.state {
       case .changed:
-        if !reduceMotion {
-          view.transform = CGAffineTransform(translationX: 0, y: max(0, translation.y))
+        // The page follows the finger down and the media shrinks a little as it goes; under
+        // Reduce Motion it stays in place and only fades.
+        let progress = GalleryPhotoZoomPolicy.dragDismissProgress(
+          translation: translation.y, height: view.bounds.height)
+        if reduceMotion {
+          view.alpha = 1 - GalleryPhotoZoomPolicy.dragDismissFade * progress
+        } else {
+          view.transform = Self.dragTransform(
+            translation: max(0, translation.y), progress: progress)
         }
       case .ended:
         if GalleryPhotoZoomPolicy.shouldCompleteDragDismiss(
           translation: translation, velocity: velocity)
         {
-          resetFallbackTransform(animated: false)
-          bridge.requestDismiss()
+          finishFallbackDismiss(
+            translation: max(0, translation.y), velocity: velocity.y, reduceMotion: reduceMotion)
         } else {
           resetFallbackTransform(animated: !reduceMotion)
         }
@@ -542,11 +552,46 @@ final class GalleryPresentationBridge {
     }
 
     private func resetFallbackTransform(animated: Bool) {
-      guard view.transform != .identity else { return }
+      guard view.transform != .identity || view.alpha < 1 else { return }
       if animated {
-        UIView.animate(ReadingStyle.motion) { self.view.transform = .identity }
+        UIView.animate(ReadingStyle.motion) {
+          self.view.transform = .identity
+          self.view.alpha = 1
+        }
       } else {
         view.transform = .identity
+        view.alpha = 1
+      }
+    }
+
+    private static func dragTransform(translation: CGFloat, progress: CGFloat)
+      -> CGAffineTransform
+    {
+      let scale = 1 - (1 - GalleryPhotoZoomPolicy.dragDismissMinimumScale) * progress
+      return CGAffineTransform(translationX: 0, y: translation).scaledBy(x: scale, y: scale)
+    }
+
+    /// A drag past the threshold carries the page on out of the screen from where the finger
+    /// left it, at the finger's speed, instead of snapping back to the top and sliding down
+    /// again; the presentation then ends without a second animation.
+    private func finishFallbackDismiss(
+      translation: CGFloat, velocity: CGFloat, reduceMotion: Bool
+    ) {
+      fallbackDismissPanRecognizer?.isEnabled = false
+      let height = max(view.bounds.height, 1)
+      let remaining = max(height - translation, 1)
+      UIView.animate(
+        ReadingStyle.motion(reduced: reduceMotion, velocity: Double(max(0, velocity) / remaining))
+      ) {
+        if reduceMotion {
+          self.view.alpha = 0
+        } else {
+          self.view.transform = Self.dragTransform(translation: height, progress: 1)
+        }
+      } completion: { [weak self] in
+        guard let self else { return }
+        self.dismissesWithoutAnimation = true
+        self.bridge.requestDismiss()
       }
     }
   }

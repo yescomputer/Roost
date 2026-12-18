@@ -37,7 +37,9 @@
       Host(browser: browser)
     }
     func updateUIViewController(_ host: Host, context: Context) { host.synchronize() }
-    static func dismantleUIViewController(_ host: Host, coordinator: Void) { host.close() }
+    static func dismantleUIViewController(_ host: Host, coordinator: Void) {
+      host.close(animated: false)
+    }
 
     final class Host: UIViewController, SFSafariViewControllerDelegate {
       let browser: ReadingBrowser
@@ -53,7 +55,7 @@
       }
       func synchronize() {
         guard let request = browser.request else {
-          close()
+          close(animated: true)
           return
         }
         guard safari == nil, var presenter = view.window?.rootViewController else { return }
@@ -64,13 +66,20 @@
         safari = controller
         presenter.present(controller, animated: true)
       }
+      /// Done already slides Safari away; it is only forgotten here, so nothing cuts that
+      /// slide short.
       func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
+        if safari === controller { safari = nil }
         browser.clear()
-        close()
       }
-      func close() {
-        safari?.dismiss(animated: false)
-        safari = nil
+      /// Closes Safari for the app (another account, a cleared request) with the system's
+      /// slide; only taking the host down closes it at once.
+      func close(animated: Bool) {
+        guard let safari else { return }
+        self.safari = nil
+        if safari.presentingViewController != nil, !safari.isBeingDismissed {
+          safari.dismiss(animated: animated)
+        }
       }
     }
   }

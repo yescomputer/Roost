@@ -52,7 +52,9 @@ struct ShareView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel") { model.cancel() }
+            // The app's sheet close control (`ModalCloseButton`): the system close mark.
+            Button(role: .close) { model.cancel() }
+              .keyboardShortcut(.cancelAction)
               .accessibilityIdentifier("share-cancel")
           }
           ToolbarItem(placement: .confirmationAction) {

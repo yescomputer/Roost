@@ -1,6 +1,6 @@
 #if canImport(UIKit)
-  import SwiftUI
-  import UIKit
+  package import SwiftUI
+  package import UIKit
 
   extension UIView {
     /// Crossfades what this view draws now into what it draws after the changes made in this
@@ -12,6 +12,31 @@
       transition.duration = ReadingStyle.fadeDuration
       transition.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
       layer.add(transition, forKey: "reading.crossfade")
+    }
+  }
+
+  /// A change that redraws the whole window at once (the appearance, the accent, another
+  /// account's shell) crossfades from the window as it was into the new one over
+  /// `ReadingStyle.fade`, as the system's own appearance switch does, instead of cutting.
+  /// Put it in the background of the root that changes; the first value only records itself.
+  package struct WindowCrossfade<Trigger: Equatable>: UIViewRepresentable {
+    let trigger: Trigger
+    package init(trigger: Trigger) { self.trigger = trigger }
+    package func makeUIView(context: Context) -> Marker { Marker(trigger: trigger) }
+    package func updateUIView(_ marker: Marker, context: Context) {
+      guard marker.trigger != trigger else { return }
+      marker.trigger = trigger
+      marker.window?.crossfadeNextDraw()
+    }
+    package final class Marker: UIView {
+      var trigger: Trigger
+      init(trigger: Trigger) {
+        self.trigger = trigger
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+      }
+      required init?(coder: NSCoder) { nil }
     }
   }
 

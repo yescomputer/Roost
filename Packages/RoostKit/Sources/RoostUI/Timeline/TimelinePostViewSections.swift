@@ -49,16 +49,6 @@ extension TimelinePostView {
       }
     }
   }
-  func zoomSource(_ content: ReadingZoomIdentity.Content) -> ReadingZoomSource? {
-    guard let zoomScope, let zoomNamespace, let entry, let child, let id = post.id else {
-      return nil
-    }
-    return ReadingZoomSource(
-      identity: ReadingZoomIdentity(
-        page: zoomScope.id, owner: post.owner, entry: entry, child: child, post: id,
-        content: content), namespace: zoomNamespace, scope: zoomScope)
-  }
-
   func mediaZoomIdentity(_ media: Media) -> ReadingZoomIdentity? {
     guard let zoomScope, let entry, let child, let id = post.id else { return nil }
     return ReadingZoomIdentity(

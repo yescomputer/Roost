@@ -71,7 +71,6 @@ extension TimelinePageView {
         images: images,
         mediaEnvironment: environment,
         zoomScope: activeZoomScope,
-        zoomNamespace: zoomNamespace,
         onReveal: { revealed.insert($0) },
         onOpenMedia: { post, media, zoomOrigin, placement, isRevealed in
           let settings = sensitiveSettings?.settings(for: account)

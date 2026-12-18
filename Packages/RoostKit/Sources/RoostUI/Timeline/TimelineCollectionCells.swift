@@ -290,7 +290,6 @@
     let images: any ImageLoading
     let mediaEnvironment: MediaEnvironment
     let zoomScope: ReadingZoomScope
-    let zoomNamespace: Namespace.ID
     let onReveal: @MainActor (String) -> Void
     let onOpenMedia:
       @MainActor (PostRowModel, Media, GalleryZoomOrigin?, MediaPlaybackPlacement?, Bool) -> Void
@@ -391,7 +390,6 @@
           images: dependencies.images,
           environment: dependencies.mediaEnvironment,
           scope: dependencies.zoomScope,
-          zoomNamespace: dependencies.zoomNamespace,
           revealedPosts: payload.revealedPosts,
           loads: payload.loads,
           readStartedAt: payload.readStartedAt,
@@ -446,7 +444,6 @@
               dependencies.onOpenPreheatedMedia(payload.post, media, preheatedOrigin, revealed)
             },
             zoomScope: dependencies.zoomScope,
-            zoomNamespace: dependencies.zoomNamespace,
             entry: preheatedEntry,
             child: preheatedChild,
             rowStateItem: focalStateItem

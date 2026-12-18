@@ -161,8 +161,13 @@ struct ProfileFollowingContextView: View {
         }
         .buttonStyle(.plain).font(.footnote).foregroundStyle(.secondary)
         .accessibilityIdentifier("profile-followed-by")
+        .transition(.opacity)
       }
-    }.task(id: active ? target : nil) {
+    }
+    // The line arrives after the profile; it fades in where it goes rather than appearing at
+    // once (whether there is one is not known until X answers, so no room is kept for it).
+    .animation(ReadingStyle.fade, value: page != nil)
+    .task(id: active ? target : nil) {
       if active { contexts?.loadIfNeeded(target) }
     }
   }

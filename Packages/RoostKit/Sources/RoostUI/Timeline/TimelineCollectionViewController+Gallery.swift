@@ -295,9 +295,10 @@
       dismissedGalleryID = controller.item.id
       synchronizeCarouselSelectionIfNeeded(
         for: controller.item, selectedID: controller.item.selectedID)
-      // Under Reduce Motion the presentation's cross dissolve plays back.
+      // Under Reduce Motion the presentation's cross dissolve plays back; a page a drag
+      // already carried off the screen just ends.
       if controller.presentingViewController != nil {
-        controller.dismiss(animated: true) { [weak controller] in
+        controller.dismiss(animated: !controller.dismissesWithoutAnimation) { [weak controller] in
           controller?.finalizeDismissalIfNeeded()
         }
       } else {

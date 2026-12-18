@@ -19,11 +19,11 @@ package enum NoticeTone {
   }
   /// The tap a notice of this tone gives as it arrives. An asynchronous result speaks only
   /// when it went wrong: a success is shown, not felt.
-  var feedback: SensoryFeedback? {
+  var haptic: ReadingHaptic? {
     switch self {
     case .success: nil
-    case .unknown: .warning
-    case .failure: .error
+    case .unknown: .unknown
+    case .failure: .failure
     }
   }
 }
@@ -164,7 +164,7 @@ struct NoticeCardLayout<Message: View, Actions: View>: View {
 }
 
 /// One haptic per notice, by its tone, when the reader has haptics on: a warning for an unknown
-/// result, an error for a failure (`NoticeTone.feedback`), once per notice in the app
+/// result, an error for a failure (`NoticeTone.haptic`), once per notice in the app
 /// (`NoticeHapticLedger`), never once per host.
 private struct NoticeFeedback: ViewModifier {
   private struct Key: Hashable {
@@ -173,11 +173,10 @@ private struct NoticeFeedback: ViewModifier {
   }
   let tone: NoticeTone?
   let noticeID: AnyHashable?
-  @Environment(\.readingServices.preferences) private var preferences
   @State private var held: Key?
   @State private var taps = 0
   private var key: Key? {
-    guard let tone, tone.feedback != nil, let noticeID else { return nil }
+    guard let tone, tone.haptic != nil, let noticeID else { return nil }
     return Key(notice: noticeID, tone: tone)
   }
   func body(content: Content) -> some View {
@@ -185,9 +184,7 @@ private struct NoticeFeedback: ViewModifier {
       .onAppear { hold(key) }
       .onChange(of: key) { _, new in hold(new) }
       .onDisappear { hold(nil) }
-      .sensoryFeedback(trigger: taps) { _, _ in
-        preferences?.haptics == false ? nil : tone?.feedback
-      }
+      .readingHaptic(trigger: taps) { _, _ in tone?.haptic }
   }
   private func hold(_ next: Key?) {
     guard next != held else { return }

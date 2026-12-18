@@ -186,7 +186,6 @@ extension ComposerModel {
     let inMenu: Bool
     let action: () -> Void
     @State private var continued = 0
-    @Environment(\.readingServices.preferences) private var preferences
 
     var body: some View {
       Group {
@@ -202,9 +201,7 @@ extension ComposerModel {
       }
       .disabled(!model.canContinueAsThread)
       .accessibilityIdentifier("composer-continue-thread")
-      .sensoryFeedback(trigger: continued) { _, _ in
-        preferences?.haptics == false ? nil : .impact(weight: .light)
-      }
+      .readingHaptic(.press, trigger: continued)
     }
 
     private func trigger() {

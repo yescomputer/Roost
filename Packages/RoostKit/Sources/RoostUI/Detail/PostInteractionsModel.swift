@@ -268,7 +268,8 @@ public final class PostInteractionsModel {
       heading: previous
         ? String(localized: "Remove this like?") : String(localized: "Like this post?"),
       cancelTitle: previous ? String(localized: "Keep like") : String(localized: "Not now"),
-      perform: perform)
+      // The heart's light tap waits for the answer, as it would have come with the press.
+      haptic: .press, perform: perform)
   }
 
   func toggle(_ action: PostAction, of post: PostRowModel) {

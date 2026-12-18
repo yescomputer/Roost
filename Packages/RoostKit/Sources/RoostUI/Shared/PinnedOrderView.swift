@@ -7,7 +7,6 @@
     let model: PinningModel
     let page: TimelinePageModel
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.readingServices.preferences) private var preferences
 
     @State private var dismissed = false
 
@@ -82,10 +81,6 @@
       .onChange(of: model.complete) { update() }
       .onChange(of: model.owner) { update() }
       .onChange(of: draft.confirmed) { update() }
-      // X confirmed the order: one success tap as the page closes.
-      .sensoryFeedback(trigger: draft.confirmed != nil) { _, confirmed in
-        confirmed && preferences?.haptics != false ? .success : nil
-      }
     }
 
     private var canMove: Bool { !model.busy && draft.confirmed == nil }

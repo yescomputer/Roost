@@ -424,7 +424,7 @@
             resourceIdentity: resourceIdentity,
             owner: owner,
             mediaLayout: mediaLayout,
-            animated: false)
+            fromNetwork: false)
           if ImagePresentation.satisfies(preview, request) {
             previewSatisfied = true
           }
@@ -439,14 +439,13 @@
           guard let self, !Task.isCancelled, self.loadGeneration == token,
             self.currentRequestIdentity == expectedIdentity
           else { return }
-          let reduceMotion = unsafe UIAccessibility.isReduceMotionEnabled
           self.applyDecodedImage(
             loaded,
             needsDimensionLock: needsDimensionLock,
             resourceIdentity: resourceIdentity,
             owner: owner,
             mediaLayout: mediaLayout,
-            animated: loaded.source == .network && !reduceMotion && self.imageView.image == nil)
+            fromNetwork: loaded.source == .network)
           self.finishLoadTaskIfCurrent(token)
         } catch {
           guard let self, !Task.isCancelled, self.loadGeneration == token,
@@ -473,20 +472,12 @@
       resourceIdentity: String?,
       owner: AccountRef,
       mediaLayout: MediaLayoutModel?,
-      animated: Bool
+      fromNetwork: Bool
     ) {
-      let uiImage = UIImage(cgImage: loaded.decoded.image)
       placeholderIcon.isHidden = true
       retryButton.isHidden = true
-      if animated {
-        UIView.transition(
-          with: imageView, duration: 0.15, options: .transitionCrossDissolve
-        ) {
-          self.imageView.image = uiImage
-        }
-      } else {
-        imageView.image = uiImage
-      }
+      imageView.showLoaded(
+        UIImage(cgImage: loaded.decoded.image), fromNetwork: fromNetwork)
       if needsDimensionLock, let resourceIdentity, let mediaLayout {
         let oldRatio = mediaLayout.aspectRatio(for: resourceIdentity, account: owner.id)
         mediaLayout.record(

@@ -74,6 +74,7 @@ package struct PageState: View {
     switch phase {
     case .loading:
       ProgressView { title }
+        .loadingReveal()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.vertical, ReadingStyle.groupGap)
     case .empty(let systemImage):
@@ -248,11 +249,31 @@ struct UnreadDot: View {
 }
 
 extension View {
+  /// What says something is loading (a spinner, a skeleton): hidden for `delay`, then it fades
+  /// in, so a quick load never flashes it. Its place is kept from the start, so nothing moves
+  /// when it shows.
+  func loadingReveal(after delay: Duration = ReadingStyle.loadingDelay) -> some View {
+    modifier(LoadingReveal(delay: delay))
+  }
+
   /// A save under way shows as the page's subtitle once it takes long enough to notice,
   /// instead of a row that appears in the form and pushes everything below it; `saved`, such as
   /// an editor's "Draft saved", takes the subtitle once it is done.
   func savingStatus(_ saving: Bool, saved: Text? = nil) -> some View {
     modifier(SavingStatus(saving: saving, saved: saved))
+  }
+}
+
+private struct LoadingReveal: ViewModifier {
+  let delay: Duration
+  @State private var shown = false
+  func body(content: Content) -> some View {
+    content
+      .opacity(shown ? 1 : 0)
+      .task {
+        do { try await Task.sleep(for: delay) } catch { return }
+        withAnimation(ReadingStyle.fade) { shown = true }
+      }
   }
 }
 
@@ -272,7 +293,7 @@ private struct SavingStatus: ViewModifier {
           shown = false
           return
         }
-        do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+        do { try await Task.sleep(for: ReadingStyle.loadingDelay) } catch { return }
         shown = true
       }
   }

@@ -158,7 +158,7 @@ struct MediaGalleryView: View {
             .padding(.top, ReadingStyle.columnSpacing)
             // SwiftUI exempts `AnyTransition.opacity` from isolation checking; it is immutable.
             .transition(
-              unsafe reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.96)))
+              unsafe reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
         }
       }
     }
@@ -665,13 +665,7 @@ struct MediaGalleryView: View {
         set: { if $0 { original.insert(media.id) } else { original.remove(media.id) } }),
       resetZoomToken: resetZoomToken,
       retry: { retry = UUID() },
-      toggleChrome: {
-        if reduceMotion {
-          photoChromeHidden.toggle()
-        } else {
-          withAnimation(ReadingStyle.fade) { photoChromeHidden.toggle() }
-        }
-      },
+      toggleChrome: { withAnimation(ReadingStyle.fade) { photoChromeHidden.toggle() } },
       onSelectedZoomedChange: { zoomed in
         if media.id == item.selectedID {
           currentPhotoZoomed = zoomed

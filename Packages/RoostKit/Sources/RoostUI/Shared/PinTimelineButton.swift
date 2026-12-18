@@ -12,6 +12,7 @@ struct PinTimelineButton: View {
   var list: ListSummary? = nil
   var readStartedAt: ContinuousClock.Instant? = nil
   @Environment(\.socialActions.listFollows) private var listFollows
+  @Environment(\.readingServices.preferences) private var preferences
 
   private var kind: String {
     switch target {
@@ -43,6 +44,7 @@ struct PinTimelineButton: View {
     if pinning.available {
       if pinning.isPinned(target) {
         Button("Unpin from Home", systemImage: "pin.slash") {
+          ReadingHaptic.press.play(preferences)
           Task {
             guard !followPending else { return }
             await pinning.unpin(target, owner: owner)
@@ -52,6 +54,7 @@ struct PinTimelineButton: View {
         .accessibilityIdentifier("unpin-" + kind)
       } else {
         Button {
+          ReadingHaptic.press.play(preferences)
           Task {
             guard eligible else { return }
             await pinning.pin(target, owner: owner, title: list?.name)

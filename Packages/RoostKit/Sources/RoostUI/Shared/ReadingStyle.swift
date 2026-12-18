@@ -187,8 +187,11 @@ package enum ReadingStyle {
   package static let verifiedBadge = Color.blue
   package static let name = Font.subheadline.weight(.semibold)
   package static let metadata = Font.footnote
-  /// The app's two motions. `motion` moves, resizes or swaps a control and settles without a
-  /// bounce; `fade` only changes opacity, which is also what Reduce Motion keeps of a move.
+  /// The app's two motions, in SwiftUI and in UIKit alike (`UIView.animate(ReadingStyle.motion)`,
+  /// never a bare duration or spring; D34 ②). `motion` moves, resizes or swaps something: a
+  /// snappy spring that settles with the slight bounce (0.15) of the system's own controls.
+  /// `fade` only changes opacity. Under Reduce Motion a move becomes a fade
+  /// (`motion(reduced:)`), and a fade stays a fade: it is never switched off.
   package static let motion = Animation.snappy(duration: 0.25)
   package static let fade = Animation.easeInOut(duration: fadeDuration)
   /// `fade`'s length, for Core Animation transitions, which take a duration rather than an
@@ -196,6 +199,19 @@ package enum ReadingStyle {
   nonisolated static let fadeDuration: TimeInterval = 0.2
   /// `motion`, or `fade` under Reduce Motion.
   package static func motion(reduced: Bool) -> Animation { reduced ? fade : motion }
+  /// A scroll the app makes (to a chosen tab of a strip, to a field that gained focus): `motion`,
+  /// or none under Reduce Motion, where the content is simply there; a fade cannot stand in for
+  /// a scroll. UIKit scrolls the same way (`setContentOffset(_:animated: !reduceMotion)`).
+  package static func scroll(reduced: Bool) -> Animation? { reduced ? nil : motion }
+  /// Only for what a finger does to a control while it is down, such as an action's symbol
+  /// shrinking a little: quicker than `motion`, so the press keeps up with the finger. Reduce
+  /// Motion leaves the press out.
+  package static let press = Animation.easeOut(duration: 0.1)
+  /// How long a load may take before anything says it is loading: a spinner, a skeleton or a
+  /// "Saving…" subtitle then fades in (`fade`), so a quick load or save never flashes one. The
+  /// launch page and the gallery's buffering spinner wait twice as long, since a cached launch
+  /// or a brief stall in a video is common.
+  package static let loadingDelay: Duration = .milliseconds(200)
 }
 
 /// A symbol beside short text in a post row (a warning, an unavailable post, a disclosure): the
@@ -431,21 +447,24 @@ struct DisclosureRowStyle: DisclosureGroupStyle {
 }
 
 /// The header of a disclosure row: the label in the primary colour and a tertiary chevron
-/// pointing down, or up once open. In a list, where each option keeps a row of its own, it
-/// heads the rows it reveals, and the row's own height replaces the 44 pt minimum.
+/// pointing down, which turns to point up once open, as the system's disclosure group turns its
+/// own. In a list, where each option keeps a row of its own, it heads the rows it reveals, and
+/// the row's own height replaces the 44 pt minimum.
 struct DisclosureRowHeader<Label: View>: View {
   @Binding var isExpanded: Bool
   var minHeight: CGFloat? = ReadingStyle.minimumTap
   @ViewBuilder let label: Label
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
     Button {
-      withAnimation(ReadingStyle.motion) { isExpanded.toggle() }
+      withAnimation(ReadingStyle.motion(reduced: reduceMotion)) { isExpanded.toggle() }
     } label: {
       HStack(spacing: ReadingStyle.columnSpacing) {
         label.foregroundStyle(Color.primary)
           .frame(maxWidth: .infinity, alignment: .leading)
-        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+        Image(systemName: "chevron.down")
           .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+          .rotationEffect(.degrees(isExpanded ? 180 : 0))
           .accessibilityHidden(true)
       }
       .frame(minHeight: minHeight).contentShape(Rectangle())

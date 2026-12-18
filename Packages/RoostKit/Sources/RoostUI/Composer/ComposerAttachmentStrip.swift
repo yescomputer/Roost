@@ -9,14 +9,14 @@
   /// them: each thumbnail in the media corner and hairline, its upload state and a video's length
   /// as passive badges, a glass × to remove it and an ALT control on photos (with a check once
   /// described). Tapping a thumbnail opens its details (crop or trim, description, tags, content
-  /// warning and order); a last cell adds more. Adding and removing animate and tap.
+  /// warning and order); a last cell adds more. Adding and removing animate, and the editor taps
+  /// for each.
   struct ComposerAttachmentStrip<AddMenu: View>: View {
     let model: ComposerModel
     let open: (ComposerAttachmentDetailRequest) -> Void
     var retryUpload: (() -> Void)? = nil
     @ViewBuilder let addMenu: AddMenu
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.readingServices.preferences) private var preferences
 
     /// A thumbnail's side.
     static var thumbnail: CGFloat { 96 }
@@ -57,9 +57,8 @@
         }
         .animation(ReadingStyle.motion(reduced: reduceMotion), value: model.attachments.map(\.id))
         .animation(ReadingStyle.motion(reduced: reduceMotion), value: model.canAddAttachment)
-        .sensoryFeedback(trigger: model.attachments.count) { _, _ in
-          preferences?.haptics == false ? nil : .impact(weight: .light)
-        }
+        // The editor drives the strip's own arrival and departure, and taps for each change.
+        .transition(.opacity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("composer-attachments")
       }

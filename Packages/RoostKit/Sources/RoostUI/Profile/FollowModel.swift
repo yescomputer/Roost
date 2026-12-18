@@ -130,6 +130,6 @@ public final class FollowModel {
     confirmation?.request(
       owner: owner, title: String(localized: "Follow"),
       message: user.name + (user.username.map { "\n@" + $0 } ?? ""), required: true,
-      perform: perform)
+      haptic: .press, perform: perform)
   }
 }

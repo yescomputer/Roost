@@ -128,6 +128,7 @@ struct ListMembershipRequest: Identifiable {
       let member = isMember(list)
       return Button {
         guard let member else { return }
+        ReadingHaptic.press.play(preferences)
         Task {
           await manager.changeMember(
             !member, user: user.id, list: list.id, owner: owner, profile: !member ? user : nil)
@@ -166,10 +167,6 @@ struct ListMembershipRequest: Identifiable {
           || !manager.canManage(list, owner: owner)
       )
       .accessibilityAddTraits(member == true ? .isSelected : [])
-      // A confirmed add or removal taps once, as a follow does.
-      .sensoryFeedback(trigger: member) { old, new in
-        old != nil && new != nil && preferences?.haptics != false ? .selection : nil
-      }
       .accessibilityIdentifier("list-membership-row")
     }
   }

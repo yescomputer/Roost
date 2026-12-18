@@ -169,16 +169,8 @@
           guard let self, !Task.isCancelled, self.loadGeneration == token,
             self.currentRequestIdentity == expectedIdentity
           else { return }
-          let image = UIImage(cgImage: loaded.decoded.image)
-          let reduceMotion = unsafe UIAccessibility.isReduceMotionEnabled
-          if loaded.source == .network, !reduceMotion, self.imageView.image == nil {
-            self.imageView.alpha = 0
-            self.imageView.image = image
-            UIView.animate(withDuration: 0.18) { self.imageView.alpha = 1 }
-          } else {
-            self.imageView.alpha = 1
-            self.imageView.image = image
-          }
+          self.imageView.showLoaded(
+            UIImage(cgImage: loaded.decoded.image), fromNetwork: loaded.source == .network)
           self.loadTask = nil
         } catch {
           if let self, self.loadGeneration == token { self.loadTask = nil }
@@ -192,7 +184,6 @@
       loadGeneration &+= 1
       currentRequestIdentity = nil
       imageView.image = nil
-      imageView.alpha = 1
       showsPlayBadge = false
       showsCountBadge = false
       playBadgeView.isHidden = true

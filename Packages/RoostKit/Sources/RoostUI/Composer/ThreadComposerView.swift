@@ -502,9 +502,7 @@
     private func performScroll<ID: Hashable>(
       proxy: ScrollViewProxy, id: ID, anchor: UnitPoint, animated: Bool
     ) {
-      if animated && !reduceMotion {
-        withAnimation(.default) { proxy.scrollTo(id, anchor: anchor) }
-      } else {
+      withAnimation(animated ? ReadingStyle.scroll(reduced: reduceMotion) : nil) {
         proxy.scrollTo(id, anchor: anchor)
       }
     }

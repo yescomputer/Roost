@@ -19,6 +19,7 @@ struct CommunityHeaderView: View {
   @Environment(\.socialActions.memberships) private var memberships
   @Environment(\.openRoute) private var openRoute
   @Environment(\.readingDisplay.typography) private var typography
+  @Environment(\.readingServices.preferences) private var preferences
   @State private var confirmingLeave = false
   @State private var showingRules = false
 
@@ -176,7 +177,7 @@ struct CommunityHeaderView: View {
     case .member:
       if let memberships, memberships.available {
         StatefulFollowButton(
-          title: "Joined", prominent: false, pending: membershipBusy,
+          title: "Joined", prominent: false, pending: membershipBusy, asks: true,
           identifier: "community-membership"
         ) { confirmingLeave = true }
         .disabled(
@@ -184,7 +185,10 @@ struct CommunityHeaderView: View {
             || !memberships.canChange(community, owner: owner, readStartedAt: readStartedAt)
         )
         .alert("Leave this community?", isPresented: $confirmingLeave) {
-          Button("Leave", role: .destructive) { change(false) }
+          Button("Leave", role: .destructive) {
+            ReadingHaptic.press.play(preferences)
+            change(false)
+          }
         }
       } else {
         StatusChip(title: "Joined", systemImage: "checkmark")
@@ -193,7 +197,7 @@ struct CommunityHeaderView: View {
       if let memberships, memberships.available {
         StatefulFollowButton(
           title: "Join", prominent: true, pending: membershipBusy,
-          identifier: "community-membership"
+          asks: community.rules?.isEmpty == false, identifier: "community-membership"
         ) {
           if community.rules?.isEmpty == false { showingRules = true } else { change(true) }
         }
@@ -204,7 +208,7 @@ struct CommunityHeaderView: View {
     case .requestRequired:
       if let memberships, memberships.requestsAvailable {
         StatefulFollowButton(
-          title: "Ask to join", prominent: true, pending: membershipBusy,
+          title: "Ask to join", prominent: true, pending: membershipBusy, asks: true,
           identifier: "community-request-join"
         ) { showingRules = true }
         .disabled(
@@ -250,6 +254,7 @@ struct CommunityHeaderView: View {
       canSubmit: memberships?.canChange(community, owner: owner, readStartedAt: readStartedAt)
         == true
     ) { answer in
+      ReadingHaptic.press.play(preferences)
       if request { requestToJoin(answer: answer) } else { change(true) }
     }
   }

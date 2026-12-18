@@ -163,7 +163,7 @@ struct GalleryMediaPage: View {
         PageState(failure: Text("Media unavailable"), systemImage: "photo")
       }
     }
-    .sensoryFeedback(.selection, trigger: playback.activeHoldPlaybackRate)
+    .readingHaptic(.selection, trigger: playback.activeHoldPlaybackRate)
     .onChange(of: selected) {
       if !selected {
         playback.endHoldPlaybackRate()
@@ -179,23 +179,17 @@ struct GalleryMediaPage: View {
 }
 
 /// A photo or video that is still loading: the spinner alone at the centre of the canvas, with
-/// what is loading said to VoiceOver. It fades in only after `delay`, so a short wait (a cached
-/// photo, a brief buffer) never flashes it.
+/// what is loading said to VoiceOver. It fades in only after twice `ReadingStyle.loadingDelay`,
+/// so a short wait (a cached photo, a brief buffer) never flashes it.
 struct GalleryLoadingIndicator: View {
-  static let delay: Duration = .milliseconds(400)
   let label: LocalizedStringKey
-  @State private var shown = false
   var body: some View {
     ProgressView()
       .controlSize(.large)
-      .opacity(shown ? 1 : 0)
+      .loadingReveal(after: ReadingStyle.loadingDelay * 2)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .allowsHitTesting(false)
       .accessibilityLabel(Text(label))
-      .task {
-        do { try await Task.sleep(for: Self.delay) } catch { return }
-        withAnimation(ReadingStyle.fade) { shown = true }
-      }
   }
 }
 

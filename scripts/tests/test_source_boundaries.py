@@ -591,6 +591,63 @@ let package = Package(
             )
             MOD.check_repository(base)
 
+    def test_motion_and_haptics_use_the_shared_tokens(self):
+        base_sources = {
+            'Packages/RoostKit/Sources/RoostIdentity/ID.swift': 'import Foundation\n',
+            'Packages/RoostKit/Sources/RoostDomain/Model.swift': 'import RoostIdentity\n',
+        }
+        view = 'Packages/RoostKit/Sources/RoostUI/Shared/View.swift'
+        cases = [
+            ('UIView.animate(withDuration: 0.18) { v.alpha = 1 }\n', r'bare UIKit duration'),
+            ('UIView.transition(with: v, duration: 0.15, options: []) {}\n', r'bare UIKit duration'),
+            ('UIView.animate(ReadingStyle.motion) {}; usingSpringWithDamping: 1\n', r'bare UIKit spring'),
+            ('transition.duration = 0.2\n', r'bare Core Animation duration'),
+            ('withAnimation(.default) { x = 1 }\n', r'animation outside ReadingStyle'),
+            ('let a = Animation.easeInOut(duration: 0.2)\n', r'animation outside ReadingStyle'),
+            ('v.animation(nil, value: x)\n', r'\.animation\(nil\)'),
+            ('withAnimation(ReadingStyle.motion) { x = 1 }\n', r'without Reduce Motion'),
+            ('v.animation(reduceMotion ? nil : ReadingStyle.motion, value: x)\n', r'Reduce Motion switching'),
+            ('v.transition(reduceMotion ? .identity : .opacity)\n', r'Reduce Motion switching'),
+            ('v.sensoryFeedback(.success, trigger: x)\n', r'haptic outside ReadingHaptic'),
+            ('let g = UIImpactFeedbackGenerator(style: .light)\n', r'haptic outside ReadingHaptic'),
+        ]
+        for content, pattern in cases:
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as td:
+                base = Path(td)
+                write_minimal_repo(
+                    base, package_swift=BASE_PACKAGE,
+                    sources={**base_sources, view: 'import RoostDomain\n' + content},
+                    budget=DEFAULT_BUDGET,
+                )
+                with self.assertRaisesRegex(AssertionError, pattern):
+                    MOD.check_repository(base)
+
+        # The tokens themselves, the vocabulary, token calls and comments pass.
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            write_minimal_repo(
+                base, package_swift=BASE_PACKAGE,
+                sources={
+                    **base_sources,
+                    MOD.MOTION_TOKEN_FILE: 'import RoostDomain\nstatic let motion = Animation.snappy(duration: 0.25)\n',
+                    MOD.HAPTIC_VOCABULARY_FILE: (
+                        'import RoostDomain\nlet g = UIImpactFeedbackGenerator(style: .light)\n'
+                        'v.sensoryFeedback(trigger: t) { _, _ in nil }\n'
+                    ),
+                    view: (
+                        'import RoostDomain\n'
+                        '// UIView.animate(withDuration: 0.2) is gone.\n'
+                        'UIView.animate(ReadingStyle.fade) { v.alpha = 1 }\n'
+                        'v.animation(ReadingStyle.motion(reduced: reduceMotion), value: x)\n'
+                        'v.animation(source == .network ? ReadingStyle.fade : nil, value: x)\n'
+                        'v.transform = pressed ? CGAffineTransform(scaleX: 0.9, y: 0.9) : .identity\n'
+                        'v.readingHaptic(.press, trigger: x)\n'
+                    ),
+                },
+                budget=DEFAULT_BUDGET,
+            )
+            MOD.check_repository(base)
+
     def _grdb_resolved(self, *, version='7.12.1', revision='ba709ef3c497', origin_hash='aaa', extra_pins=()):
         pins = [
             {

@@ -153,15 +153,9 @@
 
         if imageChanged {
           currentCGImage = cgImage
-          imageView.image = UIImage(cgImage: cgImage)
-          if !wasLoaded, loaded.source == .network, !reduceMotion {
-            imageView.alpha = 0
-            UIView.animate(withDuration: 0.15, delay: 0, options: [.curveEaseOut]) {
-              self.imageView.alpha = 1
-            }
-          } else {
-            imageView.alpha = 1
-          }
+          // A sharper or different picture replacing one already shown swaps in place.
+          imageView.showLoaded(
+            UIImage(cgImage: cgImage), fromNetwork: !wasLoaded && loaded.source == .network)
         }
 
         if sourceChanged || !wasLoaded {
@@ -175,7 +169,6 @@
         currentCGImage = nil
         imageAspectSize = .zero
         imageView.image = nil
-        imageView.alpha = 1
         if wasLoaded || sourceChanged || GalleryPhotoZoomPolicy.isZoomed(zoomScale) {
           relayoutForCurrentBounds(preserveZoom: false)
           reportZoomedIfNeeded(deferCallback: true)
@@ -341,10 +334,7 @@
         self.isApplyingLayout = false
       }
       if animated {
-        UIView.animate(
-          withDuration: 0.28, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
-          options: [.beginFromCurrentState, .allowUserInteraction],
-          animations: apply)
+        UIView.animate(ReadingStyle.motion, changes: apply)
       } else {
         apply()
       }

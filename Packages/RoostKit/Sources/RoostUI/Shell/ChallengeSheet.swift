@@ -45,6 +45,7 @@
     let service: AccountService
     @State private var session: ChallengeSession?
     @State private var prepared = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
       NavigationStack {
@@ -140,7 +141,7 @@
                 }
               }
             }
-            .animation(ReadingStyle.motion, value: state.failure != nil)
+            .animation(ReadingStyle.motion(reduced: reduceMotion), value: state.failure != nil)
           }
       }
     }

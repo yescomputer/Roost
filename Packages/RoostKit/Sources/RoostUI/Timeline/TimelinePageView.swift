@@ -107,7 +107,6 @@ public struct TimelinePageView: View {
   @State var scrollRequest: TimelineListScrollRequest?
   @State var managementPageRevision = PostManagementPageRevision()
   /// Posts collapsed by a warning rule that the person chose to show on this page.
-  @State var refreshFeedback: UInt64 = 0
   @State var revealed: Set<String> = []
   /// Shown copies of the page body. Switching a search between post and people results swaps
   /// the body's branch, and the new copy can appear before the old one disappears; a single

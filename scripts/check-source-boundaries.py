@@ -743,6 +743,78 @@ def check_preference_persistence_boundaries(root: Path) -> None:
                 )
 
 
+# Motion and haptics (decision D34): two shared motion tokens and one haptic vocabulary.
+MOTION_TOKEN_FILE = 'Packages/RoostKit/Sources/RoostUI/Shared/ReadingStyle.swift'
+HAPTIC_VOCABULARY_FILE = 'Packages/RoostKit/Sources/RoostUI/Shared/ReadingHaptics.swift'
+_ANIMATION_CURVES = (
+    r'(?:default|easeIn|easeOut|easeInOut|linear|spring|interpolatingSpring|interactiveSpring'
+    r'|smooth|snappy|bouncy|timingCurve)\b'
+)
+MOTION_RULES = (
+    (
+        re.compile(
+            r'\bUIView\s*\.\s*(?:animate|transition|animateKeyframes)\s*\(\s*'
+            r'(?:withDuration|with|springDuration|from)\s*:'
+        ),
+        'a bare UIKit duration; use UIView.animate(ReadingStyle.motion/fade/press) '
+        'or UIView.crossfadeNextDraw()',
+    ),
+    (re.compile(r'\busingSpringWithDamping\b'), 'a bare UIKit spring; use UIView.animate(ReadingStyle.motion)'),
+    (re.compile(r'\bUIViewPropertyAnimator\s*\(\s*duration\s*:'), 'a bare UIKit duration; use ReadingStyle'),
+    (re.compile(r'\.duration\s*=\s*\d'), 'a bare Core Animation duration; use ReadingStyle.fadeDuration'),
+    (
+        re.compile(r'(?:\bwithAnimation|\.animation)\s*\(\s*(?:Animation\s*)?\.' + _ANIMATION_CURVES),
+        'an animation outside ReadingStyle; use ReadingStyle.motion(reduced:), fade, press or scroll(reduced:)',
+    ),
+    (
+        re.compile(r'\bAnimation\s*\.\s*' + _ANIMATION_CURVES),
+        'an animation outside ReadingStyle; use ReadingStyle.motion(reduced:), fade, press or scroll(reduced:)',
+    ),
+    (
+        re.compile(r'(?:\bwithAnimation|\.animation)\s*\(\s*ReadingStyle\.motion\s*[,)]'),
+        'ReadingStyle.motion without Reduce Motion; use ReadingStyle.motion(reduced:)',
+    ),
+    (re.compile(r'\.animation\s*\(\s*nil\b'), '.animation(nil); leave a change unanimated by not animating it'),
+    (
+        re.compile(r'\breduce\w*\s*\?\s*(?:nil|\.identity)\b'),
+        'Reduce Motion switching an animation off; use ReadingStyle.motion(reduced:) '
+        '(a fade is kept) or ReadingStyle.scroll(reduced:)',
+    ),
+)
+HAPTIC_RULES = (
+    (re.compile(r'\.sensoryFeedback\s*\('), 'a haptic outside ReadingHaptic; use readingHaptic(_:trigger:) or ReadingHaptic.play'),
+    (re.compile(r'\b\w*FeedbackGenerator\s*\('), 'a haptic outside ReadingHaptic; use ReadingHapticGenerator'),
+)
+
+
+def check_motion_and_haptics(root: Path) -> None:
+    """Production code animates only with ReadingStyle's tokens and taps only through ReadingHaptic."""
+    source_dirs = [
+        root / 'Packages/RoostKit/Sources',
+        root / 'Roost',
+        root / 'RoostShareExtension',
+        root / 'RoostActionExtension',
+    ]
+    for directory in source_dirs:
+        if not directory.is_dir():
+            continue
+        for path in sorted(directory.rglob('*.swift')):
+            rel = path.relative_to(root).as_posix()
+            code = _strip_swift_comments(path.read_text())
+            if rel != MOTION_TOKEN_FILE:
+                for pattern, reason in MOTION_RULES:
+                    match = pattern.search(code)
+                    assert not match, (
+                        f'{rel}: {reason} (D34): {match.group(0)!r}' if match else ''
+                    )
+            if rel != HAPTIC_VOCABULARY_FILE:
+                for pattern, reason in HAPTIC_RULES:
+                    match = pattern.search(code)
+                    assert not match, (
+                        f'{rel}: {reason} (D34): {match.group(0)!r}' if match else ''
+                    )
+
+
 def check_repository(
     root: Path,
     docs: Path | None = None,
@@ -928,6 +1000,7 @@ def check_repository(
 
     # 3b. Persistent UserDefaults / AppStorage hygiene across production, synthetic, and test targets.
     check_preference_persistence_boundaries(root)
+    check_motion_and_haptics(root)
 
     # 4. Monotonic architecture budget ratchet (complete key parity + optional trusted baseline).
     metrics = measure_architecture_metrics(root)

@@ -5,7 +5,7 @@ import SwiftUI
 /// fades in only after `appearDelay`, and Stop loading only after `stopDelay`, so a launch
 /// that is merely slow does not flash a spinner and a button. A failure or a stop shows at once.
 struct ApplicationLoadingView: View {
-  static let appearDelay: Duration = .milliseconds(400)
+  static let appearDelay: Duration = ReadingStyle.loadingDelay * 2
   static let stopDelay: Duration = .milliseconds(2500)
   let state: ApplicationLoadState
   let stage: ApplicationLoadStage

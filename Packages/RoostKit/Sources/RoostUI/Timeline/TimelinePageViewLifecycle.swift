@@ -69,19 +69,8 @@ extension TimelinePageView {
           ]
         )
       }
-      .refreshable {
-        let previous = pageState?.lastRefresh?.startedAt
-        await model.refresh(showLatest: atTop)
-        if refreshFailure == nil, pagePhase == .ready,
-          let refreshed = pageState?.lastRefresh?.startedAt, refreshed != previous
-        {
-          refreshFeedback &+= 1
-        }
-      }
-      // Haptics follow the reader's setting, as every other tap and result does.
-      .sensoryFeedback(trigger: refreshFeedback) { _, _ in
-        readingPreferences?.haptics == false ? nil : .success
-      }
+      // A refresh is silent (D34 ④): the new posts, or the notice of a failure, say how it went.
+      .refreshable { await model.refresh(showLatest: atTop) }
   }
 
   func pageLifecycle<Content: View>(_ content: Content, renderingID: UUID) -> some View {
@@ -627,7 +616,6 @@ private struct TimelineNewPostsOverlay: View {
   let reduceMotion: Bool
   let jumpToNewPosts: () -> Void
   @Environment(\.readingServices.preferences) private var preferences
-  @State private var jumps = 0
 
   private var showsNewPostsNotice: Bool {
     guard model.hasNewPosts, onScreen, exposureEnabled, keyboardDepth == 0,
@@ -643,7 +631,8 @@ private struct TimelineNewPostsOverlay: View {
     VStack(spacing: 0) {
       if showsNewPostsNotice {
         Button {
-          jumps &+= 1
+          // A light tap as the list jumps; played here, since the capsule goes as it is pressed.
+          ReadingHaptic.press.play(preferences)
           jumpToNewPosts()
         } label: {
           Label {
@@ -662,10 +651,6 @@ private struct TimelineNewPostsOverlay: View {
         // posts scroll on behind it with no bar of its own.
         .buttonStyle(.glassProminent).controlSize(.large)
         .accessibilityIdentifier("timeline-new-posts")
-        // A light tap as the list jumps, when the reader has haptics on.
-        .sensoryFeedback(trigger: jumps) { _, _ in
-          preferences?.haptics == false ? nil : .impact(weight: .light)
-        }
         .background {
           GeometryReader { proxy in
             Color.clear.preference(

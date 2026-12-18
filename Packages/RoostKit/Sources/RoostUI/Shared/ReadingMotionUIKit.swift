@@ -15,6 +15,16 @@
     }
   }
 
+  extension UIImageView {
+    /// Shows a picture that has loaded. One that came over the network into an empty view fades
+    /// in (`crossfadeNextDraw`, kept under Reduce Motion); one from a cache, or a sharper one
+    /// replacing a preview, is simply there, as `RemoteImage` does in SwiftUI.
+    func showLoaded(_ image: UIImage, fromNetwork: Bool) {
+      if fromNetwork, self.image == nil { crossfadeNextDraw() }
+      self.image = image
+    }
+  }
+
   /// What a press looks like on UIKit content that opens something: a row takes the
   /// quaternary fill, a card or an avatar dims. Both show at once on touch down and go with
   /// `ReadingStyle.fade` on release, as the hosted rows' plain buttons do.

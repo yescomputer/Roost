@@ -133,11 +133,14 @@ extension UserRow where Detail == UserRowBio {
 /// regular capsule, so they read as one family wherever they end a row or a header. The call to
 /// act (Follow, Join, Add) is prominent; a relationship already held, or undoing one, is bordered.
 /// While X is asked, a spinner takes the title's place inside the capsule, which keeps its size;
-/// the change of state moves with `ReadingStyle.motion` and taps once (when haptics are on).
+/// the change of state moves with `ReadingStyle.motion`. The reader's tap is felt once, as it
+/// happens (`ReadingHaptic.press`); X's answer, a read-back or a rollback is not. A tap that only
+/// asks first (`asks`: Unfollow, Leave, rules to accept) leaves the tap to the answer.
 struct StatefulFollowButton: View {
   let title: LocalizedStringKey
   let prominent: Bool
   var pending = false
+  var asks = false
   let identifier: String
   let action: () -> Void
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -146,18 +149,20 @@ struct StatefulFollowButton: View {
   var body: some View {
     Group {
       if prominent {
-        Button(action: action) { label }.buttonStyle(.borderedProminent)
+        Button(action: press) { label }.buttonStyle(.borderedProminent)
       } else {
-        Button(action: action) { label }.buttonStyle(.bordered)
+        Button(action: press) { label }.buttonStyle(.bordered)
       }
     }
     .controlSize(.regular).buttonBorderShape(.capsule).fixedSize()
     .animation(ReadingStyle.motion(reduced: reduceMotion), value: prominent)
     .animation(ReadingStyle.motion(reduced: reduceMotion), value: pending)
-    .sensoryFeedback(trigger: prominent) { _, _ in
-      preferences?.haptics == false ? nil : .selection
-    }
     .accessibilityIdentifier(identifier)
+  }
+
+  private func press() {
+    if !asks { ReadingHaptic.press.play(preferences) }
+    action()
   }
 
   private var label: some View {
@@ -193,7 +198,7 @@ struct UserFollowButton: View {
       let pending = follows.isPending(user, owner: owner)
       StatefulFollowButton(
         title: following ? "Following" : "Follow", prominent: !following, pending: pending,
-        identifier: identifier
+        asks: following || preferences?.confirmFollow == true, identifier: identifier
       ) {
         if following {
           confirmingUnfollow = true
@@ -205,7 +210,10 @@ struct UserFollowButton: View {
       }
       .disabled(pending || blockChanging)
       .alert(unfollowTitle, isPresented: $confirmingUnfollow) {
-        Button("Unfollow", role: .destructive) { follows.toggle(user, owner: owner) }
+        Button("Unfollow", role: .destructive) {
+          ReadingHaptic.press.play(preferences)
+          follows.toggle(user, owner: owner)
+        }
       }
       .onChange(of: target) { confirmingUnfollow = false }
     }
@@ -221,6 +229,7 @@ struct ListFollowButton: View {
   var identifier = "list-follow"
   @Environment(\.socialActions.listFollows) private var listFollows
   @Environment(\.socialActions.pinning) private var pinning
+  @Environment(\.readingServices.preferences) private var preferences
   @State private var confirmingUnfollow = false
   /// A pin write under way holds back only this list, and only while it is pinned.
   private var pinWriting: Bool {
@@ -234,7 +243,8 @@ struct ListFollowButton: View {
     {
       StatefulFollowButton(
         title: following ? "Following" : "Follow", prominent: !following,
-        pending: listFollows.isPending(list.id, owner: owner), identifier: identifier
+        pending: listFollows.isPending(list.id, owner: owner), asks: following,
+        identifier: identifier
       ) {
         if following { confirmingUnfollow = true } else { change(true) }
       }
@@ -242,7 +252,10 @@ struct ListFollowButton: View {
         pinWriting || !listFollows.canChange(list, owner: owner, readStartedAt: readStartedAt)
       )
       .alert("Unfollow this list?", isPresented: $confirmingUnfollow) {
-        Button("Unfollow", role: .destructive) { change(false) }
+        Button("Unfollow", role: .destructive) {
+          ReadingHaptic.press.play(preferences)
+          change(false)
+        }
       } message: {
         Text("X also unpins it from Home.")
       }

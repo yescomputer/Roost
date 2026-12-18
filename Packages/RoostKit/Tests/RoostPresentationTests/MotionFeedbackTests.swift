@@ -32,9 +32,52 @@ struct MotionFeedbackTests {
   }
 
   @Test func successNoticesShowWithoutATapAndFailuresTap() {
-    #expect(NoticeTone.success.feedback == nil)
-    #expect(NoticeTone.unknown.feedback == .warning)
-    #expect(NoticeTone.failure.feedback == .error)
+    #expect(NoticeTone.success.haptic == nil)
+    #expect(NoticeTone.unknown.haptic == .unknown)
+    #expect(NoticeTone.failure.haptic == .failure)
+  }
+
+  /// One vocabulary (D34 ④): a switch or a step the reader takes is a light impact, a failure an
+  /// error, an unknown result a warning; nothing in it is a success.
+  @Test func hapticVocabularyHasNoSuccess() {
+    #expect(ReadingHaptic.press.feedback == .impact(weight: .light))
+    #expect(ReadingHaptic.selection.feedback == .selection)
+    #expect(ReadingHaptic.unknown.feedback == .warning)
+    #expect(ReadingHaptic.failure.feedback == .error)
+  }
+
+  /// Only the reader's own vote taps, and only when it did not go through.
+  @Test func pollVoteTapsOnlyWhenItFails() {
+    #expect(PostPollView.voteHaptic(from: .submitting, to: .confirmed("a")) == nil)
+    #expect(PostPollView.voteHaptic(from: .submitting, to: .unavailable) == .failure)
+    #expect(PostPollView.voteHaptic(from: .submitting, to: .ready) == .failure)
+    #expect(PostPollView.voteHaptic(from: .submitting, to: .uncertain) == .unknown)
+    // A read-back or a refresh of the poll is silent.
+    #expect(PostPollView.voteHaptic(from: nil, to: .confirmed("a")) == nil)
+    #expect(PostPollView.voteHaptic(from: .ready, to: .unavailable) == nil)
+  }
+
+  /// A confirmed like taps when the reader answers yes, not when it is asked; a cancel is silent.
+  @Test func confirmedLikeTapsOnTheAnswer() {
+    let confirmation = ActionConfirmation(owner: account)
+    confirmation.setActive(true)
+    var performed = 0
+    confirmation.request(
+      owner: account, title: "Like", message: "", required: true, haptic: .press
+    ) { performed += 1 }
+    let asked = confirmation.pending?.id
+    #expect(asked != nil)
+    #expect(performed == 0)
+    #expect(confirmation.confirm(asked ?? UUID()) == .press)
+    #expect(performed == 1)
+
+    confirmation.request(owner: account, title: "Like", message: "", required: true, haptic: .press)
+    {
+      performed += 1
+    }
+    confirmation.cancel()
+    #expect(confirmation.confirm(UUID()) == nil)
+    #expect(performed == 1)
   }
 
   private func request(provider: String = RoostDomain.Translation.xProvider)

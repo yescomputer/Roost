@@ -229,7 +229,7 @@
     private var pressedAt: ContinuousClock.Instant?
     /// Set when a press turns the control on; the new symbol bounces once it is in place.
     private var bouncesNextSymbol = false
-    private lazy var impact = UIImpactFeedbackGenerator(style: .light, view: self)
+    private lazy var haptic = ReadingHapticGenerator(.press, view: self)
     private var animatesPressChange: Bool {
       contentStyle == .action
         && pressedAt.map { ContinuousClock.now - $0 < Self.pressWindow } == true
@@ -317,10 +317,7 @@
           let imageView
         else { return }
         let pressed = isHighlighted
-        UIView.animate(
-          withDuration: pressed ? 0.08 : 0.12, delay: 0,
-          options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]
-        ) {
+        UIView.animate(ReadingStyle.press) {
           imageView.transform = pressed ? CGAffineTransform(scaleX: 0.88, y: 0.88) : .identity
         }
       }
@@ -476,7 +473,7 @@
     private func choose(_ index: Int) {
       guard menuHandlers.indices.contains(index) else { return }
       pressedAt = .now
-      if pressFeedback, menuToggles[index] { impact.impactOccurred() }
+      if pressFeedback, menuToggles[index] { haptic.play() }
       menuHandlers[index]()
     }
     func setTint(_ tint: Color) {
@@ -543,11 +540,11 @@
       bounds.contains(point)
     }
     @objc private func prepareFeedback() {
-      if pressFeedback { impact.prepare() }
+      if pressFeedback { haptic.prepare() }
     }
     @objc private func press() {
       pressedAt = .now
-      if pressFeedback, !showsMenuAsPrimaryAction { impact.impactOccurred() }
+      if pressFeedback, !showsMenuAsPrimaryAction { haptic.play() }
       onPress?()
     }
   }

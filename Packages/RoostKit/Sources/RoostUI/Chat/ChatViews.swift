@@ -277,7 +277,6 @@ private struct ChatBubble: View {
 
 struct ChatConversationView: View {
   @Environment(\.openURL) private var openURL
-  @Environment(\.readingServices.preferences) private var preferences
   let conversationID: String
   let owner: AccountRef
   let model: ChatModel
@@ -537,9 +536,7 @@ struct ChatConversationView: View {
     }
     .padding(.vertical, ReadingStyle.columnSpacing)
     .readingColumn()
-    .sensoryFeedback(trigger: sent) { _, _ in
-      preferences?.haptics == false ? nil : .impact(weight: .light)
-    }
+    .readingHaptic(.press, trigger: sent)
   }
 }
 

@@ -393,7 +393,12 @@
             .font(.footnote).foregroundStyle(.secondary)
             .accessibilityIdentifier("composer-thread-save-only")
         }
-      }.padding(.vertical, ReadingStyle.rowTop).readingColumn()
+      }
+      .padding(.vertical, ReadingStyle.rowTop).readingColumn()
+      // The strip comes with the first attachment and goes with the last, so what drives its
+      // arrival, and the tap for each attachment added or removed, stays out here.
+      .animation(ReadingStyle.motion(reduced: reduceMotion), value: model.attachments.isEmpty)
+      .readingHaptic(.press, trigger: model.attachments.count)
     }
 
     var editorContent: some View {
@@ -647,7 +652,7 @@
               update: { updateMentions() })
           )
           .onChange(of: model.postState) { dismissConfirmedPost() }
-          .modifier(ComposerHaptics(model: model, posted: reportedPost))
+          .modifier(ComposerHaptics(model: model))
           .onAppear { visible = true }
           .onDisappear {
             visible = false

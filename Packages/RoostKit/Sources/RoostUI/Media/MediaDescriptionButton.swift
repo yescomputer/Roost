@@ -71,7 +71,7 @@ struct MediaDescriptionSheetView: View {
           .accessibilityIdentifier("media-alt-copy")
         }
       }
-      .sensoryFeedback(.success, trigger: copied)
+      .readingHaptic(.press, trigger: copied)
     }
     .accessibilityIdentifier("media-description-sheet")
     .presentationDetents([.height(min(420, max(160, descriptionHeight + 100))), .large])

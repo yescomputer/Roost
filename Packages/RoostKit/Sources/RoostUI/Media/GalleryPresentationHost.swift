@@ -544,12 +544,7 @@ final class GalleryPresentationBridge {
     private func resetFallbackTransform(animated: Bool) {
       guard view.transform != .identity else { return }
       if animated {
-        UIView.animate(
-          withDuration: 0.25, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
-          options: [.beginFromCurrentState, .allowUserInteraction]
-        ) {
-          self.view.transform = .identity
-        }
+        UIView.animate(ReadingStyle.motion) { self.view.transform = .identity }
       } else {
         view.transform = .identity
       }

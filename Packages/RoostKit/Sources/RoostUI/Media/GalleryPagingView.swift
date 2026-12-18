@@ -171,12 +171,9 @@
       if shouldAnimate {
         isProgrammaticScroll = true
         UIView.animate(
-          withDuration: 0.25, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
-          options: [.beginFromCurrentState, .allowUserInteraction],
-          animations: {
-            self.pagingScrollView.contentOffset = targetOffset
-          },
-          completion: { _ in
+          ReadingStyle.motion,
+          changes: { self.pagingScrollView.contentOffset = targetOffset },
+          completion: {
             self.isProgrammaticScroll = false
             commit()
           })

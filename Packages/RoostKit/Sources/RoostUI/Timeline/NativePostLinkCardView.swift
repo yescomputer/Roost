@@ -427,7 +427,7 @@
             resourceIdentity: resourceIdentity,
             owner: owner,
             mediaLayout: mediaLayout,
-            animated: false,
+            fromNetwork: false,
             onDecodedAspectRatioChanged: onDecodedAspectRatioChanged)
           if ImagePresentation.satisfies(preview, request) {
             satisfied = true
@@ -443,14 +443,13 @@
           guard let self, !Task.isCancelled, self.loadGeneration == token,
             self.currentRequestIdentity == expectedIdentity
           else { return }
-          let reduceMotion = unsafe UIAccessibility.isReduceMotionEnabled
           self.applyDecodedImage(
             loaded,
             needsDimensionLock: needsDimensionLock,
             resourceIdentity: resourceIdentity,
             owner: owner,
             mediaLayout: mediaLayout,
-            animated: loaded.source == .network && !reduceMotion && self.imageView.image == nil,
+            fromNetwork: loaded.source == .network,
             onDecodedAspectRatioChanged: onDecodedAspectRatioChanged)
           self.loadTask = nil
         } catch {
@@ -465,18 +464,11 @@
       resourceIdentity: String?,
       owner: AccountRef,
       mediaLayout: MediaLayoutModel?,
-      animated: Bool,
+      fromNetwork: Bool,
       onDecodedAspectRatioChanged: () -> Void
     ) {
-      let uiImage = UIImage(cgImage: loaded.decoded.image)
-      if animated {
-        imageView.alpha = 0
-        imageView.image = uiImage
-        UIView.animate(withDuration: 0.18) { self.imageView.alpha = 1 }
-      } else {
-        imageView.alpha = 1
-        imageView.image = uiImage
-      }
+      imageView.showLoaded(
+        UIImage(cgImage: loaded.decoded.image), fromNetwork: fromNetwork)
       if needsDimensionLock, let resourceIdentity, let mediaLayout {
         let oldRatio = mediaLayout.aspectRatio(for: resourceIdentity, account: owner.id)
         mediaLayout.record(
@@ -498,7 +490,6 @@
       loadGeneration &+= 1
       currentRequestIdentity = nil
       imageView.image = nil
-      imageView.alpha = 1
     }
 
     func prepareForReuse() {

@@ -127,6 +127,7 @@
 
   struct LoginSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let presentation: LoginPresentation
     var retry: () -> Void = {}
 
@@ -235,7 +236,7 @@
             }
           }
           .animation(
-            ReadingStyle.motion,
+            ReadingStyle.motion(reduced: reduceMotion),
             value: [
               presentation.webState.notice == .passkeyUnavailable,
               presentation.webState.failure != nil,

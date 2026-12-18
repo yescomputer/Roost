@@ -486,10 +486,9 @@ extension View {
   }
 }
 
-/// A first load with nothing to show yet: after a short wait, a few still rows shaped like
-/// posts stand in for the timeline, so a fast load never flashes them.
+/// A first load with nothing to show yet: after `ReadingStyle.loadingDelay`, a few still rows
+/// shaped like posts fade in for the timeline, so a fast load never flashes them.
 struct TimelineSkeleton: View {
-  static let delay: Duration = .milliseconds(200)
   /// Timelines whose rows are posts; directories keep the plain loading indicator.
   nonisolated static func shows(_ timeline: TimelineKind) -> Bool {
     switch timeline {
@@ -500,22 +499,16 @@ struct TimelineSkeleton: View {
     }
   }
   private static let lines = [3, 1, 2, 2, 1]
-  @State private var shown = false
   @Environment(\.readingDisplay.density) private var density
   var body: some View {
     VStack(spacing: 0) {
-      if shown {
-        ForEach(Self.lines.enumerated(), id: \.offset) { _, lines in
-          row(lines: lines)
-          Divider()
-        }
+      ForEach(Self.lines.enumerated(), id: \.offset) { _, lines in
+        row(lines: lines)
+        Divider()
       }
     }
+    .loadingReveal()
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    .task {
-      do { try await Task.sleep(for: Self.delay) } catch { return }
-      shown = true
-    }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text("Loading…"))
     .accessibilityIdentifier("timeline-skeleton")
@@ -541,23 +534,15 @@ struct TimelineSkeleton: View {
   }
 }
 
-/// A loading spinner below an already-readable focal post; delayed so fast loads never flash.
+/// A loading spinner below an already-readable focal post; it fades in after
+/// `ReadingStyle.loadingDelay`, so fast loads never flash it.
 struct DelayedLoadingIndicator: View {
-  var delay: Duration = TimelineSkeleton.delay
   var identifier: String = "detail-preheat-loading"
-  @State private var shown = false
   var body: some View {
-    Group {
-      if shown {
-        InlineState(loading: Text("Loading…"))
-          .padding(.vertical, ReadingStyle.rowTop)
-          .accessibilityIdentifier(identifier)
-      }
-    }
-    .task {
-      do { try await Task.sleep(for: delay) } catch { return }
-      shown = true
-    }
+    InlineState(loading: Text("Loading…"))
+      .padding(.vertical, ReadingStyle.rowTop)
+      .accessibilityIdentifier(identifier)
+      .loadingReveal()
   }
 }
 

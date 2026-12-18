@@ -30,23 +30,15 @@
     }
   }
 
-  /// The haptics an editor plays, as the rest of the app does and only when haptics are on: a
-  /// light tap when a poll is added and a success once X confirms the post. Adding or removing
-  /// an attachment taps in the attachment strip, continuing as a thread in its button, and the
-  /// send countdown when it starts. Kept apart so the editor's body does not follow the post.
+  /// The haptics an editor plays (`ReadingHaptic`): a light tap when a poll is added. Adding or
+  /// removing an attachment taps in the attachment strip, continuing as a thread in its button,
+  /// and the send countdown when it starts; a published post is shown, not felt, and a failure
+  /// taps with its notice. Kept apart so the editor's body does not follow the poll.
   struct ComposerHaptics: ViewModifier {
     let model: ComposerModel
-    let posted: PostIdentity?
-    @Environment(\.readingServices.preferences) private var preferences
 
     func body(content: Content) -> some View {
-      content
-        .sensoryFeedback(trigger: model.poll != nil) { _, added in
-          added && preferences?.haptics != false ? .impact(weight: .light) : nil
-        }
-        .sensoryFeedback(trigger: posted) { _, post in
-          post != nil && preferences?.haptics != false ? .success : nil
-        }
+      content.readingHaptic(.press, trigger: model.poll != nil) { _, added in added }
     }
   }
 

@@ -174,16 +174,8 @@
             self.currentRequestIdentity == expectedIdentity
           else { return }
           self.imageView.contentMode = .scaleAspectFill
-          let reduceMotion = unsafe UIAccessibility.isReduceMotionEnabled
-          if loaded.source == .network && !reduceMotion && self.imageView.image == nil {
-            UIView.transition(
-              with: self.imageView, duration: 0.15, options: .transitionCrossDissolve
-            ) {
-              self.imageView.image = UIImage(cgImage: loaded.decoded.image)
-            }
-          } else {
-            self.imageView.image = UIImage(cgImage: loaded.decoded.image)
-          }
+          self.imageView.showLoaded(
+            UIImage(cgImage: loaded.decoded.image), fromNetwork: loaded.source == .network)
         } catch {
           guard let self, !Task.isCancelled, self.loadGeneration == token,
             self.currentRequestIdentity == expectedIdentity, self.imageView.image == nil

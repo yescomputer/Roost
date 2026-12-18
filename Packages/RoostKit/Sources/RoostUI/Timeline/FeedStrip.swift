@@ -63,7 +63,7 @@ struct FeedStrip<ID: Hashable>: View {
       .scrollDisabled(extra > 0)
       .onAppear { proxy.scrollTo(selection, anchor: .center) }
       .onChange(of: selection) {
-        withAnimation(reduceMotion ? nil : ReadingStyle.motion) {
+        withAnimation(ReadingStyle.scroll(reduced: reduceMotion)) {
           proxy.scrollTo(selection, anchor: .center)
         }
       }

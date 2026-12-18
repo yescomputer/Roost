@@ -40,7 +40,6 @@ struct PostPollView: View {
   @Environment(\.postContext.pollPostRefresh) private var pollPostRefresh
   @Environment(\.displayScale) private var scale
   @Environment(\.readingDisplay.imageQuality) private var imageQuality
-  @Environment(\.readingServices.preferences) private var preferences
   @State private var selection: String?
   @State private var previewResults = false
   @State private var barsShown = false
@@ -56,15 +55,15 @@ struct PostPollView: View {
     return PollProtocol.canVote(in: poll, author: author, owner: target.owner, now: now)
   }
 
-  /// A vote plays success only once X confirmed it and an error only once it was refused; a
-  /// result that could not be confirmed plays nothing.
-  static func voteFeedback(from old: PollVotingModel.State?, to new: PollVotingModel.State?)
-    -> SensoryFeedback?
+  /// A vote X confirmed is shown, not felt; one it refused taps an error, and one whose result
+  /// could not be learned a warning (`ReadingHaptic`). Only the reader's own vote taps.
+  static func voteHaptic(from old: PollVotingModel.State?, to new: PollVotingModel.State?)
+    -> ReadingHaptic?
   {
     guard old == .submitting else { return nil }
     switch new {
-    case .confirmed: return .success
-    case .ready, .unavailable: return .error
+    case .ready, .unavailable: return .failure
+    case .uncertain: return .unknown
     default: return nil
     }
   }
@@ -194,8 +193,8 @@ struct PostPollView: View {
       .frame(maxWidth: .infinity, alignment: .leading).readingCard()
       .accessibilityElement(children: .contain)
       .accessibilityIdentifier("post-poll")
-      .sensoryFeedback(trigger: target.flatMap { voting?.state($0) }) { old, new in
-        preferences?.haptics == false ? nil : Self.voteFeedback(from: old, to: new)
+      .readingHaptic(trigger: target.flatMap { voting?.state($0) }) { old, new in
+        Self.voteHaptic(from: old, to: new)
       }
       .task(id: target) {
         if let target { await voting?.load(target) }
@@ -377,16 +376,18 @@ struct PostPollView: View {
             Rectangle().fill(
               readingAccent.opacity(leading ? PollChoiceCard.leaderBar : PollChoiceCard.bar)
             )
-            .frame(width: geometry.size.width * (barsShown ? fraction : 0))
+            // A bar grows from the leading edge; under Reduce Motion it fades in at its length.
+            .frame(width: geometry.size.width * (barsShown || reduceMotion ? fraction : 0))
+            .opacity(barsShown || !reduceMotion ? 1 : 0)
           }
         }.clipShape(PollChoiceCard.shape)
       }
     }
     .onAppear {
       guard !barsShown else { return }
-      withAnimation(reduceMotion ? nil : ReadingStyle.motion) { barsShown = true }
+      withAnimation(ReadingStyle.motion(reduced: reduceMotion)) { barsShown = true }
     }
-    .animation(reduceMotion ? nil : ReadingStyle.motion, value: fraction)
+    .animation(ReadingStyle.motion(reduced: reduceMotion), value: fraction)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("poll-choice-" + choice.id)
   }

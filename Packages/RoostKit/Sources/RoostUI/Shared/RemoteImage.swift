@@ -24,7 +24,6 @@ public struct RemoteImage: View {
   @State private var presentationBox = LazyStateBox<ImagePresentation>()
   private var presentation: ImagePresentation { presentationBox.value }
   @State private var retry: UInt64 = 0
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   public init(
     request: ImageRequest, loader: any ImageLoading, contentMode: ContentMode = .fit,
@@ -79,7 +78,7 @@ public struct RemoteImage: View {
     // An image that had to come over the network fades in; one from a cache is just there,
     // and a sharper version replacing a cached preview swaps in place.
     .animation(
-      displayedImage?.source == .network && !reduceMotion ? ReadingStyle.fade : nil,
+      displayedImage?.source == .network ? ReadingStyle.fade : nil,
       value: displayedImage != nil)
   }
   public var body: some View {

@@ -25,6 +25,7 @@
     var onSaved: ((CustomTimelineSource) -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var preset: WebTimelineSnifferPreset = .explore
     @State private var controller: WebTimelineSnifferController?
     @State private var syntheticCandidates: [SniffedTimelineCandidate] = []
@@ -144,7 +145,7 @@
                   }
                 }
               }
-              .animation(ReadingStyle.motion, value: state.failure != nil)
+              .animation(ReadingStyle.motion(reduced: reduceMotion), value: state.failure != nil)
             }
         }
       } else if prepared {

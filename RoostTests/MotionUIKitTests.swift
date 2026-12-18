@@ -6,9 +6,9 @@ import UIKit
 
 @testable import RoostUI
 
-/// UIKit halves of the motion rules: a slow like or bookmark only dims a little and late, and a
-/// row whose height changes in place moves the rows below it while what is above the screen
-/// keeps the screen still.
+/// UIKit halves of the motion rules: a slow like or bookmark only dims a little and late, a
+/// picture from the network fades in, and a row whose height changes in place moves the rows
+/// below it while what is above the screen keeps the screen still.
 @Suite(.serialized)
 @MainActor
 struct MotionUIKitTests {
@@ -39,6 +39,32 @@ struct MotionUIKitTests {
     #expect(control.setCount("12"))
     #expect(control.titleLabel?.layer.animation(forKey: "reading.count") == nil)
     #expect(!control.setCount("12"))
+  }
+
+  /// A picture from the network fades into an empty view, Reduce Motion or not; one from a cache,
+  /// or one replacing a picture already shown, is set at once.
+  @Test func loadedPictureFadesOnlyFromTheNetworkIntoAnEmptyView() {
+    // Core Animation files a transition under its own key, whatever key it was added with.
+    func fade(_ view: UIView) -> CATransition? {
+      (view.layer.animationKeys() ?? []).lazy
+        .compactMap { view.layer.animation(forKey: $0) as? CATransition }.first
+    }
+    let picture = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).image { _ in }
+    let cached = UIImageView()
+    cached.showLoaded(picture, fromNetwork: false)
+    #expect(cached.image === picture)
+    #expect(fade(cached) == nil)
+
+    let fresh = UIImageView()
+    fresh.showLoaded(picture, fromNetwork: true)
+    #expect(fresh.image === picture)
+    #expect(fresh.alpha == 1)
+    #expect(fade(fresh)?.type == .fade)
+    #expect(fade(fresh)?.duration == ReadingStyle.fadeDuration)
+
+    let sharper = UIImageView(image: picture)
+    sharper.showLoaded(picture, fromNetwork: true)
+    #expect(fade(sharper) == nil)
   }
 
   private final class Source: NSObject, UICollectionViewDataSource {

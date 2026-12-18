@@ -29,7 +29,7 @@
           }
           ring(remaining)
         }
-        .animation(reduceMotion ? nil : ReadingStyle.motion, value: remaining)
+        .animation(ReadingStyle.motion(reduced: reduceMotion), value: remaining)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(remaining >= 0 ? Text("\(remaining) left") : Text("\(-remaining) over"))
         .accessibilityIdentifier(identifier)

@@ -302,7 +302,7 @@ struct PostActionBar: View {
           .contentTransition(.numericText(value: Double(count)))
       }
     }
-    .animation(reduceMotion ? nil : ReadingStyle.motion, value: count)
+    .animation(ReadingStyle.motion(reduced: reduceMotion), value: count)
     .frame(
       minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap,
       alignment: alignment.frameAlignment

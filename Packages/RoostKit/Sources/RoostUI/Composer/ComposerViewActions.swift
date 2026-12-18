@@ -279,7 +279,7 @@
     func dismissConfirmedPost() {
       guard visible, !model.edited, case .posted(let post) = model.postState else { return }
       if reportedPost != post {
-        // Plays the success haptic, after X confirmed the post.
+        // Reports the post once, after X confirmed it.
         reportedPost = post
         onConfirmed(model.target, post)
       }
@@ -606,10 +606,8 @@
     func scrollToPollChoice(_ id: UUID, proxy: ScrollViewProxy) {
       let anchor = ComposerPollSection.choiceScrollAnchor(id)
       let scroll = {
-        if reduceMotion {
+        withAnimation(ReadingStyle.scroll(reduced: reduceMotion)) {
           proxy.scrollTo(anchor, anchor: .top)
-        } else {
-          withAnimation(.default) { proxy.scrollTo(anchor, anchor: .top) }
         }
       }
       scroll()

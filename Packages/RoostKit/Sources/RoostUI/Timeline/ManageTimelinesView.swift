@@ -16,6 +16,7 @@
     var openCustomSource: ((CustomTimelineSource) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.readingServices.preferences) private var preferences
     @State private var directory = TimelinePageModel()
     /// Counts pin changes X confirmed, for one haptic each.
     @State private var search = ""
@@ -366,8 +367,9 @@
       HStack(spacing: ReadingStyle.groupGap) {
         if let target = PinningModel.target(item.route) {
           Button {
+            guard changeable else { return }
+            ReadingHaptic.press.play(preferences)
             Task {
-              guard changeable else { return }
               if pinned {
                 await model.unpin(target, owner: owner)
               } else {

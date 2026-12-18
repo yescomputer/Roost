@@ -12,6 +12,8 @@ import SwiftUI
     let heading: String
     let cancelTitle: String
     let message: String
+    /// What the answer taps, such as a like's light press (`ReadingHaptic`); the question does not.
+    let haptic: ReadingHaptic?
     let perform: @MainActor () -> Void
   }
   private(set) var pending: Request?
@@ -25,22 +27,24 @@ import SwiftUI
   func request(
     owner: AccountRef, title: String, message: String, required: Bool,
     heading: String? = nil, cancelTitle: String = String(localized: "Cancel"),
-    perform: @escaping @MainActor () -> Void
+    haptic: ReadingHaptic? = nil, perform: @escaping @MainActor () -> Void
   ) {
     guard active, self.owner == owner, pending == nil else { return }
     if required {
       pending = Request(
         owner: owner, title: title, heading: heading ?? title, cancelTitle: cancelTitle,
-        message: message, perform: perform)
+        message: message, haptic: haptic, perform: perform)
     } else {
       perform()
     }
   }
-  func confirm(_ id: UUID) {
-    guard let request = pending, request.id == id else { return }
+  /// Carries out the request the reader answered yes to; returns what the answer taps.
+  @discardableResult func confirm(_ id: UUID) -> ReadingHaptic? {
+    guard let request = pending, request.id == id else { return nil }
     pending = nil
-    guard active, owner == request.owner else { return }
+    guard active, owner == request.owner else { return nil }
     request.perform()
+    return request.haptic
   }
   func cancel() { pending = nil }
 }
@@ -50,6 +54,7 @@ struct ActionConfirmationPresenter: ViewModifier {
   let owner: AccountRef
   var accountLabel: String? = nil
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.readingServices.preferences) private var preferences
   func body(content: Content) -> some View {
     content
       .onAppear { confirmation.setActive(confirmation.owner == owner && scenePhase == .active) }
@@ -66,7 +71,7 @@ struct ActionConfirmationPresenter: ViewModifier {
           get: { confirmation.pending != nil }, set: { if !$0 { confirmation.cancel() } }),
         presenting: confirmation.pending
       ) { request in
-        Button(request.title) { confirmation.confirm(request.id) }
+        Button(request.title) { confirmation.confirm(request.id)?.play(preferences) }
         Button(request.cancelTitle, role: .cancel) { confirmation.cancel() }
       } message: { request in
         Text(

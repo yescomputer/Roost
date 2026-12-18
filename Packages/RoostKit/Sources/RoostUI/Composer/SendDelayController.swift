@@ -163,7 +163,6 @@ struct SendDelayCloseConfirmation: ViewModifier {
 
 struct SendDelayControls: View {
   let controller: SendDelayController
-  @Environment(\.readingServices.preferences) private var preferences
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   var body: some View {
     if controller.showsFeedback {
@@ -186,9 +185,7 @@ struct SendDelayControls: View {
         // Saving, then the countdown, then paused: the card resizes with its glass.
         .animation(ReadingStyle.motion(reduced: reduceMotion), value: controller.phase)
         // A light tap as the countdown starts, so the wait is felt as well as seen.
-        .sensoryFeedback(trigger: controller.isWaiting) { _, waiting in
-          waiting && preferences?.haptics != false ? .impact(weight: .light) : nil
-        }
+        .readingHaptic(.press, trigger: controller.isWaiting) { _, waiting in waiting }
     }
   }
   /// Side by side while both fit the width, stacked otherwise. Only the width decides: the bar

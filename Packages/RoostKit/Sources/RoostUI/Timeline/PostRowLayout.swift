@@ -194,16 +194,6 @@ nonisolated enum PostRowLayoutCalculator {
       hasContentItem = true
     }
 
-    var deletingRect: CGRect?
-    if input.isDeleting {
-      advanceContent()
-      // A spinner (20 pt) beside "Deleting…" at the metadata step.
-      let h = max(
-        20, snap(PostRowFontMetrics.systemLineHeight(size: input.typography.metadataSize)))
-      deletingRect = rect(leadingX: contentLeadingX, y: contentY, width: contentW, height: h)
-      contentY += h
-    }
-
     // 3a. Author header row + trailing menu overlay
     var headerRowRect: CGRect?
     var headerMenuRect: CGRect?
@@ -423,6 +413,22 @@ nonisolated enum PostRowLayoutCalculator {
       actionBarOverflows = barResult.overflowsHorizontally
       actionBarContentWidth = barResult.contentWidth
       contentY += netBarH
+    }
+
+    // A spinner (20 pt) beside "Deleting…" at the metadata step, in the actions' place: they
+    // cannot be used meanwhile, and the row keeps its height. Only a row without actions adds
+    // it as a last line.
+    var deletingRect: CGRect?
+    if input.isDeleting {
+      let h = max(
+        20, snap(PostRowFontMetrics.systemLineHeight(size: input.typography.metadataSize)))
+      if let bar = actionBarLayoutRect {
+        deletingRect = CGRect(x: bar.minX, y: bar.midY - h / 2, width: bar.width, height: h)
+      } else {
+        advanceContent()
+        deletingRect = rect(leadingX: contentLeadingX, y: contentY, width: contentW, height: h)
+        contentY += h
+      }
     }
 
     let hStackBottom = max(avatarRect?.maxY ?? postY, contentY)

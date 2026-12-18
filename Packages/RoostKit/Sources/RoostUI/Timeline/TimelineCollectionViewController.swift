@@ -140,6 +140,7 @@
       endDisplayForAllVisibleCells()
       homeStripBridge?.unbindController(self)
       boundRowState?.onItemLayoutStateChanged = nil
+      boundRowState?.onReaderContentChanged = nil
       settleViewportIntoModelForDetachOrTeardown()
       if currentInput?.model.viewportProvider === self {
         currentInput?.model.viewportProvider = nil
@@ -312,6 +313,7 @@
       homeStripBridge?.unbindController(self)
       homeStripBridge = nil
       boundRowState?.onItemLayoutStateChanged = nil
+      boundRowState?.onReaderContentChanged = nil
       boundRowState = nil
       settleViewportIntoModelForDetachOrTeardown()
       if currentInput?.model.viewportProvider === self {
@@ -693,6 +695,13 @@
         preApplyAnchor: preApplyAnchor)
 
       crossfadeFirstRowsIfNeeded(newItems)
+      var readerRemoval: ReaderRemoval?
+      if structureChanged, toReload.isEmpty, !pageIdentityChanged,
+        case .none = positioningAction
+      {
+        readerRemoval = prepareReaderRemoval(
+          oldItems: oldItems, newItems: newItems, newSet: newSet)
+      }
       if structureChanged || !toReload.isEmpty || !toReconfigure.isEmpty {
         var snapshot = NSDiffableDataSourceSnapshot<Int, TimelineListItemID>()
         snapshot.appendSections([0])
@@ -730,6 +739,10 @@
       }
       if case .none = positioningAction {
         restoreDetachedScrollPositionIfNeeded()
+        if let readerRemoval {
+          collectionView.layoutIfNeeded()
+          finishReaderRemoval(readerRemoval)
+        }
       } else {
         pendingReattachNormalizedOffset = nil
         detachedVisualAnchor = nil

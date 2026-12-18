@@ -178,9 +178,29 @@
       playerView.detach()
       playerView.isHidden = true
       imageView.isHidden = false
-      bufferingIndicator.stopAnimating()
+      hideBufferingIndicator()
       playControl.isHidden = true
       failureBanner.isHidden = true
+    }
+
+    /// A short stall shows no spinner: it fades in after `2 × ReadingStyle.loadingDelay`, as
+    /// the gallery's does.
+    func showBufferingIndicatorAfterDelay() {
+      guard !bufferingIndicator.isAnimating, bufferingReveal == nil else { return }
+      bufferingReveal = Task { @MainActor [weak self] in
+        do { try await Task.sleep(for: ReadingStyle.loadingDelay * 2) } catch { return }
+        guard let self else { return }
+        bufferingReveal = nil
+        bufferingIndicator.alpha = 0
+        bufferingIndicator.startAnimating()
+        UIView.animate(ReadingStyle.fade) { self.bufferingIndicator.alpha = 1 }
+      }
+    }
+
+    func hideBufferingIndicator() {
+      bufferingReveal?.cancel()
+      bufferingReveal = nil
+      bufferingIndicator.stopAnimating()
     }
 
     func syncPlaybackUIAndTask() {
@@ -214,6 +234,8 @@
         visible && active && model.isPausedByUser
         && model.presents(media, owner: cfg.post.owner, context: cfg.playbackContext)
 
+      // The first frame fades in over the cover rather than replacing it at once.
+      let showedVideoFrame = !playerView.isHidden
       let showsVideoFrame: Bool
       if let player = model.player, model.phase != .failed {
         playerView.attach(player: player, generation: model.generation, model: model)
@@ -224,12 +246,13 @@
         showsVideoFrame = false
         playerView.isHidden = true
       }
+      if showsVideoFrame, !showedVideoFrame, window != nil { crossfadeNextDraw() }
       imageView.isHidden = showsVideoFrame
 
       if model.phase == .preparing || model.phase == .buffering {
-        bufferingIndicator.startAnimating()
+        showBufferingIndicatorAfterDelay()
       } else {
-        bufferingIndicator.stopAnimating()
+        hideBufferingIndicator()
       }
 
       playControl.isHidden = false

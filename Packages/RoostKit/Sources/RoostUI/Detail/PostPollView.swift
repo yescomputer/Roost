@@ -42,7 +42,14 @@ struct PostPollView: View {
   @Environment(\.readingDisplay.imageQuality) private var imageQuality
   @State private var selection: String?
   @State private var previewResults = false
-  @State private var barsShown = false
+  /// Result bars stand at their length; they grow from the leading edge only after the
+  /// reader's own vote is confirmed or they ask for the current results, once, so a poll that
+  /// scrolls back into view (its hosted row rebuilt) does not replay them.
+  @State private var barsShown = true
+  /// The reader voted here and X has not answered yet.
+  @State private var awaitingVote = false
+  @Environment(\.postContext.rowState) private var rowState
+  @Environment(\.postContext.hostedItemID) private var hostedItemID
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var now = Date()
   private var confirmed: String? {
@@ -113,6 +120,8 @@ struct PostPollView: View {
 
   private func previewToggle(showingResults: Bool) -> some View {
     Button {
+      readerChangesLayout()
+      if !previewResults { barsShown = false }
       previewResults.toggle()
     } label: {
       Text(previewTitle(showingResults)).minimumTapTarget(alignment: .trailing)
@@ -143,8 +152,11 @@ struct PostPollView: View {
                     .accessibilityIdentifier("poll-choice-image-" + choice.id)
                 }
                 HStack(alignment: .firstTextBaseline, spacing: ReadingStyle.columnSpacing) {
+                  // The circle turns into the tick (`replace`) as the reader chooses.
                   Image(systemName: selection == choice.id ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(.tint)
+                    .contentTransition(.symbolEffect(.replace))
+                    .animation(ReadingStyle.motion(reduced: reduceMotion), value: selection)
                   Text(verbatim: choice.label).font(typography.body)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -199,14 +211,30 @@ struct PostPollView: View {
       .task(id: target) {
         if let target { await voting?.load(target) }
       }
+      .onChange(of: confirmed) { old, new in
+        // The reader's vote X confirmed: the choices become results, and the row grows as it
+        // does for "Show more".
+        guard awaitingVote, old == nil, new != nil else { return }
+        awaitingVote = false
+        readerChangesLayout()
+      }
       .onChange(of: target) {
         selection = nil
         previewResults = false
+        awaitingVote = false
       }
       .onChange(of: poll.choices.map(\.id)) {
         selection = nil
         previewResults = false
       }
+  }
+
+  /// In a timeline, the row's height change after the reader's own action moves the rows below
+  /// with motion, as for "Show more" (`TimelineRowStateStore.readerChangedContent`).
+  private func readerChangesLayout() {
+    if let renderingID = hostedItemID?.renderingIdentity {
+      rowState?.readerChangedContent(of: renderingID)
+    }
   }
 
   private func showsOwnPollNotice(at now: Date) -> Bool {
@@ -254,6 +282,9 @@ struct PostPollView: View {
         HStack(alignment: .center, spacing: ReadingStyle.columnSpacing) {
           Button("Vote") {
             if let selection {
+              // The results that replace the choices once X confirms grow their bars.
+              awaitingVote = true
+              barsShown = false
               voting.submit(selection, poll: poll, target: target, author: author)
             }
           }

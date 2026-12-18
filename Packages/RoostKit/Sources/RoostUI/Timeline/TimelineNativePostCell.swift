@@ -433,6 +433,8 @@
       let deletingChanged = isDeleting != lastObservedDeleting
       lastObservedDeleting = isDeleting
       deletingInlineView.isHidden = !isDeleting
+      // "Deleting…" stands where the actions were (`PostRowLayout`).
+      actionBarView.alpha = isDeleting ? 0 : 1
       deletingInlineView.font = .systemFont(
         ofSize: environment.readingDisplay.typography.metadataSize)
       if isDeleting {
@@ -757,6 +759,7 @@
       linkCardView?.isHidden = true
       actionBarView.prepareForReuse()
       actionBarView.isHidden = true
+      actionBarView.alpha = 1
       bookmarkRemovedLabel.isHidden = true
       deletingInlineView.isHidden = true
       deletingSpinner.stopAnimating()

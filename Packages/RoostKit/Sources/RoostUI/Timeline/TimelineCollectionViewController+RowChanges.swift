@@ -51,6 +51,82 @@
       collectionView.crossfadeNextDraw()
     }
 
+    /// Rows taken out of the list while it rests, with nothing added: the reader deleted their
+    /// own post, chose Not interested, or muted or blocked its author. What the reader saw is
+    /// kept, so after the change the removed rows fade where they stood and the rows below
+    /// close the gap with `ReadingStyle.motion` (under Reduce Motion they are simply there). A
+    /// refresh, which inserts, or a change above the screen, which keeps the reading position
+    /// instead, never comes here.
+    struct ReaderRemoval {
+      fileprivate let ghosts: [UIView]
+      fileprivate let tops: [TimelineListItemID: CGFloat]
+      fileprivate let removedHeight: CGFloat
+      fileprivate let removedTop: CGFloat
+    }
+
+    func prepareReaderRemoval(
+      oldItems: [TimelineListItemID], newItems: [TimelineListItemID],
+      newSet: Set<TimelineListItemID>
+    ) -> ReaderRemoval? {
+      guard newItems.count < oldItems.count, collectionView.window != nil,
+        scrollPhase == .idle, !restoreStateMachine.isUserInteracting,
+        !pendingAnimatedScrollToTop,
+        oldItems.lazy.filter({ newSet.contains($0) }).elementsEqual(newItems)
+      else { return nil }
+      let visible = collectionView.bounds
+      var ghosts: [UIView] = []
+      var tops: [TimelineListItemID: CGFloat] = [:]
+      var removedHeight: CGFloat = 0
+      var removedTop = CGFloat.greatestFiniteMagnitude
+      for indexPath in collectionView.indexPathsForVisibleItems {
+        guard let itemID = dataSource.itemIdentifier(for: indexPath),
+          let cell = collectionView.cellForItem(at: indexPath)
+        else { continue }
+        if newSet.contains(itemID) {
+          tops[itemID] = cell.frame.minY
+        } else if cell.frame.intersects(visible) {
+          guard let ghost = cell.snapshotView(afterScreenUpdates: false) else { return nil }
+          ghost.frame = cell.frame
+          ghosts.append(ghost)
+          removedHeight += cell.frame.height
+          removedTop = min(removedTop, cell.frame.minY)
+        }
+      }
+      guard !ghosts.isEmpty else { return nil }
+      return ReaderRemoval(
+        ghosts: ghosts, tops: tops, removedHeight: removedHeight, removedTop: removedTop)
+    }
+
+    /// Runs once the new list is laid out (`prepareReaderRemoval`).
+    func finishReaderRemoval(_ removal: ReaderRemoval) {
+      for ghost in removal.ghosts {
+        collectionView.insertSubview(ghost, at: 0)
+      }
+      UIView.animate(ReadingStyle.fade) {
+        for ghost in removal.ghosts { ghost.alpha = 0 }
+      } completion: {
+        for ghost in removal.ghosts { ghost.removeFromSuperview() }
+      }
+      guard !(unsafe UIAccessibility.isReduceMotionEnabled) else { return }
+      var moved: [UICollectionViewCell] = []
+      for indexPath in collectionView.indexPathsForVisibleItems {
+        guard let itemID = dataSource.itemIdentifier(for: indexPath),
+          let cell = collectionView.cellForItem(at: indexPath)
+        else { continue }
+        // A row that scrolls in from below the screen comes up the whole removed height.
+        let from =
+          removal.tops[itemID]
+          ?? (cell.frame.minY >= removal.removedTop ? cell.frame.minY + removal.removedHeight : nil)
+        guard let from, abs(from - cell.frame.minY) > 0.5 else { continue }
+        cell.transform = CGAffineTransform(translationX: 0, y: from - cell.frame.minY)
+        moved.append(cell)
+      }
+      guard !moved.isEmpty else { return }
+      UIView.animate(ReadingStyle.motion) {
+        for cell in moved { cell.transform = .identity }
+      }
+    }
+
     /// The one entry for a visible row whose height changed in place, in either cell kind.
     ///
     /// The row is measured now, and the rows below shift as self-sizing would shift them: a row

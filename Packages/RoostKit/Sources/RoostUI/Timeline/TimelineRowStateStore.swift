@@ -81,6 +81,14 @@ nonisolated struct TimelineRowStateKey: Hashable, Sendable {
   /// A row's layout state changed; `byReader` when the reader's own tap changed it (expanding
   /// text, revealing media), which the list animates, rather than a refresh or a preference.
   var onItemLayoutStateChanged: ((_ item: TimelineRowStateKey.Item, _ byReader: Bool) -> Void)?
+  /// A hosted row's own content changed its height after the reader's action outside this
+  /// store (a vote X confirmed, the current results asked for): the list animates it as it
+  /// does `byReader` changes.
+  var onReaderContentChanged: ((TimelineRowRenderingIdentity) -> Void)?
+
+  func readerChangedContent(of renderingID: TimelineRowRenderingIdentity) {
+    onReaderContentChanged?(renderingID)
+  }
 
   init(maximumSlots: Int = TimelineRowStateStore.maximumSlots) {
     self.maximumSlots = max(1, maximumSlots)

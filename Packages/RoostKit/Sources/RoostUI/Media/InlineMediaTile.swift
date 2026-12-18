@@ -90,15 +90,19 @@ struct InlineMediaTile<Preview: View>: View {
                 InlinePlayerSurface(model: playback).id(playback.generation)
                 .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
                 .hairline()
+                // The first frame fades in over the cover.
                 .opacity(playback.firstFrameReady ? 1 : 0)
+                .animation(ReadingStyle.fade, value: playback.firstFrameReady)
                 .allowsHitTesting(false)
               }
             }
           #endif
         #if canImport(UIKit)
           if playback.phase == .preparing || playback.phase == .buffering {
+            // A short stall shows no spinner, as in the gallery.
             ProgressView().accessibilityLabel("Loading video…")
               .accessibilityIdentifier("inline-media-buffering").allowsHitTesting(false)
+              .loadingReveal(after: ReadingStyle.loadingDelay * 2)
           }
         #endif
         // A failure is a passive status in the media's middle, clear of the corners' controls.

@@ -198,16 +198,9 @@ struct TimelinePostView: View {
   func postContent(_ translationSnapshot: PostTranslationSnapshot, isDeleting: Bool) -> some View {
     VStack(alignment: .leading, spacing: ReadingLayout(density).componentSpacing) {
       let _ = recordPostStackDepth()
-      if isDeleting {
-        // The row's one sign of a deletion under way; the row itself stops taking input.
-        HStack(spacing: ReadingStyle.inlineGap) {
-          ProgressView()
-          Text("Deleting…")
-        }
-        .font(typography.metadata).foregroundStyle(.secondary)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("post-deleting")
-      }
+      // The row's one sign of a deletion under way; the row itself stops taking input. In a
+      // timeline it takes the actions' place, so the row does not grow (`postTrailingSections`).
+      if isDeleting, expanded { deletingLabel }
       if post.available {
         if post.author != nil || hasPostMenu {
           PostStage { postHeaderRow(translationSnapshot) }
@@ -321,12 +314,25 @@ struct TimelinePostView: View {
     } else {
       // The bar's 44 pt targets take up the row's spacing above and below them instead of
       // adding to it; they still stop at the text's last line and at the row's edge.
+      let deleting = deletion?.isPending(post) == true
       PostActionBar(
         post: post, mode: previewOnly ? .preview : .interactive, dimsPreview: !vividPreview
       )
+      .opacity(deleting ? 0 : 1)
+      .overlay(alignment: .leading) { if deleting { deletingLabel } }
       .padding(.top, -PostRowMetrics.actionBarTopOverlap(density: density))
       .padding(.bottom, -PostRowMetrics.actionBarBottomOverlap(density: density))
     }
+  }
+
+  private var deletingLabel: some View {
+    HStack(spacing: ReadingStyle.inlineGap) {
+      ProgressView()
+      Text("Deleting…")
+    }
+    .font(typography.metadata).foregroundStyle(.secondary)
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("post-deleting")
   }
 
   @ViewBuilder func postHeaderRow(_ translationSnapshot: PostTranslationSnapshot) -> some View {

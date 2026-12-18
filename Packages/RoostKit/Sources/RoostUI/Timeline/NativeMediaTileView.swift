@@ -85,6 +85,8 @@
     var registeredPlaybackID: UUID?
     var lastPlaybackTaskInput: PlaybackTaskInput?
     var playbackTask: Task<Void, Never>?
+    /// Shows the buffering spinner once a stall has lasted `bufferingDelay`.
+    var bufferingReveal: Task<Void, Never>?
     var countdownTimer: Timer?
     var systemAutoplayEnabled: Bool = unsafe UIAccessibility.isVideoAutoplayEnabled
     private var autoplayObserver: (any NSObjectProtocol)?
@@ -333,7 +335,7 @@
       playerView.detach()
       playerView.isHidden = true
       imageView.isHidden = false
-      bufferingIndicator.stopAnimating()
+      hideBufferingIndicator()
     }
 
     func prepareForReuse() {

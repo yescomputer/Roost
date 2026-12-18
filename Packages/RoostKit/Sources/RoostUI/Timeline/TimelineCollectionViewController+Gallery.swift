@@ -262,7 +262,9 @@
       presentedGallery = PresentedGallerySession(
         itemID: item.id, controller: galleryController, environmentBox: environmentBox)
 
-      host.present(galleryController, animated: !reduceMotion)
+      // Under Reduce Motion the black page dissolves in and out instead of cutting.
+      if reduceMotion { galleryController.modalTransitionStyle = .crossDissolve }
+      host.present(galleryController, animated: true)
       if galleryController.presentingViewController == nil && !galleryController.isBeingPresented {
         presentedGallery = nil
         rejectBlockedGalleryPresentation(id: item.id)
@@ -293,9 +295,9 @@
       dismissedGalleryID = controller.item.id
       synchronizeCarouselSelectionIfNeeded(
         for: controller.item, selectedID: controller.item.selectedID)
-      let reduceMotion = unsafe UIAccessibility.isReduceMotionEnabled
+      // Under Reduce Motion the presentation's cross dissolve plays back.
       if controller.presentingViewController != nil {
-        controller.dismiss(animated: !reduceMotion) { [weak controller] in
+        controller.dismiss(animated: true) { [weak controller] in
           controller?.finalizeDismissalIfNeeded()
         }
       } else {

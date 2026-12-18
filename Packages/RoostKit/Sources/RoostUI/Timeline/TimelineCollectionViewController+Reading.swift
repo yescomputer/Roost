@@ -89,10 +89,15 @@
       let activeRowState = input.environment.postContext.rowState
       if boundRowState !== activeRowState {
         boundRowState?.onItemLayoutStateChanged = nil
+        boundRowState?.onReaderContentChanged = nil
         boundRowState = activeRowState
         activeRowState?.onItemLayoutStateChanged = { [weak self] item, byReader in
-          if byReader { self?.prepareReaderRowChange(for: item) }
-          self?.scheduleCellSelfSizing(for: item)
+          if byReader { self?.prepareReaderRowChange(for: item.renderingIdentity) }
+          self?.scheduleCellSelfSizing(for: item.renderingIdentity)
+        }
+        activeRowState?.onReaderContentChanged = { [weak self] renderingID in
+          self?.prepareReaderRowChange(for: renderingID)
+          self?.scheduleCellSelfSizing(for: renderingID)
         }
       }
 
@@ -155,8 +160,7 @@
     /// Runs inside the reader's tap, before SwiftUI redraws a hosted row: the row starts its
     /// crossfade and clips to its bounds now, so its new content never shows over the row below
     /// while it waits to be measured. A native row does the same when it lays out the change.
-    private func prepareReaderRowChange(for item: TimelineRowStateKey.Item) {
-      let renderingID = item.renderingIdentity
+    private func prepareReaderRowChange(for renderingID: TimelineRowRenderingIdentity) {
       noteReaderRowChange(renderingID)
       let reduceMotion = unsafe UIAccessibility.isReduceMotionEnabled
       for cell in collectionView.visibleCells {
@@ -168,12 +172,11 @@
       }
     }
 
-    func scheduleCellSelfSizing(for item: TimelineRowStateKey.Item) {
+    func scheduleCellSelfSizing(for targetRenderingID: TimelineRowRenderingIdentity) {
       DispatchQueue.main.async { [weak self] in
         guard let self, self.isViewLoaded, self.collectionView.superview === self.view else {
           return
         }
-        let targetRenderingID = item.renderingIdentity
         for cell in self.collectionView.visibleCells {
           if let hosted = cell as? TimelineHostedCollectionCell,
             let itemID = hosted.hostedItemID,

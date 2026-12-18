@@ -162,7 +162,8 @@ struct PostActionBar: View {
           BoundedPostMenuItem(
             title: reposted ? String(localized: "Undo repost") : String(localized: "Repost"),
             image: "arrow.2.squarepath",
-            disabled: interactions.isPending(.repost, of: post)
+            disabled: interactions.isPending(.repost, of: post),
+            toggles: true
           ) { interactions.toggle(.repost, of: post) })
       }
     }
@@ -341,9 +342,9 @@ struct PostActionBar: View {
           titleSize: typography.metadataSize,
           spokenCount: count.map(displayCount),
           status: status,
-          // A repost opens its choice and a confirmed like waits for the answer; neither
-          // taps before the reader has decided.
-          pressFeedback: preferences?.haptics != false && action != .repost && !unknown
+          // A repost taps when its choice is made and a confirmed like waits for the answer;
+          // neither taps before the reader has decided.
+          pressFeedback: preferences?.haptics != false && !unknown
             && !(action == .like && preferences?.confirmLike == true),
           emphasized: selected,
           badge: unknown ? "questionmark.circle.fill" : nil,
@@ -363,8 +364,8 @@ struct PostActionBar: View {
         )
         .fontWeight(selected ? .bold : nil)
         .overlay(alignment: .topLeading) {
-          if unknown || pending {
-            Image(systemName: unknown ? "questionmark.circle.fill" : "ellipsis.circle.fill")
+          if unknown {
+            Image(systemName: "questionmark.circle.fill")
               .font(.caption2.bold()).foregroundStyle(tintShown).offset(x: 12, y: 6)
               .accessibilityHidden(true)
           }
@@ -434,6 +435,8 @@ struct BoundedPostMenuItem {
   var subtitle: String? = nil
   var identifier: String? = nil
   var disabled = false
+  /// The choice turns something on or off (repost, undo repost): it taps as a switch does.
+  var toggles = false
   let perform: () -> Void
 }
 

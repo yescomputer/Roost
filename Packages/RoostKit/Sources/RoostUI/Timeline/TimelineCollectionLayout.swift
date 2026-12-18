@@ -366,15 +366,47 @@
       }
 
       let indexPath = originalAttributes.indexPath
-      let oldFrame = engine.frame(at: indexPath.item) ?? originalAttributes.frame
-
       let itemID = itemIDForIndexPath?(indexPath)
       let wasPreviouslyMeasured = itemID.map { heightCache.isMeasured($0) } ?? false
+      fillHeightChange(
+        context, height: newHeight, itemID: itemID, at: indexPath,
+        fallbackFrame: originalAttributes.frame, wasPreviouslyMeasured: wasPreviouslyMeasured)
+      return context
+    }
+
+    /// A visible row whose height changed in place, measured by the controller rather than by a
+    /// self-sizing pass: recorded and shifted exactly as self-sizing does. The returned context
+    /// is not applied yet, so the caller can apply it inside an animation; `nil` when nothing
+    /// moved.
+    func heightChangeContext(
+      _ height: CGFloat, for itemID: TimelineListItemID, at indexPath: IndexPath
+    ) -> (context: TimelineCollectionInvalidationContext, compensatesOffset: Bool)? {
+      guard height.isFinite, height > 0, indexPath.item < engine.count,
+        let oldFrame = engine.frame(at: indexPath.item),
+        abs(max(1, ceil(height)) - oldFrame.height) > 0.5
+      else { return nil }
+      let context = TimelineCollectionInvalidationContext()
+      fillHeightChange(
+        context, height: max(1, ceil(height)), itemID: itemID, at: indexPath,
+        fallbackFrame: oldFrame, wasPreviouslyMeasured: true)
+      return (context, abs(context.contentOffsetAdjustment.y) > 0.5)
+    }
+
+    /// Records `height`, shifts only frames strictly below `indexPath.item` (`O(n - item)`) and,
+    /// for a row above the visible top, adjusts the offset so what is on screen stays put.
+    private func fillHeightChange(
+      _ context: UICollectionViewLayoutInvalidationContext,
+      height newHeight: CGFloat,
+      itemID: TimelineListItemID?,
+      at indexPath: IndexPath,
+      fallbackFrame: CGRect,
+      wasPreviouslyMeasured: Bool
+    ) {
+      let oldFrame = engine.frame(at: indexPath.item) ?? fallbackFrame
       if let itemID {
         _ = heightCache.recordMeasured(newHeight, for: itemID)
       }
 
-      // Incrementally shift only frames strictly below `indexPath.item` (`O(n - item)`).
       let delta = engine.updateHeight(at: indexPath.item, height: newHeight)
       context.contentSizeAdjustment = CGSize(width: 0, height: delta)
 
@@ -399,7 +431,6 @@
       if let itemID, let newFrame = engine.frame(at: indexPath.item) {
         onDidSelfSizeItem?(itemID, oldFrame, newFrame)
       }
-      return context
     }
 
     override func shouldInvalidateLayout(forBoundsChange newBounds: CGRect) -> Bool {

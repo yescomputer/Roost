@@ -207,20 +207,45 @@ struct PostTranslationInput: Equatable {
     request(automatic: false, forceRefresh: true)
   }
 
-  private func request(automatic: Bool, forceRefresh: Bool = false) {
-    guard let input, input.eligible, let request = input.request else { return }
-    if !forceRefresh,
-      request.providerKey == RoostDomain.Translation.xProvider,
+  /// An automatic translation that needs no request (X's own, embedded in the post, or one
+  /// the translator already holds in memory) shows at once, so a row draws it in its first
+  /// frame instead of waiting for visibility and swapping it in. True when it did.
+  @discardableResult
+  func adoptReadyTranslation(
+    _ next: PostTranslationInput, translator: (any PostTranslating)?
+  ) -> Bool {
+    guard state == .idle, next.automatic, next.eligible, let request = next.request,
+      let ready = Self.embeddedTranslation(for: request, in: next)
+        ?? translator?.cachedTranslation(for: request)
+    else { return false }
+    update(next)
+    guard canAttemptAutomatically else { return false }
+    automaticAttempted = true
+    attempt = nil
+    lastError = nil
+    state = .translated(ready)
+    return true
+  }
+
+  private static func embeddedTranslation(
+    for request: PostTranslationRequest, in input: PostTranslationInput
+  ) -> RoostDomain.Translation? {
+    guard request.providerKey == RoostDomain.Translation.xProvider,
       let embedded = input.embedded,
       embedded.destinationLanguage.map(XPostTranslation.target(for:))
         == XPostTranslation.target(for: request.target)
-    {
+    else { return nil }
+    return RoostDomain.Translation(
+      sourceRevision: request.textRevision, text: embedded.text,
+      detectedSource: embedded.sourceLanguage, provider: RoostDomain.Translation.xProvider)
+  }
+
+  private func request(automatic: Bool, forceRefresh: Bool = false) {
+    guard let input, input.eligible, let request = input.request else { return }
+    if !forceRefresh, let embedded = Self.embeddedTranslation(for: request, in: input) {
       attempt = nil
       lastError = nil
-      state = .translated(
-        RoostDomain.Translation(
-          sourceRevision: request.textRevision, text: embedded.text,
-          detectedSource: embedded.sourceLanguage, provider: RoostDomain.Translation.xProvider))
+      state = .translated(embedded)
     } else {
       lastError = nil
       state = .translating

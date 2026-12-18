@@ -630,7 +630,7 @@
       control.contentAlignment = alignment
       control.titleSize = countSize
       control.pressFeedback =
-        preferences?.haptics != false && action != .repost && !unknown
+        preferences?.haptics != false && !unknown
         && !(action == .like && preferences?.confirmLike == true)
       control.setMenu(
         action == .repost
@@ -642,14 +642,11 @@
           action, of: post, confirmation: confirmation,
           required: preferences?.confirmLike == true)
       }
-      let enabled = !(pending || checking)
-      if control.isEnabled != enabled { control.isEnabled = enabled }
       if control.isSelected != selected { control.setSelectedState(selected) }
       let symbolChanged = control.setSymbol(
         selected ? PostActionBar.onImage(for: action) : PostActionBar.systemImage(for: action),
         emphasized: selected)
-      let titleChanged = control.title(for: .normal) != visibleCount
-      if titleChanged { control.setTitle(visibleCount, for: .normal) }
+      let titleChanged = control.setCount(visibleCount)
       if symbolChanged || titleChanged { control.invalidateIntrinsicContentSize() }
       control.setTint(tintShown)
       control.setPending(pending || checking)

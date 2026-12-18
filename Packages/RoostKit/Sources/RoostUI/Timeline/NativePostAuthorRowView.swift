@@ -46,7 +46,7 @@
 
   /// Native UIKit avatar loader view sharing exact `TimelineImageRequestPlanner.avatarRequest`
   /// identity, circular hairline border, and async cancellation/token validation.
-  @MainActor final class NativeAvatarButton: UIControl {
+  @MainActor final class NativeAvatarButton: ReadingPressControl {
     private let imageView = UIImageView()
     private let borderLayer = CAShapeLayer()
     private var loadTask: Task<Void, Never>?
@@ -86,7 +86,7 @@
       fatalError("init(coder:) has not been implemented")
     }
 
-    deinit { loadTask?.cancel() }
+    isolated deinit { loadTask?.cancel() }
 
     override func layoutSubviews() {
       super.layoutSubviews()
@@ -223,7 +223,7 @@
   /// `TimelinePostView.postHeaderRow` draws it. The name truncates; the handle shows whole or
   /// not at all; the badge and the time always show.
   @MainActor final class NativePostHeaderView: UIView {
-    private let authorButton = UIControl()
+    private let authorButton = ReadingPressControl()
     private let nameLabel = UILabel()
     private let verifiedBadgeView = UIImageView()
     private let handleLabel = UILabel()
@@ -441,7 +441,7 @@
   /// The UIKit twin of `PostSocialContextLabel` ("Pinned", "Name reposted"): the symbol
   /// right-aligned in the avatar column, the text on the name's leading edge, at the metadata
   /// step. A reposted line opens the reposter; a pinned one is only read.
-  @MainActor final class NativeSocialContextControl: UIControl {
+  @MainActor final class NativeSocialContextControl: ReadingPressControl {
     private let iconView = UIImageView()
     private let titleLabel = UILabel()
     private var columnSpacing = ReadingStyle.columnSpacing

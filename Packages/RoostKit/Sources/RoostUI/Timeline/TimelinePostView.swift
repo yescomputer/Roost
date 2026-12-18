@@ -146,9 +146,9 @@ struct TimelinePostView: View {
     }
     return localRevealedMediaWarning
   }
-  func revealMediaWarning() {
+  func revealMediaWarning(byReader: Bool = true) {
     if let activeRowState, let postStateKey {
-      activeRowState.setMediaWarningRevealed(true, for: postStateKey)
+      activeRowState.setMediaWarningRevealed(true, for: postStateKey, byReader: byReader)
     } else {
       localRevealedMediaWarning = true
     }
@@ -224,10 +224,14 @@ struct TimelinePostView: View {
         if let shown = translationSnapshot.shownBody {
           // The link at the end of the text hangs a little below it, where the action bar's
           // targets begin: there the link wins, so a tap meant for it is never a write.
-          PostStage { postBodyText(shown) }.zIndex(1)
+          PostStage { postBodyText(shown) }
+            .id(translationSnapshot.shownTranslation?.text)
+            .transition(Self.translationSwap).zIndex(1)
         }
         if let bilingual = translationSnapshot.bilingualTranslatedBody {
-          PostStage { bilingualTranslationBlock(bilingual) }.zIndex(1)
+          PostStage { bilingualTranslationBlock(bilingual) }
+            .id(translationSnapshot.shownTranslation?.text)
+            .transition(Self.translationSwap).zIndex(1)
         }
         if let disclosure = post.disclosure { PostDisclosureLabels(disclosure: disclosure) }
         if canOpenEditHistory {
@@ -447,9 +451,19 @@ struct TimelinePostView: View {
       .transition(.identity)
     }
   }
+  /// A translation arriving or going swaps the text in place: the text crossfades on its own
+  /// animation while the row's height changes at once, as the native row's does, and the list
+  /// keeps what is on screen in place.
+  static var translationSwap: some Transition { .opacity.animation(ReadingStyle.fade) }
+
   func toggleFullText() {
     let next = !showingFullText
-    withAnimation(reduceMotion ? nil : ReadingStyle.motion) { setShowingFullText(next) }
+    if activeRowState != nil, postStateKey != nil {
+      // The list moves the row and the rows below (`applyRowHeightChange`).
+      setShowingFullText(next)
+    } else {
+      withAnimation(ReadingStyle.motion(reduced: reduceMotion)) { setShowingFullText(next) }
+    }
   }
 
   @ViewBuilder var postMediaSection: some View {
@@ -496,7 +510,7 @@ struct TimelinePostView: View {
   func interactionLifecycle<Content: View>(_ content: Content, isDeleting: Bool) -> some View {
     content
       .onAppear {
-        if shouldAutoRevealMediaWarning { revealMediaWarning() }
+        if shouldAutoRevealMediaWarning { revealMediaWarning(byReader: false) }
       }
       .disabled((previewOnly && !vividPreview) || isDeleting)
       .allowsHitTesting(!previewOnly && !isDeleting)

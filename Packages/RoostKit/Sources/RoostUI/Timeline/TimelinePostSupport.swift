@@ -80,7 +80,11 @@ struct PostTranslationLifecycle: ViewModifier {
         .onChange(of: ModelTarget(model: translation, pageOwned: pageOwned)) { old, new in
           if old.model !== new.model, !old.pageOwned { old.model.suspend() }
         }
-        .onChange(of: lifecycleKey, initial: true) { translation.update(current) }
+        .onChange(of: lifecycleKey, initial: true) {
+          if previewOnly || !translation.adoptReadyTranslation(current, translator: translator) {
+            translation.update(current)
+          }
+        }
         .task(id: lifecycleKey) {
           await translation.runAutomaticLifecycle(for: current)
         }

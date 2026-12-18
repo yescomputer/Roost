@@ -106,6 +106,19 @@
       onOpenURL?(url)
     }
 
+    // The card, not the row under it, shows the press (`ReadingPress`); the list's delayed
+    // content touches cancel it when the finger scrolls instead.
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+      ReadingPress.dim(self, pressed: true)
+    }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {}
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+      ReadingPress.dim(self, pressed: false)
+    }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+      ReadingPress.dim(self, pressed: false)
+    }
+
     func configure(
       card: PostCard,
       destination: URL,

@@ -90,7 +90,8 @@
       if boundRowState !== activeRowState {
         boundRowState?.onItemLayoutStateChanged = nil
         boundRowState = activeRowState
-        activeRowState?.onItemLayoutStateChanged = { [weak self] item in
+        activeRowState?.onItemLayoutStateChanged = { [weak self] item, byReader in
+          if byReader { self?.prepareReaderRowChange(for: item) }
           self?.scheduleCellSelfSizing(for: item)
         }
       }
@@ -151,34 +152,42 @@
       }
     }
 
+    /// Runs inside the reader's tap, before SwiftUI redraws a hosted row: the row starts its
+    /// crossfade and clips to its bounds now, so its new content never shows over the row below
+    /// while it waits to be measured. A native row does the same when it lays out the change.
+    private func prepareReaderRowChange(for item: TimelineRowStateKey.Item) {
+      let renderingID = item.renderingIdentity
+      noteReaderRowChange(renderingID)
+      let reduceMotion = unsafe UIAccessibility.isReduceMotionEnabled
+      for cell in collectionView.visibleCells {
+        guard let hosted = cell as? TimelineHostedCollectionCell,
+          hosted.hostedItemID?.renderingIdentity == renderingID
+        else { continue }
+        hosted.contentView.crossfadeNextDraw()
+        if !reduceMotion { hosted.clipsToBounds = true }
+      }
+    }
+
     func scheduleCellSelfSizing(for item: TimelineRowStateKey.Item) {
       DispatchQueue.main.async { [weak self] in
         guard let self, self.isViewLoaded, self.collectionView.superview === self.view else {
           return
         }
-        let targetRenderingID: TimelineRowRenderingIdentity =
-          switch item {
-          case .entry(let entry, child: _): .entry(entry)
-          case .focal(let query, let account): .focal(query, account)
-          }
-        var invalidated = false
+        let targetRenderingID = item.renderingIdentity
         for cell in self.collectionView.visibleCells {
           if let hosted = cell as? TimelineHostedCollectionCell,
-            hosted.hostedItemID?.renderingIdentity == targetRenderingID
+            let itemID = hosted.hostedItemID,
+            itemID.renderingIdentity == targetRenderingID
           {
-            hosted.invalidateIntrinsicContentSize()
-            invalidated = true
+            self.applyRowHeightChange(for: itemID)
           } else if let native = cell as? TimelineNativePostCell,
             let itemID = native.boundItemID,
             itemID.renderingIdentity == targetRenderingID
           {
             native.invalidateLayoutAndRequestResize()
-            invalidated = true
           }
         }
-        if invalidated {
-          self.collectionView.setNeedsLayout()
-        }
+        self.readerRowChanges.remove(targetRenderingID)
       }
     }
 

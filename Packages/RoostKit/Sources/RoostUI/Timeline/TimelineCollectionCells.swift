@@ -25,6 +25,7 @@
 
     override func prepareForReuse() {
       super.prepareForReuse()
+      clipsToBounds = false
       let previousItemID = hostedItemID
       hostedVisibility?.endDisplay()
       if let previousItemID {

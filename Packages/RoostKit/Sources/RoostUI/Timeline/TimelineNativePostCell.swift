@@ -69,6 +69,9 @@
     // MARK: - Reused Subviews
 
     private let focusBackgroundView = UIView()
+    /// The quaternary fill while the row is pressed (`ReadingPress`); the list highlights a
+    /// native row through `collectionView(_:shouldHighlightItemAt:)`, so a scroll cancels it.
+    private let pressHighlightView = UIView()
     private let pinnedLine = NativeSocialContextControl()
     private let repostedByLine = NativeSocialContextControl()
     private let avatarButton = NativeAvatarButton()
@@ -119,6 +122,8 @@
       focusBackgroundView.backgroundColor = .clear
       focusBackgroundView.isUserInteractionEnabled = false
       contentView.addSubview(focusBackgroundView)
+      pressHighlightView.isUserInteractionEnabled = false
+      contentView.addSubview(pressHighlightView)
 
       pinnedLine.isHidden = true
       contentView.addSubview(pinnedLine)
@@ -285,7 +290,8 @@
 
       // Auto-reveal media warning under Debug diagnostics if requested
       if environment.readingDiagnostics.shouldAutoRevealMediaWarning {
-        environment.postContext.rowState?.setMediaWarningRevealed(true, for: key)
+        environment.postContext.rowState?.setMediaWarningRevealed(
+          true, for: key, byReader: false)
       }
 
       // Track bookmark true -> false confirmation on Bookmarks timeline
@@ -448,14 +454,33 @@
       }
 
       let translationSnapshot: PostTranslationSnapshot? = translationModel.map { model in
-        PostTranslationSnapshot.resolve(
-          post: post,
-          expanded: false,
-          previewOnly: false,
-          focalTranslation: nil,
-          preferences: environment.readingServices.preferences,
-          translationSettings: environment.readingServices.translationSettings,
-          translation: model)
+        let resolve = {
+          PostTranslationSnapshot.resolve(
+            post: post,
+            expanded: false,
+            previewOnly: false,
+            focalTranslation: nil,
+            preferences: environment.readingServices.preferences,
+            translationSettings: environment.readingServices.translationSettings,
+            translation: model)
+        }
+        let first = resolve()
+        return model.adoptReadyTranslation(
+          first.input, translator: environment.readingServices.postTranslator) ? resolve() : first
+      }
+      // A translation arriving or going swaps the text in place: it crossfades, while the row's
+      // height changes at once (`applyRowHeightChange` keeps what is on screen in place).
+      if !initialConfigure, let previous = cachedTranslationSnapshot,
+        let translationSnapshot
+      {
+        if previous.shownTranslation != translationSnapshot.shownTranslation {
+          for view in [bodyTextView, bilingualTextView, bilingualBarView] as [UIView] {
+            view.crossfadeNextDraw()
+          }
+        }
+        if previous.displayState != translationSnapshot.displayState {
+          translationRowView.crossfadeNextDraw()
+        }
       }
       cachedTranslationSnapshot = translationSnapshot
 
@@ -567,7 +592,7 @@
           setNeedsLayout()
           if let oldHeight, abs(nextLayout.totalHeight - oldHeight) > 0.5, let itemID = boundItemID
           {
-            controller?.invalidateNativeCellHeight(for: itemID)
+            controller?.applyRowHeightChange(for: itemID)
           }
         }
       }
@@ -594,6 +619,7 @@
       guard width > 0, let layout = resolveLayout(forWidth: width) else { return }
 
       focusBackgroundView.frame = contentView.bounds
+      pressHighlightView.frame = contentView.bounds
       if let rect = layout.pinnedRect { pinnedLine.frame = rect }
       if let rect = layout.repostedByRect { repostedByLine.frame = rect }
       if let rect = layout.avatarRect { avatarButton.frame = rect }
@@ -651,8 +677,17 @@
         focalPostID: query?.timeline == .post ? query?.owner : nil)
     }
 
+    override var isHighlighted: Bool {
+      didSet {
+        guard isHighlighted != oldValue else { return }
+        ReadingPress.fill(pressHighlightView, pressed: isHighlighted)
+      }
+    }
+
     override func prepareForReuse() {
       super.prepareForReuse()
+      clipsToBounds = false
+      pressHighlightView.backgroundColor = .clear
       reuseGeneration &+= 1
       feedbackRestoreTask?.cancel()
       feedbackRestoreTask = nil

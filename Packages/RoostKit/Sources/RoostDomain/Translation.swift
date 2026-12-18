@@ -314,9 +314,14 @@ public protocol PostTranslating: Sendable {
   func translate(
     _ request: PostTranslationRequest, forceRefresh: Bool
   ) async throws(PostTranslationError) -> Translation
+  /// A translation already held in memory for `request`, read without waiting, so a row can
+  /// draw it in its first frame instead of swapping it in.
+  func cachedTranslation(for request: PostTranslationRequest) -> Translation?
 }
 
 extension PostTranslating {
+  public func cachedTranslation(for request: PostTranslationRequest) -> Translation? { nil }
+
   public func translate(
     _ request: PostTranslationRequest, forceRefresh: Bool
   ) async throws(PostTranslationError) -> Translation {

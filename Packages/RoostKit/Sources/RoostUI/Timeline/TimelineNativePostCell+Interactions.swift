@@ -392,7 +392,7 @@
       applyObservableProperties(allowHeightInvalidation: false, initialConfigure: false)
       setNeedsLayout()
       if let itemID = boundItemID {
-        controller?.invalidateNativeCellHeight(for: itemID)
+        controller?.applyRowHeightChange(for: itemID)
       }
     }
 

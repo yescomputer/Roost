@@ -190,7 +190,10 @@ package enum ReadingStyle {
   /// The app's two motions. `motion` moves, resizes or swaps a control and settles without a
   /// bounce; `fade` only changes opacity, which is also what Reduce Motion keeps of a move.
   package static let motion = Animation.snappy(duration: 0.25)
-  package static let fade = Animation.easeInOut(duration: 0.2)
+  package static let fade = Animation.easeInOut(duration: fadeDuration)
+  /// `fade`'s length, for Core Animation transitions, which take a duration rather than an
+  /// `Animation` (`UIView.crossfadeNextDraw()`).
+  nonisolated static let fadeDuration: TimeInterval = 0.2
   /// `motion`, or `fade` under Reduce Motion.
   package static func motion(reduced: Bool) -> Animation { reduced ? fade : motion }
 }
@@ -733,81 +736,12 @@ extension View {
   }
 }
 
-/// Where Liquid Glass goes, and where it does not:
-/// - Glass: what floats over the content without scrolling with it. The Home strip, the
-///   composer's tools, the send countdown card, the @ suggestions, the bottom notice cards
-///   (`floatingNoticeCard()`), the new-posts capsule, the reading status capsule and the gallery's
-///   controls; and the controls laid over media, even in a row (play, ALT, retry), as
-///   `.overMedia`. Buttons in the full-screen gallery pass `interactive`; controls inside timeline
-///   rows keep the glass still, in SwiftUI and UIKit alike (`OverMediaGlassBackdrop`). A notice
-///   card over photos or video, as in the gallery, takes `.overMedia` too (its `glass:`).
-/// - No material at all: bars fixed over a page's top or bottom edge. They are `PageStatusBar`s in
-///   `pageStatusBars`, a `safeAreaBar` whose content scrolls under them behind the system's scroll
-///   edge effect; the UIKit lists get the same edge through their additional safe area and
-///   `UIScrollEdgeElementContainerInteraction` (the Home strip, pinned section controls).
-/// - Plain: rows, cards and passive badges that scroll with the content. A video's length, "1/4"
-///   and "+2" keep the dark `mediaBadgeLabel()`; only what acts when tapped turns to glass.
-enum FloatingGlass {
-  /// A control over the page's content.
-  case regular
-  /// A control over video or photos: clear glass over a 35% dim, so it stays legible.
-  case overMedia
-  /// The dim under `.overMedia` glass, in SwiftUI and UIKit alike.
-  nonisolated static let overMediaDim: CGFloat = 0.35
-}
-
-private struct FloatingGlassModifier<S: Shape>: ViewModifier {
-  let shape: S
-  let style: FloatingGlass
-  let tint: Color?
-  let interactive: Bool
-  func body(content: Content) -> some View {
-    glass(content)
-      // Controls over media read light on dark in either appearance.
-      .environment(\.colorScheme, style == .overMedia ? .dark : colorScheme)
-  }
-  @Environment(\.colorScheme) private var colorScheme
-  @ViewBuilder private func glass(_ content: Content) -> some View {
-    switch style {
-    case .regular:
-      content.glassEffect(glass(.regular), in: shape)
-    case .overMedia:
-      content.background(.black.opacity(FloatingGlass.overMediaDim), in: shape)
-        .glassEffect(glass(.clear), in: shape)
-    }
-  }
-  private func glass(_ base: Glass) -> Glass {
-    var glass = base
-    if let tint { glass = glass.tint(tint) }
-    if interactive { glass = glass.interactive() }
-    return glass
-  }
-}
-
 extension View {
   /// A page with a bar of its own over the top of its scrolling content, or one at accessibility
   /// text sizes, ends that content at a hard edge, so text never shows through the bar's titles.
   /// The style changes in place, so the scroll view keeps its identity and position.
   func topBarScrollEdge(_ hard: Bool = true) -> some View {
     scrollEdgeEffectStyle(hard ? .hard : .automatic, for: .top)
-  }
-}
-
-/// Lets neighbouring glass shapes blend as one group.
-struct FloatingGlassGroup<Content: View>: View {
-  var spacing: CGFloat? = nil
-  @ViewBuilder let content: Content
-  var body: some View {
-    GlassEffectContainer(spacing: spacing) { content }
-  }
-}
-
-extension View {
-  func floatingGlass<S: Shape>(
-    in shape: S, style: FloatingGlass = .regular, tint: Color? = nil, interactive: Bool = false
-  ) -> some View {
-    modifier(
-      FloatingGlassModifier(shape: shape, style: style, tint: tint, interactive: interactive))
   }
 }
 

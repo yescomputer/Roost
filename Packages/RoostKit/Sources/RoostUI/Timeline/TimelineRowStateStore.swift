@@ -78,7 +78,9 @@ nonisolated struct TimelineRowStateKey: Hashable, Sendable {
   let maximumSlots: Int
   private var slots: [TimelineRowStateKey: Slot] = [:]
   private var touchClock: UInt64 = 0
-  var onItemLayoutStateChanged: ((TimelineRowStateKey.Item) -> Void)?
+  /// A row's layout state changed; `byReader` when the reader's own tap changed it (expanding
+  /// text, revealing media), which the list animates, rather than a refresh or a preference.
+  var onItemLayoutStateChanged: ((_ item: TimelineRowStateKey.Item, _ byReader: Bool) -> Void)?
 
   init(maximumSlots: Int = TimelineRowStateStore.maximumSlots) {
     self.maximumSlots = max(1, maximumSlots)
@@ -108,7 +110,7 @@ nonisolated struct TimelineRowStateKey: Hashable, Sendable {
     let target = slot(for: key)
     if target.isTextExpanded != expanded {
       target.isTextExpanded = expanded
-      onItemLayoutStateChanged?(key.item)
+      onItemLayoutStateChanged?(key.item, true)
     }
   }
 
@@ -121,12 +123,14 @@ nonisolated struct TimelineRowStateKey: Hashable, Sendable {
     slots[key]?.isMediaWarningRevealed ?? false
   }
 
-  func setMediaWarningRevealed(_ revealed: Bool, for key: TimelineRowStateKey) {
+  func setMediaWarningRevealed(
+    _ revealed: Bool, for key: TimelineRowStateKey, byReader: Bool = true
+  ) {
     if !revealed, slots[key] == nil { return }
     let target = slot(for: key)
     if target.isMediaWarningRevealed != revealed {
       target.isMediaWarningRevealed = revealed
-      onItemLayoutStateChanged?(key.item)
+      onItemLayoutStateChanged?(key.item, byReader)
     }
   }
 
@@ -154,7 +158,7 @@ nonisolated struct TimelineRowStateKey: Hashable, Sendable {
     let target = slot(for: key)
     if target.isBookmarkRemoved != removed {
       target.isBookmarkRemoved = removed
-      onItemLayoutStateChanged?(key.item)
+      onItemLayoutStateChanged?(key.item, false)
     }
   }
 
@@ -170,7 +174,7 @@ nonisolated struct TimelineRowStateKey: Hashable, Sendable {
   func collapseAllBodyText() {
     for (key, slot) in slots where key.placement.isPost && slot.isTextExpanded {
       slot.isTextExpanded = false
-      onItemLayoutStateChanged?(key.item)
+      onItemLayoutStateChanged?(key.item, false)
     }
   }
 
@@ -178,7 +182,7 @@ nonisolated struct TimelineRowStateKey: Hashable, Sendable {
   func collapseAllQuoteText() {
     for (key, slot) in slots where key.placement.isQuote && slot.isTextExpanded {
       slot.isTextExpanded = false
-      onItemLayoutStateChanged?(key.item)
+      onItemLayoutStateChanged?(key.item, false)
     }
   }
 

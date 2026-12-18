@@ -151,8 +151,12 @@ struct TimelineQuoteCard: View {
           quoteTranslationRow(translationSnapshot)
         }
         quoteTextSection(displayed, hasSideThumbnail: hasSideThumbnail)
+          .id(translationSnapshot.shownTranslation?.text)
+          .transition(TimelinePostView.translationSwap)
         if let bilingual = translationSnapshot.bilingualTranslatedBody {
           bilingualQuoteSection(bilingual, hasSideThumbnail: hasSideThumbnail)
+            .id(translationSnapshot.shownTranslation?.text)
+            .transition(TimelinePostView.translationSwap)
         }
       }
       if quote.available, access.isMasked, !quote.media.isEmpty {
@@ -377,7 +381,12 @@ struct TimelineQuoteCard: View {
 
   private func toggleFullText() {
     let next = !showingFullText
-    withAnimation(reduceMotion ? nil : ReadingStyle.motion) { setShowingFullText(next) }
+    if activeRowState != nil, quoteStateKey != nil {
+      // The list moves the row and the rows below (`applyRowHeightChange`).
+      setShowingFullText(next)
+    } else {
+      withAnimation(ReadingStyle.motion(reduced: reduceMotion)) { setShowingFullText(next) }
+    }
   }
 
   /// A still of the quoted post's first media item; the card itself opens the post.

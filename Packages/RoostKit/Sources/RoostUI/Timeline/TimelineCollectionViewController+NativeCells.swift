@@ -127,14 +127,6 @@
       return flipped
     }
 
-    func invalidateNativeCellHeight(for itemID: TimelineListItemID) {
-      guard isViewLoaded else { return }
-      layout.invalidateItemHeight(itemID)
-      layout.invalidateLayout()
-      collectionView.layoutIfNeeded()
-      updateVisibleCellsAndEntries()
-    }
-
     func isVisibleCellStale(_ cell: UICollectionViewCell) -> Bool {
       if let hosted = cell as? TimelineHostedCollectionCell {
         return hosted.configuredEnvironmentGeneration != environmentGeneration

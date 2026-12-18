@@ -24,7 +24,8 @@
     var spokenCount: String? = nil
     /// What VoiceOver adds after the count, such as a change still waiting for X.
     var status: String? = nil
-    /// A press that turns the control on plays a light tap; one that opens a choice does not.
+    /// A switch (like, bookmark, repost) plays a light tap when pressed, or for a repost when
+    /// its choice is made; nothing else about it taps.
     var pressFeedback = false
     /// A selected action draws its symbol heavier, so it differs from an unselected one in
     /// shape and weight, not only in color.
@@ -68,12 +69,10 @@
       view.pressFeedback = pressFeedback
       view.tintsTitle = tintsTitle
       view.setMenu(menu)
-      let enabled = isEnabled && !pending
-      if view.isEnabled != enabled { view.isEnabled = enabled }
+      if view.isEnabled != isEnabled { view.isEnabled = isEnabled }
       if view.isSelected != selected { view.setSelectedState(selected) }
       let symbolChanged = view.setSymbol(image, emphasized: emphasized)
-      let titleChanged = view.title(for: .normal) != count
-      if titleChanged { view.setTitle(count, for: .normal) }
+      let titleChanged = view.setCount(count)
       if symbolChanged || titleChanged { view.invalidateIntrinsicContentSize() }
       view.setTint(tint)
       view.setPending(pending)
@@ -170,8 +169,6 @@
     private static let emphasizedConfiguration = UIImage.SymbolConfiguration(
       textStyle: PostActionBarGeometry.iconUIStyle
     ).applying(UIImage.SymbolConfiguration(weight: .bold))
-    /// Shown on the symbol's corner while a slow write waits; the app's clock means history.
-    static let pendingBadge = "ellipsis.circle.fill"
     /// Counts keep one width per digit, so a changing number does not shift its neighbours.
     private static let countFont: UIFont = {
       let base = UIFont.preferredFont(
@@ -188,8 +185,13 @@
       return UIFontMetrics(forTextStyle: .footnote).scaledFont(
         for: UIFont(descriptor: descriptor, size: base.pointSize))
     }()
-    /// A write that X answers quickly never shows a waiting state; a slow one dims after this.
-    static let pendingDelay: Duration = .milliseconds(400)
+    /// A write that X answers quickly never shows a waiting state; a slow one dims after this,
+    /// to `pendingAlpha`.
+    static let pendingDelay: Duration = .milliseconds(600)
+    static let pendingAlpha: CGFloat = 0.6
+    /// How long after a press the control's changes count as the press's own (the new state,
+    /// then X's answer or a rollback) and animate; a refresh or a reuse never does.
+    private static let pressWindow: Duration = .seconds(30)
     private static let actionTitleColor = UIColor.label.withAlphaComponent(0.7)
     private static var symbolImageCache: [String: UIImage] = [:]
     private static func cachedSymbolImage(_ name: String) -> UIImage? {
@@ -207,8 +209,6 @@
     private var emphasized = false
     private var color: Color?
     private var badgeName: String?
-    /// Set once a slow write has waited past the delay.
-    private var pendingShown = false
     private lazy var badgeView: UIImageView = {
       let view = UIImageView()
       view.isUserInteractionEnabled = false
@@ -219,13 +219,21 @@
     }()
     private var menuSignature: [String]?
     private var menuHandlers: [() -> Void] = []
+    private var menuToggles: [Bool] = []
     var onPress: (() -> Void)?
     var pressFeedback = false
     var tintsTitle = false
     private var pendingDim: Task<Void, Never>?
     private var pending = false
-    /// The last press, so only a selection the reader just asked for bounces.
+    /// The last press; see `pressWindow`.
     private var pressedAt: ContinuousClock.Instant?
+    /// Set when a press turns the control on; the new symbol bounces once it is in place.
+    private var bouncesNextSymbol = false
+    private lazy var impact = UIImpactFeedbackGenerator(style: .light, view: self)
+    private var animatesPressChange: Bool {
+      contentStyle == .action
+        && pressedAt.map { ContinuousClock.now - $0 < Self.pressWindow } == true
+    }
     var contentAlignment = BoundedPostButton.ContentAlignment.center {
       didSet {
         guard contentAlignment != oldValue else { return }
@@ -284,6 +292,7 @@
     override init(frame: CGRect) {
       super.init(frame: frame)
       addTarget(self, action: #selector(press), for: .touchUpInside)
+      addTarget(self, action: #selector(prepareFeedback), for: .touchDown)
       setContentHuggingPriority(.required, for: .horizontal)
       setContentCompressionResistancePriority(.required, for: .horizontal)
       // Keep fixed styling out of row updates. Accessing imageView there can force
@@ -316,42 +325,29 @@
         }
       }
     }
-    /// A selection the reader just pressed for bounces once; one from a refresh, a rollback or
-    /// another page does not.
+    /// Call before `setSymbol`: a press that turns the control on bounces the new symbol once
+    /// it is in place (`setSymbol`); a refresh, a rollback or another page's change does not.
     func setSelectedState(_ selected: Bool) {
       isSelected = selected
-      guard selected, contentStyle == .action, !reduceMotion, let pressedAt,
-        ContinuousClock.now - pressedAt < .seconds(10)
-      else { return }
-      self.pressedAt = nil
-      imageView?.addSymbolEffect(.bounce, options: .nonRepeating)
+      bouncesNextSymbol = selected && animatesPressChange && !reduceMotion
     }
-    /// The control stops taking presses at once. Only when X is slow to answer does it show
-    /// that it waits: dimmed, with a mark on the symbol's corner, and pulsing unless motion is
-    /// reduced, so the wait never relies on color or transparency alone.
+    /// The control stops taking presses at once and keeps showing the reader's choice. Only
+    /// when X is slow to answer does it dim a little, with `fade`: no mark, no pulse. A refusal
+    /// returns it to what X last confirmed, and the scene's notice says why.
     func setPending(_ value: Bool) {
       guard value != pending else { return }
       pending = value
+      isUserInteractionEnabled = !value
       pendingDim?.cancel()
       pendingDim = nil
       if value {
         pendingDim = Task { @MainActor [weak self] in
           try? await Task.sleep(for: Self.pendingDelay)
           guard let self, !Task.isCancelled, self.pending else { return }
-          self.alpha = 0.6
-          self.pendingShown = true
-          self.updateBadge()
-          if !self.reduceMotion, self.contentStyle == .action {
-            self.imageView?.addSymbolEffect(.pulse, options: .repeating)
-          }
+          UIView.animate(ReadingStyle.fade) { self.alpha = Self.pendingAlpha }
         }
-      } else {
-        alpha = 1
-        if pendingShown {
-          pendingShown = false
-          imageView?.removeSymbolEffect(ofType: .pulse)
-          updateBadge()
-        }
+      } else if alpha != 1 {
+        UIView.animate(ReadingStyle.fade) { self.alpha = 1 }
       }
     }
     func setBadge(_ name: String?) {
@@ -360,15 +356,14 @@
       updateBadge()
     }
     private func updateBadge() {
-      let name = badgeName ?? (pendingShown ? Self.pendingBadge : nil)
-      guard let name else {
+      guard let name = badgeName else {
         if badgeView.image != nil {
           badgeView.image = nil
           badgeView.isHidden = true
         }
         return
       }
-      let mark = badgeName == nil ? UIColor.secondaryLabel : UIColor(color ?? .secondary)
+      let mark = UIColor(color ?? .secondary)
       badgeView.image = UIImage(
         systemName: name,
         withConfiguration: UIImage.SymbolConfiguration(textStyle: .caption2)
@@ -382,10 +377,15 @@
       owningPool = nil
       onPress = nil
       menuHandlers = []
+      menuToggles = []
       pressedAt = nil
+      bouncesNextSymbol = false
       pressFeedback = false
       tintsTitle = false
-      setPending(false)
+      pending = false
+      pendingDim?.cancel()
+      pendingDim = nil
+      isUserInteractionEnabled = true
       setBadge(nil)
       if isSelected { isSelected = false }
       if !isEnabled { isEnabled = true }
@@ -409,12 +409,48 @@
             ?? Self.readingConfiguration
           : emphasized ? Self.emphasizedConfiguration : Self.symbolConfiguration,
         forImageIn: .normal)
-      setImage(name.flatMap { Self.cachedSymbolImage($0) }, for: .normal)
+      let previous = currentImage
+      let image = name.flatMap { Self.cachedSymbolImage($0) }
+      setImage(image, for: .normal)
+      if animatesPressChange, let imageView, let previous, let image, previous !== image {
+        // The reader's press (or X's refusal of it): the color fades and, unless motion is
+        // reduced, the symbol replaces itself and then, turning on, bounces, as X's heart does.
+        imageView.crossfadeNextDraw()
+        if !reduceMotion {
+          imageView.image = previous
+          imageView.setSymbolImage(image, contentTransition: .replace)
+        }
+        if bouncesNextSymbol {
+          imageView.addSymbolEffect(.bounce, options: .nonRepeating)
+        }
+      }
+      bouncesNextSymbol = false
+      return true
+    }
+    /// The count beside an action. A change the reader's press made rolls in, up for a rise and
+    /// down for a fall, or fades under Reduce Motion; any other change is set at once.
+    func setCount(_ count: String?) -> Bool {
+      guard title(for: .normal) != count else { return false }
+      if animatesPressChange, let titleLabel {
+        let transition = CATransition()
+        transition.duration = ReadingStyle.fadeDuration
+        transition.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        if reduceMotion {
+          transition.type = .fade
+        } else {
+          transition.type = .push
+          transition.subtype = isSelected ? .fromBottom : .fromTop
+          titleLabel.clipsToBounds = true
+        }
+        titleLabel.layer.add(transition, forKey: "reading.count")
+      }
+      setTitle(count, for: .normal)
       return true
     }
     /// Rebuilt only when what it shows changes; the latest actions always run.
     func setMenu(_ items: [BoundedPostMenuItem]?) {
       menuHandlers = items?.map(\.perform) ?? []
+      menuToggles = items?.map(\.toggles) ?? []
       let signature = items?.map {
         [$0.title, $0.image, $0.subtitle ?? "", $0.identifier ?? "", $0.disabled ? "1" : "0"]
           .joined(separator: "\u{1F}")
@@ -440,6 +476,7 @@
     private func choose(_ index: Int) {
       guard menuHandlers.indices.contains(index) else { return }
       pressedAt = .now
+      if pressFeedback, menuToggles[index] { impact.impactOccurred() }
       menuHandlers[index]()
     }
     func setTint(_ tint: Color) {
@@ -505,11 +542,12 @@
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
       bounds.contains(point)
     }
+    @objc private func prepareFeedback() {
+      if pressFeedback { impact.prepare() }
+    }
     @objc private func press() {
       pressedAt = .now
-      if pressFeedback, !isSelected {
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-      }
+      if pressFeedback, !showsMenuAsPrimaryAction { impact.impactOccurred() }
       onPress?()
     }
   }

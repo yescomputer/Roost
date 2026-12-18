@@ -57,6 +57,10 @@
     var layoutKeyAtDisappear: TimelineLayoutCacheKey?
     var pendingAnimatedJumpTarget: TimelineListItemID?
     var pendingFractionalSelfSizeAnchor: TimelineVisualAnchor?
+    /// Rows whose next height change the reader caused (`noteReaderRowChange`).
+    var readerRowChanges: Set<TimelineRowRenderingIdentity> = []
+    /// Since when the list has shown no rows (an empty state, the skeleton or nothing).
+    var rowlessSince: ContinuousClock.Instant?
     var lastLayoutWidth: CGFloat = 0
     var lastLayoutHeight: CGFloat = 0
     var lastReportedContentHeight: CGFloat = 0
@@ -147,7 +151,8 @@
 
       collectionView.backgroundColor = .clear
       collectionView.alwaysBounceVertical = true
-      collectionView.allowsSelection = false
+      // Selection stays off (`shouldSelectItemAt`); it is on so the list tracks presses.
+      collectionView.allowsSelection = true
       collectionView.contentInsetAdjustmentBehavior = .automatic
       collectionView.selfSizingInvalidation = .enabledIncludingConstraints
       collectionView.delegate = self
@@ -685,6 +690,7 @@
         newItems: newItems,
         preApplyAnchor: preApplyAnchor)
 
+      crossfadeFirstRowsIfNeeded(newItems)
       if structureChanged || !toReload.isEmpty || !toReconfigure.isEmpty {
         var snapshot = NSDiffableDataSourceSnapshot<Int, TimelineListItemID>()
         snapshot.appendSections([0])

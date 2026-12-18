@@ -337,15 +337,27 @@
         activeQuoteTranslationModel = model
       }
 
-      let snapshot: QuoteTranslationSnapshot? = model.map {
-        QuoteTranslationSnapshot.resolve(
-          quote: quote,
-          owner: post.owner,
-          previewOnly: false,
-          history: post.readOnlyHistory,
-          preferences: environment.readingServices.preferences,
-          translationSettings: environment.readingServices.translationSettings,
-          translation: $0)
+      let snapshot: QuoteTranslationSnapshot? = model.map { model in
+        let resolve = {
+          QuoteTranslationSnapshot.resolve(
+            quote: quote,
+            owner: post.owner,
+            previewOnly: false,
+            history: post.readOnlyHistory,
+            preferences: environment.readingServices.preferences,
+            translationSettings: environment.readingServices.translationSettings,
+            translation: model)
+        }
+        let first = resolve()
+        return model.adoptReadyTranslation(
+          first.input, translator: environment.readingServices.postTranslator) ? resolve() : first
+      }
+      if let previous = cachedQuoteTranslationSnapshot, let snapshot,
+        previous.shownTranslation != snapshot.shownTranslation
+          || previous.displayState != snapshot.displayState
+      {
+        // As the post's own text does: the quote's text crossfades, its height changes at once.
+        quoteCardView?.crossfadeNextDraw()
       }
       cachedQuoteTranslationSnapshot = snapshot
 

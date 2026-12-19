@@ -431,6 +431,10 @@ extension TimelinePageView {
     if query.timeline == .communities || query.timeline == .communityDiscovery {
       return "Load more communities"
     }
+    // Explore's sections list trends, stories and posts by X's own order, not by age.
+    if query.timeline == .explore || query.timeline == .exploreSegment {
+      return "Load more"
+    }
     return "Load older posts"
   }
 

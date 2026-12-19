@@ -109,7 +109,8 @@ import RoostUI
       source: exploreDiscovery,
       settings: ExploreSettingsModel(source: exploreSettings, owner: owner),
       locations: ExploreLocationsModel(source: exploreSettings, owner: owner),
-      feedback: TrendFeedbackModel(source: trendFeedback, owner: owner))
+      feedback: TrendFeedbackModel(source: trendFeedback, owner: owner),
+      glance: ExploreGlanceModel(owner: owner))
     return ReadingServices(
       reader: reader,
       images: images, gifImages: gifImages, network: network,

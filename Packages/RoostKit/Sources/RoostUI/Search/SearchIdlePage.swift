@@ -1,4 +1,5 @@
 import RoostDomain
+import RoostIdentity
 import SwiftUI
 
 #if canImport(UIKit)
@@ -9,6 +10,9 @@ import SwiftUI
 /// directories as tiles under one Discover heading, then this device's recent searches. At
 /// accessibility sizes the places are the four rows they were, so no title is cut.
 struct SearchIdlePage: View {
+  let account: AccountRef
+  /// Explore's trends already read this session; the page itself reads nothing from X.
+  let explore: ExploreFeatures?
   let recent: [RecentSearch]
   let historyFailed: Bool
   let retryHistory: @MainActor () -> Void
@@ -24,7 +28,7 @@ struct SearchIdlePage: View {
       if dynamicType.isAccessibilitySize {
         SearchPlaceRows()
       } else {
-        SearchPlaceCards()
+        SearchPlaceCards(account: account, explore: explore)
       }
       if !recent.isEmpty || historyFailed {
         RecentSearchesSection(
@@ -50,23 +54,27 @@ struct SearchIdlePage: View {
 }
 
 private nonisolated enum SearchPlaceMetrics {
-  static let exploreHeight: CGFloat = 100
-  static let explorePadding: CGFloat = ReadingStyle.groupGap
+  /// Explore is one compact row: 66 pt at the default text size (its two lines and padding).
+  static let exploreHeight: CGFloat = 64
+  static let explorePadding = EdgeInsets(top: 13, leading: 16, bottom: 13, trailing: 16)
+  /// Explore's symbol takes a column this wide, so its title starts at one edge.
+  static let exploreSymbolWidth: CGFloat = 32
   static let tileHeight: CGFloat = 76
   static let tileSpacing: CGFloat = ReadingStyle.columnSpacing
   /// The accent at Explore's top-leading corner, fading out across the card: faint enough that
-  /// the secondary subtitle keeps its contrast on every appearance and accent.
-  static let glowOpacity: (dark: Double, light: Double) = (0.26, 0.14)
-  static let edgeOpacity: Double = 0.22
-  /// The dim of a press, as on the app's other cards (`ReadingPress`).
-  static let pressedOpacity: Double = 0.6
+  /// the secondary subtitle keeps its contrast on every appearance and accent, and that the
+  /// short card does not outweigh the tiles under it.
+  static let glowOpacity: (dark: Double, light: Double) = (0.2, 0.1)
+  static let edgeOpacity: Double = 0.16
 }
 
 /// The places as cards: Explore across the row, then the three directories side by side.
 private struct SearchPlaceCards: View {
+  let account: AccountRef
+  let explore: ExploreFeatures?
   var body: some View {
     Section {
-      SearchExploreCard().searchPlaceRow()
+      SearchExploreCard(account: account, explore: explore).searchPlaceRow()
     }
     Section {
       SearchDiscoverTiles().searchPlaceRow()
@@ -108,26 +116,29 @@ extension View {
   }
 }
 
-/// Explore leads the page: the accent's symbol, its title and what it holds, on the grouped
-/// rows' surface lit faintly with the accent from its corner. It scrolls with the page, so it is
-/// not glass (D25).
+/// Explore leads the page as one compact row: the accent's symbol, its title, and under it the
+/// first trends Explore showed this account this session (or what it holds, before it has been
+/// opened), on the grouped rows' surface lit faintly with the accent from its corner. It scrolls
+/// with the page, so it is not glass (D25).
 private struct SearchExploreCard: View {
+  let account: AccountRef
+  let explore: ExploreFeatures?
   @Environment(\.openRoute) private var openRoute
   var body: some View {
     Button {
       openRoute?.open(.explore)
     } label: {
-      VStack(alignment: .leading, spacing: 0) {
-        HStack(alignment: .top) {
-          Image(systemName: "binoculars").font(.title2).foregroundStyle(.tint)
-          Spacer(minLength: ReadingStyle.cardInset)
-          Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
-            .foregroundStyle(.tertiary)
+      HStack(spacing: ReadingStyle.columnSpacing) {
+        Image(systemName: "binoculars").font(.title2).foregroundStyle(.tint)
+          .frame(width: SearchPlaceMetrics.exploreSymbolWidth)
+        VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+          Text("Explore").font(.headline).foregroundStyle(.primary)
+          subtitle.font(ReadingStyle.metadata).foregroundStyle(.secondary)
+            .lineLimit(1).truncationMode(.tail)
         }
-        Spacer(minLength: ReadingStyle.groupGap)
-        Text("Explore").font(.title3.bold()).foregroundStyle(.primary)
-        Text("Trends and news").font(ReadingStyle.metadata).foregroundStyle(.secondary)
-          .padding(.top, ReadingStyle.lineGap)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+          .foregroundStyle(.secondary)
       }
       .multilineTextAlignment(.leading)
       .padding(SearchPlaceMetrics.explorePadding)
@@ -137,8 +148,21 @@ private struct SearchExploreCard: View {
       .background { SearchPlaceSurface(lit: true) }
       .contentShape(ContainerRelativeShape())
     }
-    .buttonStyle(SearchPlacePress())
+    .buttonStyle(ReadingCardPressStyle())
     .accessibilityIdentifier("open-explore")
+  }
+  /// Trend names are what Explore holds, not links: one line in the secondary colour.
+  private var subtitle: Text {
+    let names = trendNames
+    return names.isEmpty
+      ? Text("Trends and news") : Text(verbatim: names.joined(separator: " · "))
+  }
+  private var trendNames: [String] {
+    guard let explore else { return [] }
+    let hidden = Set(
+      explore.feedback.owner == account
+        ? explore.feedback.states.values.filter(\.hidden).map(\.identity) : [])
+    return explore.glance.names(for: account, hiding: hidden)
   }
 }
 
@@ -191,7 +215,7 @@ private struct SearchDiscoverTile: View {
         .background { SearchPlaceSurface(lit: false) }
         .contentShape(ContainerRelativeShape())
     }
-    .buttonStyle(SearchPlacePress())
+    .buttonStyle(ReadingCardPressStyle())
     .accessibilityLabel(Text(label))
     .accessibilityIdentifier(identifier)
   }
@@ -276,17 +300,6 @@ private struct SearchPlaceSurface: View {
     #else
       Color(nsColor: .controlBackgroundColor)
     #endif
-  }
-}
-
-/// A place card dims at once under the finger and comes back with a fade, as cards do elsewhere
-/// (`ReadingPress`).
-private struct SearchPlacePress: ButtonStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .opacity(configuration.isPressed ? SearchPlaceMetrics.pressedOpacity : 1)
-      .animation(
-        configuration.isPressed ? nil : ReadingStyle.fade, value: configuration.isPressed)
   }
 }
 

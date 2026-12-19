@@ -343,6 +343,7 @@ struct SearchPage: View {
   /// device's recent searches.
   private var idlePage: some View {
     SearchIdlePage(
+      account: account, explore: reading.explore,
       recent: history.entries, historyFailed: history.failed,
       retryHistory: { history.reload() }, choose: choose, remove: removeRecent,
       clear: { confirmingClear = true })

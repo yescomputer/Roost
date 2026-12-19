@@ -8,17 +8,21 @@ import SwiftUI
   public let settings: ExploreSettingsModel
   public let locations: ExploreLocationsModel
   public let feedback: TrendFeedbackModel
+  /// The trends Explore last opened with, for the search page's Explore card.
+  public let glance: ExploreGlanceModel
 
   package init(
     source: (any ExploreDiscovering)?,
     settings: ExploreSettingsModel,
     locations: ExploreLocationsModel,
-    feedback: TrendFeedbackModel
+    feedback: TrendFeedbackModel,
+    glance: ExploreGlanceModel
   ) {
     self.source = source
     self.settings = settings
     self.locations = locations
     self.feedback = feedback
+    self.glance = glance
   }
 }
 
@@ -58,6 +62,14 @@ struct ExplorePage: View {
           ExploreSegmentControl(
             segments: value.segments, initialID: value.initialID, selected: selected,
             select: model.select)
+        }
+        .background {
+          // The opening section's first trends stay for the search page's Explore card.
+          if selected.id == value.initialID, let glance = reading.explore?.glance {
+            ExploreGlanceRecorder(
+              timeline: timeline, glance: glance, account: account,
+              query: query(value, selected))
+          }
         }
       } else if model.loading {
         PageState(loading: Text("Loading…"))
@@ -127,6 +139,27 @@ struct ExplorePage: View {
       timeline.owns(query: query(value, selected), account: account)
     else { return }
     await timeline.refresh()
+  }
+}
+
+/// Records the trends of Explore's opening section as they are shown. Its own view, so only it
+/// follows the rows.
+private struct ExploreGlanceRecorder: View {
+  let timeline: TimelinePageModel
+  let glance: ExploreGlanceModel
+  let account: AccountRef
+  let query: QueryIdentity
+  var body: some View {
+    Color.clear.frame(width: 0, height: 0)
+      .onChange(of: timeline.rowsRevision, initial: true) {
+        guard timeline.owns(query: query, account: account) else { return }
+        let trends = timeline.rows.lazy.flatMap(\.children).compactMap { child -> ExploreTrend? in
+          if case .trend(let trend) = child.content { return trend }
+          return nil
+        }
+        glance.record(Array(trends.prefix(ExploreGlanceModel.kept * 2)), owner: account)
+      }
+      .accessibilityHidden(true)
   }
 }
 

@@ -118,3 +118,44 @@ public import RoostIdentity
   guard let previous else { return true }
   return previous.clock == next.clock && next.sequence > previous.sequence
 }
+
+/// The first trends Explore showed this account in this session, for the search page's Explore
+/// card. Explore records them as it shows its opening section; the search page only reads them
+/// and never asks X for trends itself. A new account gets a new model, and switching away
+/// invalidates this one, so another account's trends never show.
+@MainActor @Observable public final class ExploreGlanceModel {
+  public let owner: AccountRef?
+  public private(set) var isInvalidated = false
+  /// More than are shown, so a trend the reader hid can be skipped.
+  public private(set) var trends: [ExploreTrend.Identity] = []
+  static let kept = 6
+  static let shown = 3
+  public init(owner: AccountRef? = nil) { self.owner = owner }
+  public func invalidate() {
+    isInvalidated = true
+    trends = []
+  }
+  /// Keeps the first trends of what Explore shows; a page without trends (still loading, or a
+  /// section of posts only) keeps what was recorded before.
+  public func record(_ shown: [ExploreTrend], owner: AccountRef) {
+    guard !isInvalidated, self.owner == owner else { return }
+    var seen = Set<ExploreTrend.Identity>()
+    var recorded: [ExploreTrend.Identity] = []
+    for identity in shown.map(\.identity) where recorded.count < Self.kept {
+      guard !identity.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+        seen.insert(identity).inserted
+      else { continue }
+      recorded.append(identity)
+    }
+    guard !recorded.isEmpty else { return }
+    if trends != recorded { trends = recorded }
+  }
+  /// The names the card shows for `account`: none for another account's model, and none of the
+  /// trends the reader hid.
+  public func names(for account: AccountRef, hiding hidden: Set<ExploreTrend.Identity> = [])
+    -> [String]
+  {
+    guard !isInvalidated, owner == account else { return [] }
+    return Array(trends.filter { !hidden.contains($0) }.prefix(Self.shown).map(\.name))
+  }
+}

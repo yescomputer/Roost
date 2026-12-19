@@ -724,7 +724,10 @@ nonisolated struct TimelineExposureSnapshot: Sendable {
         }
         contents[id] = ReadingHistoryContent(
           text: post.text.map { String($0.characters) }, authorName: post.author?.name,
-          authorHandle: post.author?.username, kinds: kinds)
+          authorHandle: post.author?.username, kinds: kinds,
+          language: post.language ?? post.translation?.sourceLanguage,
+          isReply: post.replyTo != nil
+            || (row.id.query.timeline == .post && id.postID != row.id.query.owner))
       }
     }
     var statuses: [PostIdentity: ReadingHistoryStatus] = [:]

@@ -22,7 +22,7 @@ public enum PreferenceGroup: String, CaseIterable, Sendable {
       [
         .previewTranslation, .automaticTranslation, .translationDisplayMode,
         .translationTargetLanguage, .translationSkipLanguages, .autoTranslateTimelinePosts,
-        .autoTranslateReplies, .autoTranslateQuotes,
+        .autoTranslateReplies, .autoTranslateQuotes, .autoTranslateArticles, .translateAhead,
       ]
     case .playback:
       [.mediaAutoplay, .videoQuality, .imageQuality, .closeVideoAtEnd, .landscapeVideoFullscreen]

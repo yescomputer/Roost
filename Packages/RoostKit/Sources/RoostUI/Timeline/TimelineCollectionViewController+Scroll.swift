@@ -548,6 +548,7 @@
     func updateVisibleCellsAndEntries() {
       guard isViewLoaded else { return }
       guard let input = currentInput, input.isPageVisible else {
+        translationPrefetcher.cancel()
         endDisplayForAllVisibleCells()
         return
       }
@@ -555,6 +556,7 @@
       var visibleEntries: [EntryIdentity] = []
       var seenEntries: Set<EntryIdentity> = []
       let sortedIndexPaths = collectionView.indexPathsForVisibleItems.sorted()
+      var lastVisible: Int?
 
       for indexPath in sortedIndexPaths {
         guard let itemID = dataSource.itemIdentifier(for: indexPath) else { continue }
@@ -562,6 +564,7 @@
         let frame = cell?.frame ?? layout.frame(for: itemID) ?? .zero
         let fraction = TimelineVisibilityCalculator.visibleFraction(
           itemFrame: frame, visibleRect: visibleRect)
+        if fraction > 0 { lastVisible = indexPath.item }
         updateCellVisibility(cell, fraction: fraction)
 
         if TimelineVisibilityCalculator.isVisibleForList(fraction: fraction),
@@ -573,6 +576,7 @@
         }
       }
 
+      scheduleTranslationPrefetch(after: lastVisible)
       if visibleEntries != lastReportedVisibleEntries {
         lastReportedVisibleEntries = visibleEntries
         input.onVisibleEntriesChanged(visibleEntries)
@@ -645,6 +649,7 @@
       lastResolvedDismissZoom = nil
       inlinePlaybackCoordinator.stopAll()
       imagePrefetcher.cancelAll()
+      translationPrefetcher.cancel()
       galleryZoomRegistry.removeAll()
       actionButtonPool.drain()
       endDisplayForAllVisibleCells()

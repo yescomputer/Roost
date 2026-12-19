@@ -112,6 +112,8 @@ public final class TranslationSettingsModel {
     var counts: [String: Int] = [:]
     counts[RoostDomain.Translation.xProvider] = await countCacheEntries(
       RoostDomain.Translation.xProvider)
+    counts[RoostDomain.Translation.deviceArticleProvider] = await countCacheEntries(
+      RoostDomain.Translation.deviceArticleProvider)
     for service in configuration.services {
       counts[service.providerKey] = await countCacheEntries(service.providerKey)
     }

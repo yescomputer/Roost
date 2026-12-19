@@ -80,6 +80,7 @@ struct ArticleHeaderView<MediaView: View>: View {
 /// One block (paragraph, heading, list item, quote, code, or media/embedded post) of a split
 /// expanded Article, hosted as its own cell in the reading list.
 struct ArticleBlockRowView<MediaView: View>: View {
+  let post: PostRowModel
   let block: ArticleBlock
   let rendered: RenderedArticleBlockText
   @ViewBuilder let mediaView: (Media) -> MediaView
@@ -88,14 +89,7 @@ struct ArticleBlockRowView<MediaView: View>: View {
   var body: some View {
     VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
       if block.kind != .media || (block.media.isEmpty && block.embeddedPost == nil) {
-        ArticleBlockText(
-          kind: block.kind,
-          ordinal: block.ordinal,
-          headingLevel: block.headingLevel,
-          rendered: rendered,
-          typography: typography
-        )
-        .equatable()
+        ArticleParagraphText(post: post, block: block, original: rendered)
       }
       ForEach(block.media) { mediaView($0) }
       if let embeddedPost = block.embeddedPost {
@@ -169,6 +163,11 @@ struct ArticleReadingPageToolbar: ViewModifier {
       {
         ToolbarItem(placement: .primaryAction) {
           Menu {
+            if preferences.automaticTranslation && preferences.translationDisplayMode != .original {
+              PreferenceToggle(
+                title: Text("Automatically translate articles"), key: .autoTranslateArticles,
+                preferences: preferences, owner: nil)
+            }
             Picker(
               preferenceTitle(.textSize),
               selection: Binding(
@@ -302,7 +301,7 @@ nonisolated struct RenderedArticleBlockText: Equatable, Sendable {
 
 /// Renders one article block from pre-parsed text so unrelated parent updates skip re-parsing and
 /// SwiftUI can short-circuit unchanged blocks via `Equatable`.
-private struct ArticleBlockText: View, Equatable {
+struct ArticleBlockText: View, Equatable {
   let kind: ArticleBlock.Kind
   let ordinal: Int?
   let headingLevel: Int?

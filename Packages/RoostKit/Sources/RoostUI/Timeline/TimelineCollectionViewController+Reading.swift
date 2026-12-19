@@ -363,6 +363,7 @@
       layoutKeyAtDisappear = layout.heightCache.layoutKey
       inlinePlaybackCoordinator.stopAll()
       imagePrefetcher.cancelAll()
+      translationPrefetcher.cancel()
       endDisplayForAllVisibleCells()
       lastReportedVisibleEntries = []
       if chromeAdapter.hidden {

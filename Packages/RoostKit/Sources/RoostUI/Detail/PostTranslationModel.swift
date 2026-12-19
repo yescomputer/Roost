@@ -227,7 +227,7 @@ struct PostTranslationInput: Equatable {
     return true
   }
 
-  private static func embeddedTranslation(
+  static func embeddedTranslation(
     for request: PostTranslationRequest, in input: PostTranslationInput
   ) -> RoostDomain.Translation? {
     guard request.providerKey == RoostDomain.Translation.xProvider,
@@ -506,6 +506,37 @@ struct PostTranslationSnapshot: Equatable {
       automatic: effectiveAutomatic,
       eligible: canTranslate && !previewOnly,
       active: !previewOnly)
+  }
+
+  /// Apply the visible row’s policy without creating disclosure state.
+  static func prefetchRequest(
+    post: PostRowModel, preferences: PreferencesModel,
+    translationSettings: TranslationSettingsModel?, focalTranslation: FocalPostTranslation?
+  ) async -> PostTranslationRequest? {
+    let cloud = translationSettings?.isUsingCloudService == true
+    guard post.filtered == nil, preferences.translateAhead,
+      canTranslate(post: post, isUsingCloudTranslation: cloud)
+    else { return nil }
+    let decision = evaluateAutomatic(
+      post: post, expanded: false, previewOnly: false, canTranslate: true,
+      focalTranslation: focalTranslation, displayMode: preferences.translationDisplayMode,
+      isUsingCloudTranslation: cloud, preferences: preferences,
+      translationSettings: translationSettings,
+      translation: nil, sourceLanguage: nil, allowPendingDetection: true)
+    guard decision.isEnabled || decision.pendingCheck != nil else { return nil }
+    if let check = decision.pendingCheck {
+      guard let result = await TranslationLanguageDetector.detectOffMain(for: check.token)
+      else { return nil }
+      check.cacheTarget(result)
+    }
+    guard !Task.isCancelled, preferences.translateAhead else { return nil }
+    let input = askedInput(
+      post: post, expanded: false, previewOnly: false, focalTranslation: focalTranslation,
+      preferences: preferences, translationSettings: translationSettings)
+    guard input.automatic, input.eligible, let request = input.request,
+      PostTranslationModel.embeddedTranslation(for: request, in: input) == nil
+    else { return nil }
+    return request
   }
 
   private static func canTranslate(post: PostRowModel, isUsingCloudTranslation: Bool) -> Bool {

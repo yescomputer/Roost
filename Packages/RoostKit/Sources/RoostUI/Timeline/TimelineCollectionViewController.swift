@@ -94,6 +94,7 @@
     weak var boundRowState: TimelineRowStateStore?
     let inlinePlaybackCoordinator = TimelineInlinePlaybackCoordinator()
     let imagePrefetcher = TimelineImagePrefetcher()
+    let translationPrefetcher = TimelineTranslationPrefetcher()
     let galleryZoomRegistry = TimelineGalleryZoomRegistry()
     let actionButtonPool = BoundedPostControlPool()
     var presentedGallery: PresentedGallerySession?
@@ -137,6 +138,7 @@
       refreshTask?.cancel()
       inlinePlaybackCoordinator.stopAll()
       imagePrefetcher.cancelAll()
+      translationPrefetcher.cancel()
       galleryZoomRegistry.removeAll()
       actionButtonPool.close()
       endDisplayForAllVisibleCells()
@@ -273,6 +275,7 @@
       super.viewDidDisappear(animated)
       inlinePlaybackCoordinator.stopAll()
       imagePrefetcher.cancelAll()
+      translationPrefetcher.cancel()
       endDisplayForAllVisibleCells()
     }
 
@@ -311,6 +314,7 @@
       dismissPresentedGallery(animated: false)
       inlinePlaybackCoordinator.stopAll()
       imagePrefetcher.cancelAll()
+      translationPrefetcher.cancel()
       galleryZoomRegistry.removeAll()
       actionButtonPool.close()
       endDisplayForAllVisibleCells()
@@ -563,6 +567,12 @@
         && input.cacheState == previousInput?.cacheState
       if canShortCircuitSnapshot {
         applyInputShortCircuitCount += 1
+        if input.environment.translationAhead != previousInput?.environment.translationAhead
+          || input.isPageActive != previousInput?.isPageActive
+          || input.galleryItem?.id != previousInput?.galleryItem?.id
+        {
+          updateVisibleCellsAndEntries()
+        }
         if input.isPageActive != previousInput?.isPageActive {
           syncInlinePlaybackState(for: input)
         }

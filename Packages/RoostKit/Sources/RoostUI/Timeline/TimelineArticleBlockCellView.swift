@@ -61,7 +61,7 @@ struct TimelineArticleBlockCellView: View {
   }
 
   var body: some View {
-    ArticleBlockRowView(block: block, rendered: rendered) { media in
+    ArticleBlockRowView(post: post, block: block, rendered: rendered) { media in
       if post.mediaAccess(
         settings: services.sensitiveMediaSettings?.settings(for: post.owner),
         revealed: revealedMediaWarning

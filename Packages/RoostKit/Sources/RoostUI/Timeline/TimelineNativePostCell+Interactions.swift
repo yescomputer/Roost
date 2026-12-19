@@ -47,10 +47,18 @@
         isTenthVisible = nextTenth
         if let model = activeTranslationModel, let post, let environment {
           let snapshot = PostTranslationSnapshot.resolve(
-            post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+            post: post, expanded: false, previewOnly: false,
+            focalTranslation: environment.postContext.focalPostTranslation,
             preferences: environment.readingServices.preferences,
             translationSettings: environment.readingServices.translationSettings,
             translation: model)
+          // UIKit may have prepared the cell before the offscreen request finished.
+          if nextTenth,
+            model.adoptReadyTranslation(
+              snapshot.input, translator: environment.readingServices.postTranslator)
+          {
+            setNeedsUpdateProperties()
+          }
           syncTranslationLifecycle(model: model, snapshot: snapshot)
         }
         if let quoteModel = activeQuoteTranslationModel, let post, let quote = post.quote,
@@ -61,6 +69,12 @@
             preferences: environment.readingServices.preferences,
             translationSettings: environment.readingServices.translationSettings,
             translation: quoteModel)
+          if nextTenth,
+            quoteModel.adoptReadyTranslation(
+              qSnapshot.input, translator: environment.readingServices.postTranslator)
+          {
+            setNeedsUpdateProperties()
+          }
           syncQuoteTranslationLifecycle(model: quoteModel, snapshot: qSnapshot)
         }
       }
@@ -150,7 +164,8 @@
     func toggleTranslation() {
       guard let post, let environment, let model = activeTranslationModel else { return }
       let asked = PostTranslationSnapshot.askedInput(
-        post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+        post: post, expanded: false, previewOnly: false,
+        focalTranslation: environment.postContext.focalPostTranslation,
         preferences: environment.readingServices.preferences,
         translationSettings: environment.readingServices.translationSettings,
         translation: model)
@@ -161,7 +176,8 @@
     func retryTranslation() {
       guard let post, let environment, let model = activeTranslationModel else { return }
       let asked = PostTranslationSnapshot.askedInput(
-        post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+        post: post, expanded: false, previewOnly: false,
+        focalTranslation: environment.postContext.focalPostTranslation,
         preferences: environment.readingServices.preferences,
         translationSettings: environment.readingServices.translationSettings,
         translation: model)
@@ -208,7 +224,8 @@
       let translationModel = activeTranslationModel
       let translationSnapshot = translationModel.map {
         PostTranslationSnapshot.resolve(
-          post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+          post: post, expanded: false, previewOnly: false,
+          focalTranslation: environment.postContext.focalPostTranslation,
           preferences: services.preferences, translationSettings: services.translationSettings,
           translation: $0)
       }
@@ -351,7 +368,8 @@
       case .retranslate:
         guard let model = activeTranslationModel else { return }
         let asked = PostTranslationSnapshot.askedInput(
-          post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+          post: post, expanded: false, previewOnly: false,
+          focalTranslation: environment.postContext.focalPostTranslation,
           preferences: services.preferences, translationSettings: services.translationSettings,
           translation: model)
         model.retranslate(asked)

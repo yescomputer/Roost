@@ -27,7 +27,8 @@
           environment.postContext.rowState?.translation(for: key)
         }.map {
           PostTranslationSnapshot.resolve(
-            post: post, expanded: false, previewOnly: false, focalTranslation: nil,
+            post: post, expanded: false, previewOnly: false,
+            focalTranslation: environment.postContext.focalPostTranslation,
             preferences: prefs,
             translationSettings: environment.readingServices.translationSettings,
             translation: $0)

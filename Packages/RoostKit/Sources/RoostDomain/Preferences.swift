@@ -163,7 +163,8 @@ public enum PreferenceKey: String, Sendable, CaseIterable, Codable {
   case inAppBrowser, showShare, showViews, hideForYou, hideHomeComposer, previewTranslation,
     automaticTranslation
   case translationDisplayMode, translationTargetLanguage, translationSkipLanguages
-  case autoTranslateTimelinePosts, autoTranslateReplies, autoTranslateQuotes
+  case autoTranslateTimelinePosts, autoTranslateReplies, autoTranslateQuotes, autoTranslateArticles,
+    translateAhead
   case mediaAutoplay, videoQuality, closeVideoAtEnd, landscapeVideoFullscreen
   case replySort
   case hideRecommendedFollows, deduplicateHome, automaticRefresh, homeReselection, homeChrome
@@ -211,7 +212,7 @@ public enum PreferenceKey: String, Sendable, CaseIterable, Codable {
         encode: \.storedValue,
         decode: TranslationSkipLanguages.init(storedValue:)
       ).erased
-    case .autoTranslateTimelinePosts:
+    case .autoTranslateTimelinePosts, .autoTranslateArticles, .translateAhead:
       Preference(self, domain: .device, default: ReadingSwitch.on).erased
     case .autoTranslateReplies:
       Preference(self, domain: .device, default: ReadingSwitch.on).erased

@@ -2,10 +2,16 @@ import Foundation
 public import RoostIdentity
 import Synchronization
 
+/// Only translators with a reusable cache can warm it for offscreen rows.
+package protocol PostTranslationPrefetching: PostTranslating {
+  func prefetch(_ request: PostTranslationRequest) async
+  func savedTranslation(for request: PostTranslationRequest) async -> Translation?
+}
+
 /// Bounded, session-owned and optionally persistent translation reuse across previews, details,
 /// and quotes. Coalesces duplicate concurrent reads, supports cache-bypassing retry/retranslate,
 /// and prevents stale in-flight responses from overwriting newer retries or cleared caches.
-public actor SharedPostTranslator: PostTranslating {
+public actor SharedPostTranslator: PostTranslationPrefetching {
   private struct InFlightEntry {
     let generation: UInt64
     let task: Task<Translation, any Error>
@@ -30,6 +36,9 @@ public actor SharedPostTranslator: PostTranslating {
   private var providerClearEpochs: [String: UInt64] = [:]
   private var globalClearEpoch: UInt64 = 0
   private var nextGeneration: UInt64 = 0
+  private var foregroundReads = 0
+  private var prefetchReads = 0
+  private var waiting: [UUID: CheckedContinuation<Void, Never>] = [:]
 
   public init(
     source: any PostTranslating,
@@ -48,6 +57,67 @@ public actor SharedPostTranslator: PostTranslating {
   public func translate(
     _ request: PostTranslationRequest, forceRefresh: Bool
   ) async throws(PostTranslationError) -> Translation {
+    foregroundReads += 1
+    defer {
+      foregroundReads -= 1
+      resumePrefetches()
+    }
+    return try await read(request, forceRefresh: forceRefresh)
+  }
+
+  /// Visible calls never queue behind speculative reads. Keep the slot until the shared
+  /// request finishes, even if its original page disappears and a visible row takes over.
+  package func prefetch(_ request: PostTranslationRequest) async {
+    let global = globalClearEpoch
+    let provider = providerClearEpochs[request.providerKey]
+    while foregroundReads > 0 || prefetchReads >= 2 {
+      guard !Task.isCancelled else { return }
+      let id = UUID()
+      await withTaskCancellationHandler {
+        await withCheckedContinuation { waiting[id] = $0 }
+      } onCancel: {
+        Task { await self.cancelWait(id) }
+      }
+    }
+    guard !Task.isCancelled, global == globalClearEpoch,
+      provider == providerClearEpochs[request.providerKey],
+      inFlight[TranslationCacheKey(request)] == nil
+    else { return }
+    prefetchReads += 1
+    defer {
+      prefetchReads -= 1
+      resumePrefetches()
+    }
+    _ = try? await read(request, forceRefresh: false)
+  }
+
+  private func cancelWait(_ id: UUID) {
+    waiting.removeValue(forKey: id)?.resume()
+  }
+
+  private func resumePrefetches() {
+    guard foregroundReads == 0, prefetchReads < 2, !waiting.isEmpty else { return }
+    let pending = waiting.values
+    waiting.removeAll()
+    for waiter in pending { waiter.resume() }
+  }
+
+  /// History may inspect local results, but cannot start or join a provider request.
+  package func savedTranslation(for request: PostTranslationRequest) async -> Translation? {
+    let key = TranslationCacheKey(request)
+    if let value = cachedTranslation(for: request) { return value }
+    let global = globalClearEpoch
+    let provider = providerClearEpochs[key.providerKey]
+    guard !Task.isCancelled, let disk = await persistentCache?.read(key),
+      !Task.isCancelled, global == globalClearEpoch,
+      provider == providerClearEpochs[key.providerKey], disk.applies(to: key.sourceRevision)
+    else { return nil }
+    return cachedTranslation(for: request) ?? disk
+  }
+
+  private func read(
+    _ request: PostTranslationRequest, forceRefresh: Bool
+  ) async throws(PostTranslationError) -> Translation {
     let key = TranslationCacheKey(request)
 
     if !forceRefresh {
@@ -61,7 +131,7 @@ public actor SharedPostTranslator: PostTranslating {
         let globalBefore = globalClearEpoch
         let providerBefore = providerClearEpochs[request.providerKey] ?? 0
         let disk = await persistentCache.read(key)
-        guard globalClearEpoch == globalBefore,
+        guard !Task.isCancelled, globalClearEpoch == globalBefore,
           (providerClearEpochs[request.providerKey] ?? 0) == providerBefore
         else { throw .failed }
         if let existing = inFlight[key] {

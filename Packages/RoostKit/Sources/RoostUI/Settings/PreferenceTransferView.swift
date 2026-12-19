@@ -352,6 +352,8 @@ func preferenceTitle(_ key: RoostDomain.PreferenceKey) -> String {
   case .translationDisplayMode: String(localized: "Translation display")
   case .translationTargetLanguage: String(localized: "Target language")
   case .translationSkipLanguages: String(localized: "Skip source languages")
+  case .autoTranslateArticles: String(localized: "Article paragraphs")
+  case .translateAhead: String(localized: "Translate ahead")
   case .autoTranslateTimelinePosts: String(localized: "Timeline posts")
   case .autoTranslateReplies: String(localized: "Replies")
   case .autoTranslateQuotes: String(localized: "Quoted posts")

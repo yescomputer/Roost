@@ -98,13 +98,18 @@ public struct ReadingHistoryContent: Sendable, Codable, Equatable {
   public let authorName: String?
   public let authorHandle: String?
   public let kinds: Set<ReadingHistoryKind>
+  public let language: String?
+  public let isReply: Bool?
   public init(
-    text: String?, authorName: String?, authorHandle: String?, kinds: Set<ReadingHistoryKind>
+    text: String?, authorName: String?, authorHandle: String?, kinds: Set<ReadingHistoryKind>,
+    language: String? = nil, isReply: Bool? = nil
   ) {
     self.text = text
     self.authorName = authorName
     self.authorHandle = authorHandle
     self.kinds = kinds
+    self.language = language
+    self.isReply = isReply
   }
 }
 

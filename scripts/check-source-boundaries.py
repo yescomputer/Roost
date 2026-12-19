@@ -53,7 +53,7 @@ ALLOWED_APPLE_MODULES = {
     'CoreGraphics', 'CoreImage', 'CoreMedia', 'CoreTransferable', 'CryptoKit', 'Darwin',
     'Dispatch', 'Foundation', 'ImageIO', 'LocalAuthentication', 'MetricKit',
     'NaturalLanguage', 'Network', 'OSLog', 'Observation', 'Photos', 'PhotosUI',
-    'QuartzCore', 'SafariServices', 'Security', 'SwiftData', 'SwiftUI', 'Symbols',
+    'QuartzCore', 'SafariServices', 'Security', 'SwiftData', 'SwiftUI', 'Symbols', 'Translation',
     'Synchronization', 'UIKit', 'UniformTypeIdentifiers', 'Vision', 'WebKit', 'os',
 }
 
@@ -71,6 +71,7 @@ FORBIDDEN_PRODUCTION_MACRO_TOKENS = ('swift-syntax', 'SwiftSyntax')
 # Apple framework ownership boundaries across RoostKit source targets.
 FRAMEWORK_OWNERS = {
     'SwiftData': {'RoostPersistence'},
+    'Translation': {'RoostLive'},
     'WebKit': {'RoostAppleBridges', 'RoostSynthetic'},
     'LocalAuthentication': {'RoostAppleBridges', 'RoostSynthetic'},
     'Photos': {'RoostAppleBridges', 'RoostSynthetic'},

@@ -18,12 +18,21 @@ All network requests go directly from your device without passing through any Ro
 
 | Destination | Purpose | Default State |
 | --- | --- | --- |
-| `x.com`, `api.x.com`, `upload.x.com`, `caps.x.com`, `*.twimg.com` | Reading timelines/posts, media loading, and user-initiated actions on X using your own signed-in session. | Active while signed in |
+| `x.com`, `api.x.com`, `upload.x.com`, `caps.x.com`, `*.twimg.com` | Reading timelines/posts, built-in translation, media loading, and user-initiated actions on X using your own signed-in session. | Active while signed in |
 | `accounts.google.com`, `appleid.apple.com` | Optional third-party SSO sign-in flows allowed inside the isolated WebKit login sheet if you choose Google or Apple sign-in on X. | Only if selected during sign-in |
 | `api.github.com`, `raw.githubusercontent.com` | Checking `yescomputer/Roost` Releases for newer versions (unauthenticated, no account data sent) and fetching user-configured public filter rule lists from GitHub. | Release check **disabled on launch by default**; manual check in *About*; rule lists only when configured |
 | `hardlabor.ai` | Fetching the public `/api/listed` handle list for the hard-labor filter in *Local filters*, about once a day (unauthenticated, no X account data sent). | **Enabled by default**; stops when turned off |
 | `media0.giphy.com` – `media3.giphy.com` | Loading GIF preview media only when browsing or selecting GIFs inside the composer. | Only on user action |
+| Cloud translation service you configure | Translating posts and article paragraphs without sending X cookies or credentials. | Only after you authorize the destination and select the service |
 | External websites you open | Links you tap inside posts open in the in-app browser (`SFSafariViewController`) or your system browser according to your preference. | Only on user action |
+
+With automatic translation enabled, **Translate ahead** is on by default. Roost may translate up to five upcoming posts or replies and their quoted posts, or three upcoming article paragraphs, even if you never scroll to them. You can turn off **Translate ahead** and **Article paragraphs** separately in *Settings → Translation*.
+
+With X selected, Roost sends post IDs to X. For articles, it uses installed Apple translation languages on your device and keeps the original if the language pair is unavailable. If you select an authorized cloud service, it receives the text of each post or paragraph and may charge per request. Reading history only displays matching local translations and never requests new ones.
+
+开启自动翻译后，“提前翻译”默认开启。Roost 可能提前翻译屏幕下方最多 5 条帖子或回复及其引用帖，或接下来的 3 个文章段落，即使你最终没有读到这些内容。你可以在“设置 → 翻译”中分别关闭“提前翻译”和“文章段落”。
+
+选用 X 时，Roost 会将帖子 ID 发给 X。文章段落使用设备已安装的 Apple 翻译语言包，缺少相应语言包时保留原文。选用已授权的云端服务时，服务会收到帖子或段落正文，并可能按次收费。浏览历史只显示匹配的本地译文，不会发起新的翻译请求。
 
 ## 3. On-Device Data & Shared Container / 本机数据与共享容器
 

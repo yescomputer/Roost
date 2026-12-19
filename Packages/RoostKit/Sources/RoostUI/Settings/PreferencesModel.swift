@@ -79,6 +79,8 @@ public final class PreferencesModel {
   private var ownTranslationDisplayMode: TranslationDisplayMode = .translation
   private var ownTranslationTargetLanguage: String = TranslationTargetLanguage.appLocaleCode
   private var ownTranslationSkipLanguages = TranslationSkipLanguages()
+  private var ownAutoTranslateArticles = true
+  private var ownTranslateAhead = true
   private var ownAutoTranslateTimelinePosts = true
   private var ownAutoTranslateReplies = true
   private var ownAutoTranslateQuotes = true
@@ -130,6 +132,10 @@ public final class PreferencesModel {
   public var translationSkipLanguages: TranslationSkipLanguages {
     deviceOwner?.translationSkipLanguages ?? ownTranslationSkipLanguages
   }
+  public var autoTranslateArticles: Bool {
+    deviceOwner?.autoTranslateArticles ?? ownAutoTranslateArticles
+  }
+  public var translateAhead: Bool { deviceOwner?.translateAhead ?? ownTranslateAhead }
   public var autoTranslateTimelinePosts: Bool {
     deviceOwner?.autoTranslateTimelinePosts ?? ownAutoTranslateTimelinePosts
   }
@@ -539,6 +545,8 @@ public final class PreferencesModel {
         let next = TranslationSkipLanguages(storedValue: rawSkip) ?? TranslationSkipLanguages()
         if ownTranslationSkipLanguages != next { ownTranslationSkipLanguages = next }
       }
+      ownAutoTranslateArticles = value(.autoTranslateArticles) == "on"
+      ownTranslateAhead = value(.translateAhead) == "on"
       ownAutoTranslateTimelinePosts = value(.autoTranslateTimelinePosts) == "on"
       ownAutoTranslateReplies = value(.autoTranslateReplies) == "on"
       ownAutoTranslateQuotes = value(.autoTranslateQuotes) == "on"
@@ -656,6 +664,8 @@ public final class PreferencesModel {
     case .hideHomeComposer: hideHomeComposer
     case .previewTranslation: previewTranslation
     case .automaticTranslation: automaticTranslation
+    case .autoTranslateArticles: autoTranslateArticles
+    case .translateAhead: translateAhead
     case .autoTranslateTimelinePosts: autoTranslateTimelinePosts
     case .autoTranslateReplies: autoTranslateReplies
     case .autoTranslateQuotes: autoTranslateQuotes

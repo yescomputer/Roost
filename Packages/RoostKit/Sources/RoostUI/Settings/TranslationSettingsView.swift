@@ -37,7 +37,7 @@ struct TranslationSettingsView: View {
         existing: presentation.service)
     }
     .alert(
-      "Allow sending post text?",
+      "Allow sending post and article text?",
       isPresented: Binding(
         get: { pendingAuthorization != nil },
         set: { if !$0 { pendingAuthorization = nil } }),
@@ -49,7 +49,7 @@ struct TranslationSettingsView: View {
       Button("Cancel", role: .cancel) {}
     } message: { service in
       Text(
-        "Roost will send post text to \(service.destinationHost ?? service.baseURL) using \(service.displayName). X cookies and account credentials are never sent."
+        "Roost will send post text and, if article translation is on, article paragraphs to \(service.destinationHost ?? service.baseURL) using \(service.displayName). X cookies and account credentials are never sent."
       )
     }
     .alert(
@@ -229,6 +229,8 @@ struct TranslationSettingsView: View {
         readingPreferenceToggle(key: .autoTranslateTimelinePosts, preferences: preferences)
         readingPreferenceToggle(key: .autoTranslateReplies, preferences: preferences)
         readingPreferenceToggle(key: .autoTranslateQuotes, preferences: preferences)
+        readingPreferenceToggle(key: .autoTranslateArticles, preferences: preferences)
+        readingPreferenceToggle(key: .translateAhead, preferences: preferences)
       }
       readingPreferenceToggle(key: .previewTranslation, preferences: preferences)
     } header: {
@@ -238,10 +240,27 @@ struct TranslationSettingsView: View {
         Text(
           "Display mode is set to Original only, so posts stay in their original language until you tap Show translation."
         )
+      } else if preferences.automaticTranslation && preferences.translateAhead {
+        Text(
+          "Roost translates up to 5 upcoming posts or replies, including their quotes, or 3 article paragraphs. Cloud services may charge for content you skip."
+        )
       } else {
         Text(
           "Applies to visible posts, replies, and quoted posts when the app is active. Tap Show original to switch back."
         )
+      }
+      if preferences.automaticTranslation && preferences.autoTranslateArticles
+        && preferences.translationDisplayMode != .original
+      {
+        if translation.isUsingCloudService {
+          Text(
+            "Article paragraphs are sent to your selected cloud service as you read. Each paragraph may incur a charge."
+          )
+        } else {
+          Text(
+            "With X selected, article paragraphs use installed Apple translation languages. If a language is unavailable, you’ll see the original."
+          )
+        }
       }
     }
   }
@@ -261,6 +280,12 @@ struct TranslationSettingsView: View {
       .disabled(translation.clearingCache || activeCount == 0)
       .accessibilityIdentifier("translation-clear-active-cache")
 
+      let device = RoostDomain.Translation.deviceArticleProvider
+      if (translation.cacheEntryCounts[device] ?? 0) > 0 {
+        Button("Clear on-device article translations") {
+          Task { await translation.clearCache(forProviderKey: device) }
+        }.disabled(translation.clearingCache)
+      }
       Button("Clear all cached translations", role: .destructive) {
         confirmingClearAll = true
       }
@@ -271,6 +296,9 @@ struct TranslationSettingsView: View {
     } footer: {
       Text(
         "Translations are cached on this device per account, post version, language, and service configuration."
+      )
+      Text(
+        "Reading history only shows matching translations from this device. It never requests new ones."
       )
     }
   }

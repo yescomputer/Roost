@@ -464,7 +464,7 @@
             post: post,
             expanded: false,
             previewOnly: false,
-            focalTranslation: nil,
+            focalTranslation: environment.postContext.focalPostTranslation,
             preferences: environment.readingServices.preferences,
             translationSettings: environment.readingServices.translationSettings,
             translation: model)

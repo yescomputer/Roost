@@ -14,6 +14,7 @@
   struct TimelineHostedEnvironment {
     var readingDisplay: ReadingDisplayScope
     var readingServices: ReadingServicesScope
+    let translationAhead: AutomaticTranslationSettings?
     var postActions: ReadingPostActionsScope
     var socialActions: ReadingSocialScope
     var postContext: PostContextScope
@@ -54,6 +55,8 @@
       display.pageBars = PageBarInsets()
       self.readingDisplay = display
       self.readingServices = env.readingServices
+      translationAhead = AutomaticTranslationSettings(
+        env.readingServices.preferences, env.readingServices.translationSettings)
       self.postActions = env.postActions
       self.socialActions = env.socialActions
       var context = env.postContext

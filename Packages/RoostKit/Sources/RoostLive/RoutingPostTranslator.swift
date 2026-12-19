@@ -1,8 +1,7 @@
 import Foundation
 public import RoostDomain
 
-/// Routes each translation request strictly to its requested provider (built-in X or one
-/// user-configured cloud service) without any automatic cross-provider fallback.
+/// Routes each request to its explicit provider without automatic cross-provider fallback.
 public struct RoutingPostTranslator: PostTranslating {
   private let xTranslator: any PostTranslating
   private let cloudTranslator: CloudPostTranslator
@@ -27,7 +26,11 @@ public struct RoutingPostTranslator: PostTranslating {
   public func translate(
     _ request: PostTranslationRequest, forceRefresh: Bool
   ) async throws(PostTranslationError) -> Translation {
+    if request.providerKey == Translation.deviceArticleProvider {
+      return try await DeviceArticleTranslator.translate(request)
+    }
     if request.providerKey == Translation.xProvider {
+      guard request.sourceText == nil else { throw .unavailable }
       return try await xTranslator.translate(request, forceRefresh: forceRefresh)
     }
     let config = await configuration()

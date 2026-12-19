@@ -255,6 +255,7 @@ public struct Translation: Sendable, Equatable, Codable {
   }
 
   public static let xProvider = "x"
+  package static let deviceArticleProvider = "apple-article"
 }
 
 /// A post or quote body to translate using the selected provider.
@@ -265,6 +266,7 @@ public struct PostTranslationRequest: Sendable, Equatable {
   public let textRevision: String
   public let target: String
   public let sourceText: String?
+  package var articleSourceLanguage: String?
   public let providerKey: String
   public let configurationFingerprint: String
 

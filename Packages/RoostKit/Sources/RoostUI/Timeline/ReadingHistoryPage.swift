@@ -80,7 +80,7 @@ struct ReadingHistoryView: View {
       Section {
         ForEach(model.entries) { entry in
           NavigationLink(value: AppRoute.post(entry.id)) {
-            HistoryEntryLabel(entry: entry)
+            HistoryEntryLabel(entry: entry, account: account)
           }
           .accessibilityIdentifier("history-post-" + entry.id.postID)
           .swipeActions(allowsFullSwipe: false) {
@@ -242,6 +242,7 @@ struct ReadingHistoryView: View {
 
 private struct HistoryEntryLabel: View {
   let entry: ReadingHistoryEntry
+  let account: AccountRef
   /// The timeline's sizes, so the in-app text size scales history as it scales posts.
   @Environment(\.readingDisplay.typography) private var typography
   var body: some View {
@@ -265,8 +266,7 @@ private struct HistoryEntryLabel: View {
           }
         }
         if let text = content.text, !text.isEmpty {
-          Text(text).font(typography.body)
-            .readingLineSpacing(text, size: typography.bodySize).lineLimit(4)
+          HistorySummaryText(entry: entry, account: account, original: text)
         }
         if content.authorName == nil, content.authorHandle == nil {
           ReadingDate(date: entry.lastObservedAt).font(typography.metadata)

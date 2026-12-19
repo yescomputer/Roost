@@ -1549,18 +1549,18 @@
         }
       }
     },
-    "Allow sending post text?": {
+    "Allow sending post and article text?": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Allow sending post text?"
+            "value": "Allow sending post and article text?"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "允许发送帖子正文？"
+            "value": "允许发送帖子和文章正文？"
           }
         }
       }
@@ -2013,6 +2013,38 @@
         }
       }
     },
+    "Article paragraphs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Article paragraphs"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文章段落"
+          }
+        }
+      }
+    },
+    "Article paragraphs are sent to your selected cloud service as you read. Each paragraph may incur a charge.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Article paragraphs are sent to your selected cloud service as you read. Each paragraph may incur a charge."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阅读文章时，段落会发送到你选择的云端翻译服务，每段都可能收费。"
+          }
+        }
+      }
+    },
     "Article preview only": {
       "localizations": {
         "en": {
@@ -2329,6 +2361,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "自动刷新帖子"
+          }
+        }
+      }
+    },
+    "Automatically translate articles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically translate articles"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动翻译文章"
           }
         }
       }
@@ -3977,6 +4025,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "清除已缓存的页面和媒体？"
+          }
+        }
+      }
+    },
+    "Clear on-device article translations": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear on-device article translations"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除设备端文章译文"
           }
         }
       }
@@ -18046,6 +18110,22 @@
         }
       }
     },
+    "Reading history only shows matching translations from this device. It never requests new ones.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading history only shows matching translations from this device. It never requests new ones."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浏览历史只显示本机已有且与原文匹配的译文，不会发起新的翻译请求。"
+          }
+        }
+      }
+    },
     "Reading pinned timelines…": {
       "localizations": {
         "en": {
@@ -19902,6 +19982,22 @@
         }
       }
     },
+    "Retry translation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry translation"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试翻译"
+          }
+        }
+      }
+    },
     "Retry unmuting conversation": {
       "localizations": {
         "en": {
@@ -20222,18 +20318,34 @@
         }
       }
     },
-    "Roost will send post text to %1$@ using %2$@. X cookies and account credentials are never sent.": {
+    "Roost translates up to 5 upcoming posts or replies, including their quotes, or 3 article paragraphs. Cloud services may charge for content you skip.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Roost will send post text to %1$@ using %2$@. X cookies and account credentials are never sent."
+            "value": "Roost translates up to 5 upcoming posts or replies, including their quotes, or 3 article paragraphs. Cloud services may charge for content you skip."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Roost 将通过 %2$@ 向 %1$@ 发送帖子正文。绝不会发送 X Cookie 或账号凭据。"
+            "value": "最多提前翻译下方 5 条帖子或回复及其引用帖，或 3 段文章正文。即使你没有读到这些内容，云端服务也可能收费。"
+          }
+        }
+      }
+    },
+    "Roost will send post text and, if article translation is on, article paragraphs to %1$@ using %2$@. X cookies and account credentials are never sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost will send post text and, if article translation is on, article paragraphs to %1$@ using %2$@. X cookies and account credentials are never sent."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost 将通过 %2$@ 向 %1$@ 发送帖子正文。开启文章翻译后，还会发送文章段落。绝不会发送 X Cookie 或账号凭据。"
           }
         }
       }
@@ -27254,6 +27366,22 @@
         }
       }
     },
+    "Translate ahead": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate ahead"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提前翻译"
+          }
+        }
+      }
+    },
     "Translated by %@": {
       "localizations": {
         "en": {
@@ -29754,6 +29882,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "仅 Wi-Fi"
+          }
+        }
+      }
+    },
+    "With X selected, article paragraphs use installed Apple translation languages. If a language is unavailable, you’ll see the original.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With X selected, article paragraphs use installed Apple translation languages. If a language is unavailable, you’ll see the original."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选用 X 时，文章段落使用设备上已安装的 Apple 翻译语言包。语言不可用时显示原文。"
           }
         }
       }

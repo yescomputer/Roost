@@ -12,9 +12,10 @@ struct PostActionBar: View {
   var mode = Mode.interactive
   /// A preview shows its controls dimmed as disabled unless it stands in for the real post.
   var dimsPreview = true
-  /// The focused post's bar spreads its counted actions across the width instead of a row's
-  /// fixed pitch.
-  var spreads = false
+  /// The focused post's bar: its counts are on the stats line above, so the bar shows the
+  /// actions as symbols alone, spread evenly across the width (`FocalActionBarLayout`). What
+  /// can only be counted (views, or an action without an interaction queue) is not repeated.
+  var focal = false
   @Environment(\.readingServices.actionConfirmation) private var confirmation
   @Environment(\.locale) private var locale
   @Environment(\.readingServices.preferences) private var preferences
@@ -99,7 +100,7 @@ struct PostActionBar: View {
     let arrangement =
       preferences?.effectiveTimelineActionArrangement ?? TimelineActionArrangement.defaultValue
     let canInteract = post.id != nil && (mode == .preview || interactions?.available == true)
-    return Self.resolveActions(
+    let actions = Self.resolveActions(
       for: post,
       arrangement: arrangement,
       showsReply: showsReply,
@@ -108,13 +109,29 @@ struct PostActionBar: View {
       countForAction: { action in
         interactions?.count(action, of: post) ?? post.counts[action.count]
       })
+    return focal ? Self.focalActions(actions) : actions
+  }
+  /// The focused post's bar keeps only what a tap does something with.
+  nonisolated static func focalActions(_ actions: [ResolvedAction]) -> [ResolvedAction] {
+    actions.filter {
+      switch $0 {
+      case .replyInteractive, .interactive, .share: true
+      case .replyCount, .countOnly, .views: false
+      }
+    }
   }
   /// Reply, repost, like, bookmark, views and share in the user's configured order.
   /// Without an interaction queue the counts are only shown.
   var body: some View {
     let actions = resolvedActions
     Group {
-      if preferences?.countDisplay == .full {
+      if focal {
+        FocalActionBarLayout(
+          glyphWidth: PostActionBarGeometry.iconSize(metadataSize: typography.metadataSize)
+        ) {
+          ForEach(actions) { action in actionView(for: action) }
+        }
+      } else if preferences?.countDisplay == .full {
         ViewThatFits(in: .horizontal) {
           actionLine(actions)
           VStack(alignment: .leading, spacing: 4) {
@@ -216,11 +233,7 @@ struct PostActionBar: View {
   /// and share end on its trailing edge (`PostActionBarGeometry.positions`). A count that grows
   /// extends into its own column, so it never moves its neighbours.
   private func actionLine(_ actions: [ResolvedAction]) -> some View {
-    PostActionBarLayout(
-      pitch: spreads
-        ? PostActionBarGeometry.spreadPitch
-        : PostActionBarGeometry.pitch(metadataSize: typography.metadataSize)
-    ) {
+    PostActionBarLayout(pitch: PostActionBarGeometry.pitch(metadataSize: typography.metadataSize)) {
       ForEach(actions) { action in
         let trails = PostActionBarGeometry.trails(action.id)
         actionView(for: action, alignment: trails ? .trailing : .leading)
@@ -260,7 +273,7 @@ struct PostActionBar: View {
         .reply(id),
         ComposeContext(post))
     } label: {
-      actionLabel(count, systemImage: "bubble.left", alignment: alignment)
+      actionLabel(focal ? nil : count, systemImage: "bubble.left", alignment: alignment)
     }
     .buttonStyle(.plain).accessibilityIdentifier("reply")
     .accessibilityLabel(Text("Reply"))
@@ -342,7 +355,8 @@ struct PostActionBar: View {
     return Group {
       #if canImport(UIKit)
         BoundedPostButton(
-          count: count.flatMap { $0 == 0 ? nil : displayCount($0) },
+          // The focused post says its counts on the stats line; VoiceOver still hears them.
+          count: focal ? nil : count.flatMap { $0 == 0 ? nil : displayCount($0) },
           image: selected ? onImage : systemImage,
           tint: tintShown,
           pending: pending || checking,
@@ -370,7 +384,7 @@ struct PostActionBar: View {
         .fixedSize().frame(minHeight: ReadingStyle.minimumTap)
       #else
         let label = actionLabel(
-          count, systemImage: selected ? onImage : systemImage,
+          focal ? nil : count, systemImage: selected ? onImage : systemImage,
           tint: tintShown == Self.iconColor ? nil : tintShown, alignment: alignment
         )
         .fontWeight(selected ? .bold : nil)
@@ -521,6 +535,33 @@ struct PostActionBarLayout: Layout {
     return widths.map { width in
       defer { x += width + minimumGap }
       return x
+    }
+  }
+}
+
+/// The focused post's actions as symbols alone, their centres evenly spaced from the text's
+/// leading edge to its trailing edge (`PostActionBarGeometry.focalCenters`). Each 44 pt target
+/// is centred on its symbol, so the first and last reach a little into the page's margins.
+struct FocalActionBarLayout: Layout {
+  let glyphWidth: CGFloat
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+    let height = sizes.reduce(CGFloat.zero) { max($0, $1.height) }
+    let natural = sizes.reduce(CGFloat.zero) { $0 + $1.width }
+    guard let width = proposal.width, width.isFinite else {
+      return CGSize(width: natural, height: height)
+    }
+    return CGSize(width: width, height: height)
+  }
+  func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) {
+    let centers = PostActionBarGeometry.focalCenters(
+      count: subviews.count, width: bounds.width, glyphWidth: glyphWidth)
+    for (index, subview) in subviews.enumerated() {
+      subview.place(
+        at: CGPoint(x: bounds.minX + centers[index], y: bounds.midY), anchor: .center,
+        proposal: .unspecified)
     }
   }
 }

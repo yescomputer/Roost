@@ -413,6 +413,9 @@ public struct TimelinePageView: View {
         scrollScope: toolbarTarget?.scope,
         navigation: toolbarNav)
     )
+    .modifier(
+      PostReplyBarHost(
+        enabled: query.timeline == .post, post: focalPostRow, account: account))
   }
   var pageBody: some View {
     localSearchKeyboardDismiss(

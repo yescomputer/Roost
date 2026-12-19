@@ -2717,6 +2717,22 @@
         }
       }
     },
+    "Bookmark (count)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bookmark"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "书签"
+          }
+        }
+      }
+    },
     "Bookmark removed. Refresh to update this list.": {
       "localizations": {
         "en": {
@@ -19050,6 +19066,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "回复目标已保留"
+          }
+        }
+      }
+    },
+    "Reply to @%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply to @%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回复 @%@"
+          }
+        }
+      }
+    },
+    "Reply to @%@…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply to @%@…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回复 @%@…"
           }
         }
       }

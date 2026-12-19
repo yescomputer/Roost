@@ -310,6 +310,9 @@ struct PostContextScope {
   #endif
   /// Stable item identity of the enclosing hosted collection cell.
   var hostedItemID: TimelineListItemID? = nil
+  /// The tab's bottom notice host: a page that keeps a bar over its own bottom edge (a post's
+  /// reply bar) claims its height here, so the notice card floats above that bar.
+  var bottomBarClearance: BottomBarClearance? = nil
   /// Page dismissal action bridged across the UIHostingConfiguration cell boundary.
   var dismissPage: (@MainActor () -> Void)? = nil
 }

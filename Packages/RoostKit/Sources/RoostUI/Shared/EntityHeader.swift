@@ -230,6 +230,8 @@ struct CountLink: View {
   var route: AppRoute? = nil
   var action: (() -> Void)? = nil
   var identifier: String? = nil
+  /// Headers use the subheadline; the focused post's stats use its metadata size (D26).
+  var font: Font = .subheadline
   @Environment(\.openRoute) private var openRoute
 
   var body: some View {
@@ -257,7 +259,7 @@ struct CountLink: View {
         .rollingCount(value)
       noun.foregroundStyle(.secondary)
     }
-    .font(.subheadline)
+    .font(font)
     .accessibilityElement(children: .combine)
   }
 

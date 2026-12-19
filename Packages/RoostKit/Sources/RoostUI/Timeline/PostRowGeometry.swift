@@ -323,8 +323,16 @@ nonisolated enum PostActionBarGeometry {
   /// The step between counted actions' starts (reply, repost, like, views): fixed, so the bar
   /// does not stretch with the row's width and a column lines up from row to row.
   static func pitch(metadataSize: CGFloat) -> CGFloat { (metadataSize * 4.6).rounded() }
-  /// A pitch no row is wide enough for: the counted actions spread across the room they have.
-  static let spreadPitch: CGFloat = 10_000
+  /// Centres of the focused post's symbol-only actions: the first symbol starts at the text's
+  /// leading edge, the last ends at its trailing edge, and the steps between are equal.
+  /// `glyphWidth` is the symbols' width (their point size); one action sits at the start.
+  static func focalCenters(count: Int, width: CGFloat, glyphWidth: CGFloat) -> [CGFloat] {
+    guard count > 0 else { return [] }
+    let first = glyphWidth / 2
+    guard count > 1 else { return [first] }
+    let step = max(0, width - glyphWidth) / CGFloat(count - 1)
+    return (0..<count).map { first + step * CGFloat($0) }
+  }
 
   /// Actions without a count (bookmark, share) end the row at its trailing edge; the counted
   /// ones start at its leading edge, in the reader's order within each group.

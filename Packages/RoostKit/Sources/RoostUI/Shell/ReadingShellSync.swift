@@ -219,6 +219,8 @@
     @Environment(\.readingServices.preferences) private var preferences
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scope = FeedbackScope()
+    /// The room a pushed page keeps over its own bottom edge, such as a post's reply bar.
+    @State private var clearance = BottomBarClearance()
     @State private var retrying = false
     @State private var retryAttempt: UInt64 = 0
     @State private var retriedPost: PostInteractionTarget?
@@ -242,27 +244,34 @@
     }
     func body(content: Content) -> some View {
       content
+        .transformEnvironment(\.postContext) { $0.bottomBarClearance = clearance }
         .safeAreaInset(edge: .bottom, spacing: 0) {
           Isolated {
             let key = noticeKey
-            ZStack {
-              if let key {
-                // A notice arriving or leaving slides with the card; one notice replacing
-                // another (a like's failure, then a follow's; a failure turning unknown) turns
-                // into it in its place, so two cards never pass each other. The glass
-                // materializes and dissolves rather than fading (`glassArrival`).
-                ZStack {
-                  notice
-                    .id(key)
-                    .transition(.identity)
+            // Over a page's own bottom bar the card floats just above it, taking no room under
+            // it, so the bar stays where it is (`NoticeLiftLayout`).
+            let lift = clearance.height
+            NoticeLiftLayout(lift: lift) {
+              ZStack {
+                if let key {
+                  // A notice arriving or leaving slides with the card; one notice replacing
+                  // another (a like's failure, then a follow's; a failure turning unknown) turns
+                  // into it in its place, so two cards never pass each other. The glass
+                  // materializes and dissolves rather than fading (`glassArrival`).
+                  ZStack {
+                    notice
+                      .id(key)
+                      .transition(.identity)
+                  }
+                  .transition(ReadingStyle.glassArrival(from: .bottom, reduced: reduceMotion))
                 }
-                .transition(ReadingStyle.glassArrival(from: .bottom, reduced: reduceMotion))
               }
+              // Each banner taps once by its tone as it arrives (`NoticeCardLayout`).
+              .animation(
+                ReadingStyle.motion(reduced: reduceMotion),
+                value: NoticeState(key: key, busy: noticeBusy))
             }
-            // Each banner taps once by its tone as it arrives (`NoticeCardLayout`).
-            .animation(
-              ReadingStyle.motion(reduced: reduceMotion),
-              value: NoticeState(key: key, busy: noticeBusy))
+            .animation(ReadingStyle.motion(reduced: reduceMotion), value: lift)
           }
         }
         // A pin confirmation is a passing notice: it leaves after a few seconds.

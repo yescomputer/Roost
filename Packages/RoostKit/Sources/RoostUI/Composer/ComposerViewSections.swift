@@ -46,16 +46,14 @@
     }
   }
 
-  /// Where a new post goes, as a picker row (colour rule 3): the title in the primary colour,
-  /// the destination in the accent with the up-and-down chevron.
+  /// Where a new post goes, as the first row of the post's options: a picker row (colour rule
+  /// 3), the title in the primary colour, the destination in the accent with the up-and-down
+  /// chevron.
   struct ComposerDestinationButton: View {
     let model: ComposerModel
     let choose: () -> Void
     var body: some View {
-      if model.communitySource?.communityPublishingAvailable == true,
-        !model.isThreadItem,
-        model.target == .newPost || model.isCommunityDraft
-      {
+      if Self.shows(for: model) {
         Button {
           choose()
         } label: {
@@ -64,11 +62,17 @@
           } value: {
             Text(model.target.communityDestination?.name ?? String(localized: "Everyone"))
           }
+          .frame(minHeight: ReadingStyle.minimumTap)
+          .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!model.canChangeDestination)
         .accessibilityIdentifier("composer-destination")
       }
+    }
+    static func shows(for model: ComposerModel) -> Bool {
+      model.communitySource?.communityPublishingAvailable == true && !model.isThreadItem
+        && (model.target == .newPost || model.isCommunityDraft)
     }
   }
 
@@ -204,6 +208,7 @@
     @Binding var isComposing: Bool
     @Binding var replacement: ComposerEditorReplacement?
     let placeholder: LocalizedStringResource
+    let spokenLabel: String?
     let height: CGFloat
     let viewportSpace: Namespace.ID
     let showsInlineSuggestions: Bool
@@ -231,7 +236,8 @@
               && model.postState != .posting && !model.mediaIntentLocked
               && !model.checkingPublication
           },
-          onImportImages: importImages
+          onImportImages: importImages,
+          spokenLabel: spokenLabel
         )
         .overlay(alignment: .topLeading) {
           if model.text.isEmpty { ComposerEditorPlaceholder(title: placeholder) }
@@ -257,10 +263,15 @@
     }
   }
 
+  /// The post's options folded under one row: where it goes, who can reply, its disclosures and
+  /// its schedule. Folded, the row ends with what differs from a plain post in the secondary
+  /// colour, so a post bound for a community says so without opening the options.
   struct ComposerOptionsSection: View {
     let model: ComposerModel
     let unsent: UnsentPostsModel?
+    var chooseDestination: () -> Void = {}
     @State private var expanded = false
+    @Environment(\.dynamicTypeSize) private var dynamicType
 
     var body: some View {
       Section {
@@ -282,15 +293,27 @@
           }
         } else {
           DisclosureGroup(isExpanded: $expanded) {
-            VStack(alignment: .leading, spacing: 4) { choices }.padding(.top, 4)
+            VStack(alignment: .leading, spacing: 4) {
+              ComposerDestinationButton(model: model, choose: chooseDestination)
+              choices
+            }.padding(.top, 4)
           } label: {
             // Only the label carries the identifier; on the group it would replace those of
             // the choices inside.
-            // A disclosure row: the title in the primary colour, what is set in the secondary.
-            VStack(alignment: .leading, spacing: 2) {
-              Text("Post options")
-              if let summary {
+            // A disclosure row: the title in the primary colour, what is set in the secondary
+            // at the row's end, or under the title at accessibility sizes so none of it is cut.
+            let layout =
+              dynamicType.isAccessibilitySize
+              ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+              : AnyLayout(
+                HStackLayout(alignment: .firstTextBaseline, spacing: ReadingStyle.columnSpacing))
+            layout {
+              Text("Post options").layoutPriority(1)
+              if let summary = Self.summary(for: model) {
+                if !dynamicType.isAccessibilitySize { Spacer(minLength: 0) }
                 Text(verbatim: summary).font(.footnote).foregroundStyle(Color.secondary)
+                  .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
+                  .truncationMode(.tail)
               }
             }
             .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
@@ -312,7 +335,7 @@
               model.setReplyAudience(policy)
             } label: {
               Label(
-                title(policy),
+                Self.title(policy),
                 systemImage: model.options.reply == policy ? "checkmark" : "")
             }
             .accessibilityIdentifier("composer-reply-" + policy.rawValue)
@@ -322,7 +345,7 @@
           MenuPickerLabel {
             Text("Who can reply")
           } value: {
-            Text(title(model.options.reply))
+            Text(Self.title(model.options.reply))
           }
         }
         .disabled(!model.canChangeReplyAudience)
@@ -364,19 +387,23 @@
       if let unsent { UnsentScheduleToggle(composer: model, model: unsent) }
     }
 
-    /// What differs from a plain post, so a folded row still shows it.
-    private var summary: String? {
+    /// What differs from a plain post, so a folded row still shows it: the community it goes
+    /// to first, then who can reply, the disclosures and the schedule.
+    static func summary(for model: ComposerModel) -> String? {
       var parts: [String] = []
+      if let community = model.target.communityDestination?.name, !community.isEmpty {
+        parts.append(community)
+      }
       if model.replyAudienceAvailability == .available, model.options.reply != .everyone {
         parts.append(String(localized: title(model.options.reply)))
       }
       if model.options.madeWithAI { parts.append(String(localized: "Made with AI")) }
       if model.options.paidPartnership { parts.append(String(localized: "Paid partnership")) }
-      if model.scheduleDate != nil { parts.append(String(localized: "Schedule")) }
+      if model.scheduleDate != nil { parts.append(String(localized: "Scheduled")) }
       return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    private func title(_ policy: ReplyPermission) -> LocalizedStringResource {
+    private static func title(_ policy: ReplyPermission) -> LocalizedStringResource {
       switch policy {
       case .everyone: "Everyone"
       case .following: "Accounts you follow"

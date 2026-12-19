@@ -41,6 +41,7 @@
       let layout = ReadingLayout(display.density)
       ComposerThreadColumn(owner: model.owner) {
         title
+      } content: {
         VStack(alignment: .leading, spacing: layout.componentSpacing) {
           if confirmed != nil {
             Text(item.text).font(display.typography.body)
@@ -89,9 +90,10 @@
       .accessibilityIdentifier("thread-part-" + item.id.uuidString)
     }
 
-    /// The name as a post's header shows it, then where the part stands and its menu.
+    /// Where the part stands and its menu, at the end of the line above its text; the avatar
+    /// beside it says who writes it.
     private var title: some View {
-      ComposerThreadTitle(owner: model.owner) {
+      ComposerThreadTitle {
         if confirmed != nil {
           StatusRow(tone: .success, Text("Posted")).fixedSize()
         } else if let partStatus {
@@ -142,10 +144,18 @@
     }
   }
 
-  /// One post of a thread in an editor: the account's avatar beside the post, with the
-  /// timeline's conversation line from under the avatar to just above the next one's.
-  struct ComposerThreadColumn<Content: View>: View {
+  /// One post in an editor: the account's avatar beside the post, its text from the first line
+  /// (no name line above it: the avatar says who is writing), and in a thread the timeline's
+  /// conversation line from under the avatar to just above the next one's. The post editor, the
+  /// thread editor and the editor for X drafts and scheduled posts all write in this column. A
+  /// part's state and actions (`ComposerThreadTitle`) stand at the end of its first line.
+  struct ComposerThreadColumn<Content: View, Accessory: View>: View {
     let owner: AccountRef
+    /// A thread's parts are joined by the line; a single post stands alone.
+    var connects = true
+    /// The gap between the column's blocks; a thread part keeps its pieces close.
+    var spacing: CGFloat? = nil
+    @ViewBuilder let accessory: Accessory
     @ViewBuilder let content: Content
     @Environment(\.readingAccount.composerAccount) private var account
     @Environment(\.readingDisplay.density) private var density
@@ -154,36 +164,47 @@
       let layout = ReadingLayout(density)
       HStack(alignment: .top, spacing: layout.columnSpacing) {
         ComposerAccountAvatar(account: account, owner: owner)
-        VStack(alignment: .leading, spacing: layout.componentSpacing) { content }
+        VStack(alignment: .leading, spacing: spacing ?? layout.componentSpacing) { content }
+          .frame(maxWidth: .infinity, alignment: .leading)
+        accessory
       }
-      .padding(.bottom, layout.moduleSpacing)
+      .padding(.bottom, connects ? layout.moduleSpacing : 0)
       .overlay(alignment: .topLeading) {
-        TimelineConversationLineSegment(dashed: false)
-          .padding(.top, ReadingStyle.avatar + ReadingStyle.inlineGap)
-          .padding(.bottom, ReadingStyle.inlineGap)
+        if connects {
+          TimelineConversationLineSegment(dashed: false)
+            .padding(.top, ReadingStyle.avatar + ReadingStyle.inlineGap)
+            .padding(.bottom, ReadingStyle.inlineGap)
+        }
       }
     }
   }
 
-  /// A thread post's first line: the name and handle as a post's header shows them, then
-  /// `trailing` (its state and its actions) at the end.
+  extension ComposerThreadColumn where Accessory == EmptyView {
+    init(
+      owner: AccountRef, connects: Bool = true, spacing: CGFloat? = nil,
+      @ViewBuilder content: () -> Content
+    ) {
+      self.init(
+        owner: owner, connects: connects, spacing: spacing, accessory: { EmptyView() },
+        content: content)
+    }
+  }
+
+  /// A thread part's state and actions, at the end of its first line beside the text (on the
+  /// editor's first line, past its top inset). The avatar beside the post says who writes it,
+  /// so there is no name line.
   struct ComposerThreadTitle<Trailing: View>: View {
-    let owner: AccountRef
     @ViewBuilder let trailing: Trailing
-    @Environment(\.readingAccount.composerAccount) private var account
+    @Environment(\.readingDisplay.typography) private var typography
 
     var body: some View {
-      let identity = account?.owner == owner ? account : nil
-      HStack(alignment: .firstTextBaseline, spacing: PostRowMetrics.headerNameBadgeSpacing) {
-        Text(identity?.name ?? String(localized: "Your account")).font(ReadingStyle.name)
-          .lineLimit(1).layoutPriority(1)
-        if let username = identity?.username {
-          Text("@\(username)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
-            .lineLimit(1)
-        }
-        Spacer(minLength: ReadingStyle.columnSpacing)
+      HStack(alignment: .firstTextBaseline, spacing: ReadingStyle.columnSpacing) {
         trailing
       }
+      .fixedSize()
+      // Centred on the text's first line.
+      .frame(height: ComposerTextEditor.font(typography.bodySize).lineHeight)
+      .padding(.top, ComposerEditorPlaceholder.textInset)
       .accessibilityElement(children: .combine)
     }
   }
@@ -216,18 +237,22 @@
   struct ComposerPlainTextEditor: View {
     @Binding var text: String
     let identifier: String
+    /// Whose post this is, for the editor's spoken label.
+    let owner: AccountRef
     var focusesOnAppear = false
     var focusChanged: ((Bool) -> Void)? = nil
     @State private var selection = TextOffsets(0, 0)
     @State private var isComposing = false
     @Environment(\.readingDisplay.typography) private var typography
+    @Environment(\.readingAccount.composerAccount) private var account
 
     var body: some View {
       ComposerTextEditor(
         text: $text, selection: $selection, isComposing: $isComposing,
         focusChanged: focusChanged, tracksCaret: false,
         maximumHeight: ComposerTextEditor.maximumHeight(bodySize: typography.bodySize),
-        focusesOnAppear: focusesOnAppear, identifier: identifier
+        focusesOnAppear: focusesOnAppear, identifier: identifier,
+        spokenLabel: ComposerAccount.spokenLabel(account, owner: owner)
       )
       .overlay(alignment: .topLeading) {
         if text.isEmpty { ComposerEditorPlaceholder(title: "What would you like to share?") }
@@ -249,6 +274,7 @@
     @State private var mentions: ComposerMentionsModel
     @Environment(\.readingDisplay.typography) private var typography
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.readingAccount.composerAccount) private var account
 
     init(
       model: ThreadComposerModel, itemID: UUID, enabled: Bool, focusRequest: UInt64,
@@ -272,7 +298,8 @@
           replacement: replacement, focusChanged: focusChanged, tracksCaret: false,
           maximumHeight: ComposerTextEditor.maximumHeight(bodySize: typography.bodySize),
           focusesOnAppear: false, focusRequest: focusRequest,
-          identifier: "thread-text-" + itemID.uuidString
+          identifier: "thread-text-" + itemID.uuidString,
+          spokenLabel: ComposerAccount.spokenLabel(account, owner: model.owner)
         )
         .overlay(alignment: .topLeading) {
           if text.isEmpty { ComposerEditorPlaceholder(title: "What would you like to share?") }

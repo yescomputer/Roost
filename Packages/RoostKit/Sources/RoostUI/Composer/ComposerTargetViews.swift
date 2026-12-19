@@ -6,37 +6,41 @@
 
   /// A reply's target above the account that answers it, joined by the timeline's thread line,
   /// as X shows a reply being written: the post with its avatar, "Name ✓ @handle · 2h" and text,
-  /// then the account's own header with "Replying to @x" in its text column. It scrolls with
-  /// the text, so a long target never takes the editor's room.
+  /// with the line from its avatar down to the account's (`ComposerThreadColumn`, where
+  /// "Replying to @x" leads the text). It scrolls with the text, so a long target never takes
+  /// the editor's room.
   struct ComposerReplyHeader: View {
     let context: ComposeContext?
-    let account: ComposerAccount?
     let owner: AccountRef
     let images: (any ImageLoading)?
     let environment: MediaEnvironment
     @Environment(\.readingDisplay.density) private var density
 
     var body: some View {
-      VStack(alignment: .leading, spacing: 0) {
-        if let post = context?.post, post.available {
-          ComposerReplyTarget(post: post, owner: owner, images: images, environment: environment)
-            .padding(.bottom, ReadingLayout(density).moduleSpacing)
-            // From under the target's avatar to just above the account's, as the line between
-            // two posts of a conversation.
-            .overlay(alignment: .topLeading) {
-              TimelineConversationLineSegment(dashed: false)
-                .padding(.top, ReadingStyle.avatar + ReadingStyle.inlineGap)
-                .padding(.bottom, ReadingStyle.inlineGap)
-            }
-        }
-        ComposerAccountHeader(
-          account: account, owner: owner,
-          replyingTo: context?.author.map { Text("Replying to @\($0)") }
-            ?? Text("Replying to a post"))
+      if let post = context?.post, post.available {
+        ComposerReplyTarget(post: post, owner: owner, images: images, environment: environment)
+          .padding(.bottom, ReadingLayout(density).moduleSpacing)
+          // From under the target's avatar to just above the account's, as the line between
+          // two posts of a conversation.
+          .overlay(alignment: .topLeading) {
+            TimelineConversationLineSegment(dashed: false)
+              .padding(.top, ReadingStyle.avatar + ReadingStyle.inlineGap)
+              .padding(.bottom, ReadingStyle.inlineGap)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .accessibilityElement(children: .contain)
+          .accessibilityIdentifier("composer-target")
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .accessibilityElement(children: .contain)
-      .accessibilityIdentifier("composer-target")
+    }
+  }
+
+  /// "Replying to @x" over a reply's text, in the post header's metadata style.
+  struct ComposerReplyingTo: View {
+    let context: ComposeContext?
+    var body: some View {
+      (context?.author.map { Text("Replying to @\($0)") } ?? Text("Replying to a post"))
+        .font(ReadingStyle.metadata).foregroundStyle(.secondary)
+        .accessibilityIdentifier("composer-replying-to")
     }
   }
 

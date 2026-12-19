@@ -58,6 +58,9 @@
     /// Raised to move the keyboard into this editor, now or as soon as it is on screen.
     var focusRequest: UInt64 = 0
     var identifier = "composer-text"
+    /// What VoiceOver calls the editor, such as who the post is written as: the editor has no
+    /// visible name line above it.
+    var spokenLabel: String? = nil
     @Environment(\.isEnabled) private var enabled
     @Environment(\.readingDisplay.typography) private var typography
     @Environment(\.readingDisplay.lineHeight) private var lineHeight
@@ -87,6 +90,7 @@
       view.delegate = context.coordinator
       context.coordinator.installImagePasteHandler(on: view)
       view.accessibilityIdentifier = identifier
+      view.accessibilityLabel = spokenLabel
       context.coordinator.style(view)
       return view
     }
@@ -95,6 +99,7 @@
       _ = lineHeight
       let coordinator = context.coordinator
       coordinator.parent = self
+      if view.accessibilityLabel != spokenLabel { view.accessibilityLabel = spokenLabel }
       coordinator.update(view, enabled: enabled)
     }
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize?

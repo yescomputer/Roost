@@ -267,7 +267,7 @@
     @State var gifs: GifSearchModel
     @State var tagModel: PhotoTagModel
     @State var showingGifPicker = false
-    /// Set once the body has scrolled under the account header, observed only by the hairline.
+    /// Whether a finger is moving the text.
     @State private var scrollEdge = ComposerScrollEdgeState()
     let unsent: UnsentPostsModel?
     /// The account's images, for the avatar and media of the post answered or quoted.
@@ -320,82 +320,33 @@
       viewport: CGSize, showsInlineSuggestions: Bool, tracksCaret: Bool, caretTrackingToken: UInt64
     ) -> some View {
       let bodyLine = ComposerTextEditor.font(display.typography.bodySize).lineHeight
-      return VStack(alignment: .leading, spacing: ReadingLayout(display.density).moduleSpacing) {
+      let layout = ReadingLayout(display.density)
+      return VStack(alignment: .leading, spacing: layout.moduleSpacing) {
         Group {
-          if isReplying {
-            ComposerReplyHeader(
-              context: model.context, account: account, owner: model.owner, images: images,
-              environment: mediaEnvironment)
-          }
-          ComposerDestinationButton(model: model) { choosingDestination = true }
-          ComposerTextSection(
-            model: model, mentions: mentions, selection: $selection, isComposing: $isComposing,
-            replacement: $editorReplacement,
-            placeholder: Self.placeholder(for: model.target),
-            height: min(
-              viewport.height,
-              max(ReadingStyle.minimumTap, max(bodyLine + 16, min(240, viewport.height - 32)))),
-            viewportSpace: composerViewportSpace,
-            showsInlineSuggestions: showsInlineSuggestions,
-            tracksCaret: tracksCaret,
-            caretTrackingToken: caretTrackingToken,
-            focusesAfterPresentation: zoomsFromButton,
-            focusChanged: { editorFocused = $0 },
-            caretRectChanged: { rect in
-              if caret.updateCaretRect(rect, token: caretTrackingToken) { caretRevision &+= 1 }
-            },
-            editorFrameChanged: { frame in
-              if caret.updateEditorFrame(frame) { caretRevision &+= 1 }
-            },
-            selectSuggestion: { selectSuggestion($0) },
-            importImages: { importPastedOrDroppedImages($0) }
-          )
-          .padding(.leading, replyBodyIndent)
-          if isQuoting {
-            ComposerQuotePreview(
-              context: model.context, owner: model.owner, images: images,
-              environment: mediaEnvironment)
-          }
-          CommunityComposeStatus(model: model)
-          if !model.isThreadItem && (model.target == .newPost || model.poll != nil) {
-            ComposerPollSection(
-              model: model,
-              focusedChoice: $focusedPollChoice,
-              chooseImage: { id, source in
-                guard model.beginPollChoiceImageSelection(id) else { return }
-                choiceImageTarget = id
-                switch source {
-                case .photos: pickingPhotos = true
-                case .files: pickingFiles = true
-                }
-              },
-              previewImage: { id, url, label in
-                choicePhotoPreview = ComposerChoicePhotoPreview(id: id, url: url, label: label)
-              })
-          }
-          Group {
-            ComposerAttachmentStrip(
-              model: model, open: { attachmentDetail = $0 }, retryUpload: { requestPost() }
+          // The text starts on the first line, beside the avatar of the account that posts
+          // (as each part of a thread does); a reply's target sits above, joined by its line.
+          VStack(alignment: .leading, spacing: 0) {
+            if isReplying {
+              ComposerReplyHeader(
+                context: model.context, owner: model.owner, images: images,
+                environment: mediaEnvironment)
+            }
+            ComposerThreadColumn(
+              owner: model.owner, connects: false, spacing: layout.moduleSpacing
             ) {
-              mediaControls
+              VStack(alignment: .leading, spacing: 0) {
+                if isReplying { ComposerReplyingTo(context: model.context) }
+                textSection(
+                  viewport: viewport, bodyLine: bodyLine,
+                  showsInlineSuggestions: showsInlineSuggestions, tracksCaret: tracksCaret,
+                  caretTrackingToken: caretTrackingToken)
+              }
+              bodyBlocks
             }
-            ComposerImportFeedback(model: model) {
-              importingTask?.cancel()
-              importingTask = nil
-              model.cancelAttachmentImport()
-            }
           }
-          .padding(.leading, replyBodyIndent)
-          .disabled(
-            model.postState == .posting || model.mediaIntentLocked || model.checkingPublication
-          )
-          if let source = model.videoSource {
-            ComposerVideoSourceRow(model: model, source: source)
-          }
-          if model.remoteGif != nil {
-            ComposerGifDescription(model: model)
-          }
-          ComposerOptionsSection(model: model, unsent: model.isThreadItem ? nil : unsent)
+          ComposerOptionsSection(
+            model: model, unsent: model.isThreadItem ? nil : unsent,
+            chooseDestination: { choosingDestination = true })
           if let unsent, !model.isThreadItem {
             UnsentComposerSection(composer: model, model: unsent)
           }
@@ -414,19 +365,87 @@
       .readingHaptic(.press, trigger: model.attachments.count)
     }
 
-    var editorContent: some View {
-      VStack(spacing: 0) {
-        // A reply's header scrolls under the post it answers; others stay over the text. Short
-        // of height it moves into the navigation bar while the text is edited: it fades out
-        // and the text rises in its place, instead of jumping up.
-        if !compactAccountIdentity && !isReplying {
-          accountHeader
-            .padding(.top, ReadingStyle.rowTop).padding(.bottom, ReadingStyle.rowBottom)
-            .readingColumn()
-            // Text scrolled under the header stops at a hairline instead of a hard cut.
-            .overlay(alignment: .bottom) { ComposerHeaderDivider(scrollEdge: scrollEdge) }
-            .transition(.opacity)
+    /// The post's text in its editor, which VoiceOver names after the account that posts.
+    func textSection(
+      viewport: CGSize, bodyLine: CGFloat, showsInlineSuggestions: Bool, tracksCaret: Bool,
+      caretTrackingToken: UInt64
+    ) -> some View {
+      ComposerTextSection(
+        model: model, mentions: mentions, selection: $selection, isComposing: $isComposing,
+        replacement: $editorReplacement,
+        placeholder: Self.placeholder(for: model.target),
+        spokenLabel: ComposerAccount.spokenLabel(account, owner: model.owner),
+        height: min(
+          viewport.height,
+          max(ReadingStyle.minimumTap, max(bodyLine + 16, min(240, viewport.height - 32)))),
+        viewportSpace: composerViewportSpace,
+        showsInlineSuggestions: showsInlineSuggestions,
+        tracksCaret: tracksCaret,
+        caretTrackingToken: caretTrackingToken,
+        focusesAfterPresentation: zoomsFromButton,
+        focusChanged: { editorFocused = $0 },
+        caretRectChanged: { rect in
+          if caret.updateCaretRect(rect, token: caretTrackingToken) { caretRevision &+= 1 }
+        },
+        editorFrameChanged: { frame in
+          if caret.updateEditorFrame(frame) { caretRevision &+= 1 }
+        },
+        selectSuggestion: { selectSuggestion($0) },
+        importImages: { importPastedOrDroppedImages($0) }
+      )
+    }
+
+    /// What the post carries under its text, in the text's column: the quoted post, the
+    /// community's state, a poll, attachments and their details.
+    @ViewBuilder var bodyBlocks: some View {
+      if isQuoting {
+        ComposerQuotePreview(
+          context: model.context, owner: model.owner, images: images,
+          environment: mediaEnvironment)
+      }
+      CommunityComposeStatus(model: model)
+      if !model.isThreadItem && (model.target == .newPost || model.poll != nil) {
+        ComposerPollSection(
+          model: model,
+          focusedChoice: $focusedPollChoice,
+          chooseImage: { id, source in
+            guard model.beginPollChoiceImageSelection(id) else { return }
+            choiceImageTarget = id
+            switch source {
+            case .photos: pickingPhotos = true
+            case .files: pickingFiles = true
+            }
+          },
+          previewImage: { id, url, label in
+            choicePhotoPreview = ComposerChoicePhotoPreview(id: id, url: url, label: label)
+          })
+      }
+      Group {
+        ComposerAttachmentStrip(
+          model: model, open: { attachmentDetail = $0 }, retryUpload: { requestPost() }
+        ) {
+          mediaControls
         }
+        ComposerImportFeedback(model: model) {
+          importingTask?.cancel()
+          importingTask = nil
+          model.cancelAttachmentImport()
+        }
+      }
+      .disabled(
+        model.postState == .posting || model.mediaIntentLocked || model.checkingPublication
+      )
+      if let source = model.videoSource {
+        ComposerVideoSourceRow(model: model, source: source)
+      }
+      if model.remoteGif != nil {
+        ComposerGifDescription(model: model)
+      }
+    }
+
+    var editorContent: some View {
+      // Nothing stands over the text: who posts is the avatar beside it, in the scrolling page.
+      VStack(spacing: 0) {
         ScrollViewReader { proxy in
           GeometryReader { geometry in
             let suggestionsEnabled =
@@ -471,13 +490,6 @@
               scrollEdge.userScrolling = phase == .interacting
             }
             .clipped()
-            .onScrollGeometryChange(for: Bool.self) {
-              $0.contentOffset.y + $0.contentInsets.top > 1
-            } action: { _, scrolled in
-              if scrollEdge.scrolledUnderHeader != scrolled {
-                scrollEdge.scrolledUnderHeader = scrolled
-              }
-            }
             .overlay(alignment: .topLeading) {
               ComposerAnchoredSuggestions(placement: suggestionPlacement) {
                 ComposerSuggestionsList(
@@ -555,7 +567,6 @@
           .composerSendDelayBar(morph: morph)
         }
       }
-      .animation(ReadingStyle.motion(reduced: reduceMotion), value: compactAccountIdentity)
     }
 
     /// A sibling reserves its actual height before measuring the scrolling editor, including
@@ -696,9 +707,6 @@
           .modifier(ReadingPageBackground())
           .navigationBarTitleDisplayMode(.inline)
           .toolbar {
-            if compactAccountIdentity && !isReplying {
-              ToolbarItem(placement: .principal) { compactAccountHeader }
-            }
             ToolbarItem(placement: .cancellationAction) {
               closeButton.accessibilityIdentifier(
                 "composer-close"
@@ -771,26 +779,11 @@
     }
   }
 
-  /// Holds the header-hairline scroll edge off `ComposerView`'s `@State`, so crossing the 1 pt
-  /// threshold redraws only the hairline overlay instead of the whole editor.
-  @MainActor @Observable final class ComposerScrollEdgeState {
-    var scrolledUnderHeader = false
+  /// Whether a finger is moving the text, kept off `ComposerView`'s `@State` so following it
+  /// redraws nothing.
+  @MainActor final class ComposerScrollEdgeState {
     /// A finger is moving the text (and with it, perhaps, the keyboard). Nothing draws it.
-    @ObservationIgnored var userScrolling = false
-  }
-
-  /// The app's hairline under the account header, fading in once text scrolls under it.
-  private struct ComposerHeaderDivider: View {
-    let scrollEdge: ComposerScrollEdgeState
-    @Environment(\.displayScale) private var displayScale
-    var body: some View {
-      Rectangle().fill(.separator.opacity(ReadingStyle.hairlineOpacity))
-        .frame(height: 1 / max(1, displayScale))
-        .opacity(scrollEdge.scrolledUnderHeader ? 1 : 0)
-        .animation(ReadingStyle.fade, value: scrollEdge.scrolledUnderHeader)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
+    var userScrolling = false
   }
 
   /// Every second while a scheduled time can go stale; otherwise one entry, so a draft without

@@ -4,52 +4,14 @@
   import RoostIdentity
   import SwiftUI
 
-  /// Who is posting, as every editor shows it above the text: the post composer, the thread
-  /// editor and the editor for X drafts and scheduled posts share this header, so moving between
-  /// them reads as one editor. It is laid out as a post's header: the avatar at the timeline's
-  /// size and hairline, `columnSpacing` before the name, and a reply's "Replying to @x" under the
-  /// handle, where a reply in the timeline shows it.
-  struct ComposerAccountHeader: View {
-    @Environment(\.dynamicTypeSize) private var dynamicType
-    @Environment(\.readingDisplay.density) private var density
-    /// The account visible in the shell; another owner's snapshot falls back to a neutral label.
-    let account: ComposerAccount?
-    let owner: AccountRef
-    var replyingTo: Text? = nil
-    var body: some View {
-      let identity = account?.owner == owner ? account : nil
-      let layout =
-        dynamicType.isAccessibilitySize
-        ? AnyLayout(VStackLayout(alignment: .leading, spacing: ReadingStyle.columnSpacing))
-        : AnyLayout(HStackLayout(alignment: .top, spacing: ReadingLayout(density).columnSpacing))
-      layout {
-        ComposerAccountAvatar(account: account, owner: owner)
-        VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
-          Text(identity?.name ?? String(localized: "Your account")).font(ReadingStyle.name)
-            .accessibilityIdentifier("composer-account-name")
-            .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
-          if let username = identity?.username {
-            Text("@\(username)").font(ReadingStyle.metadata).foregroundStyle(.secondary)
-              .accessibilityIdentifier("composer-account-username")
-              .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
-          }
-          if let replyingTo {
-            replyingTo.font(ReadingStyle.metadata).foregroundStyle(.secondary)
-              .accessibilityIdentifier("composer-replying-to")
-          }
-        }
-      }
-    }
-  }
-
-  extension ComposerAccountHeader {
-    /// The header as the first row of a grouped list or form: on the page background, not in a
-    /// card, and on the same leading edge as the composer's header.
-    func listRow() -> some View {
-      frame(maxWidth: .infinity, alignment: .leading)
-        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
+  extension ComposerAccount {
+    /// What VoiceOver calls an editor written as `account`: every editor writes beside the
+    /// account's avatar with no name line, so the editor itself says who posts. Another owner's
+    /// snapshot names no one.
+    static func spokenLabel(_ account: ComposerAccount?, owner: AccountRef?) -> String? {
+      guard let account, let owner, account.owner == owner else { return nil }
+      if let username = account.username { return String(localized: "Posting as @\(username)") }
+      return String(localized: "Posting as \(account.name)")
     }
   }
 
@@ -99,8 +61,14 @@
     /// accessibility size, the count and text actions keep their full width on one line, and an
     /// editor whose tools would not fit folds its insert tools into one menu (the post editor does
     /// so at accessibility sizes and in compact height) rather than squeezing a label.
+    ///
+    /// The tools are one set of single-layer symbols in the label colour, and Drafts is label
+    /// text: the accent stays with the bar's primary action (Post, Reply), and a tool that can't
+    /// be used now takes the system's disabled look. The count keeps its own colours.
     func composerToolCapsule(identifier: String, morph: FloatingGlassMorph? = nil) -> some View {
-      padding(.horizontal, 12).padding(.vertical, 4)
+      tint(.primary)
+        .symbolRenderingMode(.monochrome)
+        .padding(.horizontal, 12).padding(.vertical, 4)
         // The tools are chrome: they stop growing at the first accessibility size, and a
         // long press on one shows it in the large content viewer instead.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)

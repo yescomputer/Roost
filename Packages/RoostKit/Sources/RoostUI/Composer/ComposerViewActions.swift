@@ -539,35 +539,6 @@
       }
     }
 
-    /// A reply's text, attachments and suggestions sit in the name column beside the account's
-    /// avatar, under "Replying to", the way a thread's parts do; at accessibility sizes the
-    /// header stacks, so the text keeps the whole column.
-    var replyBodyIndent: CGFloat {
-      guard isReplying, !dynamicType.isAccessibilitySize else { return 0 }
-      return ReadingStyle.avatar + ReadingLayout(display.density).columnSpacing
-    }
-    /// Short of height, the identity moves into the navigation bar while the text is edited, and
-    /// at accessibility sizes also while the post waits before sending, so the editor or the
-    /// wait's buttons keep the room.
-    var compactAccountIdentity: Bool {
-      dynamicType.isAccessibilitySize
-        ? editorFocused || model.sendDelay.showsFeedback
-        : editorFocused && verticalSizeClass == .compact
-    }
-    @ViewBuilder var compactAccountHeader: some View {
-      let identity = account?.owner == model.owner ? account : nil
-      if let username = identity?.username {
-        Text("@\(username)").font(ReadingStyle.metadata).lineLimit(1)
-          .accessibilityIdentifier("composer-account-username")
-      } else {
-        Text(identity?.name ?? String(localized: "Your account")).font(ReadingStyle.metadata)
-          .lineLimit(1)
-          .accessibilityIdentifier("composer-account-name")
-      }
-    }
-    var accountHeader: some View {
-      ComposerAccountHeader(account: account, owner: model.owner)
-    }
     /// A saved draft says so in the title's subtitle until the next edit.
     var savedSubtitle: Text? {
       model.saveState == .saved && !model.edited ? Text("Draft saved") : nil

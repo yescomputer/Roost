@@ -219,7 +219,6 @@
 
   struct UnsentEditorView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.readingAccount.composerAccount) private var account
     @Environment(\.readingDisplay) private var display
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let model: UnsentPostsModel
@@ -381,17 +380,16 @@
         }
       }.accessibilityIdentifier("unsent-editor")
     }
-    /// The post editor's container: who is posting, the text in its editor, then the send time,
-    /// options and an X thread's parts, each with its avatar and the conversation line.
+    /// The post editor's container: the text beside the avatar of who is posting, then the
+    /// send time, options and an X thread's parts, each with its avatar and the conversation
+    /// line.
     private var editorContent: some View {
       VStack(alignment: .leading, spacing: ReadingLayout(display.density).moduleSpacing) {
         if content.thread != nil {
           VStack(alignment: .leading, spacing: 0) {
-            ComposerThreadColumn(owner: model.owner) {
-              ComposerThreadTitle(owner: model.owner) { EmptyView() }
-                .accessibilityLabel(Text("Part \(1)"))
-              rootText
-            }
+            ComposerThreadColumn(owner: model.owner) { rootText }
+              .accessibilityElement(children: .contain)
+              .accessibilityLabel(Text("Part \(1)"))
             if let parts = content.thread {
               UnsentThreadSection(
                 content: $content, partIDs: $threadPartIDs, parts: parts, owner: model.owner,
@@ -406,8 +404,7 @@
             }
           }
         } else {
-          ComposerAccountHeader(account: account, owner: model.owner)
-          rootText
+          ComposerThreadColumn(owner: model.owner, connects: false) { rootText }
         }
         notes
         if kind == .scheduled { sendTime }
@@ -424,6 +421,7 @@
         text: Binding(
           get: { content.text ?? "" }, set: { content.fields["status"] = .string($0) }),
         identifier: "unsent-editor-text",
+        owner: model.owner,
         focusesOnAppear: post == nil && local == nil,
         focusChanged: { if $0 { focusedThreadPart = nil } }
       )

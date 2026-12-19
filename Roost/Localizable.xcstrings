@@ -16606,6 +16606,38 @@
         }
       }
     },
+    "Posting as %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posting as %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以“%@”的身份发帖"
+          }
+        }
+      }
+    },
+    "Posting as @%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posting as @%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以 @%@ 的身份发帖"
+          }
+        }
+      }
+    },
     "Posting failed before anything was sent. Your draft is kept.": {
       "localizations": {
         "en": {
@@ -20922,6 +20954,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "定时"
+          }
+        }
+      }
+    },
+    "Scheduled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scheduled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已定时"
           }
         }
       }

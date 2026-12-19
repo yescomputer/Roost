@@ -33,7 +33,7 @@
     @ViewBuilder private func parts(proxy: ScrollViewProxy) -> some View {
       ForEach(Array(zip(partIDs, parts.indices)), id: \.0) { partID, index in
         ComposerThreadColumn(owner: owner) {
-          ComposerThreadTitle(owner: owner) {
+          ComposerThreadTitle {
             Button {
               var values = content.fields["thread_tweets"]?.arrayValue ?? []
               guard values.indices.contains(index), partIDs.indices.contains(index)
@@ -54,6 +54,7 @@
             .accessibilityIdentifier("unsent-thread-remove-\(index)")
           }
           .accessibilityLabel(Text("Part \(index + 2)"))
+        } content: {
           ComposerPlainTextEditor(
             text: Binding(
               get: {
@@ -71,6 +72,7 @@
                 content.fields["thread_tweets"] = .array(values)
               }),
             identifier: "unsent-thread-text-\(index)",
+            owner: owner,
             focusesOnAppear: partID == addedPart,
             focusChanged: { focusChanged(partID, $0) }
           )

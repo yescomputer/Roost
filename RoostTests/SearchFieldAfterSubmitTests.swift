@@ -63,6 +63,7 @@ private actor SearchFieldStubImages: ImageLoading {
   var presented = false
   var selection: SearchSelection?
   var tab = 1
+  var idleRows = 1
 }
 
 /// The search tab as the shell and `SearchPage` build it: a search-role tab whose stack holds
@@ -108,7 +109,9 @@ private actor SearchFieldStubImages: ImageLoading {
           environment: MediaEnvironment(
             isExpensive: false, isConstrained: false, isLowPower: false))
       } else {
-        List { Text(verbatim: "Idle") }
+        List {
+          ForEach(0..<state.idleRows, id: \.self) { Text(verbatim: "Idle \($0)") }
+        }
       }
     }
     .animation(
@@ -125,7 +128,9 @@ private actor SearchFieldStubImages: ImageLoading {
       ReadingStyle.motion(reduced: false), value: state.presented || state.selection != nil
     )
     .stackedTimelineNavigation(query: state.selection?.query, account: account)
-    .searchable(text: $state.text, isPresented: $state.presented, prompt: "Search")
+    .searchable(
+      text: $state.text, isPresented: $state.presented, placement: SearchPage.fieldPlacement,
+      prompt: "Search")
     .toolbar {
       if state.selection != nil {
         ToolbarItem(placement: .topBarLeading) {
@@ -154,6 +159,18 @@ struct SearchFieldAfterSubmitTests {
   private func searchBar(in root: UIViewController) -> UISearchBar? {
     if let bar = root.navigationItem.searchController?.searchBar, bar.window != nil { return bar }
     for child in root.children { if let bar = searchBar(in: child) { return bar } }
+    return nil
+  }
+
+  /// The idle page's own list, not a results timeline.
+  private func idleScrollView(in view: UIView) -> UIScrollView? {
+    if let scroll = view as? UIScrollView, scroll.bounds.height > 200,
+      !(scroll.next is TimelineCollectionViewController),
+      scroll.contentSize.height > scroll.bounds.height
+    {
+      return scroll
+    }
+    for sub in view.subviews { if let found = idleScrollView(in: sub) { return found } }
     return nil
   }
 
@@ -335,5 +352,44 @@ struct SearchFieldAfterSubmitTests {
     watch.cancel()
     #expect(furthestBelowTop <= 1)
     try expectFieldShownAtTop(mounted.host, firstEntry: "entry-search-field-0")
+  }
+
+  /// An idle page long enough to scroll (many recent searches, large text) folded the system
+  /// field away; a recent search chosen then opened its results with the term out of sight
+  /// until a pull past the top (2026-12-19 walk-through).
+  @Test(.timeLimit(.minutes(1)))
+  func searchChosenAfterTheIdlePageScrolledShowsItsTermInTheField() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let query = QueryIdentity(account: owner.id, timeline: .search, filter: "SwiftUI")
+    let reader = TimelineReader(
+      store: TimelineStore(), cache: try TimelineFileCache(root: root),
+      source: SearchFieldSource([(makePosts(query: query, range: 0..<14), 0)]))
+    let state = SearchFieldHostState()
+    state.idleRows = 60
+    let mounted = try await mount(state, reader: reader)
+    defer { mounted.unmount() }
+
+    let idle = try #require(idleScrollView(in: mounted.window))
+    for step in 1...8 {
+      idle.setContentOffset(
+        CGPoint(x: 0, y: -idle.adjustedContentInset.top + CGFloat(step) * 60), animated: false)
+      try await nextNativeFrame()
+    }
+    for _ in 0..<12 { try await nextNativeFrame() }
+
+    // Chosen from recent searches, as `SearchPage.choose` does.
+    state.text = query.filter
+    state.selection = SearchSelection(query: query, account: owner)
+    try await waitForNativeFrame(timeout: .seconds(10)) {
+      controllers(in: mounted.host).first?.currentInput?.rows.count == 14
+    }
+    for _ in 0..<30 { try await nextNativeFrame() }
+    let bar = try #require(searchBar(in: mounted.host))
+    #expect(bar.bounds.height >= 40)
+    #expect(bar.text == query.filter)
+    let barFrame = bar.convert(bar.bounds, to: mounted.window)
+    #expect(barFrame.minY >= mounted.window.safeAreaInsets.top - 0.5)
+    #expect(bar.alpha > 0.99 && !bar.isHidden)
   }
 }

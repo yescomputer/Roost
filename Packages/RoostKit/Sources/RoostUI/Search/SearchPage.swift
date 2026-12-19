@@ -57,6 +57,16 @@ struct SearchPage: View {
       .primaryAction
     #endif
   }
+  /// The system field in its usual place under the title, kept open: a search chosen from
+  /// recent searches, suggestions, a trend or a link opens with its term in view, even after
+  /// the idle page had scrolled the field away.
+  static var fieldPlacement: SearchFieldPlacement {
+    #if os(iOS)
+      .navigationBarDrawer(displayMode: .always)
+    #else
+      .automatic
+    #endif
+  }
   private static var endSearchPlacement: ToolbarItemPlacement {
     #if os(iOS)
       .topBarLeading
@@ -134,7 +144,9 @@ struct SearchPage: View {
     .stackedTimelineNavigation(
       query: unsupportedFilter ? nil : model.selection?.query, account: account
     )
-    .searchable(text: $text, isPresented: $searchPresented, prompt: "Search")
+    .searchable(
+      text: $text, isPresented: $searchPresented, placement: Self.fieldPlacement,
+      prompt: "Search")
     .toolbar {
       // The field names the submitted query, so ending the search sits in the bar instead of
       // a row of its own above the results: the system close mark, where a sheet's close

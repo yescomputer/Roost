@@ -153,7 +153,9 @@ public actor TimelineProjector {
         TimelineEntryRow(
           id: entry.id, pinned: entry.pinned, children: children, occurrences: [],
           unread: snapshot.state.unreadEntries[entry.id.entryID], purpose: entry.purpose,
-          moduleTitle: entry.moduleTitle, connectsPeople: entry.connectsPeople,
+          moduleTitle: ListDirectoryModuleTitle.shown(
+            entry.moduleTitle, query: snapshot.state.query),
+          connectsPeople: entry.connectsPeople,
           preservesContext: isModule(entry),
           windowGaps: projectedGaps(
             snapshot.state.windowGaps[entry.id.entryID] ?? [], entry: entry, children: children)))
@@ -299,7 +301,9 @@ public actor TimelineProjector {
     return TimelineEntryRow(
       id: entry.id, pinned: entry.pinned, children: children, occurrences: visible,
       unread: snapshot.state.unreadEntries[entry.id.entryID], purpose: entry.purpose,
-      moduleTitle: entry.moduleTitle, connectsPeople: entry.connectsPeople,
+      moduleTitle: ListDirectoryModuleTitle.shown(
+        entry.moduleTitle, query: snapshot.state.query),
+      connectsPeople: entry.connectsPeople,
       preservesContext: isModule(entry),
       windowGaps: projectedGaps(
         snapshot.state.windowGaps[entry.id.entryID] ?? [], entry: entry, children: children))

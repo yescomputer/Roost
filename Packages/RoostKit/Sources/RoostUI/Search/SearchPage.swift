@@ -146,7 +146,8 @@ struct SearchPage: View {
     )
     .searchable(
       text: $text, isPresented: $searchPresented, placement: Self.fieldPlacement,
-      prompt: "Search")
+      prompt: "Search"
+    )
     .toolbar {
       // The field names the submitted query, so ending the search sits in the bar instead of
       // a row of its own above the results: the system close mark, where a sheet's close

@@ -130,7 +130,8 @@ private actor SearchFieldStubImages: ImageLoading {
     .stackedTimelineNavigation(query: state.selection?.query, account: account)
     .searchable(
       text: $state.text, isPresented: $state.presented, placement: SearchPage.fieldPlacement,
-      prompt: "Search")
+      prompt: "Search"
+    )
     .toolbar {
       if state.selection != nil {
         ToolbarItem(placement: .topBarLeading) {

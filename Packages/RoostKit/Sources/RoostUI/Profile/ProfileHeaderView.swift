@@ -258,7 +258,7 @@ struct ProfileHeaderView: View {
       } label: {
         EntityActionIcon(title: "Message", systemImage: "envelope")
       }
-      .buttonStyle(.bordered).minimumTapTarget(alignment: edge)
+      .quietCapsuleAction().minimumTapTarget(alignment: edge)
       .accessibilityIdentifier("profile-message")
     }
   }
@@ -267,9 +267,10 @@ struct ProfileHeaderView: View {
     if user.id.userID == owner.id.userID, user.available,
       let username = user.username, let profileEditor
     {
-      // Editing is the reader's own tool, not a call to action: a plain bordered button.
+      // Editing is the reader's own tool, not a call to action: a bordered button in the label
+      // colour.
       Button("Edit profile") { editing = true }
-        .buttonStyle(.bordered).minimumTapTarget(alignment: edge)
+        .quietCapsuleAction().minimumTapTarget(alignment: edge)
         .accessibilityIdentifier("profile-edit")
         .sheet(isPresented: $editing) {
           ProfileEditorView(

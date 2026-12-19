@@ -141,7 +141,8 @@ struct SearchPage: View {
       // goes, so no title capsule crowds the account picture or pushes the title aside.
       if model.selection != nil, !unsupportedFilter, initialQuery == nil {
         ToolbarItem(placement: Self.endSearchPlacement) {
-          Button(role: .close, action: endSearch)
+          // Not a confirming or composing action, so not the accent (D32).
+          Button(role: .close, action: endSearch).secondaryToolbarTool()
             .accessibilityLabel(Text("End search"))
             .accessibilityIdentifier("search-end")
         }

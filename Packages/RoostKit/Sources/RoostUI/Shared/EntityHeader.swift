@@ -311,7 +311,8 @@ struct EntityActionIcon: View {
   }
 }
 
-/// A header's More menu: the ellipsis in a bordered capsule like its siblings. A menu takes taps
+/// A header's More menu: the ellipsis in a bordered capsule in the label colour, like its
+/// siblings that are not the page's main action (`quietCapsuleAction()`). A menu takes taps
 /// only inside its own frame, so the 44 pt target is the label and the capsule within it is a
 /// system bordered button shown for its look, not tapped.
 struct EntityMoreMenu<Content: View>: View {
@@ -326,7 +327,7 @@ struct EntityMoreMenu<Content: View>: View {
       } label: {
         EntityActionIcon(title: "More", systemImage: "ellipsis")
       }
-      .buttonStyle(.bordered).allowsHitTesting(false).accessibilityHidden(true)
+      .quietCapsuleAction().allowsHitTesting(false).accessibilityHidden(true)
       .minimumTapTarget(alignment: alignment)
     }
     .buttonStyle(.plain).accessibilityLabel(Text("More"))

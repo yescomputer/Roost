@@ -254,14 +254,13 @@
     let locale: Locale
     let galleryItem: GalleryItem?
     let refreshAction: RefreshAction?
-    let extraTopInsetHeight: CGFloat
     let topStatusInsetHeight: CGFloat
     let bottomStatusInsetHeight: CGFloat
     /// Floating glass over the bottom (the new-posts capsule): it takes safe area so the last
     /// row clears it, but the rows scroll on behind it with the soft edge.
     let bottomFloatingInsetHeight: CGFloat
     let initialFallbackAnchor: ViewportAnchor?
-    let homeStripBridge: HomeStripBridge?
+    let homeActiveListBridge: HomeActiveListBridge?
     let scrollRequest: TimelineListScrollRequest?
     let articlePositions: ArticleReadingPositionStore?
     let onGalleryDismissed: @MainActor (UUID) -> Void
@@ -318,11 +317,9 @@
     let managedConversationRoot: PostIdentity?
     let pollPostRefresh: PollPostRefreshAction
     let replyOrderToken: String
-    let extraTopInsetHeight: CGFloat
-    let bottomStatusInsetHeight: CGFloat
     let bottomFloatingInsetHeight: CGFloat
     let initialFallbackAnchor: ViewportAnchor?
-    let homeStripBridge: HomeStripBridge?
+    let homeActiveListBridge: HomeActiveListBridge?
     let scrollRequest: TimelineListScrollRequest?
     let articlePositions: ArticleReadingPositionStore?
     let galleryItem: GalleryItem?
@@ -406,13 +403,12 @@
         locale: context.environment.locale,
         galleryItem: galleryItem,
         refreshAction: context.environment.refresh,
-        extraTopInsetHeight: extraTopInsetHeight,
         // The page's own status bars and the segments or bars of the page holding it.
         topStatusInsetHeight: pageBars.top,
-        bottomStatusInsetHeight: bottomStatusInsetHeight + pageBars.bottom,
+        bottomStatusInsetHeight: pageBars.bottom,
         bottomFloatingInsetHeight: bottomFloatingInsetHeight,
         initialFallbackAnchor: initialFallbackAnchor,
-        homeStripBridge: homeStripBridge,
+        homeActiveListBridge: homeActiveListBridge,
         scrollRequest: scrollRequest,
         articlePositions: articlePositions,
         onGalleryDismissed: onGalleryDismissed,

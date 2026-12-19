@@ -1,17 +1,18 @@
 import SwiftUI
 
 /// Where Liquid Glass goes, and where it does not:
-/// - Glass: what floats over the content without scrolling with it. The Home strip, the
-///   composer's tools, the send countdown card, the @ suggestions, the bottom notice cards
-///   (`floatingNoticeCard()`), the new-posts capsule, the reading status capsule and the gallery's
-///   controls; and the controls laid over media, even in a row (play, ALT, retry), as
-///   `.overMedia`. Buttons in the full-screen gallery pass `interactive`; controls inside timeline
-///   rows keep the glass still, in SwiftUI and UIKit alike (`OverMediaGlassBackdrop`). A notice
-///   card over photos or video, as in the gallery, takes `.overMedia` too (its `glass:`).
+/// - Glass: what floats over the content without scrolling with it. Home's timelines capsule in
+///   the navigation bar, a strip of choices over a page (`FeedStrip`), the composer's tools, the
+///   send countdown card, the @ suggestions, the bottom notice cards (`floatingNoticeCard()`),
+///   the new-posts capsule, the reading status capsule and the gallery's controls; and the
+///   controls laid over media, even in a row (play, ALT, retry), as `.overMedia`. Buttons in the
+///   full-screen gallery pass `interactive`; controls inside timeline rows keep the glass still,
+///   in SwiftUI and UIKit alike (`OverMediaGlassBackdrop`). A notice card over photos or video,
+///   as in the gallery, takes `.overMedia` too (its `glass:`).
 /// - No material at all: bars fixed over a page's top or bottom edge. They are `PageStatusBar`s in
 ///   `pageStatusBars`, a `safeAreaBar` whose content scrolls under them behind the system's scroll
 ///   edge effect; the UIKit lists get the same edge through their additional safe area and
-///   `UIScrollEdgeElementContainerInteraction` (the Home strip, pinned section controls).
+///   `UIScrollEdgeElementContainerInteraction` (pinned section controls).
 /// - Plain: rows, cards and passive badges that scroll with the content. A video's length, "1/4"
 ///   and "+2" keep the dark `mediaBadgeLabel()`; only what acts when tapped turns to glass.
 enum FloatingGlass {

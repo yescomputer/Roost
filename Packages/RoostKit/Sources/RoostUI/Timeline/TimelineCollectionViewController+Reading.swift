@@ -81,9 +81,9 @@
         collectionView.topEdgeEffect.style = desiredEdgeStyle
       }
 
-      if homeStripBridge !== input.homeStripBridge {
-        homeStripBridge?.unbindController(self)
-        homeStripBridge = input.homeStripBridge
+      if homeActiveListBridge !== input.homeActiveListBridge {
+        homeActiveListBridge?.unbindController(self)
+        homeActiveListBridge = input.homeActiveListBridge
       }
 
       let activeRowState = input.environment.postContext.rowState
@@ -114,7 +114,7 @@
       }
 
       if hiddenFromAccessibility {
-        homeStripBridge?.unbindController(self)
+        homeActiveListBridge?.unbindController(self)
         if collectionView.superview != nil, pendingDetachTask == nil {
           if collectionView.refreshControl?.isRefreshing == true {
             collectionView.refreshControl?.endRefreshing()
@@ -155,7 +155,7 @@
             view.layoutIfNeeded()
           }
         }
-        homeStripBridge?.bindActiveController(self)
+        homeActiveListBridge?.bindActiveController(self)
       }
 
       let hiddenNow = hiddenFromAccessibility && pendingDetachTask == nil

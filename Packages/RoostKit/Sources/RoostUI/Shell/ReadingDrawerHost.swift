@@ -251,7 +251,7 @@ nonisolated package enum ReadingDrawerLayout {
         enabled()
       }
 
-      /// A horizontal list starting at the edge, such as Home's timeline strip, scrolls only
+      /// A horizontal list starting at the edge, such as a page's strip of choices, scrolls only
       /// once the edge has let the touch go.
       func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,

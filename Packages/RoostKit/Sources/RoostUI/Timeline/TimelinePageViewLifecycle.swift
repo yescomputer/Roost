@@ -368,7 +368,8 @@ extension TimelinePageView {
       hasContent: !rows.isEmpty || model.isSearchingLoadedPosts || hasPreheatedOffline,
       offline: !networkSatisfied || refreshFailure == .offline,
       saved: model.cacheState == .stale || model.cacheState == .entityOnly,
-      failed: sessionRecovery != nil || (statusFailure != nil && statusFailure != .offline))
+      failed: sessionRecovery != nil || (statusFailure != nil && statusFailure != .offline),
+      titleShown: navigationTitleShown)
   }
 
   /// One subtitle modifier for every status so toggling "Showing cached content" never changes the

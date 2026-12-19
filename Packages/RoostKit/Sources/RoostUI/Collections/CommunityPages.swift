@@ -163,7 +163,7 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
     }
 
     /// X's topics for Explore; All shows every community's popular posts. A row of choices
-    /// floating over the page is the Home feeds' strip, in the same glass capsules.
+    /// floating over the page is a `FeedStrip`, in glass capsules.
     private var topicChips: some View {
       let names: [TopicTimelineSummary] =
         topics.owns(query: topicQuery, account: account)

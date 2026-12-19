@@ -180,7 +180,7 @@
       return nil
     }
   }
-  /// The home timeline, or a pinned list or community chosen in the strip above it. Choosing an
+  /// The home timeline, or a pinned list or community chosen in the navigation bar. Choosing an
   /// order saves it for the account; a pinned choice lasts while the scene and the pin do.
   struct HomeTimelinePage: View {
     private struct RetentionSyncKey: Equatable {
@@ -195,13 +195,9 @@
     @Environment(\.timelinePageVisible) private var active
     @Environment(\.socialActions.listManagement) private var listManagement
     @State private var showingTopics = false
-    @State private var stripHeight: CGFloat = 0
     @State private var retention: HomeSegmentRetentionPolicy
-    @State private var stripBridge = HomeStripBridge()
+    @State private var activeList = HomeActiveListBridge()
     @State private var keyboardSelection = ReadingKeyboardSelection()
-    /// A title's capsule: its line of text and 6 pt above and below.
-    @ScaledMetric(relativeTo: .subheadline) private var titleLine: CGFloat = 18
-    private var toolDiameter: CGFloat { titleLine + 12 }
     let account: AccountRef
     let reader: TimelineReader
     let images: any ImageLoading
@@ -304,17 +300,14 @@
     }
 
     var body: some View {
-      feedWithStrip
-        .stackedTimelineNavigation(
-          query: activeNavigationQuery,
-          account: account,
-          titleMenuAction: hiddenTopicsMenuAction
-        )
+      feedWithTimelines
+        // The post types and Hidden topics are in the timeline options, not a title menu.
+        .stackedTimelineNavigation(query: nil, account: account)
         .environment(\.readingKeyboardSelection, keyboardSelection)
         .onChange(of: retentionSyncKey, initial: true) { old, new in
           if old.account == new.account, let previous = old.selected, previous != new.selected {
             retention.recordAnchor(
-              stripBridge.currentActiveAnchor(), for: previous, account: old.account)
+              activeList.currentActiveAnchor(), for: previous, account: old.account)
           }
           _ = retention.synchronize(
             account: new.account,
@@ -349,75 +342,43 @@
         }
     }
 
-    /// The strip floats over the timeline inside a UIKit container carrying
-    /// `UIScrollEdgeElementContainerInteraction` for the active list's hard top edge, while its
-    /// measured height is forwarded into the active controller's additional safe area.
-    private var feedWithStrip: some View {
-      feed
-        .safeAreaInset(edge: .top, spacing: 0) {
-          HomeStripHostRepresentable(bridge: stripBridge, content: strip)
-            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
-              let next = HomeScrollControllerMetrics.sanitizedInsetHeight(height)
-              if abs(stripHeight - next) > 0.5 {
-                stripHeight = next
-              }
-              stripBridge.updateStripHeight(next)
-            }
-          // With the bars hidden while reading, the strip is the top edge on its own: its host
-          // joins the list's top scroll edge effect, so it needs no material or separator.
+    /// Home's timelines take the navigation bar's middle, where other pages have their title;
+    /// the lists start under the bar like any page's. At accessibility sizes the bar keeps its
+    /// title and the timelines are a row fixed over the page. Both are always applied, so a
+    /// change of text size keeps the timelines' lists.
+    private var feedWithTimelines: some View {
+      let options = HomeTimelineOptions(
+        query: activeNavigationQuery, account: account, action: hiddenTopicsMenuAction,
+        manage: manage)
+      let reselect = { navigation.reselect(.home) }
+      let accessible = dynamicType.isAccessibilitySize
+      return
+        feedWithNotice
+        .pageStatusBars(edge: .top) {
+          if accessible {
+            HomeAccessibleFeedRow(
+              feeds: feeds, selection: selection, reselect: reselect, options: options)
+          }
         }
+        .toolbar {
+          if !accessible {
+            ToolbarItem(placement: .principal) {
+              HomeFeedBar(
+                feeds: feeds, selection: selection, reselect: reselect, options: options)
+            }
+            // The row draws its own capsule, so the bar adds no glass behind it (the iOS 27
+            // Simulator gives the bar's middle none; hidden here so no version groups it).
+            .sharedBackgroundVisibility(.hidden)
+          }
+        }
+    }
+
+    private var feedWithNotice: some View {
+      feed
         // The scene's one bottom notice host shows the topic fallback notice, after any
         // newer notice, so two banners never stack.
         .preference(
           key: HomeTopicFallbackNoticeKey.self, value: activeResolution.usesTopicFallback)
-    }
-
-    private var strip: some View {
-      HStack(spacing: 0) {
-        if dynamicType.isAccessibilitySize, feeds.count == 1, let feed = feeds.first {
-          Button {
-            navigation.reselect(.home)
-          } label: {
-            feed.title.frame(
-              maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading
-            )
-            .contentShape(Rectangle())
-            .padding(.horizontal, ReadingStyle.pageInset)
-            .padding(.vertical, 6)
-          }.accessibilityIdentifier(feed.identifier)
-        } else if dynamicType.isAccessibilitySize {
-          Menu {
-            Picker("Home timeline", selection: selection) {
-              ForEach(feeds) { feed in feed.title.tag(feed.id) }
-            }
-          } label: {
-            HStack {
-              feeds.first { $0.id == selection.wrappedValue }?.title
-              Image(systemName: "chevron.down")
-            }.frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
-              .contentShape(Rectangle())
-              .padding(.horizontal, ReadingStyle.pageInset)
-              .padding(.vertical, 6)
-          }.accessibilityIdentifier("home-feed-accessible-menu")
-        } else {
-          FeedStrip(
-            items: feeds, selection: selection,
-            selectedAction: { _ in navigation.reselect(.home) })
-        }
-        // The strip's one tool is a glass circle as tall as the titles' capsules, inside a 44 pt
-        // target. Its edge sits on the page's margin, under the bar's compose button and over
-        // the rows' menus; what a timeline hides lives in its title menu.
-        Button(action: manage) {
-          Label("Add timeline", systemImage: "plus").labelStyle(.iconOnly)
-            .font(.subheadline.weight(.semibold))
-            .frame(width: toolDiameter, height: toolDiameter)
-            .floatingGlass(in: Circle(), interactive: true)
-            .minimumTapTarget()
-        }
-        .buttonStyle(.plain).foregroundStyle(.primary)
-        .accessibilityIdentifier("home-manage-timelines")
-        .padding(.trailing, max(0, ReadingStyle.pageInset - max(0, 44 - toolDiameter) / 2))
-      }
     }
 
     private var feed: some View {
@@ -440,12 +401,12 @@
             environment: mediaEnvironment, seen: seen
           )
           .ownsNavigationChrome(false)
-          .extraSafeAreaInsets(top: stripHeight)
-          .hardTopScrollEdge(true)
+          // With the timelines in its place, the bar shows no title or subtitle.
+          .navigationTitleShown(dynamicType.isAccessibilitySize)
           .initialViewportFallback(
             retention.savedAnchor(for: entry.instance.feed, account: account)
           )
-          .homeStripBridge(stripBridge)
+          .homeActiveListBridge(activeList)
           .environment(\.timelinePageVisible, active && isSelected)
           .keptPage(selected: isSelected)
         }
@@ -467,18 +428,26 @@
     }
 
     private var feeds: [FeedStrip<HomeFeed>.Item] {
-      let orders = preferences.canWrite(.homeSort, owner: account)
+      Self.feedItems(
+        pinned: pinned, hidesForYou: hidesForYou,
+        choosesOrder: preferences.canWrite(.homeSort, owner: account))
+    }
+
+    /// For You and Following (unless For You is hidden), then the pinned timelines. The bar
+    /// shows the two built-in ones by shorter names; menus, settings and VoiceOver keep the full
+    /// ones.
+    static func feedItems(
+      pinned: [PinnedTimelineItem], hidesForYou: Bool, choosesOrder: Bool
+    ) -> [FeedStrip<HomeFeed>.Item] {
       let home: [FeedStrip<HomeFeed>.Item] = [
         .init(
           id: .home(.ranked), title: Text("For You"), identifier: "home-feed-ranked",
-          enabled: orders),
+          enabled: choosesOrder, barTitle: Text("For You (Home bar)")),
         .init(
           id: .home(.latest), title: Text("Following"), identifier: "home-feed-latest",
-          enabled: orders),
+          enabled: choosesOrder, barTitle: Text("Following (Home bar)")),
       ]
-      return home.filter {
-        !hidesForYou || $0.id != .home(.ranked)
-      }
+      return home.filter { !hidesForYou || $0.id != .home(.ranked) }
         + pinned.map {
           .init(id: .pinned($0.id), title: Text(verbatim: $0.title), identifier: "home-feed-pinned")
         }
@@ -491,7 +460,7 @@
           let previous = selectedFeed
           if previous != feed {
             retention.recordAnchor(
-              stripBridge.currentActiveAnchor(), for: previous, account: account)
+              activeList.currentActiveAnchor(), for: previous, account: account)
           }
           switch feed {
           case .home(let sort):

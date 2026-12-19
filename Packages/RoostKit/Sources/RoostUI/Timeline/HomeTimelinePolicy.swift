@@ -222,8 +222,7 @@ nonisolated enum HomeReselectionCommand: Equatable, Sendable {
   }
 }
 
-/// Pure inset and top-threshold calculations shared between Home's strip container and the
-/// collection controller.
+/// Pure inset and top-threshold calculations for the collection controller.
 nonisolated enum HomeScrollControllerMetrics {
   static func isAtTop(contentOffsetY: CGFloat, adjustedTopInset: CGFloat) -> Bool {
     guard contentOffsetY.isFinite, adjustedTopInset.isFinite else { return true }
@@ -233,12 +232,5 @@ nonisolated enum HomeScrollControllerMetrics {
   static func sanitizedInsetHeight(_ height: CGFloat) -> CGFloat {
     guard height.isFinite, height > 0.5 else { return 0 }
     return height
-  }
-
-  static func combinedTopAdditionalInset(
-    extraTop: CGFloat, statusBars: CGFloat, typeControls: CGFloat
-  ) -> CGFloat {
-    sanitizedInsetHeight(extraTop) + sanitizedInsetHeight(statusBars)
-      + sanitizedInsetHeight(typeControls)
   }
 }

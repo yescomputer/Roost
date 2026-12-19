@@ -10,35 +10,23 @@
   extension TimelineCollectionViewController {
     // MARK: - Top Status Safe Area, Short-Thread Trailing Space & Trait/Width Changes
 
-    func applyExtraTopInsetHeight(_ next: CGFloat) {
-      applyAdditionalSafeAreaInsets(
-        extraTop: next,
-        topStatus: topStatusInsetHeight,
-        bottomStatus: bottomStatusInsetHeight,
-        bottomFloating: bottomFloatingInsetHeight)
-    }
-
-    /// The bars over the list (the page's status bars, the strip, the new-posts capsule) as
+    /// The bars over the list (the page's status bars and segments, the new-posts capsule) as
     /// additional safe area. Status bars fixed over the bottom edge make it hard; floating glass
     /// only takes room. A bar that comes or goes while the list rests moves the list with the
     /// same motion SwiftUI gives the bar, rather than the bar sliding in over a list that has
     /// already jumped; during a scroll, a restore or before the list shows, it applies at once.
     func applyAdditionalSafeAreaInsets(
-      extraTop: CGFloat, topStatus: CGFloat, bottomStatus: CGFloat, bottomFloating: CGFloat
+      topStatus: CGFloat, bottomStatus: CGFloat, bottomFloating: CGFloat
     ) {
-      let nextExtraTop = HomeScrollControllerMetrics.sanitizedInsetHeight(extraTop)
       let nextTopStatus = HomeScrollControllerMetrics.sanitizedInsetHeight(topStatus)
       let nextBottom = HomeScrollControllerMetrics.sanitizedInsetHeight(bottomStatus)
       let nextFloating = HomeScrollControllerMetrics.sanitizedInsetHeight(bottomFloating)
-      let oldTotalTop = extraTopInsetHeight + topStatusInsetHeight
-      let newTotalTop = nextExtraTop + nextTopStatus
-      let topChanged = abs(newTotalTop - oldTotalTop) > 0.5
+      let topChanged = abs(nextTopStatus - topStatusInsetHeight) > 0.5
       let bottomChanged =
         abs(nextBottom - bottomStatusInsetHeight) > 0.5
         || abs(nextFloating - bottomFloatingInsetHeight) > 0.5
       guard topChanged || bottomChanged else { return }
 
-      extraTopInsetHeight = nextExtraTop
       topStatusInsetHeight = nextTopStatus
       bottomStatusInsetHeight = nextBottom
       bottomFloatingInsetHeight = nextFloating
@@ -49,7 +37,7 @@
         && scrollPhase == .idle && !restoreStateMachine.isUserInteracting
         && !pendingAnimatedScrollToTop && !(unsafe UIAccessibility.isReduceMotionEnabled)
       let apply = { [self] in
-        additionalSafeAreaInsets.top = newTotalTop
+        additionalSafeAreaInsets.top = nextTopStatus
         additionalSafeAreaInsets.bottom = nextBottom + nextFloating
         guard isViewLoaded else { return }
         view.layoutIfNeeded()

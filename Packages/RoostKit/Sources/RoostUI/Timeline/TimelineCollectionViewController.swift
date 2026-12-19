@@ -43,7 +43,6 @@
     var paginationTrigger = TimelinePaginationTrigger()
     var scrollPhase: ScrollPhase = .idle
     var shortThreadTrailingInset: CGFloat = 0
-    var extraTopInsetHeight: CGFloat = 0
     var topStatusInsetHeight: CGFloat = 0
     var bottomStatusInsetHeight: CGFloat = 0
     var bottomFloatingInsetHeight: CGFloat = 0
@@ -91,7 +90,7 @@
     /// A page another kept page replaced stays on screen while SwiftUI fades it out
     /// (`keptPage`), then leaves the window; this is that wait.
     var pendingDetachTask: Task<Void, Never>?
-    weak var homeStripBridge: HomeStripBridge?
+    weak var homeActiveListBridge: HomeActiveListBridge?
     weak var boundRowState: TimelineRowStateStore?
     let inlinePlaybackCoordinator = TimelineInlinePlaybackCoordinator()
     let imagePrefetcher = TimelineImagePrefetcher()
@@ -141,7 +140,7 @@
       galleryZoomRegistry.removeAll()
       actionButtonPool.close()
       endDisplayForAllVisibleCells()
-      homeStripBridge?.unbindController(self)
+      homeActiveListBridge?.unbindController(self)
       boundRowState?.onItemLayoutStateChanged = nil
       boundRowState?.onReaderContentChanged = nil
       settleViewportIntoModelForDetachOrTeardown()
@@ -315,8 +314,8 @@
       galleryZoomRegistry.removeAll()
       actionButtonPool.close()
       endDisplayForAllVisibleCells()
-      homeStripBridge?.unbindController(self)
-      homeStripBridge = nil
+      homeActiveListBridge?.unbindController(self)
+      homeActiveListBridge = nil
       boundRowState?.onItemLayoutStateChanged = nil
       boundRowState?.onReaderContentChanged = nil
       boundRowState = nil
@@ -485,10 +484,7 @@
         handleBecameInactive()
       }
 
-      let resolvedExtraTop = max(
-        input.extraTopInsetHeight, input.homeStripBridge?.stripHeight ?? 0)
       applyAdditionalSafeAreaInsets(
-        extraTop: resolvedExtraTop,
         topStatus: input.topStatusInsetHeight,
         bottomStatus: input.bottomStatusInsetHeight,
         bottomFloating: input.bottomFloatingInsetHeight)

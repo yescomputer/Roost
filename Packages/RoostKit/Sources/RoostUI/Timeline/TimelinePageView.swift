@@ -49,17 +49,14 @@ public struct TimelinePageView: View {
   /// Optional sibling page model (e.g. a profile's Posts model) providing the entity title when
   /// a secondary section displays a borrowed header.
   var fallbackEntityTitleModel: TimelinePageModel?
-  /// Additional top safe-area inset owned by an enclosing container (such as Home's feed strip).
-  var extraTopInsetHeight: CGFloat = 0
-  /// Additional bottom safe-area inset owned by an enclosing container (such as Home's topic notice).
-  var extraBottomInsetHeight: CGFloat = 0
-  /// Uses UIKit's `.hard` top scroll edge effect so content never bleeds through an overlaid strip.
-  var usesHardTopScrollEdge = false
+  /// Whether the navigation bar shows the page's title, and with it the "Showing cached
+  /// content" subtitle; Home's bar shows its timelines instead, so that notice takes the top bar.
+  var navigationTitleShown = true
   /// Optional fallback anchor restored on first display when an evicted segment reopens.
   var initialFallbackAnchor: ViewportAnchor?
   #if canImport(UIKit)
-    /// Coordinates Home's floating strip scroll-edge interaction and height with the active list.
-    var homeStripBridge: HomeStripBridge?
+    /// Tells Home which of its kept timelines is showing, for the reading position it keeps.
+    var homeActiveListBridge: HomeActiveListBridge?
   #endif
   /// The page's own action, after the post types in its title menu.
   var titleMenuActionItem: TimelineTitleMenuAction?
@@ -193,15 +190,9 @@ public struct TimelinePageView: View {
     page.fallbackEntityTitleModel = model
     return page
   }
-  func extraSafeAreaInsets(top: CGFloat = 0, bottom: CGFloat = 0) -> Self {
+  func navigationTitleShown(_ shown: Bool) -> Self {
     var page = self
-    page.extraTopInsetHeight = top
-    page.extraBottomInsetHeight = bottom
-    return page
-  }
-  func hardTopScrollEdge(_ enabled: Bool = true) -> Self {
-    var page = self
-    page.usesHardTopScrollEdge = enabled
+    page.navigationTitleShown = shown
     return page
   }
   func initialViewportFallback(_ anchor: ViewportAnchor?) -> Self {
@@ -210,9 +201,9 @@ public struct TimelinePageView: View {
     return page
   }
   #if canImport(UIKit)
-    func homeStripBridge(_ bridge: HomeStripBridge?) -> Self {
+    func homeActiveListBridge(_ bridge: HomeActiveListBridge?) -> Self {
       var page = self
-      page.homeStripBridge = bridge
+      page.homeActiveListBridge = bridge
       return page
     }
   #endif
@@ -696,6 +687,8 @@ nonisolated struct TimelineReadingStatusInputs: Equatable, Sendable {
   let offline: Bool
   let saved: Bool
   let failed: Bool
+  /// The bar shows the page's title at all (Home's shows its timelines instead).
+  var titleShown = true
   @MainActor func placement(
     supportsChrome: Bool, exposureIsActive: Bool, reduceMotion: Bool,
     surface: TimelineScrollSurfaceState
@@ -703,7 +696,8 @@ nonisolated struct TimelineReadingStatusInputs: Equatable, Sendable {
     // Only a passive stale-cache notice switches between subtitle and top bar when the title
     // hides; short-circuit before reading `surface.chromeHidden` for fresh online timelines.
     let titleHidden =
-      (hasContent && saved && !offline && !failed && supportsChrome && exposureIsActive
+      !titleShown
+      || (hasContent && saved && !offline && !failed && supportsChrome && exposureIsActive
         && !reduceMotion) && surface.chromeHidden
     return .resolve(
       hasContent: hasContent, offline: offline, saved: saved, failed: failed,

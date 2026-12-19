@@ -6,7 +6,7 @@ import SwiftUI
 
 extension View {
   /// For a scroll view that is not the page's reading, such as the account drawer or Home's
-  /// strip: a tap on the status bar scrolls the page's list instead. On iPhone the tap scrolls
+  /// timelines: a tap on the status bar scrolls the page's list instead. On iPhone the tap scrolls
   /// nothing while more than one scroll view on screen takes it, and SwiftUI has no
   /// `scrollsToTop`; put this on the scroll view's content.
   func leavesStatusBarTapToPage() -> some View {

@@ -1293,22 +1293,6 @@
         }
       }
     },
-    "Add timeline": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add timeline"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加时间线"
-          }
-        }
-      }
-    },
     "Add to thread…": {
       "localizations": {
         "en": {
@@ -8421,6 +8405,22 @@
         }
       }
     },
+    "Following (Home bar)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Following"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关注"
+          }
+        }
+      }
+    },
     "Following couldn't be updated.": {
       "localizations": {
         "en": {
@@ -8465,6 +8465,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "为你推荐"
+          }
+        }
+      }
+    },
+    "For You (Home bar)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For You"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推荐"
           }
         }
       }
@@ -11473,6 +11489,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "管理回复"
+          }
+        }
+      }
+    },
+    "Manage timelines…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage timelines…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理时间线…"
           }
         }
       }
@@ -26722,6 +26754,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "紧凑"
+          }
+        }
+      }
+    },
+    "Timeline options": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timeline options"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时间线选项"
           }
         }
       }

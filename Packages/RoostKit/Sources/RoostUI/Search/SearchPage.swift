@@ -57,12 +57,14 @@ struct SearchPage: View {
       .primaryAction
     #endif
   }
-  /// The system field in its usual place under the title, kept open: a search chosen from
-  /// recent searches, suggestions, a trend or a link opens with its term in view, even after
-  /// the idle page had scrolled the field away.
-  static var fieldPlacement: SearchFieldPlacement {
+  /// The system field in its usual place under the title. Over results it is kept open, so a
+  /// search chosen from recent searches, suggestions, a trend or a link opens with its term in
+  /// view even after the idle page had scrolled the field away. The idle page keeps the
+  /// system's own behaviour: kept open there, the list under it gained a section's worth of
+  /// space above its first card.
+  static func fieldPlacement(showingResults: Bool) -> SearchFieldPlacement {
     #if os(iOS)
-      .navigationBarDrawer(displayMode: .always)
+      showingResults ? .navigationBarDrawer(displayMode: .always) : .automatic
     #else
       .automatic
     #endif
@@ -145,7 +147,8 @@ struct SearchPage: View {
       query: unsupportedFilter ? nil : model.selection?.query, account: account
     )
     .searchable(
-      text: $text, isPresented: $searchPresented, placement: Self.fieldPlacement,
+      text: $text, isPresented: $searchPresented,
+      placement: Self.fieldPlacement(showingResults: model.selection != nil),
       prompt: "Search"
     )
     .toolbar {

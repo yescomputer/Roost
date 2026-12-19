@@ -79,10 +79,22 @@ extension ReadingList where SelectionValue == Never {
   }
 }
 
-/// Rows of a grouped form or list; rows that set their own background keep it.
+/// Rows of a grouped form or list; rows that set their own background keep it. The system
+/// appearances get the system's grouped cell colour as a colour too: a row whose background went
+/// from none to a theme's surface stopped following later changes (on the appearance page,
+/// System → Paper → Dim kept Paper's light rows under Dim's white text).
 private struct ReadingGroupedRows: ViewModifier {
   @Environment(\.readingDisplay.groupedSurface) private var surface
-  func body(content: Content) -> some View { content.listRowBackground(surface) }
+  func body(content: Content) -> some View {
+    content.listRowBackground(surface ?? Self.systemSurface)
+  }
+  private static var systemSurface: Color {
+    #if canImport(UIKit)
+      Color(uiColor: .secondarySystemGroupedBackground)
+    #else
+      Color(nsColor: .controlBackgroundColor)
+    #endif
+  }
 }
 
 private struct ReadingGroupedBackground: ViewModifier {

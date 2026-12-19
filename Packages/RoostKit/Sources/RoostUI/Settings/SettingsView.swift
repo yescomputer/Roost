@@ -253,46 +253,35 @@ struct PreferencesStatus: View {
   }
 }
 
-/// How the app looks: its theme, its accent and which tabs its bottom bar keeps.
+/// How the app looks: its theme, its accent and which tabs its bottom bar keeps. Themes and
+/// accents are shown as what they look like and chosen with a tap; at accessibility sizes they
+/// are the two menus they were, so no name is cut.
 private struct AppearanceSettingsView: View {
   let preferences: PreferencesModel
-  @Environment(\.colorScheme) private var colorScheme
-  @Environment(\.displayScale) private var displayScale
+  @Environment(\.dynamicTypeSize) private var dynamicType
   var body: some View {
     AppearanceSettingsForm(preferences: preferences) {
-      Section {
-        Picker(
-          preferenceTitle(.appearance),
-          selection: Binding(
-            get: { preferences.appearance },
-            set: { preferences.set(.appearance, value: $0.rawValue) })
-        ) {
-          ForEach(AppAppearance.allCases, id: \.self) { appearance in
-            Text(preferenceValue(.appearance, appearance.rawValue)).tag(appearance)
+      if dynamicType.isAccessibilitySize {
+        Section {
+          AppearanceMenus(preferences: preferences)
+        }
+      } else {
+        Section {
+          AppearanceThemeCards(preferences: preferences)
+            .padding(.vertical, ReadingStyle.componentSpacing)
+        } header: {
+          Text(verbatim: preferenceTitle(.appearance))
+        }
+        Section {
+          AppearanceAccentSwatches(preferences: preferences)
+        } header: {
+          HStack(alignment: .firstTextBaseline) {
+            Text(verbatim: preferenceTitle(.accentColor))
+            Spacer(minLength: ReadingStyle.groupGap)
+            Text(verbatim: preferenceValue(.accentColor, preferences.accentColor.rawValue))
+              .foregroundStyle(.secondary)
           }
-        }.disabled(!preferences.canWrite(.appearance)).accessibilityIdentifier("setting-appearance")
-        Picker(
-          preferenceTitle(.accentColor),
-          selection: Binding(
-            get: { preferences.accentColor },
-            set: { preferences.set(.accentColor, value: $0.rawValue) })
-        ) {
-          ForEach(AccentChoice.allCases, id: \.self) { choice in
-            Label {
-              Text(preferenceValue(.accentColor, choice.rawValue))
-            } icon: {
-              accentSwatch(choice)
-            }.tag(choice)
-          }
-        } currentValueLabel: {
-          // The collapsed value sets its image flush against its text whatever the stack's
-          // spacing, so the swatch carries the inline gap a symbol beside text has elsewhere.
-          HStack(spacing: 0) {
-            accentSwatch(preferences.accentColor, trailingGap: ReadingStyle.inlineGap)
-            Text(preferenceValue(.accentColor, preferences.accentColor.rawValue))
-          }
-        }.disabled(!preferences.canWrite(.accentColor))
-          .accessibilityIdentifier("setting-accentColor")
+        }
       }
       Section {
         NavigationLink(value: AppRoute.setting(.tabBar)) {
@@ -306,6 +295,47 @@ private struct AppearanceSettingsView: View {
     }
     .navigationTitle("Appearance")
     .savingStatus(preferences.saving)
+  }
+}
+
+/// The theme and accent as two value menus (colour rule 3), for accessibility sizes.
+private struct AppearanceMenus: View {
+  let preferences: PreferencesModel
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.displayScale) private var displayScale
+  var body: some View {
+    Picker(
+      preferenceTitle(.appearance),
+      selection: Binding(
+        get: { preferences.appearance },
+        set: { preferences.set(.appearance, value: $0.rawValue) })
+    ) {
+      ForEach(AppAppearance.allCases, id: \.self) { appearance in
+        Text(preferenceValue(.appearance, appearance.rawValue)).tag(appearance)
+      }
+    }.disabled(!preferences.canWrite(.appearance)).accessibilityIdentifier("setting-appearance")
+    Picker(
+      preferenceTitle(.accentColor),
+      selection: Binding(
+        get: { preferences.accentColor },
+        set: { preferences.set(.accentColor, value: $0.rawValue) })
+    ) {
+      ForEach(AccentChoice.allCases, id: \.self) { choice in
+        Label {
+          Text(preferenceValue(.accentColor, choice.rawValue))
+        } icon: {
+          accentSwatch(choice)
+        }.tag(choice)
+      }
+    } currentValueLabel: {
+      // The collapsed value sets its image flush against its text whatever the stack's
+      // spacing, so the swatch carries the inline gap a symbol beside text has elsewhere.
+      HStack(spacing: 0) {
+        accentSwatch(preferences.accentColor, trailingGap: ReadingStyle.inlineGap)
+        Text(preferenceValue(.accentColor, preferences.accentColor.rawValue))
+      }
+    }.disabled(!preferences.canWrite(.accentColor))
+      .accessibilityIdentifier("setting-accentColor")
   }
 
   /// An accent's colour as a dot, drawn as an image so the menu keeps its colour.

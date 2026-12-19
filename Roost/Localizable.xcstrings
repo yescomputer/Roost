@@ -1533,6 +1533,22 @@
         }
       }
     },
+    "Allow %1$@ to receive text at %2$@ when selected for posts or articles. X cookies and account credentials are never sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow %1$@ to receive text at %2$@ when selected for posts or articles. X cookies and account credentials are never sent."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选作帖子或文章翻译服务时，允许 %1$@ 通过 %2$@ 接收正文。不会发送 X Cookie 或账号凭据。"
+          }
+        }
+      }
+    },
     "Allow and select": {
       "localizations": {
         "en": {
@@ -1545,6 +1561,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "允许并选择"
+          }
+        }
+      }
+    },
+    "Allow and use for articles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow and use for articles"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "允许并用于文章"
           }
         }
       }
@@ -1901,6 +1933,22 @@
         }
       }
     },
+    "Apple on this device": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple on this device"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机 Apple 翻译"
+          }
+        }
+      }
+    },
     "Applies to this video. Streaming may adjust quality to your connection.": {
       "localizations": {
         "en": {
@@ -2029,18 +2077,18 @@
         }
       }
     },
-    "Article paragraphs are sent to your selected cloud service as you read. Each paragraph may incur a charge.": {
+    "Article paragraphs are translated on this device using installed Apple languages. Missing language pairs keep the original text.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Article paragraphs are sent to your selected cloud service as you read. Each paragraph may incur a charge."
+            "value": "Article paragraphs are translated on this device using installed Apple languages. Missing language pairs keep the original text."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "阅读文章时，段落会发送到你选择的云端翻译服务，每段都可能收费。"
+            "value": "文章使用设备已安装的 Apple 翻译语言包，缺少相应语言包时保留原文。"
           }
         }
       }
@@ -2073,6 +2121,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "当前仅有文章摘要。"
+          }
+        }
+      }
+    },
+    "Article text is sent to %@ in batches as you read. Charges may apply.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Article text is sent to %@ in batches as you read. Charges may apply."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阅读时，文章正文会分批发送给 %@，可能产生费用。"
+          }
+        }
+      }
+    },
+    "Article translation is paused. Check the API key and destination authorization.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Article translation is paused. Check the API key and destination authorization."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文章翻译已暂停。请检查 API 密钥和目标地址授权。"
+          }
+        }
+      }
+    },
+    "Article translation service": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Article translation service"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文章翻译服务"
           }
         }
       }
@@ -4221,6 +4317,22 @@
         }
       }
     },
+    "Cloud services only receive text when selected for posts or articles. X credentials stay private. API keys stay in the local Keychain.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud services only receive text when selected for posts or articles. X credentials stay private. API keys stay in the local Keychain."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只有选作帖子或文章翻译服务的云端服务才会收到正文。Roost 不会发送 X 凭据，API 密钥仅存于本机钥匙串。"
+          }
+        }
+      }
+    },
     "Collapse accounts on the hardlabor.ai list": {
       "localizations": {
         "en": {
@@ -5705,6 +5817,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法切换草稿。请返回编辑器后重试。"
+          }
+        }
+      }
+    },
+    "Couldn’t save translation settings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t save translation settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存翻译设置。"
           }
         }
       }
@@ -8353,6 +8481,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "先关注一些账号"
+          }
+        }
+      }
+    },
+    "Follow post service": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow post service"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟随帖子服务"
           }
         }
       }
@@ -14353,22 +14497,6 @@
         }
       }
     },
-    "One service is active at a time with no automatic fallback. Cloud services never receive X cookies or account credentials, and API keys stay in non-sync local Keychain.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "One service is active at a time with no automatic fallback. Cloud services never receive X cookies or account credentials, and API keys stay in non-sync local Keychain."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "全局仅启用一个翻译服务，不自动跨服务回退。云端服务不会收到 X Cookie 或账号凭据，API 密钥仅保存在本机非同步钥匙串中。"
-          }
-        }
-      }
-    },
     "One word or phrase per line": {
       "localizations": {
         "en": {
@@ -16554,6 +16682,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "原文"
+          }
+        }
+      }
+    },
+    "Post translation service": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post translation service"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帖子翻译服务"
           }
         }
       }
@@ -20330,22 +20474,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "最多提前翻译下方 5 条帖子或回复及其引用帖，或 3 段文章正文。即使你没有读到这些内容，云端服务也可能收费。"
-          }
-        }
-      }
-    },
-    "Roost will send post text and, if article translation is on, article paragraphs to %1$@ using %2$@. X cookies and account credentials are never sent.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Roost will send post text and, if article translation is on, article paragraphs to %1$@ using %2$@. X cookies and account credentials are never sent."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Roost 将通过 %2$@ 向 %1$@ 发送帖子正文。开启文章翻译后，还会发送文章段落。绝不会发送 X Cookie 或账号凭据。"
           }
         }
       }
@@ -27526,22 +27654,6 @@
         }
       }
     },
-    "Translation service": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Translation service"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "翻译服务"
-          }
-        }
-      }
-    },
     "Translations are cached on this device per account, post version, language, and service configuration.": {
       "localizations": {
         "en": {
@@ -29882,22 +29994,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "仅 Wi-Fi"
-          }
-        }
-      }
-    },
-    "With X selected, article paragraphs use installed Apple translation languages. If a language is unavailable, you’ll see the original.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "With X selected, article paragraphs use installed Apple translation languages. If a language is unavailable, you’ll see the original."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选用 X 时，文章段落使用设备上已安装的 Apple 翻译语言包。语言不可用时显示原文。"
           }
         }
       }

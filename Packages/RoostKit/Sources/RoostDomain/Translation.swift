@@ -266,6 +266,7 @@ public struct PostTranslationRequest: Sendable, Equatable {
   public let textRevision: String
   public let target: String
   public let sourceText: String?
+  package var isArticle = false
   package var articleSourceLanguage: String?
   public let providerKey: String
   public let configurationFingerprint: String

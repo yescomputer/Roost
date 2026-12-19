@@ -28,11 +28,11 @@ All network requests go directly from your device without passing through any Ro
 
 With automatic translation enabled, **Translate ahead** is on by default. Roost may translate up to five upcoming posts or replies and their quoted posts, or three upcoming article paragraphs, even if you never scroll to them. You can turn off **Translate ahead** and **Article paragraphs** separately in *Settings → Translation*.
 
-With X selected, Roost sends post IDs to X. For articles, it uses installed Apple translation languages on your device and keeps the original if the language pair is unavailable. If you select an authorized cloud service, it receives the text of each post or paragraph and may charge per request. Reading history only displays matching local translations and never requests new ones.
+X receives post IDs for post translation. By default, articles follow your post service. When you use X for posts, articles use installed Apple translation languages on your device. You can also choose Apple or an authorized cloud service separately for articles. If the Apple language pair is unavailable, the original stays visible. A selected cloud service receives the corresponding text and may charge per request. Short article paragraphs may be sent together and long paragraphs may take several requests. Reading history only displays matching local translations and never requests new ones.
 
 开启自动翻译后，“提前翻译”默认开启。Roost 可能提前翻译屏幕下方最多 5 条帖子或回复及其引用帖，或接下来的 3 个文章段落，即使你最终没有读到这些内容。你可以在“设置 → 翻译”中分别关闭“提前翻译”和“文章段落”。
 
-选用 X 时，Roost 会将帖子 ID 发给 X。文章段落使用设备已安装的 Apple 翻译语言包，缺少相应语言包时保留原文。选用已授权的云端服务时，服务会收到帖子或段落正文，并可能按次收费。浏览历史只显示匹配的本地译文，不会发起新的翻译请求。
+选用 X 翻译帖子时，Roost 会将帖子 ID 发给 X。文章默认跟随帖子服务，帖子选用 X 时文章使用本机 Apple 翻译。你也可以单独为文章选择 Apple 或已授权的云端服务。缺少相应的 Apple 语言包时保留原文。选用的云端服务会收到相应正文，可能按次收费。多个短段落可能合并发送，长段落可能分多次发送。浏览历史只显示匹配的本地译文，不会发起新的翻译请求。
 
 ## 3. On-Device Data & Shared Container / 本机数据与共享容器
 

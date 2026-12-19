@@ -299,6 +299,42 @@ extension TranslationAheadTests {
     #expect(TranslationCacheKey(a) != TranslationCacheKey(b))
   }
 
+  @Test func articleSelectionIsIndependentAndRequiresAnAuthorizedDestination() async throws {
+    let service = CloudTranslationService(name: "Test", kind: .deepL)
+    let store = Cloud(service: service)
+    let model = TranslationSettingsModel(configStore: store, keyStore: store, tester: store)
+    await model.load()
+    let prefs = await preferences()
+    #expect(model.configuration.articleSelection == .followPosts)
+    #expect(await model.selectArticleService(.apple))
+    let local = try #require(AutomaticTranslationSettings(prefs, model))
+    #expect(local.articles && !local.timeline && !local.quotes && !local.replies)
+    #expect(local.articleProvider == RoostDomain.Translation.deviceArticleProvider)
+    #expect(model.configuration.selection == .cloud(service.id))
+
+    #expect(await model.select(.x))
+    #expect(await model.selectArticleService(.cloud(service.id)) == false)
+    #expect(await model.selectArticleService(.cloud(service.id), authorizing: "wrong") == false)
+    #expect(
+      await model.selectArticleService(
+        .cloud(service.id), authorizing: service.normalizedDestination))
+    let cloud = try #require(AutomaticTranslationSettings(prefs, model))
+    #expect(cloud.articles && cloud.timeline)
+    #expect(cloud.provider == RoostDomain.Translation.xProvider)
+    #expect(cloud.articleProvider == service.providerKey)
+    #expect(cloud.articleFingerprint == service.configurationFingerprint)
+    let saved = try JSONEncoder().encode(model.configuration)
+    #expect(
+      try JSONDecoder().decode(TranslationServiceConfiguration.self, from: saved)
+        == model.configuration)
+    #expect(await model.revokeAuthorization(service.id))
+    let revoked = try #require(AutomaticTranslationSettings(prefs, model))
+    #expect(!revoked.articles && revoked.timeline)
+    #expect(await model.deleteService(service.id))
+    #expect(model.configuration.articleSelection == .apple)
+    #expect(model.configuration.selection == .x)
+  }
+
   @Test func historyMatchesExactSavedTextAndNeverRequestsMissingTranslations() async throws {
     let source = Source()
     await source.release()

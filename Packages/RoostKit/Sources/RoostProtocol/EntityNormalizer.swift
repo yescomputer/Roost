@@ -387,6 +387,10 @@ extension NormalizationState {
     } else if let raw = value.at(["legacy", "user_id_str"])?.stringValue, !raw.isEmpty {
       patch.author = .value(UserIdentity(userID: raw))
     }
+    let reply = pick(value, Self.postReplyPaths)
+    patch.replyTo = field(reply, path: ["reply_to_results", "rest_id"]) {
+      $0.stringValue.flatMap { $0.isEmpty ? nil : PostIdentity(postID: $0) }
+    }
     let text = pick(
       value, WirePaths.postText)
     let revision = context.responseRevision + ":" + id.postID + ":plain"
@@ -394,11 +398,16 @@ extension NormalizationState {
       patch.content = .null
     } else if let text = text?.stringValue {
       let textPath = WirePaths.postText.first { value.at($0) != nil }
+      var replyPrefix: String?
+      if case .value = patch.replyTo, let textPath {
+        let range = value.at(Array(textPath.dropLast()) + ["display_text_range"])
+        replyPrefix = replyRecipients(in: text, displayRange: range)
+      }
       patch.content = .value(
         .plain(
           document(
             text: text, root: value, revision: revision, note: false,
-            decodesLegacyEntities: textPath == ["legacy", "full_text"])))
+            decodesLegacyEntities: textPath == ["legacy", "full_text"], replyPrefix: replyPrefix)))
     }
     let note = value.at(["note_tweet", "note_tweet_results", "result"])
     if let noteText = note?.at(["text"])?.stringValue, let note {
@@ -475,10 +484,6 @@ extension NormalizationState {
     {
       patch.repost =
         repost == .null ? .null : .value(try post(repost, depth: depth + 1, visited: next))
-    }
-    let reply = pick(value, Self.postReplyPaths)
-    patch.replyTo = field(reply, path: ["reply_to_results", "rest_id"]) {
-      $0.stringValue.flatMap { $0.isEmpty ? nil : PostIdentity(postID: $0) }
     }
     patch.replyAuthor = field(
       value.at(["legacy", "in_reply_to_user_id_str"]),

@@ -15,6 +15,7 @@ public actor SharedPostTranslator: PostTranslationPrefetching {
   private struct InFlightEntry {
     let generation: UInt64
     let task: Task<Translation, any Error>
+    var articleReaders = 0
   }
 
   /// The most recent translations, least recently used first. Behind a lock rather than the
@@ -122,7 +123,7 @@ public actor SharedPostTranslator: PostTranslationPrefetching {
 
     if !forceRefresh {
       if let existing = inFlight[key] {
-        return try await awaitResult(existing.task)
+        return try await awaitResult(existing, for: key, article: request.isArticle)
       }
       if let saved = readMemory(key), saved.applies(to: request.textRevision) {
         return saved
@@ -135,7 +136,7 @@ public actor SharedPostTranslator: PostTranslationPrefetching {
           (providerClearEpochs[request.providerKey] ?? 0) == providerBefore
         else { throw .failed }
         if let existing = inFlight[key] {
-          return try await awaitResult(existing.task)
+          return try await awaitResult(existing, for: key, article: request.isArticle)
         }
         if let saved = readMemory(key), saved.applies(to: request.textRevision) {
           return saved
@@ -158,14 +159,15 @@ public actor SharedPostTranslator: PostTranslationPrefetching {
       guard result.applies(to: request.textRevision) else { throw PostTranslationError.failed }
       return result
     }
-    inFlight[key] = InFlightEntry(generation: generation, task: task)
+    let entry = InFlightEntry(generation: generation, task: task)
+    inFlight[key] = entry
 
     defer {
       if inFlight[key]?.generation == generation {
         inFlight.removeValue(forKey: key)
       }
     }
-    let result = try await awaitResult(task)
+    let result = try await awaitResult(entry, for: key, article: request.isArticle)
     guard inFlight[key]?.generation == generation else { throw .failed }
     storeMemory(result, for: key)
     await persistentCache?.write(result, for: key)
@@ -246,17 +248,34 @@ public actor SharedPostTranslator: PostTranslationPrefetching {
     }
   }
 
-  private func awaitResult(_ task: Task<Translation, any Error>) async throws(PostTranslationError)
-    -> Translation
+  // A long paragraph can issue several requests. Stop the remaining batches when the
+  // last interested row leaves, but let a visible reader take over a prefetch.
+  private func awaitResult(_ entry: InFlightEntry, for key: TranslationCacheKey, article: Bool)
+    async throws(PostTranslationError) -> Translation
   {
+    if article { inFlight[key]?.articleReaders += 1 }
     do {
-      let value = try await task.value
-      guard !task.isCancelled else { throw PostTranslationError.failed }
+      let value = try await withTaskCancellationHandler {
+        try await entry.task.value
+      } onCancel: {
+        if article {
+          Task { await self.releaseArticleReader(key, generation: entry.generation) }
+        }
+      }
+      guard !entry.task.isCancelled else { throw PostTranslationError.failed }
       return value
     } catch let error as PostTranslationError {
       throw error
     } catch {
       throw .failed
+    }
+  }
+
+  private func releaseArticleReader(_ key: TranslationCacheKey, generation: UInt64) {
+    guard inFlight[key]?.generation == generation else { return }
+    inFlight[key]?.articleReaders -= 1
+    if inFlight[key]?.articleReaders == 0 {
+      inFlight.removeValue(forKey: key)?.task.cancel()
     }
   }
 }

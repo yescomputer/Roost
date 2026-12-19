@@ -267,7 +267,7 @@ public struct CloudTranslationService: Sendable, Equatable, Hashable, Codable, I
   }
 }
 
-/// The single globally selected translation service. No cross-provider fallback is performed.
+/// The service selected for posts, replies, and quotes. No cross-provider fallback is performed.
 public enum TranslationServiceSelection: Sendable, Equatable, Hashable, Codable {
   case x
   case cloud(UUID)
@@ -280,9 +280,31 @@ public enum TranslationServiceSelection: Sendable, Equatable, Hashable, Codable 
   }
 }
 
-/// Persisted global translation service registry and active selection (non-secret metadata only).
+package enum ArticleTranslationSelection: Sendable, Hashable, Codable {
+  case followPosts
+  case apple
+  case cloud(UUID)
+}
+
+/// Persisted device-local service registry and selections (non-secret metadata only).
 public struct TranslationServiceConfiguration: Sendable, Equatable, Codable {
   public var selection: TranslationServiceSelection
+  // Missing in existing configurations. Preserve their X → Apple and cloud → cloud mapping.
+  private var articleOverride: ArticleTranslationSelection?
+
+  package var articleSelection: ArticleTranslationSelection {
+    get { articleOverride ?? .followPosts }
+    set { articleOverride = newValue == .followPosts ? nil : newValue }
+  }
+
+  package var articleProviderKey: String {
+    switch articleSelection {
+    case .followPosts: selection == .x ? Translation.deviceArticleProvider : selection.providerKey
+    case .apple: Translation.deviceArticleProvider
+    case .cloud(let id): TranslationServiceSelection.cloud(id).providerKey
+    }
+  }
+
   public var services: [CloudTranslationService]
 
   public init(

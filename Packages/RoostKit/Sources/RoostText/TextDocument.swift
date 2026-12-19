@@ -80,16 +80,20 @@ public struct TextDocument: Sendable, Equatable, Codable {
   public let indexUnit: TextIndexUnit
   public let entities: [TextEntity]
   public let displayEdits: [TextEdit]
+  /// Automatic reply recipients before the visible body. An empty prefix explicitly
+  /// keeps a leading mention, while nil means the response supplied no usable boundary.
+  public let replyPrefix: String?
 
   public init(
     rawText: String, textRevision: String, indexUnit: TextIndexUnit, entities: [TextEntity] = [],
-    displayEdits: [TextEdit] = []
+    displayEdits: [TextEdit] = [], replyPrefix: String? = nil
   ) {
     self.rawText = rawText
     self.textRevision = textRevision
     self.indexUnit = indexUnit
     self.entities = entities
     self.displayEdits = displayEdits
+    self.replyPrefix = replyPrefix
   }
 
   /// The document with the links that `isAttached` picks marked as standing for an attachment
@@ -110,12 +114,12 @@ public struct TextDocument: Sendable, Equatable, Codable {
     guard changed else { return self }
     return TextDocument(
       rawText: rawText, textRevision: textRevision, indexUnit: indexUnit, entities: marked,
-      displayEdits: displayEdits)
+      displayEdits: displayEdits, replyPrefix: replyPrefix)
   }
 
   /// Network response revisions may change without a semantic content change.
   public func hasSameContent(as other: TextDocument) -> Bool {
-    guard rawText == other.rawText, indexUnit == other.indexUnit,
+    guard rawText == other.rawText, indexUnit == other.indexUnit, replyPrefix == other.replyPrefix,
       entities.count == other.entities.count,
       displayEdits.count == other.displayEdits.count
     else { return false }

@@ -81,6 +81,34 @@ public final class TranslationSettingsModel {
       && configuredKeyIDs.contains(service.id)
   }
 
+  var articleServiceReady: Bool {
+    let key = configuration.articleProviderKey
+    if key == RoostDomain.Translation.deviceArticleProvider { return true }
+    guard let service = configuration.service(forProviderKey: key) else { return false }
+    return service.isValidConfiguration && service.isAuthorizedForCurrentDestination
+      && hasKey(for: service.id)
+  }
+
+  @discardableResult
+  func selectArticleService(
+    _ selection: ArticleTranslationSelection, authorizing destination: String? = nil
+  ) async -> Bool {
+    guard loadState == .ready, !saving else { return false }
+    var next = configuration
+    if case .cloud(let id) = selection {
+      guard let index = next.services.firstIndex(where: { $0.id == id }),
+        next.services[index].isValidConfiguration, hasKey(for: id)
+      else { return false }
+      if let destination {
+        guard next.services[index].normalizedDestination == destination else { return false }
+        next.services[index].authorizedDestination = destination
+      }
+      guard next.services[index].isAuthorizedForCurrentDestination else { return false }
+    }
+    next.articleSelection = selection
+    return await persist(next)
+  }
+
   /// Loads persisted non-secret service metadata and Keychain key-presence flags.
   /// Pass `includeCacheCounts: false` on the launch path so reading disk cache shards stays off
   /// cold start; Translation settings refreshes counts on demand.
@@ -121,7 +149,7 @@ public final class TranslationSettingsModel {
     totalCachedEntries = await countCacheEntries(nil)
   }
 
-  /// Selects X or a configured cloud service globally without automatic cross-provider fallback.
+  /// Selects X or a configured cloud service for posts without automatic cross-provider fallback.
   @discardableResult
   public func select(_ selection: TranslationServiceSelection) async -> Bool {
     var next = configuration
@@ -184,9 +212,12 @@ public final class TranslationSettingsModel {
 
   /// Explicitly authorizes sending post text to `serviceID`'s exact current destination URL.
   @discardableResult
-  public func authorizeService(_ serviceID: UUID, select: Bool = false) async -> Bool {
+  public func authorizeService(
+    _ serviceID: UUID, select: Bool = false, expectedDestination: String? = nil
+  ) async -> Bool {
     guard let index = configuration.services.firstIndex(where: { $0.id == serviceID }),
-      let destination = configuration.services[index].normalizedDestination
+      let destination = configuration.services[index].normalizedDestination,
+      expectedDestination == nil || destination == expectedDestination
     else { return false }
     var next = configuration
     next.services[index].authorizedDestination = destination
@@ -221,6 +252,9 @@ public final class TranslationSettingsModel {
       try await keyStore.removeKey(for: serviceID)
       var next = configuration
       next.services.removeAll { $0.id == serviceID }
+      if next.articleSelection == .cloud(serviceID) {
+        next.articleSelection = .apple
+      }
       if next.selection == .cloud(serviceID) {
         next.selection = .x
       }

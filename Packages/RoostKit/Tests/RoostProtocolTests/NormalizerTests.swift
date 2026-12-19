@@ -670,6 +670,33 @@ struct NormalizerTests {
     #expect(null.entities.posts.first?.author == .null)
   }
 
+  @Test(arguments: [
+    (14, 24, true, "@parent @root "), (8, 24, true, "@parent "),
+    (0, 24, true, ""), (14, 24, false, nil),
+    (10, 24, true, nil), (14, 99, true, nil), (14, 8, true, nil),
+    (23, 24, true, nil),
+  ])
+  func replyPrefixUsesOnlyCompleteRecipientsBeforeTheDisplayRange(
+    start: Int, end: Int, isReply: Bool, expected: String?
+  ) async throws {
+    let raw = "@parent @root @reader hi"
+    var value = try #require(post("reply").objectValue)
+    value.removeValue(forKey: "details")
+    var legacy: [String: JSONValue] = [
+      "full_text": .string(raw),
+      "display_text_range": .array([.integer(Int64(start)), .integer(Int64(end))]),
+    ]
+    if isReply { legacy["in_reply_to_status_id_str"] = .string("parent") }
+    value["legacy"] = .object(legacy)
+    let result = try await normalize(response([entry("reply", post: .object(value))]))
+    guard case .value(.plain(let document)) = result.entities.posts.first?.content else {
+      Issue.record("Expected a plain post")
+      return
+    }
+    #expect(document.rawText == raw)
+    #expect(document.replyPrefix == expected)
+  }
+
   @Test func test_MODEL_02_noteUsesItsOwnTextEntitiesAndRichText() async throws {
     var value = try #require(post("post-a", text: "short").objectValue)
     value["url_entities"] = .array([

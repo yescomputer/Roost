@@ -325,7 +325,9 @@ public nonisolated struct PostRowModel: Sendable, Equatable, TranslationLanguage
     var copy = box.value
     body(&copy)
     var derived = box.derived.withLock { $0 }
-    if copy.replyTo != box.value.replyTo || copy.replyHandle != box.value.replyHandle {
+    if copy.replyTo != box.value.replyTo || copy.replyHandle != box.value.replyHandle
+      || copy.textDocument?.replyPrefix != box.value.textDocument?.replyPrefix
+    {
       derived.reading = nil
     }
     if copy.language != box.value.language
@@ -549,7 +551,7 @@ public nonisolated struct PostRowModel: Sendable, Equatable, TranslationLanguage
     box.derived.withLock { $0.textRevision = .some(revision) }
     return revision
   }
-  /// The text a row reads out, without the leading handle a reply repeats, and its script.
+  /// The text a row reads out, without automatic reply recipients, and its script.
   var readingBody: ReadingBody? {
     if let cached = box.derived.withLock({ $0.reading }) { return cached }
     let body = text.map { ReadingBody(reading: $0, of: self) }

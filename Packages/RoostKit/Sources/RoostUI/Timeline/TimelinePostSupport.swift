@@ -372,14 +372,22 @@ nonisolated struct ReadingBody: Sendable, Equatable {
     self.text = text
     self.script = script
   }
-  /// A reply's text without the leading handle the "Replying to" line already shows.
+  /// Keep the original text for copying and use the reply boundary only for reading.
   init(reading text: AttributedString, of post: PostRowModel) {
-    let shown = Self.strippingReplyHandle(
-      text, handle: post.replyTo == nil ? nil : post.replyHandle)
+    let shown = Self.strippingReplyRecipients(text, of: post)
     self.init(text: shown, script: TextScript(shown))
   }
-  static func strippingReplyHandle(_ text: AttributedString, handle: String?) -> AttributedString {
-    guard let handle else { return text }
+  private static func strippingReplyRecipients(_ text: AttributedString, of post: PostRowModel)
+    -> AttributedString
+  {
+    guard post.replyTo != nil else { return text }
+    if let prefix = post.textDocument?.replyPrefix {
+      guard !prefix.isEmpty, text.characters.starts(with: prefix) else { return text }
+      let start = text.characters.index(text.startIndex, offsetBy: prefix.count)
+      return AttributedString(text[start...])
+    }
+    // Without a display range, only the direct recipient is known.
+    guard let handle = post.replyHandle else { return text }
     let prefix = "@" + handle
     let characters = String(text.characters)
     guard characters.hasPrefix(prefix),

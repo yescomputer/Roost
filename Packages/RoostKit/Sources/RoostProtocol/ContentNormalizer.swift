@@ -7,7 +7,7 @@ import RoostText
 extension NormalizationState {
   mutating func document(
     text: String, root: JSONValue, revision: String, note: Bool,
-    decodesLegacyEntities: Bool = false
+    decodesLegacyEntities: Bool = false, replyPrefix: String? = nil
   )
     -> TextDocument
   {
@@ -106,7 +106,26 @@ extension NormalizationState {
     return TextDocument(
       rawText: text, textRevision: revision, indexUnit: profile.indexUnit, entities: entities,
       displayEdits: decodesLegacyEntities
-        ? legacyEntityEdits(text, revision: revision, entities: entities) : [])
+        ? legacyEntityEdits(text, revision: revision, entities: entities) : [],
+      replyPrefix: replyPrefix)
+  }
+
+  /// A nested reply can address several ancestors. Only hide complete handles before
+  /// the declared start. The end can exclude attachment links, which render separately.
+  func replyRecipients(in text: String, displayRange: JSONValue?) -> String? {
+    guard let bounds = displayRange?.arrayValue, bounds.count == 2,
+      let start = bounds[0].integerValue.flatMap(Int.init(exactly:)),
+      let end = bounds[1].integerValue.flatMap(Int.init(exactly:)),
+      let range = TextCoordinates.utf16(TextOffsets(start, end), in: text, unit: profile.indexUnit)
+    else { return nil }
+    if range.start == 0 { return "" }
+    let prefix = text.prefix(upTo: String.Index(utf16Offset: range.start, in: text))
+    guard prefix.first == "@", prefix.last?.isWhitespace == true,
+      prefix.split(whereSeparator: \.isWhitespace).allSatisfy({
+        $0.first == "@" && LinkGrammar.validUsername(String($0.dropFirst()))
+      })
+    else { return nil }
+    return String(prefix)
   }
 
   /// Observed legacy.full_text escapes &amp;, &lt; and &gt;, including real Home text.

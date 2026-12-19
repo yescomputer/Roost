@@ -7,7 +7,7 @@ struct TranslationSettingsView: View {
   let translation: TranslationSettingsModel
 
   @State private var editingService: TranslationEditorPresentation?
-  @State private var pendingAuthorization: CloudTranslationService?
+  @State private var pendingAuthorization: TranslationAuthorization?
   @State private var pendingDelete: CloudTranslationService?
   @State private var confirmingClearAll = false
   @Environment(\.locale) private var locale
@@ -18,10 +18,13 @@ struct TranslationSettingsView: View {
       displayAndLanguageSection
       automaticSection
       cacheSection
+      if translation.writeFailed {
+        Text("Couldn’t save translation settings.")
+      }
       PreferencesStatus(preferences: preferences)
     }
     .navigationTitle("Translation")
-    .savingStatus(preferences.saving)
+    .savingStatus(preferences.saving || translation.saving)
     .accessibilityIdentifier("translation-settings")
     .task {
       if translation.loadState == .idle {
@@ -42,14 +45,36 @@ struct TranslationSettingsView: View {
         get: { pendingAuthorization != nil },
         set: { if !$0 { pendingAuthorization = nil } }),
       presenting: pendingAuthorization
-    ) { service in
-      Button("Allow and select") {
-        Task { _ = await translation.authorizeService(service.id, select: true) }
+    ) { pending in
+      let service = pending.service
+      switch pending.use {
+      case .articles:
+        Button("Allow and use for articles") {
+          Task {
+            await translation.selectArticleService(
+              .cloud(service.id), authorizing: service.normalizedDestination)
+          }
+        }
+      case .posts:
+        Button("Allow and select") {
+          Task {
+            await translation.authorizeService(
+              service.id, select: true, expectedDestination: service.normalizedDestination)
+          }
+        }
+      case .authorize:
+        Button("Authorize destination") {
+          Task {
+            await translation.authorizeService(
+              service.id, expectedDestination: service.normalizedDestination)
+          }
+        }
       }
       Button("Cancel", role: .cancel) {}
-    } message: { service in
+    } message: { pending in
+      let service = pending.service
       Text(
-        "Roost will send post text and, if article translation is on, article paragraphs to \(service.destinationHost ?? service.baseURL) using \(service.displayName). X cookies and account credentials are never sent."
+        "Allow \(service.displayName) to receive text at \(service.destinationHost ?? service.baseURL) when selected for posts or articles. X cookies and account credentials are never sent."
       )
     }
     .alert(
@@ -107,10 +132,10 @@ struct TranslationSettingsView: View {
       }
       .accessibilityIdentifier("translation-add-service")
     } header: {
-      Text("Translation service")
+      Text("Post translation service")
     } footer: {
       Text(
-        "One service is active at a time with no automatic fallback. Cloud services never receive X cookies or account credentials, and API keys stay in non-sync local Keychain."
+        "Cloud services only receive text when selected for posts or articles. X credentials stay private. API keys stay in the local Keychain."
       )
     }
   }
@@ -124,7 +149,7 @@ struct TranslationSettingsView: View {
         if authorized {
           Task { _ = await translation.select(.cloud(service.id)) }
         } else {
-          pendingAuthorization = service
+          pendingAuthorization = TranslationAuthorization(service: service, use: .posts)
         }
       } label: {
         serviceLabel(selected: selected) {
@@ -155,7 +180,7 @@ struct TranslationSettingsView: View {
           }
         } else {
           Button("Authorize destination", systemImage: "checkmark.shield") {
-            pendingAuthorization = service
+            pendingAuthorization = TranslationAuthorization(service: service, use: .authorize)
           }
         }
         if (translation.cacheEntryCounts[service.providerKey] ?? 0) > 0 {
@@ -230,6 +255,10 @@ struct TranslationSettingsView: View {
         readingPreferenceToggle(key: .autoTranslateReplies, preferences: preferences)
         readingPreferenceToggle(key: .autoTranslateQuotes, preferences: preferences)
         readingPreferenceToggle(key: .autoTranslateArticles, preferences: preferences)
+        if preferences.autoTranslateArticles {
+          ArticleServicePicker(
+            translation: translation, pendingAuthorization: $pendingAuthorization)
+        }
         readingPreferenceToggle(key: .translateAhead, preferences: preferences)
       }
       readingPreferenceToggle(key: .previewTranslation, preferences: preferences)
@@ -252,13 +281,17 @@ struct TranslationSettingsView: View {
       if preferences.automaticTranslation && preferences.autoTranslateArticles
         && preferences.translationDisplayMode != .original
       {
-        if translation.isUsingCloudService {
+        if !translation.articleServiceReady {
+          Text("Article translation is paused. Check the API key and destination authorization.")
+        } else if let service = translation.configuration.service(
+          forProviderKey: translation.configuration.articleProviderKey
+        ) {
           Text(
-            "Article paragraphs are sent to your selected cloud service as you read. Each paragraph may incur a charge."
+            "Article text is sent to \(service.displayName) in batches as you read. Charges may apply."
           )
         } else {
           Text(
-            "With X selected, article paragraphs use installed Apple translation languages. If a language is unavailable, you’ll see the original."
+            "Article paragraphs are translated on this device using installed Apple languages. Missing language pairs keep the original text."
           )
         }
       }
@@ -341,6 +374,45 @@ struct TranslationSettingsView: View {
     let codes = preferences.translationSkipLanguages.codes
     if codes.isEmpty { return String(localized: "None") }
     return codes.map { locale.localizedString(forLanguageCode: $0) ?? $0 }.joined(separator: ", ")
+  }
+}
+
+private struct TranslationAuthorization {
+  enum Use { case posts, articles, authorize }
+  let service: CloudTranslationService
+  let use: Use
+}
+
+private struct ArticleServicePicker: View {
+  let translation: TranslationSettingsModel
+  @Binding var pendingAuthorization: TranslationAuthorization?
+
+  var body: some View {
+    Picker(
+      "Article translation service",
+      selection: Binding(
+        get: { translation.configuration.articleSelection },
+        set: { choice in
+          if case .cloud(let id) = choice,
+            let service = translation.configuration.services.first(where: { $0.id == id }),
+            !service.isAuthorizedForCurrentDestination
+          {
+            pendingAuthorization = TranslationAuthorization(service: service, use: .articles)
+          } else {
+            Task { await translation.selectArticleService(choice) }
+          }
+        })
+    ) {
+      Text("Follow post service").tag(ArticleTranslationSelection.followPosts)
+      Text("Apple on this device").tag(ArticleTranslationSelection.apple)
+      ForEach(translation.configuration.services) { service in
+        Text(verbatim: service.displayName)
+          .tag(ArticleTranslationSelection.cloud(service.id))
+          .disabled(!translation.hasKey(for: service.id) || !service.isValidConfiguration)
+      }
+    }
+    .disabled(translation.loadState != .ready || translation.saving)
+    .accessibilityIdentifier("translation-article-service")
   }
 }
 

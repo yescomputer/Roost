@@ -2,29 +2,35 @@ import Foundation
 import RoostDomain
 import Translation
 
-/// X only accepts post IDs. Article paragraphs use an installed language pair locally
-/// when X is selected. Never initiate a download or send text to another provider.
+/// Never initiate a download or send text to another provider.
 enum DeviceArticleTranslator {
-  static func translate(_ request: PostTranslationRequest)
-    async throws(PostTranslationError) -> RoostDomain.Translation
+  static func translate(_ request: PostTranslationRequest, texts: [String])
+    async throws(PostTranslationError) -> [String]
   {
-    guard let source = request.articleSourceLanguage, let text = request.sourceText,
-      !text.isEmpty, !Task.isCancelled
-    else { throw .unavailable }
+    guard let source = request.articleSourceLanguage, !Task.isCancelled else { throw .unavailable }
     let from = Locale.Language(identifier: source)
     let to = Locale.Language(identifier: request.target)
     guard await LanguageAvailability().status(from: from, to: to) == .installed,
       !Task.isCancelled
     else { throw .unavailable }
     let session = TranslationSession(installedSource: from, target: to)
+    let inputs = texts.enumerated().map {
+      TranslationSession.Request(sourceText: $0.element, clientIdentifier: String($0.offset))
+    }
+    let responses: [TranslationSession.Response]
     do {
-      let result = try await session.translate(text)
-      guard !result.targetText.isEmpty else { throw PostTranslationError.invalidOutput }
-      return RoostDomain.Translation(
-        sourceRevision: request.textRevision, text: result.targetText,
-        detectedSource: source, provider: request.providerKey)
+      responses = try await session.translations(from: inputs)
     } catch {
       throw .failed
     }
+    var values = Array(repeating: "", count: inputs.count)
+    for response in responses {
+      guard let id = response.clientIdentifier, let index = Int(id), values.indices.contains(index),
+        values[index].isEmpty, !response.targetText.isEmpty
+      else { throw .invalidOutput }
+      values[index] = response.targetText
+    }
+    guard !values.contains("") else { throw .invalidOutput }
+    return values
   }
 }

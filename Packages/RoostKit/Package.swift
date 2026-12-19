@@ -112,6 +112,7 @@ let package = Package(
       dependencies: [
         "RoostAppleBridges", "RoostApplication", "RoostCredentials", "RoostDomain",
         "RoostIdentity", "RoostLive", "RoostMedia", "RoostPersistence", "RoostPlatform",
+        "RoostNetworking", "RoostTestSupport",
       ], resources: [.copy("Fixtures")], swiftSettings: core),
     .target(
       name: "RoostPersistence",

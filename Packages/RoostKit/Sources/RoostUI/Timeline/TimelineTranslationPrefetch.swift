@@ -9,6 +9,8 @@ nonisolated struct AutomaticTranslationSettings: Equatable, Sendable {
   let replies: Bool
   let quotes: Bool
   let articles: Bool
+  let articleProvider: String
+  let articleFingerprint: String?
   let target: String
   let skipped: TranslationSkipLanguages
   let provider: String
@@ -20,19 +22,20 @@ nonisolated struct AutomaticTranslationSettings: Equatable, Sendable {
   ) {
     guard let preferences, preferences.deviceState == .ready,
       preferences.automaticTranslation, !ahead || preferences.translateAhead,
-      preferences.translationDisplayMode != .original,
-      preferences.autoTranslateTimelinePosts || preferences.autoTranslateReplies
-        || preferences.autoTranslateQuotes || preferences.autoTranslateArticles
+      preferences.translationDisplayMode != .original
     else { return nil }
-    if let settings {
-      guard settings.loadState == .ready,
-        !settings.isUsingCloudService || settings.isActiveCloudServiceReadyForAuto
-      else { return nil }
-    }
-    timeline = preferences.autoTranslateTimelinePosts
-    replies = preferences.autoTranslateReplies
-    quotes = preferences.autoTranslateQuotes
-    articles = preferences.autoTranslateArticles
+    if let settings, settings.loadState != .ready { return nil }
+    let postsReady =
+      settings?.isUsingCloudService != true || settings?.isActiveCloudServiceReadyForAuto == true
+    timeline = postsReady && preferences.autoTranslateTimelinePosts
+    replies = postsReady && preferences.autoTranslateReplies
+    quotes = postsReady && preferences.autoTranslateQuotes
+    articles = preferences.autoTranslateArticles && (settings?.articleServiceReady ?? true)
+    guard timeline || replies || quotes || articles else { return nil }
+    let config = settings?.configuration ?? .default
+    articleProvider = config.articleProviderKey
+    articleFingerprint =
+      config.service(forProviderKey: config.articleProviderKey)?.configurationFingerprint
     target = TranslationTargetLanguage.effectiveIdentifier(
       configured: preferences.translationTargetLanguage,
       preferredLocalization: Bundle.main.preferredLocalizations.first)

@@ -31,7 +31,7 @@ nonisolated struct ArticleTranslationPlan: Equatable, Sendable {
     owner = post.owner
     postID = id
     declaredLanguage = post.language
-    revision = "article:" + Translation.revision(of: text)
+    revision = "article:v2:" + Translation.revision(of: text)
   }
 
   @concurrent func request() async -> PostTranslationRequest? {
@@ -40,15 +40,17 @@ nonisolated struct ArticleTranslationPlan: Equatable, Sendable {
     let source =
       TranslationLanguageDetector.detect(in: text)
       ?? TranslationSkipLanguages.normalizeCode(declaredLanguage)
-    let device = settings.provider == Translation.xProvider
+    let device = settings.articleProvider == Translation.deviceArticleProvider
     guard !Task.isCancelled, !settings.skipped.shouldSkip(sourceLanguage: source),
       !device || source != nil,
       source.map(XPostTranslation.target(for:)) != XPostTranslation.target(for: settings.target)
     else { return nil }
     var request = PostTranslationRequest(
       owner: owner, post: postID, textRevision: revision, target: settings.target,
-      sourceText: text, providerKey: device ? Translation.deviceArticleProvider : settings.provider,
-      configurationFingerprint: device ? "installed-v1-" + (source ?? "") : settings.fingerprint)
+      sourceText: text, providerKey: settings.articleProvider,
+      configurationFingerprint: device
+        ? "installed-v1-" + (source ?? "") : settings.articleFingerprint ?? "missing-service")
+    request.isArticle = true
     if device { request.articleSourceLanguage = source }
     return request
   }

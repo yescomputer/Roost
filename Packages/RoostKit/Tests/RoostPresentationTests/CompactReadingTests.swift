@@ -44,6 +44,36 @@ struct CompactReadingTests {
         reply(to: nil), connection: .none, focalPostID: nil))
   }
 
+  @Test func nestedReplyHidesOnlyAutomaticRecipientsAndKeepsTheFirstBodyLink() throws {
+    let prefix = "@parent @root "
+    let body = "@parent 说得对 🎉"
+    let raw = prefix + body
+    func document(_ prefix: String?) -> TextDocument {
+      TextDocument(rawText: raw, textRevision: "r", indexUnit: .unicodeScalar, replyPrefix: prefix)
+    }
+    let encoded = try JSONEncoder().encode(document(prefix))
+    let original = try JSONDecoder().decode(TextDocument.self, from: encoded)
+    #expect(!original.hasSameContent(as: document(nil)))
+    var post = PostRowModel(
+      id: PostIdentity(postID: "SYNTHETIC-reply"),
+      owner: AccountRef(id: AccountID(userID: "SYNTHETIC-owner"), sessionGeneration: 1),
+      revision: 1, author: nil, text: TextRenderer.render(original).attributedString(),
+      createdAt: nil, counts: [:], media: [], quote: nil, repostedBy: nil, article: nil,
+      available: true, textDocument: original, replyTo: PostIdentity(postID: "SYNTHETIC-parent"),
+      replyHandle: "parent")
+    let shown = try #require(post.readingBody?.text)
+    #expect(String(shown.characters) == body)
+    #expect(shown.runs.first?.link != nil)
+    post.replyHandle = nil
+    #expect(post.readingBody?.text == shown)
+    post.replyHandle = "parent"
+    post.textDocument = document("")
+    #expect(post.readingBody?.text == post.text)
+    post.textDocument = document(nil)
+    let fallback = try #require(post.readingBody?.text)
+    #expect(String(fallback.characters) == "@root " + body)
+  }
+
   @Test func chatShowsTheTimeOnceAtTheEndOfEachRun() {
     let me = UserIdentity(userID: "SYNTHETIC-me")
     let them = UserIdentity(userID: "SYNTHETIC-them")

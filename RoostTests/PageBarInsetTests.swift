@@ -40,6 +40,33 @@ private actor PageBarScriptedSource: TimelineDataSource {
   func release(_ lease: RequestLease) {}
 }
 
+/// Answers each read with the next of its pages, then keeps answering the last.
+private actor PageBarSequencedSource: TimelineDataSource {
+  private var pages: [([TimelineEntry], EntityDelta)]
+
+  init(_ pages: [([TimelineEntry], EntityDelta)]) {
+    self.pages = pages
+  }
+
+  func fetch(_ ticket: TimelineLoadTicket) async throws -> TimelineReadDelivery {
+    let pair = pages.count > 1 ? pages.removeFirst() : pages.first ?? ([], EntityDelta())
+    let batch = NormalizedBatch(
+      entities: pair.1,
+      patch: TimelinePatch(
+        query: ticket.binding.query, direction: ticket.direction,
+        instructions: [.clear, .add(pair.0)]),
+      issues: [])
+    let lease = RequestLease(
+      credential: CredentialRef(
+        account: ticket.binding.account, audience: .xWeb, mode: .cookie, revision: 1),
+      queryGeneration: ticket.generation)
+    return TimelineReadDelivery(batch: batch, lease: lease, receivedAt: Date())
+  }
+
+  func validate(_ lease: RequestLease) {}
+  func release(_ lease: RequestLease) {}
+}
+
 private actor PageBarStubImages: ImageLoading {
   func validateAccess(_ access: ImageAccess) {}
   func preview(_ request: ImageRequest) -> LoadedImage? { nil }
@@ -93,6 +120,44 @@ private actor PageBarStubImages: ImageLoading {
           }
       }
       .navigationTitle("Pages")
+      .navigationBarTitleDisplayMode(.inline)
+    }
+    .transformEnvironment(\.readingServices) {
+      $0.preferences = preferences
+      $0.inlinePlaybackPool = pool
+    }
+    .environment(
+      \.timelineFilters,
+      TimelineFilters(account: account.id, revision: 1, rules: .empty, settled: true)
+    )
+    .environment(\.networkPath, NetworkPathState(generation: 1, isSatisfied: true))
+    .environment(\.scenePhase, .active)
+    .environment(\.timelineOverlayPresented, false)
+  }
+}
+
+/// One timeline whose section controls lead the list, as Explore's section menu, Discover
+/// people's tabs and a news story's tabs are.
+@MainActor private struct SectionControlsHostView: View {
+  let query: QueryIdentity
+  let account: AccountRef
+  let reader: TimelineReader
+  let preferences: PreferencesModel
+  let pool: InlinePlaybackPool
+
+  var body: some View {
+    NavigationStack {
+      TimelinePageView(
+        query: query, account: account, reader: reader, images: PageBarStubImages(),
+        environment: MediaEnvironment(isExpensive: false, isConstrained: false, isLowPower: false)
+      )
+      // Plain text, as Explore's menu label: nothing of its own behind it.
+      .sectionControls {
+        Text(verbatim: "Section").frame(maxWidth: .infinity, minHeight: 44)
+      }
+      .ownsNavigationChrome(false)
+      .environment(\.timelinePageVisible, true)
+      .navigationTitle("Sections")
       .navigationBarTitleDisplayMode(.inline)
     }
     .transformEnvironment(\.readingServices) {
@@ -237,5 +302,86 @@ struct PageBarInsetTests {
     state.select(long)
     for _ in 0..<4 { try await nextNativeFrame() }
     #expect(try #require(firstRowTop(of: longController, in: window)) >= barBottom()! - 0.5)
+  }
+
+  /// Leading section controls sit in the list above the first row. Reading the page again at its
+  /// top once anchored the first row at the visible top, scrolling the controls' slot away, so
+  /// the pinned controls covered the first row (Explore, 2026-12-19 walk-through).
+  @Test(.timeLimit(.minutes(1)))
+  func leadingSectionControlsStayAboveFirstRowAfterReadingAgainAtTop() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let query = QueryIdentity(account: owner.id, timeline: .explore)
+    // Read again, the first row is gone and the rest come back after a new one, as Explore's
+    // trends do.
+    let first = makePosts(query: query, prefix: "sec", count: 14)
+    let fresh = makePosts(query: query, prefix: "new", count: 1)
+    var again = fresh
+    again.0 += first.0.dropFirst()
+    again.1.posts += first.1.posts.dropFirst()
+    again.1.users += first.1.users
+    let reader = TimelineReader(
+      store: TimelineStore(), cache: try TimelineFileCache(root: root),
+      source: PageBarSequencedSource([first, again]))
+    let persistence = try await PersistenceActor.open(inMemory: true)
+    let prefs = PreferencesModel(store: PreferenceStore(persistence: persistence))
+    await prefs.loadDevice()
+
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previous = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    let host = UIHostingController(
+      rootView: SectionControlsHostView(
+        query: query, account: owner, reader: reader, preferences: prefs,
+        pool: InlinePlaybackPool()))
+    window.rootViewController = host
+    window.makeKeyAndVisible()
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+      previous?.makeKey()
+    }
+
+    func controller() -> TimelineCollectionViewController? {
+      controllers(in: host).first { $0.currentInput?.query == query }
+    }
+    /// How far the list is scrolled past its top.
+    func scrolled(_ c: TimelineCollectionViewController) -> CGFloat {
+      c.collectionView.layoutIfNeeded()
+      return c.collectionView.contentOffset.y + c.collectionView.adjustedContentInset.top
+    }
+    /// The first row's top in the list, under the controls' slot.
+    func firstRowMinY(_ c: TimelineCollectionViewController) -> CGFloat? {
+      c.collectionView.layoutIfNeeded()
+      guard c.collectionView.numberOfSections > 0, c.collectionView.numberOfItems(inSection: 0) > 0
+      else { return nil }
+      return c.collectionView.layoutAttributesForItem(at: IndexPath(item: 0, section: 0))?.frame
+        .minY
+    }
+
+    try await waitForNativeFrame {
+      guard let c = controller(), (c.currentInput?.rows.count ?? 0) >= 10 else { return false }
+      return c.layout.engine.hasStickySectionControls
+    }
+    for _ in 0..<4 { try await nextNativeFrame() }
+    let c = try #require(controller())
+    let slot = c.layout.engine.stickyHeight
+    #expect(slot >= 44)
+    #expect(try #require(firstRowMinY(c)) >= slot - 0.5)
+    #expect(abs(scrolled(c)) <= 0.5)
+    #expect(!c.layout.isStickyPinned())
+
+    // Read again at the top, as Explore does each time it opens: still at the top, with the
+    // controls above the new first row rather than pinned over an old row further down.
+    let model = try #require(c.currentInput?.model)
+    await model.refresh()
+    try await waitForNativeFrame {
+      c.currentInput?.rows.first?.id.entryID == "entry-new-0"
+    }
+    for _ in 0..<6 { try await nextNativeFrame() }
+    #expect(abs(scrolled(c)) <= 0.5)
+    #expect(!c.layout.isStickyPinned())
+    #expect(try #require(firstRowMinY(c)) >= slot - 0.5)
   }
 }

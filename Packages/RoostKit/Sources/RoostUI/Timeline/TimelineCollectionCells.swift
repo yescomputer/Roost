@@ -64,8 +64,10 @@
   final class TimelineHostedSupplementaryView: UICollectionReusableView {
     private var hostedView: (any UIView & UIContentView)?
     /// While pinned, the controls are the list's top edge: the scroll edge effect reaches down
-    /// to them (and over the status bar when the navigation bar is hidden), so posts soften
-    /// under them as under the bars, with no material of their own.
+    /// to them (and over the status bar when the navigation bar is hidden), and they stand on
+    /// the page color, so rows passing under controls without a surface of their own (Explore's
+    /// section menu is plain text) never show through them. Scrolled with the rows they stay
+    /// clear.
     private let edgeInteraction = UIScrollEdgeElementContainerInteraction()
     var configuredEnvironmentGeneration: UInt64 = 0
     var configuredToken: AnyHashable?
@@ -83,9 +85,12 @@
     }
 
     /// Joins the list's top edge effect while pinned; scrolled with the posts it stays apart.
-    func setPinned(_ pinned: Bool, in scrollView: UIScrollView?) {
+    /// `page` is the page color the pinned controls stand on (nil: the system background).
+    func setPinned(_ pinned: Bool, in scrollView: UIScrollView?, page: UIColor? = nil) {
       let target = pinned ? scrollView : nil
       if edgeInteraction.scrollView !== target { edgeInteraction.scrollView = target }
+      let fill: UIColor = pinned ? (page ?? .systemBackground) : .clear
+      if backgroundColor != fill { backgroundColor = fill }
     }
 
     func apply(configuration: any UIContentConfiguration) {

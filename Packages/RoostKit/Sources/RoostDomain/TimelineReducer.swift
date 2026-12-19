@@ -172,6 +172,14 @@ public enum TimelineReducer {
           {
             state.effect = .preserve(anchor)
           }
+        } else if anchor.offset <= 0,
+          original.entries.first?.id.entryID == anchor.entryID
+        {
+          // A page resting at its top whose first entry went away (Explore's trends, read again)
+          // stays at the top of what replaced it, instead of jumping to an old entry further
+          // down and hiding the new ones above it.
+          state.viewport = nil
+          if source == .network { state.effect = .fallback(nil) }
         } else {
           let index = original.entries.firstIndex { $0.id.entryID == anchor.entryID } ?? 0
           let candidates =

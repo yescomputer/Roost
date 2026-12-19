@@ -614,6 +614,24 @@ struct TimelineTests {
     #expect(scrolled.effect == .preserve(anchor))
   }
 
+  @Test func test_TIMELINE_11_pageAtTopStaysAtTopWhenItsFirstEntryIsReplaced() throws {
+    // Explore read again: the trend the reader rested on at the top is gone, and others it had
+    // seen further down survive. The page stays at the top instead of jumping to one of those.
+    var state = TimelineState(query: query)
+    state.entries = [entry("a"), entry("b"), entry("c")]
+    state.viewport = ViewportAnchor(entryID: "a", offset: -60)
+    let readAgain = TimelinePatch(
+      query: query, direction: .refresh,
+      instructions: [.clear, .add([entry("new"), entry("c"), entry("b")])])
+    let replaced = try TimelineReducer.apply(readAgain, to: state)
+    #expect(replaced.entries.map(\.id.entryID) == ["new", "c", "b"])
+    #expect(replaced.viewport == nil && replaced.effect == .fallback(nil))
+    // Read from further down, the same replacement keeps the nearest surviving entry.
+    state.viewport = ViewportAnchor(entryID: "a", offset: 24)
+    let scrolled = try TimelineReducer.apply(readAgain, to: state)
+    #expect(scrolled.effect == .fallback(ViewportAnchor(entryID: "b", offset: 0)))
+  }
+
   @Test func postDetailRefreshFromLocalDetailOrEmptyPreservesFocalOffsetWhenAncestorsInsert()
     async throws
   {

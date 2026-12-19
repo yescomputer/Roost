@@ -241,6 +241,9 @@ nonisolated struct TimelineVisualAnchor: Equatable, Sendable {
 /// above-top self-sizing compensation.
 nonisolated enum TimelineAnchorCalculator {
   /// Captures the topmost row crossing `visibleTop` (or first row when resting at/above top).
+  /// A row that starts below `visibleTop` (under leading section controls, or below decorative
+  /// items it skips) keeps that gap as a negative `intraRowOffset`, so restoring it does not
+  /// scroll the controls or items above it out of view.
   ///
   /// When the crossing row is already mostly scrolled above `visibleTop` (less than half of its
   /// height, and less than half of `viewportHeight` when provided, remains visible), anchors to
@@ -283,7 +286,7 @@ nonisolated enum TimelineAnchorCalculator {
           {
             return next
           }
-          let intra = max(0, effectiveVisibleTop - frame.minY)
+          let intra = effectiveVisibleTop - frame.minY
           let fraction = frame.height > 0 ? min(1, max(0, intra / frame.height)) : 0
           return TimelineVisualAnchor(
             itemID: item, intraRowOffset: intra, intraRowFraction: fraction)

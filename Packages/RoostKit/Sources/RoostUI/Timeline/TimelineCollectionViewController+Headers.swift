@@ -41,8 +41,8 @@
       view.apply(configuration: config)
       view.configuredEnvironmentGeneration = environmentGeneration
       view.configuredToken = input.sectionControlsToken
-      view.backgroundColor = .clear
-      view.setPinned(layout.isStickyPinned(), in: collectionView)
+      view.setPinned(
+        layout.isStickyPinned(), in: collectionView, page: stickyPageColor(input))
     }
 
     func syncLiveStickySectionControlsViewIfNeeded(
@@ -109,8 +109,14 @@
           at: TimelineCollectionLayout.sectionControlsIndexPath)
           as? TimelineHostedSupplementaryView
       {
-        supplementary.setPinned(pinned, in: collectionView)
+        supplementary.setPinned(pinned, in: collectionView, page: stickyPageColor(input))
       }
+    }
+
+    /// The page color pinned section controls stand on: the reader's theme page (Dim, Paper),
+    /// else the system background.
+    private func stickyPageColor(_ input: TimelineCollectionInput) -> UIColor? {
+      input.environment.readingDisplay.pageBackground.map { UIColor($0) }
     }
 
     func updateEntityHeaderVisibilityIfNeeded(normalizedOffset: CGFloat) {

@@ -168,7 +168,7 @@ struct TimelineConversationLineSegment: View {
 }
 
 /// "Posts in between are not shown" inside a conversation: a dashed line in the avatar column
-/// that continues the thread through the spacing above, and an accent title on the text's edge,
+/// that continues the thread through the spacing above, and a quiet link title on the text's edge,
 /// across a 44 pt target. Both an omitted earlier reply and a "Show more replies" gap use it.
 struct TimelineConversationGapLabel: View {
   let title: LocalizedStringKey
@@ -178,7 +178,7 @@ struct TimelineConversationGapLabel: View {
     let layout = ReadingLayout(display.density)
     HStack(spacing: layout.columnSpacing) {
       Color.clear.frame(width: ReadingStyle.avatar)
-      Text(title).font(display.typography.metadata).foregroundStyle(.tint)
+      Text(title).font(display.typography.metadata).foregroundStyle(display.link)
       Spacer(minLength: 0)
     }
     .frame(minHeight: ReadingStyle.minimumTap)

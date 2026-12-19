@@ -58,6 +58,7 @@
               .disabled(
                 model.cooldown.waiting || model.state?.loads[.append].isLoading == true
               )
+              .readingLinkTint()
               .accessibilityIdentifier("relationship-directory-more")
           }
         } header: {

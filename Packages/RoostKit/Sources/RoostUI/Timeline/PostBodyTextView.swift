@@ -34,7 +34,7 @@ struct PostBodyTextView: View {
   var explicitLinkColor: Color? = nil
 
   @Environment(\.colorScheme) private var colorScheme
-  @Environment(\.readingDisplay.accent) private var readingAccent
+  @Environment(\.readingDisplay.link) private var readingLink
   @Environment(\.openURL) private var openURL
 
   init(
@@ -139,7 +139,8 @@ struct PostBodyTextView: View {
       .overlay(alignment: .topLeading) {
         #if canImport(UIKit)
           if interactive && !layout.links.isEmpty {
-            PostTextLinkHitView(layout: layout, onOpenURL: { url in openURL(url) })
+            PostTextLinkHitView(
+              layout: layout, tint: resolvedPlatformLinkColor, onOpenURL: { url in openURL(url) })
           }
         #endif
       }
@@ -181,10 +182,10 @@ struct PostBodyTextView: View {
     #if canImport(UIKit)
       let traits = UITraitCollection(
         userInterfaceStyle: colorScheme == .dark ? .dark : .light)
-      let color = explicitLinkColor ?? readingAccent
+      let color = explicitLinkColor ?? readingLink
       return UIColor(color).resolvedColor(with: traits)
     #elseif canImport(AppKit)
-      return NSColor(explicitLinkColor ?? readingAccent)
+      return NSColor(explicitLinkColor ?? readingLink)
     #endif
   }
 }
@@ -232,6 +233,7 @@ private struct PostTextLinkAccessibilityActions: ViewModifier {
   /// through to `TimelinePostView` / `TimelineQuoteCard` row tap gestures.
   struct PostTextLinkHitView: UIViewRepresentable {
     let layout: PostTextLayout
+    let tint: UIColor
     let onOpenURL: @MainActor (URL) -> Void
 
     func makeUIView(context: Context) -> PostTextLinkHitControl {
@@ -240,6 +242,7 @@ private struct PostTextLinkAccessibilityActions: ViewModifier {
 
     func updateUIView(_ view: PostTextLinkHitControl, context: Context) {
       view.layout = layout
+      view.tintColor = tint
       view.onOpenURL = onOpenURL
     }
 
@@ -316,7 +319,7 @@ private struct PostTextLinkAccessibilityActions: ViewModifier {
     override func draw(_ rect: CGRect) {
       guard let activeTarget, let cg = UIGraphicsGetCurrentContext() else { return }
       cg.setFillColor(
-        UIColor.tintColor.withAlphaComponent(LinkPressHighlight.opacity).cgColor)
+        tintColor.withAlphaComponent(LinkPressHighlight.opacity).cgColor)
       for linkRect in activeTarget.rects {
         let path = UIBezierPath(
           roundedRect: linkRect.insetBy(

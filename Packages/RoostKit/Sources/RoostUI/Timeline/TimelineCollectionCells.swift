@@ -597,7 +597,7 @@
         // Centred at 44 pt with the same space around it as the earlier-window and next-page
         // controls, so every paging control in the list lines up.
         Button("Load later results", action: dependencies.onLoadLaterWindow)
-          .buttonStyle(.bordered)
+          .quietCapsuleAction()
           .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap)
           .padding(.vertical, ReadingStyle.rowTop)
           .readingColumn()

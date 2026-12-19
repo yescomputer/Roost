@@ -512,7 +512,7 @@
         let view = ensureMediaView()
         view.isHidden = false
         view.configureWarningMask(
-          warning: warning, typography: display.typography, accent: display.accent, isRTL: isRTL
+          warning: warning, typography: display.typography, accent: display.link, isRTL: isRTL
         ) { [weak self] in
           guard let self, let key = self.rowStateKey else { return }
           self.environment?.postContext.rowState?.setMediaWarningRevealed(true, for: key)

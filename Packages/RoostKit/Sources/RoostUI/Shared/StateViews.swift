@@ -8,8 +8,8 @@ package import SwiftUI
 // - `StatusRow`: a status beside the content it is about, such as a settings form's save
 //   failure. Leading, footnote text after the status's symbol.
 // Every status names itself with a symbol as well as its colour (`NoticeTone`), so it never
-// relies on a colour that the reader's accent may share. A row or list retries with accent text
-// across a 44 pt target; only a whole page uses the large bordered button.
+// relies on a colour that the reader's accent may share. A row or list retries with text in the
+// quiet link colour across a 44 pt target; only a whole page uses the large bordered button.
 // A retry always sits on the status it answers, never on a row of its own: "Retry" on a failure,
 // and "Read again" on what is only unknown (a value X did not return, a change whose result is
 // unknown). A settings page keeps its own state (loading, a read that failed, a save that
@@ -226,7 +226,7 @@ private struct StatusLabel: View {
   }
 }
 
-/// Retry in a row or a list: accent text across a 44 pt target, without a capsule around it.
+/// Retry in a row or a list: quiet link text across a 44 pt target, without a capsule around it.
 private struct InlineRetryButton: View {
   let retry: RetryAction
   var body: some View {
@@ -236,6 +236,7 @@ private struct InlineRetryButton: View {
         .minimumTapTarget()
     }
     .buttonStyle(.borderless)
+    .readingLinkTint()
     .disabled(retry.disabled)
     .accessibilityIdentifier(retry.identifier ?? "inline-retry")
   }

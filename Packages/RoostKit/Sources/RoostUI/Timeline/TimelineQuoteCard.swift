@@ -308,7 +308,7 @@ struct TimelineQuoteCard: View {
     let quoteTextWidth = Self.estimatedTextWidth(
       availableWidth: availableWidth, hasSideThumbnail: hasSideThumbnail)
     HStack(alignment: .top, spacing: PostQuoteGeometry.bilingualBarSpacing) {
-      Capsule().fill(display.accent.opacity(0.45))
+      Capsule().fill(.tertiary)
         .frame(width: PostRowMetrics.bilingualBarWidth)
       PostBodyTextView(
         text: translated.text,

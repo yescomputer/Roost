@@ -326,6 +326,7 @@ private struct RecentSearchesSection: View {
             Text("Clear").overhangingTarget(alignment: .trailing)
           }
           .buttonStyle(.borderless)
+          .readingLinkTint()
           .textCase(nil)
           .accessibilityLabel(Text("Clear search history"))
           .accessibilityIdentifier("clear-search-history")

@@ -126,7 +126,7 @@ struct PostPollView: View {
     } label: {
       Text(previewTitle(showingResults)).minimumTapTarget(alignment: .trailing)
     }
-    .font(typography.metadata).fixedSize()
+    .font(typography.metadata).fixedSize().readingLinkTint()
     .accessibilityIdentifier("poll-preview-results")
   }
 
@@ -197,7 +197,7 @@ struct PostPollView: View {
           Link(destination: destination) {
             Text("View poll on X").overhangingTarget(alignment: .trailing)
           }
-          .font(typography.metadata)
+          .font(typography.metadata).readingLinkTint()
           .pointerHighlight().accessibilityIdentifier("poll-open-web")
         }
       }

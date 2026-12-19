@@ -444,8 +444,18 @@ nonisolated struct QuoteBodyLayout: Equatable {
 }
 
 // What colour and chevrons say, on every page:
-// 1. The accent marks text that acts when tapped: links, inline actions and a menu's current
-//    value. Text that does nothing when tapped is never accent.
+// 1. The accent is kept for what a page is about to do or has chosen: its main action (Post,
+//    Follow, a prominent or confirming button, the one New or Compose tool), a selection (the
+//    chosen timeline, tab, segment, switch or tick), a menu's current value (rule 3) and the
+//    unread dot. Text that acts when tapped inside what is read (links, mentions, hashtags, Show
+//    more, the same in quote and article cards) and the interface's small text actions (Clear,
+//    Load more, Read again, View poll on X) take the quiet link colour instead: the accent drawn
+//    toward the label colour (`QuietLink`, `readingDisplay.link`, `readingLinkTint()`), as text,
+//    or as a bordered capsule in the label colour (`quietCapsuleAction()`). The one action that
+//    moves an empty page forward stays prominent (`emptyStateAction()`). Fixed colours keep their
+//    meaning: the verified badge is system blue, destructive red, a like red, a repost green and
+//    a saved bookmark filled. Settings' and Search's entry symbols mark places, not actions, and
+//    keep the accent. Text that does nothing when tapped is never accent.
 // 2. A row that opens another page or expands in place is a disclosure row: a primary label, an
 //    optional secondary value and a tertiary chevron, pointing right to navigate (as a
 //    `NavigationLink` row) and down or up to expand (`DisclosureRowStyle`). Neither the label
@@ -548,7 +558,7 @@ struct MenuValueLabel<Value: View>: View {
   }
 }
 
-/// A link in post text while it is pressed: the accent at this opacity behind each line of the
+/// A link in post text while it is pressed: its colour at this opacity behind each line of the
 /// link, a little past the glyphs, with a corner smaller than a badge's so it hugs the text.
 nonisolated enum LinkPressHighlight {
   static let opacity: CGFloat = 0.14
@@ -558,7 +568,7 @@ nonisolated enum LinkPressHighlight {
 
 /// Reading actions occupy their full visible 44 pt row, without nearby-button hit expansion.
 struct ReadingActionButton: View {
-  @Environment(\.readingDisplay.accent) private var readingAccent
+  @Environment(\.readingDisplay.link) private var readingLink
   let title: String
   var image: String? = nil
   let identifier: String
@@ -568,7 +578,7 @@ struct ReadingActionButton: View {
   var body: some View {
     #if canImport(UIKit)
       BoundedPostButton(
-        count: title, image: image, tint: readingAccent, pending: false, selected: false,
+        count: title, image: image, tint: readingLink, pending: false, selected: false,
         identifier: identifier, contentStyle: .reading, titleSize: titleSize, action: action
       ).fixedSize()
     #else
@@ -577,7 +587,7 @@ struct ReadingActionButton: View {
           if let image { Image(systemName: image) }
           Text(title).font(titleSize.map { .system(size: $0) })
         }.minimumTapTarget(alignment: .leading)
-      }.buttonStyle(.plain).foregroundStyle(.tint).accessibilityIdentifier(identifier)
+      }.buttonStyle(.plain).foregroundStyle(readingLink).accessibilityIdentifier(identifier)
     #endif
   }
   private struct TitleWidthKey: Hashable {

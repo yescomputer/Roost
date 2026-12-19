@@ -391,7 +391,7 @@
         replyingToLabel.isHidden = true
       }
 
-      bilingualBarView.backgroundColor = accentUI.withAlphaComponent(0.45)
+      bilingualBarView.backgroundColor = .tertiaryLabel
 
       if headerView.needsRelativeDateTicks || post.quote?.createdAt != nil {
         NativeRelativeDateTicker.shared.subscribe(self) { [weak self] in
@@ -527,7 +527,7 @@
           translationRowView.configure(
             snapshot: translationSnapshot,
             typography: display.typography,
-            accent: display.accent,
+            tint: display.link,
             locale: locale,
             isRTL: isRTL,
             onToggle: { [weak self] in self?.toggleTranslation() },

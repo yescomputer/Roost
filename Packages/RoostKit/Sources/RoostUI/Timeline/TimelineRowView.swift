@@ -561,6 +561,7 @@ struct TimelineRowView: View, Equatable {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading).multilineTextAlignment(.leading)
+    .readingLinkTint()
   }
 
   private func notificationLabel(_ text: AttributedString, ownsLink: Bool)
@@ -646,7 +647,8 @@ struct TimelineRowView: View, Equatable {
     case "retweet_icon": .green
     case "person_icon", "people_icon", "reply_icon", "tweet_icon", "mention_icon",
       "notification_icon":
-      readingAccent
+      // A kind of notification, as the heart and the repost are: a fixed colour, not the accent.
+      .blue
     case "recommendation_icon", "spaces_icon": .purple
     case "report_icon", "safety_icon": .orange
     default: .gray
@@ -709,7 +711,7 @@ struct TimelineDirectionControl: View {
       InlineState(
         failure: Text(TimelineFailureLabel.key(failure)), retry: RetryAction(perform: load))
     } else if state != .exhausted {
-      Button(title, action: load).buttonStyle(.bordered)
+      Button(title, action: load).quietCapsuleAction()
         .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap)
     }
   }

@@ -182,7 +182,7 @@ struct ProfileHeaderView: View {
           Label(ProfileWebsite.displayText(website), systemImage: "link").lineLimit(1)
             .overhangingTarget()
         }
-        .foregroundStyle(.tint)
+        .foregroundStyle(.tint).readingLinkTint()
         .accessibilityIdentifier("profile-website")
       }
       if let joined = user.joinedAt {
@@ -462,6 +462,7 @@ private struct ProfileBioText: View, Equatable {
       bio, size: typography.bodySize
     )
     .textSelection(.enabled)
+    .readingLinkTint()
   }
 }
 

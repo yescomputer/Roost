@@ -71,7 +71,7 @@ package struct PageStatusBarStack<Content: View>: View {
   }
 }
 
-/// A status bar's action: accent footnote text whose tap target reaches past the bar's padding
+/// A status bar's action: footnote text in the quiet link colour, whose tap target reaches past the bar's padding
 /// instead of making the bar taller.
 package struct PageStatusBarButton: View {
   let title: LocalizedStringKey
@@ -88,6 +88,7 @@ package struct PageStatusBarButton: View {
         .overhangingTarget(alignment: .trailing)
     }
     .buttonStyle(.borderless)
+    .readingLinkTint()
     .accessibilityIdentifier(identifier)
   }
 }

@@ -311,6 +311,7 @@ private struct ArticleBlockText: View, Equatable {
 
   var body: some View {
     let text = Text(rendered.attributed).fixedSize(horizontal: false, vertical: true)
+      .readingLinkTint()
     switch kind {
     case .heading:
       text.font(headingLevel == 1 ? typography.articleTitle : typography.articleHeading)
@@ -351,7 +352,7 @@ struct CommunityNoteReadingView: View {
         // text they were cited from.
         Label(context.title, systemImage: "checkmark.bubble").font(typography.name)
         let linked = Self.linkedText(context)
-        Text(linked.text).font(typography.body).textSelection(.enabled)
+        Text(linked.text).font(typography.body).textSelection(.enabled).readingLinkTint()
         if !linked.unmatched.isEmpty {
           ReadingSourcesView(sources: linked.unmatched)
         }
@@ -425,6 +426,7 @@ private struct ArticleSourceLine: View {
         Link(destination: url) {
           Text("Read article on X").overhangingTarget()
         }
+        .readingLinkTint()
         .accessibilityIdentifier("article-official-link")
       }
     }
@@ -479,7 +481,7 @@ private struct ArticleEmbeddedPostLink: View {
       Image(systemName: "quote.bubble")
         .foregroundStyle(.secondary)
       Text("View embedded post")
-        .foregroundStyle(.tint)
+        .foregroundStyle(.tint).readingLinkTint()
       Spacer(minLength: 0)
       Image(systemName: "chevron.right")
         .font(.footnote.weight(.semibold))
@@ -515,11 +517,12 @@ private struct ReadingSourcesView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.tint)
+        .readingLinkTint()
         .accessibilityIdentifier("reading-source-" + String(index))
       } else {
         Link(destination: source.url) {
           sourceLabel(index: index, source: source)
-        }.accessibilityIdentifier("reading-source-" + String(index))
+        }.readingLinkTint().accessibilityIdentifier("reading-source-" + String(index))
       }
     }
   }

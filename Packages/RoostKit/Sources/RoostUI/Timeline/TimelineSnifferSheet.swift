@@ -115,7 +115,7 @@
           Spacer()
           Image(systemName: "antenna.radiowaves.left.and.right")
             .font(.largeTitle)
-            .foregroundStyle(.tint)
+            .foregroundStyle(.secondary)
           Text("Browse X above to find timelines to add")
             .font(.footnote)
             .foregroundStyle(.secondary)

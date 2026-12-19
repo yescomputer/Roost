@@ -375,7 +375,7 @@
 
       let display = environment.readingDisplay
       let typography = display.typography
-      let accentUI = UIColor(display.accent)
+      let linkUI = UIColor(display.link)
 
       // 1. Header
       hasAvatar = quote.available && (quote.author != nil || quote.authorAvatar != nil)
@@ -437,7 +437,7 @@
           translationRowView.configure(
             quoteSnapshot: translationSnapshot,
             typography: typography,
-            accent: display.accent,
+            tint: display.link,
             locale: locale,
             isRTL: isRTL,
             onToggle: callbacks.toggleTranslation,
@@ -453,8 +453,8 @@
           bodyTextView.configure(
             layout: bodyLayout,
             inkColor: .label,
-            linkColor: accentUI,
-            accent: display.accent,
+            linkColor: linkUI,
+            tint: display.link,
             accessibilityIdentifier: "quote-post-text",
             showMoreTitle: bodyLayout.isTruncated ? String(localized: "Show more") : nil,
             showMoreIdentifier: bodyLayout.isTruncated ? "quote-expand" : nil,
@@ -474,7 +474,7 @@
             collapseButton.setTitle(title, for: .normal)
             collapseButton.invalidateIntrinsicContentSize()
           }
-          collapseButton.setTint(display.accent)
+          collapseButton.setTint(display.link)
           collapseButton.accessibilityIdentifier = "quote-expand"
           collapseButton.accessibilityLabel = title
         } else {
@@ -485,13 +485,13 @@
 
         if let biLayout = quoteLayout.bilingualLayout {
           bilingualBarView.isHidden = false
-          bilingualBarView.backgroundColor = accentUI.withAlphaComponent(0.45)
+          bilingualBarView.backgroundColor = .tertiaryLabel
           bilingualTextView.isHidden = false
           bilingualTextView.configure(
             layout: biLayout,
             inkColor: .label,
-            linkColor: accentUI,
-            accent: display.accent,
+            linkColor: linkUI,
+            tint: display.link,
             accessibilityIdentifier: "quote-bilingual-translation",
             onOpenURL: callbacks.openURL)
         } else {

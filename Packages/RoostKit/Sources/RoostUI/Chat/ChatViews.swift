@@ -175,6 +175,7 @@ struct ChatInboxView: View {
           Button("Load more requests") {
             Task { await model.loadMoreRequests() }
           }
+          .readingLinkTint()
           .accessibilityIdentifier("chat-requests-more")
         }
       }

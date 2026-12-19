@@ -131,8 +131,8 @@
     }
 
     func applyTextViews(from layout: PostRowLayout, environment: TimelineHostedEnvironment) {
-      let accent = environment.readingDisplay.accent
-      let linkColor = UIColor(accent)
+      let link = environment.readingDisplay.link
+      let linkColor = UIColor(link)
       let openURL = environment.openURL
 
       if let bodyLayout = layout.bodyLayout {
@@ -141,7 +141,7 @@
           layout: bodyLayout,
           inkColor: .label,
           linkColor: linkColor,
-          accent: accent,
+          tint: link,
           accessibilityIdentifier: "timeline-post",
           showMoreTitle: bodyLayout.isTruncated ? String(localized: "Show more") : nil,
           showMoreIdentifier: bodyLayout.isTruncated ? "post-expand" : nil,
@@ -162,7 +162,7 @@
           collapseButton.setTitle(title, for: .normal)
           collapseButton.invalidateIntrinsicContentSize()
         }
-        collapseButton.setTint(accent)
+        collapseButton.setTint(link)
         collapseButton.accessibilityIdentifier = "post-expand"
         collapseButton.accessibilityLabel = title
       } else {
@@ -178,7 +178,7 @@
           layout: biLayout,
           inkColor: .label,
           linkColor: linkColor,
-          accent: accent,
+          tint: link,
           accessibilityIdentifier: "post-bilingual-translation",
           onOpenURL: { url in openURL(url) })
       } else {

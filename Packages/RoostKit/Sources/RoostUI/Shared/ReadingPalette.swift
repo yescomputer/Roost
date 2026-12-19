@@ -1,8 +1,11 @@
+import Foundation
 package import RoostDomain
 package import SwiftUI
 
 #if canImport(UIKit)
   import UIKit
+#elseif canImport(AppKit)
+  import AppKit
 #endif
 
 // The app's colours that a reader chooses: the page behind timelines and posts (Dim, Paper) and
@@ -103,10 +106,16 @@ extension AppAppearance {
   package var pageBackground: Color? {
     switch self {
     case .system, .light, .dark: nil
+    case .dim, .paper: pageRGB.map { Color(red: $0.red, green: $0.green, blue: $0.blue) }
+    }
+  }
+  nonisolated var pageRGB: QuietLink.RGB? {
+    switch self {
+    case .system, .light, .dark: nil
     // A soft dark page, lighter than black so cards and separators keep two layers.
-    case .dim: Color(red: 0.086, green: 0.098, blue: 0.122)
+    case .dim: QuietLink.RGB(red: 0.086, green: 0.098, blue: 0.122)
     // The post image's paper tone; primary text on it stays well above 4.5:1.
-    case .paper: Color(red: 0.980, green: 0.965, blue: 0.933)
+    case .paper: QuietLink.RGB(red: 0.980, green: 0.965, blue: 0.933)
     }
   }
   /// Rows of forms and grouped lists on the theme's page, one step above it in the same hue (as
@@ -120,7 +129,7 @@ extension AppAppearance {
   }
 }
 extension AccentChoice {
-  package var color: Color {
+  package nonisolated var color: Color {
     switch self {
     case .system: .accentColor
     case .indigo: .indigo
@@ -131,8 +140,25 @@ extension AccentChoice {
     }
   }
 
+  /// Links in what is read and the interface's small text actions (the colour rule in
+  /// `ReadingStyle.swift`): this accent drawn toward the label colour, one colour per accent and
+  /// appearance so the reading scope compares equal across body passes.
+  package nonisolated func linkColor(on appearance: AppAppearance) -> Color {
+    Self.linkColors[QuietLink.Key(accent: self, appearance: appearance)] ?? color
+  }
+  private nonisolated static let linkColors: [QuietLink.Key: Color] = {
+    var colors: [QuietLink.Key: Color] = [:]
+    for accent in AccentChoice.allCases {
+      for appearance in AppAppearance.allCases {
+        colors[QuietLink.Key(accent: accent, appearance: appearance)] = QuietLink.dynamicColor(
+          accent: accent, appearance: appearance)
+      }
+    }
+    return colors
+  }()
+
   #if canImport(UIKit)
-    var swatchUIColor: UIColor {
+    nonisolated var swatchUIColor: UIColor {
       switch self {
       case .system: UIColor(named: "AccentColor") ?? .systemBlue
       case .indigo: .systemIndigo
@@ -167,4 +193,164 @@ extension AccentChoice {
       return image.withRenderingMode(.alwaysOriginal)
     }
   #endif
+}
+
+/// The quiet link colour: the accent moved a little toward the label colour and toward grey, then
+/// lightened or darkened only as far as it must to stay a link a reader can find by colour alone
+/// (WCAG: 4.5:1 against the page and 3:1 against the body text, each with a little margin).
+nonisolated enum QuietLink {
+  struct RGB: Equatable, Sendable {
+    var red: Double
+    var green: Double
+    var blue: Double
+  }
+  struct Key: Hashable, Sendable {
+    let accent: AccentChoice
+    let appearance: AppAppearance
+  }
+  /// How far the accent moves toward the label colour, then toward a grey of its own lightness.
+  static let towardLabel = 0.2
+  static let towardGray = 0.3
+  static let pageContrast = 4.6
+  static let inkContrast = 3.1
+  /// The raised surface of a dark sheet (#1C1C1E): links on dark pages also sit on it.
+  static let darkSheet = RGB(red: 28 / 255, green: 28 / 255, blue: 30 / 255)
+  static let white = RGB(red: 1, green: 1, blue: 1)
+  static let black = RGB(red: 0, green: 0, blue: 0)
+
+  /// The link colour for an accent on a page under body text in `ink`.
+  static func color(accent: RGB, page: RGB, ink: RGB) -> RGB {
+    var quiet = mix(accent, ink, towardLabel)
+    quiet = mix(quiet, gray(luminance(quiet)), towardGray)
+    let pageL = luminance(page)
+    let inkL = luminance(ink)
+    // The lightness band that keeps both contrasts: below the page and above the ink on a light
+    // page, the other way round on a dark one.
+    let darkPage = pageL < inkL
+    let pageBound =
+      darkPage ? (pageL + 0.05) * pageContrast - 0.05 : (pageL + 0.05) / pageContrast - 0.05
+    let inkBound =
+      darkPage ? (inkL + 0.05) / inkContrast - 0.05 : (inkL + 0.05) * inkContrast - 0.05
+    let low = darkPage ? pageBound : inkBound
+    let high = darkPage ? inkBound : pageBound
+    let l = luminance(quiet)
+    if l > high { return toward(black, from: quiet, luminance: high) }
+    if l < low { return toward(white, from: quiet, luminance: low) }
+    return quiet
+  }
+
+  /// WCAG relative luminance of an sRGB colour.
+  static func luminance(_ c: RGB) -> Double {
+    func linear(_ v: Double) -> Double {
+      v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * linear(c.red) + 0.7152 * linear(c.green) + 0.0722 * linear(c.blue)
+  }
+  static func contrast(_ a: RGB, _ b: RGB) -> Double {
+    let (x, y) = (luminance(a), luminance(b))
+    return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+  }
+  private static func mix(_ a: RGB, _ b: RGB, _ t: Double) -> RGB {
+    RGB(
+      red: a.red + (b.red - a.red) * t, green: a.green + (b.green - a.green) * t,
+      blue: a.blue + (b.blue - a.blue) * t)
+  }
+  private static func gray(_ luminance: Double) -> RGB {
+    let v = luminance <= 0.0031308 ? luminance * 12.92 : 1.055 * pow(luminance, 1 / 2.4) - 0.055
+    return RGB(red: v, green: v, blue: v)
+  }
+  /// The mix toward `end` whose luminance is `target`, found by halving.
+  private static func toward(_ end: RGB, from start: RGB, luminance target: Double) -> RGB {
+    let rising = luminance(end) > luminance(start)
+    var (lower, upper) = (0.0, 1.0)
+    for _ in 0..<24 {
+      let middle = (lower + upper) / 2
+      if (luminance(mix(start, end, middle)) < target) == rising {
+        lower = middle
+      } else {
+        upper = middle
+      }
+    }
+    return mix(start, end, upper)
+  }
+
+  /// The page links sit on in this appearance and style: the theme's own page, or the system's
+  /// white, or on dark the lighter of black and a sheet's raised surface.
+  static func page(_ appearance: AppAppearance, dark: Bool) -> RGB {
+    let page = appearance.pageRGB ?? (dark ? black : white)
+    guard dark else { return page }
+    return luminance(page) > luminance(darkSheet) ? page : darkSheet
+  }
+
+  #if canImport(UIKit)
+    static func dynamicColor(accent: AccentChoice, appearance: AppAppearance) -> Color {
+      Color(
+        uiColor: UIColor { traits in
+          let dark = traits.userInterfaceStyle == .dark
+          let resolved = accent.swatchUIColor.resolvedColor(with: traits).cgColor
+          let srgb = CGColorSpace(name: CGColorSpace.sRGB).flatMap {
+            resolved.converted(to: $0, intent: .defaultIntent, options: nil)
+          }
+          let parts = (srgb?.components ?? []).map(Double.init)
+          let link = color(
+            accent: parts.count >= 3
+              ? RGB(red: parts[0], green: parts[1], blue: parts[2])
+              : RGB(red: 0, green: 0.478, blue: 1),
+            page: page(appearance, dark: dark), ink: dark ? white : black)
+          return UIColor(
+            red: CGFloat(link.red), green: CGFloat(link.green), blue: CGFloat(link.blue),
+            alpha: 1)
+        })
+    }
+  #else
+    static func dynamicColor(accent: AccentChoice, appearance: AppAppearance) -> Color {
+      Color(
+        nsColor: NSColor(name: nil) { shown in
+          let dark = shown.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+          var resolved = NSColor.controlAccentColor
+          shown.performAsCurrentDrawingAppearance {
+            resolved = (accent.swatchNSColor.usingColorSpace(.sRGB)) ?? .systemBlue
+          }
+          let link = color(
+            accent: RGB(
+              red: Double(resolved.redComponent), green: Double(resolved.greenComponent),
+              blue: Double(resolved.blueComponent)),
+            page: page(appearance, dark: dark), ink: dark ? white : black)
+          return NSColor(
+            srgbRed: CGFloat(link.red), green: CGFloat(link.green), blue: CGFloat(link.blue),
+            alpha: 1)
+        })
+    }
+  #endif
+}
+
+#if !canImport(UIKit) && canImport(AppKit)
+  extension AccentChoice {
+    nonisolated var swatchNSColor: NSColor {
+      switch self {
+      case .system: NSColor(named: "AccentColor") ?? .systemBlue
+      case .indigo: .systemIndigo
+      case .teal: .systemTeal
+      case .green: .systemGreen
+      case .orange: .systemOrange
+      case .pink: .systemPink
+      }
+    }
+  }
+#endif
+
+/// Text that acts when tapped inside what is read, and the interface's small text actions, take
+/// the quiet link colour as their tint (`.tint` foregrounds, borderless buttons, `Link`, links in
+/// attributed text).
+private struct ReadingLinkTint: ViewModifier {
+  @Environment(\.readingDisplay.link) private var link
+  func body(content: Content) -> some View { content.tint(link) }
+}
+
+extension View {
+  /// Links and small text actions in the quiet link colour (the colour rule in `ReadingStyle`).
+  func readingLinkTint() -> some View { modifier(ReadingLinkTint()) }
+  /// A small action in a capsule that is not the page's main action (Load more, Load later
+  /// results, Retry under a failure): the system bordered button in the label colour.
+  func quietCapsuleAction() -> some View { buttonStyle(.bordered).tint(.primary) }
 }

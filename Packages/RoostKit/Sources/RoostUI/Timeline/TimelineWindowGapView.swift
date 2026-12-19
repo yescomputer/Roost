@@ -14,7 +14,7 @@ struct TimelineWindowGapView: View {
         .multilineTextAlignment(.center)
       Button(action: load) {
         if canReadEarlier { Text("Load earlier results") } else { Text("Return to beginning") }
-      }.buttonStyle(.bordered)
+      }.quietCapsuleAction()
         .disabled(isLoading)
         .accessibilityIdentifier("timeline-earlier-window")
     }

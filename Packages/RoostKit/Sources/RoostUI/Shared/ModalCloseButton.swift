@@ -10,10 +10,11 @@ package struct ModalDoneButton: View {
 }
 
 extension View {
-  /// Retry under a failure, and any other action beside a page state's one forward action. The
-  /// large bordered size is already tall enough to tap, so the label keeps its own size and the
+  /// Retry under a failure, and any other action beside a page state's one forward action: not a
+  /// main action, so a bordered capsule in the label colour (`quietCapsuleAction()`). The large
+  /// bordered size is already tall enough to tap, so the label keeps its own size and the
   /// capsule stays wider than tall instead of padding into a blob.
-  package func failureRetryStyle() -> some View { buttonStyle(.bordered).controlSize(.large) }
+  package func failureRetryStyle() -> some View { quietCapsuleAction().controlSize(.large) }
 
   /// The one action that moves an empty or unavailable page forward (Create list, Add members,
   /// Find people, Open on X): large and prominent, and an ordinary bordered button while it is

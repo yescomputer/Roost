@@ -18,6 +18,8 @@ package struct ReadingDisplayScope: Equatable {
   package var lineHeight: ReadingLineHeight = .standard
   package var typography = ReadingTypography()
   package var accent: Color = .accentColor
+  /// Links in what is read and small text actions: the accent, quieter (`QuietLink`).
+  package var link: Color = AccentChoice.system.linkColor(on: .system)
   package var pageBackground: Color? = nil
   package var groupedSurface: Color? = nil
   package var mediaSize: MediaSize = .standard
@@ -30,6 +32,7 @@ package struct ReadingDisplayScope: Equatable {
     lineHeight: ReadingLineHeight = .standard,
     typography: ReadingTypography = ReadingTypography(),
     accent: Color = .accentColor,
+    link: Color = AccentChoice.system.linkColor(on: .system),
     pageBackground: Color? = nil,
     groupedSurface: Color? = nil,
     mediaSize: MediaSize = .standard
@@ -39,6 +42,7 @@ package struct ReadingDisplayScope: Equatable {
     self.lineHeight = lineHeight
     self.typography = typography
     self.accent = accent
+    self.link = link
     self.pageBackground = pageBackground
     self.groupedSurface = groupedSurface
     self.mediaSize = mediaSize

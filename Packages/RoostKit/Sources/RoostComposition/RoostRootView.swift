@@ -160,6 +160,7 @@
           density: model.preferences?.readingDensity ?? .comfortable,
           lineHeight: model.preferences?.lineHeight ?? .standard,
           accent: accent.color,
+          link: accent.linkColor(on: appearance),
           pageBackground: appearance.pageBackground,
           groupedSurface: appearance.groupedSurface,
           mediaSize: model.preferences?.mediaSize ?? .standard)

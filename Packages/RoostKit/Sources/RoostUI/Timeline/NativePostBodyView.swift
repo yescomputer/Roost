@@ -49,7 +49,7 @@
       layout: PostTextLayout,
       inkColor: UIColor,
       linkColor: UIColor,
-      accent: Color,
+      tint: Color,
       accessibilityIdentifier: String,
       showMoreTitle: String? = nil,
       showMoreIdentifier: String? = nil,
@@ -80,6 +80,7 @@
           }
         }
         linkHitControl.isHidden = false
+        linkHitControl.tintColor = linkColor
         linkHitControl.layout = layout
         linkHitControl.onOpenURL = onOpenURL
       }
@@ -99,7 +100,7 @@
           showMoreControl.setTitle(showMoreTitle, for: .normal)
           showMoreControl.invalidateIntrinsicContentSize()
         }
-        showMoreControl.setTint(accent)
+        showMoreControl.setTint(tint)
         showMoreControl.accessibilityIdentifier = showMoreIdentifier
         showMoreControl.accessibilityLabel = showMoreTitle
         let size = showMoreControl.intrinsicContentSize
@@ -250,7 +251,7 @@
     func configure(
       snapshot: PostTranslationSnapshot,
       typography: ReadingTypography,
-      accent: Color,
+      tint: Color,
       locale: Locale,
       isRTL: Bool,
       onToggle: @escaping () -> Void,
@@ -264,7 +265,7 @@
         shownTranslation: snapshot.shownTranslation,
         canTranslate: snapshot.canTranslate,
         typography: typography,
-        accent: accent,
+        tint: tint,
         locale: locale,
         isRTL: isRTL,
         onToggle: onToggle,
@@ -276,7 +277,7 @@
     func configure(
       quoteSnapshot: QuoteTranslationSnapshot,
       typography: ReadingTypography,
-      accent: Color,
+      tint: Color,
       locale: Locale,
       isRTL: Bool,
       onToggle: @escaping () -> Void,
@@ -291,7 +292,7 @@
         shownTranslation: quoteSnapshot.shownTranslation,
         canTranslate: quoteSnapshot.canTranslate,
         typography: typography,
-        accent: accent,
+        tint: tint,
         locale: locale,
         isRTL: isRTL,
         onToggle: onToggle,
@@ -307,7 +308,7 @@
       shownTranslation: RoostDomain.Translation?,
       canTranslate: Bool,
       typography: ReadingTypography,
-      accent: Color,
+      tint: Color,
       locale: Locale,
       isRTL: Bool,
       onToggle: @escaping () -> Void,
@@ -350,14 +351,14 @@
             title: String(localized: "Settings"),
             identifier: style.settingsID,
             titleSize: buttonTitleSize,
-            accent: accent,
+            tint: tint,
             onPress: onOpenSettings)
         } else {
           configureButton(
             title: String(localized: "Retry"),
             identifier: style.retryID,
             titleSize: buttonTitleSize,
-            accent: accent,
+            tint: tint,
             onPress: onRetry)
         }
       case .idle, .translated:
@@ -371,7 +372,7 @@
             title: String(localized: "Show original"),
             identifier: style.toggleID,
             titleSize: buttonTitleSize,
-            accent: accent,
+            tint: tint,
             onPress: onToggle)
         } else if canTranslate {
           showsAction = true
@@ -379,7 +380,7 @@
             title: String(localized: "Show translation"),
             identifier: style.toggleID,
             titleSize: buttonTitleSize,
-            accent: accent,
+            tint: tint,
             onPress: onToggle)
         }
       }
@@ -398,7 +399,7 @@
       title: String,
       identifier: String,
       titleSize: CGFloat,
-      accent: Color,
+      tint: Color,
       onPress: @escaping () -> Void
     ) {
       actionButton.onPress = onPress
@@ -408,7 +409,7 @@
         actionButton.setTitle(title, for: .normal)
         actionButton.invalidateIntrinsicContentSize()
       }
-      actionButton.setTint(accent)
+      actionButton.setTint(tint)
       actionButton.accessibilityIdentifier = identifier
       actionButton.accessibilityLabel = title
     }

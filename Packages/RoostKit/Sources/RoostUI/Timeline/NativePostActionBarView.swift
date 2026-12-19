@@ -10,8 +10,6 @@
   @MainActor final class NativePlainActionItem: UIControl {
     private let iconView = UIImageView()
     private let countLabel = UILabel()
-    private static let symbolConfig = UIImage.SymbolConfiguration(
-      textStyle: PostActionBarGeometry.iconUIStyle)
     var contentAlignment: PostActionAlignment = .leading {
       didSet { if contentAlignment != oldValue { setNeedsLayout() } }
     }
@@ -20,6 +18,8 @@
       didSet {
         guard countSize != oldValue else { return }
         countLabel.font = .monospacedDigitSystemFont(ofSize: countSize, weight: .regular)
+        iconView.preferredSymbolConfiguration = PostActionBarGeometry.symbolConfiguration(
+          metadataSize: countSize)
         cachedSize = nil
         setNeedsLayout()
       }
@@ -35,7 +35,8 @@
       isAccessibilityElement = true
 
       iconView.contentMode = .center
-      iconView.preferredSymbolConfiguration = Self.symbolConfig
+      iconView.preferredSymbolConfiguration = PostActionBarGeometry.symbolConfiguration(
+        metadataSize: countSize)
       iconView.tintColor = UIColor(PostActionBar.iconColor)
       iconView.isUserInteractionEnabled = false
       addSubview(iconView)
@@ -196,7 +197,6 @@
     private let shareItem = NativePlainActionItem()
 
     private var activeViews: [UIView] = []
-    private var lastTrailingWidth: CGFloat = 0
     private var overflowsHorizontally = false
     private var resolvedActions: [PostActionBar.ResolvedAction] = []
     private var countSize = ReadingTypography().metadataSize
@@ -269,7 +269,6 @@
         ReadingCountFormat.string(count, style: countStyle, locale: locale)
       }
 
-      let trailingAction = actions.count > 1 ? actions.last?.id : nil
       let allSet = Set(allPooledControls.map(ObjectIdentifier.init))
       var usedSet: Set<ObjectIdentifier> = []
       var orderedViews: [UIView] = []
@@ -279,7 +278,7 @@
 
       for resolved in actions {
         let alignment: PostActionAlignment =
-          resolved.id == trailingAction ? .trailing : .leading
+          PostActionBarGeometry.trails(resolved.id) ? .trailing : .leading
         let view: UIView
         let size: CGSize
         let usesBounded: Bool
@@ -433,9 +432,6 @@
 
       activeViews = orderedViews
       lastMeasurements = measurements
-      if let lastW = measurements.last?.size.width {
-        lastTrailingWidth = max(lastTrailingWidth, lastW)
-      }
       return measurements
     }
 
@@ -455,10 +451,10 @@
       func formatCount(_ count: Int) -> String {
         ReadingCountFormat.string(count, style: countStyle, locale: locale)
       }
-      let trailingAction = resolvedActions.count > 1 ? resolvedActions.last?.id : nil
       var sizeChanged = false
       for (idx, resolved) in resolvedActions.enumerated() {
-        let alignment: PostActionAlignment = resolved.id == trailingAction ? .trailing : .leading
+        let alignment: PostActionAlignment =
+          PostActionBarGeometry.trails(resolved.id) ? .trailing : .leading
         switch resolved {
         case .interactive(let action, _):
           let control = boundedControl(for: action)
@@ -571,7 +567,6 @@
     }
 
     func prepareForReuse() {
-      lastTrailingWidth = 0
       resolvedActions = []
       lastMeasurements = []
       activeViews = []

@@ -293,8 +293,8 @@ nonisolated enum PostCardGeometry {
   }
 }
 
-/// Shared action-bar column and spread formulas used by both SwiftUI `PostActionBarLayout` and the
-/// native UIKit action bar.
+/// Shared action-bar geometry used by both SwiftUI `PostActionBarLayout` and the native UIKit
+/// action bar: symbol size and weight, the counted actions' pitch and the item positions.
 nonisolated enum PostActionBarGeometry {
   static let minimumGap: CGFloat = 8
   static let fallbackHorizontalSpacing: CGFloat = 12
@@ -305,43 +305,74 @@ nonisolated enum PostActionBarGeometry {
   static let boundedMinimumDimension = ReadingStyle.minimumTap + 1
   static let swiftUIMinimumDimension = ReadingStyle.minimumTap
   static let iconTitleGap: CGFloat = 4
-  /// Every action's symbol, native or SwiftUI, reply to share, is drawn at the body text style.
-  static let iconStyle = Font.TextStyle.body
+  /// Action symbols sit beside the counts at about their size, in a light weight: the bar reads
+  /// as quiet metadata under the post, not as a row of buttons. A selection is heavier or
+  /// filled as well as coloured.
+  static func iconSize(metadataSize: CGFloat) -> CGFloat { (metadataSize * 1.15).rounded() }
+  static let iconWeight = Font.Weight.light
+  static let selectedIconWeight = Font.Weight.semibold
   #if canImport(UIKit)
-    static let iconUIStyle = UIFont.TextStyle.body
-  #endif
-
-  /// Evenly spaced column starts, or `nil` when an action would reach the next column.
-  static func columns(_ widths: [CGFloat], width: CGFloat, last: CGFloat) -> [CGFloat]? {
-    let count = widths.count
-    guard count > 1 else { return widths.isEmpty ? [] : [0] }
-    let step = max(0, width - max(last, widths[count - 1])) / CGFloat(count - 1)
-    var xs = (0..<count - 1).map { step * CGFloat($0) }
-    xs.append(width - widths[count - 1])
-    for index in 0..<count - 1 where xs[index] + widths[index] + minimumGap > xs[index + 1] {
-      return nil
+    static func symbolConfiguration(metadataSize: CGFloat, selected: Bool = false)
+      -> UIImage.SymbolConfiguration
+    {
+      UIImage.SymbolConfiguration(
+        font: .systemFont(
+          ofSize: iconSize(metadataSize: metadataSize), weight: selected ? .semibold : .light))
     }
-    return xs
+  #endif
+  /// The step between counted actions' starts (reply, repost, like, views): fixed, so the bar
+  /// does not stretch with the row's width and a column lines up from row to row.
+  static func pitch(metadataSize: CGFloat) -> CGFloat { (metadataSize * 4.6).rounded() }
+  /// A pitch no row is wide enough for: the counted actions spread across the room they have.
+  static let spreadPitch: CGFloat = 10_000
+
+  /// Actions without a count (bookmark, share) end the row at its trailing edge; the counted
+  /// ones start at its leading edge, in the reader's order within each group.
+  static func trails(_ action: TimelinePostAction) -> Bool {
+    action == .bookmark || action == .share
   }
 
-  /// Actions spread from edge to edge with equal gaps between them.
-  static func spread(_ widths: [CGFloat], width: CGFloat) -> [CGFloat] {
-    let count = widths.count
-    guard count > 1 else { return widths.isEmpty ? [] : [0] }
-    let gap = max(minimumGap, (width - widths.reduce(0, +)) / CGFloat(count - 1))
-    var x: CGFloat = 0
-    return widths.map { itemWidth in
-      defer { x += itemWidth + gap }
-      return x
+  /// Leading x of each action: counted actions on columns `pitch` apart (a count wider than its
+  /// column pushes the next one along rather than overlapping it), the others packed against
+  /// the trailing edge. A row too narrow for that pitch narrows it; nil when the actions do not
+  /// fit at their natural widths at all.
+  static func positions(
+    _ widths: [CGFloat], trailing: [Bool], width: CGFloat, pitch: CGFloat
+  ) -> [CGFloat]? {
+    guard !widths.isEmpty else { return [] }
+    var xs = [CGFloat](repeating: 0, count: widths.count)
+    var cursor = width
+    for index in widths.indices.reversed() where trailing[index] {
+      cursor -= widths[index]
+      xs[index] = cursor
     }
+    let leading = widths.indices.filter { !trailing[$0] }
+    let room = leading.count < widths.count ? cursor - minimumGap : width
+    func place(_ step: CGFloat) -> CGFloat {
+      var end: CGFloat = -minimumGap
+      for (column, index) in leading.enumerated() {
+        let x = max(step * CGFloat(column), end + minimumGap)
+        xs[index] = x
+        end = x + widths[index]
+      }
+      return end
+    }
+    guard cursor >= 0 else { return nil }
+    if place(pitch) <= room { return xs }
+    if leading.count > 1, let last = leading.last {
+      let step = (room - widths[last]) / CGFloat(leading.count - 1)
+      if place(max(0, step)) <= room { return xs }
+    }
+    return place(0) <= room ? xs : nil
   }
 
   /// Resolves item frames within a bar of `availableWidth`, handling both horizontal column/spread
   /// layout and `.full` vertical-stack fallback / `.compact` horizontal-scroll overflow.
   static func itemFrames(
     sizes: [CGSize],
+    trailing: [Bool],
+    pitch: CGFloat,
     availableWidth: CGFloat,
-    lastWidthHint: CGFloat = 0,
     countDisplay: CountDisplay = .compact,
     isRTL: Bool = false
   ) -> (frames: [CGRect], totalHeight: CGFloat, overflowsHorizontally: Bool, contentWidth: CGFloat)
@@ -352,11 +383,9 @@ nonisolated enum PostActionBarGeometry {
       widths.reduce(0, +) + minimumGap * CGFloat(max(0, sizes.count - 1))
     let rowHeight = sizes.reduce(CGFloat.zero) { max($0, $1.height) }
 
-    if availableWidth >= naturalWidth {
-      let last = max(lastWidthHint, widths.last ?? 0)
-      let xs =
-        columns(widths, width: availableWidth, last: last)
-        ?? spread(widths, width: availableWidth)
+    if availableWidth >= naturalWidth,
+      let xs = positions(widths, trailing: trailing, width: availableWidth, pitch: pitch)
+    {
       let frames: [CGRect] = zip(xs, sizes).map { x, size in
         let y = (rowHeight - size.height) / 2
         return PostRowMetrics.mirroredRect(

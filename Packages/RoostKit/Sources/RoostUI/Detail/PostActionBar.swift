@@ -12,6 +12,9 @@ struct PostActionBar: View {
   var mode = Mode.interactive
   /// A preview shows its controls dimmed as disabled unless it stands in for the real post.
   var dimsPreview = true
+  /// The focused post's bar spreads its counted actions across the width instead of a row's
+  /// fixed pitch.
+  var spreads = false
   @Environment(\.readingServices.actionConfirmation) private var confirmation
   @Environment(\.locale) private var locale
   @Environment(\.readingServices.preferences) private var preferences
@@ -183,7 +186,7 @@ struct PostActionBar: View {
   private func shareAction(url: URL, alignment: PostActionAlignment) -> some View {
     ShareLink(item: url) {
       Label("Share post", systemImage: "square.and.arrow.up").labelStyle(.iconOnly)
-        .font(.system(PostActionBarGeometry.iconStyle)).foregroundStyle(Self.iconColor)
+        .font(iconFont).foregroundStyle(Self.iconColor)
         .frame(
           minWidth: ReadingStyle.minimumTap, minHeight: ReadingStyle.minimumTap,
           alignment: alignment.frameAlignment
@@ -204,16 +207,24 @@ struct PostActionBar: View {
       }
       .accessibilityIdentifier(identifierPrefix + "post-share")
   }
-  /// Icons start on evenly spaced columns from the text's leading edge, and the last action
-  /// ends on its trailing edge. A count that grows extends into its own column, so it never
-  /// moves its neighbours.
+  private var iconFont: Font {
+    .system(
+      size: PostActionBarGeometry.iconSize(metadataSize: typography.metadataSize),
+      weight: PostActionBarGeometry.iconWeight)
+  }
+  /// Counted actions start on columns a fixed pitch apart from the text's leading edge; bookmark
+  /// and share end on its trailing edge (`PostActionBarGeometry.positions`). A count that grows
+  /// extends into its own column, so it never moves its neighbours.
   private func actionLine(_ actions: [ResolvedAction]) -> some View {
-    let trailingAction = actions.count > 1 ? actions.last?.id : nil
-    return PostActionBarLayout {
+    PostActionBarLayout(
+      pitch: spreads
+        ? PostActionBarGeometry.spreadPitch
+        : PostActionBarGeometry.pitch(metadataSize: typography.metadataSize)
+    ) {
       ForEach(actions) { action in
-        actionView(
-          for: action,
-          alignment: action.id == trailingAction ? .trailing : .leading)
+        let trails = PostActionBarGeometry.trails(action.id)
+        actionView(for: action, alignment: trails ? .trailing : .leading)
+          .layoutValue(key: PostActionBarTrailingKey.self, value: trails)
       }
     }
   }
@@ -294,7 +305,7 @@ struct PostActionBar: View {
     alignment: PostActionAlignment = .leading
   ) -> some View {
     HStack(spacing: 4) {
-      Image(systemName: systemImage).font(.system(PostActionBarGeometry.iconStyle))
+      Image(systemName: systemImage).font(iconFont)
         .foregroundStyle(tint ?? Self.iconColor)
         .accessibilityHidden(true)
       if let count, count != 0 {
@@ -452,12 +463,18 @@ nonisolated enum PostActionAlignment: Sendable {
   }
 }
 
-/// Places the bar's actions on evenly spaced columns: each icon starts where its column starts,
-/// and the last action ends at the trailing edge. A row too narrow for the actions at their
-/// natural widths reports that width, so the bar's fallback layouts take over.
+/// Whether an action ends the bar at its trailing edge (`PostActionBarGeometry.trails`).
+nonisolated struct PostActionBarTrailingKey: LayoutValueKey {
+  static let defaultValue = false
+}
+
+/// Places the bar's actions as the native bar does (`PostActionBarGeometry.positions`): counted
+/// actions a fixed pitch apart from the leading edge, bookmark and share at the trailing edge. A
+/// row too narrow for the actions at their natural widths reports that width, so the bar's
+/// fallback layouts take over.
 struct PostActionBarLayout: Layout {
+  let pitch: CGFloat
   struct Cache {
-    var last: CGFloat = 0
     /// Each action's natural size. Actions are measured unproposed, so one measurement serves
     /// every proposal until SwiftUI reports a change to the subviews.
     var sizes: [CGSize]?
@@ -485,26 +502,25 @@ struct PostActionBarLayout: Layout {
     in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache
   ) {
     let sizes = sizes(subviews, cache: &cache)
-    guard let lastSize = sizes.last else { return }
-    // The widest the last action has been keeps the columns still while its count changes.
-    cache.last = max(cache.last, lastSize.width)
     let widths = sizes.map(\.width)
     let xs =
-      Self.columns(widths, width: bounds.width, last: cache.last)
-      ?? Self.spread(widths, width: bounds.width)
+      PostActionBarGeometry.positions(
+        widths, trailing: subviews.map { $0[PostActionBarTrailingKey.self] },
+        width: bounds.width, pitch: pitch)
+      ?? Self.packed(widths)
     for (index, subview) in subviews.enumerated() {
       subview.place(
         at: CGPoint(x: bounds.minX + xs[index], y: bounds.midY), anchor: .leading,
         proposal: ProposedViewSize(sizes[index]))
     }
   }
-  /// Evenly spaced column starts, or nil when an action would reach the next column.
-  nonisolated static func columns(_ widths: [CGFloat], width: CGFloat, last: CGFloat) -> [CGFloat]?
-  {
-    PostActionBarGeometry.columns(widths, width: width, last: last)
-  }
-  /// The actions spread from edge to edge with equal gaps between them.
-  nonisolated static func spread(_ widths: [CGFloat], width: CGFloat) -> [CGFloat] {
-    PostActionBarGeometry.spread(widths, width: width)
+  /// Side by side at the minimum gap, for a proposal narrower than the bar (the bar's own
+  /// fallbacks replace it before it is shown).
+  nonisolated static func packed(_ widths: [CGFloat]) -> [CGFloat] {
+    var x: CGFloat = 0
+    return widths.map { width in
+      defer { x += width + minimumGap }
+      return x
+    }
   }
 }

@@ -162,13 +162,13 @@
   }
 
   class BoundedPostControl: UIButton {
-    private static let symbolConfiguration = UIImage.SymbolConfiguration(
-      textStyle: PostActionBarGeometry.iconUIStyle)
+    /// Without a title size (a media tile's play control) the symbol takes the body style; a
+    /// post action takes `PostActionBarGeometry`'s size beside its count.
+    private static let symbolConfiguration = UIImage.SymbolConfiguration(textStyle: .body)
     /// A reading link's symbol is as quiet as its title beside it.
     private static let readingConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote)
-    private static let emphasizedConfiguration = UIImage.SymbolConfiguration(
-      textStyle: PostActionBarGeometry.iconUIStyle
-    ).applying(UIImage.SymbolConfiguration(weight: .bold))
+    private static let emphasizedConfiguration = UIImage.SymbolConfiguration(textStyle: .body)
+      .applying(UIImage.SymbolConfiguration(weight: .bold))
     /// Counts keep one width per digit, so a changing number does not shift its neighbours.
     private static let countFont: UIFont = {
       let base = UIFont.preferredFont(
@@ -273,7 +273,7 @@
       didSet {
         guard titleSize != oldValue else { return }
         updateTitleFont()
-        if contentStyle == .reading, let symbol {
+        if let symbol {
           self.symbol = nil
           _ = setSymbol(symbol, emphasized: emphasized)
         }
@@ -404,7 +404,9 @@
         contentStyle == .reading
           ? titleSize.map { UIImage.SymbolConfiguration(font: .systemFont(ofSize: $0)) }
             ?? Self.readingConfiguration
-          : emphasized ? Self.emphasizedConfiguration : Self.symbolConfiguration,
+          : titleSize.map {
+            PostActionBarGeometry.symbolConfiguration(metadataSize: $0, selected: emphasized)
+          } ?? (emphasized ? Self.emphasizedConfiguration : Self.symbolConfiguration),
         forImageIn: .normal)
       let previous = currentImage
       let image = name.flatMap { Self.cachedSymbolImage($0) }

@@ -87,3 +87,31 @@ import Testing
     return PostRowLayoutCalculator.compute(input)
   }
 }
+
+/// The action bar groups its counted actions from the leading edge at a fixed pitch and ends on
+/// bookmark and share, instead of spreading four actions across the row.
+struct PostActionBarPositionTests {
+  @Test func countedActionsKeepTheirPitchWhateverTheWidth() throws {
+    let widths: [CGFloat] = [44, 49, 52, 44]
+    let trailing = [false, false, false, true]
+    for width: CGFloat in [300, 360, 600] {
+      let xs = try #require(
+        PostActionBarGeometry.positions(widths, trailing: trailing, width: width, pitch: 60))
+      #expect(xs[0] == 0 && xs[1] == 60 && xs[2] == 120)
+      #expect(xs[3] == width - 44)
+    }
+  }
+
+  @Test func aNarrowRowNarrowsThePitchWithoutOverlapping() throws {
+    let widths: [CGFloat] = [44, 70, 70, 44, 44]
+    let trailing = [false, false, false, true, true]
+    let xs = try #require(
+      PostActionBarGeometry.positions(widths, trailing: trailing, width: 300, pitch: 60))
+    for index in 0..<2 { #expect(xs[index] + widths[index] + 8 <= xs[index + 1] + 0.001) }
+    #expect(xs[2] + widths[2] + 8 <= xs[3] + 0.001)
+    #expect(xs[4] == 300 - 44 && xs[3] == 300 - 88)
+    // Too narrow for the natural widths: the bar's fallbacks take over.
+    #expect(
+      PostActionBarGeometry.positions(widths, trailing: trailing, width: 280, pitch: 60) == nil)
+  }
+}

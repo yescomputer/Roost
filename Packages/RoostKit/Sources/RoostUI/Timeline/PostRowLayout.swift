@@ -411,6 +411,8 @@ nonisolated enum PostRowLayoutCalculator {
       let sizes = input.actionMeasurements.map(\.size)
       let barResult = PostActionBarGeometry.itemFrames(
         sizes: sizes,
+        trailing: input.actionMeasurements.map { PostActionBarGeometry.trails($0.action) },
+        pitch: PostActionBarGeometry.pitch(metadataSize: input.typography.metadataSize),
         availableWidth: contentW,
         countDisplay: input.countDisplay,
         isRTL: input.isRTL)

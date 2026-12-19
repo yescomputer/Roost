@@ -58,13 +58,14 @@ extension TimelinePostView {
 
   /// Time, views and the counts that open who reposted, quoted or liked, then the actions. The
   /// counts sit above the bar, apart from its targets, so a first like or repost never moves the
-  /// bar under the finger. The bar has the same actions in the same columns as a timeline row,
-  /// ending on the bookmark; the more menu is in the header. The reply order follows the bar,
+  /// bar under the finger. The bar has the same actions and symbols as a timeline row, its
+  /// counted actions spread across the width before the bookmark; the more menu is in the
+  /// header. The reply order follows the bar,
   /// and the row's one full-width hairline closes the post above the replies.
   var detailFooter: some View {
     VStack(alignment: .leading, spacing: 0) {
       detailMetadata
-      PostActionBar(post: post)
+      PostActionBar(post: post, spreads: true)
     }
   }
 

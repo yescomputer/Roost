@@ -249,6 +249,10 @@
     private let mediaPreviewView = NativeQuoteMediaPreviewView()
 
     private var quoteID: PostIdentity?
+    /// The header line's translation control (`PostHeaderTranslation`), placed by
+    /// `layoutSubviews` when the layout keeps it on the header.
+    private var headerTranslation: PostHeaderTranslation?
+    private var headerTranslationSize = ReadingTypography().metadataSize
     private var headerLineNameSize = ReadingTypography().nameSize
     private var currentLocale: Locale = .current
     private var hasAvatar = false
@@ -396,6 +400,10 @@
       }
 
       headerLineNameSize = typography.nameSize
+      headerTranslationSize = typography.metadataSize
+      headerTranslation =
+        quote.available
+        ? translationSnapshot.flatMap { PostHeaderTranslation.resolve($0, locale: locale) } : nil
       let prefs = environment.readingServices.preferences
       let handle = prefs?.showAuthorHandle != false ? quote.username : nil
       let shownName = quote.author ?? handle.map { "@" + $0 }
@@ -544,6 +552,7 @@
 
     func prepareForReuse() {
       quoteID = nil
+      headerTranslation = nil
       hasAvatar = false
       currentQuoteLayout = nil
       callbacks = nil
@@ -575,8 +584,20 @@
       if let headerRect = q.headerRect {
         layoutHeader(in: headerRect)
       }
+      let callbacks = callbacks
+      headerLine.setTranslation(
+        q.translationInHeader ? headerTranslation : nil, size: headerTranslationSize,
+        onAction: { action in
+          switch action {
+          case .toggle: callbacks?.toggleTranslation()
+          case .retry: callbacks?.retryTranslation()
+          case .settings: callbacks?.openTranslationSettings()
+          }
+        })
       if let rect = q.translationRect {
         translationRowView.frame = rect
+      } else {
+        translationRowView.isHidden = true
       }
       if let rect = q.bodyRect {
         if !unavailableLabel.isHidden {

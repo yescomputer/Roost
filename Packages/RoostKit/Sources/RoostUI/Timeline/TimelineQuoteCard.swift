@@ -16,6 +16,8 @@ struct TimelineQuoteCard: View {
   let availableWidth: CGFloat
   let previewOnly: Bool
   let history: Bool
+  /// Shows the row's own quote translation without driving it (`TimelinePostView.mirrorsRow`).
+  var mirrorsRow = false
   var rowStateItem: TimelineRowStateKey.Item? = nil
   let openQuote: (PostIdentity) -> Void
 
@@ -49,7 +51,12 @@ struct TimelineQuoteCard: View {
       localShowingFullText = expanded
     }
   }
+  private var mirroredTranslation: PostTranslationModel? {
+    guard mirrorsRow, let rowState, let quoteStateKey else { return nil }
+    return rowState.existingTranslation(for: quoteStateKey)
+  }
   private var quoteTranslation: PostTranslationModel {
+    if let mirroredTranslation { return mirroredTranslation }
     if let activeRowState, let quoteStateKey {
       return activeRowState.translation(for: quoteStateKey)
     }
@@ -130,7 +137,8 @@ struct TimelineQuoteCard: View {
     .modifier(
       PostTranslationLifecycle(
         translation: quoteTranslation, input: translationSnapshot.input,
-        previewOnly: previewOnly || history, pageOwned: false))
+        previewOnly: previewOnly || history, pageOwned: false,
+        enabled: mirroredTranslation == nil))
   }
 
   private func cardContent(_ translationSnapshot: QuoteTranslationSnapshot) -> some View {
@@ -142,12 +150,14 @@ struct TimelineQuoteCard: View {
     let hasText = bodyKind == .text
     let hasSideThumbnail = previewMedia != nil && hasText && !dynamicType.isAccessibilitySize
 
+    let headerTranslation = headerTranslation(
+      translationSnapshot, hasSideThumbnail: hasSideThumbnail)
     let textColumn = VStack(alignment: .leading, spacing: layout.componentSpacing) {
-      quoteHeader
+      quoteHeader(headerTranslation)
       if bodyKind == .unavailable {
         PostUnavailableLabel(title: "Quoted post unavailable")
       } else if hasText, let displayed = translationSnapshot.displayedBody {
-        if translationSnapshot.hasTranslationControls {
+        if translationSnapshot.hasTranslationControls, headerTranslation == nil {
           quoteTranslationRow(translationSnapshot)
         }
         quoteTextSection(displayed, hasSideThumbnail: hasSideThumbnail)
@@ -186,9 +196,35 @@ struct TimelineQuoteCard: View {
     .readingCard()
   }
 
-  /// The post header's line, "Name ✓ @handle · 2h", after a small avatar. At accessibility
-  /// sizes the name, handle and date stack, as the post's own header does.
-  @ViewBuilder private var quoteHeader: some View {
+  /// The quote's translation control on its header line when the line has room for it, as
+  /// `PostRowLayout` decides for the native card.
+  private func headerTranslation(
+    _ translationSnapshot: QuoteTranslationSnapshot, hasSideThumbnail: Bool
+  ) -> PostHeaderTranslation? {
+    let hasAvatar = quote.available && (quote.author != nil || quote.authorAvatar != nil)
+    guard quote.available, quote.author != nil,
+      let control = PostHeaderTranslation.resolve(translationSnapshot, locale: locale)
+    else { return nil }
+    let lineWidth =
+      Self.estimatedTextWidth(availableWidth: availableWidth, hasSideThumbnail: hasSideThumbnail)
+      - (hasAvatar ? PostQuoteGeometry.avatar + PostQuoteGeometry.headerSpacing : 0)
+    return control.fitsInHeader(
+      lineWidth: lineWidth, showsMenu: false, typography: typography,
+      accessibilitySize: dynamicType.isAccessibilitySize) ? control : nil
+  }
+
+  private func performHeaderTranslation(_ action: PostHeaderTranslation.Action) {
+    guard !previewOnly, !history else { return }
+    switch action {
+    case .toggle: quoteTranslation.toggle(askedQuoteTranslationInput())
+    case .retry: quoteTranslation.retry(askedQuoteTranslationInput())
+    case .settings: openRoute?.open(.setting(.translation))
+    }
+  }
+
+  /// The post header's line, "Name ✓ @handle · 2h · 〔译〕Original", after a small avatar. At
+  /// accessibility sizes the name, handle and date stack, as the post's own header does.
+  @ViewBuilder private func quoteHeader(_ headerTranslation: PostHeaderTranslation?) -> some View {
     let hasAvatar = quote.available && (quote.author != nil || quote.authorAvatar != nil)
     let verified =
       quote.authorVerified == true && preferences?.showVerificationBadge != false
@@ -217,6 +253,11 @@ struct TimelineQuoteCard: View {
               .lineLimit(1)
           }
           if let date = quote.createdAt { PostTimeSuffix(date: date) }
+          if let headerTranslation {
+            PostHeaderTranslationControl(translation: headerTranslation) {
+              performHeaderTranslation($0)
+            }
+          }
         }
       }
     }

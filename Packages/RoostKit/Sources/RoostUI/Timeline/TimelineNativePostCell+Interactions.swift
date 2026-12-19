@@ -169,6 +169,14 @@
       setNeedsUpdateProperties()
     }
 
+    func performHeaderTranslation(_ action: PostHeaderTranslation.Action) {
+      switch action {
+      case .toggle: toggleTranslation()
+      case .retry: retryTranslation()
+      case .settings: environment?.openRoute?.open(.setting(.translation))
+      }
+    }
+
     @objc func handleBackgroundTap() {
       guard let post, !post.readOnlyHistory, let id = post.id, let environment, let dependencies
       else { return }
@@ -599,7 +607,7 @@
       // Let link hit controls, action buttons, or media tiles handle their own context menus.
       if let hit = contentView.hitTest(location, with: nil) {
         if hit is PostTextLinkHitControl || hit is NativePlainActionItem
-          || hit is NativePostTranslationRowView
+          || hit is NativePostTranslationRowView || hit is NativeHeaderTranslationControl
         {
           return nil
         }
@@ -610,6 +618,8 @@
       let contentW = cachedLayout?.contentWidth ?? PostRowMetrics.fallbackContentWidth
       let previewWidth = min(440, contentW + ReadingStyle.avatar + 48)
       let pageBg = environment.readingDisplay.pageBackground
+      let rowState = environment.postContext.rowState
+      let rowStateItem = rowStateKey?.item
 
       return UIContextMenuConfiguration(
         identifier: nil,
@@ -620,7 +630,9 @@
             environment: dependencies.mediaEnvironment,
             previewOnly: true,
             vividPreview: true,
-            openMedia: { _, _ in }
+            mirrorsRow: true,
+            openMedia: { _, _ in },
+            rowStateItem: rowStateItem
           )
           .padding(16)
           .frame(width: previewWidth, alignment: .leading)
@@ -628,6 +640,8 @@
           .environment(\.readingDisplay, environment.readingDisplay)
           .environment(\.readingServices, environment.readingServices)
           .environment(\.postActions, environment.postActions)
+          // The row's own state, so a translated row previews translated.
+          .transformEnvironment(\.postContext) { $0.rowState = rowState }
           let host = UIHostingController(rootView: previewView)
           host.safeAreaRegions = []
           let fitted = host.sizeThatFits(

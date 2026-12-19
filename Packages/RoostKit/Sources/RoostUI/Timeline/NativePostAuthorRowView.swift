@@ -211,15 +211,16 @@
     }
   }
 
-  /// Native UIKit author header: "Name ✓ @handle · 2h" on one line, as
+  /// Native UIKit author header: "Name ✓ @handle · 2h · 〔译〕Original" on one line, as
   /// `TimelinePostView.postHeaderRow` draws it. The name truncates; the handle shows whole or
-  /// not at all; the badge and the time always show.
+  /// not at all; the badge, the time and the translation control always show.
   @MainActor final class NativePostHeaderView: UIView {
     private let authorButton = ReadingPressControl()
     private let nameLabel = UILabel()
     private let verifiedBadgeView = UIImageView()
     private let handleLabel = UILabel()
     private let dateLabel = UILabel()
+    private let translationControl = NativeHeaderTranslationControl()
     private var showsBadge = false
     private var hasHandle = false
 
@@ -262,6 +263,38 @@
       dateLabel.textColor = .secondaryLabel
       dateLabel.isUserInteractionEnabled = false
       addSubview(dateLabel)
+
+      translationControl.isHidden = true
+      addSubview(translationControl)
+    }
+
+    /// The translation control after the time (`PostHeaderTranslation`), or none when the row
+    /// keeps a translation line of its own.
+    func setTranslation(
+      _ translation: PostHeaderTranslation?, size: CGFloat,
+      onAction: ((PostHeaderTranslation.Action) -> Void)?
+    ) {
+      if let translation {
+        translationControl.configure(translation, size: size)
+        translationControl.onAction = onAction
+      } else {
+        translationControl.onAction = nil
+      }
+      let hidden = translation == nil
+      if translationControl.isHidden != hidden {
+        translationControl.isHidden = hidden
+      }
+      isUserInteractionEnabled = onTapAuthor != nil || translation?.action != nil
+      setNeedsLayout()
+    }
+    var translationControlView: UIView { translationControl }
+
+    /// The translation control's target reaches above and below the line.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+      if super.point(inside: point, with: event) { return true }
+      guard !translationControl.isHidden else { return false }
+      return translationControl.point(
+        inside: convert(point, to: translationControl), with: event)
     }
 
     @available(*, unavailable)
@@ -288,7 +321,9 @@
       self.hasHeaderMenu = hasHeaderMenu
       self.isRTL = isRTL
       self.onTapAuthor = onTapAuthor
-      isUserInteractionEnabled = onTapAuthor != nil
+      isUserInteractionEnabled =
+        onTapAuthor != nil || (!translationControl.isHidden && translationControl.isEnabled)
+      authorButton.isUserInteractionEnabled = onTapAuthor != nil
       authorButton.accessibilityTraits = onTapAuthor != nil ? .button : .staticText
 
       guard let name else {
@@ -347,6 +382,8 @@
       nameLabel.text = nil
       handleLabel.text = nil
       dateLabel.text = nil
+      translationControl.prepareForReuse()
+      translationControl.isHidden = true
     }
 
     override func layoutSubviews() {
@@ -367,7 +404,9 @@
         dateLabel.isHidden
         ? 0 : ceil(dateLabel.sizeThatFits(CGSize(width: usableWidth, height: metaH)).width)
       let gap = PostRowMetrics.headerNameBadgeSpacing
-      let authorMaxWidth = max(1, usableWidth - (dateWidth > 0 ? dateWidth + gap : 0))
+      let translationWidth = translationControl.isHidden ? 0 : translationControl.contentWidth
+      let authorMaxWidth = max(
+        1, usableWidth - (dateWidth > 0 ? dateWidth + gap : 0) - translationWidth)
       let badgeSize =
         showsBadge ? verifiedBadgeView.sizeThatFits(CGSize(width: 24, height: lineH)) : .zero
       let badgeReserve = showsBadge ? gap + badgeSize.width : 0
@@ -413,6 +452,13 @@
         dateLabel.frame = PostRowMetrics.mirroredRect(
           leadingX: authorW + gap, y: metaY, width: dateWidth, height: metaH,
           containerWidth: width, isRTL: isRTL)
+      }
+      if !translationControl.isHidden {
+        let leading = authorW + (dateWidth > 0 ? gap + dateWidth : 0)
+        translationControl.frame = PostRowMetrics.mirroredRect(
+          leadingX: leading, y: 0, width: translationWidth, height: lineH,
+          containerWidth: width, isRTL: isRTL)
+        translationControl.layoutParts(height: lineH, baseline: nameFont.ascender, isRTL: isRTL)
       }
     }
 

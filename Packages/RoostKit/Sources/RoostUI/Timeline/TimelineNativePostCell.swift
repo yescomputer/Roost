@@ -79,6 +79,9 @@
     private let headerMenuButton = UIButton(type: .system)
     private let replyingToLabel = UILabel()
     private let translationRowView = NativePostTranslationRowView()
+    /// The header line's translation control while the row has one (`PostHeaderTranslation`);
+    /// `layoutSubviews` puts it on the header or leaves the translation line to show it.
+    private var headerTranslation: PostHeaderTranslation?
     let bodyTextView = NativePostTextView()
     let collapseButton = BoundedPostControl()
     let bilingualBarView = UIView()
@@ -521,9 +524,13 @@
       let display = environment.readingDisplay
       let isRTL = effectiveUserInterfaceLayoutDirection == .rightToLeft
       let locale = Locale.current
+      headerTranslation = translationSnapshot.flatMap {
+        PostHeaderTranslation.resolve($0, locale: locale)
+      }
       if let translationSnapshot, let translationModel {
         if translationSnapshot.hasTranslationControls {
-          translationRowView.isHidden = false
+          // Shown by `layoutSubviews` only when the layout keeps the translation off the header.
+          setNeedsLayout()
           translationRowView.configure(
             snapshot: translationSnapshot,
             typography: display.typography,
@@ -638,6 +645,12 @@
         deletingInlineView.textAlignment = layout.isRTL ? .right : .left
       }
       if let rect = layout.headerRowRect { headerView.frame = rect }
+      headerView.setTranslation(
+        layout.translationInHeader ? headerTranslation : nil,
+        size: environment?.readingDisplay.typography.metadataSize
+          ?? ReadingTypography().metadataSize,
+        onAction: { [weak self] action in self?.performHeaderTranslation(action) })
+      translationRowView.isHidden = layout.translationHitRect == nil
       if let rect = layout.headerMenuRect { headerMenuButton.frame = rect }
       if let rect = layout.replyingToRect { replyingToLabel.frame = rect }
       if let rect = layout.translationHitRect { translationRowView.frame = rect }

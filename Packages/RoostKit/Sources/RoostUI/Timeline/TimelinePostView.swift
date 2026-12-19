@@ -25,6 +25,10 @@ struct TimelinePostView: View {
   /// A preview drawn at full strength, such as the long-press preview: it still takes no
   /// input, but its controls are not dimmed as disabled.
   var vividPreview = false
+  /// A preview of a row as the list shows it (the long-press preview): it reads the row's own
+  /// translation from the page's row state without driving it, so a translated row previews
+  /// translated.
+  var mirrorsRow = false
   var recommendationFeedback: PostRecommendationFeedback? = nil
   let openMedia: (Media, Bool) -> Void
   var zoomScope: ReadingZoomScope? = nil
@@ -123,6 +127,11 @@ struct TimelinePostView: View {
     usesMeasuredFallbackWidth ? (measuredWidth ?? estimatedWidth) : estimatedWidth
   }
   @State private var localTranslationBox = LazyStateBox<PostTranslationModel>()
+  /// The row's own translation for a preview that mirrors it (`mirrorsRow`).
+  var mirroredTranslation: PostTranslationModel? {
+    guard mirrorsRow, let rowState, let postStateKey else { return nil }
+    return rowState.existingTranslation(for: postStateKey)
+  }
   var sharedTranslation: PostTranslationModel? {
     guard expanded, let focalTranslation,
       focalTranslation.owner == post.owner, focalTranslation.post == post.id
@@ -131,6 +140,7 @@ struct TimelinePostView: View {
   }
   var translation: PostTranslationModel {
     if let sharedTranslation { return sharedTranslation }
+    if let mirroredTranslation { return mirroredTranslation }
     if let activeRowState, let postStateKey {
       return activeRowState.translation(for: postStateKey)
     }
@@ -213,7 +223,8 @@ struct TimelinePostView: View {
         {
           Text("Replying to @\(handle)").font(typography.metadata).foregroundStyle(.secondary)
         }
-        if translationSnapshot.hasTranslationControls {
+        if translationSnapshot.hasTranslationControls, headerTranslation(translationSnapshot) == nil
+        {
           PostStage { translationRow(translationSnapshot) }
         }
         if let shown = translationSnapshot.shownBody {
@@ -378,6 +389,11 @@ struct TimelinePostView: View {
         if let date = post.createdAt, !post.readOnlyHistory {
           PostTimeSuffix(date: date)
         }
+        if let headerTranslation = headerTranslation(translationSnapshot) {
+          PostHeaderTranslationControl(translation: headerTranslation) {
+            performHeaderTranslation($0)
+          }
+        }
         Spacer(minLength: 0)
       }
       // The menu's 44 pt target hangs from the row's top edge instead of setting its height;
@@ -488,7 +504,7 @@ struct TimelinePostView: View {
     TimelineQuoteCard(
       quote: quote, owner: post.owner, images: images, environment: environment,
       availableWidth: width, previewOnly: previewOnly, history: post.readOnlyHistory,
-      rowStateItem: resolvedRowStateItem,
+      mirrorsRow: mirrorsRow, rowStateItem: resolvedRowStateItem,
       openQuote: { openQuote($0) })
   }
 
@@ -540,7 +556,8 @@ struct TimelinePostView: View {
       } preview: {
         TimelinePostView(
           post: post, images: images, environment: environment, previewOnly: true,
-          vividPreview: true, openMedia: { _, _ in }
+          vividPreview: true, mirrorsRow: true, openMedia: { _, _ in },
+          rowStateItem: resolvedRowStateItem
         )
         // The row as it reads in the list, inset by the page margin, up to a phone's width.
         .padding(ReadingStyle.pageInset)
@@ -584,7 +601,8 @@ struct TimelinePostView: View {
       .modifier(
         PostTranslationLifecycle(
           translation: translation, input: translationSnapshot.input, previewOnly: previewOnly,
-          pageOwned: sharedTranslation != nil, enabled: section != .articleTail))
+          pageOwned: sharedTranslation != nil,
+          enabled: section != .articleTail && mirroredTranslation == nil))
   }
   /// A timeline row's avatar sits in a column of its own beside the content.
   var showsAvatarColumn: Bool {

@@ -106,6 +106,9 @@
         showMoreTitle: String(localized: "Show more"),
         shownBody: shownBody,
         hasTranslationControls: translationSnapshot?.hasTranslationControls ?? false,
+        headerTranslation: translationSnapshot.flatMap {
+          PostHeaderTranslation.resolve($0, locale: .current)
+        },
         translationLineHeight: nil,
         bilingualBody: translationSnapshot?.bilingualTranslatedBody,
         mediaWarningMasked: mediaWarningMasked,
@@ -114,6 +117,9 @@
         mediaAspectRatios: mediaRatios,
         quoteShownBody: quoteShownBody,
         quoteHasTranslationControls: quoteHasTranslationControls,
+        quoteHeaderTranslation: cachedQuoteTranslationSnapshot.flatMap {
+          PostHeaderTranslation.resolve($0, locale: .current)
+        },
         quoteTranslationHasAction: quoteTranslationHasAction,
         quoteBilingualBody: quoteBilingualBody,
         quoteShowFullText: quoteShowFullText,

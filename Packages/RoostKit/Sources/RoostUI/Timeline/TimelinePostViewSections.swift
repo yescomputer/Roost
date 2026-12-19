@@ -249,6 +249,29 @@ extension TimelinePostView {
     translation.toggle(askedTranslationInput())
   }
 
+  /// A row's translation control on its header line, when the line has room for it
+  /// (`PostHeaderTranslation.fitsInHeader`, as the native cell's `PostRowLayout` decides); the
+  /// focused post keeps its translation line, with its source and Copy translation.
+  func headerTranslation(_ translationSnapshot: PostTranslationSnapshot)
+    -> PostHeaderTranslation?
+  {
+    guard !expanded, post.author != nil,
+      let control = PostHeaderTranslation.resolve(translationSnapshot, locale: locale),
+      control.fitsInHeader(
+        lineWidth: width, showsMenu: showsHeaderMenu, typography: typography,
+        accessibilitySize: dynamicType.isAccessibilitySize)
+    else { return nil }
+    return control
+  }
+  func performHeaderTranslation(_ action: PostHeaderTranslation.Action) {
+    guard !previewOnly else { return }
+    switch action {
+    case .toggle: toggleTranslation()
+    case .retry: translation.retry(askedTranslationInput())
+    case .settings: openRoute?.open(.setting(.translation))
+    }
+  }
+
   /// X's quiet link above the text it translates. Its 44 pt target takes up the spacing around
   /// it and overhangs the margins of the author row and the text, which keeps its taps there,
   /// so the link sits close to both; the states without a control keep the row's height.

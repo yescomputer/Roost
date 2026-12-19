@@ -20,6 +20,9 @@ nonisolated struct PostRowLayout {
     let hasSideThumbnail: Bool
     let textColumnWidth: CGFloat
     let headerRect: CGRect?
+    /// The translation control sits on the header line (`PostHeaderTranslation.fitsInHeader`);
+    /// otherwise it keeps `translationRect`, a line of its own.
+    let translationInHeader: Bool
     let translationRect: CGRect?
     let bodyRect: CGRect?
     let bodyLayout: PostTextLayout?
@@ -45,6 +48,8 @@ nonisolated struct PostRowLayout {
   let headerRowRect: CGRect?
   let headerMenuRect: CGRect?
   let replyingToRect: CGRect?
+  /// As `QuoteLayout.translationInHeader`, for the post's own header.
+  let translationInHeader: Bool
   let translationLayoutRect: CGRect?
   let translationHitRect: CGRect?
   let bodyRect: CGRect?
@@ -93,6 +98,8 @@ nonisolated struct PostRowLayoutInput {
   let showMoreTitle: String
   let shownBody: ReadingBody?
   let hasTranslationControls: Bool
+  /// The control the header line would show (`PostHeaderTranslation`).
+  let headerTranslation: PostHeaderTranslation?
   let translationLineHeight: CGFloat?
   let bilingualBody: ReadingBody?
   let mediaWarningMasked: Bool
@@ -101,6 +108,7 @@ nonisolated struct PostRowLayoutInput {
   let mediaAspectRatios: [CGFloat?]
   let quoteShownBody: ReadingBody?
   let quoteHasTranslationControls: Bool
+  let quoteHeaderTranslation: PostHeaderTranslation?
   let quoteTranslationHasAction: Bool
   let quoteBilingualBody: ReadingBody?
   let quoteShowFullText: Bool
@@ -231,10 +239,15 @@ nonisolated enum PostRowLayoutCalculator {
       contentY += h
     }
 
-    // 3c. Translation row (with SwiftUI-matching negative vertical padding)
+    // 3c. Translation: on the header line when it fits there, else a row of its own (with
+    // SwiftUI-matching negative vertical padding).
+    let translationInHeader =
+      input.post.author != nil
+      && input.headerTranslation?.fitsInHeader(
+        lineWidth: contentW, showsMenu: input.hasPostMenu, typography: input.typography) == true
     var translationLayoutRect: CGRect?
     var translationHitRect: CGRect?
-    if input.hasTranslationControls {
+    if input.hasTranslationControls, !translationInHeader {
       advanceContent()
       let overlap = PostRowMetrics.translationVerticalOverlap(
         density: input.density, isAccessibilitySize: false)
@@ -461,6 +474,7 @@ nonisolated enum PostRowLayoutCalculator {
       headerRowRect: headerRowRect,
       headerMenuRect: headerMenuRect,
       replyingToRect: replyingToRect,
+      translationInHeader: translationInHeader,
       translationLayoutRect: translationLayoutRect,
       translationHitRect: translationHitRect,
       bodyRect: bodyRect,
@@ -538,6 +552,12 @@ nonisolated enum PostRowLayoutCalculator {
       y += headerH
     }
 
+    let headerLineWidth =
+      textColW - (hasQuoteAvatar ? PostQuoteGeometry.avatar + PostQuoteGeometry.headerSpacing : 0)
+    let translationInHeader =
+      hasHeader && quote.author != nil
+      && input.quoteHeaderTranslation?.fitsInHeader(
+        lineWidth: headerLineWidth, showsMenu: false, typography: input.typography) == true
     var translationRect: CGRect?
     var bodyRect: CGRect?
     var bodyLayout: PostTextLayout?
@@ -553,7 +573,7 @@ nonisolated enum PostRowLayoutCalculator {
       bodyRect = localRect(leadingX: inset, y: y, width: textColW, height: h)
       y += h
     } else if hasText, let displayed = input.quoteShownBody {
-      if input.quoteHasTranslationControls {
+      if input.quoteHasTranslationControls, !translationInHeader {
         advanceTextColumn()
         let captionH = snap(PostRowFontMetrics.systemLineHeight(size: input.typography.captionSize))
         let tH = PostQuoteGeometry.translationRowHeight(
@@ -642,6 +662,7 @@ nonisolated enum PostRowLayoutCalculator {
       hasSideThumbnail: hasSideThumbnail,
       textColumnWidth: textColW,
       headerRect: shifted(headerRect),
+      translationInHeader: translationInHeader,
       translationRect: shifted(translationRect),
       bodyRect: shifted(bodyRect),
       bodyLayout: bodyLayout,

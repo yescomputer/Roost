@@ -3,14 +3,14 @@ package import SwiftUI
 /// What a bottom notice reports, named by its symbol as well as its color.
 package enum NoticeTone {
   case success, unknown, failure
-  package var symbol: String {
+  nonisolated package var symbol: String {
     switch self {
     case .success: "checkmark.circle.fill"
     case .unknown: "questionmark.circle.fill"
     case .failure: "exclamationmark.circle.fill"
     }
   }
-  package var color: Color {
+  nonisolated package var color: Color {
     switch self {
     case .success: .green
     case .unknown: .orange

@@ -91,6 +91,7 @@ public import RoostIdentity
     reading.explore?.locations.invalidate()
     reading.explore?.feedback.invalidate()
     reading.explore?.glance.invalidate()
+    reading.searchHistory.invalidate()
     reading.chat.invalidate()
     collections.listFollows.invalidate()
     collections.listAppearance.invalidate()

@@ -1,5 +1,6 @@
 import Foundation
 import RoostDomain
+import RoostLinks
 import SwiftUI
 
 nonisolated enum ReadingCountFormat {
@@ -42,11 +43,18 @@ nonisolated struct ProfileCopyValue: Identifiable, Equatable {
   enum Field: String { case name, username, biography, website, link }
   let id: Field
   let value: String
-  static func values(_ user: UserRowModel) -> [Self] {
+  static func values(_ user: UserRowModel, stripTracking: Bool = true)
+    -> [Self]
+  {
     guard user.available, user.hasIdentityDetails else { return [] }
     var fields: [(Field, String?)] = [
       (.name, user.name), (.username, user.username), (.biography, user.bio),
-      (.website, user.website?.absoluteString),
+      (
+        .website,
+        user.website.map {
+          (stripTracking ? SafeTextURL.removingTracking(from: $0) : $0).absoluteString
+        }
+      ),
     ]
     fields.append((.link, user.username.flatMap(CanonicalLink.user)?.absoluteString))
     return fields.compactMap { field, value in
@@ -60,8 +68,10 @@ nonisolated struct ProfileCopyValue: Identifiable, Equatable {
 
 struct ProfileCopyActions: View {
   let user: UserRowModel
+  @Environment(\.readingServices.preferences) private var preferences
   var body: some View {
-    let fields = ProfileCopyValue.values(user)
+    let fields = ProfileCopyValue.values(
+      user, stripTracking: preferences?.stripLinkTracking ?? true)
     if fields.count == 1, let field = fields.first {
       copyButton(field)
     } else if !fields.isEmpty {

@@ -163,6 +163,8 @@ public struct PreferenceDescriptor: Sendable {
 public enum PreferenceKey: String, Sendable, CaseIterable, Codable {
   case appearance, textSize, imageQuality, homeSort, searchFilter, communitySort
   case topicExclusions, notificationViews, notificationMentionViews, timelineContentFilters
+  case hideAIPosts, hidePaidPosts, keepFollowedAI, keepBookmarkedAI, saveSearchHistory
+  case stripLinkTracking
   case inAppBrowser, showShare, showViews, hideForYou, hideHomeComposer, previewTranslation,
     automaticTranslation
   case translationDisplayMode, translationTargetLanguage, translationSkipLanguages
@@ -190,6 +192,8 @@ public enum PreferenceKey: String, Sendable, CaseIterable, Codable {
       Preference(self, domain: .device, default: ReadingTextSize.standard).erased
     case .imageQuality:
       Preference(self, domain: .device, default: SavedImageQuality.auto).erased
+    case .stripLinkTracking:
+      Preference(self, domain: .device, default: ReadingSwitch.on).erased
     case .inAppBrowser:
       Preference(self, domain: .device, default: ReadingSwitch.off).erased
     case .showShare:
@@ -318,9 +322,9 @@ public enum PreferenceKey: String, Sendable, CaseIterable, Codable {
         encode: \.storedValue,
         decode: TimelineContentFilters.init(storedValue:)
       ).erased
-    case .hideForYou:
+    case .hideForYou, .hideAIPosts, .hidePaidPosts, .keepFollowedAI, .keepBookmarkedAI:
       Preference(self, domain: .account, default: ReadingSwitch.off).erased
-    case .hideRecommendedFollows:
+    case .hideRecommendedFollows, .saveSearchHistory:
       Preference(self, domain: .account, default: ReadingSwitch.on).erased
     case .deduplicateHome:
       Preference(self, domain: .account, default: ReadingSwitch.off).erased

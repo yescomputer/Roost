@@ -35,7 +35,10 @@ struct ReaderMotionTests {
     let first = entry("swift")
     let second = entry("roost")
     let store = HistoryStore([first, second])
-    let history = SearchHistoryModel(store: store, owner: owner)
+    let preferences = PreferencesModel(store: PrivacyPreferencesStore())
+    preferences.select(owner)
+    try await waitUntil { preferences.accountState == .ready }
+    let history = SearchHistoryModel(store: store, owner: owner, preferences: preferences)
     history.reload()
     try await waitUntil { history.entries.count == 2 }
 

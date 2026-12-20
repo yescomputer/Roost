@@ -5453,6 +5453,22 @@
         }
       }
     },
+    "Could not clear search history.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not clear search history."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法清空搜索历史。"
+          }
+        }
+      }
+    },
     "Could not load Explore": {
       "localizations": {
         "en": {
@@ -9285,6 +9301,22 @@
         }
       }
     },
+    "Hide AI-generated posts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide AI-generated posts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏 AI 生成的帖子"
+          }
+        }
+      }
+    },
     "Hide For You": {
       "localizations": {
         "en": {
@@ -9393,6 +9425,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "在这条时间线中隐藏"
+          }
+        }
+      }
+    },
+    "Hide paid partnerships": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide paid partnerships"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏付费合作帖子"
+          }
+        }
+      }
+    },
+    "Hide posts labeled by X in Home, lists, communities, topics and search. Your own posts, profiles, bookmarks and conversations stay visible.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide posts labeled by X in Home, lists, communities, topics and search. Your own posts, profiles, bookmarks and conversations stay visible."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按 X 提供的标记过滤主页、列表、社区、话题和搜索中的帖子。你自己的帖子、个人资料页、书签和对话不受影响。"
           }
         }
       }
@@ -9697,6 +9761,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "身份已验证"
+          }
+        }
+      }
+    },
+    "If you keep them, previous searches stay hidden until you turn history back on.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you keep them, previous searches stay hidden until you turn history back on."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留的搜索历史会在你重新开启记录后显示。"
           }
         }
       }
@@ -10021,6 +10101,22 @@
         }
       }
     },
+    "Keep AI posts from accounts you follow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep AI posts from accounts you follow"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留已关注账号的 AI 帖子"
+          }
+        }
+      }
+    },
     "Keep bars visible": {
       "localizations": {
         "en": {
@@ -10049,6 +10145,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "底栏保留 2 至 5 个标签。"
+          }
+        }
+      }
+    },
+    "Keep bookmarked AI posts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep bookmarked AI posts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留已加入书签的 AI 帖子"
           }
         }
       }
@@ -10097,6 +10209,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "继续编辑"
+          }
+        }
+      }
+    },
+    "Keep history": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep history"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留搜索历史"
           }
         }
       }
@@ -14625,6 +14753,22 @@
         }
       }
     },
+    "Only affects recent searches for this account on this device. Searches are still sent to X.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only affects recent searches for this account on this device. Searches are still sent to X."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅影响此账号在本机的最近搜索记录。搜索请求仍会发送给 X。"
+          }
+        }
+      }
+    },
     "Only applies to @%@": {
       "localizations": {
         "en": {
@@ -16569,6 +16713,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "帖子互动"
+          }
+        }
+      }
+    },
+    "Post labels": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post labels"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帖子标记"
           }
         }
       }
@@ -18846,6 +19006,22 @@
         }
       }
     },
+    "Remove common tracking tags when opening, copying or sharing web links. Recognized signed links stay unchanged.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove common tracking tags when opening, copying or sharing web links. Recognized signed links stay unchanged."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开、复制或分享网页链接时移除常见的跟踪参数。识别到签名的链接会保留原样。"
+          }
+        }
+      }
+    },
     "Remove from history": {
       "localizations": {
         "en": {
@@ -19114,6 +19290,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除此规则列表？"
+          }
+        }
+      }
+    },
+    "Remove tracking parameters": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove tracking parameters"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理链接跟踪参数"
           }
         }
       }
@@ -20858,6 +21050,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存结果"
+          }
+        }
+      }
+    },
+    "Save search history": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save search history"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存搜索历史"
           }
         }
       }

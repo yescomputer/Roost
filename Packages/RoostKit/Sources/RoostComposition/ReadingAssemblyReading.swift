@@ -117,7 +117,9 @@ import RoostUI
       preferences: scopedPreferences ?? preferences,
       translationSettings: translationSettings,
       challenges: challenges,
-      seen: seen, history: history, searchHistory: searchHistory,
+      seen: seen, history: history,
+      searchHistory: SearchHistoryModel(
+        store: searchHistory, owner: owner, preferences: scopedPreferences ?? preferences),
       snoozeTopics: SnoozeTopicsModel(source: snoozeTopicSource, owner: owner),
       translator: translator,
       communityUpdates: communityUpdates, typeahead: typeahead, gifs: gifs,

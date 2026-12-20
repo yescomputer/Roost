@@ -2,6 +2,7 @@ import Foundation
 public import Observation
 public import RoostDomain
 public import RoostIdentity
+import RoostLinks
 
 private nonisolated struct PreparedAccountViews: Sendable {
   let account: AccountRef
@@ -71,6 +72,9 @@ public final class PreferencesModel {
   private var ownVideoQuality: VideoQuality = .auto
   private var ownCloseVideoAtEnd = false
   private var ownLandscapeVideoFullscreen = false
+  private var ownStripLinkTracking = true
+  private(set) var disclosureFilters = DisclosureFilters()
+  private(set) var saveSearchHistory = false
   private var ownInAppBrowser = false
   private var ownShowShare = false
   private var ownShowViews = false
@@ -120,6 +124,10 @@ public final class PreferencesModel {
   public var closeVideoAtEnd: Bool { deviceOwner?.closeVideoAtEnd ?? ownCloseVideoAtEnd }
   public var landscapeVideoFullscreen: Bool {
     deviceOwner?.landscapeVideoFullscreen ?? ownLandscapeVideoFullscreen
+  }
+  var stripLinkTracking: Bool { deviceOwner?.stripLinkTracking ?? ownStripLinkTracking }
+  func outgoingLink(_ url: URL) -> URL {
+    stripLinkTracking ? SafeTextURL.removingTracking(from: url) : url
   }
   public var inAppBrowser: Bool { deviceOwner?.inAppBrowser ?? ownInAppBrowser }
   public var showShare: Bool { deviceOwner?.showShare ?? ownShowShare }
@@ -539,6 +547,7 @@ public final class PreferencesModel {
       ownVideoQuality = VideoQuality(rawValue: value(.videoQuality)) ?? .auto
       ownCloseVideoAtEnd = value(.closeVideoAtEnd) == "on"
       ownLandscapeVideoFullscreen = value(.landscapeVideoFullscreen) == "on"
+      ownStripLinkTracking = value(.stripLinkTracking) == "on"
       ownInAppBrowser = value(.inAppBrowser) == "on"
       ownShowShare = value(.showShare) == "on"
       ownShowViews = value(.showViews) == "on"
@@ -592,6 +601,14 @@ public final class PreferencesModel {
       deviceDisabledKeys = Set(
         (device?.issues ?? []).filter { $0.reason == .unsupportedVersion }.map(\.key))
     }
+    disclosureFilters = DisclosureFilters(
+      hideAI: value(.hideAIPosts) == "on", hidePaid: value(.hidePaidPosts) == "on",
+      keepFollowedAI: value(.keepFollowedAI) == "on",
+      keepBookmarkedAI: value(.keepBookmarkedAI) == "on")
+    // Never collect a query while the account's privacy choice is unknown.
+    saveSearchHistory =
+      accountState == .ready && value(.saveSearchHistory) == "on"
+      && accountValues?.issues.contains(where: { $0.key == .saveSearchHistory }) == false
     hideRecommendedFollows = value(.hideRecommendedFollows) == "on"
     deduplicateHome = value(.deduplicateHome) == "on"
     hideForYou = value(.hideForYou) == "on"
@@ -666,6 +683,12 @@ public final class PreferencesModel {
     case .automaticRefresh: automaticRefresh
     case .closeVideoAtEnd: closeVideoAtEnd
     case .landscapeVideoFullscreen: landscapeVideoFullscreen
+    case .stripLinkTracking: stripLinkTracking
+    case .hideAIPosts: disclosureFilters.hideAI
+    case .hidePaidPosts: disclosureFilters.hidePaid
+    case .keepFollowedAI: disclosureFilters.keepFollowedAI
+    case .keepBookmarkedAI: disclosureFilters.keepBookmarkedAI
+    case .saveSearchHistory: saveSearchHistory
     case .inAppBrowser: inAppBrowser
     case .showShare: showShare
     case .showViews: showViews
@@ -686,12 +709,24 @@ public final class PreferencesModel {
     default: false
     }
   }
-  public func readingProjection(for owner: AccountRef, home: Bool) -> ReadingProjectionOptions {
+  public func readingProjection(for owner: AccountRef, home: Bool, query: QueryIdentity)
+    -> ReadingProjectionOptions
+  {
     guard account == owner, accountState == .ready else {
       return ReadingProjectionOptions(hideRecommendedFollows: true, deduplicate: false)
     }
-    return ReadingProjectionOptions(
+    var options = ReadingProjectionOptions(
       hideRecommendedFollows: hideRecommendedFollows, deduplicate: home && deduplicateHome)
+    // Keep explicit visits (profiles, bookmarks and conversations) intact.
+    if query.account == owner.id,
+      [
+        .home, .list, .community, .communityMedia, .communitySearch, .communitiesFeed,
+        .communitiesExplore, .topic, .custom, .search,
+      ].contains(query.timeline)
+    {
+      options.disclosures = disclosureFilters
+    }
+    return options
   }
   public func hiddenPostTypes(for query: QueryIdentity, owner: AccountRef) -> Set<TimelinePostType>
   {

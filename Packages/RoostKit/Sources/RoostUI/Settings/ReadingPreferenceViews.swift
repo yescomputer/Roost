@@ -45,6 +45,73 @@ struct PreferenceToggle: View {
   }
 }
 
+struct SearchHistorySettingsSection: View {
+  let preferences: PreferencesModel
+  let owner: AccountRef
+  let history: SearchHistoryModel
+  @State private var confirmingClear = false
+  @State private var turningOff = false
+
+  var body: some View {
+    Section {
+      Toggle(
+        "Save search history",
+        isOn: Binding(
+          get: { history.enabled },
+          set: { save in
+            preferences.set(.saveSearchHistory, value: save ? "on" : "off", owner: owner)
+            if !save { turningOff = true }
+          })
+      )
+      .disabled(!preferences.canWrite(.saveSearchHistory, owner: owner))
+      .accessibilityIdentifier("setting-saveSearchHistory")
+      .alert("Clear recent searches?", isPresented: $turningOff) {
+        Button("Keep history", role: .cancel) {}
+        Button("Clear search history", role: .destructive) { history.clear() }
+      } message: {
+        Text("If you keep them, previous searches stay hidden until you turn history back on.")
+      }
+      Button("Clear search history", role: .destructive) { confirmingClear = true }
+        .disabled(history.clearing)
+        .alert("Clear recent searches?", isPresented: $confirmingClear) {
+          Button("Cancel", role: .cancel) {}
+          Button("Clear search history", role: .destructive) { history.clear() }
+        } message: {
+          Text("This removes this account’s recent searches from this device.")
+        }
+      if history.clearFailed {
+        StatusRow(tone: .failure, Text("Could not clear search history."))
+      }
+    } footer: {
+      Text(
+        "Only affects recent searches for this account on this device. Searches are still sent to X."
+      )
+    }
+  }
+}
+
+struct DisclosureFilterSection: View {
+  let preferences: PreferencesModel
+  let owner: AccountRef
+
+  var body: some View {
+    Section {
+      readingPreferenceToggle(key: .hideAIPosts, preferences: preferences, owner: owner)
+      if preferences.enabled(.hideAIPosts, owner: owner) {
+        readingPreferenceToggle(key: .keepFollowedAI, preferences: preferences, owner: owner)
+        readingPreferenceToggle(key: .keepBookmarkedAI, preferences: preferences, owner: owner)
+      }
+      readingPreferenceToggle(key: .hidePaidPosts, preferences: preferences, owner: owner)
+    } header: {
+      Text("Post labels")
+    } footer: {
+      Text(
+        "Hide posts labeled by X in Home, lists, communities, topics and search. Your own posts, profiles, bookmarks and conversations stay visible."
+      )
+    }
+  }
+}
+
 struct PostDisplaySettingsView: View {
   let preferences: PreferencesModel
   var translation: TranslationSettingsModel? = nil
@@ -274,6 +341,13 @@ struct BrowsingSettingsView: View {
             Text("Saved pages stay until you refresh them manually.")
           }
         }
+      }
+      Section {
+        readingPreferenceToggle(key: .stripLinkTracking, preferences: preferences)
+      } footer: {
+        Text(
+          "Remove common tracking tags when opening, copying or sharing web links. Recognized signed links stay unchanged."
+        )
       }
       Section {
         positionPicker(.followingRefreshPosition, preferences.followingPosition)

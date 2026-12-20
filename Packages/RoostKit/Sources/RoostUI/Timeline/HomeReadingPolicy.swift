@@ -4,9 +4,26 @@ public import RoostDomain
 import RoostIdentity
 import SwiftUI
 
+nonisolated struct DisclosureFilters: Sendable, Equatable {
+  var hideAI = false
+  var hidePaid = false
+  var keepFollowedAI = false
+  var keepBookmarkedAI = false
+
+  func hides(_ post: PostRowModel) -> Bool {
+    guard let disclosure = post.disclosure, post.author?.id.userID != post.owner.id.userID
+    else { return false }
+    if hidePaid && disclosure.paidPromotion { return true }
+    return hideAI && disclosure.aiGeneratedMedia
+      && !(keepFollowedAI && post.author?.followed == true)
+      && !(keepBookmarkedAI && post.viewer[.bookmarked] == true)
+  }
+}
+
 public nonisolated struct ReadingProjectionOptions: Sendable, Equatable {
   public var hideRecommendedFollows: Bool
   public var deduplicate: Bool
+  var disclosures = DisclosureFilters()
   public var hiddenPostTypes: Set<TimelinePostType>
   public init(
     hideRecommendedFollows: Bool = true, deduplicate: Bool = false,
@@ -25,7 +42,7 @@ nonisolated struct ReadingProjection {
     var aliases: [String: String] = [:]
     var representatives: [PostIdentity: String] = [:]
     for original in input {
-      guard let row = Self.filter(original, hidden: options.hiddenPostTypes) else { continue }
+      guard let row = Self.filter(original, options: options) else { continue }
       if options.hideRecommendedFollows, row.purpose == .followRecommendation { continue }
       // Conversation modules preserve their surrounding posts and navigation. A quote's own
       // identity is distinct from the post it quotes. Only ordinary single-post appearances merge.
@@ -43,12 +60,16 @@ nonisolated struct ReadingProjection {
     self.rows = rows
     self.aliases = aliases
   }
-  private static func filter(_ row: TimelineEntryRow, hidden: Set<TimelinePostType>)
+  private static func filter(_ row: TimelineEntryRow, options: ReadingProjectionOptions)
     -> TimelineEntryRow?
   {
-    guard !hidden.isEmpty else { return row }
+    let hidden = options.hiddenPostTypes
+    guard !hidden.isEmpty || options.disclosures.hideAI || options.disclosures.hidePaid else {
+      return row
+    }
     let children = row.children.filter { child in
       guard case .post(let post) = child.content, post.available else { return true }
+      if options.disclosures.hides(post) { return false }
       if hidden.contains(.reposts), post.isRepost { return false }
       if hidden.contains(.replies), post.replyTo != nil || post.replyAuthor != nil { return false }
       if hidden.contains(.quotes), post.quote != nil { return false }
@@ -70,8 +91,10 @@ nonisolated struct ReadingProjection {
     return TimelineEntryRow(
       id: row.id, pinned: row.pinned, children: children,
       occurrences: row.occurrences.filter { ids.contains($0.childID ?? row.id.entryID) },
-      unread: row.unread, purpose: row.purpose, preservesContext: row.preservesContext,
-      windowGaps: gaps, notificationSources: row.notificationSources)
+      unread: row.unread, purpose: row.purpose, moduleTitle: row.moduleTitle,
+      connectsPeople: row.connectsPeople, preservesContext: row.preservesContext,
+      windowGaps: gaps, notificationSources: row.notificationSources,
+      focalChildID: row.focalChildID.flatMap { ids.contains($0) ? $0 : nil })
   }
 }
 nonisolated struct HomeReselectionState {

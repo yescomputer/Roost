@@ -232,6 +232,7 @@ private struct PostTextLinkAccessibilityActions: ViewModifier {
   /// rects and returns `nil` from `hitTest` everywhere else so non-link taps pass straight
   /// through to `TimelinePostView` / `TimelineQuoteCard` row tap gestures.
   struct PostTextLinkHitView: UIViewRepresentable {
+    @Environment(\.readingServices.preferences) private var preferences
     let layout: PostTextLayout
     let tint: UIColor
     let onOpenURL: @MainActor (URL) -> Void
@@ -243,6 +244,7 @@ private struct PostTextLinkAccessibilityActions: ViewModifier {
     func updateUIView(_ view: PostTextLinkHitControl, context: Context) {
       view.layout = layout
       view.tintColor = tint
+      view.preferences = preferences
       view.onOpenURL = onOpenURL
     }
 
@@ -253,6 +255,7 @@ private struct PostTextLinkAccessibilityActions: ViewModifier {
   }
 
   @MainActor final class PostTextLinkHitControl: UIControl, UIDragInteractionDelegate {
+    weak var preferences: PreferencesModel?
     var layout: PostTextLayout?
     var onOpenURL: (@MainActor (URL) -> Void)?
     private var activeTarget: PostTextLinkTarget?
@@ -334,7 +337,8 @@ private struct PostTextLinkAccessibilityActions: ViewModifier {
       _ interaction: UIContextMenuInteraction,
       configurationForMenuAtLocation location: CGPoint
     ) -> UIContextMenuConfiguration? {
-      guard let url = layout?.link(at: location) else { return nil }
+      guard let link = layout?.link(at: location) else { return nil }
+      let url = preferences?.outgoingLink(link) ?? link
       return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
         let open = UIAction(
           title: String(localized: "Open link"),
@@ -348,7 +352,21 @@ private struct PostTextLinkAccessibilityActions: ViewModifier {
         ) { _ in
           ReadingClipboard.copy(url.absoluteString)
         }
-        return UIMenu(title: url.absoluteString, children: [open, copy])
+        let share = UIAction(
+          title: String(localized: "Share via…"), image: UIImage(systemName: "square.and.arrow.up")
+        ) { [weak self] _ in
+          guard let self, self.window != nil else { return }
+          var responder: UIResponder? = self
+          while let current = responder, !(current is UIViewController) {
+            responder = current.next
+          }
+          guard let presenter = responder as? UIViewController else { return }
+          let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+          sheet.popoverPresentationController?.sourceView = self
+          sheet.popoverPresentationController?.sourceRect = CGRect(origin: location, size: .zero)
+          presenter.present(sheet, animated: true)
+        }
+        return UIMenu(title: url.absoluteString, children: [open, copy, share])
       }
     }
 
@@ -356,7 +374,8 @@ private struct PostTextLinkAccessibilityActions: ViewModifier {
       _ interaction: UIDragInteraction, itemsForBeginning session: any UIDragSession
     ) -> [UIDragItem] {
       let location = session.location(in: self)
-      guard let url = layout?.link(at: location) else { return [] }
+      guard let link = layout?.link(at: location) else { return [] }
+      let url = preferences?.outgoingLink(link) ?? link
       return [UIDragItem(itemProvider: NSItemProvider(object: url as NSURL))]
     }
   }
@@ -365,6 +384,7 @@ private struct PostTextLinkAccessibilityActions: ViewModifier {
   /// versions where native text selection and copy are enabled. Shares exact typography, line
   /// spacing, and per-paragraph BiDi rules with `PostTextLayout`.
   struct SelectablePostTextView: UIViewRepresentable {
+    @Environment(\.readingServices.preferences) private var preferences
     let layout: PostTextLayout
     let attributed: AttributedString
     let inkColor: UIColor
@@ -406,7 +426,7 @@ private struct PostTextLinkAccessibilityActions: ViewModifier {
         defaultRightToLeft: layout.defaultRightToLeft,
         inkCG: inkColor.cgColor,
         linkCG: linkColor.cgColor,
-        linksCount: layout.links.count)
+        links: layout.links.map { preferences?.outgoingLink($0.url) ?? $0.url })
       if context.coordinator.lastSignature != signature {
         let (plain, runs) = PostTextAttributedStringBuilder.extract(attributed)
         let built = PostTextAttributedStringBuilder.makeNSAttributedString(
@@ -418,6 +438,14 @@ private struct PostTextLinkAccessibilityActions: ViewModifier {
           inkColor: inkColor,
           linkColor: linkColor,
           includeLinkAttribute: true)
+        for run in runs {
+          guard let link = run.link, let cleaned = preferences?.outgoingLink(link),
+            link != cleaned
+          else { continue }
+          built.attributed.addAttribute(
+            .link, value: cleaned,
+            range: NSRange(location: run.utf16Location, length: run.utf16Length))
+        }
         view.attributedText = built.attributed
         view.linkTextAttributes = [.foregroundColor: linkColor]
         context.coordinator.lastSignature = signature
@@ -439,7 +467,7 @@ private struct PostTextLinkAccessibilityActions: ViewModifier {
         let defaultRightToLeft: Bool
         let inkCG: CGColor
         let linkCG: CGColor
-        let linksCount: Int
+        let links: [URL]
       }
 
       var onOpenURL: (@MainActor (URL) -> Void)?

@@ -153,6 +153,7 @@
           showMoreTitle: bodyLayout.isTruncated ? String(localized: "Show more") : nil,
           showMoreIdentifier: bodyLayout.isTruncated ? "post-expand" : nil,
           onExpand: bodyLayout.isTruncated ? { [weak self] in self?.toggleFullText() } : nil,
+          preferences: environment.readingServices.preferences,
           onOpenURL: { url in openURL(url) })
       } else {
         bodyTextView.isHidden = true
@@ -187,6 +188,7 @@
           linkColor: linkColor,
           tint: link,
           accessibilityIdentifier: "post-bilingual-translation",
+          preferences: environment.readingServices.preferences,
           onOpenURL: { url in openURL(url) })
       } else {
         bilingualBarView.isHidden = true

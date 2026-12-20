@@ -17,4 +17,42 @@ public enum SafeTextURL {
     else { return nil }
     return url
   }
+
+  /// Only for user-facing web navigation and sharing. Never rewrite transport or media URLs.
+  /// Keep the original bytes of every retained field, including duplicate keys and literal "+".
+  public static func removingTracking(from url: URL) -> URL {
+    let raw = url.absoluteString
+    guard let query = raw.firstIndex(of: "?"), url.baseURL == nil,
+      ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
+      url.host != nil, url.user == nil, url.password == nil
+    else { return url }
+    let end = raw.firstIndex(of: "#") ?? raw.endIndex
+    guard query < end else { return url }
+    let fields = raw[raw.index(after: query)..<end].split(
+      separator: "&", omittingEmptySubsequences: false)
+    var kept: [Substring] = []
+    for field in fields {
+      guard let name = field.prefix(while: { $0 != "=" }).removingPercentEncoding?.lowercased()
+      else { return url }
+      // A signature can cover the entire query, including otherwise removable tracking fields.
+      if name.hasPrefix("x-amz-") || name.hasPrefix("x-goog-") || name.contains("signature")
+        || [
+          "sig", "sign", "hmac", "token", "access_token", "auth", "policy", "key-pair-id",
+          "expires", "hash", "jwt",
+        ].contains(name)
+      {
+        return url
+      }
+      if name.hasPrefix("utm_") || ["fbclid", "gclid", "twclid", "msclkid", "dclid"].contains(name)
+      {
+        continue
+      }
+      kept.append(field)
+    }
+    guard kept.count != fields.count else { return url }
+    let suffix = kept.isEmpty ? "" : "?" + kept.joined(separator: "&")
+    return URL(
+      string: String(raw[..<query]) + suffix + raw[end...], encodingInvalidCharacters: false)
+      ?? url
+  }
 }

@@ -18,7 +18,7 @@ public import RoostPlatform
   public let challenges: ChallengeCenter
   public let seen: any SeenStoring
   public let history: any ReadingHistoryStoring
-  public let searchHistory: any SearchHistoryStoring
+  public let searchHistory: SearchHistoryModel
   /// X's topic catalog for hidden topics, read once per account session for every page.
   public let snoozeTopics: SnoozeTopicsModel
   public let translator: any PostTranslating
@@ -45,7 +45,7 @@ public import RoostPlatform
     challenges: ChallengeCenter,
     seen: any SeenStoring,
     history: any ReadingHistoryStoring,
-    searchHistory: any SearchHistoryStoring,
+    searchHistory: SearchHistoryModel,
     snoozeTopics: SnoozeTopicsModel,
     translator: any PostTranslating,
     communityUpdates: CommunityPostUpdates,

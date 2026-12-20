@@ -312,7 +312,7 @@ public struct TimelinePageView: View {
   }
   var readingProjection: ReadingProjectionOptions {
     var options =
-      readingPreferences?.readingProjection(for: account, home: homeRoot)
+      readingPreferences?.readingProjection(for: account, home: homeRoot, query: query)
       ?? ReadingProjectionOptions()
     options.hiddenPostTypes = hiddenPostTypes
     return options

@@ -119,7 +119,9 @@
         },
         browse: { url in
           guard navigation.account == account, scenePhase == .active else { return }
-          browser.open(url, owner: account, inApp: features.settings.preferences.inAppBrowser)
+          let preferences = features.settings.preferences
+          browser.open(
+            preferences.outgoingLink(url), owner: account, inApp: preferences.inAppBrowser)
         },
         listMembership: { user in
           guard navigation.account == account, user.id.userID != account.id.userID else {
@@ -231,9 +233,10 @@
           \.openURL,
           OpenURLAction { [navigation, account, scenePhase, features, openURL, browser] url in
             guard navigation.account == account, scenePhase == .active else { return .discarded }
-            let resolution = LinkResolver.resolve(url)
+            let destination = features.settings.preferences.outgoingLink(url)
+            let resolution = LinkResolver.resolve(destination)
             if let fallback = UnavailableRouteFallback.webURL(
-              for: resolution, originalURL: url,
+              for: resolution, originalURL: destination,
               canUseChat: features.availability.canUseChat,
               canListenSpaces: features.availability.canListenSpaces
                 && features.reading.audioSpaces.isAvailable)
@@ -244,8 +247,10 @@
             }
             switch resolution {
             case .externalWeb:
-              guard features.settings.preferences.inAppBrowser else { return .systemAction }
-              browser.open(url, owner: account, inApp: true)
+              guard features.settings.preferences.inAppBrowser else {
+                return destination == url ? .systemAction : .systemAction(destination)
+              }
+              browser.open(destination, owner: account, inApp: true)
             case .unsupported: return .discarded
             default: navigation.open(resolution, inPlace: true)
             }

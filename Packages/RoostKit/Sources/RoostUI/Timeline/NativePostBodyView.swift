@@ -54,6 +54,7 @@
       showMoreTitle: String? = nil,
       showMoreIdentifier: String? = nil,
       onExpand: (() -> Void)? = nil,
+      preferences: PreferencesModel? = nil,
       onOpenURL: (@MainActor (URL) -> Void)?
     ) {
       let needsRedraw =
@@ -64,6 +65,7 @@
       self.inkColor = inkColor
       self.linkColor = linkColor
       self.onOpenURL = onOpenURL
+      linkHitControl.preferences = preferences
 
       self.accessibilityIdentifier = accessibilityIdentifier
       self.accessibilityLabel = layout.plainText

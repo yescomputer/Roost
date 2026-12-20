@@ -20,7 +20,7 @@ struct SearchPage: View {
   @State private var unsupportedFilter: Bool
   @State private var initialized = false
   @State private var model = SearchModel()
-  @State private var history: SearchHistoryModel
+  private var history: SearchHistoryModel { reading.searchHistory }
   @State private var confirmingClear = false
   @FocusState private var searchFocused: Bool
   /// The field is open, even while a menu or the keyboard has taken its focus.
@@ -43,7 +43,6 @@ struct SearchPage: View {
     self.reading = reading
     self.initialQuery = initialQuery
     self.initialFilter = initialFilter
-    history = SearchHistoryModel(store: reading.searchHistory, owner: account)
     _languages = State(initialValue: SearchLanguagesModel(owner: account))
     // A navigation destination seeds a new editable search session; later edits belong to this view.
     text = initialQuery ?? ""
@@ -338,18 +337,13 @@ struct SearchPage: View {
     .onAppear { openingPerson = false }
     .task(id: account) {
       model.bind(account)
-      if history.owner != account {
-        history.invalidate()
-        history = SearchHistoryModel(store: reading.searchHistory, owner: account)
-      }
       if languages.owner != account { languages = SearchLanguagesModel(owner: account) }
       history.reload()
       initialize()
       schedule()
     }
+    .onChange(of: history.enabled) { history.reload() }
     .onDisappear {
-      // Pushing a result or switching tabs comes back to the same history.
-      history.suspend()
       suggestions.cancel()
     }
     .accessibilityElement(children: .contain)
@@ -360,7 +354,7 @@ struct SearchPage: View {
   private var idlePage: some View {
     SearchIdlePage(
       account: account, explore: reading.explore,
-      recent: history.entries, historyFailed: history.failed,
+      recent: history.entries, historyFailed: history.enabled && history.failed,
       retryHistory: { history.reload() }, choose: choose, remove: removeRecent,
       clear: { confirmingClear = true })
   }

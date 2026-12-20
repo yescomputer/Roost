@@ -61,6 +61,7 @@ Bookmarks are searchable and recently read posts are kept in your history, so fi
 <img src=".github/screenshots/en-filters.jpg" width="230" align="right" alt="Filters and muting">
 
 - **Local filters** hide posts in timelines and replies by keyword, and the rules never leave your device.
+- **Post labels** let you hide AI-generated posts and paid partnerships independently. You can keep AI posts from accounts you follow or posts you bookmarked.
 - **Hidden topics** keep unwanted topics out, and any single timeline can hide reposts, replies or quotes.
 - **Rule lists** import filter rules that others maintain in public GitHub repositories.
 - Manage your X muted words, muted accounts and blocked accounts in the same place.

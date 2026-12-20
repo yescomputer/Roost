@@ -482,7 +482,7 @@
       case .setting(let page):
         SettingsPage(
           route: page, owner: account, settings: features.settings,
-          topics: features.reading.snoozeTopics,
+          topics: features.reading.snoozeTopics, searchHistory: features.reading.searchHistory,
           canReadOwnLikes: features.availability.canReadOwnLikes,
           canUseChat: features.availability.canUseChat)
       case .homeTimeline:

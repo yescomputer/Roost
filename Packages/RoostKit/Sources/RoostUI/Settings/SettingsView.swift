@@ -116,6 +116,7 @@ struct SettingsPage: View {
   let owner: AccountRef
   let settings: SettingsServices
   let topics: SnoozeTopicsModel
+  let searchHistory: SearchHistoryModel
   var canReadOwnLikes = true
   var canUseChat = true
   @Environment(\.readingDiagnostics.metricArchive) private var metricArchive
@@ -132,7 +133,8 @@ struct SettingsPage: View {
       NotificationFiltersView(model: x.settings, communities: x.communities, owner: owner)
     case .timelines:
       AccountPreferencesView(
-        preferences: preferences, owner: owner, searchSafety: settings.searchSafety)
+        preferences: preferences, owner: owner, searchSafety: settings.searchSafety,
+        history: searchHistory)
     case .appearance: AppearanceSettingsView(preferences: preferences)
     case .tabBar:
       TabBarSettingsView(
@@ -185,6 +187,8 @@ private struct FilteringSettingsView: View {
       } footer: {
         Text("To hide reposts, replies or quotes in one timeline, tap its title.")
       }
+      DisclosureFilterSection(preferences: settings.preferences, owner: owner)
+      PreferencesStatus(preferences: settings.preferences)
       Section {
         if x.keywords.available {
           NavigationLink("X muted words", value: AppRoute.setting(.mutedWords))
@@ -206,6 +210,7 @@ private struct FilteringSettingsView: View {
         }
       }
     }
+    .savingStatus(settings.preferences.saving)
     .accessibilityIdentifier("filtering-settings")
     .navigationTitle("Filters and muting")
     .task(id: owner) {
@@ -605,6 +610,7 @@ private struct AccountPreferencesView: View {
   let preferences: PreferencesModel
   let owner: AccountRef
   let searchSafety: SearchSafetyModel
+  let history: SearchHistoryModel
   var body: some View {
     ReadingForm {
       Section {
@@ -690,6 +696,7 @@ private struct AccountPreferencesView: View {
           Text("These two switches are saved to your X account.")
         }
       }
+      SearchHistorySettingsSection(preferences: preferences, owner: owner, history: history)
       PreferencesStatus(preferences: preferences)
     }
     .navigationTitle("Timelines and search")

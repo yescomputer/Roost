@@ -467,7 +467,7 @@
             showMoreTitle: bodyLayout.isTruncated ? String(localized: "Show more") : nil,
             showMoreIdentifier: bodyLayout.isTruncated ? "quote-expand" : nil,
             onExpand: bodyLayout.isTruncated ? callbacks.toggleExpand : nil,
-            onOpenURL: callbacks.openURL)
+            preferences: prefs, onOpenURL: callbacks.openURL)
         } else {
           bodyTextView.isHidden = true
         }
@@ -501,7 +501,7 @@
             linkColor: linkUI,
             tint: display.link,
             accessibilityIdentifier: "quote-bilingual-translation",
-            onOpenURL: callbacks.openURL)
+            preferences: prefs, onOpenURL: callbacks.openURL)
         } else {
           bilingualBarView.isHidden = true
           bilingualTextView.isHidden = true

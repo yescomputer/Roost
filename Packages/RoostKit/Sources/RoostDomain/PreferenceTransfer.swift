@@ -8,7 +8,8 @@ public enum PreferenceGroup: String, CaseIterable, Sendable {
     case .account:
       [
         .homeSort, .searchFilter, .communitySort, .replySort, .hideForYou, .hideRecommendedFollows,
-        .deduplicateHome,
+        .deduplicateHome, .hideAIPosts, .hidePaidPosts, .keepFollowedAI, .keepBookmarkedAI,
+        .saveSearchHistory,
       ]
     case .appearance:
       [.appearance, .accentColor, .tabBarTabs]
@@ -28,7 +29,8 @@ public enum PreferenceGroup: String, CaseIterable, Sendable {
       [.mediaAutoplay, .videoQuality, .imageQuality, .closeVideoAtEnd, .landscapeVideoFullscreen]
     case .browsing:
       [
-        .inAppBrowser, .automaticRefresh, .followingRefreshPosition, .otherRefreshPosition,
+        .inAppBrowser, .stripLinkTracking, .automaticRefresh, .followingRefreshPosition,
+        .otherRefreshPosition,
         .homeReselection, .homeChrome, .hideHomeComposer,
       ]
     case .posting:

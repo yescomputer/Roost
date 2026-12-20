@@ -5,13 +5,13 @@ import RoostApplication
 import RoostDomain
 import RoostIdentity
 import RoostMedia
-import RoostPersistence
 import RoostPlatform
 import RoostText
 import SwiftUI
 import Testing
 import UIKit
 
+@testable import RoostPersistence
 @testable import RoostUI
 
 /// Every query reads the same few posts.
@@ -136,7 +136,10 @@ struct HomeFeedBarTests {
     bar: CGRect, rowInBar: Bool, listTopInset: CGFloat, firstRow: CGFloat
   ) {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
+    defer {
+      RoostCacheDatabase.close(root: root)
+      try? FileManager.default.removeItem(at: root)
+    }
     let reader = TimelineReader(
       store: TimelineStore(), cache: try TimelineFileCache(root: root),
       source: HomeBarScriptedSource())
@@ -175,10 +178,15 @@ struct HomeFeedBarTests {
     let rowInBar = views(UIScrollView.self, in: navigationBar).contains {
       $0.bounds.height < barFrame.height + 1
     }
-    return (
+    let layout = (
       barFrame, rowInBar, controller.additionalSafeAreaInsets.top,
       try #require(firstRowTop(of: controller, in: window))
     )
+    let models = controllers(in: host).compactMap { $0.currentInput?.model }
+    window.isHidden = true
+    window.rootViewController = nil
+    for model in models { await model.stop()?.value }
+    return layout
   }
 
   @Test(.timeLimit(.minutes(1)))

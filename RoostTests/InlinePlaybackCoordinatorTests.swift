@@ -29,6 +29,22 @@ import Testing
       clearManualState: { model.clearManualRequest() })
   }
 
+  @Test func selfSizingScrollDefersVisibilityChangesUntilAfterDequeue() async throws {
+    let coordinator = TimelineInlinePlaybackCoordinator(clock: { 100 })
+    coordinator.viewportProvider = { CGRect(x: 0, y: 0, width: 390, height: 800) }
+    let model = InlinePlaybackModel()
+    let frame = Mutex(CGRect(x: 0, y: 100, width: 350, height: 200))
+    coordinator.register(makeRecord(model: model) { (frame.withLock { $0 }, nil) })
+    coordinator.evaluateNow(forceImmediate: true)
+    #expect(model.isVisibleInViewport)
+    frame.withLock { $0.origin.y = -400 }
+    coordinator.didScroll(offsetY: 450)
+    coordinator.didScroll(offsetY: 500)
+    #expect(model.isVisibleInViewport)
+    try await waitForNativeFrame { !model.isVisibleInViewport }
+    #expect(!model.isSelectedByController)
+  }
+
   @Test func resetTileRecoversVisibilityAndSelectionWithoutMutatingUnchangedSibling() {
     let coordinator = TimelineInlinePlaybackCoordinator(clock: { 100 })
     coordinator.viewportProvider = { CGRect(x: 0, y: 0, width: 390, height: 800) }

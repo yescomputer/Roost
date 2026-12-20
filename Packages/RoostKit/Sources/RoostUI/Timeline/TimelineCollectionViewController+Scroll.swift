@@ -423,6 +423,7 @@
     // MARK: - UIScrollViewDelegate
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+      pullArmed = false
       refreshedDuringDrag = scrollView.refreshControl?.isRefreshing == true
       hasUserInteracted = true
       pendingChromeInsetTransition = false
@@ -441,6 +442,7 @@
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+      if scrollView.isDragging { updatePullReadiness() }
       if pendingAnimatedScrollToTop, !restoreStateMachine.isUserInteracting,
         abs(collectionView.contentOffset.y - (-collectionView.adjustedContentInset.top)) <= 0.5
       {

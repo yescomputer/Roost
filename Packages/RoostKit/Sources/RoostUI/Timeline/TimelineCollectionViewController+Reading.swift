@@ -647,11 +647,28 @@
 
     /// UIKit can require a much longer drag under a tall navigation bar. Measure the
     /// bounce past the resting top and leave an already triggered native refresh alone.
+    private var pullDistance: CGFloat {
+      max(0, -(collectionView.contentOffset.y + collectionView.adjustedContentInset.top))
+    }
+
+    func updatePullReadiness() {
+      guard let input = currentInput, input.isPageActive, !refreshedDuringDrag,
+        collectionView.refreshControl?.isRefreshing == false
+      else { return }
+      if !pullArmed, pullDistance >= 96 {
+        pullArmed = true
+        ReadingHaptic.selection.play(input.environment.readingServices.preferences)
+      } else if pullDistance < 76 {
+        pullArmed = false
+      }
+    }
+
     func finishPullToRefresh() {
+      defer { pullArmed = false }
       guard !refreshedDuringDrag, let control = collectionView.refreshControl,
         !control.isRefreshing,
         refreshTask == nil, currentInput?.isPageActive == true,
-        collectionView.contentOffset.y + collectionView.adjustedContentInset.top <= -96
+        pullDistance >= (pullArmed ? 76 : 96)
       else { return }
       control.beginRefreshing()
       handleRefreshControl(control)
@@ -659,15 +676,25 @@
 
     @objc private func handleRefreshControl(_ sender: UIRefreshControl) {
       // A fast native refresh can finish before this same finger lifts.
-      refreshedDuringDrag = true
-      guard let action = currentInput?.refreshAction else {
+      guard refreshTask == nil else { return }
+      guard !refreshedDuringDrag else {
         sender.endRefreshing()
         return
       }
-      refreshTask?.cancel()
+      refreshedDuringDrag = true
+      guard let input = currentInput, input.isPageActive, let action = input.refreshAction else {
+        sender.endRefreshing()
+        return
+      }
+      let token = input.renderingID
+      ReadingHaptic.press.play(input.environment.readingServices.preferences)
       refreshTask = Task { @MainActor [weak self, weak sender] in
         await action()
+        guard !Task.isCancelled else { return }
         sender?.endRefreshing()
+        if let active = self?.currentInput, active.renderingID == token, active.isPageActive {
+          ReadingHaptic.selection.play(active.environment.readingServices.preferences)
+        }
         self?.refreshTask = nil
       }
     }

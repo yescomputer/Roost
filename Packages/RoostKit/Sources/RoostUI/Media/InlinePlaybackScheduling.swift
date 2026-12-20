@@ -471,7 +471,9 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
 
   func didScroll(offsetY: CGFloat) {
     gate.didScroll(offsetY: offsetY, now: clock())
-    evaluateNow(forceImmediate: false)
+    // UIKit can send this from self-sizing while a prefetched cell is still dequeued.
+    // Sample velocity now, but publish observable playback changes after UIKit returns.
+    requestDeferredEvaluation()
   }
 
   func didSettleScroll() {
@@ -561,7 +563,7 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
     if deferredEvaluationTask != nil, !forceImmediate { return }
     deferredEvaluationTask?.cancel()
     deferredEvaluationTask = Task { @MainActor [weak self] in
-      guard let self else { return }
+      guard !Task.isCancelled, let self else { return }
       self.deferredEvaluationTask = nil
       self.evaluateNow(forceImmediate: forceImmediate)
     }

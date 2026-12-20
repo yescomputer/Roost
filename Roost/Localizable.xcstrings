@@ -337,6 +337,22 @@
         }
       }
     },
+    "%lld posts folded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld posts folded"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已折叠 %lld 条帖子"
+          }
+        }
+      }
+    },
     "%lld posts · %lld entries": {
       "localizations": {
         "en": {
@@ -8629,6 +8645,22 @@
         }
       }
     },
+    "Following after refresh": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Following after refresh"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关注流刷新后"
+          }
+        }
+      }
+    },
     "Following couldn't be updated.": {
       "localizations": {
         "en": {
@@ -9121,6 +9153,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "给列表起个名字"
+          }
+        }
+      }
+    },
+    "Go to newest posts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to newest posts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到最新帖子"
           }
         }
       }
@@ -10081,6 +10129,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "浏览历史保留期限"
+          }
+        }
+      }
+    },
+    "Keep reading position": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep reading position"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留阅读位置"
           }
         }
       }
@@ -12897,6 +12961,22 @@
         }
       }
     },
+    "Newer first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Newer first"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先展开较新的帖子"
+          }
+        }
+      }
+    },
     "News story": {
       "localizations": {
         "en": {
@@ -14401,6 +14481,22 @@
         }
       }
     },
+    "Older first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Older first"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先展开较早的帖子"
+          }
+        }
+      }
+    },
     "Older history": {
       "localizations": {
         "en": {
@@ -15293,6 +15389,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "原始比例"
+          }
+        }
+      }
+    },
+    "Other feeds after refresh": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other feeds after refresh"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他时间线刷新后"
           }
         }
       }
@@ -22382,6 +22494,22 @@
         }
       }
     },
+    "Show %lld new posts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show %lld new posts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展开 %lld 条新帖"
+          }
+        }
+      }
+    },
     "Show @username": {
       "localizations": {
         "en": {
@@ -25478,6 +25606,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "主题"
+          }
+        }
+      }
+    },
+    "These choices apply to manual refreshes. Other feeds include For You, topics and lists.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These choices apply to manual refreshes. Other feeds include For You, topics and lists."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些设置适用于手动刷新。其他时间线包括推荐、话题和列表。"
           }
         }
       }

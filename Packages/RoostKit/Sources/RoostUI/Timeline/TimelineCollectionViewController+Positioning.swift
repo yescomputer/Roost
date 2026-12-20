@@ -147,6 +147,12 @@
         state.revision != lastHandledEffectRevision
       {
         lastHandledEffectRevision = state.revision
+        // Only reveal a short new prefix to someone still at the very top.
+        if input.model.feedUpdates.revealRevision == state.revision,
+          isAtTopForReselection, !restoreStateMachine.isUserInteracting
+        {
+          return .scrollToTop(animated: false)
+        }
         switch state.effect {
         case .preserve(let domainAnchor):
           if let target = resolveVisualAnchor(for: domainAnchor, input: input) {

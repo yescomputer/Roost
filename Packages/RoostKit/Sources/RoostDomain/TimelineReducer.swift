@@ -303,6 +303,17 @@ public enum TimelineReducer {
     var retained = original.filter { !ids.contains($0.id) }
     let merged: [TimelineEntry]
     switch direction {
+    case .refresh
+    where original.first?.id.query.timeline == .home
+      && original.first?.id.query.sort == "ranked":
+      // The recommendation service can re-rank existing posts on each read. Keep those
+      // placements stable while a new head waits, but still update their content.
+      let existing = Set(original.map(\.id))
+      merged =
+        items.filter { !existing.contains($0.id) }
+        + original.map { entry in
+          positions[entry.id].map { items[$0] } ?? entry
+        }
     case .refresh, .prepend: merged = items + retained
     case .append, .module: merged = retained + items
     case .middle(let gap):

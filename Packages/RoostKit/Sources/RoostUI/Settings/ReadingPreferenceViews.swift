@@ -242,6 +242,22 @@ struct PostActionBarSettingsView: View {
 /// Home again does and which bars give way to reading.
 struct BrowsingSettingsView: View {
   let preferences: PreferencesModel
+  private func positionPicker(_ key: RoostDomain.PreferenceKey, _ position: RefreshPosition)
+    -> some View
+  {
+    Picker(
+      preferenceTitle(key),
+      selection: Binding(
+        get: { position }, set: { preferences.set(key, value: $0.rawValue) })
+    ) {
+      ForEach(RefreshPosition.allCases, id: \.self) { value in
+        Text(preferenceValue(key, value.rawValue)).tag(value)
+      }
+    }
+    .disabled(!preferences.canWrite(key))
+    .accessibilityIdentifier("setting-\(key.rawValue)")
+  }
+
   var body: some View {
     ReadingForm {
       Section {
@@ -258,6 +274,13 @@ struct BrowsingSettingsView: View {
             Text("Saved pages stay until you refresh them manually.")
           }
         }
+      }
+      Section {
+        positionPicker(.followingRefreshPosition, preferences.followingPosition)
+        positionPicker(.otherRefreshPosition, preferences.otherPosition)
+      } footer: {
+        Text(
+          "These choices apply to manual refreshes. Other feeds include For You, topics and lists.")
       }
       Section {
         Picker(

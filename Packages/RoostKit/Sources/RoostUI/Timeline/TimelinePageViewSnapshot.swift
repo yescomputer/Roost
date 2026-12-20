@@ -54,6 +54,9 @@ extension TimelinePageView {
         if profilePostSort == .popular {
           return pageFacts.popularRows ?? baseRows
         }
+        if query.timeline == .home {
+          return model.feedUpdates.project(baseRows)
+        }
         return baseRows
       }()
       let (built, snapshotVersion) = resolveListSnapshot(
@@ -268,10 +271,12 @@ extension TimelinePageView {
             // At the top, the refresh shows as a pull would; from further down the scroll to
             // the newest posts is what shows.
             if refreshLatest, controller?.isAtTopForReselection ?? atTop, let controller {
-              controller.refreshVisibly { [model] in await model.refresh(showLatest: true) }
+              controller.refreshVisibly { [model] in
+                await model.refresh(showLatest: manualRefreshShowsLatest)
+              }
             } else {
               enqueueScrollRequest(.top(animated: animated))
-              if refreshLatest { model.load(.refresh, showLatest: true) }
+              if refreshLatest { model.load(.refresh, showLatest: manualRefreshShowsLatest) }
             }
           case .restoreAnchor(let anchor):
             resetReadingChrome()
@@ -541,8 +546,10 @@ extension TimelinePageView {
             isLocalSearch ? .localSearchRow(renderID) : .row(renderID)
           guard !seenIDs.contains(itemID) else { continue }
           let version =
-            model.rowVersion(row.id, original: supportsLocalSearch && !isLocalSearch)
-            ?? Self.missingRowVersion
+            row.foldedEntries.isEmpty
+            ? model.rowVersion(row.id, original: supportsLocalSearch && !isLocalSearch)
+              ?? Self.missingRowVersion
+            : model.feedUpdates.version
           let focused = model.focus.entry == row.id
           let hasWindowGap = !isLocalSearch && !row.windowGaps.isEmpty
           let headerMatch: (isHeader: Bool, isCommunity: Bool) =

@@ -63,6 +63,8 @@ public final class PreferencesModel {
   public private(set) var hideRecommendedFollows = true
   public private(set) var deduplicateHome = false
   private var ownAutomaticRefresh = true
+  private var ownFollowingPosition = RefreshPosition.keepPosition
+  private var ownOtherPosition = RefreshPosition.showNewest
   private var ownHomeReselection: HomeReselection = .topThenRefresh
   private var ownHomeChrome: HomeChrome = .titleAndTabs
   private var ownMediaAutoplay: MediaAutoplay = .wifi
@@ -107,6 +109,10 @@ public final class PreferencesModel {
   public var textSize: ReadingTextSize { deviceOwner?.textSize ?? ownTextSize }
   public var imageQuality: SavedImageQuality { deviceOwner?.imageQuality ?? ownImageQuality }
   public var automaticRefresh: Bool { deviceOwner?.automaticRefresh ?? ownAutomaticRefresh }
+  var followingPosition: RefreshPosition {
+    deviceOwner?.followingPosition ?? ownFollowingPosition
+  }
+  var otherPosition: RefreshPosition { deviceOwner?.otherPosition ?? ownOtherPosition }
   public var homeReselection: HomeReselection { deviceOwner?.homeReselection ?? ownHomeReselection }
   public var homeChrome: HomeChrome { deviceOwner?.homeChrome ?? ownHomeChrome }
   public var mediaAutoplay: MediaAutoplay { deviceOwner?.mediaAutoplay ?? ownMediaAutoplay }
@@ -524,6 +530,9 @@ public final class PreferencesModel {
     }
     if deviceOwner == nil {
       ownAutomaticRefresh = value(.automaticRefresh) == "on"
+      ownFollowingPosition =
+        RefreshPosition(rawValue: value(.followingRefreshPosition)) ?? .keepPosition
+      ownOtherPosition = RefreshPosition(rawValue: value(.otherRefreshPosition)) ?? .showNewest
       ownHomeReselection = HomeReselection(rawValue: value(.homeReselection)) ?? .topThenRefresh
       ownHomeChrome = HomeChrome(rawValue: value(.homeChrome)) ?? .titleAndTabs
       ownMediaAutoplay = MediaAutoplay(rawValue: value(.mediaAutoplay)) ?? .wifi

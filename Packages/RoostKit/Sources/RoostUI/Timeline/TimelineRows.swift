@@ -719,6 +719,7 @@ public nonisolated struct TimelineEntryRow: Sendable, Equatable, Identifiable {
   public var connectsPeople: Bool? = nil
   public var preservesContext: Bool = false
   public var windowGaps: Set<String> = []
+  var foldedEntries: [EntryIdentity] = []
   /// Original wire entry identities represented by a locally grouped notification.
   public var notificationSources: [String] = []
   // The focal placement survives the local-detail entry being replaced by the thread.

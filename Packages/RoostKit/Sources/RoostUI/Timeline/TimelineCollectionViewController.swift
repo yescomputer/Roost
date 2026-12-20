@@ -31,6 +31,7 @@
 
     var currentInput: TimelineCollectionInput?
     private var pendingInitialInput: TimelineCollectionInput?
+    private var deferredLayoutInput: TimelineCollectionInput?
     var appliedItems: [TimelineListItemID] = []
     var appliedSignatures: [TimelineListItemID: TimelineListItemSignature] = [:]
     var appliedEnvironment: TimelineHostedEnvironment?
@@ -73,6 +74,7 @@
     var lastReportedAtTop = true
     var refreshTask: Task<Void, Never>?
     var refreshedDuringDrag = false
+    var pullArmed = false
     var traitRegistration: (any UITraitChangeRegistration)?
     var chromeAdapter = TimelineChromeScrollAdapter()
     var lastHandledChromeResetSequence: UInt64 = 0
@@ -311,6 +313,7 @@
     }
 
     func tearDown() {
+      deferredLayoutInput = nil
       refreshTask?.cancel()
       refreshTask = nil
       pendingDetachTask?.cancel()
@@ -458,6 +461,20 @@
         input.model.viewportProvider = self
         return
       }
+      // An offset adjustment during prefetch may synchronously flush SwiftUI updates.
+      // Applying an inset or a diff here would lay out a cell UIKit hasn't received yet.
+      if layout.isInvalidating {
+        if deferredLayoutInput == nil {
+          Task { @MainActor [weak self] in
+            guard let self, let latest = self.deferredLayoutInput else { return }
+            self.deferredLayoutInput = nil
+            self.applyInput(latest)
+          }
+        }
+        deferredLayoutInput = input
+        return
+      }
+      deferredLayoutInput = nil
       applyInputCount += 1
 
       let previousInput = currentInput

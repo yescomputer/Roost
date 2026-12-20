@@ -27,7 +27,10 @@ public enum PreferenceGroup: String, CaseIterable, Sendable {
     case .playback:
       [.mediaAutoplay, .videoQuality, .imageQuality, .closeVideoAtEnd, .landscapeVideoFullscreen]
     case .browsing:
-      [.inAppBrowser, .automaticRefresh, .homeReselection, .homeChrome, .hideHomeComposer]
+      [
+        .inAppBrowser, .automaticRefresh, .followingRefreshPosition, .otherRefreshPosition,
+        .homeReselection, .homeChrome, .hideHomeComposer,
+      ]
     case .posting:
       [.confirmLike, .confirmFollow, .confirmPost, .postSendDelay, .haptics]
     }

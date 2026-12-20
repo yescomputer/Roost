@@ -33,11 +33,19 @@ private actor NewPostsScriptedSource: TimelineDataSource {
     }
     let pair = deliveries[min(index, max(0, deliveries.count - 1))]
     if index + 1 < deliveries.count { index += 1 }
+    var cursors: [CursorPosition: FieldInput<TimelineCursor>] = [
+      .top: .value(TimelineCursor(token: "top"))
+    ]
+    for entry in pair.0 {
+      if case .item(.cursor(let position, let cursor)) = entry.content {
+        cursors[position] = .value(cursor)
+      }
+    }
     let batch = NormalizedBatch(
       entities: pair.1,
       patch: TimelinePatch(
         query: ticket.binding.query, direction: ticket.direction,
-        instructions: [.add(pair.0)], cursors: [.top: .value(TimelineCursor(token: "top"))]),
+        instructions: [.add(pair.0)], cursors: cursors),
       issues: [])
     let lease = RequestLease(
       credential: CredentialRef(
@@ -150,6 +158,138 @@ struct NewPostsBarInsetTests {
     return (entries, delta)
   }
 
+  @Test func refreshPreferencesAreIndependentAndPersist() async throws {
+    let store = PreferenceStore(persistence: try await PersistenceActor.open(inMemory: true))
+    let preferences = PreferencesModel(store: store)
+    await preferences.loadDevice()
+    #expect(preferences.followingPosition == .keepPosition)
+    #expect(preferences.otherPosition == .showNewest)
+    preferences.set(.followingRefreshPosition, value: RefreshPosition.showNewest.rawValue)
+    await preferences.flush()
+    #expect(preferences.otherPosition == .showNewest)
+    preferences.set(.otherRefreshPosition, value: RefreshPosition.keepPosition.rawValue)
+    await preferences.flush()
+    let restored = PreferencesModel(store: store)
+    await restored.loadDevice()
+    #expect(restored.followingPosition == .showNewest)
+    #expect(restored.otherPosition == .keepPosition)
+  }
+
+  @Test func foldedUpdatesExpandFromEitherSideAndNeverRefoldOnDuplicateRefresh() throws {
+    let feed = QueryIdentity(account: owner.id, timeline: .home, sort: "latest")
+    var state = TimelineState(query: feed)
+    state.entries = makePosts(query: feed, items: (0..<90).map { ("p\($0)", "\(100 - $0)") }).0
+    let rows = state.entries.map {
+      TimelineEntryRow(id: $0.id, pinned: false, children: [], occurrences: [])
+    }
+    let unread = Set(rows.map(\.id))
+    var head = HomeFeedUpdates()
+    state.lastRefresh = TimelineReadReceipt(startedAt: .now, issues: [])
+    head.reconcile(
+      query: feed, rows: rows, unread: unread, previous: TimelineState(query: feed), state: state)
+    let projection = head.project(rows)
+    let groups = projection.filter { !$0.foldedEntries.isEmpty }
+    #expect(groups.map { $0.foldedEntries.count } == [30, 30, 14])
+    let batch = try #require(groups.first?.foldedEntries)
+    head.reveal(Set(batch.prefix(10)))
+    head.reveal(Set(batch.suffix(10)))
+    let previous = state
+    state.lastRefresh = TimelineReadReceipt(startedAt: .now, issues: [])
+    head.reconcile(query: feed, rows: rows, unread: unread, previous: previous, state: state)
+    #expect(head.pending.count == 54)
+    let unrolled = head.project(rows).flatMap {
+      $0.foldedEntries.isEmpty ? [$0.id] : $0.foldedEntries
+    }
+    #expect(unrolled == rows.map(\.id))
+    state.lastRefresh = TimelineReadReceipt(startedAt: .now, issues: [], showLatest: true)
+    head.reconcile(query: feed, rows: rows, unread: [], previous: previous, state: state)
+    #expect(head.pending.isEmpty)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func recommendationBufferAndAutomaticThrottle() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer {
+      RoostCacheDatabase.close(root: root)
+      try? FileManager.default.removeItem(at: root)
+    }
+    let query = QueryIdentity(account: owner.id, timeline: .home, sort: "ranked")
+    let source = NewPostsScriptedSource([
+      makePosts(query: query, items: [("old", "1")]),
+      makePosts(query: query, items: [("fresh", "2"), ("old", "1")]),
+    ])
+    let reader = TimelineReader(
+      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let model = TimelinePageModel()
+    defer { model.stop() }
+    model.start(query: query, account: owner, reader: reader)
+    try await waitForNativeFrame { model.rows.count == 1 && !model.awaitingRefresh }
+    model.load(.refresh, reason: .automatic)
+    try await waitForNativeFrame { model.rows.count == 2 && !model.awaitingRefresh }
+    #expect(model.feedUpdates.buffered)
+    #expect(model.feedUpdates.pending == [model.rows[0].id])
+    #expect(model.feedUpdates.project(model.rows).map(\.id) == [model.rows[1].id])
+    model.visibleEntries([model.rows[1].id], renderingID: model.renderingID)
+    #expect(model.hasNewPosts && model.newPostCount == 1)
+    model.load(.refresh, reason: .automatic)
+    #expect(!model.awaitingRefresh)
+    #expect(model.consumeNewPosts(renderingID: model.renderingID))
+    #expect(model.feedUpdates.pending.isEmpty)
+    #expect(await source.requests.count == 2)
+    await model.refresh(showLatest: true)
+    #expect(await source.requests.count == 3)
+    await model.stop()?.value
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [0, 2])
+  func gapPrefetchResumesFromEitherSideAfterInterruption(side: Int) async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer {
+      RoostCacheDatabase.close(root: root)
+      try? FileManager.default.removeItem(at: root)
+    }
+    let query = QueryIdentity(account: owner.id, timeline: .home, sort: "latest")
+    var first = makePosts(query: query, items: [("a", "3"), ("c", "1")])
+    first.0.insert(
+      TimelineEntry(
+        id: EntryIdentity(query: query, entryID: "gap"), sortIndex: "2",
+        content: .item(.cursor(.gap("gap"), TimelineCursor(token: "next")))), at: 1)
+    let source = NewPostsScriptedSource([first, makePosts(query: query, items: [("b", "2")])])
+    let reader = TimelineReader(
+      store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
+    let model = TimelinePageModel()
+    defer { model.stop() }
+    model.start(query: query, account: owner, reader: reader)
+    try await waitForNativeFrame { model.rows.count == 3 && !model.awaitingRefresh }
+    let token = model.renderingID
+    model.visibleEntries([model.rows[side].id], renderingID: token)
+    #expect(model.nearbyGap()?.id == "gap")
+    model.sceneActivity(false, renderingID: token)
+    #expect(model.nearbyGap() == nil)
+    #expect(await source.requests.count == 1)
+    model.sceneActivity(true, renderingID: token)
+    try await waitForNativeFrame {
+      model.rows.map(\.id.entryID) == ["entry-a", "entry-b", "entry-c"]
+    }
+    let tickets = await source.requests
+    #expect(tickets.map(\.direction) == [.refresh, .middle("gap")])
+    #expect(tickets.last?.cursor?.token == "next")
+    await model.stop()?.value
+  }
+
+  @Test func foregroundAgeUsesShorterGateWithoutChangingCacheAge() {
+    let now = Date()
+    let model = TimelinePageModel(now: { now })
+    let query = QueryIdentity(account: owner.id, timeline: .home, sort: "latest")
+    model.input = query
+    model.displayedState = TimelineState(query: query)
+    model.displayedState?.fetchedAt = now.addingTimeInterval(-89)
+    #expect(!model.needsForegroundRefresh)
+    model.displayedState?.fetchedAt = now.addingTimeInterval(-90)
+    #expect(model.needsForegroundRefresh)
+    #expect(!model.refreshGate.isStale(fetchedAt: model.state?.fetchedAt, now: now))
+  }
+
   @Test(.timeLimit(.minutes(1)))
   func retriesKeepTheOriginalRefreshIntentUntilSuccess() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -186,6 +326,7 @@ struct NewPostsBarInsetTests {
     let tickets = await source.requests
     #expect(tickets.map(\.showLatest) == [false, true, true, true, true, false, false])
     #expect(tickets.map { $0.cursor != nil } == [false, false, false, false, false, true, true])
+    await model.stop()?.value
   }
 
   @Test(.timeLimit(.minutes(1)), arguments: [1, 90])
@@ -281,9 +422,11 @@ struct NewPostsBarInsetTests {
       abs(controller.additionalSafeAreaInsets.bottom - baselineInset) <= 0.5
         && cv.bottomEdgeEffect.style === UIScrollEdgeEffect.Style.automatic
     }
+    await model.stop()?.value
   }
 
   private func withMountedFeed(
+    sort: String = "chronological", prefix: Int = 0,
     _ check:
       @MainActor (TimelineCollectionViewController, NewPostsScriptedSource) async throws -> Void
   ) async throws {
@@ -292,9 +435,11 @@ struct NewPostsBarInsetTests {
       RoostCacheDatabase.close(root: root)
       try? FileManager.default.removeItem(at: root)
     }
-    let query = QueryIdentity(account: owner.id, timeline: .home, sort: "chronological")
+    let query = QueryIdentity(account: owner.id, timeline: .home, sort: sort)
     let posts = makePosts(query: query, items: (1...40).map { ("p-\($0)", "\(1000 - $0)") })
-    let source = NewPostsScriptedSource([posts])
+    let additions = makePosts(
+      query: query, items: (0..<prefix).map { ("added-\($0)", "\(2000 - $0)") })
+    let source = NewPostsScriptedSource(prefix > 0 ? [posts, additions] : [posts])
     let reader = TimelineReader(
       store: TimelineStore(), cache: try TimelineFileCache(root: root), source: source)
     let model = TimelinePageModel()
@@ -325,6 +470,82 @@ struct NewPostsBarInsetTests {
     let controller = try #require(findCollectionController(in: host))
     try await waitForNativeFrame { !model.awaitingRefresh }
     try await check(controller, source)
+    await model.stop()?.value
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func rankedBufferDoesNotInsertAPlaceholderAboveTheFirstPost() async throws {
+    try await withMountedFeed(sort: "ranked", prefix: 28) { controller, source in
+      let input = try #require(controller.currentInput)
+      let original = try #require(controller.captureCurrentVisualAnchor())
+      await input.model.refresh(showLatest: false)
+      try await waitForNativeFrame {
+        input.model.newPostCount == 28
+          && controller.currentInput?.pageState?.revision == input.model.state?.revision
+      }
+      #expect(controller.currentInput?.rows.map(\.id) == input.rows.map(\.id))
+      let retained = try #require(controller.captureCurrentVisualAnchor())
+      #expect(retained.itemID == original.itemID)
+      #expect(abs(retained.intraRowOffset - original.intraRowOffset) < 1)
+      #expect(input.model.consumeNewPosts(renderingID: input.renderingID))
+      try await waitForNativeFrame { controller.currentInput?.rows.count == 68 }
+      #expect(controller.currentInput?.rows.first?.id.entryID == "entry-added-0")
+      #expect(await source.requests.count == 2)
+    }
+  }
+
+  @Test(.timeLimit(.minutes(1)), arguments: [2, 3, 45])
+  func followingPullRevealsSmallChangesAndRetainsLargerOnes(count: Int) async throws {
+    try await withMountedFeed(sort: "latest", prefix: count) { controller, source in
+      let input = try #require(controller.currentInput)
+      let cv = controller.collectionView
+      let original = try #require(controller.captureCurrentVisualAnchor())
+      cv.setContentOffset(CGPoint(x: 0, y: -cv.adjustedContentInset.top - 120), animated: false)
+      controller.finishPullToRefresh()
+      try await waitForNativeFrame {
+        controller.refreshTask == nil && input.model.rows.count == 40 + count
+          && controller.currentInput?.rows.first?.id.entryID == "entry-added-0"
+      }
+      for _ in 0..<25 { try await nextNativeFrame() }
+      #expect(await source.requests.last?.showLatest == false)
+      if count <= 2 {
+        #expect(controller.isAtTopForReselection)
+        #expect(input.model.newPostCount == 0)
+      } else {
+        #expect(controller.captureCurrentVisualAnchor()?.itemID == original.itemID)
+        #expect(input.model.newPostCount == count)
+      }
+      if count == 45 {
+        let groups = try #require(
+          controller.currentInput?.rows.filter { !$0.foldedEntries.isEmpty })
+        let group = try #require(groups.first)
+        input.model.revealUpdates(Set(group.foldedEntries.suffix(10)))
+        try await waitForNativeFrame {
+          controller.currentInput?.rows.first { !$0.foldedEntries.isEmpty }?.foldedEntries.count
+            == 19
+        }
+        #expect(controller.captureCurrentVisualAnchor()?.itemID == original.itemID)
+      }
+    }
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func pullAllowsSmallRetreatAndCancelsOnLargeRetreat() async throws {
+    try await withMountedFeed { controller, source in
+      let cv = controller.collectionView
+      let top = -cv.adjustedContentInset.top
+      for distance: CGFloat in [100, 65, 100, 82] {
+        cv.setContentOffset(CGPoint(x: 0, y: top - distance), animated: false)
+        controller.updatePullReadiness()
+        if distance == 65 {
+          controller.finishPullToRefresh()
+          #expect(controller.refreshTask == nil)
+        }
+      }
+      controller.finishPullToRefresh()
+      try await waitForNativeFrame { controller.refreshTask == nil }
+      #expect(await source.requests.count == 2)
+    }
   }
 
   @Test(.timeLimit(.minutes(1)))

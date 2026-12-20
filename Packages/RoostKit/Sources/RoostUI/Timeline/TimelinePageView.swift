@@ -297,6 +297,16 @@ public struct TimelinePageView: View {
       ? String(localized: "Search covers only loaded or cached bookmarks on this device.")
       : String(localized: "Search covers only loaded or cached posts in this community.")
   }
+  var manualRefreshShowsLatest: Bool {
+    switch query.timeline {
+    case .home where query.sort == "latest":
+      return readingPreferences?.followingPosition == .showNewest
+    case .home where query.sort == "ranked", .topic, .list:
+      return readingPreferences?.otherPosition != .keepPosition
+    default: return atTop
+    }
+  }
+
   var automaticRefresh: Bool {
     query.timeline == .notifications || readingPreferences?.automaticRefresh != false
   }

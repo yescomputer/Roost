@@ -277,6 +277,12 @@ extension TimelinePageModel {
         }
       }
     }
+    if !prefetchedGaps.isEmpty {
+      prefetchedGaps = prefetchedGaps.filter { snapshot.state.cursors[.gap($0.key)] == $0.value }
+    }
+    feedUpdates.reconcile(
+      query: snapshot.binding.query, rows: presentation.rows, unread: newPostEntries,
+      previous: displayedState, state: snapshot.state)
     updateNewPostNotice()
     if presentation.hasExposureUpdate {
       exposure?.update(presentation.exposure)
@@ -285,6 +291,14 @@ extension TimelinePageModel {
     if presentation.stateChanged {
       withMutation(keyPath: \.state) { displayedState = snapshot.state }
       updateFeedbackIndex(snapshot.state, query: snapshot.binding.query)
+      if presentation.rowsChanged,
+        !prefetchedGaps.isEmpty
+          || snapshot.state.cursors.keys.contains(where: {
+            if case .gap = $0 { true } else { false }
+          })
+      {
+        scheduleGapPrefetch()
+      }
     }
     focus.reconcile(with: orderedRowIDs, indices: rowIndices)
   }
@@ -379,6 +393,9 @@ extension TimelinePageModel {
   @discardableResult
   public func moveFocus(by step: Int) -> EntryIdentity? {
     focus.move(by: step, in: orderedRowIDs, indices: rowIndices)
+    if let entry = focus.entry, feedUpdates.pending.contains(entry) {
+      revealUpdates([entry])
+    }
     return focus.entry
   }
   func keyboardRoute(for id: EntryIdentity) -> AppRoute? {
@@ -409,12 +426,26 @@ extension TimelinePageModel {
       reason != .automatic || (automaticRefreshEnabled && !automaticRefreshBlocked)
     else { return }
     guard let reader, let binding, jobs[direction] == nil else { return }
+    if direction == .refresh, reason == .automatic, binding.query.timeline == .home,
+      awaitingPath[direction] == nil
+    {
+      let attempt = now()
+      guard
+        TimelineRefreshGate(minimumAge: 45).isStale(
+          fetchedAt: lastAutomaticAttempt, now: attempt)
+      else { return }
+      lastAutomaticAttempt = attempt
+    }
     if direction != .refresh {
       guard jobs[.refresh] == nil else { return }
       if case .loading = state?.loads[.refresh] { return }
     }
     if direction == .refresh {
-      for job in jobs.values { job.task.cancel() }
+      gapPrefetch?.cancel()
+      for (direction, job) in jobs {
+        if case .middle(let id) = direction { prefetchedGaps[id] = nil }
+        job.task.cancel()
+      }
       jobs.removeAll()
       awaitingPath.removeAll()
       retryShowsLatest = false
@@ -547,6 +578,7 @@ extension TimelinePageModel {
     let next = Set(ids)
     guard next != visible else { return }
     visible = next
+    scheduleGapPrefetch()
     firstVisible = next.filter { rowIndices[$0] != nil }.min { rowIndices[$0]! < rowIndices[$1]! }
     if updateNewPostNotice() { presentationRevision = UUID() }
   }
@@ -555,7 +587,9 @@ extension TimelinePageModel {
   @discardableResult func updateNewPostNotice() -> Bool {
     let previous = newPostEntries
     if let firstVisible, let boundary = rowIndices[firstVisible] {
-      newPostEntries = newPostEntries.filter { (rowIndices[$0] ?? Int.max) < boundary }
+      newPostEntries = newPostEntries.filter {
+        (rowIndices[$0] ?? Int.max) < boundary || feedUpdates.pending.contains($0)
+      }
     }
     let nextCount = newPostEntries.count
     let nextHasNewPosts = nextCount > 0
@@ -630,6 +664,7 @@ extension TimelinePageModel {
   func finish(_ direction: LoadDirection, id: UUID, token: UUID) {
     guard token == renderingID, jobs[direction]?.id == id else { return }
     jobs.removeValue(forKey: direction)
+    if direction == .refresh { scheduleGapPrefetch() }
   }
   func recordCache(_ result: TimelineCacheSaveResult, token: UUID) {
     if token == renderingID { cacheSaveResult = result }

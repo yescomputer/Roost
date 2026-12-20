@@ -189,7 +189,12 @@
       needsFullRebuild = true
     }
 
+    private(set) var isInvalidating = false
+
     override func invalidateLayout(with context: UICollectionViewLayoutInvalidationContext) {
+      let nested = isInvalidating
+      isInvalidating = true
+      defer { isInvalidating = nested }
       super.invalidateLayout(with: context)
       if let custom = context as? TimelineCollectionInvalidationContext,
         custom.incrementalSelfSizingUpdate || custom.stickyPositionUpdateOnly,

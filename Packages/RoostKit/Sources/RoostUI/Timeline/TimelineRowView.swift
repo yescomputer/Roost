@@ -148,7 +148,11 @@ struct TimelineRowView: View, Equatable {
     VStack(alignment: .leading, spacing: 0) {
       VStack(alignment: .leading, spacing: layout.moduleSpacing) {
         if showsTopMetadata, let title = row.moduleTitle { Text(title).font(.headline) }
-        children
+        if !row.foldedEntries.isEmpty {
+          FoldedUpdatesView(entries: row.foldedEntries, model: model, renderingID: renderingID)
+        } else {
+          children
+        }
         // Discover people is the page "Show more" opens; it does not link to itself.
         if showsBottomFooter, row.connectsPeople == true, query.timeline != .connectPeople {
           routeLink(.connectPeople) {

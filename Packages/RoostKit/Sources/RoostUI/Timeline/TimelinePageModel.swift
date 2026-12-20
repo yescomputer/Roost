@@ -44,6 +44,10 @@ public nonisolated struct TimelineRefreshGate: Sendable, Equatable {
 /// refreshes by snapshot age rather than background polling.
 @MainActor @Observable
 public final class TimelinePageModel {
+  var feedUpdates = HomeFeedUpdates()
+  @ObservationIgnored var lastAutomaticAttempt: Date?
+  @ObservationIgnored var gapPrefetch: Task<Void, Never>?
+  @ObservationIgnored var prefetchedGaps: [String: TimelineCursor] = [:]
   @ObservationIgnored var newPostEntries: Set<EntryIdentity> = []
   /// Newly published post IDs suppressed from the "new posts" pill on the author's own profile.
   @ObservationIgnored var suppressedNewPosts: Set<PostIdentity> = []
@@ -56,6 +60,9 @@ public final class TimelinePageModel {
     return true
   }
   public func clearNewPostNotice() {
+    if feedUpdates.buffered && !feedUpdates.pending.isEmpty {
+      revealUpdates(feedUpdates.pending)
+    }
     newPostEntries = []
     suppressedNewPosts.removeAll()
     if hasNewPosts { hasNewPosts = false }
@@ -423,6 +430,11 @@ public final class TimelinePageModel {
   @discardableResult
   public func stop() -> Task<Void, Never>? {
     let finalViewport = viewportUpdate()
+    feedUpdates = HomeFeedUpdates()
+    lastAutomaticAttempt = nil
+    gapPrefetch?.cancel()
+    gapPrefetch = nil
+    prefetchedGaps = [:]
     projectedSnapshot = nil
     localSearchText = ""
     rowState.clear()
@@ -644,11 +656,15 @@ public final class TimelinePageModel {
     guard renderingID == self.renderingID else { return }
     automaticRefreshEnabled = enabled
     if !enabled {
+      gapPrefetch?.cancel()
       if pendingRefresh == .automatic { pendingRefresh = nil }
       for (direction, job) in jobs where job.reason == .automatic {
         job.task.cancel()
         jobs[direction] = nil
+        if case .middle(let id) = direction { prefetchedGaps[id] = nil }
       }
+    } else {
+      scheduleGapPrefetch()
     }
   }
   /// A visible local-search fallback keeps normal scrolling/playback, but a return or queued
@@ -659,21 +675,32 @@ public final class TimelinePageModel {
     if wasLimited, !enabled { refreshIfOlder(than: refreshGate) }
   }
 
+  /// Cache validity stays at five minutes. A mounted Home page can catch up sooner.
+  var needsForegroundRefresh: Bool {
+    let gate =
+      input?.timeline == .home
+      ? TimelineRefreshGate(minimumAge: min(90, refreshGate.minimumAge)) : refreshGate
+    return gate.isStale(fetchedAt: state?.fetchedAt, now: now())
+  }
+
   /// Returning to the foreground refreshes only data older than the gate. Leaving the scene in
   /// the background never starts a request by itself.
   public func sceneActivity(_ active: Bool, renderingID: UUID) {
     guard renderingID == self.renderingID else { return }
-    if sceneActive, !active { saveViewport() }
+    if sceneActive, !active {
+      gapPrefetch?.cancel()
+      saveViewport()
+    }
     let resumed = active && !sceneActive
     sceneActive = active
     guard resumed, phase == .ready, binding != nil, !automaticRefreshBlocked else { return }
+    defer { scheduleGapPrefetch() }
     if let reason = pendingRefresh {
       pendingRefresh = nil
       load(.refresh, reason: reason)
     } else if awaitingPath[.refresh]?.reason == .explicit {
       retryAwaitingPath()
-    } else if automaticRefreshEnabled, refreshGate.isStale(fetchedAt: state?.fetchedAt, now: now())
-    {
+    } else if automaticRefreshEnabled, needsForegroundRefresh {
       load(.refresh, reason: .automatic)
     } else {
       retryAwaitingPath()
@@ -686,6 +713,7 @@ public final class TimelinePageModel {
     guard renderingID == self.renderingID, path != self.path else { return }
     self.path = path
     retryAwaitingPath()
+    scheduleGapPrefetch()
   }
   var awaitingPathDirections: Set<LoadDirection> { Set(awaitingPath.keys) }
   func retryAwaitingPath() {

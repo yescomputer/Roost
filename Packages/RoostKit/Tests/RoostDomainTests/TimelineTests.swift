@@ -38,6 +38,25 @@ struct TimelineTests {
     try await commit(store, refresh, [.add([entry("new")])])
     #expect(try await store.snapshot(page).state.fetchedAt != stale)
   }
+  @Test func recommendationRefreshKeepsExistingOrderAndUpdatesOverlappingEntries() throws {
+    let feed = QueryIdentity(account: account.id, timeline: .home, sort: "ranked")
+    var state = TimelineState(query: feed)
+    state.entries = ["first", "second"].map { entry($0, query: feed) }
+    state.viewport = ViewportAnchor(entryID: "second", offset: 30)
+    let incoming = ["second", "third", "first"].map { entry($0, query: feed, sort: "updated") }
+    let refreshed = try TimelineReducer.apply(
+      TimelinePatch(query: feed, direction: .refresh, instructions: [.add(incoming)], cursors: [:]),
+      to: state)
+    #expect(refreshed.entries.map(\.id.entryID) == ["third", "first", "second"])
+    #expect(refreshed.entries.allSatisfy { $0.sortIndex == "updated" })
+    #expect(refreshed.viewport == state.viewport)
+    let replaced = try TimelineReducer.apply(
+      TimelinePatch(
+        query: feed, direction: .refresh, instructions: [.clear, .add(incoming)], cursors: [:]),
+      to: state)
+    #expect(replaced.entries.map(\.id) == incoming.map(\.id))
+  }
+
   @Test func automaticHomeRefreshPreservesTheCurrentWindowAndBottom() throws {
     var state = TimelineState(query: query)
     state.entries = [entry("old")]

@@ -70,7 +70,7 @@ extension TimelinePageView {
         )
       }
       // A refresh is silent (D34 ④): the new posts, or the notice of a failure, say how it went.
-      .refreshable { await model.refresh(showLatest: atTop) }
+      .refreshable { await model.refresh(showLatest: manualRefreshShowsLatest) }
   }
 
   func pageLifecycle<Content: View>(_ content: Content, renderingID: UUID) -> some View {

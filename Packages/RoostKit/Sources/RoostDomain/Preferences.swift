@@ -61,6 +61,9 @@ public enum ReplySort: String, Sendable, CaseIterable, Codable {
     }
   }
 }
+public enum RefreshPosition: String, Sendable, CaseIterable, Codable {
+  case keepPosition, showNewest
+}
 public enum HomeReselection: String, Sendable, CaseIterable, Codable {
   case topThenRefresh, topAndRefresh, topThenReturn
 }
@@ -168,6 +171,7 @@ public enum PreferenceKey: String, Sendable, CaseIterable, Codable {
   case mediaAutoplay, videoQuality, closeVideoAtEnd, landscapeVideoFullscreen
   case replySort
   case hideRecommendedFollows, deduplicateHome, automaticRefresh, homeReselection, homeChrome
+  case followingRefreshPosition, otherRefreshPosition
   case confirmLike, confirmFollow, confirmPost
   case countDisplay
   case postSendDelay
@@ -228,6 +232,10 @@ public enum PreferenceKey: String, Sendable, CaseIterable, Codable {
       Preference(self, domain: .device, default: ReadingSwitch.off).erased
     case .automaticRefresh:
       Preference(self, domain: .device, default: ReadingSwitch.on).erased
+    case .followingRefreshPosition:
+      Preference(self, domain: .device, default: RefreshPosition.keepPosition).erased
+    case .otherRefreshPosition:
+      Preference(self, domain: .device, default: RefreshPosition.showNewest).erased
     case .homeReselection:
       Preference(self, domain: .device, default: HomeReselection.topThenRefresh).erased
     case .homeChrome:

@@ -216,6 +216,7 @@ public struct TimelineState: Sendable, Equatable {
   public var viewport: ViewportAnchor?
   public var effect: ViewportEffect = .none
   public var alert: String?
+  /// Freshness of the first page, persisted across pagination and cache replay.
   public var fetchedAt: Date?
   public var lastRead: TimelineReadReceipt?
   /// A page header is refreshed with the first page, not with later post pagination.

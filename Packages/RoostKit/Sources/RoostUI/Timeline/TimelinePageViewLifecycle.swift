@@ -98,7 +98,7 @@ extension TimelinePageView {
       .onChange(of: readIsActive) { synchronizeActivity() }
       .onChange(of: sessionRecovery == nil) {
         if sessionRecovery == nil, refreshFailure == .accountAccess {
-          model.load(.refresh)
+          model.retryRefresh()
         }
       }
     return
@@ -344,7 +344,7 @@ extension TimelinePageView {
           Spacer(minLength: 0)
           if let failure = statusFailure, Self.canRetry(failure) {
             PageStatusBarButton("Retry", identifier: "timeline-status-retry") {
-              model.load(.refresh)
+              model.retryRefresh()
             }
             .disabled(
               model.hasActiveLoad || model.cooldown.waiting || !networkSatisfied

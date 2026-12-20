@@ -66,9 +66,13 @@
     var lastReportedContentHeight: CGFloat = 0
     var lastAdjustedTopInset: CGFloat?
     var lastReportedNormalizedOffset: CGFloat = 0
+    // UIKit reports intermediate cells synchronously while applying a diff and restoring
+    // its anchor. Only the final visible range may acknowledge new posts.
+    var positioningSnapshot = false
     var lastReportedVisibleEntries: [EntryIdentity] = []
     var lastReportedAtTop = true
     var refreshTask: Task<Void, Never>?
+    var refreshedDuringDrag = false
     var traitRegistration: (any UITraitChangeRegistration)?
     var chromeAdapter = TimelineChromeScrollAdapter()
     var lastHandledChromeResetSequence: UInt64 = 0
@@ -708,6 +712,8 @@
         newItems: newItems,
         preApplyAnchor: preApplyAnchor)
 
+      positioningSnapshot = true
+      defer { positioningSnapshot = false }
       crossfadeFirstRowsIfNeeded(newItems)
       var readerRemoval: ReaderRemoval?
       if structureChanged, toReload.isEmpty, !pageIdentityChanged,
@@ -771,6 +777,7 @@
       }
       updateShortThreadTrailingInsetIfNeeded(
         explicitFocalIntraRowOffset: explicitFocalOffset(from: positioningAction))
+      positioningSnapshot = false
       if becameVisible {
         handleBecameActive()
       } else {

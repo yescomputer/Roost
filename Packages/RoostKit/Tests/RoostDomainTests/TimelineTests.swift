@@ -20,6 +20,24 @@ struct TimelineTests {
     #expect(state.entries.contains { $0.id.entryID == "entry-490" })
     #expect(state.cursors[.top] == nil && state.cursors[.bottom]?.token == "bottom")
   }
+  @Test func appendingOldPostsDoesNotRenewFirstPageFreshness() async throws {
+    let store = TimelineStore()
+    let page = try await binding(store)
+    let first = try await store.begin(.refresh, binding: page)
+    let stale = Date().addingTimeInterval(-601)
+    try await commit(
+      store, first, [.add([entry("head")])],
+      cursors: [.bottom: .value(TimelineCursor(token: "older"))], now: stale)
+    let append = try await store.begin(.append, binding: page)
+    try await commit(store, append, [.add([entry("older")])])
+    let state = try await store.snapshot(page).state
+    #expect(state.entries.count == 2)
+    #expect(state.fetchedAt == stale)
+    #expect(try await store.archive(page).fetchedAt == stale)
+    let refresh = try await store.begin(.refresh, binding: page)
+    try await commit(store, refresh, [.add([entry("new")])])
+    #expect(try await store.snapshot(page).state.fetchedAt != stale)
+  }
   @Test func automaticHomeRefreshPreservesTheCurrentWindowAndBottom() throws {
     var state = TimelineState(query: query)
     state.entries = [entry("old")]
@@ -372,7 +390,7 @@ struct TimelineTests {
   private func commit(
     _ store: TimelineStore, _ ticket: TimelineLoadTicket, _ instructions: [TimelineInstruction],
     cursors: [CursorPosition: FieldInput<TimelineCursor>] = [:],
-    entities: EntityDelta = EntityDelta(), issues: [DecodeIssue] = []
+    entities: EntityDelta = EntityDelta(), issues: [DecodeIssue] = [], now: Date = Date()
   ) async throws {
     let lease = RequestLease(
       credential: CredentialRef(
@@ -383,7 +401,7 @@ struct TimelineTests {
         entities: entities,
         patch: TimelinePatch(
           query: ticket.binding.query, direction: ticket.direction, instructions: instructions,
-          cursors: cursors), issues: issues), ticket: ticket, lease: lease)
+          cursors: cursors), issues: issues), ticket: ticket, lease: lease, now: now)
   }
   private func seed(_ store: TimelineStore, _ binding: TimelineBinding) async throws {
     let ticket = try await store.begin(.refresh, binding: binding)

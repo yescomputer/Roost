@@ -389,11 +389,13 @@ public actor TimelineStore {
     next.cursorProgressHistory[ticket.direction] = Array((history + [progress]).suffix(32))
     next.noContentPages[ticket.direction] = emptyPages
     next.issues = Array((next.issues + batch.issues).suffix(Self.retainedIssueLimit))
-    next.fetchedAt = now
     next.lastRead = TimelineReadReceipt(
       startedAt: ticket.startedAt, issues: batch.issues, showLatest: ticket.showLatest,
       windowNavigation: ticket.windowCheckpoint != nil)
-    if ticket.direction == .refresh { next.lastRefresh = next.lastRead }
+    if ticket.direction == .refresh {
+      next.fetchedAt = now
+      next.lastRefresh = next.lastRead
+    }
     next.revision = try nextOrder()
     try Task.checkCancellation()
     entities.commit(prepared)

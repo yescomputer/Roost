@@ -417,6 +417,7 @@ extension TimelinePageModel {
       for job in jobs.values { job.task.cancel() }
       jobs.removeAll()
       awaitingPath.removeAll()
+      retryShowsLatest = false
     } else {
       awaitingPath[direction] = nil
     }
@@ -446,6 +447,8 @@ extension TimelinePageModel {
         self?.recordCache(saved, token: token)
         if direction == .refresh { self?.refreshed(token, notBefore: readNotBefore) }
       } catch {
+        guard self?.jobs[direction]?.id == id, self?.renderingID == token else { return }
+        if direction == .refresh { self?.retryShowsLatest = showLatest }
         // Direction-specific failure is emitted by the domain store.
         let failure = TimelineReader.failure(of: error)
         withoutPath = failure == .offline
@@ -483,6 +486,9 @@ extension TimelinePageModel {
     jobs.removeAll()
     awaitingPath.removeAll()
     load(checkpoint.direction, windowLater: later)
+  }
+  func retryRefresh(reason: ReadReason = .explicit) {
+    load(.refresh, reason: reason, showLatest: retryShowsLatest)
   }
   public func refresh(showLatest: Bool = false) async {
     load(.refresh, showLatest: showLatest)

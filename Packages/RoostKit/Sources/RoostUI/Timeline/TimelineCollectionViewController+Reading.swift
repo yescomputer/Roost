@@ -645,7 +645,21 @@
       }
     }
 
+    /// UIKit can require a much longer drag under a tall navigation bar. Measure the
+    /// bounce past the resting top and leave an already triggered native refresh alone.
+    func finishPullToRefresh() {
+      guard !refreshedDuringDrag, let control = collectionView.refreshControl,
+        !control.isRefreshing,
+        refreshTask == nil, currentInput?.isPageActive == true,
+        collectionView.contentOffset.y + collectionView.adjustedContentInset.top <= -96
+      else { return }
+      control.beginRefreshing()
+      handleRefreshControl(control)
+    }
+
     @objc private func handleRefreshControl(_ sender: UIRefreshControl) {
+      // A fast native refresh can finish before this same finger lifts.
+      refreshedDuringDrag = true
       guard let action = currentInput?.refreshAction else {
         sender.endRefreshing()
         return

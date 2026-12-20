@@ -107,7 +107,7 @@ extension TimelinePageView {
           openRoute?.open(.post(reply))
         },
         onRetryRefresh: {
-          model.load(.refresh)
+          model.retryRefresh()
         },
         onLoadOlder: {
           if model.renderingID == renderingID, model.owns(query: query, account: account) {

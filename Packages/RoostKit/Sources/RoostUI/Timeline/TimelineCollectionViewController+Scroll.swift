@@ -423,6 +423,7 @@
     // MARK: - UIScrollViewDelegate
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+      refreshedDuringDrag = scrollView.refreshControl?.isRefreshing == true
       hasUserInteracted = true
       pendingChromeInsetTransition = false
       preservesRestoredVisibleTop = false
@@ -457,6 +458,7 @@
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+      finishPullToRefresh()
       chromeAdapter.didEndDragging(willDecelerate: decelerate)
       if decelerate {
         transitionScrollPhase(to: .decelerating)
@@ -577,10 +579,15 @@
       }
 
       scheduleTranslationPrefetch(after: lastVisible)
-      if visibleEntries != lastReportedVisibleEntries {
-        lastReportedVisibleEntries = visibleEntries
-        input.onVisibleEntriesChanged(visibleEntries)
-      }
+      reportVisibleEntries(visibleEntries, input: input)
+    }
+
+    private func reportVisibleEntries(_ entries: [EntryIdentity], input: TimelineCollectionInput) {
+      guard !positioningSnapshot, pendingInitialRestore == nil,
+        restoreStateMachine.activeRestore == nil, entries != lastReportedVisibleEntries
+      else { return }
+      lastReportedVisibleEntries = entries
+      input.onVisibleEntriesChanged(entries)
     }
 
     private func updateVisibleEntriesListOnly() {
@@ -605,10 +612,7 @@
           visibleEntries.append(entry)
         }
       }
-      if visibleEntries != lastReportedVisibleEntries {
-        lastReportedVisibleEntries = visibleEntries
-        input.onVisibleEntriesChanged(visibleEntries)
-      }
+      reportVisibleEntries(visibleEntries, input: input)
     }
 
     func reportViewportMetrics() {

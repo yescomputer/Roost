@@ -5,13 +5,13 @@ import RoostApplication
 import RoostDomain
 import RoostIdentity
 import RoostMedia
-import RoostPersistence
 import RoostPlatform
 import RoostText
 import SwiftUI
 import Testing
 import UIKit
 
+@testable import RoostPersistence
 @testable import RoostUI
 
 /// Answers each read with the next delivery, the last one repeating; `age` dates it back.
@@ -275,7 +275,10 @@ struct SearchFieldAfterSubmitTests {
   @Test(.timeLimit(.minutes(1)))
   func searchingAgainOpensAtXsNewFirstResultWithTheFieldShown() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
+    defer {
+      RoostCacheDatabase.close(root: root)
+      try? FileManager.default.removeItem(at: root)
+    }
     let query = QueryIdentity(account: owner.id, timeline: .search, filter: "SwiftUI")
     // The first visit is a day old by the second, when X ranks a new post first.
     let reader = TimelineReader(
@@ -301,7 +304,10 @@ struct SearchFieldAfterSubmitTests {
   @Test(.timeLimit(.minutes(1)))
   func reopeningARecentSearchAfterReadingDownStaysAtTheTopWithTheFieldShown() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
+    defer {
+      RoostCacheDatabase.close(root: root)
+      try? FileManager.default.removeItem(at: root)
+    }
     let query = QueryIdentity(account: owner.id, timeline: .search, filter: "SwiftUI")
     // X answers after a moment, so the cached rows show first.
     let reader = TimelineReader(
@@ -362,7 +368,10 @@ struct SearchFieldAfterSubmitTests {
   @Test(.timeLimit(.minutes(1)))
   func searchChosenAfterTheIdlePageScrolledShowsItsTermInTheField() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    defer { try? FileManager.default.removeItem(at: root) }
+    defer {
+      RoostCacheDatabase.close(root: root)
+      try? FileManager.default.removeItem(at: root)
+    }
     let query = QueryIdentity(account: owner.id, timeline: .search, filter: "SwiftUI")
     let reader = TimelineReader(
       store: TimelineStore(), cache: try TimelineFileCache(root: root),

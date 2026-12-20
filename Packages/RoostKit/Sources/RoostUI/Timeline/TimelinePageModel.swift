@@ -309,6 +309,8 @@ public final class TimelinePageModel {
   /// refresh at the top does, until a refresh lands; the cached rows meanwhile open at the
   /// top too, not at the saved reading position.
   @ObservationIgnored var refreshShowsLatest = false
+  /// Only a retry inherits the failed request's first-page intent.
+  @ObservationIgnored var retryShowsLatest = false
   @ObservationIgnored var requiredReadAfter: ContinuousClock.Instant?
   @ObservationIgnored var confirmedReadAfter: ContinuousClock.Instant?
   @ObservationIgnored var path = NetworkPathState.unknown
@@ -507,6 +509,7 @@ public final class TimelinePageModel {
     loadedContentOnly = false
     reloadWhenOpen = false
     refreshShowsLatest = false
+    retryShowsLatest = false
     requiredReadAfter = nil
     confirmedReadAfter = nil
     cooldown.reset()
@@ -667,6 +670,8 @@ public final class TimelinePageModel {
     if let reason = pendingRefresh {
       pendingRefresh = nil
       load(.refresh, reason: reason)
+    } else if awaitingPath[.refresh]?.reason == .explicit {
+      retryAwaitingPath()
     } else if automaticRefreshEnabled, refreshGate.isStale(fetchedAt: state?.fetchedAt, now: now())
     {
       load(.refresh, reason: .automatic)
@@ -694,7 +699,7 @@ public final class TimelinePageModel {
     guard !ready.isEmpty else { return }
     // A refresh replaces every other direction's context, so it goes alone.
     if let refresh = ready[.refresh] {
-      load(.refresh, reason: refresh.reason)
+      retryRefresh(reason: refresh.reason)
       return
     }
     for (direction, intent) in ready { load(direction, reason: intent.reason) }

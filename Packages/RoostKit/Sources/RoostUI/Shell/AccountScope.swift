@@ -93,6 +93,7 @@ public import RoostIdentity
     reading.explore?.glance.invalidate()
     reading.searchHistory.invalidate()
     reading.chat.invalidate()
+    reading.composeCapabilities?.invalidate()
     collections.listFollows.invalidate()
     collections.listAppearance.invalidate()
     collections.listManagement.invalidate()

@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+  import RoostIdentity
   import RoostText
   import SwiftUI
 
@@ -11,13 +12,41 @@
     let remaining: Int?
     let identifier: String
     var limit = PostLength.limit
+    /// The account the editor writes as; its limits open from the count when they can be read.
+    let owner: AccountRef
     @ScaledMetric(relativeTo: .caption) private var diameter: CGFloat = 20
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.readingServices.composeCapabilities) private var capabilities
+    @State private var showsLimits = false
 
     /// The count shows as a number from this many characters before the limit.
     static let warningThreshold = 20
 
+    /// The scene's limits model, only when it belongs to the editor's account: another
+    /// account's read never shows here.
+    private var limits: ComposeCapabilitiesModel? {
+      guard let capabilities, capabilities.owner == owner, capabilities.isAvailable
+      else { return nil }
+      return capabilities
+    }
+
+    /// In an editor whose account can read its limits, the count opens them.
     var body: some View {
+      if let limits {
+        Button {
+          showsLimits = true
+        } label: {
+          count.minimumTapTarget()
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(Text("Shows this account's posting limits."))
+        .sheet(isPresented: $showsLimits) { ComposeCapabilitiesPanel(model: limits) }
+      } else {
+        count
+      }
+    }
+
+    @ViewBuilder private var count: some View {
       if let remaining {
         HStack(spacing: ReadingStyle.inlineGap) {
           if remaining <= Self.warningThreshold {

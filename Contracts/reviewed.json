@@ -10591,6 +10591,40 @@
       "bodyFields": [
         "queryId"
       ]
+    },
+    {
+      "id": "RWEB-100.web.1",
+      "contractID": "RWEB-100",
+      "operationName": "GetUserClaims",
+      "channel": "web",
+      "profileVersion": 1,
+      "operationID": "AqTNiqohgRK_0DarLzqUvg",
+      "method": "GET",
+      "url": "https://x.com/i/api/graphql/AqTNiqohgRK_0DarLzqUvg/GetUserClaims",
+      "encoding": "getJSON",
+      "response": "json",
+      "bearer": "webClient",
+      "transactionID": "required",
+      "headers": {
+        "content-type": "application/json",
+        "x-twitter-active-user": "yes",
+        "x-twitter-auth-type": "OAuth2Session",
+        "x-twitter-client-language": "en"
+      },
+      "variables": {},
+      "features": null,
+      "fieldToggles": null,
+      "requestVariables": [],
+      "requiredRoots": [
+        "viewer_v2"
+      ],
+      "resultPath": [
+        "viewer_v2",
+        "claims"
+      ],
+      "evidence": [
+        "publishing"
+      ]
     }
   ]
 }

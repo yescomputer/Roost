@@ -41,6 +41,7 @@ import RoostUI
   let exploreDiscovery: (any ExploreDiscovering)?
   let exploreSettings: (any ExploreSettingsChanging)?
   let trendFeedback: (any TrendFeedbackServing)?
+  let composeCapabilities: (any ComposeCapabilitiesReading)?
 
   init(
     reader: TimelineReader,
@@ -70,7 +71,8 @@ import RoostUI
     acknowledgeSharedMessage: (@MainActor (UUID) -> Void)?,
     exploreDiscovery: (any ExploreDiscovering)?,
     exploreSettings: (any ExploreSettingsChanging)?,
-    trendFeedback: (any TrendFeedbackServing)?
+    trendFeedback: (any TrendFeedbackServing)?,
+    composeCapabilities: (any ComposeCapabilitiesReading)? = nil
   ) {
     self.reader = reader
     self.images = images
@@ -100,6 +102,7 @@ import RoostUI
     self.exploreDiscovery = exploreDiscovery
     self.exploreSettings = exploreSettings
     self.trendFeedback = trendFeedback
+    self.composeCapabilities = composeCapabilities
   }
 
   func makeServices(owner: AccountRef?, preferences scopedPreferences: PreferencesModel? = nil)
@@ -132,7 +135,10 @@ import RoostUI
         coordinator: chatCoordinator, pinStore: chatPINStore,
         acknowledgeSharedMessage: acknowledgeSharedMessage, owner: owner),
       audioSpaces: audioSpaces,
-      explore: explore)
+      explore: explore,
+      composeCapabilities: owner.map {
+        ComposeCapabilitiesModel(source: composeCapabilities, owner: $0)
+      })
   }
 }
 
@@ -223,6 +229,7 @@ extension ReadingAssemblyCore {
       acknowledgeSharedMessage: acknowledgeSharedMessage,
       exploreDiscovery: adapters.exploreDiscovery,
       exploreSettings: adapters.exploreSettings,
-      trendFeedback: adapters.trendFeedback)
+      trendFeedback: adapters.trendFeedback,
+      composeCapabilities: adapters.composeCapabilities)
   }
 }

@@ -139,7 +139,7 @@
     var body: some View {
       ComposerRemainingCount(
         remaining: model.displayRemaining(for: itemID),
-        identifier: "thread-remaining-" + itemID.uuidString
+        identifier: "thread-remaining-" + itemID.uuidString, owner: model.owner
       ).inEditorTools()
     }
   }

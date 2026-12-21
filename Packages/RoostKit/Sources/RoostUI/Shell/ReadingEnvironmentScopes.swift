@@ -72,6 +72,7 @@ nonisolated struct ReadingServicesScope: Equatable {
   var readingChromeCoordinator: ReadingChromeCoordinator? = nil
   var notificationAttention: NotificationAttention? = nil
   var actionConfirmation: ActionConfirmation? = nil
+  var composeCapabilities: ComposeCapabilitiesModel? = nil
 
   static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.preferences === rhs.preferences && lhs.translationSettings === rhs.translationSettings
@@ -90,6 +91,7 @@ nonisolated struct ReadingServicesScope: Equatable {
       && lhs.readingChromeCoordinator === rhs.readingChromeCoordinator
       && lhs.notificationAttention === rhs.notificationAttention
       && lhs.actionConfirmation === rhs.actionConfirmation
+      && lhs.composeCapabilities === rhs.composeCapabilities
   }
 }
 

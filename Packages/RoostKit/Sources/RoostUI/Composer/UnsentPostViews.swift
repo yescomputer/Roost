@@ -499,12 +499,12 @@
           UnsentThreadPartRemainingCount(
             metrics: metrics, partID: focusedThreadPart,
             text: parts[index]["status"]?.stringValue ?? "", partIDs: threadPartIDs,
-            identifier: "unsent-thread-remaining-\(index)")
+            identifier: "unsent-thread-remaining-\(index)", owner: model.owner)
         } else {
           UnsentEditorRootRemainingCount(
             metrics: metrics,
             text: content.text ?? "",
-            identifier: "unsent-remaining"
+            identifier: "unsent-remaining", owner: model.owner
           )
         }
         Menu {

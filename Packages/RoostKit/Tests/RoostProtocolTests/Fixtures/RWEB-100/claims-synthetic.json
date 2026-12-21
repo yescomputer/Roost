@@ -1,0 +1,30 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-100",
+  "payload": {
+    "data": {
+      "viewer_v2": {
+        "claims": [
+          {
+            "rest_id": "subscription:premium-basic",
+            "origin": "Commerce",
+            "resources": [
+              {
+                "rest_id": "client_feature_switch/subscriptions_long_video_upload/true"
+              },
+              {
+                "rest_id": "client_feature_switch/blue_longer_tweets_enabled/false"
+              },
+              {
+                "rest_id": "synthetic_resource/blue_longer_tweets_enabled/true"
+              }
+            ]
+          },
+          {
+            "rest_id": "synthetic-claim-without-resources"
+          }
+        ]
+      }
+    }
+  }
+}

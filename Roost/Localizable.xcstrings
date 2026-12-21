@@ -81,6 +81,34 @@
         }
       }
     },
+    "%lld characters": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld character"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld characters"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个字符"
+          }
+        }
+      }
+    },
     "%lld days": {
       "localizations": {
         "en": {
@@ -841,6 +869,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "尾号为 %@ 的账号"
+          }
+        }
+      }
+    },
+    "Account limits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account limits"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "账号权益"
           }
         }
       }
@@ -3373,6 +3417,22 @@
         }
       }
     },
+    "Character limit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Character limit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字数上限"
+          }
+        }
+      }
+    },
     "Chat PIN": {
       "localizations": {
         "en": {
@@ -5833,6 +5893,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法确认个人资料置顶。再次更改前，请重新检查。"
+          }
+        }
+      }
+    },
+    "Couldn't read account limits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read account limits"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取账号权益"
           }
         }
       }
@@ -18654,6 +18730,22 @@
         }
       }
     },
+    "Read at %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read at %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取时间：%@"
+          }
+        }
+      }
+    },
     "Read during": {
       "localizations": {
         "en": {
@@ -18746,6 +18838,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "请先读取列表，再选择如何处理此修改。Roost 不会重新发送。"
+          }
+        }
+      }
+    },
+    "Reading account limits…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading account limits…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取账号权益…"
           }
         }
       }
@@ -21118,6 +21226,22 @@
         }
       }
     },
+    "Roost's current limits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost's current limits"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost 当前发布上限"
+          }
+        }
+      }
+    },
     "Rule lists": {
       "localizations": {
         "en": {
@@ -23478,6 +23602,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "当前底栏标签"
+          }
+        }
+      }
+    },
+    "Shows this account's posting limits.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shows this account's posting limits."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示此账号的发布上限。"
           }
         }
       }
@@ -26470,6 +26610,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "此账号需要处理"
+          }
+        }
+      }
+    },
+    "This account's feature configuration on X couldn't be recognized.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account's feature configuration on X couldn't be recognized."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法识别此账号在 X 上的功能配置。"
+          }
+        }
+      }
+    },
+    "This account's limits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account's limits"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此账号的权益"
+          }
+        }
+      }
+    },
+    "This account's limits can't be read in this version of Roost.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This account's limits can't be read in this version of Roost."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法在此版本的 Roost 中读取此账号的权益。"
           }
         }
       }
@@ -30190,6 +30378,22 @@
         }
       }
     },
+    "Video length limit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video length limit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频时长上限"
+          }
+        }
+      }
+    },
     "Video playback quality": {
       "localizations": {
         "en": {
@@ -30202,6 +30406,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "视频播放画质"
+          }
+        }
+      }
+    },
+    "Video size limit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Video size limit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "视频大小上限"
           }
         }
       }
@@ -30974,6 +31194,22 @@
         }
       }
     },
+    "X counts most Chinese, Japanese and Korean characters and each emoji as two characters, and every link as 23.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X counts most Chinese, Japanese and Korean characters and each emoji as two characters, and every link as 23."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X 计算字数时，大多数中文、日文、韩文字符和每个表情算 2 个字符，每个链接算 23 个字符。"
+          }
+        }
+      }
+    },
     "X decides your current location. Roost does not request location access.": {
       "localizations": {
         "en": {
@@ -31502,6 +31738,54 @@
         }
       }
     },
+    "X recognizes long posts and longer videos for this account. Roost doesn't yet support posting beyond its current limits.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X recognizes long posts and longer videos for this account. Roost doesn't yet support posting beyond its current limits."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X 识别出此账号可发布长帖和更长的视频。Roost 暂不支持发布超过当前上限的内容。"
+          }
+        }
+      }
+    },
+    "X recognizes long posts for this account. Roost doesn't yet support posting beyond its current limits.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X recognizes long posts for this account. Roost doesn't yet support posting beyond its current limits."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X 识别出此账号可发布长帖。Roost 暂不支持发布超过当前上限的内容。"
+          }
+        }
+      }
+    },
+    "X recognizes longer videos for this account. Roost doesn't yet support posting beyond its current limits.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X recognizes longer videos for this account. Roost doesn't yet support posting beyond its current limits."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X 识别出此账号可上传更长的视频。Roost 暂不支持发布超过当前上限的内容。"
+          }
+        }
+      }
+    },
     "X recommends choosing a more specific word.": {
       "localizations": {
         "en": {
@@ -31786,6 +32070,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "X 翻译配额"
+          }
+        }
+      }
+    },
+    "X's answer about this account's subscriptions couldn't be recognized.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X's answer about this account's subscriptions couldn't be recognized."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法识别 X 返回的此账号授权信息。"
           }
         }
       }

@@ -64,7 +64,8 @@ import RoostPlatform
       exploreDiscovery: LiveExploreReads(context: context.requests),
       exploreSettings: LiveExploreSettings(context: context.requests),
       trendFeedback: LiveTrendFeedback(context: context.requests, store: context.store),
-      searchLanguages: LiveSearchLanguages(context: context.requests))
+      searchLanguages: LiveSearchLanguages(context: context.requests),
+      composeCapabilities: LiveComposeCapabilities(context: context.requests))
   }
 
   public func makeActionAdapters(

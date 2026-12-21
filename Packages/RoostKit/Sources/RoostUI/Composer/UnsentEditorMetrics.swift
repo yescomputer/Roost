@@ -286,11 +286,12 @@ import RoostText
     let metrics: UnsentEditorMetrics
     let text: String
     let identifier: String
+    let owner: AccountRef
 
     var body: some View {
       ComposerRemainingCount(
         remaining: metrics.displayRootRemaining(for: text),
-        identifier: identifier
+        identifier: identifier, owner: owner
       ).inEditorTools()
     }
   }
@@ -301,11 +302,12 @@ import RoostText
     let text: String
     let partIDs: [UUID]
     let identifier: String
+    let owner: AccountRef
 
     var body: some View {
       ComposerRemainingCount(
         remaining: metrics.displayThreadPartRemaining(id: partID, text: text, partIDs: partIDs),
-        identifier: identifier
+        identifier: identifier, owner: owner
       ).inEditorTools()
     }
   }

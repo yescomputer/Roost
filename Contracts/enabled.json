@@ -4295,6 +4295,26 @@
           "sha256": "cbd72221e3035fe57aa5874b42671ad60aaeb3bbe806911fdeeca98160aea4d0"
         }
       ]
+    },
+    {
+      "reviewed": "RWEB-100.web.1",
+      "digest": "4b1d51bb0c9c2f7dc38c5005f822c8a649f21332da344698e837b2d28093d03a",
+      "enabledAt": "2026-12-21",
+      "probe": "publishing",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-100/claims-synthetic.json",
+          "sha256": "47cc458fc9ad3779f3d4855404bb394b5e0d1e680ecde5f553b49dbf5cb5ab0f"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-100/no-claims-synthetic.json",
+          "sha256": "f014b20add1b1625fe765ef6c43d4252a53fffc616ee40b6e784ebc67ca9e0b2"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostProtocolTests/Fixtures/RWEB-100/error-synthetic.json",
+          "sha256": "4634a03272c88ebf720fce19de5a38f8c2703310cc08ba1d293f85cbf5250291"
+        }
+      ]
     }
   ]
 }

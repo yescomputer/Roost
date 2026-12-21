@@ -149,9 +149,7 @@ public enum WebClientDocument {
   /// The signed-in user ID together with its display name and `@username` when present in
   /// `window.__INITIAL_STATE__.entities.users.entities[session.user_id]`.
   public static func sessionIdentity(in page: String) -> WebClientSessionIdentity? {
-    guard let marker = page.range(of: "window.__INITIAL_STATE__="),
-      let object = balancedObject(in: page[marker.upperBound...]),
-      let state = try? JSONValue.parse(Data(object.utf8)),
+    guard let state = initialState(in: page),
       let id = state.at(["session", "user_id"])?.stringValue,
       !id.isEmpty, id.utf8.count <= 32, id.allSatisfy(\.isASCII), id.allSatisfy(\.isNumber)
     else { return nil }
@@ -164,6 +162,20 @@ public enum WebClientDocument {
       userID: id,
       displayName: name?.isEmpty == false ? name : nil,
       username: handle?.isEmpty == false ? handle : nil)
+  }
+
+  /// The page's `window.__INITIAL_STATE__` object, parsed as JSON; nil when absent or malformed.
+  static func initialState(in page: String) -> JSONValue? {
+    guard let marker = page.range(of: "window.__INITIAL_STATE__="),
+      let object = balancedObject(in: page[marker.upperBound...])
+    else { return nil }
+    return try? JSONValue.parse(Data(object.utf8))
+  }
+
+  /// The signed-in account's feature configuration from the page's initial state
+  /// (`featureSwitch.user.config`), which X serves with every home page.
+  public static func featureConfig(in page: String) -> ComposeFeatureConfig? {
+    initialState(in: page).flatMap { ComposeFeatureConfig(settings: $0) }
   }
 
   static func matches(_ pattern: String, in text: String, group: Int) -> [String] {

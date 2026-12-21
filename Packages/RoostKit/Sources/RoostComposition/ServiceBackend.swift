@@ -95,6 +95,7 @@ public import RoostPlatform
   public let exploreSettings: (any ExploreSettingsChanging)?
   public let trendFeedback: (any TrendFeedbackServing)?
   public let searchLanguages: (any SearchLanguageReading)?
+  public let composeCapabilities: (any ComposeCapabilitiesReading)?
 
   public init(
     snoozeTopics: any SnoozeTopicSource,
@@ -107,7 +108,8 @@ public import RoostPlatform
     exploreDiscovery: (any ExploreDiscovering)? = nil,
     exploreSettings: (any ExploreSettingsChanging)? = nil,
     trendFeedback: (any TrendFeedbackServing)? = nil,
-    searchLanguages: (any SearchLanguageReading)? = nil
+    searchLanguages: (any SearchLanguageReading)? = nil,
+    composeCapabilities: (any ComposeCapabilitiesReading)? = nil
   ) {
     self.snoozeTopics = snoozeTopics
     self.typeahead = typeahead
@@ -120,6 +122,7 @@ public import RoostPlatform
     self.exploreSettings = exploreSettings
     self.trendFeedback = trendFeedback
     self.searchLanguages = searchLanguages
+    self.composeCapabilities = composeCapabilities
   }
 }
 

@@ -155,7 +155,8 @@
         readingKeyboard: keyboard,
         readingChromeCoordinator: chrome,
         notificationAttention: notificationAttention,
-        actionConfirmation: actionConfirmation)
+        actionConfirmation: actionConfirmation,
+        composeCapabilities: features.reading.composeCapabilities)
       let interactionDirectories = Set(
         (features.availability.canReadPostQuotes ? [PostInteractionDirectory.quotes] : [])
           + (features.availability.canReadPostReposts ? [.reposts] : [])

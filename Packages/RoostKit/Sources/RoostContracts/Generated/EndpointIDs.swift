@@ -115,6 +115,7 @@ public enum EndpointID: String, CaseIterable, Sendable, Hashable {
   case rweb098Web1 = "RWEB-098.web.1"
   case rweb098Web2 = "RWEB-098.web.2"
   case rweb099Web1 = "RWEB-099.web.1"
+  case rweb100Web1 = "RWEB-100.web.1"
   case xCard01Web1 = "X-CARD-01.web.1"
   case xCard01Web2 = "X-CARD-01.web.2"
   case xMedia01Web1 = "X-MEDIA-01.web.1"

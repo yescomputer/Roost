@@ -34,6 +34,8 @@ public import RoostPlatform
   public let chat: ChatModel
   public let audioSpaces: AudioStreamCoordinator
   public var explore: ExploreFeatures? = nil
+  /// The posting account's limits for its editors; nil without a reviewed way to read them.
+  public let composeCapabilities: ComposeCapabilitiesModel?
 
   package init(
     reader: TimelineReader,
@@ -58,7 +60,8 @@ public import RoostPlatform
     articlePositions: ArticleReadingPositionStore = ArticleReadingPositionStore(),
     chat: ChatModel,
     audioSpaces: AudioStreamCoordinator,
-    explore: ExploreFeatures? = nil
+    explore: ExploreFeatures? = nil,
+    composeCapabilities: ComposeCapabilitiesModel? = nil
   ) {
     self.reader = reader
     self.images = images
@@ -83,6 +86,7 @@ public import RoostPlatform
     self.chat = chat
     self.audioSpaces = audioSpaces
     self.explore = explore
+    self.composeCapabilities = composeCapabilities
   }
 }
 

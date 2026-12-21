@@ -185,8 +185,10 @@ extension ComposerModel {
     let model: ComposerModel
 
     var body: some View {
-      ComposerRemainingCount(remaining: model.displayRemaining, identifier: "composer-remaining")
-        .inEditorTools()
+      ComposerRemainingCount(
+        remaining: model.displayRemaining, identifier: "composer-remaining", owner: model.owner
+      )
+      .inEditorTools()
     }
   }
 

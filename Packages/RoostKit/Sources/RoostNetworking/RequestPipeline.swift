@@ -5,7 +5,8 @@ import RoostCredentials
 import RoostDiagnostics
 public import RoostIdentity
 
-/// One `Request` interval per transport attempt, for Instruments: the contract ID, then
+/// One `Request` interval per transport attempt, for Instruments: the contract ID and the
+/// reviewed profile's channel and version (which request description ran), then
 /// `NetworkResponse.timingSummary`. No URL, header or body content.
 private let requestSignposter = OSSignposter(
   subsystem: RoostAppIdentity.namespace, category: "network")
@@ -544,7 +545,8 @@ public struct RequestPipeline: Sendable {
         origin: NetworkOrigin(url), serverWaitBudget: serverWaitBudget)
       let signpost = requestSignposter.beginInterval(
         "Request", id: requestSignposter.makeSignpostID(),
-        "\(endpoint.key.contractID, privacy: .public)")
+        "\(endpoint.key.contractID, privacy: .public) \(endpoint.key.channel.rawValue, privacy: .public).\(endpoint.key.profileVersion, privacy: .public)"
+      )
       do {
         // Acquisition suspends; a once-valid signed request may now belong to an old
         // session or credential revision. Refuse it before any transport side effect.

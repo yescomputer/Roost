@@ -532,6 +532,7 @@ extension TimelinePageModel {
   /// never refreshes it but whose data is now shown on another page.
   public func refreshIfOlder(than gate: TimelineRefreshGate) {
     guard sceneActive, phase == .ready, binding != nil, !automaticRefreshBlocked,
+      input?.isFollowingPopular != true,
       gate.isStale(fetchedAt: state?.fetchedAt, now: now())
     else { return }
     load(.refresh, reason: .automatic)

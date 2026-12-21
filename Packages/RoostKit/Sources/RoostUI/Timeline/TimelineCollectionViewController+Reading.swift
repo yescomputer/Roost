@@ -237,7 +237,12 @@
       pendingFractionalSelfSizeAnchor = nil
       collectionView.layoutIfNeeded()
       let topOffset = CGPoint(x: 0, y: -collectionView.adjustedContentInset.top)
-      guard abs(collectionView.contentOffset.y - topOffset.y) > 0.5 else {
+      // A refresh that goes to the top while its control still spins is already there; ending
+      // the refresh settles the list. Moving it now left the control's space open for good.
+      guard abs(collectionView.contentOffset.y - topOffset.y) > 0.5,
+        collectionView.refreshControl?.isRefreshing != true
+          || collectionView.contentOffset.y > topOffset.y + 0.5
+      else {
         pendingAnimatedScrollToTop = false
         return
       }

@@ -187,6 +187,11 @@ public actor TimelineStore {
     guard !showLatest || (direction == .refresh && checkpoint == nil) else {
       throw TimelineError.wrongQuery
     }
+    // A ranked Following list is never merged with a new ranking: every refresh replaces it
+    // and returns to its top, whatever asked for the read.
+    let showLatest =
+      showLatest
+      || (direction == .refresh && checkpoint == nil && binding.query.isFollowingPopular)
     guard var state = states[binding.slotID] else { throw OwnershipError.superseded }
     if state.loads[direction] == .exhausted && !allowExhausted { throw TimelineError.exhausted }
     if direction == .refresh || checkpoint != nil {
@@ -252,6 +257,10 @@ public actor TimelineStore {
       else { throw OwnershipError.superseded }
     }
     switch ticket.direction {
+    case .append where ticket.binding.query.isFollowingPopular && ticket.windowCheckpoint == nil:
+      // A further page belongs to the ranking that handed out its cursor. Once a refresh has
+      // replaced that ranking, the page would mix two orders, so it is dropped.
+      guard state.cursors[.bottom] == ticket.cursor else { throw OwnershipError.superseded }
     case .middle, .module:
       guard
         ticket.windowCheckpoint != nil

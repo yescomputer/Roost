@@ -8789,6 +8789,38 @@
         }
       }
     },
+    "Following order": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Following order"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关注排序"
+          }
+        }
+      }
+    },
+    "Following sorted by Popular always returns to the top after a refresh.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Following sorted by Popular always returns to the top after a refresh."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关注按热门排序时，刷新后总是回到顶部。"
+          }
+        }
+      }
+    },
     "Follows": {
       "localizations": {
         "en": {
@@ -16745,6 +16777,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "最受欢迎"
+          }
+        }
+      }
+    },
+    "Popular (Following order)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Popular"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "热门"
+          }
+        }
+      }
+    },
+    "Popular shows posts from accounts you follow in the order X ranks them. A refresh returns to the top.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Popular shows posts from accounts you follow in the order X ranks them. A refresh returns to the top."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "热门按 X 的排序显示你关注的账号的帖子，刷新后回到顶部。"
           }
         }
       }

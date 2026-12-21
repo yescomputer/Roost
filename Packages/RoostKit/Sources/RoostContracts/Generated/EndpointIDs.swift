@@ -3,6 +3,7 @@
 /// Compile-time typed identifiers for every enabled reviewed endpoint in `Contracts/enabled.json`.
 public enum EndpointID: String, CaseIterable, Sendable, Hashable {
   case rweb001Web1 = "RWEB-001.web.1"
+  case rweb001Web2 = "RWEB-001.web.2"
   case rweb002Web1 = "RWEB-002.web.1"
   case rweb003Web1 = "RWEB-003.web.1"
   case rweb004Web1 = "RWEB-004.web.1"

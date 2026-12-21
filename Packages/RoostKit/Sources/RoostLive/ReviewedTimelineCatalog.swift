@@ -8,7 +8,7 @@ import RoostProtocol
 import RoostText
 
 /// Timelines with a reviewed request description (`Contracts/reviewed.json`): the home timeline
-/// in both sorts, a post's conversation thread, the lists page, a list, a community in both
+/// in both sorts and Following in its popular order, a post's conversation thread, the lists page, a list, a community in both
 /// sorts, search, profile lookup and posts, bookmarks, notifications, and the pinned set. Other
 /// queries report unavailable. Whether a request may actually be sent is still decided by the
 /// pipeline's gate.
@@ -80,6 +80,8 @@ public struct ReviewedTimelineCatalog: TimelineRequestCatalog {
           excludedTopicIDs: excludedTopicIDs, query: query, browser: browser)
       }
       return homeProfile(sort: sort, browser: browser)
+    case .followingPopular:
+      return profile(.rweb001Web2, browser: browser, values: Self.cursorValues)
     case .topic(_, let id):
       return topicProfile(tag: id, query: query, browser: browser)
     case .notifications(_, let tab):

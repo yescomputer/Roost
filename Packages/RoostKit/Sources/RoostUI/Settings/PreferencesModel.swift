@@ -59,6 +59,7 @@ public final class PreferencesModel {
   private var ownImageQuality: SavedImageQuality = .auto
   public private(set) var replySort: ReplySort = .relevance
   public private(set) var homeSort: HomeTimelineSort = .ranked
+  public private(set) var followingOrder: FollowingTimelineOrder = .latest
   public private(set) var searchFilter: SearchResultFilter = .top
   public private(set) var communitySort: CommunityTimelineSort = .latest
   public private(set) var hideRecommendedFollows = true
@@ -614,6 +615,7 @@ public final class PreferencesModel {
     hideForYou = value(.hideForYou) == "on"
     replySort = ReplySort(rawValue: value(.replySort)) ?? .relevance
     homeSort = HomeTimelineSort(rawValue: value(.homeSort)) ?? .ranked
+    followingOrder = FollowingTimelineOrder(rawValue: value(.followingOrder)) ?? .latest
     searchFilter = SearchResultFilter(rawValue: value(.searchFilter)) ?? .top
     communitySort = CommunityTimelineSort(rawValue: value(.communitySort)) ?? .latest
     let matchingPrepared: PreparedAccountViews? =
@@ -749,11 +751,17 @@ public final class PreferencesModel {
   public func homeQuery(for owner: AccountRef) -> QueryIdentity? {
     homeQuery(for: owner, sort: homeSort(for: owner))
   }
-  public func homeQuery(for owner: AccountRef, sort: HomeTimelineSort) -> QueryIdentity? {
+  /// The query for one of Home's timelines; Following takes `order` (its own query per order).
+  public func homeQuery(
+    for owner: AccountRef, sort: HomeTimelineSort, order: FollowingTimelineOrder = .latest
+  ) -> QueryIdentity? {
     guard account == owner, accountState == .ready, !topicWriteUncertain,
       accountValues?.issues.contains(where: { $0.key == .hideForYou }) != true
     else { return nil }
     if sort == .ranked, hideForYou { return nil }
+    if sort == .latest, order == .popular {
+      return TimelineQuery.followingPopular(account: owner.id).cacheKey
+    }
     let excluded: [String]
     if sort == .ranked {
       guard let topicExclusions else { return nil }
@@ -769,9 +777,14 @@ public final class PreferencesModel {
   public func homeFallbackQuery(for owner: AccountRef) -> QueryIdentity? {
     homeFallbackQuery(for: owner, sort: homeSort(for: owner))
   }
-  public func homeFallbackQuery(for owner: AccountRef, sort: HomeTimelineSort) -> QueryIdentity? {
+  public func homeFallbackQuery(
+    for owner: AccountRef, sort: HomeTimelineSort, order: FollowingTimelineOrder = .latest
+  ) -> QueryIdentity? {
     guard account == owner, accountState != .loading else { return nil }
     if sort == .ranked, hideForYou { return nil }
+    if sort == .latest, order == .popular {
+      return TimelineQuery.followingPopular(account: owner.id).cacheKey
+    }
     return QueryIdentity(
       account: owner.id, timeline: .home, sort: sort.rawValue,
       excludedTopicIDs: sort == .ranked ? topicExclusions?.ids ?? [] : [])
@@ -780,6 +793,9 @@ public final class PreferencesModel {
     account == owner ? (hideForYou ? .latest : homeSort) : .ranked
   }
   public func hidesForYou(for owner: AccountRef) -> Bool { account == owner && hideForYou }
+  public func followingOrder(for owner: AccountRef) -> FollowingTimelineOrder {
+    account == owner ? followingOrder : .latest
+  }
   public func topicExclusions(for owner: AccountRef) -> TopicExclusions? {
     account == owner ? topicExclusions : nil
   }

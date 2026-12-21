@@ -1,0 +1,153 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-001",
+  "payload": {
+    "data": {
+      "home": {
+        "home_timeline_urt": {
+          "instructions": [
+            {
+              "type": "TimelineAddEntries",
+              "entries": [
+                {
+                  "entryId": "tweet-synthetic-popular-2",
+                  "sortIndex": "903",
+                  "content": {
+                    "__typename": "TimelineTimelineItem",
+                    "entryType": "TimelineTimelineItem",
+                    "itemContent": {
+                      "__typename": "TimelineTweet",
+                      "itemType": "TimelineTweet",
+                      "tweetDisplayType": "Tweet",
+                      "tweet_results": {
+                        "result": {
+                          "__typename": "Tweet",
+                          "rest_id": "synthetic-popular-2",
+                          "core": {
+                            "user_results": {
+                              "result": {
+                                "__typename": "User",
+                                "rest_id": "synthetic-author-b",
+                                "core": {
+                                  "name": "Synthetic Author B",
+                                  "screen_name": "synthetic_author_b"
+                                }
+                              }
+                            }
+                          },
+                          "legacy": {
+                            "full_text": "A newer synthetic post ranked second",
+                            "created_at": "Fri Jan 01 10:00:00 +0000 2100",
+                            "favorite_count": 0,
+                            "retweet_count": 0,
+                            "reply_count": 0
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "entryId": "tweet-synthetic-popular-4",
+                  "sortIndex": "902",
+                  "content": {
+                    "__typename": "TimelineTimelineItem",
+                    "entryType": "TimelineTimelineItem",
+                    "itemContent": {
+                      "__typename": "TimelineTweet",
+                      "itemType": "TimelineTweet",
+                      "tweetDisplayType": "Tweet",
+                      "tweet_results": {
+                        "result": {
+                          "__typename": "Tweet",
+                          "rest_id": "synthetic-popular-4",
+                          "core": {
+                            "user_results": {
+                              "result": {
+                                "__typename": "User",
+                                "rest_id": "synthetic-author-b",
+                                "core": {
+                                  "name": "Synthetic Author B",
+                                  "screen_name": "synthetic_author_b"
+                                }
+                              }
+                            }
+                          },
+                          "legacy": {
+                            "full_text": "A synthetic post from the morning",
+                            "created_at": "Fri Jan 01 06:00:00 +0000 2100",
+                            "favorite_count": 0,
+                            "retweet_count": 0,
+                            "reply_count": 0
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "entryId": "tweet-synthetic-popular-5",
+                  "sortIndex": "901",
+                  "content": {
+                    "__typename": "TimelineTimelineItem",
+                    "entryType": "TimelineTimelineItem",
+                    "itemContent": {
+                      "__typename": "TimelineTweet",
+                      "itemType": "TimelineTweet",
+                      "tweetDisplayType": "Tweet",
+                      "tweet_results": {
+                        "result": {
+                          "__typename": "Tweet",
+                          "rest_id": "synthetic-popular-5",
+                          "core": {
+                            "user_results": {
+                              "result": {
+                                "__typename": "User",
+                                "rest_id": "synthetic-author-a",
+                                "core": {
+                                  "name": "Synthetic Author A",
+                                  "screen_name": "synthetic_author_a"
+                                }
+                              }
+                            }
+                          },
+                          "legacy": {
+                            "full_text": "A synthetic post from the evening",
+                            "created_at": "Fri Jan 01 21:00:00 +0000 2100",
+                            "favorite_count": 0,
+                            "retweet_count": 0,
+                            "reply_count": 0
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "entryId": "cursor-top-900",
+                  "sortIndex": "900",
+                  "content": {
+                    "__typename": "TimelineTimelineCursor",
+                    "entryType": "TimelineTimelineCursor",
+                    "cursorType": "Top",
+                    "value": "synthetic-popular-top-2"
+                  }
+                },
+                {
+                  "entryId": "cursor-bottom-899",
+                  "sortIndex": "899",
+                  "content": {
+                    "__typename": "TimelineTimelineCursor",
+                    "entryType": "TimelineTimelineCursor",
+                    "cursorType": "Bottom",
+                    "value": "synthetic-popular-bottom-2"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -210,8 +210,9 @@ extension TimelinePageView {
     // start replaces the model rendering ID; visibility may have arrived before or after
     // this task. Always synchronize lifecycle activity against the current model instance.
     synchronizeActivity()
-    // Cached list and community headers act directly; a bookmark search always reads.
-    if query.timeline == .bookmarks && query.child == "search" { model.reload() }
+    // Cached list and community headers act directly; a bookmark search always reads, and so
+    // does a page opened by choosing it (Following's popular order).
+    if query.timeline == .bookmarks && query.child == "search" || readsOnOpen { model.reload() }
   }
 
   func replacePageInput(_ input: Input) {

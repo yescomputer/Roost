@@ -36,7 +36,8 @@ public enum TimelineReducer {
         guard entries.allSatisfy({ $0.id.query == state.query }) else {
           throw TimelineError.wrongQuery
         }
-        state.entries = merge(entries, into: state.entries, direction: patch.direction)
+        state.entries = merge(
+          entries, into: state.entries, direction: patch.direction, query: state.query)
       case .remove(let ids):
         for entry in state.entries where ids.contains(entry.id.entryID) {
           for position in cursorPositions(in: entry) { state.cursors.removeValue(forKey: position) }
@@ -55,7 +56,8 @@ public enum TimelineReducer {
             state.entries[index] = entry
           }
         } else {
-          state.entries = merge([entry], into: state.entries, direction: patch.direction)
+          state.entries = merge(
+            [entry], into: state.entries, direction: patch.direction, query: state.query)
         }
       case .pin(var entry):
         guard entry.id.query == state.query else { throw TimelineError.wrongQuery }
@@ -280,7 +282,8 @@ public enum TimelineReducer {
   }
 
   private static func merge(
-    _ incoming: [TimelineEntry], into original: [TimelineEntry], direction: LoadDirection
+    _ incoming: [TimelineEntry], into original: [TimelineEntry], direction: LoadDirection,
+    query: QueryIdentity
   ) -> [TimelineEntry] {
     var items: [TimelineEntry] = []
     var positions: [EntryIdentity: Int] = [:]
@@ -315,6 +318,13 @@ public enum TimelineReducer {
           positions[entry.id].map { items[$0] } ?? entry
         }
     case .refresh, .prepend: merged = items + retained
+    case .append where query.isFollowingPopular:
+      // A further page of a ranked list only extends it: a post it repeats keeps the place the
+      // ranking already gave it (with the newer content), and nothing is reordered by time.
+      let existing = Set(original.map(\.id))
+      merged =
+        original.map { entry in positions[entry.id].map { items[$0] } ?? entry }
+        + items.filter { !existing.contains($0.id) }
     case .append, .module: merged = retained + items
     case .middle(let gap):
       let prefix = original.prefix { !isGap($0, id: gap) }

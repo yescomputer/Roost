@@ -209,7 +209,9 @@ struct TimelineEmptyStateView: View {
       PageState(
         empty: Text("Nothing to show"), systemImage: "line.3.horizontal.decrease",
         description: Text("Try refreshing or adjusting your filters."))
-    } else if query.timeline == .home, query.sort == "latest", followingCount == 0 {
+    } else if query.timeline == .home, query.sort == "latest" || query.isFollowingPopular,
+      followingCount == 0
+    {
       PageState(
         empty: Text("Follow people to start reading"), systemImage: "person.badge.plus",
         description: Text("Posts from accounts you follow will appear here. Find people in Search.")

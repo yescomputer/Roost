@@ -188,6 +188,7 @@
       let selected: HomeFeed?
       let pinIDs: [String]
       let hidesForYou: Bool
+      let followingOrder: FollowingTimelineOrder
     }
 
     @Environment(\.dynamicTypeSize) private var dynamicType
@@ -269,8 +270,12 @@
     private var availablePinIDs: Set<String> {
       Set(pinned.map(\.id))
     }
+    private var followingOrder: FollowingTimelineOrder {
+      preferences.followingOrder(for: account)
+    }
     private var selectedFeed: HomeFeed {
-      shownPin.map { .pinned($0.id) } ?? .home(preferences.homeSort(for: account))
+      shownPin.map { .pinned($0.id) }
+        ?? .home(preferences.homeSort(for: account), following: followingOrder)
     }
     private var activeResolution: HomeSegmentQueryResolution {
       resolveQuery(for: selectedFeed)
@@ -296,7 +301,8 @@
         account: account,
         selected: activeResolution.query != nil ? selectedFeed : nil,
         pinIDs: pinned.map(\.id),
-        hidesForYou: hidesForYou)
+        hidesForYou: hidesForYou,
+        followingOrder: followingOrder)
     }
 
     var body: some View {
@@ -313,7 +319,8 @@
             account: new.account,
             selected: new.selected,
             availablePinIDs: Set(new.pinIDs),
-            hidesForYou: new.hidesForYou)
+            hidesForYou: new.hidesForYou,
+            followingOrder: new.followingOrder)
           if let query = activeResolution.query {
             keyboardSelection.select(query, owner: account)
           }
@@ -349,7 +356,7 @@
     private var feedWithTimelines: some View {
       let options = HomeTimelineOptions(
         query: activeNavigationQuery, account: account, action: hiddenTopicsMenuAction,
-        manage: manage)
+        manage: manage, followingOrder: followingOrderChoice)
       let reselect = { navigation.reselect(.home) }
       let accessible = dynamicType.isAccessibilitySize
       return
@@ -387,7 +394,8 @@
         for: account,
         including: activeFeed,
         availablePinIDs: availablePinIDs,
-        hidesForYou: hidesForYou)
+        hidesForYou: hidesForYou,
+        followingOrder: followingOrder)
       let resolved: [(instance: HomeSegmentInstanceID, query: QueryIdentity)] = instances.compactMap
       { instance in
         guard let query = resolveQuery(for: instance.feed).query else { return nil }
@@ -406,6 +414,8 @@
           .initialViewportFallback(
             retention.savedAnchor(for: entry.instance.feed, account: account)
           )
+          // Choosing Popular reads it afresh from the top; Latest keeps its own position.
+          .readsOnOpen(retention.readsOnOpen(entry.instance.feed, account: account))
           .homeActiveListBridge(activeList)
           .environment(\.timelinePageVisible, active && isSelected)
           .keptPage(selected: isSelected)
@@ -423,28 +433,42 @@
         pinned: pinned,
         preferencesReady: preferencesReady,
         communitySort: preferences.communitySort(for: account),
-        homeQuery: { preferences.homeQuery(for: account, sort: $0) },
-        homeFallbackQuery: { preferences.homeFallbackQuery(for: account, sort: $0) })
+        homeQuery: { preferences.homeQuery(for: account, sort: $0, order: $1) },
+        homeFallbackQuery: { preferences.homeFallbackQuery(for: account, sort: $0, order: $1) })
     }
 
     private var feeds: [FeedStrip<HomeFeed>.Item] {
       Self.feedItems(
         pinned: pinned, hidesForYou: hidesForYou,
-        choosesOrder: preferences.canWrite(.homeSort, owner: account))
+        choosesOrder: preferences.canWrite(.homeSort, owner: account), following: followingOrder)
+    }
+
+    /// The Following order, offered in the timeline options while Following shows.
+    private var followingOrderChoice: HomeTimelineOptions.FollowingOrderChoice? {
+      guard selectedFeed == .home(.latest) || selectedFeed == .followingPopular else { return nil }
+      return HomeTimelineOptions.FollowingOrderChoice(
+        order: followingOrder,
+        enabled: preferences.canWrite(.followingOrder, owner: account)
+      ) { [preferences, account] order in
+        guard preferences.followingOrder(for: account) != order else { return }
+        preferences.set(.followingOrder, value: order.rawValue, owner: account)
+      }
     }
 
     /// For You and Following (unless For You is hidden), then the pinned timelines. The bar
     /// shows the two built-in ones by shorter names; menus, settings and VoiceOver keep the full
     /// ones.
     static func feedItems(
-      pinned: [PinnedTimelineItem], hidesForYou: Bool, choosesOrder: Bool
+      pinned: [PinnedTimelineItem], hidesForYou: Bool, choosesOrder: Bool,
+      following: FollowingTimelineOrder = .latest
     ) -> [FeedStrip<HomeFeed>.Item] {
       let home: [FeedStrip<HomeFeed>.Item] = [
         .init(
           id: .home(.ranked), title: Text("For You"), identifier: "home-feed-ranked",
           enabled: choosesOrder, barTitle: Text("For You (Home bar)")),
         .init(
-          id: .home(.latest), title: Text("Following"), identifier: "home-feed-latest",
+          id: .home(.latest, following: following), title: Text("Following"),
+          identifier: "home-feed-latest",
           enabled: choosesOrder, barTitle: Text("Following (Home bar)")),
       ]
       return home.filter { !hidesForYou || $0.id != .home(.ranked) }
@@ -463,7 +487,8 @@
               activeList.currentActiveAnchor(), for: previous, account: account)
           }
           switch feed {
-          case .home(let sort):
+          case .home, .followingPopular:
+            let sort: HomeTimelineSort = if case .home(let sort) = feed { sort } else { .latest }
             navigation.showPinned(nil)
             if preferences.homeSort(for: account) != sort {
               preferences.set(.homeSort, value: sort.rawValue, owner: account)

@@ -123,6 +123,9 @@ public nonisolated struct CustomTimelineOwner: Hashable, Sendable {
 /// and store slot keys without relying on untyped magic strings at production call sites.
 public nonisolated enum TimelineQuery: Hashable, Sendable {
   case home(account: AccountID, sort: HomeTimelineSort, excludedTopicIDs: [String] = [])
+  /// Following in X's popular order (`HomeLatestTimeline` with ranking): its own query beside
+  /// `.home(sort: .latest)`, so the two orders never share posts, cursors or reading position.
+  case followingPopular(account: AccountID)
   case post(
     account: AccountID, id: PostIdentity, sort: ReplySort = .relevance,
     legacyExplicitRelevanceKey: Bool = false)
@@ -186,9 +189,12 @@ public nonisolated enum TimelineQuery: Hashable, Sendable {
     }
     switch query.timeline {
     case .home:
-      guard query.owner == nil, query.child == nil, query.filter.isEmpty,
-        let sort = HomeTimelineSort(rawValue: query.sort)
-      else { return nil }
+      guard query.owner == nil, query.child == nil, query.filter.isEmpty else { return nil }
+      if query.sort == FollowingTimelineOrder.popular.rawValue {
+        self = .followingPopular(account: query.account)
+        return
+      }
+      guard let sort = HomeTimelineSort(rawValue: query.sort) else { return nil }
       self = .home(account: query.account, sort: sort, excludedTopicIDs: [])
     case .post:
       guard let id = nonEmptyOwner, query.child == nil, query.filter.isEmpty else { return nil }
@@ -432,6 +438,9 @@ public nonisolated enum TimelineQuery: Hashable, Sendable {
     case .home(let account, let sort, let excludedTopicIDs):
       QueryIdentity(
         account: account, timeline: .home, sort: sort.rawValue, excludedTopicIDs: excludedTopicIDs)
+    case .followingPopular(let account):
+      QueryIdentity(
+        account: account, timeline: .home, sort: FollowingTimelineOrder.popular.rawValue)
     case .post(let account, let id, let sort, let legacyExplicitRelevanceKey):
       QueryIdentity(
         account: account, timeline: .post, owner: id.postID,
@@ -533,6 +542,13 @@ public nonisolated enum TimelineQuery: Hashable, Sendable {
 }
 
 extension QueryIdentity {
+  /// Following in X's popular order. X ranks every page, so Roost keeps the order as received:
+  /// a refresh replaces the list from the top and a further page only extends the ranking that
+  /// produced it. Nothing assumes its posts are newest first.
+  public nonisolated var isFollowingPopular: Bool {
+    timeline == .home && sort == FollowingTimelineOrder.popular.rawValue
+  }
+
   /// Pure media-list queries deliver posts inside one `TimelineTimelineModule` (and append via
   /// `TimelineAddToModule`). Flattening them keeps visibility, exposure, translation, prefetch,
   /// inline playback, anchors, deduplication, trimming, and native cell eligibility per post.

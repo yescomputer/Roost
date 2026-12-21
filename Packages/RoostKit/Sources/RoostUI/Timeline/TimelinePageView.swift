@@ -54,6 +54,8 @@ public struct TimelinePageView: View {
   var navigationTitleShown = true
   /// Optional fallback anchor restored on first display when an evicted segment reopens.
   var initialFallbackAnchor: ViewportAnchor?
+  /// The page was opened by choosing it and reads once at opening, however fresh its cache.
+  var readsOnOpen = false
   #if canImport(UIKit)
     /// Tells Home which of its kept timelines is showing, for the reading position it keeps.
     var homeActiveListBridge: HomeActiveListBridge?
@@ -200,6 +202,11 @@ public struct TimelinePageView: View {
     page.initialFallbackAnchor = anchor
     return page
   }
+  func readsOnOpen(_ reads: Bool) -> Self {
+    var page = self
+    page.readsOnOpen = reads
+    return page
+  }
   #if canImport(UIKit)
     func homeActiveListBridge(_ bridge: HomeActiveListBridge?) -> Self {
       var page = self
@@ -299,6 +306,8 @@ public struct TimelinePageView: View {
   }
   var manualRefreshShowsLatest: Bool {
     switch query.timeline {
+    // Ranked Following always returns to its top (`TimelineStore` replaces it on refresh).
+    case .home where query.isFollowingPopular: return true
     case .home where query.sort == "latest":
       return readingPreferences?.followingPosition == .showNewest
     case .home where query.sort == "ranked", .topic, .list:

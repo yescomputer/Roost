@@ -353,8 +353,12 @@ struct BrowsingSettingsView: View {
         positionPicker(.followingRefreshPosition, preferences.followingPosition)
         positionPicker(.otherRefreshPosition, preferences.otherPosition)
       } footer: {
-        Text(
-          "These choices apply to manual refreshes. Other feeds include For You, topics and lists.")
+        SettingsFooterLines {
+          Text(
+            "These choices apply to manual refreshes. Other feeds include For You, topics and lists."
+          )
+          Text("Following sorted by Popular always returns to the top after a refresh.")
+        }
       }
       Section {
         Picker(

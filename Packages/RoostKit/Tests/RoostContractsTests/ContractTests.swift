@@ -51,6 +51,24 @@ struct ContractTests {
     }
   }
 
+  /// Following in X's popular order is the same request with ranking turned on, under its own key.
+  @Test func popularFollowingDiffersFromLatestOnlyInRanking() throws {
+    let registry = EndpointRegistry.bundled
+    let latest = try #require(registry.reviewed(.rweb001Web1))
+    let popular = try #require(registry.reviewed(.rweb001Web2))
+    #expect(latest.operationName == "HomeLatestTimeline")
+    #expect(popular.operationName == latest.operationName)
+    #expect(popular.operationID == latest.operationID)
+    #expect(popular.key != latest.key && popular.digest != latest.digest)
+    let latestVariables = try latest.variables()
+    var popularVariables = try popular.variables()
+    #expect(latestVariables["enableRanking"] == .bool(false))
+    #expect(popularVariables["enableRanking"] == .bool(true))
+    popularVariables["enableRanking"] = .bool(false)
+    #expect(popularVariables == latestVariables)
+    #expect(popular.features == latest.features && popular.requestVariables == ["cursor"])
+  }
+
   @Test func reviewedRecordsRunOnlyWithTheirExactKeyAndEnablement() throws {
     let registry = EndpointRegistry.bundled
     let home = try #require(registry.reviewed(.xgql351Web1))
@@ -81,7 +99,8 @@ struct ContractTests {
         "RWEB-085.web.1", "RWEB-078.web.1", "RWEB-074.web.1", "RWEB-075.web.1", "RWEB-076.web.1",
         "RWEB-077.web.1",
         "X-REST-12.web.1", "X-REST-13.web.1", "XGQL-437.web.1",
-        "X-WEB-03.web.1", "XGQL-351.web.1", "XGQL-440.web.1", "RWEB-001.web.1", "RWEB-002.web.1",
+        "X-WEB-03.web.1", "XGQL-351.web.1", "XGQL-440.web.1", "RWEB-001.web.1", "RWEB-001.web.2",
+        "RWEB-002.web.1",
         "RWEB-003.web.1", "RWEB-004.web.1", "X-REST-01.web.1", "XGQL-398.web.1",
         "XGQL-438.web.1", "XGQL-439.web.1", "RWEB-006.web.1", "RWEB-007.web.1", "RWEB-008.web.1",
         "X-REST-32.web.1", "RWEB-099.web.1", "XGQL-339.web.1", "XGQL-150.web.1", "XGQL-316.web.1",

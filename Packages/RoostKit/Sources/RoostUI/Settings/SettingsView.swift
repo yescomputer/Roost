@@ -629,6 +629,18 @@ private struct AccountPreferencesView: View {
         }.disabled(!preferences.canWrite(.homeSort, owner: owner)).accessibilityIdentifier(
           "setting-home-sort")
         Picker(
+          preferenceTitle(.followingOrder),
+          selection: Binding(
+            get: { preferences.followingOrder(for: owner) },
+            set: { preferences.set(.followingOrder, value: $0.rawValue, owner: owner) })
+        ) {
+          Text(preferenceValue(.followingOrder, FollowingTimelineOrder.latest.rawValue)).tag(
+            FollowingTimelineOrder.latest)
+          Text(preferenceValue(.followingOrder, FollowingTimelineOrder.popular.rawValue)).tag(
+            FollowingTimelineOrder.popular)
+        }.disabled(!preferences.canWrite(.followingOrder, owner: owner)).accessibilityIdentifier(
+          "setting-following-order")
+        Picker(
           preferenceTitle(.replySort),
           selection: Binding(
             get: { preferences.replySort(for: owner) },
@@ -652,6 +664,10 @@ private struct AccountPreferencesView: View {
         }.disabled(!preferences.canWrite(.communitySort, owner: owner))
       } header: {
         Text("Timelines")
+      } footer: {
+        Text(
+          "Popular shows posts from accounts you follow in the order X ranks them. A refresh returns to the top."
+        )
       }
       Section {
         readingPreferenceToggle(key: .hideForYou, preferences: preferences, owner: owner)

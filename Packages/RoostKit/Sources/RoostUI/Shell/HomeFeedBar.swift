@@ -68,13 +68,22 @@
     let account: AccountRef
     let action: TimelineTitleMenuAction?
     let manage: () -> Void
+    /// Following's order while Following shows: the same choice as in Settings.
+    var followingOrder: FollowingOrderChoice? = nil
     /// The chosen timeline's post types can be hidden (not while it loads, nor for a timeline
     /// with no such choice).
     var showsPostTypes: Bool { query.map { TimelineContentFilters.supports($0) } ?? false }
+
+    struct FollowingOrderChoice {
+      let order: FollowingTimelineOrder
+      let enabled: Bool
+      let choose: (FollowingTimelineOrder) -> Void
+    }
   }
 
-  /// The post types the chosen timeline hides and its own action, then Manage timelines. Other
-  /// pages keep these in their title menu; Home's title is its timelines' row.
+  /// The post types the chosen timeline hides, its own action (Hidden topics on For You, the
+  /// order on Following), then Manage timelines. Other pages keep these in their title menu;
+  /// Home's title is its timelines' row.
   struct HomeTimelineOptionsMenu: View {
     let options: HomeTimelineOptions
     var body: some View {
@@ -84,6 +93,19 @@
         }
         if let action = options.action {
           Button(action.title, systemImage: action.systemImage, action: action.perform)
+        }
+        if let following = options.followingOrder {
+          Picker(
+            selection: Binding(get: { following.order }, set: { following.choose($0) })
+          ) {
+            Text("Latest").tag(FollowingTimelineOrder.latest)
+            Text("Popular (Following order)").tag(FollowingTimelineOrder.popular)
+          } label: {
+            Label("Following order", systemImage: "arrow.up.arrow.down")
+          }
+          .pickerStyle(.menu)
+          .disabled(!following.enabled)
+          .accessibilityIdentifier("home-following-order")
         }
         Divider()
         // Every item has a symbol, as the post types above do (one menu, one way).

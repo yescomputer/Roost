@@ -3,10 +3,18 @@ import Foundation
 import RoostDomain
 import RoostIdentity
 
-/// Which timeline Home shows: the home timeline in one of its orders, or a pinned one.
+/// Which timeline Home shows: For You, Following in one of its orders, or a pinned one. Each
+/// Following order is its own page, so switching orders keeps the other's list and position.
 nonisolated enum HomeFeed: Hashable, Sendable {
   case home(HomeTimelineSort)
+  /// Following in X's popular order; `.home(.latest)` is Following newest first.
+  case followingPopular
   case pinned(String)
+
+  /// The built-in timeline the account's choices select.
+  static func home(_ sort: HomeTimelineSort, following order: FollowingTimelineOrder) -> Self {
+    sort == .latest && order == .popular ? .followingPopular : .home(sort)
+  }
 
   /// Deterministic ordering key so `ForEach` in a `ZStack` never reorders retained views when
   /// least-recently-used recency changes.
@@ -14,6 +22,7 @@ nonisolated enum HomeFeed: Hashable, Sendable {
     switch self {
     case .home(.ranked): "0:ranked"
     case .home(.latest): "1:latest"
+    case .followingPopular: "1:popular"
     case .pinned(let id): "2:\(id)"
     }
   }
@@ -43,6 +52,9 @@ nonisolated struct HomeSegmentRetentionPolicy: Equatable, Sendable {
   private(set) var activeAccount: AccountRef?
   private(set) var retained: RetainedPages<HomeFeed>
   private(set) var savedAnchors: [HomeFeed: ViewportAnchor] = [:]
+  /// The page Home opened with for this account until it is dropped: opening it restores what
+  /// the app saved. A page opened later, by choosing it, reads afresh where that matters.
+  private(set) var launchFeed: HomeFeed?
 
   init(limit: Int = Self.defaultLimit) {
     self.limit = max(1, limit)
@@ -51,10 +63,16 @@ nonisolated struct HomeSegmentRetentionPolicy: Equatable, Sendable {
 
   var retainedOrder: [HomeFeed] { retained.order }
 
-  static func isValid(_ feed: HomeFeed, availablePinIDs: Set<String>, hidesForYou: Bool) -> Bool {
+  /// Following newest first stays kept while Popular is chosen, keeping its reading position;
+  /// Popular is dropped as soon as Latest is chosen, so choosing it again reads it afresh.
+  static func isValid(
+    _ feed: HomeFeed, availablePinIDs: Set<String>, hidesForYou: Bool,
+    followingOrder: FollowingTimelineOrder = .latest
+  ) -> Bool {
     switch feed {
     case .home(.ranked): !hidesForYou
     case .home(.latest): true
+    case .followingPopular: followingOrder == .popular
     case .pinned(let id): availablePinIDs.contains(id)
     }
   }
@@ -78,18 +96,22 @@ nonisolated struct HomeSegmentRetentionPolicy: Equatable, Sendable {
     account: AccountRef,
     selected: HomeFeed?,
     availablePinIDs: Set<String>,
-    hidesForYou: Bool
+    hidesForYou: Bool,
+    followingOrder: FollowingTimelineOrder = .latest
   ) -> SynchronizationResult {
     var accountChanged = false
     if activeAccount != account {
       activeAccount = account
       retained.removeAll()
       savedAnchors.removeAll()
+      launchFeed = nil
       accountChanged = true
     }
 
     let pruned = retained.removeAll { feed in
-      !Self.isValid(feed, availablePinIDs: availablePinIDs, hidesForYou: hidesForYou)
+      !Self.isValid(
+        feed, availablePinIDs: availablePinIDs, hidesForYou: hidesForYou,
+        followingOrder: followingOrder)
     }
     for feed in pruned {
       savedAnchors.removeValue(forKey: feed)
@@ -97,12 +119,25 @@ nonisolated struct HomeSegmentRetentionPolicy: Equatable, Sendable {
 
     var evicted = pruned
     if let selected,
-      Self.isValid(selected, availablePinIDs: availablePinIDs, hidesForYou: hidesForYou)
+      Self.isValid(
+        selected, availablePinIDs: availablePinIDs, hidesForYou: hidesForYou,
+        followingOrder: followingOrder)
     {
+      if launchFeed == nil, retained.order.isEmpty { launchFeed = selected }
       evicted.append(contentsOf: retained.visit(selected))
     }
+    if let launchFeed, evicted.contains(launchFeed) { self.launchFeed = nil }
 
     return SynchronizationResult(accountChanged: accountChanged, evicted: evicted)
+  }
+
+  /// Popular is read afresh whenever it is chosen; only the page Home opens with restores the
+  /// saved list as it is (and reads only if that has expired). Until a page is kept for the
+  /// account, the page about to show is that opening page.
+  func readsOnOpen(_ feed: HomeFeed, account: AccountRef) -> Bool {
+    guard feed == .followingPopular, activeAccount == account else { return false }
+    guard let launchFeed else { return !retained.order.isEmpty }
+    return launchFeed != feed
   }
 
   /// Stable-ordered segment instances to mount for `account` right now, safe to read during
@@ -111,16 +146,21 @@ nonisolated struct HomeSegmentRetentionPolicy: Equatable, Sendable {
     for account: AccountRef,
     including selected: HomeFeed?,
     availablePinIDs: Set<String>,
-    hidesForYou: Bool
+    hidesForYou: Bool,
+    followingOrder: FollowingTimelineOrder = .latest
   ) -> [HomeSegmentInstanceID] {
     var feeds: [HomeFeed] =
       activeAccount == account
       ? retained.order.filter {
-        Self.isValid($0, availablePinIDs: availablePinIDs, hidesForYou: hidesForYou)
+        Self.isValid(
+          $0, availablePinIDs: availablePinIDs, hidesForYou: hidesForYou,
+          followingOrder: followingOrder)
       }
       : []
     if let selected,
-      Self.isValid(selected, availablePinIDs: availablePinIDs, hidesForYou: hidesForYou),
+      Self.isValid(
+        selected, availablePinIDs: availablePinIDs, hidesForYou: hidesForYou,
+        followingOrder: followingOrder),
       !feeds.contains(selected)
     {
       if feeds.count >= limit {
@@ -146,15 +186,20 @@ nonisolated struct HomeSegmentQueryResolution: Equatable, Sendable {
     pinned: [PinnedTimelineItem],
     preferencesReady: Bool,
     communitySort: CommunityTimelineSort,
-    homeQuery: (HomeTimelineSort) -> QueryIdentity?,
-    homeFallbackQuery: (HomeTimelineSort) -> QueryIdentity?
+    homeQuery: (HomeTimelineSort, FollowingTimelineOrder) -> QueryIdentity?,
+    homeFallbackQuery: (HomeTimelineSort, FollowingTimelineOrder) -> QueryIdentity?
   ) -> Self {
     switch feed {
-    case .home(let sort):
-      if let query = homeQuery(sort) {
+    case .home, .followingPopular:
+      let (sort, order): (HomeTimelineSort, FollowingTimelineOrder) =
+        switch feed {
+        case .home(let sort): (sort, .latest)
+        default: (.latest, .popular)
+        }
+      if let query = homeQuery(sort, order) {
         return Self(query: query, usesTopicFallback: false)
       }
-      if let fallback = homeFallbackQuery(sort) {
+      if let fallback = homeFallbackQuery(sort, order) {
         return Self(query: fallback, usesTopicFallback: true)
       }
       return Self(query: nil, usesTopicFallback: false)

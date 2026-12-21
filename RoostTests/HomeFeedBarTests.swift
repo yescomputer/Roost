@@ -224,6 +224,12 @@ struct HomeFeedBarTests {
     let withoutForYou = HomeTimelinePage.feedItems(
       pinned: [], hidesForYou: true, choosesOrder: true)
     #expect(withoutForYou.map(\.id) == [.home(.latest)])
+
+    // Following is one item whichever order it shows in.
+    let popular = HomeTimelinePage.feedItems(
+      pinned: [pinned], hidesForYou: false, choosesOrder: true, following: .popular)
+    #expect(popular.map(\.id) == [.home(.ranked), .followingPopular, .pinned("pin-1")])
+    #expect(popular[1].title == Text("Following") && popular[1].identifier == "home-feed-latest")
   }
 
   @Test func timelineOptionsOfferPostTypesOnlyForATimelineThatCanHideThem() {
@@ -232,6 +238,11 @@ struct HomeFeedBarTests {
     let ready = HomeTimelineOptions(query: home, account: owner, action: nil, manage: {})
     #expect(!loading.showsPostTypes)
     #expect(ready.showsPostTypes)
+    // Following's popular order hides the same post types as its newest-first order.
+    let popular = HomeTimelineOptions(
+      query: TimelineQuery.followingPopular(account: owner.id).cacheKey, account: owner,
+      action: nil, manage: {})
+    #expect(popular.showsPostTypes && popular.followingOrder == nil)
   }
 
   @Test func cachedContentNoticeTakesTheTopBarWhenTheBarShowsNoTitle() {

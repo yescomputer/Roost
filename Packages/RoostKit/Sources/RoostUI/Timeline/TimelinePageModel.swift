@@ -639,8 +639,9 @@ public final class TimelinePageModel {
   /// returns now instead of holding the row an earlier visit left at the top. Held there, a
   /// new first result scrolls the list by its height and the navigation bar folds away the
   /// field that names the search.
+  /// Following in its popular order likewise opens a read at the top of X's new ranking.
   nonisolated static func opensAtLatest(_ query: QueryIdentity) -> Bool {
-    query.timeline == .search
+    query.timeline == .search || query.isFollowingPopular
   }
   func didRestore(_ cache: TimelineCacheState, token: UUID, refresh: Bool) {
     guard token == renderingID else { return }
@@ -685,8 +686,11 @@ public final class TimelinePageModel {
     if wasLimited, !enabled { refreshIfOlder(than: refreshGate) }
   }
 
-  /// Cache validity stays at five minutes. A mounted Home page can catch up sooner.
+  /// Cache validity stays at five minutes. A mounted Home page can catch up sooner. Following
+  /// in its popular order never refreshes by itself once open: a new ranking replaces the list,
+  /// so only an explicit refresh (or reopening an expired cache) may move the reader.
   var needsForegroundRefresh: Bool {
+    if input?.isFollowingPopular == true { return false }
     let gate =
       input?.timeline == .home
       ? TimelineRefreshGate(minimumAge: min(90, refreshGate.minimumAge)) : refreshGate

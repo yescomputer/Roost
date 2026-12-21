@@ -19,7 +19,8 @@ public struct TimelineContentFilters: Sendable, Equatable {
       timeline = query.timeline
       owner = query.owner
       child = query.child
-      sort = query.sort
+      // The post types hidden on Following apply in both of its orders.
+      sort = query.isFollowingPopular ? FollowingTimelineOrder.latest.rawValue : query.sort
       filter = query.filter
       topic = query.topic
     }

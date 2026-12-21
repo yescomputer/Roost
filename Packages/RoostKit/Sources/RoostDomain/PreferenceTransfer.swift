@@ -7,8 +7,9 @@ public enum PreferenceGroup: String, CaseIterable, Sendable {
     switch self {
     case .account:
       [
-        .homeSort, .searchFilter, .communitySort, .replySort, .hideForYou, .hideRecommendedFollows,
-        .deduplicateHome, .hideAIPosts, .hidePaidPosts, .keepFollowedAI, .keepBookmarkedAI,
+        .homeSort, .followingOrder, .searchFilter, .communitySort, .replySort, .hideForYou,
+        .hideRecommendedFollows, .deduplicateHome, .hideAIPosts, .hidePaidPosts, .keepFollowedAI,
+        .keepBookmarkedAI,
         .saveSearchHistory,
       ]
     case .appearance:

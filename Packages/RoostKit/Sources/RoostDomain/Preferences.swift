@@ -41,6 +41,9 @@ public enum SavedImageQuality: String, Sendable, CaseIterable, Codable {
   case auto, small, medium, large, original
 }
 public enum HomeTimelineSort: String, Sendable, CaseIterable, Codable { case ranked, latest }
+/// The order of Home's Following timeline (the accounts the reader follows): newest first, or the
+/// order X ranks the same posts in. Each order keeps its own posts, cursors and reading position.
+public enum FollowingTimelineOrder: String, Sendable, CaseIterable, Codable { case latest, popular }
 public enum SearchResultFilter: String, Sendable, CaseIterable, Codable {
   case top, latest, people, photos, videos, lists
 }
@@ -161,7 +164,7 @@ public struct PreferenceDescriptor: Sendable {
 }
 
 public enum PreferenceKey: String, Sendable, CaseIterable, Codable {
-  case appearance, textSize, imageQuality, homeSort, searchFilter, communitySort
+  case appearance, textSize, imageQuality, homeSort, followingOrder, searchFilter, communitySort
   case topicExclusions, notificationViews, notificationMentionViews, timelineContentFilters
   case hideAIPosts, hidePaidPosts, keepFollowedAI, keepBookmarkedAI, saveSearchHistory
   case stripLinkTracking
@@ -292,6 +295,8 @@ public enum PreferenceKey: String, Sendable, CaseIterable, Codable {
       Preference(self, domain: .device, default: ReadingSwitch.off).erased
     case .homeSort:
       Preference(self, domain: .account, default: HomeTimelineSort.ranked).erased
+    case .followingOrder:
+      Preference(self, domain: .account, default: FollowingTimelineOrder.latest).erased
     case .searchFilter:
       Preference(self, domain: .account, default: SearchResultFilter.top).erased
     case .communitySort:

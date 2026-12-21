@@ -374,6 +374,7 @@ func preferenceTitle(_ key: RoostDomain.PreferenceKey) -> String {
   case .homeReselection: String(localized: "Tap Home again")
   case .homeChrome: String(localized: "Hide bars while reading feeds")
   case .homeSort: String(localized: "Default Home timeline")
+  case .followingOrder: String(localized: "Following order")
   case .searchFilter: String(localized: "Default search results")
   case .communitySort: String(localized: "Default community order")
   case .replySort: String(localized: "Default reply order")
@@ -486,6 +487,9 @@ func preferenceValue(_ key: RoostDomain.PreferenceKey, _ value: String) -> Strin
   if key == .textSize, value == "medium" { return String(localized: "Slightly larger") }
   if key == .textSize, value == "larger" { return String(localized: "Much larger") }
   if key == .homeSort, value == "latest" { return String(localized: "Following") }
+  if key == .followingOrder, value == "popular" {
+    return String(localized: "Popular (Following order)")
+  }
   if key == .textSize, value == "large" { return String(localized: "Larger") }
   if key == .textSize, value == "extraLarge" { return String(localized: "Largest") }
   if key == .postSendDelay, let delay = PostSendDelay(rawValue: value) {

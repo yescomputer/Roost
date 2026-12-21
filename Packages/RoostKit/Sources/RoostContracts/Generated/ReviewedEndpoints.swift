@@ -2770,5 +2770,21 @@ enum GeneratedEndpoints {
       requiredRoots: ["id_str", "translation"], resultPath: nil,
       digest: "84bc62038273a6e470c7f335838aac3c4db1e2e0b50f681c0525ed4fe9ca75b4",
       variablesJSON: nil, featuresJSON: nil, fieldTogglesJSON: nil),
+    .init(
+      id: "RWEB-001.web.2", contractID: "RWEB-001", operationName: "HomeLatestTimeline",
+      channel: .web, profileVersion: 2, operationID: "OQPHTgwczzp9RMAPt6BH9A", method: "POST",
+      url: "https://x.com/i/api/graphql/OQPHTgwczzp9RMAPt6BH9A/HomeLatestTimeline",
+      encoding: .postObject, response: .json, bearer: .webClient, transactionID: .omitted,
+      headers: [
+        "content-type": "application/json", "x-twitter-active-user": "yes",
+        "x-twitter-auth-type": "OAuth2Session", "x-twitter-client-language": "en",
+      ], requestVariables: ["cursor"], requestValues: [:], bodyFields: ["queryId"], query: [:],
+      requiredRoots: ["home"], resultPath: ["home", "home_timeline_urt"],
+      digest: "f0f8491f6d40f6eca108e52adea4fb689cc805c1b89d756628c4dd740f405374",
+      variablesJSON:
+        "{\"count\":20,\"enableRanking\":true,\"includePromotedContent\":true,\"requestContext\":\"launch\"}",
+      featuresJSON:
+        "{\"articles_preview_enabled\":true,\"c9s_tweet_anatomy_moderator_badge_enabled\":true,\"communities_web_enable_tweet_community_results_fetch\":true,\"content_disclosure_ai_generated_indicator_enabled\":true,\"content_disclosure_indicator_enabled\":true,\"creator_subscriptions_tweet_preview_api_enabled\":true,\"freedom_of_speech_not_reach_fetch_enabled\":true,\"graphql_is_translatable_rweb_tweet_is_translatable_enabled\":true,\"longform_notetweets_consumption_enabled\":true,\"longform_notetweets_inline_media_enabled\":false,\"longform_notetweets_rich_text_read_enabled\":true,\"post_ctas_fetch_enabled\":false,\"premium_content_api_read_enabled\":false,\"profile_label_improvements_pcf_label_in_post_enabled\":true,\"responsive_web_edit_tweet_api_enabled\":true,\"responsive_web_enhance_cards_enabled\":false,\"responsive_web_graphql_timeline_navigation_enabled\":true,\"responsive_web_grok_analysis_button_from_backend\":true,\"responsive_web_grok_analyze_button_fetch_trends_enabled\":false,\"responsive_web_grok_analyze_post_followups_enabled\":true,\"responsive_web_grok_annotations_enabled\":true,\"responsive_web_grok_community_note_auto_translation_is_enabled\":true,\"responsive_web_grok_image_annotation_enabled\":true,\"responsive_web_grok_imagine_annotation_enabled\":true,\"responsive_web_grok_share_attachment_enabled\":true,\"responsive_web_grok_show_grok_translated_post\":true,\"responsive_web_jetfuel_frame\":true,\"responsive_web_nested_quote_preview_enabled\":true,\"responsive_web_profile_redirect_enabled\":true,\"responsive_web_twitter_article_tweet_consumption_enabled\":true,\"rweb_cashtags_composer_attachment_enabled\":true,\"rweb_cashtags_enabled\":true,\"rweb_conversational_replies_downvote_enabled\":false,\"rweb_sports_post_context_enabled\":true,\"rweb_tipjar_consumption_enabled\":false,\"rweb_video_screen_enabled\":false,\"standardized_nudges_misinfo\":true,\"tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled\":true,\"verified_phone_label_enabled\":false,\"view_counts_everywhere_api_enabled\":true}",
+      fieldTogglesJSON: "{\"withPayments\":false}"),
   ]
 }

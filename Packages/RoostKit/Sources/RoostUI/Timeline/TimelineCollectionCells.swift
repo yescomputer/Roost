@@ -207,7 +207,7 @@
     }
 
     struct LocalSearchHeaderPayload {
-      let isBookmarks: Bool
+      let timeline: TimelineKind
       let matchingCount: Int
       let loadedCount: Int
     }
@@ -280,6 +280,7 @@
     case profileEmptySection(ProfileEmptySectionPayload)
     case emptyState(EmptyStatePayload)
     case appendContinuation(AppendContinuationPayload)
+    case loadedFilterStatus(LoadedPostFilterStatusPayload)
     case laterWindow(disabled: Bool)
     case postInteractionVisibility
   }
@@ -361,9 +362,12 @@
 
       case .localSearchHeader(let payload):
         Group {
-          if payload.isBookmarks {
+          if payload.timeline == .bookmarks {
             Text(
               "\(payload.matchingCount) of \(payload.loadedCount) loaded bookmarks")
+          } else if payload.timeline == .likes {
+            Text(
+              "\(payload.matchingCount) of \(payload.loadedCount) loaded liked posts")
           } else {
             Text(
               "\(payload.matchingCount) of \(payload.loadedCount) loaded community posts")
@@ -597,6 +601,11 @@
         .disabled(payload.disabled)
         .padding(.vertical, ReadingStyle.rowTop)
         .readingColumn()
+
+      case .loadedFilterStatus(let payload):
+        LoadedPostFilterStatusView(payload: payload, resume: dependencies.model.continueFilterScan)
+          .padding(.vertical, payload.empty ? 24 : ReadingStyle.rowTop)
+          .readingColumn()
 
       case .laterWindow(let disabled):
         // Centred at 44 pt with the same space around it as the earlier-window and next-page

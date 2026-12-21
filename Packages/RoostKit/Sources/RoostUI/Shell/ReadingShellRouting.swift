@@ -342,7 +342,7 @@
       case .history:
         ReadingHistoryView(account: account, store: features.reading.history)
       case .likes:
-        page(.likes, owner: account.id.userID)
+        LikedPostsPage(account: account, reading: features.reading)
       }
     }
     @ViewBuilder func destination(_ route: AppRoute) -> some View {
@@ -428,7 +428,7 @@
       case .readingHistory:
         ReadingHistoryView(account: account, store: features.reading.history)
       case .likedPosts:
-        page(.likes, owner: account.id.userID).navigationTitle("Liked posts")
+        LikedPostsPage(account: account, reading: features.reading).navigationTitle("Liked posts")
           .navigationBarTitleDisplayMode(.inline)
       case .communities:
         CommunitiesPage(account: account, reading: features.reading)

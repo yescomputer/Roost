@@ -5,8 +5,14 @@ import RoostIdentity
 /// Searches only the page projection already loaded from this account's cache or X. The
 /// source snapshot, remote query, cursors and unavailable/hidden content are not indexed.
 public nonisolated enum LoadedPostSearch {
+  /// The lists whose loaded posts can be searched and filtered on the device.
+  static func supports(_ timeline: TimelineKind) -> Bool {
+    timeline == .bookmarks || timeline == .community || timeline == .likes
+  }
+
   static func showsOriginalRows(for query: QueryIdentity) -> Bool {
-    query.timeline == .community || (query.timeline == .bookmarks && query.child == nil)
+    query.timeline == .community
+      || ((query.timeline == .bookmarks || query.timeline == .likes) && query.child == nil)
   }
 
   /// Keep only a reference in the per-post derived cache. Never retain a large article's
@@ -51,22 +57,22 @@ public nonisolated enum LoadedPostSearch {
   private static let posixLocale = Locale(identifier: "en_US_POSIX")
 
   public static func filter(_ rows: [TimelineEntryRow], text: String) -> [TimelineEntryRow] {
-    let terms = parseTerms(text)
-    guard !terms.isEmpty else { return rows }
-    return filterRows(rows, terms: terms) {}
+    let criteria = Criteria(text: text, media: .all, timeline: .community)
+    guard criteria.isActive else { return rows }
+    return filterRows(rows, criteria: criteria) {}
   }
 
   public static func hasMatch(in rows: [TimelineEntryRow], text: String) -> Bool {
-    let terms = parseTerms(text)
-    guard !terms.isEmpty else { return false }
+    let criteria = Criteria(text: text, media: .all, timeline: .community)
+    guard criteria.isActive else { return false }
     return rows.contains { row in
-      row.children.contains { matches($0, terms: terms) }
+      row.children.contains { matches($0, criteria: criteria) }
     }
   }
 
-  static func filter(_ rows: [TimelineEntryRow], terms: [Data]) throws -> [TimelineEntryRow] {
-    guard !terms.isEmpty else { return rows }
-    return try filterRows(rows, terms: terms) {
+  static func filter(_ rows: [TimelineEntryRow], criteria: Criteria) throws -> [TimelineEntryRow] {
+    guard criteria.isActive else { return rows }
+    return try filterRows(rows, criteria: criteria) {
       try Task.checkCancellation()
     }
   }
@@ -99,7 +105,7 @@ public nonisolated enum LoadedPostSearch {
   }
 
   private static func filterRows(
-    _ rows: [TimelineEntryRow], terms: [Data], beforePost: () throws -> Void
+    _ rows: [TimelineEntryRow], criteria: Criteria, beforePost: () throws -> Void
   ) rethrows -> [TimelineEntryRow] {
     var result: [TimelineEntryRow] = []
     result.reserveCapacity(rows.count)
@@ -107,7 +113,7 @@ public nonisolated enum LoadedPostSearch {
       try beforePost()
       if row.children.count == 1 {
         let child = row.children[0]
-        guard matches(child, terms: terms) else { continue }
+        guard matches(child, criteria: criteria) else { continue }
         if canReuseRow(row, singleChildID: child.id) {
           result.append(row)
         } else {
@@ -122,7 +128,7 @@ public nonisolated enum LoadedPostSearch {
       var children: [TimelineChildRow] = []
       for child in row.children {
         try beforePost()
-        if matches(child, terms: terms) {
+        if matches(child, criteria: criteria) {
           children.append(child)
         }
       }
@@ -143,12 +149,15 @@ public nonisolated enum LoadedPostSearch {
     return result
   }
 
-  private static func matches(_ child: TimelineChildRow, terms: [Data]) -> Bool {
-    guard case .post(let post) = child.content, post.available else { return false }
+  private static func matches(_ child: TimelineChildRow, criteria: Criteria) -> Bool {
+    guard case .post(let post) = child.content, post.available, criteria.matches(post) else {
+      return false
+    }
+    guard !criteria.terms.isEmpty else { return true }
     let document = post.loadedSearchDocument {
       Document(rawDocument(for: post))
     }
-    return document.matches(terms)
+    return document.matches(criteria.terms)
   }
 
   private static func rawDocument(for post: PostRowModel) -> String {

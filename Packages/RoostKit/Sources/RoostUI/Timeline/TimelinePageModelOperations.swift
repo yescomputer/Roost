@@ -87,8 +87,9 @@ extension TimelinePageModel {
         snapshot: snapshot, rawRows: rows, previousRows: self.rows,
         previousLocalRows: localSearchRows, previousState: state, newPostEntries: newPostEntries,
         noticeDismissed: sequence <= noticeDismissedThroughSequence,
-        options: projectionOptions, searchText: localSearchText,
-        feedKeywords: feedKeywords, replyKeywords: replyKeywords, hardLabor: hardLabor,
+        options: projectionOptions, searchText: localSearchText, searchMedia: localSearchMedia,
+        previousSearch: installedSearch, feedKeywords: feedKeywords, replyKeywords: replyKeywords,
+        hardLabor: hardLabor,
         previousRowVersions: rowVersions, previousLocalRowVersions: localRowVersions,
         previousLoadedPostCount: loadedLocalPostCount,
         includeExposure: exposure != nil,
@@ -218,6 +219,7 @@ extension TimelinePageModel {
       } == true
     rowVersions = presentation.rowVersions
     localRowVersions = presentation.localRowVersions
+    installedSearch = presentation.search
     if let previous = focalEntry, let next = presentation.focalEntry, previous != next {
       // Keep visibility and recorded anchor continuity when only the focal row's wire ID changed.
       if visible.remove(previous) != nil { visible.insert(next) }
@@ -312,9 +314,9 @@ extension TimelinePageModel {
   /// Typing changes only the local projection. It neither opens a query nor fetches a page.
   @discardableResult
   public func searchLoadedPosts(_ text: String) -> Task<Void, Never>? {
-    guard let input, [TimelineKind.bookmarks, .community].contains(input.timeline),
-      localSearchText != text
-    else { return nil }
+    guard let input, LoadedPostSearch.supports(input.timeline), localSearchText != text else {
+      return nil
+    }
     localSearchText = text
     if !isSearchingLoadedPosts { localSearchRowState.clear() }
     presentationInputRevision = UUID()
@@ -482,6 +484,7 @@ extension TimelinePageModel {
         if direction == .refresh { self?.retryShowsLatest = showLatest }
         // Direction-specific failure is emitted by the domain store.
         let failure = TimelineReader.failure(of: error)
+        if direction == .append { self?.appendFailure = (id, failure) }
         withoutPath = failure == .offline
         if self?.renderingID == token {
           self?.cooldown.record(error)

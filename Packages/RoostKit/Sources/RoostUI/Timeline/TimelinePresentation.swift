@@ -13,6 +13,9 @@ nonisolated struct TimelinePresentationInput: Sendable {
   let noticeDismissed: Bool
   let options: ReadingProjectionOptions
   let searchText: String
+  var searchMedia: LoadedPostMedia = .all
+  /// The criteria that produced `previousRows` from `previousLocalRows`, when they were filtered.
+  var previousSearch: LoadedPostSearch.Criteria? = nil
   var feedKeywords: KeywordMatcher = .empty
   var replyKeywords: KeywordMatcher = .empty
   var hardLabor: HardLaborHandleMatcher = .empty
@@ -65,6 +68,8 @@ nonisolated struct TimelinePresentation: Sendable {
   let localRowsChanged: Bool
   let stateChanged: Bool
   let localSearchRows: [TimelineEntryRow]
+  /// The criteria `rows` were filtered by; nil when they show the whole list.
+  let search: LoadedPostSearch.Criteria?
   let loadedPostCount: Int
   let matchingPostCount: Int
   let aliases: [String: String]
@@ -109,12 +114,21 @@ nonisolated struct TimelinePresentation: Sendable {
       query.timeline == .notifications ? NotificationGrouping(hardLabor.rows) : nil
     let projection = ReadingProjection(
       notifications?.rows ?? hardLabor.rows, options: input.options)
-    let localSearch = query.timeline == .bookmarks || query.timeline == .community
-    let searchTerms = localSearch ? LoadedPostSearch.parseTerms(input.searchText) : []
-    let filteredBySearch = !searchTerms.isEmpty
+    let localSearch = LoadedPostSearch.supports(query.timeline)
+    let criteria =
+      localSearch
+      ? LoadedPostSearch.Criteria(
+        text: input.searchText, media: input.searchMedia, timeline: query.timeline) : nil
+    let search = criteria?.isActive == true ? criteria : nil
+    let filteredBySearch = search != nil
     var rows =
-      filteredBySearch
-      ? try LoadedPostSearch.filter(projection.rows, terms: searchTerms) : projection.rows
+      if let search {
+        try LoadedPostSearch.filter(
+          projection.rows, criteria: search,
+          previous: input.previousSearch.map { (input.previousLocalRows, input.previousRows, $0) })
+      } else {
+        projection.rows
+      }
     var focalEntry: EntryIdentity?
     if query.timeline == .post {
       for index in rows.indices {
@@ -303,6 +317,7 @@ nonisolated struct TimelinePresentation: Sendable {
       localRowsChanged: localRowVersions.changed,
       stateChanged: input.stateKnownUnchanged ? false : state != input.previousState,
       localSearchRows: localRows,
+      search: search,
       loadedPostCount: loadedPostCount,
       matchingPostCount: matchingPostIDs.count,
       aliases: aliases,

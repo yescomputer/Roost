@@ -215,6 +215,13 @@ public final class TimelinePageModel {
   public internal(set) var cacheSaveResult: TimelineCacheSaveResult?
   public var cacheWriteFailed: Bool { cacheSaveResult == .oversized || cacheSaveResult == .failed }
   public internal(set) var localSearchText = ""
+  public internal(set) var localSearchMedia = LoadedPostMedia.all
+  /// The criteria of the installed `rows`, so an appended page is the only part filtered next.
+  @ObservationIgnored var installedSearch: LoadedPostSearch.Criteria?
+  /// Older pages read while a bookmarks or liked-posts filter finds nothing new.
+  let filterScan = LoadedPostFilterScan()
+  /// The last older-page read that failed, by job, for the filter's round to report.
+  @ObservationIgnored var appendFailure: (job: UUID, failure: TimelineFailure)?
   /// The unfiltered projection remains mounted while local search uses a separate result list.
   @ObservationIgnored var displayedLocalRows: [TimelineEntryRow] = []
   public var localSearchRows: [TimelineEntryRow] {
@@ -224,7 +231,7 @@ public final class TimelinePageModel {
   public internal(set) var loadedLocalPostCount = 0
   public internal(set) var matchingLocalPostCount = 0
   public var isSearchingLoadedPosts: Bool {
-    !localSearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    LoadedPostFilter(text: localSearchText, media: localSearchMedia).isActive
   }
   public internal(set) var focus = TimelineKeyboardFocus()
   public internal(set) var acceptedFilterRevision: UInt64?
@@ -437,6 +444,9 @@ public final class TimelinePageModel {
     prefetchedGaps = [:]
     projectedSnapshot = nil
     localSearchText = ""
+    localSearchMedia = .all
+    installedSearch = nil
+    filterScan.reset()
     rowState.clear()
     localSearchRowState.clear()
     withMutation(keyPath: \.localSearchRows) {
@@ -560,7 +570,7 @@ public final class TimelinePageModel {
       filterRevision == prepared.context.filterRevision,
       presentationInputRevision == prepared.context.presentationInputRevision,
       presentationRevision == prepared.context.presentationRevision,
-      localSearchText.isEmpty,
+      localSearchText.isEmpty, localSearchMedia == .all,
       noticeDismissedThroughSequence == 0,
       displayedRows.isEmpty,
       displayedState == nil

@@ -256,6 +256,6 @@ extension AppTab {
 
   /// Roots whose page puts tools of its own in the bar beside New post.
   nonisolated static func hasOwnBarTools(_ tab: AppTab) -> Bool {
-    tab == .communities || tab == .history
+    [.communities, .history, .bookmarks, .likes].contains(tab)
   }
 }

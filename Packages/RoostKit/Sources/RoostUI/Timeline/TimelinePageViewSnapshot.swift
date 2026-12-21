@@ -402,11 +402,11 @@ extension TimelinePageView {
         result.items.append(headerID)
         result.contents[headerID] = .localSearchHeader(
           .init(
-            isBookmarks: query.timeline == .bookmarks,
+            timeline: query.timeline,
             matchingCount: model.matchingLocalPostCount,
             loadedCount: model.loadedLocalPostCount))
         result.signatures[headerID] = .localSearchHeader(
-          isBookmarks: query.timeline == .bookmarks,
+          timeline: query.timeline,
           matchingCount: model.matchingLocalPostCount,
           loadedCount: model.loadedLocalPostCount)
       } else if !model.containsOwnerHeader {
@@ -481,6 +481,12 @@ extension TimelinePageView {
           default:
             break
           }
+        } else if pagePhase != .opening,
+          let status = loadedFilterStatus(isLocalSearch: isLocalSearch, empty: true)
+        {
+          result.items.append(.loadedFilterStatus)
+          result.contents[.loadedFilterStatus] = .loadedFilterStatus(status)
+          result.signatures[.loadedFilterStatus] = .loadedFilterStatus(status)
         } else {
           let id = TimelineListItemID.emptyState
           let refreshing =
@@ -754,7 +760,15 @@ extension TimelinePageView {
           titleKey: titleKey, systemImage: image)
       }
 
-      if hasRemoteContinuation {
+      if let status = loadedFilterStatus(isLocalSearch: isLocalSearch, empty: false) {
+        // A filtered list reads further back in rounds of its own instead of one page at a
+        // time; with no matches its status already stands in place of the list.
+        if !rows.isEmpty {
+          result.items.append(.loadedFilterStatus)
+          result.contents[.loadedFilterStatus] = .loadedFilterStatus(status)
+          result.signatures[.loadedFilterStatus] = .loadedFilterStatus(status)
+        }
+      } else if hasRemoteContinuation {
         let state = pageState?.loads[.append]
         let disabled = model.cooldown.waiting
         result.items.append(.appendContinuation)

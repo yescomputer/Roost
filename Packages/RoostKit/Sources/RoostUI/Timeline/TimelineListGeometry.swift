@@ -28,6 +28,7 @@ nonisolated enum TimelineListItemID: Hashable, Sendable {
   case profileEmptySection
   case emptyState
   case appendContinuation
+  case loadedFilterStatus
   case laterWindow
   case postInteractionVisibility
 

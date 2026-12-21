@@ -471,6 +471,8 @@
         return 200
       case .appendContinuation, .laterWindow:
         return 64
+      case .loadedFilterStatus:
+        return 120
       case .postInteractionVisibility:
         return 56
       case .articleBlock:

@@ -15,7 +15,7 @@
     case ownerHeader(token: AnyHashable?)
     case localSearchCommunityHeader(community: CommunitySummary)
     case communityLocalSearchControls
-    case localSearchHeader(isBookmarks: Bool, matchingCount: Int, loadedCount: Int)
+    case localSearchHeader(timeline: TimelineKind, matchingCount: Int, loadedCount: Int)
     case earlierWindowFallback(canReadEarlier: Bool, isLoading: Bool)
     case row(
       version: UUID,
@@ -57,6 +57,7 @@
       fillsAvailableHeight: Bool
     )
     case appendContinuation(state: DirectionLoadState?, disabled: Bool)
+    case loadedFilterStatus(LoadedPostFilterStatusPayload)
     case laterWindow(disabled: Bool)
     case postInteractionVisibility
   }
@@ -93,6 +94,7 @@
     let showsLoadedSearch: Bool
     let matchingLocalPostCount: Int
     let loadedLocalPostCount: Int
+    let filterScanPhase: LoadedPostFilterScan.Phase
     let containsOwnerHeader: Bool
     let hasOwnerHeader: Bool
     let ownerHeaderToken: AnyHashable?
@@ -160,6 +162,7 @@
       self.showsLoadedSearch = showsLoadedSearch
       self.matchingLocalPostCount = model.matchingLocalPostCount
       self.loadedLocalPostCount = model.loadedLocalPostCount
+      self.filterScanPhase = model.filterScan.phase
       self.containsOwnerHeader = model.containsOwnerHeader
       self.hasOwnerHeader = hasOwnerHeader
       self.ownerHeaderToken = ownerHeaderToken

@@ -9,6 +9,9 @@ struct BookmarksPage: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @FocusState private var searchFocused: Bool
   @State private var text = ""
+  /// An attachment kind filters the loaded bookmarks on the device. While one is chosen the
+  /// field filters them too, as it does liked posts; with all posts it searches X as before.
+  @State private var media = LoadedPostMedia.all
   @State private var search: BookmarkSearchModel
   init(account: AccountRef, reading: ReadingServices) {
     self.account = account
@@ -61,11 +64,13 @@ struct BookmarksPage: View {
         if search.source != .server {
           LocalRequestCooldownNotice(cooldown: search.cooldown, bar: true)
         }
+        LoadedPostMediaStatusBar(media: media) { media = .all }
         BookmarkSearchSourceBanner(
           source: search.source, cooldownWaiting: search.cooldown.waiting, retry: submit,
           searchAgain: searchOnXAgain)
       }
       .animation(ReadingStyle.motion(reduced: reduceMotion), value: search.source)
+      .animation(ReadingStyle.motion(reduced: reduceMotion), value: media)
     }
     .stackedTimelineNavigation(
       query: search.source == .server
@@ -73,21 +78,50 @@ struct BookmarksPage: View {
         : QueryIdentity(account: account.id, timeline: .bookmarks),
       account: account
     )
-    .searchable(text: $text, prompt: Text("Search bookmarks on X"))
+    .searchable(text: $text, prompt: searchPrompt)
     .searchFocused($searchFocused)
     .onSubmit(of: .search, submit)
     // Clearing the field keeps the submitted results while it is still being edited; leaving
     // the search (Cancel, or the field losing focus empty) returns to all bookmarks.
-    .onChange(of: text) { endSearchIfLeft() }
+    .onChange(of: text) {
+      if media == .all { endSearchIfLeft() } else { filterLoaded() }
+    }
     .onChange(of: searchFocused) { endSearchIfLeft() }
+    .onChange(of: media) { chooseMedia() }
+    // A page that opens again starts without a filter; the one chosen here still applies.
+    .onChange(of: search.library.phase) { filterLoaded() }
+    .toolbar {
+      ToolbarItem(placement: .primaryAction) { LoadedPostFilterMenu(media: $media) }
+    }
     .onChange(of: account) {
       text = ""
+      media = .all
       search.stop()
       if search.owner != account {
         search = BookmarkSearchModel(owner: account)
       }
     }
 
+  }
+  private var searchPrompt: Text {
+    media == .all ? Text("Search bookmarks on X") : Text("Search loaded bookmarks")
+  }
+  /// An X search and an attachment filter never show together: choosing a kind returns to the
+  /// loaded bookmarks and filters them by it and by the field's words; all posts ends the
+  /// filter and leaves the words in the field for a search on X.
+  private func chooseMedia() {
+    if media != .all, search.source != .library {
+      search.submit("", owner: account)
+    }
+    filterLoaded()
+  }
+  private func filterLoaded() {
+    if media != .all {
+      search.library.filterLoadedPosts(LoadedPostFilter(text: text, media: media))
+    } else if search.library.localSearchMedia != .all {
+      // Without a kind the field searches X, whose fallback filters loaded bookmarks itself.
+      search.library.filterLoadedPosts(LoadedPostFilter())
+    }
   }
   private func endSearchIfLeft() {
     if text.isEmpty && !searchFocused && !search.submitted.isEmpty {
@@ -96,6 +130,7 @@ struct BookmarksPage: View {
   }
   private func submit() {
     searchFocused = false
+    guard media == .all else { return }
     search.submit(text, owner: account)
   }
   private func searchOnXAgain() {

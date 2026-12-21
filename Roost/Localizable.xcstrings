@@ -221,6 +221,22 @@
         }
       }
     },
+    "%lld of %lld loaded liked posts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld of %lld loaded liked posts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在已载入的 %2$lld 条赞过的帖子中找到 %1$lld 条"
+          }
+        }
+      }
+    },
     "%lld of %lld posted": {
       "localizations": {
         "en": {
@@ -1513,6 +1529,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "包含全部词"
+          }
+        }
+      }
+    },
+    "All posts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All posts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部"
+          }
+        }
+      }
+    },
+    "All posts in this list have been read.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All posts in this list have been read."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已读完这个列表里的全部帖子。"
+          }
+        }
+      }
+    },
+    "All posts in this list have been read. Try other words or filters.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All posts in this list have been read. Try other words or filters."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已读完这个列表里的全部帖子。可以换个关键词或筛选条件。"
           }
         }
       }
@@ -8325,6 +8389,22 @@
         }
       }
     },
+    "Filter posts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter posts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "筛选帖子"
+          }
+        }
+      }
+    },
     "Filters and muting": {
       "localizations": {
         "en": {
@@ -10949,6 +11029,22 @@
         }
       }
     },
+    "Links": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接"
+          }
+        }
+      }
+    },
     "List": {
       "localizations": {
         "en": {
@@ -11873,6 +11969,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "可在时间线中展开长帖。帖子详情始终显示全文。"
+          }
+        }
+      }
+    },
+    "Look for older posts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look for older posts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续查找更早的帖子"
+          }
+        }
+      }
+    },
+    "Looking for older posts…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for older posts…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在查找更早的帖子…"
           }
         }
       }
@@ -13585,6 +13713,22 @@
         }
       }
     },
+    "No matches in loaded posts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matches in loaded posts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已载入的帖子中没有匹配项"
+          }
+        }
+      }
+    },
     "No matching bookmarks": {
       "localizations": {
         "en": {
@@ -13661,6 +13805,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有匹配的成员"
+          }
+        }
+      }
+    },
+    "No matching posts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching posts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有匹配的帖子"
           }
         }
       }
@@ -14685,6 +14845,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "更早的浏览历史"
+          }
+        }
+      }
+    },
+    "Older posts in this list may still match.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Older posts in this list may still match."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更早的帖子里可能还有匹配项。"
           }
         }
       }
@@ -22030,6 +22206,22 @@
         }
       }
     },
+    "Search loaded liked posts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search loaded liked posts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索已载入的赞过的帖子"
+          }
+        }
+      }
+    },
     "Search locations": {
       "localizations": {
         "en": {
@@ -23158,6 +23350,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在显示缓存"
+          }
+        }
+      }
+    },
+    "Showing posts with links.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showing posts with links."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只显示带链接的帖子。"
+          }
+        }
+      }
+    },
+    "Showing posts with photos.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showing posts with photos."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只显示带照片的帖子。"
+          }
+        }
+      }
+    },
+    "Showing posts with videos or GIFs.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Showing posts with videos or GIFs."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只显示带视频或 GIF 的帖子。"
           }
         }
       }
@@ -28498,6 +28738,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法载入账号"
+          }
+        }
+      }
+    },
+    "Unable to load older posts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to load older posts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取更早的帖子"
+          }
+        }
+      }
+    },
+    "Unable to load older posts.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to load older posts."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取更早的帖子。"
           }
         }
       }

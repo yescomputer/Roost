@@ -110,4 +110,60 @@ struct AuthorSearchTests {
     // Photos and videos stay apart rather than one media type standing for both.
     #expect(SearchResultFilter.photos.queryFilter != SearchResultFilter.videos.queryFilter)
   }
+
+  @Test func authorSearchShowsPlaceholderBeforeSubmitNormalIdleWhenRemovedAndResultsAfterSubmit() {
+    // Plain search starts on the ordinary idle page with global suggestions enabled on focus.
+    let plain = SearchModel()
+    #expect(
+      SearchPage.content(
+        unsupportedFilter: false, selection: plain.selection, author: plain.author) == .idle)
+    #expect(SearchPage.showsSuggestions(focused: true, author: plain.author))
+    #expect(!SearchPage.showsSuggestions(focused: false, author: plain.author))
+
+    // Opened from a profile: before any submit, shows the author placeholder rather than Explore,
+    // Discover or recent searches, even while typing keywords.
+    let model = SearchModel(author: river)
+    #expect(
+      SearchPage.content(
+        unsupportedFilter: false, selection: model.selection, author: model.author) == .authorIdle)
+    #expect(!SearchPage.showsSuggestions(focused: true, author: model.author))
+    model.update(text: "杭州", filter: nil, account: reader)
+    #expect(
+      SearchPage.content(
+        unsupportedFilter: false, selection: model.selection, author: model.author) == .authorIdle)
+
+    // Removing the author before submit restores the ordinary idle page and global suggestions.
+    model.removeAuthor(text: "杭州", filter: nil, account: reader)
+    #expect(
+      SearchPage.content(
+        unsupportedFilter: false, selection: model.selection, author: model.author) == .idle)
+    #expect(SearchPage.showsSuggestions(focused: true, author: model.author))
+
+    // Submitting with an author moves to the results page; removing the author after an
+    // empty-keyword ("Show all posts") search returns to the ordinary idle page.
+    let active = SearchModel(author: river)
+    active.submit(text: "杭州", filter: nil, account: reader)
+    #expect(
+      SearchPage.content(
+        unsupportedFilter: false, selection: active.selection, author: active.author) == .results)
+    active.removeAuthor(text: "杭州", filter: nil, account: reader)
+    #expect(
+      SearchPage.content(
+        unsupportedFilter: false, selection: active.selection, author: active.author) == .results)
+
+    let allPosts = SearchModel(author: river)
+    allPosts.submit(text: "", filter: nil, account: reader)
+    #expect(
+      SearchPage.content(
+        unsupportedFilter: false, selection: allPosts.selection, author: allPosts.author)
+        == .results)
+    allPosts.removeAuthor(text: "", filter: nil, account: reader)
+    #expect(
+      SearchPage.content(
+        unsupportedFilter: false, selection: allPosts.selection, author: allPosts.author) == .idle)
+
+    // An unsupported filter takes precedence even when an author is set.
+    #expect(
+      SearchPage.content(unsupportedFilter: true, selection: nil, author: river) == .unsupported)
+  }
 }

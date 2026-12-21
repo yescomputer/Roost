@@ -1,13 +1,70 @@
+import Foundation
+import RoostIdentity
+
+/// VoiceOver semantics for the composer remaining-character indicator.
+///
+/// When the posting account's limits can be opened, the control follows Roost's other valued
+/// buttons (`PostActionBar`, ALT badge, sort menus): its label names what activating it opens
+/// ("Account limits"), its value reports the remaining or over count, and its hint describes the
+/// action. When limits are unavailable or belong to another account, it stays read-only text with
+/// only the count as its label and no value or button hint.
+nonisolated struct ComposerRemainingCountAccessibility {
+  let isInteractive: Bool
+  let label: LocalizedStringResource
+  let value: LocalizedStringResource?
+  let hint: LocalizedStringResource?
+
+  static func resolve(
+    remaining: Int?,
+    opensLimits: Bool,
+    locale: Locale = .current,
+    bundle: LocalizedStringResource.BundleDescription = .main
+  ) -> Self {
+    let status = countText(remaining, locale: locale, bundle: bundle)
+    if opensLimits {
+      return Self(
+        isInteractive: true,
+        label: LocalizedStringResource("Account limits", locale: locale, bundle: bundle),
+        value: status,
+        hint: LocalizedStringResource("Shows account limits.", locale: locale, bundle: bundle))
+    }
+    return Self(isInteractive: false, label: status, value: nil, hint: nil)
+  }
+
+  static func countText(
+    _ remaining: Int?,
+    locale: Locale = .current,
+    bundle: LocalizedStringResource.BundleDescription = .main
+  ) -> LocalizedStringResource {
+    guard let remaining else {
+      return LocalizedStringResource("Counting characters", locale: locale, bundle: bundle)
+    }
+    if remaining >= 0 {
+      return LocalizedStringResource(
+        "\(remaining) characters left", locale: locale, bundle: bundle)
+    }
+    return LocalizedStringResource(
+      "\(-remaining) characters over", locale: locale, bundle: bundle)
+  }
+
+  @MainActor static func opensLimits(
+    owner: AccountRef, capabilities: ComposeCapabilitiesModel?
+  ) -> Bool {
+    guard let capabilities, capabilities.owner == owner, capabilities.isAvailable
+    else { return false }
+    return true
+  }
+}
+
 #if canImport(UIKit)
-  import RoostIdentity
   import RoostText
   import SwiftUI
 
   /// How much of a post's length is used, as one ring in an editor's tools: the ring fills as the
   /// text grows, in the secondary colour while there is room; within `warningThreshold` of the
   /// limit the number left shows beside it in orange, and past the limit the ring and the
-  /// (negative) number turn red. VoiceOver reads "n left" or "n over". Every editor shows the
-  /// count this way, in the same place in its tools.
+  /// (negative) number turn red. Every editor shows the count this way, in the same place in its
+  /// tools.
   struct ComposerRemainingCount: View {
     let remaining: Int?
     let identifier: String
@@ -16,6 +73,7 @@
     let owner: AccountRef
     @ScaledMetric(relativeTo: .caption) private var diameter: CGFloat = 20
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.locale) private var locale
     @Environment(\.readingServices.composeCapabilities) private var capabilities
     @State private var showsLimits = false
 
@@ -25,28 +83,38 @@
     /// The scene's limits model, only when it belongs to the editor's account: another
     /// account's read never shows here.
     private var limits: ComposeCapabilitiesModel? {
-      guard let capabilities, capabilities.owner == owner, capabilities.isAvailable
+      guard
+        ComposerRemainingCountAccessibility.opensLimits(
+          owner: owner, capabilities: capabilities)
       else { return nil }
       return capabilities
     }
 
     /// In an editor whose account can read its limits, the count opens them.
     var body: some View {
+      let spoken = ComposerRemainingCountAccessibility.resolve(
+        remaining: remaining, opensLimits: limits != nil, locale: locale)
       if let limits {
         Button {
           showsLimits = true
         } label: {
-          count.minimumTapTarget()
+          visual.minimumTapTarget()
         }
         .buttonStyle(.plain)
-        .accessibilityHint(Text("Shows this account's posting limits."))
+        .accessibilityLabel(Text(spoken.label))
+        .accessibilityValue(spoken.value.map(Text.init) ?? Text(verbatim: ""))
+        .accessibilityHint(spoken.hint.map(Text.init) ?? Text(verbatim: ""))
+        .accessibilityIdentifier(identifier)
         .sheet(isPresented: $showsLimits) { ComposeCapabilitiesPanel(model: limits) }
       } else {
-        count
+        visual
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Text(spoken.label))
+          .accessibilityIdentifier(identifier)
       }
     }
 
-    @ViewBuilder private var count: some View {
+    @ViewBuilder private var visual: some View {
       if let remaining {
         HStack(spacing: ReadingStyle.inlineGap) {
           if remaining <= Self.warningThreshold {
@@ -59,15 +127,10 @@
           ring(remaining)
         }
         .animation(ReadingStyle.motion(reduced: reduceMotion), value: remaining)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(remaining >= 0 ? Text("\(remaining) left") : Text("\(-remaining) over"))
-        .accessibilityIdentifier(identifier)
       } else {
         // Long text is still being measured: a spinner in the ring's place.
         ProgressView().controlSize(.small)
           .frame(width: diameter, height: diameter)
-          .accessibilityLabel("Counting characters")
-          .accessibilityIdentifier(identifier)
       }
     }
 

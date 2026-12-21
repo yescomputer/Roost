@@ -225,4 +225,197 @@ struct ComposeCapabilitiesModelTests {
     ownerless.refresh()
     #expect(!ownerless.isAvailable && ownerless.state == .neverRead)
   }
+
+  @Test func limitDurationsAndSizesFormatNaturallyInEnglishAndSimplifiedChinese() throws {
+    let catalog = try CompiledCatalogBundle()
+    let en = Locale(identifier: "en")
+    let zh = Locale(identifier: "zh-Hans")
+    let nbsp = "\u{00A0}"
+
+    let cases: [(seconds: Int64, en: String, zh: String)] = [
+      (140, "2\(nbsp)min 20\(nbsp)sec", "2\(nbsp)分 20\(nbsp)秒"),
+      (1_200, "20\(nbsp)min", "20\(nbsp)分钟"),
+      (600, "10\(nbsp)min", "10\(nbsp)分钟"),
+      (3_900, "1\(nbsp)hr 5\(nbsp)min", "1\(nbsp)小时 5\(nbsp)分"),
+      (59, "59\(nbsp)sec", "59\(nbsp)秒"),
+      (0, "0\(nbsp)sec", "0\(nbsp)秒"),
+      (3_600, "1\(nbsp)hr", "1\(nbsp)小时"),
+      (3_605, "1\(nbsp)hr 5\(nbsp)sec", "1\(nbsp)小时 5\(nbsp)秒"),
+      (3_661, "1\(nbsp)hr 1\(nbsp)min 1\(nbsp)sec", "1\(nbsp)小时 1\(nbsp)分 1\(nbsp)秒"),
+      (14_400, "4\(nbsp)hr", "4\(nbsp)小时"),
+    ]
+    for item in cases {
+      let enValue = String(
+        localized: ComposeLimitFormat.duration(
+          .seconds(item.seconds), locale: en, bundle: catalog.description))
+      let zhValue = String(
+        localized: ComposeLimitFormat.duration(
+          .seconds(item.seconds), locale: zh, bundle: catalog.description))
+      #expect(enValue == item.en, "en for \(item.seconds)s")
+      #expect(zhValue == item.zh, "zh-Hans for \(item.seconds)s")
+    }
+
+    // Character counts and decimal video sizes keep a space between number and unit in both locales.
+    for (count, expectedEn, expectedZh) in [
+      (1, "1\(nbsp)character", "1\(nbsp)个字符"),
+      (280, "280\(nbsp)characters", "280\(nbsp)个字符"),
+    ] {
+      #expect(
+        String(
+          localized: LocalizedStringResource(
+            "\(count) characters", locale: en, bundle: catalog.description)) == expectedEn)
+      #expect(
+        String(
+          localized: LocalizedStringResource(
+            "\(count) characters", locale: zh, bundle: catalog.description)) == expectedZh)
+    }
+    for (bytes, expected) in [
+      (Int64(512_000_000), "512 MB"),
+      (Int64(512) << 20, "536.9 MB"),
+      (Int64(1_024) << 20, "1.07 GB"),
+    ] {
+      #expect(ComposeLimitFormat.byteCount(bytes, locale: en) == expected)
+      #expect(ComposeLimitFormat.byteCount(bytes, locale: zh) == expected)
+    }
+  }
+
+  @Test func remainingCountAccessibilitySeparatesInteractiveButtonFromReadOnlyText() throws {
+    let catalog = try CompiledCatalogBundle()
+    let en = Locale(identifier: "en")
+    let zh = Locale(identifier: "zh-Hans")
+    let nbsp = "\u{00A0}"
+
+    func text(_ resource: LocalizedStringResource?) -> String? {
+      resource.map { String(localized: $0) }
+    }
+
+    // Interactive button: names the destination ("Account limits"), carries count in value, and
+    // provides the hint.
+    let enInteractive = ComposerRemainingCountAccessibility.resolve(
+      remaining: 280, opensLimits: true, locale: en, bundle: catalog.description)
+    #expect(enInteractive.isInteractive)
+    #expect(text(enInteractive.label) == "Account limits")
+    #expect(text(enInteractive.value) == "280\(nbsp)characters left")
+    #expect(text(enInteractive.hint) == "Shows account limits.")
+
+    let zhInteractive = ComposerRemainingCountAccessibility.resolve(
+      remaining: 280, opensLimits: true, locale: zh, bundle: catalog.description)
+    #expect(zhInteractive.isInteractive)
+    #expect(text(zhInteractive.label) == "账号权益")
+    #expect(text(zhInteractive.value) == "剩余 280\(nbsp)个字符")
+    #expect(text(zhInteractive.hint) == "显示账号权益。")
+
+    // Singular, zero, negative (over limit), and async counting states.
+    let enOneLeft = ComposerRemainingCountAccessibility.resolve(
+      remaining: 1, opensLimits: true, locale: en, bundle: catalog.description)
+    #expect(text(enOneLeft.value) == "1\(nbsp)character left")
+    let enZeroLeft = ComposerRemainingCountAccessibility.resolve(
+      remaining: 0, opensLimits: true, locale: en, bundle: catalog.description)
+    #expect(text(enZeroLeft.value) == "0\(nbsp)characters left")
+    let enOneOver = ComposerRemainingCountAccessibility.resolve(
+      remaining: -1, opensLimits: true, locale: en, bundle: catalog.description)
+    #expect(text(enOneOver.value) == "1\(nbsp)character over")
+    let zhOver = ComposerRemainingCountAccessibility.resolve(
+      remaining: -12, opensLimits: true, locale: zh, bundle: catalog.description)
+    #expect(text(zhOver.label) == "账号权益")
+    #expect(text(zhOver.value) == "超出 12\(nbsp)个字符")
+    #expect(text(zhOver.hint) == "显示账号权益。")
+    let zhCounting = ComposerRemainingCountAccessibility.resolve(
+      remaining: nil, opensLimits: true, locale: zh, bundle: catalog.description)
+    #expect(text(zhCounting.value) == "正在统计字数")
+
+    // Read-only state (mismatched account or unavailable): count is the label, no value or hint.
+    let zhReadOnly = ComposerRemainingCountAccessibility.resolve(
+      remaining: 280, opensLimits: false, locale: zh, bundle: catalog.description)
+    #expect(!zhReadOnly.isInteractive)
+    #expect(text(zhReadOnly.label) == "剩余 280\(nbsp)个字符")
+    #expect(zhReadOnly.value == nil)
+    #expect(zhReadOnly.hint == nil)
+
+    let enReadOnlyOver = ComposerRemainingCountAccessibility.resolve(
+      remaining: -5, opensLimits: false, locale: en, bundle: catalog.description)
+    #expect(!enReadOnlyOver.isInteractive)
+    #expect(text(enReadOnlyOver.label) == "5\(nbsp)characters over")
+    #expect(enReadOnlyOver.value == nil)
+    #expect(enReadOnlyOver.hint == nil)
+
+    // Interactivity gating matches account owner and availability.
+    let matching = ComposeCapabilitiesModel(source: ScriptedLimitsReader(), owner: owner)
+    let foreign = ComposeCapabilitiesModel(source: ScriptedLimitsReader(), owner: other)
+    let unavailable = ComposeCapabilitiesModel(source: nil, owner: owner)
+    #expect(ComposerRemainingCountAccessibility.opensLimits(owner: owner, capabilities: matching))
+    #expect(!ComposerRemainingCountAccessibility.opensLimits(owner: owner, capabilities: foreign))
+    #expect(
+      !ComposerRemainingCountAccessibility.opensLimits(owner: owner, capabilities: unavailable))
+    #expect(!ComposerRemainingCountAccessibility.opensLimits(owner: owner, capabilities: nil))
+    matching.invalidate()
+    #expect(!ComposerRemainingCountAccessibility.opensLimits(owner: owner, capabilities: matching))
+  }
+}
+
+/// Compiles `Roost/Localizable.xcstrings` into a temporary `.bundle` so host tests exercise real
+/// `LocalizedStringResource` lookups for both `en` and `zh-Hans`, including plural variations.
+private final class CompiledCatalogBundle {
+  let url: URL
+  var description: LocalizedStringResource.BundleDescription { .atURL(url) }
+
+  init() throws {
+    let repoRoot = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+      .deletingLastPathComponent()
+    let catalogURL = repoRoot.appendingPathComponent("Roost/Localizable.xcstrings")
+    let raw = try Data(contentsOf: catalogURL)
+    let json = try JSONSerialization.jsonObject(with: raw) as? [String: Any]
+    let strings = json?["strings"] as? [String: Any] ?? [:]
+
+    url = FileManager.default.temporaryDirectory
+      .appendingPathComponent("roost-catalog-\(UUID().uuidString).bundle")
+    for language in ["en", "zh-Hans"] {
+      var plain: [String: String] = [:]
+      var plurals: [String: Any] = [:]
+      for (key, entryAny) in strings {
+        guard let entry = entryAny as? [String: Any],
+          let localizations = entry["localizations"] as? [String: Any],
+          let lang = localizations[language] as? [String: Any]
+        else { continue }
+        if let unit = lang["stringUnit"] as? [String: Any],
+          let value = unit["value"] as? String
+        {
+          plain[key] = value
+        } else if let variations = lang["variations"] as? [String: Any],
+          let plural = variations["plural"] as? [String: Any]
+        {
+          var rule: [String: String] = [
+            "NSStringFormatSpecTypeKey": "NSStringPluralRuleType",
+            "NSStringFormatValueTypeKey": "lld",
+          ]
+          for (form, formAny) in plural {
+            if let formDict = formAny as? [String: Any],
+              let unit = formDict["stringUnit"] as? [String: Any],
+              let value = unit["value"] as? String
+            {
+              rule[form] = value
+            }
+          }
+          plurals[key] = [
+            "NSStringLocalizedFormatKey": "%#@arg1@",
+            "arg1": rule,
+          ]
+        }
+      }
+      let lproj = url.appendingPathComponent("\(language).lproj")
+      try FileManager.default.createDirectory(at: lproj, withIntermediateDirectories: true)
+      try PropertyListSerialization.data(fromPropertyList: plain, format: .binary, options: 0)
+        .write(to: lproj.appendingPathComponent("Localizable.strings"))
+      if !plurals.isEmpty {
+        try PropertyListSerialization.data(fromPropertyList: plurals, format: .xml, options: 0)
+          .write(to: lproj.appendingPathComponent("Localizable.stringsdict"))
+      }
+    }
+  }
+
+  deinit { try? FileManager.default.removeItem(at: url) }
 }

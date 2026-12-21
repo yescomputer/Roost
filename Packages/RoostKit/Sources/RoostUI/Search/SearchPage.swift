@@ -88,13 +88,27 @@ struct SearchPage: View {
     searchPresented || searchFocused || !text.isEmpty || model.selection != nil
       || unsupportedFilter || initialQuery != nil || model.author != nil
   }
-  private nonisolated enum Content: Equatable { case unsupported, results, idle }
+  nonisolated enum Content: Equatable { case unsupported, results, authorIdle, idle }
   /// Which page the search shows. Results fade in over the idle page, without a movement of
   /// their own that would race the system field's. They leave at once (`endSearch`): results
   /// still leaving would be taken back by a search chosen again in that moment, at the place
   /// they were read to, with the field folded away (ba690600).
+  nonisolated static func content(
+    unsupportedFilter: Bool, selection: SearchSelection?, author: SearchAuthor?
+  ) -> Content {
+    if unsupportedFilter { return .unsupported }
+    if selection != nil { return .results }
+    return author != nil ? .authorIdle : .idle
+  }
+  /// Global suggestions and recent searches belong to whole-X search; while limited to one
+  /// author, they stay hidden so they do not cover the author placeholder or mix global queries
+  /// into the author's scope.
+  nonisolated static func showsSuggestions(focused: Bool, author: SearchAuthor?) -> Bool {
+    focused && author == nil
+  }
   private var content: Content {
-    unsupportedFilter ? .unsupported : model.selection != nil ? .results : .idle
+    Self.content(
+      unsupportedFilter: unsupportedFilter, selection: model.selection, author: model.author)
   }
   static func contentAnimation(showingResults: Bool) -> Animation? {
     showingResults ? ReadingStyle.fade : nil
@@ -107,266 +121,272 @@ struct SearchPage: View {
     withTransaction(transaction, changes)
   }
   var body: some View {
-    Group {
-      if unsupportedFilter {
-        ContentUnavailableView {
-          Label("Search filter unavailable", systemImage: "slider.horizontal.3")
-        } description: {
-          Text("Choose a filter above or open this search on X.")
-        } actions: {
-          Button("Use Top results") {
-            unsupportedFilter = false
-            filter = .top
-            model.submit(text: text, filter: filter.queryFilter, account: account)
-          }
-          .emptyStateAction()
-          if let url = externalSearch {
-            Link("Open on X", destination: url)
-              .failureRetryStyle()
-              .environment(\.openURL, OpenURLAction { _ in .systemAction })
-          }
-        }
-      } else if let selection = model.selection {
-        SearchResultsStack(
-          selection: selection, reader: reading.reader, images: reading.images,
-          environment: reading.network.environment, seen: reading.seen)
-      } else {
-        idlePage
-      }
-    }
-    .animation(Self.contentAnimation(showingResults: model.selection != nil), value: content)
-    // The six result types sit over the results as every page's segments do; when their titles
-    // do not fit, or at accessibility sizes, they become the same menu picker as elsewhere.
-    .pageSegments {
-      if let author = model.author {
-        SearchAuthorScope(
-          author: author, owner: account, images: reading.images,
-          environment: reading.network.environment, remove: removeAuthor,
-          showAll: showAllPosts
-        )
-        .transition(.opacity)
-      }
-      if showsFilters {
-        picker.categoryPickerStyle()
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .readingColumn()
-          .accessibilityIdentifier("search-filter")
+    pageContent
+      .animation(Self.contentAnimation(showingResults: model.selection != nil), value: content)
+      // The six result types sit over the results as every page's segments do; when their titles
+      // do not fit, or at accessibility sizes, they become the same menu picker as elsewhere.
+      .pageSegments {
+        if let author = model.author {
+          SearchAuthorScope(
+            author: author, owner: account, images: reading.images,
+            environment: reading.network.environment, remove: removeAuthor,
+            showAll: showAllPosts
+          )
           .transition(.opacity)
-      }
-    }
-    // Opening the field brings the result types in and the page below makes room with them;
-    // ending the search takes them away the same way.
-    .animation(ReadingStyle.motion(reduced: reduceMotion), value: showsFilters)
-    .animation(ReadingStyle.motion(reduced: reduceMotion), value: model.author)
-    .stackedTimelineNavigation(
-      query: unsupportedFilter ? nil : model.selection?.query, account: account
-    )
-    .searchable(
-      text: $text, isPresented: $searchPresented,
-      placement: Self.fieldPlacement(showingResults: model.selection != nil),
-      prompt: "Search"
-    )
-    .toolbar {
-      // The field names the submitted query, so ending the search sits in the bar instead of
-      // a row of its own above the results: the system close mark, where a sheet's close
-      // goes, so no title capsule crowds the account picture or pushes the title aside.
-      if model.selection != nil, !unsupportedFilter, initialQuery == nil, initialAuthor == nil {
-        ToolbarItem(placement: Self.endSearchPlacement) {
-          // Not a confirming or composing action, so not the accent (D32).
-          Button(role: .close, action: endSearch).secondaryToolbarTool()
-            .accessibilityLabel(Text("End search"))
-            .accessibilityIdentifier("search-end")
+        }
+        if showsFilters {
+          picker.categoryPickerStyle()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .readingColumn()
+            .accessibilityIdentifier("search-filter")
+            .transition(.opacity)
         }
       }
-      // Advanced search is a page action, in the bar where it stays reachable from the
-      // idle page too.
-      ToolbarItem(placement: Self.refinementPlacement) {
-        Button {
-          var draft =
-            lastRefinedText == text
-            ? refinement
-            : SearchRefinement(term: text.isEmpty ? model.selection?.keywords ?? "" : text)
-          // The author moves into the form's own field, where it can be changed like the rest.
-          if let author = model.author { draft.author = author.username }
-          searchFocused = false
-          refinementSheet = RefinementSheet(draft: draft)
-        } label: {
-          Label("Advanced search", systemImage: "slider.horizontal.3")
+      // Opening the field brings the result types in and the page below makes room with them;
+      // ending the search takes them away the same way.
+      .animation(ReadingStyle.motion(reduced: reduceMotion), value: showsFilters)
+      .animation(ReadingStyle.motion(reduced: reduceMotion), value: model.author)
+      .stackedTimelineNavigation(
+        query: unsupportedFilter ? nil : model.selection?.query, account: account
+      )
+      .searchable(
+        text: $text, isPresented: $searchPresented,
+        placement: Self.fieldPlacement(showingResults: model.selection != nil),
+        prompt: "Search"
+      )
+      .toolbar {
+        // The field names the submitted query, so ending the search sits in the bar instead of
+        // a row of its own above the results: the system close mark, where a sheet's close
+        // goes, so no title capsule crowds the account picture or pushes the title aside.
+        if model.selection != nil, !unsupportedFilter, initialQuery == nil, initialAuthor == nil {
+          ToolbarItem(placement: Self.endSearchPlacement) {
+            // Not a confirming or composing action, so not the accent (D32).
+            Button(role: .close, action: endSearch).secondaryToolbarTool()
+              .accessibilityLabel(Text("End search"))
+              .accessibilityIdentifier("search-end")
+          }
         }
-        .secondaryToolbarTool()
-        .accessibilityIdentifier("search-refinements")
-      }
-    }
-    .sheet(item: $refinementSheet) { sheet in
-      SearchRefinementView(
-        draft: sheet.draft, owner: account, source: reading.searchLanguages,
-        languages: languages
-      ) { draft, query in
-        beginWithoutSavedFilter()
-        refinement = draft
-        lastRefinedText = query
-        text = query
-        unsupportedFilter = false
-        model.dropAuthor()
-        submit(query)
-        searchFocused = false
-        searchPresented = false
-      }
-    }
-    .searchFocused($searchFocused)
-    .scrollDismissesKeyboard(.interactively)
-    .searchSuggestions {
-      if searchFocused {
-        if exactUsername != nil || !suggestions.people.isEmpty || !suggestions.topics.isEmpty {
-          Section("Suggestions") {
-            if let username = exactUsername,
-              !suggestions.people.contains(where: { $0.username.lowercased() == username })
-            {
-              Button {
-                openUsername(username)
-              } label: {
-                Label {
-                  Text("Open @\(username)")
-                } icon: {
-                  suggestionIcon("person.crop.circle")
-                }
-                .foregroundStyle(.primary)
-              }
-              .accessibilityIdentifier("search-open-username")
-            }
-            ForEach(suggestedPeople) { person in
-              Button {
-                // Closing native suggestions can submit the field while navigation starts.
-                openingPerson = true
-                searchFocused = false
-                open(person)
-              } label: {
-                Label {
-                  VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
-                    Text(person.name).foregroundStyle(.primary)
-                    Text("@" + person.username).font(ReadingStyle.metadata)
-                      .foregroundStyle(.secondary)
-                  }
-                } icon: {
-                  ReadingAvatar(
-                    url: person.avatarURL, owner: account, images: reading.images,
-                    environment: reading.network.environment, diameter: ReadingStyle.smallAvatar)
-                }
-              }
-              .foregroundStyle(.primary)
-              .accessibilityIdentifier("search-suggestion-person-" + person.id.userID)
-            }
-            ForEach(suggestions.topics, id: \.self) { topic in
-              Button {
-                beginWithoutSavedFilter()
-                searchFocused = false
-                searchPresented = false
-                text = topic
-                submit(topic)
-              } label: {
-                Label {
-                  Text(topic)
-                } icon: {
-                  suggestionIcon("number")
-                }
-                .foregroundStyle(.primary)
-              }
-              .accessibilityIdentifier("search-suggestion-topic-" + topic)
-            }
-          }.tint(.primary)
-        }
-        ForEach(history.matches(text, current: filter)) { entry in
+        // Advanced search is a page action, in the bar where it stays reachable from the
+        // idle page too.
+        ToolbarItem(placement: Self.refinementPlacement) {
           Button {
-            choose(entry)
+            var draft =
+              lastRefinedText == text
+              ? refinement
+              : SearchRefinement(term: text.isEmpty ? model.selection?.keywords ?? "" : text)
+            // The author moves into the form's own field, where it can be changed like the rest.
+            if let author = model.author { draft.author = author.username }
+            searchFocused = false
+            refinementSheet = RefinementSheet(draft: draft)
           } label: {
-            HStack {
-              Label {
-                Text(entry.term)
-              } icon: {
-                suggestionIcon("clock")
+            Label("Advanced search", systemImage: "slider.horizontal.3")
+          }
+          .secondaryToolbarTool()
+          .accessibilityIdentifier("search-refinements")
+        }
+      }
+      .sheet(item: $refinementSheet) { sheet in
+        SearchRefinementView(
+          draft: sheet.draft, owner: account, source: reading.searchLanguages,
+          languages: languages
+        ) { draft, query in
+          beginWithoutSavedFilter()
+          refinement = draft
+          lastRefinedText = query
+          text = query
+          unsupportedFilter = false
+          model.dropAuthor()
+          submit(query)
+          searchFocused = false
+          searchPresented = false
+        }
+      }
+      .searchFocused($searchFocused)
+      .scrollDismissesKeyboard(.interactively)
+      .searchSuggestions {
+        if Self.showsSuggestions(focused: searchFocused, author: model.author) {
+          if exactUsername != nil || !suggestions.people.isEmpty || !suggestions.topics.isEmpty {
+            Section("Suggestions") {
+              if let username = exactUsername,
+                !suggestions.people.contains(where: { $0.username.lowercased() == username })
+              {
+                Button {
+                  openUsername(username)
+                } label: {
+                  Label {
+                    Text("Open @\(username)")
+                  } icon: {
+                    suggestionIcon("person.crop.circle")
+                  }
+                  .foregroundStyle(.primary)
+                }
+                .accessibilityIdentifier("search-open-username")
               }
-              Spacer()
-              Text(entry.filter.title).font(.caption).foregroundStyle(.secondary)
-            }
-          }.foregroundStyle(.primary)
+              ForEach(suggestedPeople) { person in
+                Button {
+                  // Closing native suggestions can submit the field while navigation starts.
+                  openingPerson = true
+                  searchFocused = false
+                  open(person)
+                } label: {
+                  Label {
+                    VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+                      Text(person.name).foregroundStyle(.primary)
+                      Text("@" + person.username).font(ReadingStyle.metadata)
+                        .foregroundStyle(.secondary)
+                    }
+                  } icon: {
+                    ReadingAvatar(
+                      url: person.avatarURL, owner: account, images: reading.images,
+                      environment: reading.network.environment, diameter: ReadingStyle.smallAvatar)
+                  }
+                }
+                .foregroundStyle(.primary)
+                .accessibilityIdentifier("search-suggestion-person-" + person.id.userID)
+              }
+              ForEach(suggestions.topics, id: \.self) { topic in
+                Button {
+                  beginWithoutSavedFilter()
+                  searchFocused = false
+                  searchPresented = false
+                  text = topic
+                  submit(topic)
+                } label: {
+                  Label {
+                    Text(topic)
+                  } icon: {
+                    suggestionIcon("number")
+                  }
+                  .foregroundStyle(.primary)
+                }
+                .accessibilityIdentifier("search-suggestion-topic-" + topic)
+              }
+            }.tint(.primary)
+          }
+          ForEach(history.matches(text, current: filter)) { entry in
+            Button {
+              choose(entry)
+            } label: {
+              HStack {
+                Label {
+                  Text(entry.term)
+                } icon: {
+                  suggestionIcon("clock")
+                }
+                Spacer()
+                Text(entry.filter.title).font(.caption).foregroundStyle(.secondary)
+              }
+            }.foregroundStyle(.primary)
+          }
+          if !history.entries.isEmpty {
+            Button("Clear search history", role: .destructive) { confirmingClear = true }
+              .accessibilityIdentifier("clear-search-history-suggestions")
+          }
         }
-        if !history.entries.isEmpty {
-          Button("Clear search history", role: .destructive) { confirmingClear = true }
-            .accessibilityIdentifier("clear-search-history-suggestions")
+      }
+      .onChange(of: text) {
+        // The field reports its own clearing on Cancel. Restoring inside that same update left
+        // the field blank above the kept results, so the restore waits for the update to finish.
+        // Only a cleared field with kept results can need it; typing spawns no task.
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, model.selection != nil {
+          Task { restoreCancelledInput() }
+        }
+        schedule()
+      }
+      .alert("Clear recent searches?", isPresented: $confirmingClear) {
+        Button("Clear search history", role: .destructive) {
+          withAnimation(ReadingStyle.motion(reduced: reduceMotion)) { history.clear() }
+        }
+        Button("Cancel", role: .cancel) {}
+      } message: {
+        Text("This removes this account’s recent searches from this device.")
+      }
+      .onChange(of: searchFocused) {
+        if searchFocused {
+          openingPerson = false
+          schedule()
+        } else {
+          suggestions.cancel()
+          Task { restoreCancelledInput() }
         }
       }
-    }
-    .onChange(of: text) {
-      // The field reports its own clearing on Cancel. Restoring inside that same update left
-      // the field blank above the kept results, so the restore waits for the update to finish.
-      // Only a cleared field with kept results can need it; typing spawns no task.
-      if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, model.selection != nil {
-        Task { restoreCancelledInput() }
+      .onChange(of: searchPresented) {
+        if !searchPresented {
+          suggestions.cancel()
+          Task { restoreCancelledInput() }
+        }
       }
-      schedule()
-    }
-    .alert("Clear recent searches?", isPresented: $confirmingClear) {
-      Button("Clear search history", role: .destructive) {
-        withAnimation(ReadingStyle.motion(reduced: reduceMotion)) { history.clear() }
+      .onChange(of: filter) {
+        unsupportedFilter = false
+        if initialized, let selection = model.selection, model.isSubmitted(text) {
+          if selection.query.child != filter.queryFilter { submit(text) }
+        } else {
+          schedule()
+        }
       }
-      Button("Cancel", role: .cancel) {}
-    } message: {
-      Text("This removes this account’s recent searches from this device.")
-    }
-    .onChange(of: searchFocused) {
-      if searchFocused {
+      .onChange(of: reading.preferences.accountState) { initialize() }
+      .onSubmit(of: .search) {
+        if !unsupportedFilter, !openingPerson {
+          beginWithoutSavedFilter()
+          submit(text)
+          searchFocused = false
+          searchPresented = false
+        }
+      }
+      .onAppear {
         openingPerson = false
-        schedule()
-      } else {
-        suggestions.cancel()
-        Task { restoreCancelledInput() }
+        // A search from a profile opens ready for its keywords, and asks X nothing until then.
+        if initialAuthor != nil, !openedField {
+          openedField = true
+          searchPresented = true
+          searchFocused = true
+        }
       }
-    }
-    .onChange(of: searchPresented) {
-      if !searchPresented {
-        suggestions.cancel()
-        Task { restoreCancelledInput() }
-      }
-    }
-    .onChange(of: filter) {
-      unsupportedFilter = false
-      if initialized, let selection = model.selection, model.isSubmitted(text) {
-        if selection.query.child != filter.queryFilter { submit(text) }
-      } else {
+      .task(id: account) {
+        model.bind(account)
+        if languages.owner != account { languages = SearchLanguagesModel(owner: account) }
+        history.reload()
+        initialize()
         schedule()
       }
+      .onChange(of: history.enabled) { history.reload() }
+      .onDisappear {
+        suggestions.cancel()
+      }
+      .accessibilityElement(children: .contain)
+      .accessibilityIdentifier("search-page")
+  }
+  @ViewBuilder private var pageContent: some View {
+    if unsupportedFilter {
+      unsupportedFilterView
+    } else if let selection = model.selection {
+      SearchResultsStack(
+        selection: selection, reader: reading.reader, images: reading.images,
+        environment: reading.network.environment, seen: reading.seen)
+    } else if let author = model.author {
+      SearchAuthorIdlePage(author: author)
+    } else {
+      idlePage
     }
-    .onChange(of: reading.preferences.accountState) { initialize() }
-    .onSubmit(of: .search) {
-      if !unsupportedFilter, !openingPerson {
-        beginWithoutSavedFilter()
-        submit(text)
-        searchFocused = false
-        searchPresented = false
+  }
+  private var unsupportedFilterView: some View {
+    ContentUnavailableView {
+      Label("Search filter unavailable", systemImage: "slider.horizontal.3")
+    } description: {
+      Text("Choose a filter above or open this search on X.")
+    } actions: {
+      Button("Use Top results") {
+        unsupportedFilter = false
+        filter = .top
+        model.submit(text: text, filter: filter.queryFilter, account: account)
+      }
+      .emptyStateAction()
+      if let url = externalSearch {
+        Link("Open on X", destination: url)
+          .failureRetryStyle()
+          .environment(\.openURL, OpenURLAction { _ in .systemAction })
       }
     }
-    .onAppear {
-      openingPerson = false
-      // A search from a profile opens ready for its keywords, and asks X nothing until then.
-      if initialAuthor != nil, !openedField {
-        openedField = true
-        searchPresented = true
-        searchFocused = true
-      }
-    }
-    .task(id: account) {
-      model.bind(account)
-      if languages.owner != account { languages = SearchLanguagesModel(owner: account) }
-      history.reload()
-      initialize()
-      schedule()
-    }
-    .onChange(of: history.enabled) { history.reload() }
-    .onDisappear {
-      suggestions.cancel()
-    }
-    .accessibilityElement(children: .contain)
-    .accessibilityIdentifier("search-page")
   }
   /// Before a search, the page offers Explore and the discovery directories, then this
   /// device's recent searches.
@@ -430,6 +450,8 @@ struct SearchPage: View {
     }
     if searched, let selection = model.selection {
       history.record(selection.query.filter, filter: filter)
+    } else {
+      schedule()
     }
   }
   /// The result types a search can show. People and lists are not posts, so a search limited
@@ -467,7 +489,7 @@ struct SearchPage: View {
   private func schedule() {
     guard initialized, !unsupportedFilter else { return }
     model.update(text: text, filter: filter.queryFilter, account: account)
-    if searchFocused {
+    if Self.showsSuggestions(focused: searchFocused, author: model.author) {
       suggestions.update(text: text, account: account, source: reading.typeahead)
     } else {
       suggestions.cancel()

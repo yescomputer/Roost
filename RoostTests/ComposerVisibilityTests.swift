@@ -468,4 +468,66 @@ private actor ToggleFailThreadStore: ThreadDraftStoring {
     await model.move(IndexSet(integer: 0), to: 2)
     #expect(model.group.items.map(\.id).prefix(2) == [p1.id, p2.id])
   }
+
+  @Test func limitDurationFormatsFromCompiledAppCatalog() {
+    let nbsp = "\u{00A0}"
+    let en = Locale(identifier: "en")
+    let zh = Locale(identifier: "zh-Hans")
+    for (seconds, expectedEn, expectedZh): (Int64, String, String) in [
+      (140, "2\(nbsp)min 20\(nbsp)sec", "2\(nbsp)分 20\(nbsp)秒"),
+      (1_200, "20\(nbsp)min", "20\(nbsp)分钟"),
+      (600, "10\(nbsp)min", "10\(nbsp)分钟"),
+      (3_900, "1\(nbsp)hr 5\(nbsp)min", "1\(nbsp)小时 5\(nbsp)分"),
+      (59, "59\(nbsp)sec", "59\(nbsp)秒"),
+    ] {
+      #expect(
+        String(localized: ComposeLimitFormat.duration(.seconds(seconds), locale: en)) == expectedEn)
+      #expect(
+        String(localized: ComposeLimitFormat.duration(.seconds(seconds), locale: zh)) == expectedZh)
+    }
+  }
+
+  @Test func remainingCountAccessibilityResolvesFromCompiledAppCatalog() {
+    let nbsp = "\u{00A0}"
+    let en = Locale(identifier: "en")
+    let zh = Locale(identifier: "zh-Hans")
+    func text(_ resource: LocalizedStringResource?) -> String? {
+      resource.map { String(localized: $0) }
+    }
+
+    let zhButton = ComposerRemainingCountAccessibility.resolve(
+      remaining: 280, opensLimits: true, locale: zh)
+    #expect(zhButton.isInteractive)
+    #expect(text(zhButton.label) == "账号权益")
+    #expect(text(zhButton.value) == "剩余 280\(nbsp)个字符")
+    #expect(text(zhButton.hint) == "显示账号权益。")
+
+    let zhOver = ComposerRemainingCountAccessibility.resolve(
+      remaining: -5, opensLimits: true, locale: zh)
+    #expect(text(zhOver.label) == "账号权益")
+    #expect(text(zhOver.value) == "超出 5\(nbsp)个字符")
+    #expect(text(zhOver.hint) == "显示账号权益。")
+
+    let enOneLeft = ComposerRemainingCountAccessibility.resolve(
+      remaining: 1, opensLimits: true, locale: en)
+    #expect(text(enOneLeft.label) == "Account limits")
+    #expect(text(enOneLeft.value) == "1\(nbsp)character left")
+    #expect(text(enOneLeft.hint) == "Shows account limits.")
+
+    let enCounting = ComposerRemainingCountAccessibility.resolve(
+      remaining: nil, opensLimits: true, locale: en)
+    #expect(text(enCounting.value) == "Counting characters")
+
+    let zhReadOnly = ComposerRemainingCountAccessibility.resolve(
+      remaining: 280, opensLimits: false, locale: zh)
+    #expect(!zhReadOnly.isInteractive)
+    #expect(text(zhReadOnly.label) == "剩余 280\(nbsp)个字符")
+    #expect(zhReadOnly.value == nil && zhReadOnly.hint == nil)
+
+    let enReadOnlyOver = ComposerRemainingCountAccessibility.resolve(
+      remaining: -3, opensLimits: false, locale: en)
+    #expect(!enReadOnlyOver.isInteractive)
+    #expect(text(enReadOnlyOver.label) == "3\(nbsp)characters over")
+    #expect(enReadOnlyOver.value == nil && enReadOnlyOver.hint == nil)
+  }
 }

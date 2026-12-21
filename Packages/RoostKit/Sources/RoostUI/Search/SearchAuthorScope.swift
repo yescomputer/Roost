@@ -61,3 +61,18 @@ struct SearchAuthorScope: View {
     .background(.fill.tertiary, in: Capsule())
   }
 }
+
+/// Shown before a search from a profile has been submitted, in place of the global Explore,
+/// Discover and recent searches page.
+struct SearchAuthorIdlePage: View {
+  let author: SearchAuthor
+
+  var body: some View {
+    PageState(
+      empty: Text("Search posts from @\(author.username)"),
+      systemImage: "magnifyingglass",
+      description: Text("Enter keywords, or show all of this account’s posts.")
+    )
+    .accessibilityIdentifier("search-author-idle")
+  }
+}

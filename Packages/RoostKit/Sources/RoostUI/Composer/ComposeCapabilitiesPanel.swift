@@ -1,5 +1,46 @@
+import Foundation
+
+/// Human-readable formatting for posting limits in `ComposeCapabilitiesPanel`. Video lengths use
+/// reviewed string-catalog keys rather than `Duration.UnitsFormatStyle` so Simplified Chinese keeps
+/// spaces between numbers and units and reads naturally ("20 分钟", "2 分 20 秒", "1 小时 5 分").
+nonisolated enum ComposeLimitFormat {
+  static func duration(
+    _ duration: Duration,
+    locale: Locale = .current,
+    bundle: LocalizedStringResource.BundleDescription = .main
+  ) -> LocalizedStringResource {
+    let total = max(0, duration.components.seconds)
+    let hours = total / 3_600
+    let minutes = (total % 3_600) / 60
+    let seconds = total % 60
+    switch (hours > 0, minutes > 0, seconds > 0) {
+    case (true, true, true):
+      return LocalizedStringResource(
+        "\(hours) hr \(minutes) min \(seconds) sec", locale: locale, bundle: bundle)
+    case (true, true, false):
+      return LocalizedStringResource(
+        "\(hours) hr \(minutes) min", locale: locale, bundle: bundle)
+    case (true, false, true):
+      return LocalizedStringResource(
+        "\(hours) hr \(seconds) sec", locale: locale, bundle: bundle)
+    case (true, false, false):
+      return LocalizedStringResource("\(hours) hr", locale: locale, bundle: bundle)
+    case (false, true, true):
+      return LocalizedStringResource(
+        "\(minutes) min \(seconds) sec", locale: locale, bundle: bundle)
+    case (false, true, false):
+      return LocalizedStringResource("\(minutes) min", locale: locale, bundle: bundle)
+    case (false, false, _):
+      return LocalizedStringResource("\(seconds) sec", locale: locale, bundle: bundle)
+    }
+  }
+
+  static func byteCount(_ bytes: Int64, locale: Locale = .current) -> String {
+    bytes.formatted(.byteCount(style: .file).locale(locale))
+  }
+}
+
 #if canImport(UIKit)
-  import Foundation
   import RoostDomain
   import RoostIdentity
   import RoostMedia
@@ -118,24 +159,23 @@
   }
 
   /// The three limits in one shape for both sections, so X's and Roost's read alike: characters
-  /// as a count, sizes and lengths in the system's units.
+  /// as a count, sizes in the system's decimal file units and lengths through the string catalog.
   private struct ComposeLimitRows: View {
     let characters: Int
     let videoBytes: Int64
     let videoDuration: Duration
     let identifier: String
+    @Environment(\.locale) private var locale
 
     var body: some View {
       LabeledContent("Character limit") { Text("\(characters) characters") }
         .accessibilityIdentifier("compose-capabilities-\(identifier)-characters")
       LabeledContent("Video size limit") {
-        Text(verbatim: videoBytes.formatted(.byteCount(style: .file)))
+        Text(verbatim: ComposeLimitFormat.byteCount(videoBytes, locale: locale))
       }
       .accessibilityIdentifier("compose-capabilities-\(identifier)-video-size")
       LabeledContent("Video length limit") {
-        Text(
-          verbatim: videoDuration.formatted(
-            .units(allowed: [.hours, .minutes, .seconds], width: .wide)))
+        Text(ComposeLimitFormat.duration(videoDuration, locale: locale))
       }
       .accessibilityIdentifier("compose-capabilities-\(identifier)-video-length")
     }

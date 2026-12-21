@@ -89,13 +89,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld character"
+                  "value": "%lld character"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld characters"
+                  "value": "%lld characters"
                 }
               }
             }
@@ -104,7 +104,63 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld 个字符"
+            "value": "%lld 个字符"
+          }
+        }
+      }
+    },
+    "%lld characters left": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld character left"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld characters left"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩余 %lld 个字符"
+          }
+        }
+      }
+    },
+    "%lld characters over": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld character over"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld characters over"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "超出 %lld 个字符"
           }
         }
       }
@@ -125,18 +181,66 @@
         }
       }
     },
-    "%lld left": {
+    "%lld hr": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld left"
+            "value": "%lld hr"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "剩余 %lld"
+            "value": "%lld 小时"
+          }
+        }
+      }
+    },
+    "%lld hr %lld min": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hr %lld min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 小时 %lld 分"
+          }
+        }
+      }
+    },
+    "%lld hr %lld min %lld sec": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hr %lld min %lld sec"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 小时 %lld 分 %lld 秒"
+          }
+        }
+      }
+    },
+    "%lld hr %lld sec": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hr %lld sec"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 小时 %lld 秒"
           }
         }
       }
@@ -153,6 +257,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld 人正在收听"
+          }
+        }
+      }
+    },
+    "%lld min": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 分钟"
+          }
+        }
+      }
+    },
+    "%lld min %lld sec": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min %lld sec"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 分 %lld 秒"
           }
         }
       }
@@ -281,22 +417,6 @@
         }
       }
     },
-    "%lld over": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld over"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "超出 %lld"
-          }
-        }
-      }
-    },
     "%lld people followed you": {
       "localizations": {
         "en": {
@@ -409,6 +529,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$lld 条帖子 · %2$lld 个条目"
+          }
+        }
+      }
+    },
+    "%lld sec": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld sec"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 秒"
           }
         }
       }
@@ -8029,6 +8165,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "请输入词语、短语或模式。"
+          }
+        }
+      }
+    },
+    "Enter keywords, or show all of this account’s posts.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter keywords, or show all of this account’s posts."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入关键词，或显示这个账号的全部帖子。"
           }
         }
       }
@@ -22474,6 +22626,22 @@
         }
       }
     },
+    "Search posts from @%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search posts from @%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索 @%@ 的帖子"
+          }
+        }
+      }
+    },
     "Search results unavailable": {
       "localizations": {
         "en": {
@@ -23606,18 +23774,18 @@
         }
       }
     },
-    "Shows this account's posting limits.": {
+    "Shows account limits.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shows this account's posting limits."
+            "value": "Shows account limits."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "显示此账号的发布上限。"
+            "value": "显示账号权益。"
           }
         }
       }
@@ -31205,7 +31373,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "X 计算字数时，大多数中文、日文、韩文字符和每个表情算 2 个字符，每个链接算 23 个字符。"
+            "value": "X 计算字数时，大多数中文、日文、韩文字符和每个表情算 2 个字符，每个链接算 23 个字符。"
           }
         }
       }

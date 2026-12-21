@@ -8853,6 +8853,22 @@
         }
       }
     },
+    "From @%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From @%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自 @%@"
+          }
+        }
+      }
+    },
     "From anyone": {
       "localizations": {
         "en": {
@@ -17358,6 +17374,22 @@
         }
       }
     },
+    "Posts from %@, @%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Posts from %@, @%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自 %1$@（@%2$@）的帖子"
+          }
+        }
+      }
+    },
     "Posts from accounts you follow will appear here. Find people in Search.": {
       "localizations": {
         "en": {
@@ -18986,6 +19018,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除所有投票照片？"
+          }
+        }
+      }
+    },
+    "Remove author": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove author"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除作者"
           }
         }
       }
@@ -22094,6 +22142,22 @@
         }
       }
     },
+    "Search this account’s posts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search this account’s posts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索此用户的帖子"
+          }
+        }
+      }
+    },
     "Search this community": {
       "localizations": {
         "en": {
@@ -22810,6 +22874,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "显示所有帖子类型"
+          }
+        }
+      }
+    },
+    "Show all posts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all posts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示全部帖子"
           }
         }
       }

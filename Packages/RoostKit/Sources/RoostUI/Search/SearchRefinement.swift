@@ -1,4 +1,5 @@
 public import Foundation
+import RoostDomain
 import Synchronization
 
 /// The advanced form accepts literal values. The ordinary search box does not use this builder.
@@ -58,11 +59,9 @@ public nonisolated struct SearchRefinement: Sendable, Equatable {
     }
     func accounts(_ text: String, prefix: String) throws -> String? {
       let values = try words(text).map { token in
-        // A leading @ is how people write a username; it is dropped as # is for hashtags.
-        let value = token.hasPrefix("@") ? String(token.dropFirst()) : token
-        guard value.range(of: #"^[A-Za-z0-9_]{1,15}$"#, options: .regularExpression) != nil else {
-          throw Validation.invalidAuthor
-        }
+        // A leading @ is how people write a username; it is dropped as # is for hashtags. The
+        // profile's author search checks its username the same way (`SearchAuthor`).
+        guard let value = SearchAuthor.username(token) else { throw Validation.invalidAuthor }
         return prefix + value
       }
       return group(values)

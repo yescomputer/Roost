@@ -354,8 +354,8 @@
         .readingHistory, .likedPosts, .communities, .community, .communityMembers, .communitySearch,
         .communityDiscovery, .topic, .customTimeline:
         Isolated { collectionDestination(route) }
-      case .search, .setting, .homeTimeline, .searchRoot, .notifications, .bookmarks, .drafts,
-        .settings, .messages, .conversation, .space, .broadcast:
+      case .search, .authorSearch, .setting, .homeTimeline, .searchRoot, .notifications,
+        .bookmarks, .drafts, .settings, .messages, .conversation, .space, .broadcast:
         Isolated { surfaceDestination(route) }
       }
     }
@@ -480,6 +480,9 @@
           account: account, reading: features.reading, initialQuery: text, initialFilter: filter
         )
         .navigationTitle("Search").navigationBarTitleDisplayMode(.inline)
+      case .authorSearch(let author):
+        SearchPage(account: account, reading: features.reading, initialAuthor: author)
+          .navigationTitle("Search").navigationBarTitleDisplayMode(.inline)
       case .setting(let page):
         SettingsPage(
           route: page, owner: account, settings: features.settings,

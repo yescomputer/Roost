@@ -365,7 +365,7 @@ private struct RecentSearchRow: View {
             .frame(width: ReadingStyle.smallAvatar)
         }
         Spacer(minLength: 0)
-        Text(entry.filter.recentSearchTitle).font(.caption).foregroundStyle(.secondary)
+        Text(entry.filter.title).font(.caption).foregroundStyle(.secondary)
           .padding(.horizontal, MediaBadgeMetrics.horizontalPadding)
           .padding(.vertical, ReadingStyle.lineGap)
           .background(.fill.tertiary, in: Capsule())
@@ -376,7 +376,8 @@ private struct RecentSearchRow: View {
 }
 
 extension SearchResultFilter {
-  var recentSearchTitle: LocalizedStringKey {
+  /// The result type's name, in the filter picker and beside a recent search.
+  var title: LocalizedStringKey {
     switch self {
     case .top: "Top"
     case .latest: "Latest"

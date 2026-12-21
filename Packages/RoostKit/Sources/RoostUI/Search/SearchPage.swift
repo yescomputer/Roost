@@ -14,12 +14,17 @@ struct SearchPage: View {
   let reading: ReadingServices
   private let initialQuery: String?
   private let initialFilter: String?
+  /// Opened from a profile: the search starts limited to this account's posts.
+  private let initialAuthor: SearchAuthor?
+  /// The field opens once, when a search from a profile first appears; coming back to the page
+  /// leaves it as the person left it.
+  @State private var openedField = false
   @Environment(\.openRoute) private var openRoute
   @State private var text: String
   @State private var filter: SearchResultFilter
   @State private var unsupportedFilter: Bool
   @State private var initialized = false
-  @State private var model = SearchModel()
+  @State private var model: SearchModel
   private var history: SearchHistoryModel { reading.searchHistory }
   @State private var confirmingClear = false
   @FocusState private var searchFocused: Bool
@@ -37,12 +42,14 @@ struct SearchPage: View {
   @State private var languages: SearchLanguagesModel
   init(
     account: AccountRef, reading: ReadingServices, initialQuery: String? = nil,
-    initialFilter: String? = nil
+    initialFilter: String? = nil, initialAuthor: SearchAuthor? = nil
   ) {
     self.account = account
     self.reading = reading
     self.initialQuery = initialQuery
     self.initialFilter = initialFilter
+    self.initialAuthor = initialAuthor
+    _model = State(initialValue: SearchModel(author: initialAuthor))
     _languages = State(initialValue: SearchLanguagesModel(owner: account))
     // A navigation destination seeds a new editable search session; later edits belong to this view.
     text = initialQuery ?? ""
@@ -79,7 +86,7 @@ struct SearchPage: View {
   /// exists, so the idle page's Explore is not read as filtered by them.
   private var showsFilters: Bool {
     searchPresented || searchFocused || !text.isEmpty || model.selection != nil
-      || unsupportedFilter || initialQuery != nil
+      || unsupportedFilter || initialQuery != nil || model.author != nil
   }
   private nonisolated enum Content: Equatable { case unsupported, results, idle }
   /// Which page the search shows. Results fade in over the idle page, without a movement of
@@ -131,6 +138,14 @@ struct SearchPage: View {
     // The six result types sit over the results as every page's segments do; when their titles
     // do not fit, or at accessibility sizes, they become the same menu picker as elsewhere.
     .pageSegments {
+      if let author = model.author {
+        SearchAuthorScope(
+          author: author, owner: account, images: reading.images,
+          environment: reading.network.environment, remove: removeAuthor,
+          showAll: showAllPosts
+        )
+        .transition(.opacity)
+      }
       if showsFilters {
         picker.categoryPickerStyle()
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -142,6 +157,7 @@ struct SearchPage: View {
     // Opening the field brings the result types in and the page below makes room with them;
     // ending the search takes them away the same way.
     .animation(ReadingStyle.motion(reduced: reduceMotion), value: showsFilters)
+    .animation(ReadingStyle.motion(reduced: reduceMotion), value: model.author)
     .stackedTimelineNavigation(
       query: unsupportedFilter ? nil : model.selection?.query, account: account
     )
@@ -154,7 +170,7 @@ struct SearchPage: View {
       // The field names the submitted query, so ending the search sits in the bar instead of
       // a row of its own above the results: the system close mark, where a sheet's close
       // goes, so no title capsule crowds the account picture or pushes the title aside.
-      if model.selection != nil, !unsupportedFilter, initialQuery == nil {
+      if model.selection != nil, !unsupportedFilter, initialQuery == nil, initialAuthor == nil {
         ToolbarItem(placement: Self.endSearchPlacement) {
           // Not a confirming or composing action, so not the accent (D32).
           Button(role: .close, action: endSearch).secondaryToolbarTool()
@@ -166,10 +182,12 @@ struct SearchPage: View {
       // idle page too.
       ToolbarItem(placement: Self.refinementPlacement) {
         Button {
-          let draft =
+          var draft =
             lastRefinedText == text
             ? refinement
-            : SearchRefinement(term: text.isEmpty ? model.selection?.query.filter ?? "" : text)
+            : SearchRefinement(term: text.isEmpty ? model.selection?.keywords ?? "" : text)
+          // The author moves into the form's own field, where it can be changed like the rest.
+          if let author = model.author { draft.author = author.username }
           searchFocused = false
           refinementSheet = RefinementSheet(draft: draft)
         } label: {
@@ -189,8 +207,8 @@ struct SearchPage: View {
         lastRefinedText = query
         text = query
         unsupportedFilter = false
-        model.submit(text: query, filter: filter.queryFilter, account: account)
-        history.record(query, filter: filter)
+        model.dropAuthor()
+        submit(query)
         searchFocused = false
         searchPresented = false
       }
@@ -244,8 +262,7 @@ struct SearchPage: View {
                 searchFocused = false
                 searchPresented = false
                 text = topic
-                model.submit(text: topic, filter: filter.queryFilter, account: account)
-                history.record(topic, filter: filter)
+                submit(topic)
               } label: {
                 Label {
                   Text(topic)
@@ -269,7 +286,7 @@ struct SearchPage: View {
                 suggestionIcon("clock")
               }
               Spacer()
-              Text(entry.filter.recentSearchTitle).font(.caption).foregroundStyle(.secondary)
+              Text(entry.filter.title).font(.caption).foregroundStyle(.secondary)
             }
           }.foregroundStyle(.primary)
         }
@@ -313,13 +330,8 @@ struct SearchPage: View {
     }
     .onChange(of: filter) {
       unsupportedFilter = false
-      if initialized, let selection = model.selection,
-        selection.query.filter == text.trimmingCharacters(in: .whitespacesAndNewlines)
-      {
-        if selection.query.child != filter.queryFilter {
-          model.submit(text: text, filter: filter.queryFilter, account: account)
-          history.record(text, filter: filter)
-        }
+      if initialized, let selection = model.selection, model.isSubmitted(text) {
+        if selection.query.child != filter.queryFilter { submit(text) }
       } else {
         schedule()
       }
@@ -328,13 +340,20 @@ struct SearchPage: View {
     .onSubmit(of: .search) {
       if !unsupportedFilter, !openingPerson {
         beginWithoutSavedFilter()
-        model.submit(text: text, filter: filter.queryFilter, account: account)
-        history.record(text, filter: filter)
+        submit(text)
         searchFocused = false
         searchPresented = false
       }
     }
-    .onAppear { openingPerson = false }
+    .onAppear {
+      openingPerson = false
+      // A search from a profile opens ready for its keywords, and asks X nothing until then.
+      if initialAuthor != nil, !openedField {
+        openedField = true
+        searchPresented = true
+        searchFocused = true
+      }
+    }
     .task(id: account) {
       model.bind(account)
       if languages.owner != account { languages = SearchLanguagesModel(owner: account) }
@@ -379,20 +398,50 @@ struct SearchPage: View {
     beginWithoutSavedFilter()
     unsupportedFilter = false
     text = entry.term
-    filter = entry.filter
-    model.submit(text: entry.term, filter: entry.filter.queryFilter, account: account)
-    history.record(entry.term, filter: entry.filter)
+    // A search limited to an author finds posts; people and lists keep the filter on screen.
+    if Self.filters(author: model.author).contains(entry.filter) { filter = entry.filter }
+    submit(entry.term)
     searchFocused = false
     searchPresented = false
   }
+  /// Submits `text` in the current scope and keeps it as a recent search: the query as sent,
+  /// author included, so choosing it again repeats the same search.
+  private func submit(_ text: String) {
+    model.submit(text: text, filter: filter.queryFilter, account: account)
+    if let selection = model.selection { history.record(selection.query.filter, filter: filter) }
+  }
+  /// The keyboard's Search key needs text; a search of all the author's posts needs none.
+  private var showAllPosts: (() -> Void)? {
+    guard text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !model.isSubmitted("")
+    else { return nil }
+    return searchAllPosts
+  }
+  private func searchAllPosts() {
+    beginWithoutSavedFilter()
+    text = ""
+    submit("")
+    searchFocused = false
+    searchPresented = false
+  }
+  private func removeAuthor() {
+    let searched = model.selection != nil
+    withAnimation(ReadingStyle.motion(reduced: reduceMotion)) {
+      model.removeAuthor(text: text, filter: filter.queryFilter, account: account)
+    }
+    if searched, let selection = model.selection {
+      history.record(selection.query.filter, filter: filter)
+    }
+  }
+  /// The result types a search can show. People and lists are not posts, so a search limited
+  /// to one author's posts leaves them out.
+  static func filters(author: SearchAuthor?) -> [SearchResultFilter] {
+    author == nil ? SearchResultFilter.allCases : [.top, .latest, .photos, .videos]
+  }
   private var picker: some View {
     Picker("Search filter", selection: $filter) {
-      Text("Top").tag(SearchResultFilter.top)
-      Text("Latest").tag(SearchResultFilter.latest)
-      Text("People").tag(SearchResultFilter.people)
-      Text("Photos").tag(SearchResultFilter.photos)
-      Text("Videos").tag(SearchResultFilter.videos)
-      Text("Lists").tag(SearchResultFilter.lists)
+      ForEach(Self.filters(author: model.author), id: \.self) { filter in
+        Text(filter.title).tag(filter)
+      }
     }
   }
   /// A search the person starts before the account's saved filter is read uses the filter on
@@ -402,7 +451,7 @@ struct SearchPage: View {
   }
   private func initialize() {
     guard !initialized else { return }
-    if initialQuery == nil {
+    if initialQuery == nil, initialAuthor == nil {
       guard reading.preferences.account == account,
         reading.preferences.accountState == .ready || reading.preferences.accountState == .failed
       else { return }
@@ -430,7 +479,7 @@ struct SearchPage: View {
     guard !searchFocused, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
       let selection = model.selection, selection.account == account
     else { return }
-    text = selection.query.filter
+    text = selection.keywords
     filter = Self.filter(selection.query.child) ?? .top
   }
   private var exactUsername: String? {

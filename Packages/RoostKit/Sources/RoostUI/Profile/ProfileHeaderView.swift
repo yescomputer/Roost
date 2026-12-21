@@ -290,6 +290,13 @@ struct ProfileHeaderView: View {
             .accessibilityIdentifier("profile-about-open")
           Divider()
         }
+        if let author = Self.searchAuthor(for: user), let openRoute {
+          Button("Search this account’s posts", systemImage: "magnifyingglass") {
+            openRoute.open(.authorSearch(author))
+          }
+          .accessibilityIdentifier("profile-search-posts")
+          Divider()
+        }
         if user.available, user.id.userID != owner.id.userID, openRoute != nil {
           listActions
           Divider()
@@ -304,6 +311,13 @@ struct ProfileHeaderView: View {
         }
       }
     }
+  }
+
+  /// The author a search of this account's posts is limited to. Without a username search
+  /// accepts, the profile offers no such search rather than one across all of X.
+  static func searchAuthor(for user: UserRowModel) -> SearchAuthor? {
+    guard user.available else { return nil }
+    return SearchAuthor(username: user.username, name: user.name, avatar: user.avatar)
   }
 
   private var hasMoreActions: Bool {

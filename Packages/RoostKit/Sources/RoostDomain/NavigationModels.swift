@@ -240,6 +240,8 @@ public enum AppRoute: Sendable, Hashable, Codable {
   /// One account-scoped custom timeline source created via interactive request sniffing.
   case customTimeline(UUID)
   case search(query: String, filter: String?)
+  /// A post search limited to one account's posts, opened from its profile.
+  case authorSearch(SearchAuthor)
   case explore, connectPeople
   case newsStory(String)
   /// The signed-in account's direct messages and XChat inbox.

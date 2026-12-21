@@ -1,8 +1,8 @@
-import Foundation
+package import Foundation
 
-enum ServerBackoff {
+package enum ServerBackoff {
   /// RFC 9110: delay-seconds or HTTP-date. Very large integer hints must not wrap or retry early.
-  static func delay(_ header: String?, receivedAt: Date) -> Duration? {
+  package static func delay(_ header: String?, receivedAt: Date) -> Duration? {
     guard let header else { return nil }
     let value = header.trimmingCharacters(in: .whitespaces)
     guard !value.isEmpty else { return nil }

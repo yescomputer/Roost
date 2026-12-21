@@ -18,7 +18,7 @@ nonisolated struct AutomaticTranslationSettings: Equatable, Sendable {
 
   @MainActor init?(
     _ preferences: PreferencesModel?, _ settings: TranslationSettingsModel?,
-    ahead: Bool = true
+    ahead: Bool = true, repliesOverride: Bool? = nil
   ) {
     guard let preferences, preferences.deviceState == .ready,
       preferences.automaticTranslation, !ahead || preferences.translateAhead,
@@ -28,7 +28,7 @@ nonisolated struct AutomaticTranslationSettings: Equatable, Sendable {
     let postsReady =
       settings?.isUsingCloudService != true || settings?.isActiveCloudServiceReadyForAuto == true
     timeline = postsReady && preferences.autoTranslateTimelinePosts
-    replies = postsReady && preferences.autoTranslateReplies
+    replies = postsReady && (repliesOverride ?? preferences.autoTranslateReplies)
     quotes = postsReady && preferences.autoTranslateQuotes
     articles = preferences.autoTranslateArticles && (settings?.articleServiceReady ?? true)
     guard timeline || replies || quotes || articles else { return nil }
@@ -40,8 +40,8 @@ nonisolated struct AutomaticTranslationSettings: Equatable, Sendable {
       configured: preferences.translationTargetLanguage,
       preferredLocalization: Bundle.main.preferredLocalizations.first)
     skipped = preferences.translationSkipLanguages
-    provider = settings?.activeProviderKey ?? Translation.xProvider
-    fingerprint = settings?.activeConfigurationFingerprint ?? "x-v1"
+    provider = config.effectiveProviderKey
+    fingerprint = config.effectiveConfigurationFingerprint
   }
 }
 
@@ -109,9 +109,16 @@ final class TimelineTranslationPrefetcher {
     preferences: PreferencesModel, settings: TranslationSettingsModel?,
     focal: FocalPostTranslation?, paragraphs: [ArticleTranslationPlan] = []
   ) async {
+    var batch = posts[...]
+    if let quota = settings?.quota, let provider = settings?.activeProviderKey,
+      Translation.isX(provider), let account = posts.first?.owner.id
+    {
+      let budget = await quota.budget(for: account, provider: provider)
+      batch = posts.prefix(budget.blockedUntil == nil ? budget.ahead : 0)
+    }
     let candidates =
-      paragraphs.map(Candidate.paragraph) + posts.map(Candidate.body)
-      + posts.filter { $0.quote != nil }.map(Candidate.quote)
+      paragraphs.map(Candidate.paragraph) + batch.map(Candidate.body)
+      + batch.filter { $0.quote != nil }.map(Candidate.quote)
     await withTaskGroup(of: Void.self) { group in
       var running = 0
       var seen: Set<TranslationCacheKey> = []
@@ -129,7 +136,7 @@ final class TimelineTranslationPrefetcher {
             focalTranslation: focal)
         case .quote(let post):
           request = await QuoteTranslationSnapshot.prefetchRequest(
-            post: post, preferences: preferences, settings: settings)
+            post: post, preferences: preferences, settings: settings, focal: focal)
         case .paragraph(let plan):
           request = await plan.request()
         }
@@ -145,16 +152,19 @@ final class TimelineTranslationPrefetcher {
 
 extension QuoteTranslationSnapshot {
   static func prefetchRequest(
-    post: PostRowModel, preferences: PreferencesModel, settings: TranslationSettingsModel?
+    post: PostRowModel, preferences: PreferencesModel, settings: TranslationSettingsModel?,
+    focal: FocalPostTranslation? = nil
   ) async -> PostTranslationRequest? {
     guard post.available, !post.readOnlyHistory, post.filtered == nil,
       preferences.translateAhead, preferences.autoTranslateQuotes,
+      post.allowsQuote(in: focal, preferences: preferences),
       let quote = post.quote, quote.available
     else { return nil }
     let model = PostTranslationModel()
     func input() -> PostTranslationInput {
       resolve(
         quote: quote, owner: post.owner, previewOnly: false, history: false,
+        reply: post.isTranslationReply(in: focal),
         preferences: preferences, translationSettings: settings, translation: model
       ).input
     }

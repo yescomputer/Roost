@@ -2756,5 +2756,19 @@ enum GeneratedEndpoints {
       query: [:], requiredRoots: [], resultPath: nil,
       digest: "6236bf9036c447a55b46162982e14f92d376de0a636f3d959a1683a876ade102",
       variablesJSON: "{}", featuresJSON: nil, fieldTogglesJSON: nil),
+    .init(
+      id: "RWEB-099.web.1", contractID: "RWEB-099", operationName: "TranslateTweet", channel: .web,
+      profileVersion: 1, operationID: nil, method: "GET",
+      url:
+        "https://x.com/i/api/1.1/strato/column/None/tweetId={post},destinationLanguage=Some({language}),translationSource=Some(X),feature=None,timeout=None,onlyCached=None/translation/service/translateTweet",
+      encoding: .getJSON, response: .json, bearer: .webClient, transactionID: .required,
+      headers: [
+        "accept": "application/json, text/plain, */*", "referer": "https://x.com/",
+        "x-twitter-active-user": "yes", "x-twitter-auth-type": "OAuth2Session",
+        "x-twitter-client-language": "en",
+      ], requestVariables: [], requestValues: [:], bodyFields: [], query: [:],
+      requiredRoots: ["id_str", "translation"], resultPath: nil,
+      digest: "84bc62038273a6e470c7f335838aac3c4db1e2e0b50f681c0525ed4fe9ca75b4",
+      variablesJSON: nil, featuresJSON: nil, fieldTogglesJSON: nil),
   ]
 }

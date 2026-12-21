@@ -198,6 +198,9 @@ extension ReadingAssemblyCore {
       countCacheEntries: { providerKey in
         await sharedTranslator.cachedEntryCount(providerKey: providerKey)
       })
+    if let live = xTranslator as? LivePostTranslator {
+      translationSettings.quota = live.quota
+    }
     settingsBox.model = translationSettings
     return SharedReadingResources(
       reader: reader,

@@ -223,7 +223,7 @@ public enum PreferenceKey: String, Sendable, CaseIterable, Codable {
     case .autoTranslateTimelinePosts, .autoTranslateArticles, .translateAhead:
       Preference(self, domain: .device, default: ReadingSwitch.on).erased
     case .autoTranslateReplies:
-      Preference(self, domain: .device, default: ReadingSwitch.on).erased
+      Preference(self, domain: .device, default: ReadingSwitch.off).erased
     case .autoTranslateQuotes:
       Preference(self, domain: .device, default: ReadingSwitch.on).erased
     case .mediaAutoplay:

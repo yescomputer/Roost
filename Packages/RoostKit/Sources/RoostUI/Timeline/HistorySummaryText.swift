@@ -21,8 +21,7 @@ nonisolated struct HistoryTranslationLookup: Equatable, Sendable {
     skipped = settings.skipped
     request = PostTranslationRequest(
       owner: account, post: entry.id, textRevision: Translation.revision(of: text),
-      target: settings.provider == Translation.xProvider
-        ? XPostTranslation.target(for: settings.target) : settings.target,
+      target: XPostTranslation.target(for: settings.target, provider: settings.provider),
       providerKey: settings.provider, configurationFingerprint: settings.fingerprint)
   }
 

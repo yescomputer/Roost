@@ -65,13 +65,11 @@ public struct ReviewedTranslationCatalog: Sendable {
   }
 }
 
-/// X's built-in translation (X-REST-32, D9): sent through the account's own request context,
-/// with the web client's token and a verified transaction ID, and only once the pipeline's gate
-/// allows the reviewed record. The result is bound to the text revision the page asked for.
+/// Both X services use the reviewed pipeline, the active account and separate budgets.
 public struct LivePostTranslator: PostTranslating {
   private let sender: LiveRequestSender
   private let catalog: ReviewedTranslationCatalog?
-  private let challenges: ChallengeCoordinator
+  package var quota = XTranslationQuota()
 
   /// `report` receives a value-free record of every attempt; the context's response observer
   /// (Debug probes only) receives each raw answer to make redacted fixtures from.
@@ -81,26 +79,114 @@ public struct LivePostTranslator: PostTranslating {
   ) {
     sender = context.sender
     self.catalog = catalog
-    self.challenges = context.challenges
   }
 
   public func translate(_ request: PostTranslationRequest) async throws(PostTranslationError)
     -> Translation
   {
-    guard let catalog, let browser = await sender.service.browserProfile(for: request.owner),
-      let profile = catalog.translation(browser: browser),
+    guard let catalog, Translation.isX(request.providerKey), request.sourceText == nil,
+      let browser = await sender.service.browserProfile(for: request.owner)
+    else { throw .unavailable }
+    try await quota.acquire(request)
+    let observation = Mutex<XTranslationObservation?>(nil)
+    let observe: @Sendable (NetworkResponse) -> Void = { response in
+      let sample = Self.observation(response)
+      observation.withLock { $0 = sample }
+    }
+    let value: Translation
+    do {
+      try Task.checkCancellation()
+      if request.providerKey == Translation.stratoProvider {
+        value = try await strato(request, browser: browser, observe: observe)
+      } else if let profile = catalog.translation(browser: browser),
+        sender.permits(
+          profile.endpoint, bearer: profile.bearer, transactionIDs: profile.transactionIDs)
+      {
+        value = try await send(request, profile: profile, browser: browser, observe: observe)
+      } else {
+        throw PostTranslationError.unavailable
+      }
+    } catch {
+      let sample = observation.withLock { $0 }
+      let until = await quota.release(request, budget: sample)
+      if let until { throw .cooldown(until: until) }
+      throw (error as? PostTranslationError) ?? .failed
+    }
+    let sample = observation.withLock { $0 }
+    let until = await quota.release(request, budget: sample)
+    if sample?.limited == true, let until { throw .cooldown(until: until) }
+    return value
+  }
+
+  static func observation(_ response: NetworkResponse) -> XTranslationObservation {
+    let headers = response.headers
+    let now = response.responseReceivedAt ?? Date()
+    let reset = headers["x-rate-limit-reset"].flatMap(Int64.init).map {
+      Date(timeIntervalSince1970: Double($0))
+    }
+    let retry = ServerBackoff.delay(headers["retry-after"], receivedAt: now).map {
+      now.addingTimeInterval(Double($0.components.seconds))
+    }
+    return XTranslationObservation(
+      limit: headers["x-rate-limit-limit"].flatMap(Int.init),
+      remaining: headers["x-rate-limit-remaining"].flatMap(Int.init),
+      reset: reset, retry: retry, limited: response.status == 429 || rateLimited(response.body),
+      received: now)
+  }
+
+  private static func rateLimited(_ body: Data) -> Bool {
+    func containsLimit(_ data: Data) -> Bool {
+      guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+      else { return false }
+      let errors = object["errors"] as? [[String: Any]] ?? []
+      let error = object["error"] as? [String: Any] ?? object
+      return (errors + [error]).contains {
+        $0["code"] as? Int == 88 || $0["code"] as? String == "88"
+      }
+    }
+    guard body.range(of: Data("88".utf8)) != nil else { return false }
+    return containsLimit(body) || body.split(separator: 10).contains { containsLimit(Data($0)) }
+  }
+
+  private func strato(
+    _ request: PostTranslationRequest, browser: BrowserProfile,
+    observe: @escaping @Sendable (NetworkResponse) -> Void
+  ) async throws -> Translation {
+    guard let record = EndpointRegistry.bundled.reviewed(.rweb099Web1)
+    else { throw PostTranslationError.unavailable }
+    let url = try record.translationURL(post: request.post.postID, language: request.target)
+    let profile = try ReviewedTypeaheadCatalog.make(record, url: url, browser: browser)
+    guard
       sender.permits(
         profile.endpoint, bearer: profile.bearer, transactionIDs: profile.transactionIDs)
-    else { throw .unavailable }
-    do {
-      return try await send(request, profile: profile, browser: browser)
-    } catch {
-      throw .failed
-    }
+    else { throw PostTranslationError.unavailable }
+    let characters = Mutex(0)
+    return try await sender.send(
+      profile.endpoint, bearer: profile.bearer, transactionIDs: profile.transactionIDs,
+      owner: request.owner, browser: browser, challengePolicy: .recoverAndReplay,
+      observeHTTP: observe,
+      record: { failure, status in
+        sender.recordTranslation(
+          contractID: record.contractID, failure: failure, status: status,
+          characters: characters.withLock { $0 })
+      }, build: { URLRequest(url: url) },
+      decode: { envelope in
+        guard envelope.error.transportStatus == 200, envelope.error.serviceErrors.isEmpty,
+          let data = envelope.data?.objectValue,
+          data["id_str"]?.stringValue == request.post.postID,
+          let text = data["translation"]?.stringValue,
+          !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { throw TranslationDecodeError.unreadable }
+        characters.withLock { $0 = text.count }
+        return Translation(
+          sourceRevision: request.textRevision, text: text, detectedSource: nil,
+          provider: request.providerKey, providerDisplayName: "X · Strato")
+      })
   }
 
   private func send(
-    _ request: PostTranslationRequest, profile: TranslationRequestProfile, browser: BrowserProfile
+    _ request: PostTranslationRequest, profile: TranslationRequestProfile, browser: BrowserProfile,
+    observe: @escaping @Sendable (NetworkResponse) -> Void
   ) async throws -> Translation {
     let endpoint = profile.endpoint
     let body = try profile.body(request.post.postID, request.target)
@@ -111,6 +197,7 @@ public struct LivePostTranslator: PostTranslating {
     return try await sender.send(
       endpoint, bearer: profile.bearer, transactionIDs: profile.transactionIDs,
       owner: request.owner, browser: browser, challengePolicy: .recoverAndReplay,
+      observeHTTP: observe,
       record: { failure, status in
         record(failure: failure, status: status, characters: characters.withLock { $0 })
       },

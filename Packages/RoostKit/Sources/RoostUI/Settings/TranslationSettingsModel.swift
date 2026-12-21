@@ -14,6 +14,26 @@ public enum TranslationTestState: Sendable, Equatable {
 /// clearing. Plaintext API keys are never retained in observed state.
 @MainActor @Observable
 public final class TranslationSettingsModel {
+  private(set) var pause: XTranslationQuota.Pause?
+  @ObservationIgnored private var pauseTask: Task<Void, Never>?
+  package var quota: XTranslationQuota? {
+    didSet {
+      pauseTask?.cancel()
+      guard let pauses = quota?.pauses else { return }
+      pauseTask = Task { [weak self] in
+        for await pause in pauses {
+          guard !Task.isCancelled else { return }
+          self?.pause = pause
+        }
+      }
+    }
+  }
+
+  func dismissPause(_ value: XTranslationQuota.Pause) {
+    if pause == value { pause = nil }
+  }
+
+  deinit { pauseTask?.cancel() }
   public private(set) var configuration: TranslationServiceConfiguration = .default
   /// Service IDs that currently have a non-empty API key saved in local Keychain.
   public private(set) var configuredKeyIDs: Set<UUID> = []
@@ -53,7 +73,7 @@ public final class TranslationSettingsModel {
   }
 
   public var isUsingCloudService: Bool {
-    configuration.selection != .x
+    configuration.automatic.isCloud
   }
 
   public var activeProviderKey: String {
@@ -65,7 +85,7 @@ public final class TranslationSettingsModel {
   }
 
   public var activeProviderDisplayName: String {
-    selectedService?.displayName ?? "X"
+    selectedService?.displayName ?? (configuration.automatic == .strato ? "X · Strato" : "X · Grok")
   }
 
   public func hasKey(for serviceID: UUID) -> Bool {
@@ -140,6 +160,8 @@ public final class TranslationSettingsModel {
     var counts: [String: Int] = [:]
     counts[RoostDomain.Translation.xProvider] = await countCacheEntries(
       RoostDomain.Translation.xProvider)
+    counts[RoostDomain.Translation.stratoProvider] = await countCacheEntries(
+      RoostDomain.Translation.stratoProvider)
     counts[RoostDomain.Translation.deviceArticleProvider] = await countCacheEntries(
       RoostDomain.Translation.deviceArticleProvider)
     for service in configuration.services {
@@ -149,6 +171,18 @@ public final class TranslationSettingsModel {
     totalCachedEntries = await countCacheEntries(nil)
   }
 
+  func select(_ value: TranslationServiceSelection, manual: Bool) async {
+    guard loadState == .ready, !saving else { return }
+    if case .cloud(let id) = value {
+      guard let service = configuration.services.first(where: { $0.id == id }),
+        service.isAuthorizedForCurrentDestination, service.isValidConfiguration, hasKey(for: id)
+      else { return }
+    }
+    var next = configuration
+    if manual { next.manual = value } else { next.automatic = value }
+    _ = await persist(next)
+  }
+
   /// Selects X or a configured cloud service for posts without automatic cross-provider fallback.
   @discardableResult
   public func select(_ selection: TranslationServiceSelection) async -> Bool {
@@ -156,7 +190,7 @@ public final class TranslationSettingsModel {
     if case .cloud(let id) = selection {
       guard next.services.contains(where: { $0.id == id }) else { return false }
     }
-    next.selection = selection
+    next.selectBoth(selection)
     return await persist(next)
   }
 
@@ -192,7 +226,7 @@ public final class TranslationSettingsModel {
         next.services.append(reconciled)
       }
       if selectAfterSave {
-        next.selection = .cloud(reconciled.id)
+        next.selectBoth(.cloud(reconciled.id))
       }
       try await configStore.save(next)
       configuration = next
@@ -222,7 +256,7 @@ public final class TranslationSettingsModel {
     var next = configuration
     next.services[index].authorizedDestination = destination
     if select {
-      next.selection = .cloud(serviceID)
+      next.selectBoth(.cloud(serviceID))
     }
     return await persist(next)
   }
@@ -255,6 +289,8 @@ public final class TranslationSettingsModel {
       if next.articleSelection == .cloud(serviceID) {
         next.articleSelection = .apple
       }
+      if next.automatic == .cloud(serviceID) { next.automatic = .strato }
+      if next.manual == .cloud(serviceID) { next.manual = .x }
       if next.selection == .cloud(serviceID) {
         next.selection = .x
       }

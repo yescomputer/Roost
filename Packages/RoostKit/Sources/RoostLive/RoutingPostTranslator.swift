@@ -44,7 +44,7 @@ public struct RoutingPostTranslator: PostTranslating {
     if request.isArticle {
       return try await articles.translate(request)
     }
-    if request.providerKey == Translation.xProvider {
+    if Translation.isX(request.providerKey) {
       guard request.sourceText == nil else { throw .unavailable }
       return try await xTranslator.translate(request, forceRefresh: forceRefresh)
     }

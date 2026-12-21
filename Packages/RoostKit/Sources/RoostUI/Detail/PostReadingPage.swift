@@ -10,6 +10,7 @@ struct PostReadingPage: View {
   @State private var sort: ReplySort
   /// The order shown came from the account's saved preference or the reader's own choice.
   @State private var sortSettled: Bool
+  @State private var replyOverride: Bool?
   @State private var translation = PostTranslationModel()
   init(post: PostIdentity, account: AccountRef, reading: ReadingServices, media: MediaRoute?) {
     self.post = post
@@ -43,9 +44,33 @@ struct PostReadingPage: View {
       account: account, reader: reading.reader, images: reading.images,
       environment: reading.network.environment, initialMedia: media, seen: reading.seen
     )
+    .toolbar {
+      if reading.preferences.automaticTranslation
+        && reading.preferences.translationDisplayMode != .original
+      {
+        ToolbarItem(placement: .primaryAction) {
+          Menu {
+            let enabled = replyOverride ?? reading.preferences.autoTranslateReplies
+            Button {
+              replyOverride = !enabled
+            } label: {
+              if enabled {
+                Label("Stop translating replies to this post", systemImage: "stop.circle")
+              } else {
+                Label("Translate replies to this post", systemImage: "translate")
+              }
+            }
+            .accessibilityIdentifier("post-translate-replies")
+          } label: {
+            Label("More", systemImage: "ellipsis")
+          }
+          .accessibilityIdentifier("post-reading-options")
+        }
+      }
+    }
     .transformEnvironment(\.postContext) {
       $0.focalPostTranslation = FocalPostTranslation(
-        owner: account, post: post, model: translation)
+        owner: account, post: post, model: translation, replies: replyOverride)
       $0.replyOrderControl = AnyView(replyOrder(current))
     }
   }

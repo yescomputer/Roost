@@ -255,6 +255,11 @@ public struct Translation: Sendable, Equatable, Codable {
   }
 
   public static let xProvider = "x"
+  package static let stratoProvider = "x-strato"
+
+  package static func isX(_ key: String) -> Bool {
+    key == xProvider || key == stratoProvider
+  }
   package static let deviceArticleProvider = "apple-article"
 }
 
@@ -266,6 +271,11 @@ public struct PostTranslationRequest: Sendable, Equatable {
   public let textRevision: String
   public let target: String
   public let sourceText: String?
+  package enum Priority: Int, Sendable {
+    case manual, visible, prefetch
+  }
+  package var priority: Priority = .manual
+  package var isReply = false
   package var isArticle = false
   package var articleSourceLanguage: String?
   public let providerKey: String
@@ -305,6 +315,7 @@ public enum PostTranslationError: Error, Sendable, Equatable {
   case endpointOrModel
   /// Provider reported quota exhaustion or rate limiting (HTTP 429/456/529).
   case quotaOrRateLimit
+  case cooldown(until: Date)
   /// Provider returned unreadable, empty, blocked, or oversized output.
   case invalidOutput
   /// Network, timeout, or upstream server failure.
@@ -337,6 +348,16 @@ extension PostTranslating {
 /// the lowercase target language. X answers with one JSON object per line: pieces of the
 /// translated text in order, then its entities.
 public enum XPostTranslation {
+  package static func target(for language: String, provider: String) -> String {
+    if provider == Translation.xProvider { return target(for: language) }
+    guard provider == Translation.stratoProvider else { return language }
+    switch language.lowercased() {
+    case "zh-hans", "zh-cn", "zh": return "zh-cn"
+    case "zh-hant", "zh-tw": return "zh-tw"
+    default: return language.lowercased()
+    }
+  }
+
   public static let contractID = "X-REST-32"
   public static let path = "/2/grok/translation.json"
   public static let contentType = "text/plain;charset=UTF-8"

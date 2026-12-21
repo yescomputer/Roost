@@ -1,10 +1,12 @@
 import Foundation
 import RoostDomain
+import RoostIdentity
 import SwiftUI
 
 struct TranslationSettingsView: View {
   let preferences: PreferencesModel
   let translation: TranslationSettingsModel
+  let owner: AccountRef
 
   @State private var editingService: TranslationEditorPresentation?
   @State private var pendingAuthorization: TranslationAuthorization?
@@ -15,6 +17,9 @@ struct TranslationSettingsView: View {
   var body: some View {
     ReadingForm {
       serviceSection
+      if let quota = translation.quota {
+        XQuotaSection(quota: quota, owner: owner)
+      }
       displayAndLanguageSection
       automaticSection
       cacheSection
@@ -55,11 +60,14 @@ struct TranslationSettingsView: View {
               .cloud(service.id), authorizing: service.normalizedDestination)
           }
         }
-      case .posts:
+      case .posts(let manual):
         Button("Allow and select") {
           Task {
-            await translation.authorizeService(
-              service.id, select: true, expectedDestination: service.normalizedDestination)
+            if await translation.authorizeService(
+              service.id, expectedDestination: service.normalizedDestination)
+            {
+              await translation.select(.cloud(service.id), manual: manual)
+            }
           }
         }
       case .authorize:
@@ -105,24 +113,8 @@ struct TranslationSettingsView: View {
 
   private var serviceSection: some View {
     Section {
-      HStack(spacing: ReadingStyle.columnSpacing) {
-        Button {
-          Task { _ = await translation.select(.x) }
-        } label: {
-          serviceLabel(selected: translation.configuration.selection == .x) {
-            Text("X built-in translation").foregroundStyle(.primary)
-            Text("Uses your X session. Default for Roost.")
-              .font(.footnote).foregroundStyle(.secondary)
-          }
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("translation-service-x")
-        // The built-in service has no options; its check lines up with the cloud rows'.
-        if !translation.configuration.services.isEmpty {
-          Color.clear.frame(width: ReadingStyle.minimumTap).accessibilityHidden(true)
-        }
-      }
-
+      servicePicker(manual: false)
+      servicePicker(manual: true)
       ForEach(translation.configuration.services) { service in
         serviceRow(service)
       }
@@ -140,17 +132,48 @@ struct TranslationSettingsView: View {
     }
   }
 
+  private func servicePicker(manual: Bool) -> some View {
+    let configuration = translation.configuration
+    let title =
+      manual
+      ? String(localized: "Manual translation and retry")
+      : String(localized: "Automatic translation")
+    return Picker(
+      title,
+      selection: Binding(
+        get: { manual ? configuration.manual : configuration.automatic },
+        set: { choice in
+          if case .cloud(let id) = choice,
+            let service = configuration.services.first(where: { $0.id == id }),
+            !service.isAuthorizedForCurrentDestination
+          {
+            pendingAuthorization = TranslationAuthorization(
+              service: service, use: .posts(manual: manual))
+          } else {
+            Task { await translation.select(choice, manual: manual) }
+          }
+        })
+    ) {
+      Text(verbatim: "X · Strato").tag(TranslationServiceSelection.strato)
+      Text(verbatim: "X · Grok").tag(TranslationServiceSelection.x)
+      ForEach(configuration.services) { service in
+        Text(verbatim: service.displayName).tag(TranslationServiceSelection.cloud(service.id))
+          .disabled(!translation.hasKey(for: service.id) || !service.isValidConfiguration)
+      }
+    }
+    .disabled(translation.loadState != .ready || translation.saving)
+    .accessibilityIdentifier(
+      manual ? "translation-manual-service" : "translation-automatic-service")
+  }
+
   private func serviceRow(_ service: CloudTranslationService) -> some View {
-    let selected = translation.configuration.selection == .cloud(service.id)
+    let selected = [translation.configuration.automatic, translation.configuration.manual].contains(
+      .cloud(service.id))
     let hasKey = translation.hasKey(for: service.id)
     let authorized = service.isAuthorizedForCurrentDestination
     return HStack(spacing: ReadingStyle.columnSpacing) {
       Button {
-        if authorized {
-          Task { _ = await translation.select(.cloud(service.id)) }
-        } else {
-          pendingAuthorization = TranslationAuthorization(service: service, use: .posts)
-        }
+        editingService = TranslationEditorPresentation(service: service)
       } label: {
         serviceLabel(selected: selected) {
           Text(verbatim: service.displayName).foregroundStyle(.primary)
@@ -377,8 +400,64 @@ struct TranslationSettingsView: View {
   }
 }
 
+private struct XQuotaSection: View {
+  let quota: XTranslationQuota
+  let owner: AccountRef
+  @State private var values: [String: XTranslationBudget] = [:]
+
+  var body: some View {
+    Section {
+      row("Strato", provider: RoostDomain.Translation.stratoProvider)
+      row("Grok", provider: RoostDomain.Translation.xProvider)
+    } header: {
+      Text("X translation quota")
+    } footer: {
+      Text(
+        "Remaining requests for this account, updated from X responses. Reset times are estimates.")
+    }
+    .task(id: owner) {
+      values = [:]
+      while !Task.isCancelled {
+        let strato = await quota.budget(
+          for: owner.id, provider: RoostDomain.Translation.stratoProvider)
+        let grok = await quota.budget(for: owner.id, provider: RoostDomain.Translation.xProvider)
+        guard !Task.isCancelled else { return }
+        values = [
+          RoostDomain.Translation.stratoProvider: strato, RoostDomain.Translation.xProvider: grok,
+        ]
+        do { try await Task.sleep(for: .seconds(5)) } catch { return }
+      }
+    }
+  }
+
+  private func row(_ name: String, provider: String) -> some View {
+    let budget = values[provider]
+    return VStack(alignment: .leading) {
+      LabeledContent {
+        if let remaining = budget?.remaining, let limit = budget?.limit {
+          Text(verbatim: "\(remaining) / \(limit)").monospacedDigit()
+        } else {
+          Text("Unknown")
+        }
+      } label: {
+        Text(verbatim: name)
+      }
+      if let until = budget?.blockedUntil {
+        Text(translationErrorMessage(.cooldown(until: until))).font(.footnote).foregroundStyle(
+          .secondary)
+      } else if let reset = budget?.reset {
+        Text("Estimated reset at \(reset.formatted(date: .omitted, time: .standard))")
+          .font(.footnote).foregroundStyle(.secondary)
+      }
+    }
+  }
+}
+
 private struct TranslationAuthorization {
-  enum Use { case posts, articles, authorize }
+  enum Use {
+    case posts(manual: Bool)
+    case articles, authorize
+  }
   let service: CloudTranslationService
   let use: Use
 }

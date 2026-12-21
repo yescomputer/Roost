@@ -87,6 +87,7 @@ struct LiveRequestSender: Sendable {
     uploadProgress: (@Sendable (Int64) -> Void)? = nil,
     readNotBefore: ContinuousClock.Instant? = nil,
     challengePolicy: ChallengePolicy,
+    observeHTTP: (@Sendable (NetworkResponse) -> Void)? = nil,
     beforeSend: (@Sendable () async throws -> Void)? = nil,
     wasDispatched: (@Sendable () -> Void)? = nil,
     record: (_ failure: (any Error)?, _ status: Int?) -> Void,
@@ -101,7 +102,8 @@ struct LiveRequestSender: Sendable {
         try await sendOnce(
           endpoint, bearer: bearer, transactionIDs: transactionIDs, owner: owner, browser: browser,
           scope: scope, bodyFile: bodyFile, uploadProgress: uploadProgress,
-          readNotBefore: readNotBefore, beforeSend: beforeSend, wasDispatched: wasDispatched,
+          readNotBefore: readNotBefore, observeHTTP: observeHTTP, beforeSend: beforeSend,
+          wasDispatched: wasDispatched,
           record: record, build: build, decode: decode)
       }
     case .recoverAndReplay:
@@ -112,7 +114,8 @@ struct LiveRequestSender: Sendable {
           try await sendOnce(
             endpoint, bearer: bearer, transactionIDs: transactionIDs, owner: owner,
             browser: browser, scope: scope, bodyFile: bodyFile, uploadProgress: uploadProgress,
-            readNotBefore: readNotBefore, beforeSend: beforeSend, wasDispatched: wasDispatched,
+            readNotBefore: readNotBefore, observeHTTP: observeHTTP, beforeSend: beforeSend,
+            wasDispatched: wasDispatched,
             record: record, build: build, decode: decode)
         }
       }
@@ -186,6 +189,7 @@ struct LiveRequestSender: Sendable {
     owner: AccountRef, browser: BrowserProfile, scope: RequestScope, bodyFile: URL?,
     uploadProgress: (@Sendable (Int64) -> Void)?,
     readNotBefore: ContinuousClock.Instant?,
+    observeHTTP: (@Sendable (NetworkResponse) -> Void)?,
     beforeSend: (@Sendable () async throws -> Void)?,
     wasDispatched: (@Sendable () -> Void)?,
     record: (_ failure: (any Error)?, _ status: Int?) -> Void,
@@ -223,7 +227,7 @@ struct LiveRequestSender: Sendable {
     }
     let context = await service.pipelineContext(
       for: request, bearer: token, transactions: stamping,
-      observations: observations, readNotBefore: readNotBefore)
+      observeResponse: observeHTTP, observations: observations, readNotBefore: readNotBefore)
     let sender = self
     do {
       // Durable non-idempotent attempts are claimed after preflight material preparation,

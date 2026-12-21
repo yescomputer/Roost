@@ -71,6 +71,7 @@
           reader: features.reading.reader, actions: features.actions,
           collections: features.collections, account: account, service: service,
           includeWriteFailures: path.path.last?.isSetting != true, notices: notices,
+          translationSettings: features.reading.translationSettings,
           trendFeedback: features.reading.explore?.feedback,
           topicFallback: tab == .home && path.path.isEmpty && notices.homeTopicFallback
         ) { fallback in

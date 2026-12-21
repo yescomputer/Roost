@@ -88,7 +88,7 @@ public final class PreferencesModel {
   private var ownAutoTranslateArticles = true
   private var ownTranslateAhead = true
   private var ownAutoTranslateTimelinePosts = true
-  private var ownAutoTranslateReplies = true
+  private var ownAutoTranslateReplies = false
   private var ownAutoTranslateQuotes = true
   private var ownConfirmLike = false
   private var ownConfirmFollow = false

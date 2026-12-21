@@ -56,7 +56,8 @@
       self.readingDisplay = display
       self.readingServices = env.readingServices
       translationAhead = AutomaticTranslationSettings(
-        env.readingServices.preferences, env.readingServices.translationSettings)
+        env.readingServices.preferences, env.readingServices.translationSettings,
+        repliesOverride: env.postContext.focalPostTranslation?.replies)
       self.postActions = env.postActions
       self.socialActions = env.socialActions
       var context = env.postContext
@@ -135,10 +136,7 @@
         return true
       }
       if postContext.rowState !== other.postContext.rowState { return true }
-      if postContext.focalPostTranslation?.owner != other.postContext.focalPostTranslation?.owner
-        || postContext.focalPostTranslation?.post != other.postContext.focalPostTranslation?.post
-        || postContext.focalPostTranslation?.model !== other.postContext.focalPostTranslation?.model
-      {
+      if postContext.focalPostTranslation != other.postContext.focalPostTranslation {
         return true
       }
       if replyOrderToken != other.replyOrderToken { return true }

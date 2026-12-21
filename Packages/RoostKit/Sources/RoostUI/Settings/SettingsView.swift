@@ -144,7 +144,7 @@ struct SettingsPage: View {
     case .postActions: PostActionBarSettingsView(preferences: preferences)
     case .translation where settings.translation != nil:
       if let translation = settings.translation {
-        TranslationSettingsView(preferences: preferences, translation: translation)
+        TranslationSettingsView(preferences: preferences, translation: translation, owner: owner)
       }
     case .playback: PlaybackSettingsView(preferences: preferences)
     case .browsing: BrowsingSettingsView(preferences: preferences)

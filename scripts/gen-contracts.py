@@ -111,6 +111,7 @@ HTTP_SUPPLEMENTS = {
     'ExploreLocations': ('GET', 'https://x.com/i/api/2/guide/explore_locations_with_auto_complete.json'),
     'TrendFeedback': ('POST', 'https://x.com/i/api/2/guide/insert_feedback/{feedbackKey}.json'),
     'SearchSafety': ('POST', 'https://x.com/i/api/1.1/strato/column/User/{viewer}/search/searchSafety'),
+    'TranslateTweet': ('GET', 'https://x.com/i/api/1.1/strato/column/None/tweetId={post},destinationLanguage=Some({language}),translationSource=Some(X),feature=None,timeout=None,onlyCached=None/translation/service/translateTweet'),
     'SearchSafetyReadonly': ('GET', 'https://x.com/i/api/1.1/strato/column/User/{viewer}/search/searchSafetyReadonly'),
     'CreatePollCard': ('POST', 'https://caps.x.com/v2/cards/create.json'),
     'RemoveProfileBanner': ('POST', 'https://api.x.com/1.1/account/remove_profile_banner.json'),
@@ -182,11 +183,12 @@ def _validate_http_supplement_record(record, name, rid):
         assert record['requestValues'] == {'feedback_type': ['SeeFewer'], 'undo': ['false', 'true']}
         assert record['headers'].get('content-type') == 'application/x-www-form-urlencoded'
         assert record['features'] is None and record['fieldToggles'] is None and 'query' not in record
-    elif name == 'SearchSafetyReadonly':
-        assert (record['method'], record['url']) == HTTP_SUPPLEMENTS['SearchSafetyReadonly']
+    elif name in ('SearchSafetyReadonly', 'TranslateTweet'):
+        assert (record['method'], record['url']) == HTTP_SUPPLEMENTS[name]
         assert record['encoding'] == 'getJSON' and record['response'] == 'json'
         assert record['bearer'] == 'webClient' and record['transactionID'] == 'required'
-        assert record['query'] == {} and record['requiredRoots'] == ['optInBlocking', 'optInFiltering'] and record['resultPath'] is None
+        roots = ['id_str', 'translation'] if name == 'TranslateTweet' else ['optInBlocking', 'optInFiltering']
+        assert record['query'] == {} and record['requiredRoots'] == roots and record['resultPath'] is None
         assert 'content-type' not in record['headers']
     elif name == 'SearchSafety':
         assert (record['method'], record['url']) == HTTP_SUPPLEMENTS['SearchSafety']

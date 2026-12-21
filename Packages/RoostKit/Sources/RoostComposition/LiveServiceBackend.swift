@@ -43,14 +43,22 @@ import RoostPlatform
   public func makeReadingAdapters(
     context: ServiceBackendContext, reader: TimelineReader
   ) -> ReadingBackendAdapters {
-    ReadingBackendAdapters(
+    var translator = LivePostTranslator(
+      context: context.requests, catalog: ReviewedTranslationCatalog())
+    translator.quota = XTranslationQuota(
+      file: context.dataRoot.url.appendingPathComponent("translation-quota.json"))
+    let quota = translator.quota
+    context.registerReceiptCleanup(
+      context.durableReceipts.registerRemover { account in
+        await quota.removeAccount(account)
+      })
+    return ReadingBackendAdapters(
       snoozeTopics: LiveSnoozeTopicSource(
         context: context.plainRequests, catalog: ReviewedSnoozeCatalog()),
       typeahead: LiveTypeaheadSearch(
         context: context.plainRequests, catalog: ReviewedTypeaheadCatalog()),
       gifs: LiveGifSearch(context: context.plainRequests, catalog: ReviewedGifCatalog()),
-      translator: LivePostTranslator(
-        context: context.requests, catalog: ReviewedTranslationCatalog()),
+      translator: translator,
       paths: SystemNetworkPaths(),
       imageTransport: DeferredHTTPTransport { try URLSessionTransport() },
       exploreDiscovery: LiveExploreReads(context: context.requests),

@@ -312,6 +312,8 @@ nonisolated func translationErrorMessage(_ error: PostTranslationError) -> Local
     "Authentication failed. Check the API key."
   case .endpointOrModel:
     "Check the API address and model name."
+  case .cooldown(let until):
+    "X translation paused until \(until.formatted(date: .omitted, time: .standard))."
   case .quotaOrRateLimit:
     "Service quota or rate limit reached."
   case .invalidOutput:

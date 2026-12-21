@@ -270,11 +270,18 @@ public struct CloudTranslationService: Sendable, Equatable, Hashable, Codable, I
 /// The service selected for posts, replies, and quotes. No cross-provider fallback is performed.
 public enum TranslationServiceSelection: Sendable, Equatable, Hashable, Codable {
   case x
+  case strato
   case cloud(UUID)
+
+  package var isCloud: Bool {
+    if case .cloud = self { return true }
+    return false
+  }
 
   public var providerKey: String {
     switch self {
     case .x: Translation.xProvider
+    case .strato: Translation.stratoProvider
     case .cloud(let id): "cloud:\(id.uuidString.lowercased())"
     }
   }
@@ -288,7 +295,37 @@ package enum ArticleTranslationSelection: Sendable, Hashable, Codable {
 
 /// Persisted device-local service registry and selections (non-secret metadata only).
 public struct TranslationServiceConfiguration: Sendable, Equatable, Codable {
+  // Existing X installations use the automatic default. Existing cloud selections remain
+  // in effect for both modes until the user picks an independent manual service.
   public var selection: TranslationServiceSelection
+  private var automaticOverride: TranslationServiceSelection?
+  private var manualOverride: TranslationServiceSelection?
+
+  package var automatic: TranslationServiceSelection {
+    get { automaticOverride ?? (selection == .x ? .strato : selection) }
+    set { automaticOverride = newValue }
+  }
+
+  package var manual: TranslationServiceSelection {
+    get { manualOverride ?? selection }
+    set { manualOverride = newValue }
+  }
+
+  package mutating func selectBoth(_ value: TranslationServiceSelection) {
+    selection = value
+    automaticOverride = nil
+    manualOverride = nil
+  }
+
+  package func fingerprint(for service: TranslationServiceSelection) -> String {
+    switch service {
+    case .x: "x-v1"
+    case .strato: "strato-v1"
+    case .cloud:
+      self.service(forProviderKey: service.providerKey)?.configurationFingerprint
+        ?? "missing-service"
+    }
+  }
   // Missing in existing configurations. Preserve their X → Apple and cloud → cloud mapping.
   private var articleOverride: ArticleTranslationSelection?
 
@@ -299,7 +336,7 @@ public struct TranslationServiceConfiguration: Sendable, Equatable, Codable {
 
   package var articleProviderKey: String {
     switch articleSelection {
-    case .followPosts: selection == .x ? Translation.deviceArticleProvider : selection.providerKey
+    case .followPosts: automatic.isCloud ? automatic.providerKey : Translation.deviceArticleProvider
     case .apple: Translation.deviceArticleProvider
     case .cloud(let id): TranslationServiceSelection.cloud(id).providerKey
     }
@@ -318,20 +355,16 @@ public struct TranslationServiceConfiguration: Sendable, Equatable, Codable {
   public static let `default` = Self(selection: .x, services: [])
 
   public var selectedCloudService: CloudTranslationService? {
-    guard case .cloud(let id) = selection else { return nil }
+    guard case .cloud(let id) = automatic else { return nil }
     return services.first { $0.id == id }
   }
 
   public var effectiveProviderKey: String {
-    selection.providerKey
+    automatic.providerKey
   }
 
   public var effectiveConfigurationFingerprint: String {
-    switch selection {
-    case .x: "x-v1"
-    case .cloud:
-      selectedCloudService?.configurationFingerprint ?? "missing-service"
-    }
+    fingerprint(for: automatic)
   }
 
   public func service(forProviderKey providerKey: String) -> CloudTranslationService? {

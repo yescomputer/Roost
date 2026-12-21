@@ -58,6 +58,7 @@ private actor ReplyBarStubImages: ImageLoading {
   let pool: InlinePlaybackPool
   let clearance: BottomBarClearance
   var translator: SharedPostTranslator?
+  @State private var focalTranslation = PostTranslationModel()
 
   var body: some View {
     NavigationStack {
@@ -74,7 +75,13 @@ private actor ReplyBarStubImages: ImageLoading {
       $0.inlinePlaybackPool = pool
     }
     .transformEnvironment(\.postActions) { $0.compose = ComposeOpener(open: { _, _ in }) }
-    .transformEnvironment(\.postContext) { $0.bottomBarClearance = clearance }
+    .transformEnvironment(\.postContext) {
+      $0.bottomBarClearance = clearance
+      if query.timeline == .post, let id = query.owner {
+        $0.focalPostTranslation = FocalPostTranslation(
+          owner: account, post: PostIdentity(postID: id), model: focalTranslation)
+      }
+    }
     .environment(
       \.timelineFilters,
       TimelineFilters(account: account.id, revision: 1, rules: .empty, settled: true)
@@ -196,6 +203,9 @@ struct ReplyBarInsetTests {
     let persistence = try await PersistenceActor.open(inMemory: true)
     let store = PreferenceStore(persistence: persistence)
     _ = try await store.write("zh-Hans", key: .translationTargetLanguage, scope: .device)
+    if page == .detail {
+      _ = try await store.write("on", key: .autoTranslateReplies, scope: .device)
+    }
     let prefs = PreferencesModel(store: store)
     await prefs.loadDevice()
     let translator = SharedPostTranslator(source: StubTranslator())
@@ -234,12 +244,12 @@ struct ReplyBarInsetTests {
           guard let quote = post.quote else { return nil }
           return QuoteTranslationSnapshot.askedInput(
             quote: quote, owner: post.owner, previewOnly: false, history: false,
-            preferences: prefs, translationSettings: nil
+            preferences: prefs, translationSettings: nil, manual: false
           ).request
         }
         return PostTranslationSnapshot.askedInput(
           post: post, expanded: false, previewOnly: false, focalTranslation: nil,
-          preferences: prefs, translationSettings: nil
+          preferences: prefs, translationSettings: nil, manual: false
         ).request
       }
     }
@@ -330,7 +340,7 @@ struct ReplyBarInsetTests {
     let request = try #require(
       PostTranslationSnapshot.askedInput(
         post: reply, expanded: false, previewOnly: false, focalTranslation: nil,
-        preferences: prefs, translationSettings: nil
+        preferences: prefs, translationSettings: nil, manual: false
       ).request)
     #expect(translator.cachedTranslation(for: request) == nil)
   }

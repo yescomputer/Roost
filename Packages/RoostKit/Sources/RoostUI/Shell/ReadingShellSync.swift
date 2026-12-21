@@ -209,6 +209,13 @@
     var includeWriteFailures = true
     /// The shell's notices, read only inside the host so a new one animates in its place.
     var notices: NoticeHost? = nil
+    var translationSettings: TranslationSettingsModel? = nil
+    private var translationPause: XTranslationQuota.Pause? {
+      guard notices?.active == nil, let pause = translationSettings?.pause,
+        pause.account == account.id, pause.until > .now
+      else { return nil }
+      return pause
+    }
     /// Explore's trend feedback: a hidden trend can be undone, and an unknown result retried,
     /// from the one bottom notice, after the page's rows have changed or scrolled away.
     var trendFeedback: TrendFeedbackModel? = nil
@@ -306,6 +313,15 @@
         TrendFeedbackNotice(state: state, model: trendFeedback) {
           dismissedTrendNotices.insert(state.id)
         }
+      } else if let pause = translationPause {
+        FeedbackBanner(
+          message: translationErrorMessageString(.cooldown(until: pause.until)), tone: .unknown,
+          dismiss: { translationSettings?.dismissPause(pause) }
+        )
+        .task(id: pause) {
+          do { try await Task.sleep(for: .seconds(5)) } catch { return }
+          translationSettings?.dismissPause(pause)
+        }
       } else {
         publicationNotice(topicFallbackNotice)
       }
@@ -319,6 +335,7 @@
       case pinned(Bool)
       case trend(UUID)
       case shell(Int)
+      case translation(Date)
       case topic
     }
     nonisolated struct NoticeState: Equatable {
@@ -342,6 +359,7 @@
       if trendFeedback != nil, let state = trendNotice { return .trend(state.id) }
       // The shell's own notices say themselves whether they show on this tab.
       if let notices, notices.active != nil { return .shell(notices.revision) }
+      if let pause = translationPause { return .translation(pause.until) }
       if topicFallback, topicNoticeDismissed != account, preferences != nil { return .topic }
       return nil
     }

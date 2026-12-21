@@ -1,0 +1,12 @@
+{
+  "provenance": "synthetic",
+  "contractID": "RWEB-099",
+  "payload": {
+    "errors": [
+      {
+        "code": 88,
+        "message": "Rate limit exceeded"
+      }
+    ]
+  }
+}

@@ -10470,6 +10470,40 @@
           "true"
         ]
       }
+    },
+    {
+      "id": "RWEB-099.web.1",
+      "contractID": "RWEB-099",
+      "operationName": "TranslateTweet",
+      "channel": "web",
+      "profileVersion": 1,
+      "operationID": null,
+      "method": "GET",
+      "url": "https://x.com/i/api/1.1/strato/column/None/tweetId={post},destinationLanguage=Some({language}),translationSource=Some(X),feature=None,timeout=None,onlyCached=None/translation/service/translateTweet",
+      "encoding": "getJSON",
+      "response": "json",
+      "bearer": "webClient",
+      "transactionID": "required",
+      "headers": {
+        "x-twitter-active-user": "yes",
+        "x-twitter-auth-type": "OAuth2Session",
+        "x-twitter-client-language": "en",
+        "referer": "https://x.com/",
+        "accept": "application/json, text/plain, */*"
+      },
+      "query": {},
+      "variables": null,
+      "features": null,
+      "fieldToggles": null,
+      "requestVariables": [],
+      "requiredRoots": [
+        "id_str",
+        "translation"
+      ],
+      "resultPath": null,
+      "evidence": [
+        "posts"
+      ]
     }
   ]
 }

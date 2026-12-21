@@ -4255,6 +4255,26 @@
         }
       ],
       "probe": "explore"
+    },
+    {
+      "reviewed": "RWEB-099.web.1",
+      "digest": "84bc62038273a6e470c7f335838aac3c4db1e2e0b50f681c0525ed4fe9ca75b4",
+      "enabledAt": "2026-12-21",
+      "probe": "posts",
+      "fixtures": [
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/RWEB-099/translation-synthetic.json",
+          "sha256": "a302460048a9f35ee629c07005b78d08dface5ddfd90407cb4fc86bcb96b90f4"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/RWEB-099/limited-synthetic.json",
+          "sha256": "fc555ddef980fd292dade760147e9b98fcee26768f289912cf2515aea6e728d3"
+        },
+        {
+          "path": "Packages/RoostKit/Tests/RoostPlatformTests/Fixtures/RWEB-099/empty-synthetic.json",
+          "sha256": "5edee4c5ddc51f1abb3b3a7603570edef809a3222f376c362b172fb860e8b66a"
+        }
+      ]
     }
   ]
 }

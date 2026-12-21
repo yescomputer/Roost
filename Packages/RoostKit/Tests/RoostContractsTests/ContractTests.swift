@@ -84,7 +84,7 @@ struct ContractTests {
         "X-WEB-03.web.1", "XGQL-351.web.1", "XGQL-440.web.1", "RWEB-001.web.1", "RWEB-002.web.1",
         "RWEB-003.web.1", "RWEB-004.web.1", "X-REST-01.web.1", "XGQL-398.web.1",
         "XGQL-438.web.1", "XGQL-439.web.1", "RWEB-006.web.1", "RWEB-007.web.1", "RWEB-008.web.1",
-        "X-REST-32.web.1", "XGQL-339.web.1", "XGQL-150.web.1", "XGQL-316.web.1",
+        "X-REST-32.web.1", "RWEB-099.web.1", "XGQL-339.web.1", "XGQL-150.web.1", "XGQL-316.web.1",
         "XGQL-323.web.1", "RWEB-009.web.1", "RWEB-010.web.1", "XGQL-317.web.1", "XGQL-324.web.1",
         "X-REST-09.web.1", "X-REST-10.web.1", "RWEB-005.web.1", "XGQL-378.web.1",
         "XGQL-154.web.1", "RWEB-011.web.1", "RWEB-012.web.1", "RWEB-013.web.1",
@@ -258,5 +258,21 @@ struct ContractTests {
     #expect(page.encoding == .document && page.response == .document && page.bearer == .none)
     #expect(try page.variables().isEmpty)
     #expect(page.features == nil)
+  }
+}
+
+extension ContractTests {
+  @Test func translationAdmitsOnlyReviewedPostAndLanguageSegments() throws {
+    let record = try #require(EndpointRegistry.bundled.reviewed(.rweb099Web1))
+    let url = try record.translationURL(post: "123", language: "zh-cn")
+    #expect(record.matchesRuntimeURL(url))
+    #expect(
+      !record.matchesRuntimeURL(url.appending(queryItems: [URLQueryItem(name: "a", value: "b")])))
+    #expect(throws: ReviewedEndpointError.self) {
+      try record.translationURL(post: "../", language: "en")
+    }
+    #expect(throws: ReviewedEndpointError.self) {
+      try record.translationURL(post: "123", language: "en),other=Some(x")
+    }
   }
 }

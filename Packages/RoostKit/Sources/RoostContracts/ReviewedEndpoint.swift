@@ -124,7 +124,7 @@ public struct ReviewedEndpoint: Sendable, Equatable, Identifiable {
         .percentEncodedPath, encoding: encoding, profileVersion: profileVersion)
   }
 
-  /// Only the reviewed SearchSafety route has a variable path. Its single viewer segment
+  /// The reviewed SearchSafety route has a variable path. Its single viewer segment
   /// is supplied by the account service, never by search input or a page target.
   public func viewerURL(_ userID: String) throws -> URL {
     guard ["SearchSafetyReadonly", "SearchSafety"].contains(operationName),
@@ -138,7 +138,25 @@ public struct ReviewedEndpoint: Sendable, Equatable, Identifiable {
     return result
   }
 
+  package func translationURL(post: String, language: String) throws -> URL {
+    guard operationName == "TranslateTweet",
+      (1...20).contains(post.utf8.count), post.utf8.allSatisfy({ (48...57).contains($0) }),
+      language.wholeMatch(of: /[a-z]{2,3}(-[a-z]{2,4})?/) != nil,
+      let result = URL(
+        string: url.replacingOccurrences(of: "{post}", with: post)
+          .replacingOccurrences(of: "{language}", with: language))
+    else { throw ReviewedEndpointError.invalidTemplate }
+    return result
+  }
+
   public func matchesRuntimeURL(_ value: URL) -> Bool {
+    if operationName == "TranslateTweet" {
+      guard
+        let match = value.path.firstMatch(
+          of: /tweetId=([0-9]+),destinationLanguage=Some\(([a-z-]+)\)/)
+      else { return false }
+      return (try? translationURL(post: String(match.1), language: String(match.2))) == value
+    }
     if value == baseURL { return !url.contains("{viewer}") }
     guard ["SearchSafetyReadonly", "SearchSafety"].contains(operationName),
       let parts = URLComponents(url: value, resolvingAgainstBaseURL: false),

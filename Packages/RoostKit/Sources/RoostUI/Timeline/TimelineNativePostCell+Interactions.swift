@@ -66,6 +66,10 @@
         {
           let qSnapshot = QuoteTranslationSnapshot.resolve(
             quote: quote, owner: post.owner, previewOnly: false, history: post.readOnlyHistory,
+            allowsAutomatic: post.allowsQuote(
+              in: environment.postContext.focalPostTranslation,
+              preferences: environment.readingServices.preferences),
+            reply: post.isTranslationReply(in: environment.postContext.focalPostTranslation),
             preferences: environment.readingServices.preferences,
             translationSettings: environment.readingServices.translationSettings,
             translation: quoteModel)

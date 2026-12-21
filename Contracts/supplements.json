@@ -928,6 +928,18 @@
       "evidence": [
         "explore"
       ]
+    },
+    {
+      "id": "RWEB-099",
+      "name": "TranslateTweet",
+      "channel": "web",
+      "operationType": "query",
+      "evidence": [
+        "posts"
+      ],
+      "transport": "http",
+      "method": "GET",
+      "url": "https://x.com/i/api/1.1/strato/column/None/tweetId={post},destinationLanguage=Some({language}),translationSource=Some(X),feature=None,timeout=None,onlyCached=None/translation/service/translateTweet"
     }
   ]
 }

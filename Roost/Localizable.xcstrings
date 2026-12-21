@@ -7941,6 +7941,22 @@
         }
       }
     },
+    "Estimated reset at %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estimated reset at %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计 %@ 重置"
+          }
+        }
+      }
+    },
     "Estimated space to free: %@.": {
       "localizations": {
         "en": {
@@ -11905,6 +11921,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "管理时间线…"
+          }
+        }
+      }
+    },
+    "Manual translation and retry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manual translation and retry"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "手动翻译和重试"
           }
         }
       }
@@ -18830,6 +18862,22 @@
         }
       }
     },
+    "Remaining requests for this account, updated from X responses. Reset times are estimates.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remaining requests for this account, updated from X responses. Reset times are estimates."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示当前账号的剩余次数和总配额，随 X 的响应更新。重置时间为估计值。"
+          }
+        }
+      }
+    },
     "Remember PIN on this device": {
       "localizations": {
         "en": {
@@ -23898,6 +23946,22 @@
         }
       }
     },
+    "Stop translating replies to this post": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop translating replies to this post"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止翻译此帖的回复"
+          }
+        }
+      }
+    },
     "Stopping…": {
       "localizations": {
         "en": {
@@ -27862,6 +27926,22 @@
         }
       }
     },
+    "Translate replies to this post": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate replies to this post"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻译此帖的回复"
+          }
+        }
+      }
+    },
     "Translated by %@": {
       "localizations": {
         "en": {
@@ -29422,22 +29502,6 @@
         }
       }
     },
-    "Uses your X session. Default for Roost.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Uses your X session. Default for Roost."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用当前 X 会话，Roost 默认选项。"
-          }
-        }
-      }
-    },
     "Using account: %@": {
       "localizations": {
         "en": {
@@ -30462,22 +30526,6 @@
         }
       }
     },
-    "X built-in translation": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "X built-in translation"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "X 内置翻译"
-          }
-        }
-      }
-    },
     "X confirmed the saved order, but it has changed since. Close and reopen to edit the latest order.": {
       "localizations": {
         "en": {
@@ -31290,6 +31338,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法用 X 翻译这条帖子。"
+          }
+        }
+      }
+    },
+    "X translation paused until %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X translation paused until %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X 翻译已暂停，预计 %@ 恢复。"
+          }
+        }
+      }
+    },
+    "X translation quota": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X translation quota"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X 翻译配额"
           }
         }
       }

@@ -44,6 +44,8 @@ struct TranslationAheadTests {
   @Test func defaultAndDisabledSettings() async {
     let prefs = await preferences()
     #expect(prefs.translateAhead)
+    #expect(
+      prefs.autoTranslateTimelinePosts && !prefs.autoTranslateReplies && prefs.autoTranslateQuotes)
     #expect(PreferenceGroup.translation.keys.contains(.translateAhead))
     #expect(AutomaticTranslationSettings(prefs, nil) != nil)
     for values: [RoostDomain.PreferenceKey: String] in [
@@ -76,7 +78,8 @@ struct TranslationAheadTests {
 
   @Test func checksReplyScopeAndLanguageBeforeRequesting() async {
     let prefs = await preferences([
-      .autoTranslateTimelinePosts: "off", .translationTargetLanguage: "zh-Hans",
+      .autoTranslateTimelinePosts: "off", .autoTranslateReplies: "on",
+      .translationTargetLanguage: "zh-Hans",
       .translationSkipLanguages: TranslationSkipLanguages(["ja"]).storedValue,
     ])
     let focal = FocalPostTranslation(
@@ -88,7 +91,7 @@ struct TranslationAheadTests {
     }
     var row = post("a")
     #expect(await request(row, detail: false) == nil)
-    #expect(await request(row)?.target == "zh")
+    #expect(await request(row)?.target == "zh-cn")
     row.language = "ja"
     #expect(await request(row) == nil)
     row.language = nil
@@ -320,7 +323,7 @@ extension TranslationAheadTests {
         .cloud(service.id), authorizing: service.normalizedDestination))
     let cloud = try #require(AutomaticTranslationSettings(prefs, model))
     #expect(cloud.articles && cloud.timeline)
-    #expect(cloud.provider == RoostDomain.Translation.xProvider)
+    #expect(cloud.provider == RoostDomain.Translation.stratoProvider)
     #expect(cloud.articleProvider == service.providerKey)
     #expect(cloud.articleFingerprint == service.configurationFingerprint)
     let saved = try JSONEncoder().encode(model.configuration)
@@ -343,7 +346,7 @@ extension TranslationAheadTests {
     let row = post("saved")
     let input = PostTranslationSnapshot.askedInput(
       post: row, expanded: false, previewOnly: false, focalTranslation: nil,
-      preferences: prefs, translationSettings: nil)
+      preferences: prefs, translationSettings: nil, manual: false)
     let request = try #require(input.request)
     let text = try #require(row.text.map { String($0.characters) })
     func lookup(_ value: String, _ owner: AccountRef, _ prefs: PreferencesModel)
@@ -375,5 +378,112 @@ extension TranslationAheadTests {
     await translator.clearAllCache()
     #expect(await match.read(from: translator) == nil)
     #expect(await source.calls == ["saved"])
+  }
+}
+
+extension TranslationAheadTests {
+  @Test func scopedRepliesIncludeNestedQuotesAndRestoreOnExit() async throws {
+    let prefs = await preferences()
+    let focal = FocalPostTranslation(
+      owner: account, post: .init(postID: "root"), model: PostTranslationModel())
+    var enabled = focal
+    enabled.replies = true
+    let quote = QuoteRowModel(
+      id: .init(postID: "quote"), author: nil, text: AttributedString("English quote"),
+      available: true, translatable: true, language: "en")
+    var nested = post("child", quote: quote)
+    nested.replyTo = .init(postID: "parent")
+    for scope in [focal, enabled, focal] {
+      let row = PostTranslationSnapshot.resolve(
+        post: nested, expanded: false, previewOnly: false, focalTranslation: scope,
+        preferences: prefs, translationSettings: nil, translation: PostTranslationModel())
+      #expect(row.effectiveAutomatic == (scope.replies == true))
+      let planned = await PostTranslationSnapshot.prefetchRequest(
+        post: nested, preferences: prefs, translationSettings: nil, focalTranslation: scope)
+      let quoted = await QuoteTranslationSnapshot.prefetchRequest(
+        post: nested, preferences: prefs, settings: nil, focal: scope)
+      #expect((planned?.isReply == true) == (scope.replies == true))
+      #expect((quoted?.isReply == true) == (scope.replies == true))
+    }
+    #expect(!prefs.autoTranslateReplies)
+    let selected = FocalPostTranslation(
+      owner: account, post: try #require(nested.id), model: PostTranslationModel())
+    let detail = PostTranslationSnapshot.resolve(
+      post: nested, expanded: true, previewOnly: false, focalTranslation: selected,
+      preferences: prefs, translationSettings: nil, translation: selected.model)
+    #expect(detail.effectiveAutomatic)
+    #expect(detail.request?.isReply == false)
+  }
+
+  @Test func manualRetryAndAutomaticUseIndependentRequests() async throws {
+    let prefs = await preferences([.translationTargetLanguage: "zh-Hant"])
+    let model = PostTranslationModel()
+    let row = post("1")
+    func snapshot() -> PostTranslationSnapshot {
+      PostTranslationSnapshot.resolve(
+        post: row, expanded: false, previewOnly: false, focalTranslation: nil, preferences: prefs,
+        translationSettings: nil, translation: model)
+    }
+    let auto = snapshot().input
+    let manual = PostTranslationSnapshot.askedInput(
+      post: row, expanded: false, previewOnly: false, focalTranslation: nil, preferences: prefs,
+      translationSettings: nil, translation: model)
+    #expect(auto.request?.target == "zh-tw")
+    #expect(manual.request?.target == "zh")
+    #expect(auto.request?.providerKey == RoostDomain.Translation.stratoProvider)
+    #expect(manual.request?.providerKey == RoostDomain.Translation.xProvider)
+    let source = Source()
+    await source.release()
+    model.update(auto)
+    model.startAutomatically()
+    await model.run(using: source)
+    #expect(snapshot().shownTranslation != nil)
+    model.toggle(manual)
+    #expect(model.state == .idle && model.attempt == nil)
+    model.retry(manual)
+    #expect(model.attempt?.forceRefresh == true)
+    #expect(snapshot().request == manual.request)
+    await model.run(using: source)
+    #expect(snapshot().shownTranslation?.provider == RoostDomain.Translation.xProvider)
+    #expect(await source.calls == ["1", "1"])
+  }
+}
+
+extension TranslationAheadTests {
+  @Test func stopAutomaticRepliesKeepsManualTranslationWithHiddenPreviewButton() async throws {
+    let preferences = await preferences([.previewTranslation: "off"])
+    let model = PostTranslationModel()
+    let source = Source()
+    await source.release()
+    let row = post("reply")
+    var focus = FocalPostTranslation(
+      owner: account, post: .init(postID: "root"), model: PostTranslationModel(), replies: true)
+    func snapshot() -> PostTranslationSnapshot {
+      PostTranslationSnapshot.resolve(
+        post: row, expanded: false, previewOnly: false,
+        focalTranslation: focus, preferences: preferences, translationSettings: nil,
+        translation: model)
+    }
+    func manual() -> PostTranslationInput {
+      PostTranslationSnapshot.askedInput(
+        post: row, expanded: false, previewOnly: false,
+        focalTranslation: focus, preferences: preferences, translationSettings: nil,
+        translation: model)
+    }
+    model.update(snapshot().input)
+    model.startAutomatically()
+    await model.run(using: source)
+    #expect(snapshot().shownTranslation?.provider == RoostDomain.Translation.stratoProvider)
+    model.toggle(manual())
+    model.toggle(manual())
+    await model.run(using: source)
+    focus.replies = false
+    model.update(snapshot().input)
+    #expect(!snapshot().effectiveAutomatic)
+    #expect(snapshot().shownTranslation?.provider == RoostDomain.Translation.xProvider)
+    #expect(snapshot().hasTranslationControls)
+    model.toggle(manual())
+    #expect(!snapshot().hasTranslationControls && snapshot().shownTranslation == nil)
+    #expect(await source.calls.count == 2)
   }
 }

@@ -17,6 +17,8 @@ struct TimelineQuoteCard: View {
   let previewOnly: Bool
   let history: Bool
   /// Shows the row's own quote translation without driving it (`TimelinePostView.mirrorsRow`).
+  var allowsAutomatic = true
+  var reply = false
   var mirrorsRow = false
   var rowStateItem: TimelineRowStateKey.Item? = nil
   let openQuote: (PostIdentity) -> Void
@@ -93,6 +95,7 @@ struct TimelineQuoteCard: View {
   private func resolveTranslationSnapshot() -> QuoteTranslationSnapshot {
     QuoteTranslationSnapshot.resolve(
       quote: quote, owner: owner, previewOnly: previewOnly, history: history,
+      allowsAutomatic: allowsAutomatic, reply: reply,
       preferences: preferences, translationSettings: translationSettings,
       translation: quoteTranslation)
   }
@@ -100,6 +103,7 @@ struct TimelineQuoteCard: View {
   private func askedQuoteTranslationInput() -> PostTranslationInput {
     QuoteTranslationSnapshot.askedInput(
       quote: quote, owner: owner, previewOnly: previewOnly, history: history,
+      allowsAutomatic: allowsAutomatic, reply: reply,
       preferences: preferences, translationSettings: translationSettings,
       translation: quoteTranslation)
   }

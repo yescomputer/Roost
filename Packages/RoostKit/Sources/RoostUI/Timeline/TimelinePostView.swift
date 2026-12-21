@@ -504,6 +504,8 @@ struct TimelinePostView: View {
     TimelineQuoteCard(
       quote: quote, owner: post.owner, images: images, environment: environment,
       availableWidth: width, previewOnly: previewOnly, history: post.readOnlyHistory,
+      allowsAutomatic: post.allowsQuote(in: focalTranslation, preferences: preferences),
+      reply: post.isTranslationReply(in: focalTranslation),
       mirrorsRow: mirrorsRow, rowStateItem: resolvedRowStateItem,
       openQuote: { openQuote($0) })
   }

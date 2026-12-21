@@ -321,11 +321,33 @@ public enum TimelineReducer {
     case .append where query.isFollowingPopular:
       // A further page of a ranked list only extends it: a post it repeats keeps the place the
       // ranking already gave it (with the newer content), and nothing is reordered by time.
+      // Entries under a new identity whose posts are all already shown are dropped without
+      // splitting partially new conversation modules or moving earlier rows.
       let existing = Set(original.map(\.id))
+      var shown = ShownPosts(entries: original)
+      let appended = items.filter { entry in
+        guard !existing.contains(entry.id) else { return false }
+        guard !shown.coversAllPosts(in: entry) else { return false }
+        shown.record(entry)
+        return true
+      }
       merged =
         original.map { entry in positions[entry.id].map { items[$0] } ?? entry }
-        + items.filter { !existing.contains($0.id) }
-    case .append, .module: merged = retained + items
+        + appended
+    case .append:
+      // Drop appended entries under a new identity when every post they contain is already in
+      // the list; keep partially new entries intact and leave earlier rows untouched.
+      let existing = Set(original.map(\.id))
+      var shown = ShownPosts(entries: original)
+      let keptItems = items.filter { entry in
+        if existing.contains(entry.id) { return true }
+        guard !shown.coversAllPosts(in: entry) else { return false }
+        shown.record(entry)
+        return true
+      }
+      let keptIDs = Set(keptItems.map(\.id))
+      merged = original.filter { !keptIDs.contains($0.id) } + keptItems
+    case .module: merged = retained + items
     case .middle(let gap):
       let prefix = original.prefix { !isGap($0, id: gap) }
       let index = prefix.filter { !ids.contains($0.id) }.count
@@ -334,5 +356,53 @@ public enum TimelineReducer {
       merged = retained
     }
     return merged.filter(\.pinned) + merged.filter { !$0.pinned }
+  }
+
+  /// Tracks present posts already in a timeline so an appended entry under a new identity is
+  /// dropped only when every item it carries is a present post already shown. Non-post items
+  /// (such as module `showMore` cursors, gaps, users or labels) and unavailable placeholders
+  /// keep the entry intact, and reposts match by repost event identity so hiding reposts in
+  /// projection never drops a direct appearance of the original post.
+  private struct ShownPosts {
+    private var direct: Set<PostIdentity> = []
+    private var reposts: Set<PostIdentity> = []
+
+    init(entries: [TimelineEntry]) {
+      for entry in entries { record(entry) }
+    }
+
+    mutating func record(_ entry: TimelineEntry) {
+      for item in Self.items(in: entry) {
+        guard case .post(let reference, let repost) = item else { continue }
+        if let repost {
+          if case .present = repost.original { reposts.insert(repost.outerPost) }
+        } else if case .present(let id) = reference {
+          direct.insert(id)
+        }
+      }
+    }
+
+    func coversAllPosts(in entry: TimelineEntry) -> Bool {
+      let contents = Self.items(in: entry)
+      guard !contents.isEmpty else { return false }
+      for item in contents {
+        guard case .post(let reference, let repost) = item else { return false }
+        if let repost {
+          guard case .present = repost.original, reposts.contains(repost.outerPost) else {
+            return false
+          }
+        } else {
+          guard case .present(let id) = reference, direct.contains(id) else { return false }
+        }
+      }
+      return true
+    }
+
+    private static func items(in entry: TimelineEntry) -> [TimelineItemContent] {
+      switch entry.content {
+      case .item(let item): [item]
+      case .module(let children): children.map(\.content)
+      }
+    }
   }
 }

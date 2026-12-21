@@ -224,7 +224,7 @@ public struct TimelineState: Sendable, Equatable {
   public var issues: [DecodeIssue] = []
   var progress: [LoadDirection: CursorProgress] = [:]
   var cursorProgressHistory: [LoadDirection: [CursorProgress]] = [:]
-  var noContentPages: [LoadDirection: Int] = [:]
+  public internal(set) var noContentPages: [LoadDirection: Int] = [:]
   var viewportObservation: UInt64 = 0
   public init(query: QueryIdentity) { self.query = query }
 }

@@ -501,6 +501,63 @@ struct TimelineTests {
     _ = try await store.begin(.prepend, binding: view)
   }
 
+  @Test func noContentAppendCountTracksEmptyPagesResetsOnContentOrRefreshAndKeepsStoreBudget()
+    async throws
+  {
+    let store = TimelineStore()
+    let view = try await binding(store)
+    try await seed(store, view)
+    #expect(try await store.snapshot(view).state.noContentPages[.append] == nil)
+
+    // Cursor-only page with a new bottom cursor advances noContentPages without exhausting.
+    let empty1 = try await store.begin(.append, binding: view)
+    try await commit(
+      store, empty1, [], cursors: [.bottom: .value(TimelineCursor(token: "bottom-2"))])
+    let after1 = try await store.snapshot(view).state
+    #expect(after1.loads[.append] == .idle)
+    #expect(after1.noContentPages[.append] == 1)
+
+    // An append page whose only entry is dropped as already shown also counts as no content.
+    let duplicate = try await store.begin(.append, binding: view)
+    try await commit(
+      store, duplicate, [.add([entry("dup-a", post: "a")])],
+      cursors: [.bottom: .value(TimelineCursor(token: "bottom-3"))])
+    let after2 = try await store.snapshot(view).state
+    #expect(after2.loads[.append] == .idle)
+    #expect(after2.noContentPages[.append] == 2)
+
+    // New content resets the counter back to zero.
+    let withContent = try await store.begin(.append, binding: view)
+    try await commit(
+      store, withContent, [.add([entry("d")])],
+      cursors: [.bottom: .value(TimelineCursor(token: "bottom-4"))])
+    let afterContent = try await store.snapshot(view).state
+    #expect(afterContent.loads[.append] == .idle)
+    #expect(afterContent.noContentPages[.append] == 0)
+
+    // Refresh clears the append counter as well.
+    let emptyAgain = try await store.begin(.append, binding: view)
+    try await commit(
+      store, emptyAgain, [], cursors: [.bottom: .value(TimelineCursor(token: "bottom-5"))])
+    #expect(try await store.snapshot(view).state.noContentPages[.append] == 1)
+    let refresh = try await store.begin(.refresh, binding: view)
+    try await commit(
+      store, refresh, [.clear, .add([entry("fresh")])],
+      cursors: [.bottom: .value(TimelineCursor(token: "fresh-bottom"))])
+    #expect(try await store.snapshot(view).state.noContentPages[.append] == nil)
+
+    // Store's 32-page budget remains the backstop when unique cursors repeat manually.
+    for index in 1...32 {
+      let ticket = try await store.begin(.append, binding: view)
+      try await commit(
+        store, ticket, [], cursors: [.bottom: .value(TimelineCursor(token: "budget-\(index)"))])
+      let state = try await store.snapshot(view).state
+      #expect(state.noContentPages[.append] == index)
+      #expect(state.loads[.append] == (index == 32 ? .exhausted : .idle))
+    }
+    await #expect(throws: TimelineError.self) { try await store.begin(.append, binding: view) }
+  }
+
   @Test func test_TIMELINE_03_prependKeepsHistoricalBottomButClearCanResetIt() async throws {
     let store = TimelineStore()
     let view = try await binding(store)

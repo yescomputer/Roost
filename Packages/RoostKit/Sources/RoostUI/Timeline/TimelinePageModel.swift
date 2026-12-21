@@ -222,6 +222,11 @@ public final class TimelinePageModel {
   let filterScan = LoadedPostFilterScan()
   /// The last older-page read that failed, by job, for the filter's round to report.
   @ObservationIgnored var appendFailure: (job: UUID, failure: TimelineFailure)?
+  /// Set when an append commits before its projected snapshot installs on the main actor, so
+  /// automatic scroll pagination waits for the updated `noContentPages` count instead of firing
+  /// again against the pre-commit state.
+  @ObservationIgnored var awaitingCommittedAppendState:
+    (revision: UInt64, lastRead: ContinuousClock.Instant?)?
   /// The unfiltered projection remains mounted while local search uses a separate result list.
   @ObservationIgnored var displayedLocalRows: [TimelineEntryRow] = []
   public var localSearchRows: [TimelineEntryRow] {
@@ -447,6 +452,8 @@ public final class TimelinePageModel {
     localSearchMedia = .all
     installedSearch = nil
     filterScan.reset()
+    appendFailure = nil
+    awaitingCommittedAppendState = nil
     rowState.clear()
     localSearchRowState.clear()
     withMutation(keyPath: \.localSearchRows) {

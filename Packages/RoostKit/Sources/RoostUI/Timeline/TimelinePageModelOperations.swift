@@ -292,6 +292,7 @@ extension TimelinePageModel {
     if !presentation.rows.isEmpty, input?.timeline == .home { LaunchMilestone.firstTimelineRows() }
     if presentation.stateChanged {
       withMutation(keyPath: \.state) { displayedState = snapshot.state }
+      clearAwaitingCommittedAppendIfInstalled(snapshot.state)
       updateFeedbackIndex(snapshot.state, query: snapshot.binding.query)
       if presentation.rowsChanged,
         !prefetchedGaps.isEmpty
@@ -450,6 +451,7 @@ extension TimelinePageModel {
       }
       jobs.removeAll()
       awaitingPath.removeAll()
+      awaitingCommittedAppendState = nil
       retryShowsLatest = false
     } else {
       awaitingPath[direction] = nil
@@ -462,8 +464,10 @@ extension TimelinePageModel {
     let showLatest = showLatest || (direction == .refresh && refreshShowsLatest)
     let readNotBefore: ContinuousClock.Instant? =
       reason == .confirmation ? (requiredReadAfter ?? .now) : requiredReadAfter
+    let stateBeforeAppend = (direction == .append && windowLater == nil) ? state : nil
     let task = Task { @MainActor [weak self, reader] in
       var withoutPath = false
+      var committedAppend = false
       do {
         if let viewport {
           try Task.checkCancellation()
@@ -477,6 +481,7 @@ extension TimelinePageModel {
           saved = try await reader.loadWithCacheResult(
             direction, binding: binding, showLatest: showLatest, notBefore: readNotBefore)
         }
+        if direction == .append, windowLater == nil { committedAppend = true }
         self?.recordCache(saved, token: token)
         if direction == .refresh { self?.refreshed(token, notBefore: readNotBefore) }
       } catch {
@@ -497,6 +502,9 @@ extension TimelinePageModel {
             self?.awaitingPath.removeAll()
           }
         }
+      }
+      if committedAppend {
+        self?.noteCommittedAppend(after: stateBeforeAppend, token: token)
       }
       self?.finish(direction, id: id, token: token)
       if withoutPath {
@@ -648,17 +656,35 @@ extension TimelinePageModel {
     pendingViewportSave = nil
     return next
   }
-  /// Returns whether this scroll event started an append. Failed appends stay manual.
-  /// Scrolling to the end pages on even after a failed refresh: only the append's own failure
+  /// Returns whether this scroll event started an append. Failed appends and directions that
+  /// returned a no-content page stay manual until new content arrives or the page refreshes.
+  /// Scrolling to the end pages on even after a failed refresh: only the append's own state
   /// stops it.
   @discardableResult public func loadOlderIfAvailable() -> Bool {
     guard !isSearchingLoadedPosts, sceneActive,
-      TimelineContinuation.hasMore(in: state),
-      jobs.isEmpty, !hasActiveLoad,
-      state?.loads[.append] == nil || state?.loads[.append] == .idle
+      awaitingCommittedAppendState == nil,
+      TimelineContinuation.canAutomaticallyAppend(in: state),
+      jobs.isEmpty, !hasActiveLoad
     else { return false }
     load(.append)
     return jobs[.append] != nil
+  }
+  func noteCommittedAppend(after before: TimelineState?, token: UUID) {
+    guard token == renderingID else { return }
+    guard let before,
+      displayedState?.revision == before.revision,
+      displayedState?.lastRead?.startedAt == before.lastRead?.startedAt
+    else {
+      awaitingCommittedAppendState = nil
+      return
+    }
+    awaitingCommittedAppendState = (before.revision, before.lastRead?.startedAt)
+  }
+  func clearAwaitingCommittedAppendIfInstalled(_ next: TimelineState) {
+    guard let awaiting = awaitingCommittedAppendState else { return }
+    if next.revision != awaiting.revision || next.lastRead?.startedAt != awaiting.lastRead {
+      awaitingCommittedAppendState = nil
+    }
   }
   /// Failures that need the person (verification, account access) or will not change by
   /// reading again.

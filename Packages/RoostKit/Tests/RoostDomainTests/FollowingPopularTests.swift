@@ -77,6 +77,115 @@ struct FollowingPopularTests {
     #expect(older.entries.map(\.id.entryID) == ["b", "c", "a", "d"])
   }
 
+  @Test func appendedEntriesDropOnlyWhenEveryPostIsAlreadyShownWithoutMovingEarlierRows() throws {
+    for target in [popular, latest] {
+      var state = TimelineState(query: target)
+      state.entries = [
+        entry("tweet-a", query: target, post: "a"),
+        entry("tweet-b", query: target, post: "b"),
+      ]
+      state.viewport = ViewportAnchor(entryID: "tweet-a", offset: 18)
+
+      let duplicateSingle = entry("alt-tweet-a", query: target, post: "a")
+      let duplicateModuleSingle = module("conv-a-only", query: target, posts: ["a"])
+      let duplicateModulePair = module("conv-ab", query: target, posts: ["a", "b"])
+      let partialConversation = module("conv-a-reply", query: target, posts: ["a", "reply-1"])
+      let moduleWithShowMore = TimelineEntry(
+        id: EntryIdentity(query: target, entryID: "conv-a-more"), sortIndex: "opaque",
+        content: .module([
+          TimelineModuleItem(
+            id: "a", content: .post(.present(PostIdentity(postID: "a")), repost: nil)),
+          TimelineModuleItem(
+            id: "more",
+            content: .cursor(.showMore("conv-a-more"), TimelineCursor(token: "more-1"))),
+        ]))
+
+      let first = try TimelineReducer.apply(
+        TimelinePatch(
+          query: target, direction: .append,
+          instructions: [
+            .add([
+              duplicateSingle, duplicateModuleSingle, duplicateModulePair, partialConversation,
+              moduleWithShowMore,
+            ])
+          ], cursors: [:]),
+        to: state)
+
+      // Fully shown entries under new identities are dropped; partially new conversations and
+      // modules with non-post controls stay intact without moving or removing earlier rows.
+      #expect(
+        first.entries.map(\.id.entryID) == [
+          "tweet-a", "tweet-b", "conv-a-reply", "conv-a-more",
+        ])
+      #expect(first.entries[2] == partialConversation)
+      #expect(first.viewport == ViewportAnchor(entryID: "tweet-a", offset: 18))
+      #expect(first.effect == .none)
+
+      // A later single entry repeating a post already shown inside a conversation module is
+      // dropped, while same-identity entries keep their existing update behaviour.
+      let second = try TimelineReducer.apply(
+        TimelinePatch(
+          query: target, direction: .append,
+          instructions: [
+            .add([
+              entry("tweet-reply-1", query: target, post: "reply-1"),
+              entry("tweet-b", query: target, sort: "updated", post: "b"),
+              entry("tweet-c", query: target, post: "c"),
+            ])
+          ], cursors: [:]),
+        to: first)
+
+      if target.isFollowingPopular {
+        #expect(
+          second.entries.map(\.id.entryID) == [
+            "tweet-a", "tweet-b", "conv-a-reply", "conv-a-more", "tweet-c",
+          ])
+        #expect(second.entries[1].sortIndex == "updated")
+      } else {
+        #expect(
+          second.entries.map(\.id.entryID) == [
+            "tweet-a", "conv-a-reply", "conv-a-more", "tweet-b", "tweet-c",
+          ])
+      }
+    }
+  }
+
+  @Test func appendedEntryDeduplicationRespectsRepostsAndUnavailablePlaceholders() throws {
+    var state = TimelineState(query: popular)
+    let repost = RepostContext(
+      outerPost: PostIdentity(postID: "repost-1"), actor: nil,
+      original: .present(PostIdentity(postID: "orig-1")))
+    state.entries = [
+      TimelineEntry(
+        id: EntryIdentity(query: popular, entryID: "entry-repost-1"), sortIndex: "2",
+        content: .item(.post(.present(PostIdentity(postID: "repost-1")), repost: repost))),
+      TimelineEntry(
+        id: EntryIdentity(query: popular, entryID: "entry-tombstone"), sortIndex: "1",
+        content: .item(
+          .post(.tombstone(PostIdentity(postID: "orig-2"), text: nil), repost: nil))),
+    ]
+
+    let sameRepostNewEntry = TimelineEntry(
+      id: EntryIdentity(query: popular, entryID: "entry-repost-dup"), sortIndex: "0",
+      content: .item(.post(.present(PostIdentity(postID: "repost-1")), repost: repost)))
+    let directOriginal = entry("entry-orig-1", query: popular, post: "orig-1")
+    let presentAfterTombstone = entry("entry-orig-2", query: popular, post: "orig-2")
+
+    let next = try TimelineReducer.apply(
+      TimelinePatch(
+        query: popular, direction: .append,
+        instructions: [.add([sameRepostNewEntry, directOriginal, presentAfterTombstone])],
+        cursors: [:]),
+      to: state)
+
+    // Exact same repost under a new entry ID is dropped; direct original stays so hiding reposts
+    // in projection never hides the post, and a present post is not dropped for a tombstone.
+    #expect(
+      next.entries.map(\.id.entryID) == [
+        "entry-repost-1", "entry-tombstone", "entry-orig-1", "entry-orig-2",
+      ])
+  }
+
   @Test func refreshReplacesTheListAndReturnsToTheTopWhateverAskedForIt() async throws {
     let store = TimelineStore()
     let page = try await store.bind(slotID: UUID(), query: popular, account: account)
@@ -201,10 +310,23 @@ struct FollowingPopularTests {
 
   private func cursor(_ token: String) -> TimelineCursor { TimelineCursor(token: token) }
 
-  private func entry(_ id: String, query: QueryIdentity, sort: String = "opaque") -> TimelineEntry {
+  private func entry(
+    _ id: String, query: QueryIdentity, sort: String = "opaque", post: String? = nil
+  ) -> TimelineEntry {
     TimelineEntry(
       id: EntryIdentity(query: query, entryID: id), sortIndex: sort,
-      content: .item(.post(.present(PostIdentity(postID: id)), repost: nil)))
+      content: .item(.post(.present(PostIdentity(postID: post ?? id)), repost: nil)))
+  }
+
+  private func module(_ id: String, query: QueryIdentity, posts: [String]) -> TimelineEntry {
+    TimelineEntry(
+      id: EntryIdentity(query: query, entryID: id), sortIndex: "opaque",
+      content: .module(
+        posts.map { postID in
+          TimelineModuleItem(
+            id: "\(id)-\(postID)",
+            content: .post(.present(PostIdentity(postID: postID)), repost: nil))
+        }))
   }
 
   private func commit(

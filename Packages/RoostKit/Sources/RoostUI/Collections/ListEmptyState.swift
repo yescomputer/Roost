@@ -2,6 +2,10 @@ import RoostDomain
 import RoostIdentity
 
 nonisolated enum TimelineContinuation {
+  /// Automatic bottom pagination stops after one consecutive no-content server page; the manual
+  /// continuation button remains available until the store exhausts the direction.
+  static let automaticAppendNoContentLimit = 1
+
   static func hasMore(in state: TimelineState?) -> Bool {
     guard let state, state.cursors[.bottom]?.token.isEmpty == false,
       state.loads[.append] != .exhausted
@@ -23,6 +27,14 @@ nonisolated enum TimelineContinuation {
       case .module(let items): items.contains { hasContent($0.content) }
       }
     }
+  }
+
+  static func canAutomaticallyAppend(in state: TimelineState?) -> Bool {
+    guard let state,
+      (state.noContentPages[.append] ?? 0) < automaticAppendNoContentLimit,
+      state.loads[.append] == nil || state.loads[.append] == .idle
+    else { return false }
+    return hasMore(in: state)
   }
 }
 

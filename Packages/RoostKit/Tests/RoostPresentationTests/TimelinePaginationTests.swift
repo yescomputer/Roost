@@ -141,26 +141,32 @@ struct TimelinePaginationTests {
   }
 
   @Test(.timeLimit(.minutes(1)))
-  func cursorOnlyPagesTriggerOneAutoAppendStayManualAndResumeOnContentOrRefresh() async throws {
+  func cursorOnlyPagesStopAutoAppendAfterTwoStayManualAndResumeOnContentOrRefresh() async throws {
     let query = TimelineQuery.followingPopular(account: owner.id).cacheKey
     let source = ScriptedPaginationSource(
       refresh: [
         response([postEntry("1", query: query), postEntry("2", query: query)], bottomCursor: "c1"),
         response(
-          [postEntry("10", query: query), postEntry("11", query: query)], bottomCursor: "c6",
+          [postEntry("10", query: query), postEntry("11", query: query)], bottomCursor: "c10",
           clear: true),
       ],
       append: [
-        // 1st append (automatic): cursor-only empty page with a new cursor.
+        // 1st and 2nd appends (automatic): cursor-only pages, each with a new cursor.
         response(bottomCursor: "c2"),
-        // 2nd append (manual): another cursor-only empty page.
         response(bottomCursor: "c3"),
-        // 3rd append (manual): real content restores automatic pagination.
-        response([postEntry("3", query: query)], bottomCursor: "c4"),
-        // 4th append (automatic again): cursor-only empty page stops auto pagination again.
-        response(bottomCursor: "c5"),
-        // 5th append (automatic after refresh): real content.
-        response([postEntry("12", query: query)], bottomCursor: "c7"),
+        // 3rd append (manual): another cursor-only page.
+        response(bottomCursor: "c4"),
+        // 4th append (manual): real content restores automatic pagination.
+        response([postEntry("3", query: query)], bottomCursor: "c5"),
+        // 5th and 6th appends (automatic): one cursor-only page in the middle of a list does not
+        // interrupt reading when the next page has content.
+        response(bottomCursor: "c6"),
+        response([postEntry("4", query: query)], bottomCursor: "c7"),
+        // 7th and 8th appends (automatic): two cursor-only pages in a row stop it again.
+        response(bottomCursor: "c8"),
+        response(bottomCursor: "c9"),
+        // 9th append (automatic after refresh): real content.
+        response([postEntry("12", query: query)], bottomCursor: "c11"),
       ])
     let (model, root) = try await openModel(query: query, source: source)
     defer {
@@ -168,12 +174,25 @@ struct TimelinePaginationTests {
       try? FileManager.default.removeItem(at: root)
     }
 
-    // First near-bottom scroll starts exactly one automatic append.
-    let rev0 = model.state?.revision ?? 0
-    #expect(model.loadOlderIfAvailable())
-    try await waitForSettled(model, after: rev0)
+    func automaticAppend() async throws {
+      let revision = model.state?.revision ?? 0
+      #expect(model.loadOlderIfAvailable())
+      try await waitForSettled(model, after: revision)
+    }
+    func manualAppend() async throws {
+      let revision = model.state?.revision ?? 0
+      model.load(.append)
+      try await waitForSettled(model, after: revision)
+    }
+
+    // One cursor-only page leaves automatic pagination on; the second in a row stops it.
+    try await automaticAppend()
     #expect(await source.appendCount == 1)
     #expect(model.state?.noContentPages[.append] == 1)
+    #expect(TimelineContinuation.canAutomaticallyAppend(in: model.state))
+    try await automaticAppend()
+    #expect(await source.appendCount == 2)
+    #expect(model.state?.noContentPages[.append] == 2)
     #expect(TimelineContinuation.hasMore(in: model.state))
     #expect(!TimelineContinuation.canAutomaticallyAppend(in: model.state))
 
@@ -181,43 +200,44 @@ struct TimelinePaginationTests {
     for _ in 0..<5 {
       #expect(!model.loadOlderIfAvailable())
     }
-    #expect(await source.appendCount == 1)
+    #expect(await source.appendCount == 2)
 
     // Manual load sends exactly one request and keeps automatic pagination stopped if still empty.
-    let rev1 = model.state?.revision ?? 0
-    model.load(.append)
-    try await waitForSettled(model, after: rev1)
-    #expect(await source.appendCount == 2)
-    #expect(model.state?.noContentPages[.append] == 2)
+    try await manualAppend()
+    #expect(await source.appendCount == 3)
+    #expect(model.state?.noContentPages[.append] == 3)
     #expect(!model.loadOlderIfAvailable())
 
     // Manual load bringing new content resets the counter and restores automatic pagination.
-    let rev2 = model.state?.revision ?? 0
-    model.load(.append)
-    try await waitForSettled(model, after: rev2)
-    #expect(await source.appendCount == 3)
+    try await manualAppend()
+    #expect(await source.appendCount == 4)
     #expect(model.state?.noContentPages[.append] == 0)
     #expect(TimelineContinuation.canAutomaticallyAppend(in: model.state))
 
-    // Automatic pagination runs again and stops once another cursor-only page arrives.
-    let rev3 = model.state?.revision ?? 0
-    #expect(model.loadOlderIfAvailable())
-    try await waitForSettled(model, after: rev3)
-    #expect(await source.appendCount == 4)
+    // A single cursor-only page followed by content is read through without a manual step.
+    try await automaticAppend()
     #expect(model.state?.noContentPages[.append] == 1)
+    try await automaticAppend()
+    #expect(await source.appendCount == 6)
+    #expect(model.state?.noContentPages[.append] == 0)
+    #expect(TimelineContinuation.canAutomaticallyAppend(in: model.state))
+
+    // Two cursor-only pages in a row stop automatic pagination again.
+    try await automaticAppend()
+    try await automaticAppend()
+    #expect(await source.appendCount == 8)
+    #expect(model.state?.noContentPages[.append] == 2)
     #expect(!model.loadOlderIfAvailable())
 
     // Refresh resets the counter so automatic pagination works on the new ranking.
-    let rev4 = model.state?.revision ?? 0
+    let beforeRefresh = model.state?.revision ?? 0
     await model.refresh(showLatest: true)
-    try await waitForSettled(model, after: rev4)
+    try await waitForSettled(model, after: beforeRefresh)
     #expect(model.state?.noContentPages[.append] == nil)
     #expect(TimelineContinuation.canAutomaticallyAppend(in: model.state))
 
-    let rev5 = model.state?.revision ?? 0
-    #expect(model.loadOlderIfAvailable())
-    try await waitForSettled(model, after: rev5)
-    #expect(await source.appendCount == 5)
+    try await automaticAppend()
+    #expect(await source.appendCount == 9)
     #expect(model.state?.noContentPages[.append] == 0)
   }
 

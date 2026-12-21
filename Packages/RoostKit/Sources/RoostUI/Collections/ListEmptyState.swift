@@ -2,9 +2,11 @@ import RoostDomain
 import RoostIdentity
 
 nonisolated enum TimelineContinuation {
-  /// Automatic bottom pagination stops after one consecutive no-content server page; the manual
-  /// continuation button remains available until the store exhausts the direction.
-  static let automaticAppendNoContentLimit = 1
+  /// Automatic bottom pagination stops after two consecutive no-content server pages; the manual
+  /// continuation button remains available until the store exhausts the direction. X sometimes
+  /// returns one cursor-only page in the middle of a list and content again on the next, so a
+  /// single such page does not interrupt reading.
+  static let automaticAppendNoContentLimit = 2
 
   static func hasMore(in state: TimelineState?) -> Bool {
     guard let state, state.cursors[.bottom]?.token.isEmpty == false,

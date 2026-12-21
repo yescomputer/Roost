@@ -657,7 +657,8 @@ extension TimelinePageModel {
     return next
   }
   /// Returns whether this scroll event started an append. Failed appends and directions that
-  /// returned a no-content page stay manual until new content arrives or the page refreshes.
+  /// returned two no-content pages in a row stay manual until new content arrives or the page
+  /// refreshes.
   /// Scrolling to the end pages on even after a failed refresh: only the append's own state
   /// stops it.
   @discardableResult public func loadOlderIfAvailable() -> Bool {

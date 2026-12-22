@@ -1,5 +1,6 @@
 import Foundation
 public import Observation
+import RoostDiagnostics
 public import RoostDomain
 public import RoostIdentity
 
@@ -131,7 +132,10 @@ public final class SceneNavigation {
   /// `settled` answer takes the one shown away.
   public func syncPinned(_ ids: [String], settled: Bool = true) {
     pinned = Set(ids)
-    if settled, let homePinned, !pinned.contains(homePinned) { self.homePinned = nil }
+    if settled, let homePinned, !pinned.contains(homePinned) {
+      self.homePinned = nil
+      Diagnostics(category: .ui).record(.pinnedTimelineLeft)
+    }
   }
 
   public func bind(_ account: AccountRef?) {

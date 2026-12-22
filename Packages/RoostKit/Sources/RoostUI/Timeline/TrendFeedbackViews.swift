@@ -38,7 +38,10 @@ struct ExploreTrendRow: View {
           Text("Trend hidden").accessibilityIdentifier("explore-trend-hidden")
         }
       }
-      if let feedback, feedback.owner == owner, feedback.available {
+      // Only when it has something to say: an empty line would still space the row apart.
+      if let feedback, feedback.owner == owner, feedback.available,
+        feedback.showsStatus(trend.identity)
+      {
         TrendFeedbackControls(identity: trend.identity, model: feedback, position: position)
       }
     }

@@ -67,9 +67,22 @@ public struct ImageRequest: Sendable, Hashable {
   }
   public var identity: Identity {
     Identity(
-      resource: resource, access: access, quality: preference.resolved(environment: environment),
+      resource: resource, access: access, quality: quality,
       maximumDimension: maximumDimension, priority: priority, cachePolicy: cachePolicy)
   }
+  /// What to ask the server for. Automatic quality never reads more pixels than the picture is
+  /// decoded to: X's medium copy is 1,200 pixels on its longer side, so a timeline picture that
+  /// is drawn no larger takes it, and the full-screen viewer still takes the large one.
+  public var quality: ImageQuality {
+    let resolved = preference.resolved(environment: environment)
+    guard preference == .auto, resolved > .medium, maximumDimension <= Self.mediumDimension
+    else { return resolved }
+    switch resource.family {
+    case .pbsParameters, .pbsSuffix, .directMessage: return .medium
+    case .profileBanner, .opaque: return resolved
+    }
+  }
+  private static let mediumDimension = 1_200
   public let resource: ImageResource
   public let access: ImageAccess
   public let preference: ImageQualityPreference

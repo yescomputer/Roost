@@ -22,6 +22,19 @@ public import RoostIdentity
     self.owner = owner
   }
   public var available: Bool { source?.available == true }
+  /// Whether a trend's feedback has a line of its own under the trend: a result to report, an
+  /// undo to offer, or a request on its way.
+  func showsStatus(_ identity: ExploreTrend.Identity) -> Bool {
+    if busy.contains(identity) || reading.contains(identity) || failed.contains(identity) {
+      return true
+    }
+    guard let state = states[identity] else { return false }
+    if state.hidden || (state.restored == false && state.retired) { return true }
+    switch state.result?.outcome {
+    case nil, .confirmed: return false
+    case .notSent, .refused, .unknown: return true
+    }
+  }
   public func invalidate() {
     guard !isInvalidated else { return }
     isInvalidated = true

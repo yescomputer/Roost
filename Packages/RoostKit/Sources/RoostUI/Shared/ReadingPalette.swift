@@ -362,7 +362,29 @@ private struct ReadingLinkTint: ViewModifier {
 extension View {
   /// Links and small text actions in the quiet link colour (the colour rule in `ReadingStyle`).
   func readingLinkTint() -> some View { modifier(ReadingLinkTint()) }
-  /// A small action in a capsule that is not the page's main action (Load more, Load later
-  /// results, Retry under a failure): the system bordered button in the label colour.
+  /// A small action in a capsule that is not the page's main action (Message beside Follow,
+  /// Retry under a failure): the system bordered button in the label colour.
   func quietCapsuleAction() -> some View { buttonStyle(.bordered).tint(.primary) }
+  /// Reads further in a list (Load more, Load later results): a line of text in the quiet link
+  /// colour across the column, so the end of a list reads as text rather than as a control.
+  func pagingAction() -> some View { buttonStyle(PagingActionStyle()) }
+}
+
+private struct PagingActionStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View { Line(configuration: configuration) }
+  private struct Line: View {
+    let configuration: Configuration
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.readingDisplay) private var display
+    var body: some View {
+      configuration.label.font(display.typography.secondary)
+        .foregroundStyle(isEnabled ? AnyShapeStyle(display.link) : AnyShapeStyle(.tertiary))
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap)
+        .contentShape(Rectangle())
+        .opacity(configuration.isPressed ? ReadingCardPressStyle.pressedOpacity : 1)
+        .animation(
+          configuration.isPressed ? nil : ReadingStyle.fade, value: configuration.isPressed)
+    }
+  }
 }

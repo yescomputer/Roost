@@ -8,13 +8,13 @@ struct TimelineWindowGapView: View {
 
   var body: some View {
     // Centred, as the list's other paging and retry controls are.
-    VStack(spacing: ReadingStyle.columnSpacing) {
+    VStack(spacing: 0) {
       Text("Newer posts above were put away to keep scrolling smooth.")
         .font(.footnote).foregroundStyle(.secondary)
         .multilineTextAlignment(.center)
       Button(action: load) {
         if canReadEarlier { Text("Load earlier results") } else { Text("Return to beginning") }
-      }.quietCapsuleAction()
+      }.pagingAction()
         .disabled(isLoading)
         .accessibilityIdentifier("timeline-earlier-window")
     }

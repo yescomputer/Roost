@@ -100,9 +100,11 @@ public struct ReadingHistoryContent: Sendable, Codable, Equatable {
   public let kinds: Set<ReadingHistoryKind>
   public let language: String?
   public let isReply: Bool?
+  /// What a post without words is about: its article's or link card's title, else the site.
+  public let linkTitle: String?
   public init(
     text: String?, authorName: String?, authorHandle: String?, kinds: Set<ReadingHistoryKind>,
-    language: String? = nil, isReply: Bool? = nil
+    language: String? = nil, isReply: Bool? = nil, linkTitle: String? = nil
   ) {
     self.text = text
     self.authorName = authorName
@@ -110,6 +112,7 @@ public struct ReadingHistoryContent: Sendable, Codable, Equatable {
     self.kinds = kinds
     self.language = language
     self.isReply = isReply
+    self.linkTitle = linkTitle
   }
 }
 

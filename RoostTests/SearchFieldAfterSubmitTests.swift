@@ -207,7 +207,7 @@ struct SearchFieldAfterSubmitTests {
     return (entries, delta)
   }
 
-  private struct Mounted {
+  @MainActor private struct Mounted {
     let window: UIWindow
     let host: UIViewController
     let previous: UIWindow?

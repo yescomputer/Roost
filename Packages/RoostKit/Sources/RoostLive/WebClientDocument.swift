@@ -132,7 +132,12 @@ public enum WebClientDocument {
     return base.deletingLastPathComponent().appendingPathComponent(path)
   }
 
-  /// The token the web client's script sends; its value never leaves memory.
+  /// Whether a saved value still has the shape `bearer(in:)` accepts.
+  static func isBearer(_ value: String) -> Bool {
+    value.wholeMatch(of: /AAAAAAAAAAAAAAAAAAAAA[A-Za-z0-9%]{20,200}/) != nil
+  }
+
+  /// The token the web client's script sends; kept only by `WebScriptFacts`.
   public static func bearer(in script: String) throws(WebClientMaterialError) -> String {
     let found = Set(matches(bearerPattern, in: script, group: 2))
     guard found.count <= 1 else { throw .ambiguousBearer }

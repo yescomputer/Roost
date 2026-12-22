@@ -15,6 +15,7 @@ public struct LiveTransactionGenerator: TransactionIDGenerating {
   public typealias Material = XClientTransactionMaterial
 
   private let pages: any WebClientPageLoading
+  private let facts: WebScriptFacts?
   private let now: @Sendable () -> Int
   private let random: @Sendable () -> UInt8
 
@@ -22,10 +23,12 @@ public struct LiveTransactionGenerator: TransactionIDGenerating {
   /// so a header is reproducible in the tests and against a golden vector.
   public init(
     pages: any WebClientPageLoading,
+    facts: WebScriptFacts? = nil,
     now: @escaping @Sendable () -> Int = { Int(Date().timeIntervalSince1970 * 1000) },
     random: @escaping @Sendable () -> UInt8 = { UInt8.random(in: UInt8.min...UInt8.max) }
   ) {
     self.pages = pages
+    self.facts = facts
     self.now = now
     self.random = random
   }
@@ -42,6 +45,13 @@ public struct LiveTransactionGenerator: TransactionIDGenerating {
       throw WebClientMaterialError.accountMismatch
     }
     let scriptURL = try WebClientDocument.transactionScript(in: page)
+    if let known = await facts?.indices(for: scriptURL) {
+      // Indices that do not fit this page's key are read again from the script.
+      if let material = try? XClientTransaction.material(homeHTML: page, indices: known) {
+        return material
+      }
+      await facts?.forget(scriptURL)
+    }
     let primaryScript = try await pages.script(scriptURL, profile: profile)
     let indicesScript: String
     if let moduleURL = try WebClientDocument.transactionModuleURL(
@@ -57,7 +67,10 @@ public struct LiveTransactionGenerator: TransactionIDGenerating {
     } else {
       indicesScript = primaryScript
     }
-    return try XClientTransaction.material(homeHTML: page, ondemandScript: indicesScript)
+    let indices = try XClientTransaction.parseIndices(ondemandScript: indicesScript)
+    let material = try XClientTransaction.material(homeHTML: page, indices: indices)
+    await facts?.remember(indices: indices, for: scriptURL)
+    return material
   }
 
   public func transactionID(method: String, path: String, material: XClientTransactionMaterial)

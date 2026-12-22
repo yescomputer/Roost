@@ -227,4 +227,41 @@ struct WalkthroughRegressionTests {
     #expect(opens(.user) && opens(.userName) && opens(.likes))
     #expect(!opens(.home) && !opens(.bookmarks) && !opens(.list) && !opens(.post))
   }
+
+  /// A post of only a link or a picture still names itself in the browsing history.
+  @Test func aPostWithoutWordsNamesItsLinkOrMedia() throws {
+    let url = try #require(URL(string: "https://example.com/story"))
+    let titled = PostCard(kind: .summary, url: url, title: "SYNTHETIC story", domain: "example.com")
+    let plain = PostCard(kind: .summary, url: url, title: " ", domain: "example.com")
+    #expect(TimelineExposureSnapshot.linkTitle(article: nil, card: titled) == "SYNTHETIC story")
+    #expect(TimelineExposureSnapshot.linkTitle(article: nil, card: plain) == "example.com")
+    #expect(TimelineExposureSnapshot.linkTitle(article: nil, card: nil) == nil)
+    let article = ArticlePreview(id: "1", title: "SYNTHETIC article", preview: nil)
+    #expect(
+      TimelineExposureSnapshot.linkTitle(article: article, card: titled) == "SYNTHETIC article")
+
+    func content(_ kinds: Set<ReadingHistoryKind>) -> ReadingHistoryContent {
+      ReadingHistoryContent(text: "", authorName: nil, authorHandle: nil, kinds: kinds)
+    }
+    #expect(content([.photo]).wordlessTitle.key == "Photo")
+    #expect(content([.photo, .video]).wordlessTitle.key == "Video")
+    #expect(content([.text]).wordlessTitle.key == "Post without text")
+    // A summary saved before titles were kept still opens.
+    let old = Data(#"{"text":"","kinds":["photo"]}"#.utf8)
+    #expect(try JSONDecoder().decode(ReadingHistoryContent.self, from: old).linkTitle == nil)
+  }
+
+  @Test func turningAPhotoTurnsItsSelection() {
+    let selected = CGRect(x: 0.25, y: 0, width: 0.5, height: 0.125)
+    let once = PhotoCropGeometry.turned(selected)
+    #expect(once == CGRect(x: 0.875, y: 0.25, width: 0.125, height: 0.5))
+    #expect(
+      PhotoCropGeometry.turned(PhotoCropGeometry.turned(PhotoCropGeometry.turned(once)))
+        == selected)
+  }
+
+  @MainActor @Test func aTrendWithoutFeedbackHasNoStatusLine() {
+    let model = TrendFeedbackModel(source: nil, owner: owner)
+    #expect(!model.showsStatus(ExploreTrend.Identity(name: "SYNTHETIC trend", target: nil)))
+  }
 }

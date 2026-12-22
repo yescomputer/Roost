@@ -76,6 +76,11 @@ nonisolated struct PhotoCropGeometry {
     return max(pixelMinimum, min(fullWidth, max(fullWidth / 4, 300 / source.width)))
   }
 
+  /// The same selection after the picture turns a quarter clockwise under it.
+  static func turned(_ rect: CGRect) -> CGRect {
+    CGRect(x: 1 - rect.maxY, y: rect.minX, width: rect.height, height: rect.width)
+  }
+
   static func imageFrame(source: CGSize, canvas: CGSize) -> CGRect {
     guard source.width > 0, source.height > 0, canvas.width > 0, canvas.height > 0 else {
       return .zero

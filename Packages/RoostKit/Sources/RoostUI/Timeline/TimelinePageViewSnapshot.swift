@@ -751,7 +751,7 @@ extension TimelinePageView {
         refreshFailure == nil, pageState?.loads[.refresh].isLoading != true,
         model.containsAvailableProfileOwner, !model.containsPost
       {
-        let image = query.child == "media" ? "photo.on.rectangle" : "text.bubble"
+        let image = emptySectionSymbol
         let titleKey = emptySectionTitleSignatureKey
         result.items.append(.profileEmptySection)
         result.contents[.profileEmptySection] = .profileEmptySection(

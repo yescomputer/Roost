@@ -1,6 +1,7 @@
 #if canImport(UIKit)
   import RoostApplication
   import Foundation
+  import RoostDiagnostics
   import RoostDomain
   import RoostIdentity
   import RoostPlatform
@@ -197,6 +198,12 @@
       let stack = navigation.stack(tab)
       stack.path.append(route)
       notices.resultNotice = nil
+      // Once seen to land somewhere else without a known cause: leaves a trace to look for.
+      Task {
+        try? await Task.sleep(for: .seconds(1))
+        guard navigation.account == account, !stack.path.contains(route) else { return }
+        Diagnostics(category: .ui).record(.openedPostLeft)
+      }
     }
     /// Opens the account drawer. While Notifications is out of the bottom bar, unread
     /// notifications mark the picture's corner, as they mark the drawer's Notifications row.

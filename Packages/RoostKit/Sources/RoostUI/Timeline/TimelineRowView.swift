@@ -715,8 +715,7 @@ struct TimelineDirectionControl: View {
       InlineState(
         failure: Text(TimelineFailureLabel.key(failure)), retry: RetryAction(perform: load))
     } else if state != .exhausted {
-      Button(title, action: load).quietCapsuleAction()
-        .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap)
+      Button(title, action: load).pagingAction()
     }
   }
 }

@@ -200,6 +200,9 @@
             set: { model.setPollChoice($0, for: choice.id) }), axis: .vertical
         )
         .autocorrectionDisabled()
+        // Without a lower bound the empty field measured itself as no line at all once its
+        // choice had a photo.
+        .lineLimit(1...6)
         .composerField { focusedChoice.wrappedValue = choice.id }
         .focused(focusedChoice, equals: choice.id)
         .reportComposerFrame("composer-poll-choice-\(index + 1)")
@@ -293,7 +296,7 @@
             .background(ReadingStyle.placeholderFill)
         }
       }
-      .modifier(ChoicePhotoFrame(fits: fitsChoice, height: height))
+      .modifier(ChoicePhotoFrame(fits: fitsChoice, size: size))
       .onGeometryChange(for: CGFloat.self) {
         $0.size.width
       } action: {
@@ -311,20 +314,22 @@
       }
     }
 
-    private var height: CGFloat {
+    private var size: CGSize {
       let aspect = image.map { $0.size.width / max(1, $0.size.height) } ?? 1
-      return PollChoiceCard.imageHeight(width: max(1, width), aspect: aspect)
+      return PollChoiceCard.imageSize(width: max(1, width), aspect: aspect)
     }
   }
 
   private struct ChoicePhotoFrame: ViewModifier {
     let fits: Bool
-    let height: CGFloat
+    let size: CGSize
     func body(content: Content) -> some View {
       if fits {
-        content.frame(maxWidth: .infinity).frame(height: height)
+        content.frame(width: size.width, height: size.height)
           .clipShape(PollChoiceCard.imageShape).hairline(in: PollChoiceCard.imageShape)
           .contentShape(PollChoiceCard.imageShape)
+          // As wide as the choice whatever the picture, so its own width is what is measured.
+          .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
       } else {
         content.frame(minHeight: PollChoiceCard.imageMinimumHeight)
       }

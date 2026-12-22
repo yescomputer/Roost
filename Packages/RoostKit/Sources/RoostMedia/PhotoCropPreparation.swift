@@ -1,4 +1,4 @@
-import CoreGraphics
+public import CoreGraphics
 public import Foundation
 import ImageIO
 public import RoostDomain
@@ -43,8 +43,9 @@ extension PhotoUploadPreparation {
     guard crop.sourceWidth == info.width, crop.sourceHeight == info.height,
       crop.sourceOrientation == info.orientation
     else { throw MediaEditError.sourceChanged }
-    let width = (crop.width * Double(info.width)).rounded(.up)
-    let height = (crop.height * Double(info.height)).rounded(.up)
+    let sideways = (crop.quarterTurns ?? 0) % 2 == 1
+    let width = (crop.width * Double(sideways ? info.height : info.width)).rounded(.up)
+    let height = (crop.height * Double(sideways ? info.width : info.height)).rounded(.up)
     guard width >= 1, height >= 1 else { throw MediaEditError.invalidSelection }
   }
 
@@ -60,7 +61,8 @@ extension PhotoUploadPreparation {
     guard crop.sourceWidth == info.width, crop.sourceHeight == info.height,
       crop.sourceOrientation == info.orientation
     else { throw MediaEditError.sourceChanged }
-    let original = try uprightImage(source, maximumSize: maximumPixelSize)
+    let original = try turned(
+      uprightImage(source, maximumSize: maximumPixelSize), quarterTurns: crop.quarterTurns ?? 0)
     // Round outward on the prepared pixel grid, after applying source orientation. Integral
     // pixel bounds are shared with the preview instead of using UIImageView point coordinates.
     let left = floor(crop.x * Double(original.width))
@@ -74,6 +76,33 @@ extension PhotoUploadPreparation {
     else { throw MediaEditError.invalidSelection }
     try Task.checkCancellation()
     return selected
+  }
+
+  /// The pixels turned clockwise by whole quarter turns; nothing is resampled.
+  public static func turned(_ image: CGImage, quarterTurns: Int) throws -> CGImage {
+    guard (1...3).contains(quarterTurns) else { return image }
+    let width = image.width
+    let height = image.height
+    let sideways = quarterTurns % 2 == 1
+    guard
+      let context = unsafe CGContext(
+        data: nil, width: sideways ? height : width, height: sideways ? width : height,
+        bitsPerComponent: 8, bytesPerRow: (sideways ? height : width) * 4,
+        space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    else { throw PhotoPreparationError.unreadableImage }
+    // The context's origin is its bottom left corner.
+    let (w, h) = (CGFloat(width), CGFloat(height))
+    let turn =
+      switch quarterTurns {
+      case 1: CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: w)
+      case 2: CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: w, ty: h)
+      default: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: h, ty: 0)
+      }
+    context.concatenate(turn)
+    context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+    guard let pixels = context.makeImage() else { throw PhotoPreparationError.unreadableImage }
+    return pixels
   }
 
   static func prepareCrop(

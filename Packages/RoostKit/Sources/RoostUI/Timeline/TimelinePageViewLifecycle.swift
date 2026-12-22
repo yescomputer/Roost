@@ -487,6 +487,14 @@ extension TimelinePageView {
     return "No posts yet"
   }
 
+  var emptySectionSymbol: String {
+    switch query.child.flatMap(ProfileSection.init(rawValue:)) {
+    case .media: "photo.on.rectangle"
+    case .articles: "doc.richtext"
+    default: "text.bubble"
+    }
+  }
+
   var emptySectionTitleSignatureKey: String {
     if hasRemoteContinuation { return "more" }
     if query.child == ProfileSection.media.rawValue { return "media" }

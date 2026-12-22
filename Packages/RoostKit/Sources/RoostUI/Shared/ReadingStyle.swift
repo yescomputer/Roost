@@ -450,8 +450,9 @@ nonisolated struct QuoteBodyLayout: Equatable {
 //    unread dot. Text that acts when tapped inside what is read (links, mentions, hashtags, Show
 //    more, the same in quote and article cards) and the interface's small text actions (Clear,
 //    Load more, Read again, View poll on X) take the quiet link colour instead: the accent drawn
-//    toward the label colour (`QuietLink`, `readingDisplay.link`, `readingLinkTint()`), as text,
-//    or as a bordered capsule in the label colour (`quietCapsuleAction()`). The one action that
+//    toward the label colour (`QuietLink`, `readingDisplay.link`, `readingLinkTint()`), as text
+//    (a list's paging lines: `pagingAction()`). Beside other buttons or under a failure they are
+//    a bordered capsule in the label colour (`quietCapsuleAction()`). The one action that
 //    moves an empty page forward stays prominent (`emptyStateAction()`). Fixed colours keep their
 //    meaning: the verified badge is system blue, destructive red, a like red, a repost green and
 //    a saved bookmark filled. Settings' and Search's entry symbols mark places, not actions, and

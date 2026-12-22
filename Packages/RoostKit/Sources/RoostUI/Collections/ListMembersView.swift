@@ -382,7 +382,7 @@ import SwiftUI
     @ViewBuilder private var pageControls: some View {
       if TimelineContinuation.hasMore(in: model.state) {
         Button(loadMoreTitle) { model.load(.append) }
-          .quietCapsuleAction().frame(minHeight: ReadingStyle.minimumTap)
+          .pagingAction()
           .padding(.vertical, ReadingStyle.rowTop).readingColumn()
           .disabled(model.cooldown.waiting || model.state?.loads[.append].isLoading == true)
       }

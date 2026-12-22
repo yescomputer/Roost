@@ -1,7 +1,8 @@
 public import Foundation
 
-/// A rectangle in the original image's upright pixel space. Values are normalized so the
-/// editor's preview and bounded upload preparation use the same selection.
+/// A rectangle in the picture as it is shown: the original's upright pixels, turned by
+/// `quarterTurns`. Values are normalized so the editor's preview and bounded upload preparation
+/// use the same selection.
 public struct MediaPhotoCrop: Sendable, Equatable, Codable {
   public let x: Double
   public let y: Double
@@ -10,10 +11,12 @@ public struct MediaPhotoCrop: Sendable, Equatable, Codable {
   public let sourceWidth: Int
   public let sourceHeight: Int
   public let sourceOrientation: Int
+  /// Clockwise quarter turns of the upright original, 1 to 3; nil leaves it as it is.
+  public let quarterTurns: Int?
 
   public init(
     x: Double, y: Double, width: Double, height: Double,
-    sourceWidth: Int, sourceHeight: Int, sourceOrientation: Int
+    sourceWidth: Int, sourceHeight: Int, sourceOrientation: Int, quarterTurns: Int = 0
   ) {
     self.x = x
     self.y = y
@@ -22,6 +25,7 @@ public struct MediaPhotoCrop: Sendable, Equatable, Codable {
     self.sourceWidth = sourceWidth
     self.sourceHeight = sourceHeight
     self.sourceOrientation = sourceOrientation
+    self.quarterTurns = quarterTurns == 0 ? nil : quarterTurns
   }
 
   public var isValid: Bool {
@@ -29,6 +33,7 @@ public struct MediaPhotoCrop: Sendable, Equatable, Codable {
       && x >= 0 && y >= 0 && width > 0 && height > 0
       && x + width <= 1 && y + height <= 1
       && sourceWidth > 0 && sourceHeight > 0 && (1...8).contains(sourceOrientation)
+      && (1...3).contains(quarterTurns ?? 1)
   }
 }
 

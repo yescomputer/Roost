@@ -29,6 +29,7 @@ public enum DiagnosticEvent: String, Sendable, Codable {
   case persistenceCommitFailed, persistenceTransactionFailed
   case chatKeyringFailed, chatSignatureInvalid, chatPINClearFailed
   case videoPlaybackAccessSampled
+  case pinnedTimelineLeft, openedPostLeft
 }
 
 /// Structured OSLog and signpost recorder restricted to closed-enum events, failure categories,

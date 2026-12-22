@@ -13,7 +13,7 @@ private let scriptSignposter = OSSignposter(
 
 /// What Roost reads from X's own web client for an account: the public web client token that
 /// its script sends as `Authorization`, and the user ID of the session the page was served
-/// for. The token is kept in memory only; it never ships in the app or reaches a log.
+/// for. The token never ships in the app or reaches a log; `WebScriptFacts` says how it is kept.
 public struct WebClientMaterial: Sendable, CustomStringConvertible {
   public let bearer: String
   /// The signed-in user the home page reports, when the page carries it.
@@ -83,6 +83,8 @@ public actor WebClientMaterialCache: WebClientMaterialProviding, WebClientPageLo
     var waiters: [UUID: Delivery.Continuation] = [:]
   }
   private let pages: any WebClientPageLoading
+  /// What earlier launches read from the same scripts.
+  private let facts: WebScriptFacts
   private let lifetime: Duration
   private let now: @Sendable () -> ContinuousClock.Instant
   private let onSessionExpired: (@Sendable (AccountRef) async -> Void)?
@@ -104,7 +106,8 @@ public actor WebClientMaterialCache: WebClientMaterialProviding, WebClientPageLo
 
     /// `report` receives a value-free outcome of every read (Debug probes only).
     public init(
-      pages: any WebClientPageLoading, lifetime: Duration = .seconds(12 * 3600),
+      pages: any WebClientPageLoading, facts: WebScriptFacts = WebScriptFacts(directory: nil),
+      lifetime: Duration = .seconds(12 * 3600),
       now: @escaping @Sendable () -> ContinuousClock.Instant = { .now },
       report: ProbeReporter? = nil,
       onSessionExpired: (@Sendable (AccountRef) async -> Void)? = nil,
@@ -113,6 +116,7 @@ public actor WebClientMaterialCache: WebClientMaterialProviding, WebClientPageLo
     ) {
       self.report = report
       self.pages = pages
+      self.facts = facts
       self.lifetime = lifetime
       self.now = now
       self.onSessionExpired = onSessionExpired
@@ -154,7 +158,7 @@ public actor WebClientMaterialCache: WebClientMaterialProviding, WebClientPageLo
         if matches == false { throw WebClientMaterialError.accountMismatch }
         let url = try WebClientDocument.mainScript(in: page)
         scriptFound = true
-        let bearer = try await readBearer(from: url, profile: profile)
+        let bearer = try await facts.bearer(from: url, pages: pages, profile: profile)
         record(.ready, bearer: bearer.utf8.count)
         return Contents(
           page: page,
@@ -185,13 +189,15 @@ public actor WebClientMaterialCache: WebClientMaterialProviding, WebClientPageLo
     }
   #else
     public init(
-      pages: any WebClientPageLoading, lifetime: Duration = .seconds(12 * 3600),
+      pages: any WebClientPageLoading, facts: WebScriptFacts = WebScriptFacts(directory: nil),
+      lifetime: Duration = .seconds(12 * 3600),
       now: @escaping @Sendable () -> ContinuousClock.Instant = { .now },
       onSessionExpired: (@Sendable (AccountRef) async -> Void)? = nil,
       onSessionIdentity: (@Sendable (AccountRef, WebClientSessionIdentity) async -> Void)? = nil,
       verifySession: (@Sendable (AccountRef, BrowserProfile, String) async throws -> String?)? = nil
     ) {
       self.pages = pages
+      self.facts = facts
       self.lifetime = lifetime
       self.now = now
       self.onSessionExpired = onSessionExpired
@@ -209,27 +215,13 @@ public actor WebClientMaterialCache: WebClientMaterialProviding, WebClientPageLo
       let session = identity?.userID
       if let session, session != owner.id.userID { throw WebClientMaterialError.accountMismatch }
       let url = try WebClientDocument.mainScript(in: page)
-      let bearer = try await readBearer(from: url, profile: profile)
+      let bearer = try await facts.bearer(from: url, pages: pages, profile: profile)
       return Contents(
         page: page,
         material: WebClientMaterial(bearer: bearer, sessionUserID: session, scriptURL: url),
         identity: identity)
     }
   #endif
-
-  private nonisolated func readBearer(from url: URL, profile: BrowserProfile) async throws -> String
-  {
-    let entry = try await pages.script(url, profile: profile)
-    do {
-      return try WebClientDocument.bearer(in: entry)
-    } catch .missingBearer {
-      guard let startup = try WebClientDocument.startupScript(.main, in: entry, base: url) else {
-        throw WebClientMaterialError.missingBearer
-      }
-      let script = try await pages.script(startup, profile: profile)
-      return try WebClientDocument.bearer(in: script)
-    }
-  }
 
   private nonisolated func startReadTask(id: UUID, owner: AccountRef, profile: BrowserProfile)
     -> Task<Void, Never>
@@ -262,6 +254,8 @@ public actor WebClientMaterialCache: WebClientMaterialProviding, WebClientPageLo
   public func refreshHomePage(owner: AccountRef, profile: BrowserProfile) async throws -> String {
     try Task.checkCancellation()
     let key = Key(owner: owner, profile: profile)
+    // X refused the session's requests: nothing kept from its scripts is trusted either.
+    await facts.reset()
     entries.removeValue(forKey: key)
     return try await receive(subscribe(for: key, profile: profile), for: key).contents.page
   }

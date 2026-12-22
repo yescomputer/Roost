@@ -265,8 +265,19 @@ private struct HistoryEntryLabel: View {
             .font(typography.metadata).foregroundStyle(.secondary).fixedSize()
           }
         }
-        if let text = content.text, !text.isEmpty {
+        if let text = content.text, !HistorySummaryText.preview(text).isEmpty {
           HistorySummaryText(entry: entry, account: account, original: text)
+        } else {
+          // A post without words still says what it was.
+          Group {
+            if let title = content.linkTitle {
+              Text(verbatim: title)
+            } else {
+              Text(content.wordlessTitle)
+            }
+          }
+          .font(typography.body).foregroundStyle(.secondary).lineLimit(2)
+          .accessibilityIdentifier("history-wordless-summary")
         }
         if content.authorName == nil, content.authorHandle == nil {
           ReadingDate(date: entry.lastObservedAt).font(typography.metadata)
@@ -290,6 +301,17 @@ private struct HistoryEntryLabel: View {
     case .unavailable: "Post unavailable"
     case .deleted: "Post deleted"
     }
+  }
+}
+
+nonisolated extension ReadingHistoryContent {
+  /// Names a post that has neither words nor a titled link, by what it carries.
+  var wordlessTitle: LocalizedStringResource {
+    if kinds.contains(.article) { return "Article" }
+    if kinds.contains(.video) { return "Video" }
+    if kinds.contains(.gif) { return "GIF" }
+    if kinds.contains(.photo) { return "Photo" }
+    return "Post without text"
   }
 }
 

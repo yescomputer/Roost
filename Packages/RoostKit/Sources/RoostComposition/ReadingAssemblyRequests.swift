@@ -1,3 +1,4 @@
+import Foundation
 import RoostApplication
 import RoostDomain
 import RoostIdentity
@@ -21,11 +22,12 @@ import RoostUI
   private var verifierConfigured = false
 
   init(
-    service: AccountService, configuration: ReadingConfiguration,
+    service: AccountService, configuration: ReadingConfiguration, cacheRoot: URL? = nil,
     pages: (any WebClientPageLoading)? = nil
   ) throws {
     self.service = service
     prewarmsLiveSession = configuration.backend.prewarmsLiveSession
+    let facts = WebScriptFacts(directory: cacheRoot)
     let transport: any HTTPTransport = DeferredHTTPTransport { try URLSessionTransport() }
     let pipeline = try configuration.backend.makePipeline(transport: transport)
     let expire: @Sendable (AccountRef) async -> Void = { [service] owner in
@@ -41,10 +43,11 @@ import RoostUI
       let livePages = LiveWebClientPages(
         service: service, pipeline: pipeline, transport: transport, report: hooks.report)
       let webClient = WebClientMaterialCache(
-        pages: pages ?? livePages,
+        pages: pages ?? livePages, facts: facts,
         report: hooks.report, onSessionExpired: expire, onSessionIdentity: updateIdentity)
       self.webClient = webClient
-      let transactions = BrowserMaterialCache(generator: LiveTransactionGenerator(pages: webClient))
+      let transactions = BrowserMaterialCache(
+        generator: LiveTransactionGenerator(pages: webClient, facts: facts))
       self.transactions = transactions
       let verifyLive: @Sendable (AccountRef, BrowserProfile, String) async throws -> String? = {
         [livePages, transactions] owner, profile, bearer in
@@ -64,10 +67,11 @@ import RoostUI
       let livePages = LiveWebClientPages(
         service: service, pipeline: pipeline, transport: transport)
       let webClient = WebClientMaterialCache(
-        pages: pages ?? livePages,
+        pages: pages ?? livePages, facts: facts,
         onSessionExpired: expire, onSessionIdentity: updateIdentity)
       self.webClient = webClient
-      let transactions = BrowserMaterialCache(generator: LiveTransactionGenerator(pages: webClient))
+      let transactions = BrowserMaterialCache(
+        generator: LiveTransactionGenerator(pages: webClient, facts: facts))
       self.transactions = transactions
       let verifyLive: @Sendable (AccountRef, BrowserProfile, String) async throws -> String? = {
         [livePages, transactions] owner, profile, bearer in

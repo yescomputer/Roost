@@ -685,6 +685,15 @@ nonisolated struct TimelineExposureSnapshot: Sendable {
   private static let textOnlyKinds: Set<ReadingHistoryKind> = [.text]
   private static let articleOnlyKinds: Set<ReadingHistoryKind> = [.article]
 
+  /// Named in the history list in place of the words a post does not have.
+  static func linkTitle(article: ArticlePreview?, card: PostCard?) -> String? {
+    var candidates = [article?.title, card?.title]
+    if let card, let url = PostCardGeometry.visibleLinkURL(card) {
+      candidates.append(PostCardGeometry.displayHost(card, url: url))
+    }
+    return candidates.compactMap(\.self).first { !$0.allSatisfy(\.isWhitespace) }
+  }
+
   let contents: [PostIdentity: ReadingHistoryContent]
   let statuses: [PostIdentity: ReadingHistoryStatus]
 
@@ -737,12 +746,15 @@ nonisolated struct TimelineExposureSnapshot: Sendable {
           if post.article != nil { collected.insert(.article) }
           kinds = collected
         }
+        let text = post.text.map { String($0.characters) }
         contents[id] = ReadingHistoryContent(
-          text: post.text.map { String($0.characters) }, authorName: post.author?.name,
+          text: text, authorName: post.author?.name,
           authorHandle: post.author?.username, kinds: kinds,
           language: post.language ?? post.translation?.sourceLanguage,
           isReply: post.replyTo != nil
-            || (row.id.query.timeline == .post && id.postID != row.id.query.owner))
+            || (row.id.query.timeline == .post && id.postID != row.id.query.owner),
+          linkTitle: text?.allSatisfy(\.isWhitespace) == false
+            ? nil : linkTitle(article: post.article, card: post.card))
       }
     }
     var statuses: [PostIdentity: ReadingHistoryStatus] = [:]

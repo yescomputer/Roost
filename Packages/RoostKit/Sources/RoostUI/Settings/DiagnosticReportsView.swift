@@ -221,6 +221,8 @@ nonisolated enum DiagnosticEventCopy {
       .chatOutboxJournalSynchronizationFailed, .persistenceCommitFailed,
       .persistenceTransactionFailed:
       "A change could not be saved on this device."
+    case .pinnedTimelineLeft: "Home left a pinned timeline that is no longer pinned."
+    case .openedPostLeft: "A post opened from a notice was closed right away."
     case .publicationFailed, .threadPublicationFailed: "A post could not be published."
     case .publicationReceiptReadFailed, .publicationRestoreFailed, .threadRecoveryReadFailed:
       "The state of an earlier post could not be read."

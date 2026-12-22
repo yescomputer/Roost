@@ -8,11 +8,18 @@
   @MainActor final class DecodedPreviewImage {
     private var source: String?
     private var image: UIImage?
-    func image(for source: PhotoEditSource) -> UIImage? {
-      let identity = source.sha256 + ":" + String(source.previewPNG.count)
+    /// `quarterTurns` shows it turned clockwise, as the finished picture will be.
+    func image(for source: PhotoEditSource, quarterTurns: Int = 0) -> UIImage? {
+      let identity =
+        source.sha256 + ":" + String(source.previewPNG.count) + ":" + String(quarterTurns)
       if identity != self.source {
         self.source = identity
-        image = UIImage(data: source.previewPNG)
+        image = UIImage(data: source.previewPNG).flatMap { decoded in
+          guard quarterTurns != 0 else { return decoded }
+          return decoded.cgImage.flatMap {
+            try? PhotoUploadPreparation.turned($0, quarterTurns: quarterTurns)
+          }.map(UIImage.init(cgImage:))
+        }
       }
       return image
     }

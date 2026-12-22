@@ -56,7 +56,7 @@
               })
           }
         }
-        .onGeometryChange(for: ThreadComposerVerticalSpan.self) { proxy in
+        .onGeometryChange(for: ThreadComposerVerticalSpan.self) { [listSpace] proxy in
           let frame = proxy.frame(in: .named(listSpace))
           return ThreadComposerVerticalSpan(minY: frame.minY, maxY: frame.maxY)
         } action: { previous, current in
@@ -79,7 +79,7 @@
           .accessibilityIdentifier("thread-open-part-" + item.id.uuidString)
         }
       }
-      .onGeometryChange(for: ThreadComposerVerticalSpan.self) { proxy in
+      .onGeometryChange(for: ThreadComposerVerticalSpan.self) { [listSpace] proxy in
         let frame = proxy.frame(in: .named(listSpace))
         return ThreadComposerVerticalSpan(minY: frame.minY, maxY: frame.maxY)
       } action: { span in

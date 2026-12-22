@@ -162,7 +162,8 @@
         let assembly =
           try configuration.reading?(
             service, cacheRoot, database?.deletingLastPathComponent()) ?? .production
-        let requestAssembly = try ReadingAssemblyRequests(service: service, configuration: assembly)
+        let requestAssembly = try ReadingAssemblyRequests(
+          service: service, configuration: assembly, cacheRoot: cacheRoot)
         do {
           if let snapshot = service.current { await requestAssembly.synchronize(snapshot) }
           try Task.checkCancellation()

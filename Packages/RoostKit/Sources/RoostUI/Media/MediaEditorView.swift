@@ -66,14 +66,18 @@ enum VideoTrimBounds {
     @State private var right = 1.0
     @State private var bottom = 1.0
     @State private var aspect = PhotoCropAspect.free
+    /// Clockwise quarter turns, 0 to 3; the crop is a part of the picture as turned.
+    @State private var quarterTurns = 0
     @State private var start = 0.0
     @State private var end = 0.0
     @State private var applying = false
     @State private var failed = false
     @State private var confirmingDiscard = false
-    /// The crop and trim as loaded; a different selection asks before closing.
+    /// The crop, turn and trim as loaded; a different selection asks before closing.
     @State private var initialEdit: [Double]?
-    private var editValues: [Double] { [left, top, right, bottom, start, end] }
+    private var editValues: [Double] {
+      [left, top, right, bottom, Double(quarterTurns), start, end]
+    }
     private var hasChanges: Bool { initialEdit.map { $0 != editValues } ?? false }
     @State private var applyTask: Task<Void, Never>?
 
@@ -143,9 +147,13 @@ enum VideoTrimBounds {
     }
 
     @ViewBuilder private func photoControls(_ photo: PhotoEditSource) -> some View {
-      if let image = previews.image(for: photo) {
+      let shownSize =
+        quarterTurns % 2 == 1
+        ? CGSize(width: photo.height, height: photo.width)
+        : CGSize(width: photo.width, height: photo.height)
+      if let image = previews.image(for: photo, quarterTurns: quarterTurns) {
         PhotoCropCanvas(
-          image: image, sourceSize: CGSize(width: photo.width, height: photo.height),
+          image: image, sourceSize: shownSize,
           aspect: aspect, selection: cropSelection
         ).disabled(applying)
       }
@@ -156,10 +164,9 @@ enum VideoTrimBounds {
             selection: Binding(
               get: { aspect },
               set: { next in
-                if let rect = PhotoCropGeometry(
-                  source: CGSize(width: photo.width, height: photo.height)
-                )
-                .preset(next, within: cropSelection.wrappedValue) {
+                if let rect = PhotoCropGeometry(source: shownSize)
+                  .preset(next, within: cropSelection.wrappedValue)
+                {
                   cropSelection.wrappedValue = rect
                   aspect = next
                 }
@@ -178,16 +185,32 @@ enum VideoTrimBounds {
         }.accessibilityIdentifier("media-edit-aspect")
         Text("Drag the corners or edges to crop. Drag inside the frame to move it.")
           .font(.footnote).foregroundStyle(.secondary)
-        Button("Select whole photo") {
-          left = 0
-          top = 0
-          right = 1
-          bottom = 1
-          aspect = .free
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: ReadingStyle.columnSpacing) { photoButtons }
+            .fixedSize(horizontal: false, vertical: true)
+          VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) { photoButtons }
         }
         .buttonStyle(.bordered).controlSize(.large)
-        .accessibilityIdentifier("media-edit-whole-photo")
       }.disabled(applying)
+    }
+
+    @ViewBuilder private var photoButtons: some View {
+      Button {
+        cropSelection.wrappedValue = PhotoCropGeometry.turned(cropSelection.wrappedValue)
+        quarterTurns = (quarterTurns + 1) % 4
+        // A fixed shape such as 16:9 has just turned on its side.
+        if aspect != .square, aspect != .original { aspect = .free }
+      } label: {
+        Label("Rotate 90°", systemImage: "rotate.right").frame(maxHeight: .infinity)
+      }
+      .accessibilityIdentifier("media-edit-rotate")
+      Button {
+        cropSelection.wrappedValue = CGRect(x: 0, y: 0, width: 1, height: 1)
+        aspect = .free
+      } label: {
+        Text("Select whole photo").frame(maxHeight: .infinity)
+      }
+      .accessibilityIdentifier("media-edit-whole-photo")
     }
 
     private var cropSelection: Binding<CGRect> {
@@ -281,8 +304,8 @@ enum VideoTrimBounds {
       case .photo(let photo):
         let crop = MediaPhotoCrop(
           x: left, y: top, width: min(1 - left, right - left), height: min(1 - top, bottom - top),
-          sourceWidth: photo.width, sourceHeight: photo.height, sourceOrientation: photo.orientation
-        )
+          sourceWidth: photo.width, sourceHeight: photo.height,
+          sourceOrientation: photo.orientation, quarterTurns: quarterTurns)
         let edit = DraftMediaEdit(sourceSHA256: photo.sha256, operation: .photoCrop(crop))
         return edit.isValid(for: request.attachment.contentType) ? edit : nil
       case .video(let video):
@@ -309,6 +332,7 @@ enum VideoTrimBounds {
           top = crop.y
           right = crop.x + crop.width
           bottom = crop.y + crop.height
+          quarterTurns = crop.quarterTurns ?? 0
         }
         initialEdit = editValues
       case .video(let video):
@@ -518,9 +542,13 @@ enum VideoTrimBounds {
         }
         let fraction = crop.map { min($0.width, $0.height) } ?? 1
         let size = Int(min(whole ? 2048 : 1024, (detail / max(fraction, 0.01)).rounded(.up)))
-        guard let pixels = try? await MediaBackgroundWork.thumbnail(file, maximumDimension: size),
+        guard
+          let upright = try? await MediaBackgroundWork.thumbnail(file, maximumDimension: size),
           !Task.isCancelled, loadToken == token
         else { return }
+        let pixels =
+          (try? PhotoUploadPreparation.turned(upright, quarterTurns: crop?.quarterTurns ?? 0))
+          ?? upright
         if let crop,
           let cropped = pixels.cropping(
             to: CGRect(

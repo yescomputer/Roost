@@ -785,6 +785,22 @@
         }
       }
     },
+    "A post opened from a notice was closed right away.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A post opened from a notice was closed right away."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从提示打开的帖子很快就被关闭了。"
+          }
+        }
+      }
+    },
     "A readable redacted report can still be included in the diagnostic export.": {
       "localizations": {
         "en": {
@@ -10073,6 +10089,22 @@
         }
       }
     },
+    "Home left a pinned timeline that is no longer pinned.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home left a pinned timeline that is no longer pinned."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主页离开了一条已不在置顶中的时间线。"
+          }
+        }
+      }
+    },
     "Home timeline": {
       "localizations": {
         "en": {
@@ -17746,6 +17778,22 @@
         }
       }
     },
+    "Post without text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Post without text"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有文字的帖子"
+          }
+        }
+      }
+    },
     "Post your reply": {
       "localizations": {
         "en": {
@@ -21662,6 +21710,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Roost 当前发布上限"
+          }
+        }
+      }
+    },
+    "Rotate 90°": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rotate 90°"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "旋转 90°"
           }
         }
       }

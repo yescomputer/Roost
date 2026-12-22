@@ -122,11 +122,14 @@ final class ReadingHistoryModel {
   ) -> Bool {
     guard let content else { return false }
     if hasNewline {
-      let searchable = [content.text, content.authorName, content.authorHandle].compactMap(\.self)
+      let searchable = [
+        content.text, content.linkTitle, content.authorName, content.authorHandle,
+      ].compactMap(\.self)
         .joined(separator: "\n")
       return searchable.localizedStandardContains(query)
     }
     if let text = content.text, text.localizedStandardContains(query) { return true }
+    if let title = content.linkTitle, title.localizedStandardContains(query) { return true }
     if let authorName = content.authorName, authorName.localizedStandardContains(query) {
       return true
     }

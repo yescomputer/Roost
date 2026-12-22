@@ -391,9 +391,15 @@ public enum XClientTransaction {
   public static func material(homeHTML: String, ondemandScript: String) throws
     -> XClientTransactionMaterial
   {
+    try material(homeHTML: homeHTML, indices: parseIndices(ondemandScript: ondemandScript))
+  }
+
+  /// The same with indices already known for the page's script.
+  public static func material(homeHTML: String, indices: XClientTransactionIndices) throws
+    -> XClientTransactionMaterial
+  {
     let key = try parseKey(homeHTML: homeHTML)
     let frames = try parseFrames(homeHTML: homeHTML)
-    let indices = try parseIndices(ondemandScript: ondemandScript)
     let animation = try animationKey(key: key, frames: frames, indices: indices)
     return XClientTransactionMaterial(key: key, animationKey: animation)
   }

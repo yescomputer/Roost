@@ -150,8 +150,7 @@ struct LoadedPostFilterStatusView: View {
     case .finished:
       InlineState(empty: Text("All posts in this list have been read."))
     case .canContinue:
-      Button("Look for older posts", action: resume).quietCapsuleAction()
-        .frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap)
+      Button("Look for older posts", action: resume).pagingAction()
         .disabled(payload.disabled)
         .accessibilityIdentifier("loaded-post-filter-continue")
     }

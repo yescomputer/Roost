@@ -86,7 +86,7 @@ public final class ImagePresentation: LazyStateInitializable {
       return false
     }
 
-    let desired = request.preference.resolved(environment: request.environment)
+    let desired = request.quality
     guard let minimum = request.resource.candidate(for: desired)?.quality,
       let quality = preview.candidate.quality
     else { return true }

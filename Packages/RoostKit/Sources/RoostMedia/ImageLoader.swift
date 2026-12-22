@@ -246,7 +246,7 @@ public actor ImageLoader: ImageLoading {
     try validate(request)
     try await authorization.validate(request.access, credential: nil)
     try Task.checkCancellation()
-    let desired = request.preference.resolved(environment: request.environment)
+    let desired = request.quality
     guard let candidate = request.resource.candidate(for: desired) else {
       throw ImageLoadError.unavailable
     }

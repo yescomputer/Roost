@@ -215,7 +215,8 @@ nonisolated enum PostRowLayoutCalculator {
       if input.hasPostMenu {
         let menuSize = PostRowMetrics.headerMenuHitSize
         headerMenuRect = rect(
-          leadingX: contentLeadingX + contentW - menuSize, y: contentY,
+          leadingX: contentLeadingX + contentW - menuSize + PostRowMetrics.headerMenuOverhang,
+          y: contentY,
           width: menuSize, height: menuSize)
       }
       contentY += headerH
@@ -225,7 +226,8 @@ nonisolated enum PostRowLayoutCalculator {
       headerRowRect = rect(
         leadingX: contentLeadingX, y: contentY, width: contentW, height: menuSize)
       headerMenuRect = rect(
-        leadingX: contentLeadingX + contentW - menuSize, y: contentY,
+        leadingX: contentLeadingX + contentW - menuSize + PostRowMetrics.headerMenuOverhang,
+        y: contentY,
         width: menuSize, height: menuSize)
       contentY += menuSize
     }

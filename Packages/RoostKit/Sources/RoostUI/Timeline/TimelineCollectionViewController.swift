@@ -49,6 +49,10 @@
     var bottomFloatingInsetHeight: CGFloat = 0
     var hasRestoredInitialAnchor = false
     var hasRestoredSavedArticleAnchor = false
+    /// A place was restored once: until then the page was just opened, afterwards it is a return.
+    var hasOpened = false
+    /// Where the focused post stood when the reader chose another reply order.
+    var replyOrderAnchor: TimelineVisualAnchor?
     var hasUserInteracted = false
     var lastHandledEffectRevision: UInt64 = 0
     var pendingInitialRestore: (anchor: TimelineVisualAnchor, useFraction: Bool)?
@@ -485,6 +489,7 @@
         } ?? true
 
       if pageIdentityChanged {
+        replyOrderAnchor = previousInput.flatMap { captureReplyOrderAnchor(from: $0, to: input) }
         settleViewportIntoModelForDetachOrTeardown()
         if let oldModel = previousInput?.model, oldModel.viewportProvider === self {
           oldModel.viewportProvider = nil

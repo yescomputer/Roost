@@ -9017,6 +9017,38 @@
         }
       }
     },
+    "Following · Popular": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Following · Popular"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在关注 · 热门"
+          }
+        }
+      }
+    },
+    "Following · Popular (Home bar)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Following · Popular"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关注 · 热门"
+          }
+        }
+      }
+    },
     "Follows": {
       "localizations": {
         "en": {
@@ -15169,22 +15201,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "本机缓存"
-          }
-        }
-      }
-    },
-    "On-device copies of X draft and schedule actions": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "On-device copies of X draft and schedule actions"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "X 草稿与定时操作的本机副本"
           }
         }
       }
@@ -23886,6 +23902,22 @@
         }
       }
     },
+    "Signed in again": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed in again"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已重新登录"
+          }
+        }
+      }
+    },
     "Single snapshot": {
       "localizations": {
         "en": {
@@ -24666,22 +24698,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "停止发送？"
-          }
-        }
-      }
-    },
-    "Stop translating replies to this post": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stop translating replies to this post"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "停止翻译此帖的回复"
           }
         }
       }
@@ -28346,18 +28362,18 @@
         }
       }
     },
-    "To hide reposts, replies or quotes in one timeline, tap its title.": {
+    "To hide post types in one timeline, use “…” on Home or the page title elsewhere.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To hide reposts, replies or quotes in one timeline, tap its title."
+            "value": "To hide post types in one timeline, use “…” on Home or the page title elsewhere."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "要在某条时间线中隐藏转帖、回复或引用，请点按它的标题。"
+            "value": "要在某条时间线中隐藏转帖、回复或引用，请打开它的选项：主页点按“…”，其他页面点按标题。"
           }
         }
       }
@@ -31378,6 +31394,22 @@
         }
       }
     },
+    "X changes saved on this device": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X changes saved on this device"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存在本机的 X 改动"
+          }
+        }
+      }
+    },
     "X confirmed the saved order, but it has changed since. Close and reopen to edit the latest order.": {
       "localizations": {
         "en": {
@@ -32766,6 +32798,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "你的数据已保留。请解锁设备后重试。"
+          }
+        }
+      }
+    },
+    "Your side of each change to an X draft or a scheduled post. On-device drafts are separate.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your side of each change to an X draft or a scheduled post. On-device drafts are separate."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你每次改动 X 草稿或定时帖时留在本机的一份内容，与“本机草稿”分开保存。"
           }
         }
       }

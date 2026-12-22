@@ -216,7 +216,10 @@ nonisolated enum TrendContextFormat {
     let topic = String(context[..<separator.lowerBound])
     guard !topic.isEmpty else { return context }
     let subject = topic.hasSuffix("的") ? String(topic.dropLast()) : topic
-    return subject + String(localized: "Trend context suffix", defaultValue: "的趋势", locale: locale)
+    let suffix = String(localized: "Trend context suffix", defaultValue: "的趋势", locale: locale)
+    // A place X names in Latin letters keeps the space Chinese copy sets there ("California 的趋势").
+    let latin = subject.unicodeScalars.last.map { $0.isASCII && $0.properties.isAlphabetic } == true
+    return subject + (latin && suffix.first?.isWhitespace != true ? " " : "") + suffix
   }
 }
 

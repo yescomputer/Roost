@@ -459,7 +459,9 @@
         case .interactive(let action, _):
           let control = boundedControl(for: action)
           let oldSize = control.intrinsicContentSize
-          let count = interactions?.count(action, of: post) ?? post.counts[action.count]
+          let count =
+            PostActionBar.showsCount(action)
+            ? interactions?.count(action, of: post) ?? post.counts[action.count] : nil
           configureBoundedControl(
             control,
             action: action,

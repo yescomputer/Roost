@@ -8,6 +8,8 @@ import SwiftUI
 nonisolated enum EntityHeaderMetrics {
   /// X's banners are three times as wide as they are tall, on the page and in the editors.
   static let bannerAspectRatio: CGFloat = 3
+  /// X makes a community's banner 5:2 and people set its name in it, so it shows whole.
+  static let communityBannerAspectRatio: CGFloat = 2.5
   /// The ring of page colour that sets a picture off the banner it overlaps.
   static let pictureRing: CGFloat = 3
   /// A list's or community's symbol in its header, the row's `entityIcon` grown.
@@ -190,14 +192,15 @@ struct EntityBanner: View {
   let environment: MediaEnvironment
   var label: String? = nil
   var identifier = "entity-banner"
+  var aspectRatio = EntityHeaderMetrics.bannerAspectRatio
   @Environment(\.horizontalSizeClass) private var sizeClass
   @Environment(\.displayScale) private var scale
 
   var body: some View {
     let wide = sizeClass == .regular
     let corner = wide ? ReadingStyle.mediaRadius : 0
-    // Negative padding offers the picture the bleed's width, so it stays 3:1 at full width.
-    Color.clear.aspectRatio(EntityHeaderMetrics.bannerAspectRatio, contentMode: .fit)
+    // Negative padding offers the picture the bleed's width, so it keeps its shape at full width.
+    Color.clear.aspectRatio(aspectRatio, contentMode: .fit)
       .overlay {
         GeometryReader { geometry in
           RemoteImage(

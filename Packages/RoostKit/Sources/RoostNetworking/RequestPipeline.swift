@@ -347,7 +347,9 @@ public struct RequestPipeline: Sendable {
 
   /// Log only the final outcome, so internal retries do not manufacture terminal failures.
   /// Ambiguous cancellation/ownership failures have no inferred stage.
+  /// A read the app itself stopped (a page left, a newer read) is not a failure to report.
   private func recorded(_ failure: RequestFailure) -> RequestFailure {
+    guard ![.cancelled, .superseded].contains(failure.category) else { return failure }
     let stage: DiagnosticStage?
     var status: DiagnosticHTTPStatus?
     switch failure {

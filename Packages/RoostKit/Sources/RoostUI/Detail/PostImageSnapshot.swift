@@ -20,6 +20,16 @@ public nonisolated struct PostImageTranslation: Sendable, Equatable {
     self.sourceLanguage = sourceLanguage
     self.providerName = providerName
   }
+  /// The translation as the post's row shows it: its links by the names the original gives them,
+  /// never X's `t.co` addresses.
+  init(_ shown: RoostDomain.Translation, original: TextDocument?) {
+    self.init(
+      text: String(shown.rendered(original: original).characters)
+        .trimmingCharacters(in: .whitespacesAndNewlines),
+      sourceLanguage: shown.detectedSource,
+      providerName: shown.provider == RoostDomain.Translation.xProvider
+        ? nil : (shown.providerDisplayName ?? shown.provider))
+  }
 }
 
 public nonisolated struct PostImageRenderOptions: Sendable, Equatable {
@@ -146,7 +156,10 @@ nonisolated struct PostImageSnapshot: Sendable, Equatable {
       ?? row.translation.flatMap { embedded in
         embedded.text.isEmpty
           ? nil
-          : PostImageTranslation(text: embedded.text, sourceLanguage: embedded.sourceLanguage)
+          : PostImageTranslation(
+            RoostDomain.Translation(
+              sourceRevision: "", text: embedded.text, detectedSource: embedded.sourceLanguage,
+              provider: RoostDomain.Translation.xProvider), original: row.textDocument)
       }
     post = PostImageContent(
       id: row.id, author: row.author, text: row.text, createdAt: row.createdAt,

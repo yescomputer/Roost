@@ -42,6 +42,22 @@ nonisolated enum TimelineListItemID: Hashable, Sendable {
     }
   }
 
+  /// This item of one post's page in the same page under another reply order; nil for an item
+  /// outside the focused post.
+  func underReplyOrder(from old: QueryIdentity, to new: QueryIdentity, account: AccountRef)
+    -> TimelineListItemID?
+  {
+    guard renderingIdentity == .focal(old, account) else { return nil }
+    let row = TimelineRowRenderingIdentity.focal(new, account)
+    return switch self {
+    case .row: .row(row)
+    case .articleBlock(_, let article, let block):
+      .articleBlock(row: row, articleID: article, blockID: block)
+    case .articleTail(_, let article): .articleTail(row: row, articleID: article)
+    default: nil
+    }
+  }
+
   var isRowHeader: Bool {
     switch self {
     case .row, .localSearchRow: true

@@ -577,7 +577,13 @@ struct PipelineTests {
       authentication: { url, _ in
         AuthenticationMaterial(reference: nil, target: url, payload: .anonymous)
       })
-    let pipe = try pipeline(transport)
+    // The app stopped this work itself, so the reader's diagnostics list no failure for it.
+    let diagnostics = Diagnostics(category: .networking) { observation in
+      if case .event(let record) = observation {
+        Issue.record("Recorded a cancelled read: \(record.event.rawValue)")
+      }
+    }
+    let pipe = try pipeline(transport, diagnostics: diagnostics)
     let endpoint = try endpoint(url: url)
     let task = Task {
       try await pipe.execute(

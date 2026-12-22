@@ -87,7 +87,8 @@ package struct PageStatusBarButton: View {
       Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.tint)
         .overhangingTarget(alignment: .trailing)
     }
-    .buttonStyle(.borderless)
+    // A bordered-less style clips the target to the text; the plain one keeps its overhang.
+    .buttonStyle(.plain)
     .readingLinkTint()
     .accessibilityIdentifier(identifier)
   }

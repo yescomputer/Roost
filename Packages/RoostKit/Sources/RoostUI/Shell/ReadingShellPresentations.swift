@@ -345,7 +345,8 @@
               router.composing = ComposerPresentation(
                 model: makeComposer(
                   Draft(owner: account.id, target: .newPost, text: ""), owner: account))
-            }
+            },
+            openPost: { openPostedPost($0, tab: navigation.selectedTab) }
           )
           // The scene's notice host, without write failures (those stay with their pages), so
           // the notices here come and go and replace one another as they do over the tabs.

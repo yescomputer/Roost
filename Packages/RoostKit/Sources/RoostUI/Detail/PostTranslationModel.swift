@@ -401,14 +401,6 @@ struct PostTranslationSnapshot: Equatable {
   let bilingualTranslatedBody: ReadingBody?
   let copyableFocalTranslation: String?
 
-  var exportTranslation: PostImageTranslation? {
-    guard let shown = shownTranslation, !shown.text.isEmpty else { return nil }
-    return PostImageTranslation(
-      text: shown.text, sourceLanguage: shown.detectedSource,
-      providerName: shown.provider == RoostDomain.Translation.xProvider
-        ? nil : (shown.providerDisplayName ?? shown.provider))
-  }
-
   static func resolve(
     post: PostRowModel,
     expanded: Bool,

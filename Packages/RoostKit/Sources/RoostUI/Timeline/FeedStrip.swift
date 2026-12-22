@@ -30,6 +30,10 @@ struct FeedStrip<ID: Hashable>: View {
   var placement: FeedStripPlacement = .page
   @State private var available: CGFloat = 0
   @State private var natural: CGFloat = 0
+  /// The row is scrolled past its first title, which fades out at the start as at the end.
+  @State private var leftStart = false
+  /// The row is scrolled to its last title, which then has nothing after it to fade into.
+  @State private var atEnd = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private var inBar: Bool { placement == .navigationBar }
   /// A title's inset inside its capsule, before any shared-out slack: the strip's own measure,
@@ -76,13 +80,32 @@ struct FeedStrip<ID: Hashable>: View {
       .scrollEdgeEffectHidden()
       .fixedSize(horizontal: false, vertical: true)
       .clipped()
-      // A row that scrolls fades out at its end, so a title cut there reads as more to come.
+      .onScrollGeometryChange(for: Bool.self) {
+        $0.contentOffset.x + $0.contentInsets.leading > 1
+      } action: {
+        leftStart = $1
+      }
+      .onScrollGeometryChange(for: Bool.self) {
+        $0.contentOffset.x + $0.containerSize.width >= $0.contentSize.width - 1
+      } action: {
+        atEnd = $1
+      }
+      // A row that scrolls fades out where it goes on, so a title cut there reads as more.
       .mask {
         HStack(spacing: 0) {
+          LinearGradient(
+            colors: [scrolls && leftStart ? .clear : .black, .black], startPoint: .leading,
+            endPoint: .trailing
+          )
+          .frame(width: fadeWidth)
+          .animation(ReadingStyle.fade, value: leftStart)
           Rectangle()
           if scrolls {
-            LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-              .frame(width: fadeWidth)
+            LinearGradient(
+              colors: [.black, atEnd ? .black : .clear], startPoint: .leading, endPoint: .trailing
+            )
+            .frame(width: fadeWidth)
+            .animation(ReadingStyle.fade, value: atEnd)
           }
         }
       }

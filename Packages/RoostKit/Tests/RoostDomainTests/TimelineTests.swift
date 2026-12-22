@@ -920,6 +920,32 @@ struct TimelineTests {
     }
   }
 
+  @Test func aRestoredAuthorKeepsItsBadgeAndWorkHistory() async throws {
+    let source = TimelineStore()
+    let view = try await binding(source)
+    let author = UserIdentity(userID: "SYNTHETIC-author")
+    var post = PostPatch(id: PostIdentity(postID: "shared"))
+    post.author = .value(author)
+    var user = UserPatch(id: author, fetchedAt: Date())
+    user.name = .value("Synthetic Author")
+    user.verified = .value(true)
+    user.workExperience = .value([])
+    var entities = EntityDelta()
+    entities.posts = [post]
+    entities.users = [user]
+    let ticket = try await source.begin(.refresh, binding: view)
+    try await commit(
+      source, ticket, [.add([entry("visible", post: "shared")])], entities: entities)
+    let archive = try await source.archive(view)
+    let restored = TimelineStore()
+    let page = try await binding(restored)
+    let replay = try await restored.beginReplay(page)
+    try await restored.replay(archive, ticket: replay)
+    let record = try #require(try await restored.snapshot(page).users[author])
+    #expect(record.verified == true)
+    #expect(record.workExperience == [])
+  }
+
   @Test func lateCacheReplayCannotReviveContentAfterRefreshOrRebinding() async throws {
     let source = TimelineStore()
     let original = try await binding(source)

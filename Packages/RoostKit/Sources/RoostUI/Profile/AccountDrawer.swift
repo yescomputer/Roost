@@ -332,7 +332,9 @@
             Image(systemName: systemImage)
           }
           .labelStyle(
-            .iconColumn(spacing: DrawerMetrics.iconSpacing, iconFont: primary ? .title3 : .body))
+            .iconColumn(
+              spacing: DrawerMetrics.iconSpacing, iconFont: primary ? .title3 : .body,
+              columnFont: .title3))
           Spacer(minLength: ReadingStyle.columnSpacing)
           trailing()
         }

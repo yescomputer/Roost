@@ -58,7 +58,7 @@
           choose()
         } label: {
           MenuPickerLabel {
-            Label("Post to", systemImage: "person.3").labelStyle(.readingInline)
+            Text("Post to")
           } value: {
             Text(model.target.communityDestination?.name ?? String(localized: "Everyone"))
           }
@@ -296,6 +296,7 @@
             VStack(alignment: .leading, spacing: 4) {
               ComposerDestinationButton(model: model, choose: chooseDestination)
               choices
+              ComposerLimitsRow(owner: model.owner)
             }.padding(.top, 4)
           } label: {
             // Only the label carries the identifier; on the group it would replace those of

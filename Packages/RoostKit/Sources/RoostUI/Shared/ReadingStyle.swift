@@ -40,10 +40,8 @@ nonisolated enum ReadingDateFormat: Equatable, Sendable {
     day.timeZone = calendar.timeZone
     return "\(date.formatted(time)) · \(date.formatted(day))"
   }
-  static func narrowRelative(_ date: Date, locale: Locale) -> Date.AnchoredRelativeFormatStyle {
-    Date.AnchoredRelativeFormatStyle(
-      anchor: date, allowedFields: [.minute, .hour, .day], presentation: .named,
-      unitsStyle: .narrow, locale: locale)
+  static func narrowRelative(_ date: Date, locale: Locale) -> NarrowRelativeDateStyle {
+    NarrowRelativeDateStyle(date, locale: locale)
   }
   static func monthAndYear(_ date: Date, locale: Locale = .current) -> String {
     date.formatted(.dateTime.month(.wide).year().locale(locale))
@@ -97,7 +95,7 @@ struct ReadingDate: View {
     var shownCalendar = calendar
     shownCalendar.timeZone = timeZone
     if !exact, ReadingDateFormat.style(for: date, now: now, calendar: shownCalendar) == .relative {
-      // Narrow units ("5m ago", "5分钟前") leave the name its room; the text keeps updating.
+      // Narrow units ("5m ago", "5 分钟前") leave the name its room; the text keeps updating.
       return Text(
         .currentDate, format: ReadingDateFormat.narrowRelative(min(date, now), locale: locale))
     }

@@ -20,6 +20,7 @@
   struct DraftsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openRoute) private var openRoute
     let list: DraftListModel
     let attachments: any AttachmentStoring
     /// The scene's bottom notices, where a deletion offers Undo; one notice shows at a time.
@@ -29,6 +30,8 @@
     let open: (Draft) -> Void
     var openThread: ((ThreadDraft?) -> Void)? = nil
     var newPost: (() -> Void)? = nil
+    /// Opens a posted post from a sheet, which has to slide away first; a page pushes it.
+    var openPost: ((PostIdentity) -> Void)? = nil
     @State private var unsentPresentation = UnsentDraftPresentation()
     @State private var editMode = EditMode.inactive
     @State private var selection: Set<String> = []
@@ -96,11 +99,11 @@
           }
         }
         if list.hasCompletedActivity {
-          Button {
+          Button("Clear published records", role: .destructive) {
             Task { await list.clearCompletedActivity() }
-          } label: {
-            Text("Clear published records").fullWidthTapTarget()
           }
+          // The list's own row style: one line's height and the system's red, across the row.
+          .buttonStyle(.automatic)
           .accessibilityIdentifier("draft-clear-published")
         }
         if list.unreadable > 0 {
@@ -226,6 +229,9 @@
           !$0.xDrafts.isEmpty || !$0.scheduled.isEmpty || !$0.localCopies.isEmpty
         } == true
     }
+    private var openPosted: ((PostIdentity) -> Void)? {
+      openPost ?? openRoute.map { opener in { opener.open(.post($0)) } }
+    }
     /// Loaded and readable, so an empty section really is empty.
     private var settled: Bool { !list.loading && !list.failed }
 
@@ -250,6 +256,17 @@
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("draft-open-" + activity.id.uuidString)
+          } else if case .completed(let post)? = activity.publication?.phase,
+            let openPosted
+          {
+            // Posted: the row opens the post, as a posted thread's row opens the thread.
+            Button {
+              openPosted(post)
+            } label: {
+              row(activity).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("draft-open-post-" + activity.id.uuidString)
           } else {
             row(activity)
           }

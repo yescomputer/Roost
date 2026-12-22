@@ -65,8 +65,9 @@
         case .hours: (Int64(value) * 3_600, .hours)
         case .minutes: (Int64(value) * 60, .minutes)
         }
-      return Duration.seconds(seconds).formatted(
-        .units(allowed: [unit], width: .abbreviated, zeroValueUnits: .show(length: 1)))
+      return HanNumberSpacing.spaced(
+        Duration.seconds(seconds).formatted(
+          .units(allowed: [unit], width: .abbreviated, zeroValueUnits: .show(length: 1))))
     }
   }
 #endif

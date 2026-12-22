@@ -113,11 +113,7 @@ nonisolated enum PostMenuBuilder {
 
     let exportTranslation: PostImageTranslation? = {
       guard let shown = context.shownTranslation, !shown.text.isEmpty else { return nil }
-      return PostImageTranslation(
-        text: shown.text,
-        sourceLanguage: shown.detectedSource,
-        providerName: shown.provider == RoostDomain.Translation.xProvider
-          ? nil : (shown.providerDisplayName ?? shown.provider))
+      return PostImageTranslation(shown, original: post.textDocument)
     }()
 
     var nodes: [PostMenuNode] = []

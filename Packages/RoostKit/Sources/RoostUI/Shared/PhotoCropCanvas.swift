@@ -11,6 +11,8 @@
     static let handle: CGFloat = 12
     static let frameLine: CGFloat = 2
     static let compactHeight: CGFloat = 180
+    /// Dark around the photo, so the white frame and handles show on a white one, too.
+    static let margin: CGFloat = 16
   }
 
   struct PhotoCropCanvas: View {
@@ -72,12 +74,15 @@
           maxHeight: verticalSizeClass == .compact
             ? PhotoCropMetrics.compactHeight : ReadingStyle.mediaMaximumHeight
         )
+        .padding(PhotoCropMetrics.margin).frame(maxWidth: .infinity)
+        .background(.black, in: RoundedRectangle(cornerRadius: ReadingStyle.mediaRadius))
         .onChange(of: dragging) { if !dragging { activeHandle = nil } }
     }
 
     private func cropLines(_ selected: CGRect) -> some View {
       ZStack {
         Rectangle().stroke(.white, lineWidth: PhotoCropMetrics.frameLine)
+          .shadow(color: .black.opacity(0.6), radius: 1)
           .frame(width: selected.width, height: selected.height)
           .position(x: selected.midX, y: selected.midY)
         if circular {
@@ -94,7 +99,8 @@
             path.move(to: CGPoint(x: selected.minX, y: y))
             path.addLine(to: CGPoint(x: selected.maxX, y: y))
           }
-        }.stroke(.white.opacity(0.6), lineWidth: 0.5)
+        }.stroke(.white.opacity(0.8), lineWidth: 0.5)
+          .shadow(color: .black.opacity(0.6), radius: 0.5)
           // The thirds show only while a finger moves the crop, as in Photos; they fade (the
           // path itself follows the finger at once).
           .animation(ReadingStyle.fade) { $0.opacity(dragging ? 1 : 0) }

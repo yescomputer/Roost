@@ -26,6 +26,11 @@ nonisolated enum PostRowMetrics {
   #endif
   static let headerMenuGap: CGFloat = 6
   static let headerMenuHitSize = ReadingStyle.minimumTap
+  /// How far the menu's target reaches past the column into the page margin, so that it starts
+  /// where the header line's reservation does: the translation control at the line's end and the
+  /// menu never share a point.
+  static let headerMenuOverhang =
+    min(headerMenuHitSize - headerMenuGlyph - headerMenuGap, ReadingStyle.pageInset)
   static let headerNameBadgeSpacing: CGFloat = 4
   /// A conversation's thread line in the avatar column.
   static let connectorWidth: CGFloat = 2

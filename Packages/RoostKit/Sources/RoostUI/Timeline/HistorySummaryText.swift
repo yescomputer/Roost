@@ -34,7 +34,7 @@ nonisolated struct HistoryTranslationLookup: Equatable, Sendable {
         declared: language, embeddedSource: value.detectedSource, text: original)
       if skipped.shouldSkip(sourceLanguage: source) { return nil }
     }
-    return value.text
+    return value.preview(shownOriginal: original)
   }
 }
 

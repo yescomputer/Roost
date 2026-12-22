@@ -204,7 +204,18 @@ extension View {
     return padding(.leading, ReadingStyle.groupGap).padding(.trailing, ReadingStyle.inlineGap)
       .padding(.vertical, ReadingStyle.lineGap)
       .frame(maxWidth: ReadingStyle.readingWidth)
-      .floatingGlass(in: shape, style: glass)
+      .modifier(NoticeCardGlass(shape: shape, glass: glass))
       .padding(.horizontal, ReadingStyle.pageInset).padding(.bottom, ReadingStyle.columnSpacing)
+  }
+}
+
+private struct NoticeCardGlass<S: Shape>: ViewModifier {
+  let shape: S
+  let glass: FloatingGlass
+  func body(content: Content) -> some View {
+    switch glass {
+    case .regular: content.floatingTextGlass(in: shape)
+    case .overMedia: content.floatingGlass(in: shape, style: .overMedia)
+    }
   }
 }

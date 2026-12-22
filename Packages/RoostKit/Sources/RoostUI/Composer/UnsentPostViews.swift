@@ -105,7 +105,7 @@
         }
       }
       if !model.localCopies.isEmpty {
-        Section("On-device copies of X draft and schedule actions") {
+        Section {
           ForEach(model.localCopies) { draft in
             Button {
               guard let receipt = draft.unsent else { return }
@@ -136,6 +136,12 @@
               }
             }
           }
+        } header: {
+          Text("X changes saved on this device")
+        } footer: {
+          Text(
+            "Your side of each change to an X draft or a scheduled post. On-device drafts are separate."
+          )
         }
         .alert(
           "Delete this local copy?",

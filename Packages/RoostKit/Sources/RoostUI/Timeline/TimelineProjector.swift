@@ -451,7 +451,10 @@ public actor TimelineProjector {
     if case .unknown(let type, let link) = item {
       // Opaque frames have no reviewed content target. Keep their wire diagnostics,
       // without asking the reader to find an unidentified event on X.
-      if ["TimelineMessagePrompt", "TimelineFrame"].contains(type) { return true }
+      // A prompt asks about X's own app or ranking ("Are these results relevant?").
+      if ["TimelineMessagePrompt", "TimelinePrompt", "TimelineFrame"].contains(type) {
+        return true
+      }
       return [.explore, .exploreSegment, .newsStory, .connectPeople].contains(query.timeline)
         && link == nil
     }

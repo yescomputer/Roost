@@ -185,7 +185,9 @@ private struct FilteringSettingsView: View {
       } header: {
         Text("Only on this device")
       } footer: {
-        Text("To hide reposts, replies or quotes in one timeline, tap its title.")
+        Text(
+          "To hide post types in one timeline, use “…” on Home or the page title elsewhere."
+        )
       }
       DisclosureFilterSection(preferences: settings.preferences, owner: owner)
       PreferencesStatus(preferences: settings.preferences)

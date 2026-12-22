@@ -28,6 +28,24 @@
       }
     }
 
+    /// The visible place in the focused post, when `next` is the same post's page in another
+    /// reply order.
+    func captureReplyOrderAnchor(
+      from previous: TimelineCollectionInput, to next: TimelineCollectionInput
+    ) -> TimelineVisualAnchor? {
+      // Opening the new order's page renews its rendering once more before its rows arrive.
+      if previous.query == next.query, previous.account == next.account { return replyOrderAnchor }
+      guard previous.isDetailPage, next.isDetailPage, previous.account == next.account,
+        previous.query.sort != next.query.sort, previous.query.owner == next.query.owner,
+        previous.query.child == next.query.child, let anchor = captureCurrentVisualAnchor(),
+        let item = anchor.itemID.underReplyOrder(
+          from: previous.query, to: next.query, account: next.account)
+      else { return nil }
+      return TimelineVisualAnchor(
+        itemID: item, intraRowOffset: anchor.intraRowOffset,
+        intraRowFraction: anchor.intraRowFraction)
+    }
+
     func resolvePositioningAction(
       input: TimelineCollectionInput,
       pageIdentityChanged: Bool,
@@ -90,6 +108,21 @@
         return sortAction
       }
 
+      // 1d. Another reply order chosen on this post: stay where the order was changed.
+      if let carried = replyOrderAnchor {
+        if hasUserInteracted || restoreStateMachine.isUserInteracting {
+          replyOrderAnchor = nil
+        } else if newItems.contains(carried.itemID) {
+          if !input.rows.isEmpty {
+            replyOrderAnchor = nil
+            hasRestoredInitialAnchor = true
+            hasRestoredSavedArticleAnchor = true
+            if let rev = input.pageState?.revision { lastHandledEffectRevision = rev }
+          }
+          return .farRestore(anchor: carried, useFraction: false)
+        }
+      }
+
       // 2. Saved mid-article paragraph anchor (e.g. detail page recreated after embedded post return).
       if input.isDetailPage, !hasRestoredSavedArticleAnchor, !hasUserInteracted,
         !restoreStateMachine.isUserInteracting,
@@ -118,8 +151,12 @@
         // A page whose opening read lands at the latest rows starts there: restoring a row
         // further down first and then jumping to the top reads as a scroll, and a search's
         // navigation bar folds its field away for good on it.
+        let startsAtTop =
+          input.model.refreshShowsLatest
+          || (!hasOpened && TimelineInitialRestorePolicy.opensAtTop(input.query))
+        hasOpened = true
         let savedViewport =
-          (input.model.refreshShowsLatest ? nil : input.pageState?.viewport)
+          (startsAtTop ? nil : input.pageState?.viewport)
           ?? input.initialFallbackAnchor
         let projected = savedViewport.flatMap { input.model.projectedAnchor($0) }
         let target = projected.flatMap { resolveVisualAnchor(for: $0, input: input) }

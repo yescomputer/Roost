@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import RoostDomain
 import RoostIdentity
+import RoostText
 import Testing
 
 @testable import RoostUI
@@ -105,5 +106,125 @@ struct WalkthroughRegressionTests {
   @Test func aHistoryPreviewHasNoBlankLines() {
     #expect(HistorySummaryText.preview("One\n\n \nTwo\n\n") == "One\nTwo")
     #expect(HistorySummaryText.preview("Only") == "Only")
+  }
+
+  @Test func aSearchPromptIsNotShownAsLostContent() async throws {
+    let search = QueryIdentity(account: owner.id, timeline: .search, filter: "SwiftUI")
+    let store = TimelineStore()
+    let page = try await store.bind(slotID: UUID(), query: search, account: owner)
+    let ticket = try await store.begin(.refresh, binding: page)
+    let entries = ["TimelinePrompt", "TimelineFrame", "TimelineSomethingNew"].enumerated().map {
+      TimelineEntry(
+        id: EntryIdentity(query: search, entryID: "\($0)"),
+        sortIndex: "\(9 - $0)",
+        content: .item(.unknown(rawType: $1, link: nil)))
+    }
+    try await store.commit(
+      NormalizedBatch(
+        entities: EntityDelta(),
+        patch: TimelinePatch(
+          query: search, direction: .refresh, instructions: [.add(entries)], cursors: [:]),
+        issues: []), ticket: ticket,
+      lease: RequestLease(
+        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
+        queryGeneration: ticket.generation))
+    let rows = try await TimelineProjector().project(store.snapshot(page))
+    // An unnamed new kind still says that something is missing.
+    #expect(rows.map(\.id.entryID) == ["2"])
+  }
+
+  @Test func aTranslationLinksTheOriginalsHashtagsBesideHanText() {
+    let source = "Meet #Robot and #AI today"
+    let original = TextDocument(
+      rawText: source, textRevision: "r", indexUnit: .utf16, entities: [])
+    for provider in [RoostDomain.Translation.xProvider, "cloud"] {
+      let shown = RoostDomain.Translation(
+        sourceRevision: "r", text: "这款产品#Robot借助传感器，#AI 与 #AIR 不同", detectedSource: "en",
+        provider: provider
+      ).rendered(original: original)
+      let linked = shown.runs.filter { $0.link != nil }.map { String(shown[$0.range].characters) }
+      #expect(linked.contains("#Robot"), "\(provider): \(linked)")
+      #expect(linked.contains("#AI"), "\(provider): \(linked)")
+      #expect(!linked.contains("#Robot借助传感器"))
+    }
+  }
+
+  @Test func aTranslationKeptAsTextNamesLinksAsTheOriginalDoes() {
+    let translation = RoostDomain.Translation(
+      sourceRevision: "r", text: "试试 https://t.co/AAA111 吧\nhttps://t.co/BBB222",
+      detectedSource: "en",
+      provider: RoostDomain.Translation.stratoProvider)
+    #expect(translation.preview(shownOriginal: "Try papero.dev/a now") == "试试 papero.dev/a 吧")
+    #expect(translation.preview(shownOriginal: "Try it e.g. now") == "试试  吧")
+    // Without such an address the translation is kept exactly.
+    let plain = RoostDomain.Translation(
+      sourceRevision: "r", text: "没有链接 ", detectedSource: "en",
+      provider: RoostDomain.Translation.stratoProvider)
+    #expect(plain.preview(shownOriginal: "No link") == "没有链接 ")
+    let link = TextEntity(
+      range: TextOffsets(4, 23), kind: .url, textRevision: "r", rawURL: "https://t.co/AAA111",
+      expandedURL: "https://papero.dev/a", display: "papero.dev/a")
+    let original = TextDocument(
+      rawText: "Try https://t.co/AAA111", textRevision: "r", indexUnit: .utf16, entities: [link])
+    let exported = PostImageTranslation(
+      RoostDomain.Translation(
+        sourceRevision: "r", text: "试试 https://t.co/AAA111", detectedSource: "en",
+        provider: RoostDomain.Translation.stratoProvider), original: original)
+    #expect(exported.text == "试试 papero.dev/a")
+  }
+
+  @Test func theBookmarkButtonNeverCarriesACount() {
+    #expect(!PostActionBar.showsCount(.bookmark))
+    #expect(PostActionBar.showsCount(.like) && PostActionBar.showsCount(.repost))
+  }
+
+  @Test func chineseTimesAndUnitsKeepASpaceAfterTheNumber() {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let zh = ReadingDateFormat.narrowRelative(
+      now.addingTimeInterval(-300), locale: Locale(identifier: "zh-Hans"))
+    #expect(zh.format(now) == "5\u{A0}分钟前")
+    let en = ReadingDateFormat.narrowRelative(
+      now.addingTimeInterval(-300), locale: Locale(identifier: "en"))
+    #expect(!en.format(now).contains("\u{A0}分"))
+    #expect(HanNumberSpacing.spaced("1天") == "1\u{A0}天")
+    #expect(HanNumberSpacing.spaced("昨天") == "昨天")
+  }
+
+  @Test func aTallPollPictureKeepsItsShapeWithoutBars() {
+    let square = PollChoiceCard.imageSize(width: 320, aspect: 1)
+    #expect(square == CGSize(width: 320, height: 260))
+    let tall = PollChoiceCard.imageSize(width: 320, aspect: 0.5)
+    #expect(tall == CGSize(width: 130, height: 260))
+    let wide = PollChoiceCard.imageSize(width: 320, aspect: 2)
+    #expect(wide == CGSize(width: 320, height: 160))
+  }
+
+  @Test func theHeaderMenuStartsWhereTheHeaderLineEnds() {
+    // The menu's target, from the column's trailing edge outwards.
+    let start = PostRowMetrics.headerMenuHitSize - PostRowMetrics.headerMenuOverhang
+    #expect(start <= PostRowMetrics.headerMenuTrailingReservation(showsHeaderMenu: true))
+    #expect(PostRowMetrics.headerMenuOverhang <= ReadingStyle.pageInset)
+  }
+
+  @Test func anotherReplyOrderKeepsThePlaceInTheFocusedPost() {
+    let old = QueryIdentity(account: owner.id, timeline: .post, owner: "p", sort: "relevance")
+    let new = QueryIdentity(account: owner.id, timeline: .post, owner: "p", sort: "likes")
+    let block = TimelineListItemID.articleBlock(
+      row: .focal(old, owner), articleID: "a", blockID: "3")
+    #expect(
+      block.underReplyOrder(from: old, to: new, account: owner)
+        == .articleBlock(row: .focal(new, owner), articleID: "a", blockID: "3"))
+    #expect(
+      TimelineListItemID.detailEmptyReplies.underReplyOrder(from: old, to: new, account: owner)
+        == nil)
+  }
+
+  @Test func aProfileAndLikesOpenAtTheirTop() {
+    func opens(_ timeline: TimelineKind) -> Bool {
+      TimelineInitialRestorePolicy.opensAtTop(
+        QueryIdentity(account: owner.id, timeline: timeline))
+    }
+    #expect(opens(.user) && opens(.userName) && opens(.likes))
+    #expect(!opens(.home) && !opens(.bookmarks) && !opens(.list) && !opens(.post))
   }
 }

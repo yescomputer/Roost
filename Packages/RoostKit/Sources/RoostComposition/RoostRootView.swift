@@ -478,6 +478,8 @@
     @State private var profiles: [AccountID: UserRecord] = [:]
     @State private var login: LoginPresentation? = nil
     @State private var removing: AccountSessionSnapshot? = nil
+    /// The account whose sign-in was just renewed here; its row says so while the panel is open.
+    @State private var renewed: AccountID? = nil
     /// The confirmation names the account as its row does, so a second account can't be
     /// removed by mistake, even when neither has a username or a picture.
     private var removalTitle: Text {
@@ -578,7 +580,8 @@
                       HStack(spacing: ReadingStyle.columnSpacing) {
                         AccountPanelAvatar(
                           owner: account.reference,
-                          url: profiles[account.id]?.avatarURL, reading: reading)
+                          url: profiles[account.id]?.avatarURL, reading: reading,
+                          current: snapshot.activeAccount == account.id)
                         VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
                           Text(
                             profiles[account.id]?.name ?? account.registration.displayName
@@ -594,6 +597,10 @@
                           }
                           if let status = status(account) {
                             Text(status).font(.footnote).foregroundStyle(.secondary)
+                          } else if renewed == account.id {
+                            StatusRow(tone: .success, Text("Signed in again"))
+                              .font(.footnote).foregroundStyle(.secondary)
+                              .accessibilityIdentifier("account-signed-in-again")
                           }
                         }
                         // A button centres wrapped lines; a long name stays in line with its status.
@@ -679,6 +686,9 @@
               beginLogin(target: presentation.lease.target)
             }
           }
+          .onChange(of: presentation.saved) { _, saved in
+            if saved { renewed = presentation.lease.target }
+          }
         }
         .alert(
           removalTitle,
@@ -762,6 +772,7 @@
     /// enough contrast in the dark appearance.
     private var doneButton: some View { ModalDoneButton { dismiss() } }
     private func beginLogin(target: AccountID? = nil) {
+      renewed = nil
       let label: String? = {
         guard let target, let accounts = service.current?.accounts,
           let account = accounts.first(where: { $0.id == target })

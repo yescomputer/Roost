@@ -427,18 +427,19 @@ struct PostPollView: View {
       image, owner: owner, preference: imageQuality, environment: environment,
       availableWidth: availableWidth, scale: scale)
     {
+      let size = choiceImageSize(image)
       RemoteImage(
         request: request,
-        loader: images, contentMode: .fit
+        loader: images, contentMode: .fill
       )
-      .frame(maxWidth: .infinity)
-      .frame(height: choiceImageHeight(image))
+      .frame(width: size.width, height: size.height)
       .clipShape(PollChoiceCard.imageShape)
       .hairline(in: PollChoiceCard.imageShape)
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
   }
 
-  private func choiceImageHeight(_ image: PostCard.Image) -> CGFloat {
+  private func choiceImageSize(_ image: PostCard.Image) -> CGSize {
     // The poll card's and the choice's padding on both sides.
     let width = max(
       1, availableWidth - 2 * (ReadingStyle.cardInset + PollChoiceCard.padding))
@@ -450,7 +451,7 @@ struct PostPollView: View {
     } else {
       aspect = 1
     }
-    return PollChoiceCard.imageHeight(width: width, aspect: aspect)
+    return PollChoiceCard.imageSize(width: width, aspect: aspect)
   }
 }
 
@@ -472,6 +473,16 @@ nonisolated enum PollChoiceCard {
   /// in the poll editor and the posted poll alike.
   static func imageHeight(width: CGFloat, aspect: CGFloat) -> CGFloat {
     min(imageMaximumHeight, max(imageMinimumHeight, width / max(0.25, aspect)))
+  }
+  /// How much of a picture's height may be cropped so that it fills the choice's width.
+  static let imageCrop: CGFloat = 0.25
+  /// The picture's frame, never with empty bars inside it: the whole width while that crops
+  /// little (a square one), otherwise as wide as its height lets its shape be (a tall one).
+  static func imageSize(width: CGFloat, aspect: CGFloat) -> CGSize {
+    let height = imageHeight(width: width, aspect: aspect)
+    let natural = width / max(0.25, aspect)
+    guard natural * (1 - imageCrop) > height else { return CGSize(width: width, height: height) }
+    return CGSize(width: min(width, height * max(0.25, aspect)), height: height)
   }
   /// The accent behind a choice's share of the votes; the leading choice reads stronger.
   static let bar: Double = 0.14

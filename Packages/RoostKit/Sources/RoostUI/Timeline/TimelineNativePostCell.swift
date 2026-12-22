@@ -148,7 +148,8 @@
       // Centred in the target's top `headerMenuGlyph` points, as the SwiftUI menu's glyph is.
       menuConfig.contentInsets = NSDirectionalEdgeInsets(
         top: 0, leading: 0,
-        bottom: PostRowMetrics.headerMenuHitSize - PostRowMetrics.headerMenuGlyph, trailing: 0)
+        bottom: PostRowMetrics.headerMenuHitSize - PostRowMetrics.headerMenuGlyph,
+        trailing: PostRowMetrics.headerMenuOverhang)
       headerMenuButton.configuration = menuConfig
       headerMenuButton.showsMenuAsPrimaryAction = true
       headerMenuButton.accessibilityIdentifier = "feedback-menu"

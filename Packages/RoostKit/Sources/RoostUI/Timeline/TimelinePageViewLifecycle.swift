@@ -705,7 +705,7 @@ private struct ReadingStatusCapsule: ViewModifier {
       content.padding(.horizontal, ReadingStyle.cardInset).padding(
         .vertical, ReadingStyle.inlineGap
       )
-      .floatingGlass(in: Capsule())
+      .floatingTextGlass(in: Capsule())
     } else {
       content
     }

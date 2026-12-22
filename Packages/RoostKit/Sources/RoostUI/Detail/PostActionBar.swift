@@ -111,6 +111,9 @@ struct PostActionBar: View {
       })
     return focal ? Self.focalActions(actions) : actions
   }
+  /// Whether the timeline bar writes the action's count beside its symbol. A bookmark ends the
+  /// row without one (`PostActionBarGeometry.trails`), in a first pass and an update alike.
+  nonisolated static func showsCount(_ action: PostAction) -> Bool { action != .bookmark }
   /// The focused post's bar keeps only what a tap does something with.
   nonisolated static func focalActions(_ actions: [ResolvedAction]) -> [ResolvedAction] {
     actions.filter {

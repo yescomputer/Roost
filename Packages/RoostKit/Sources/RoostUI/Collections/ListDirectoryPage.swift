@@ -42,7 +42,7 @@ import SwiftUI
           Button {
             openRoute?.open(.listDiscovery)
           } label: {
-            Label("Discover lists", systemImage: "list.bullet")
+            Label("Discover lists", systemImage: "sparkle.magnifyingglass")
           }
           .secondaryToolbarTool()
           .accessibilityIdentifier("lists-discover")

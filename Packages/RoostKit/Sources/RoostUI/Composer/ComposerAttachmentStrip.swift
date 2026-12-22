@@ -239,9 +239,6 @@
     private func form(_ attachment: DraftAttachment) -> some View {
       ReadingForm {
         preview(attachment)
-        ComposerAttachmentEditSection(
-          model: model, attachment: attachment,
-          edit: { mediaEditRequest = model.beginMediaEdit(attachment.id) })
         if PhotoAltText.supports(attachment.contentType) {
           Section {
             let count = PhotoAltText.maximumLength - PhotoAltText.remaining(attachment.altText)
@@ -261,13 +258,28 @@
             }
           }
         }
-        ComposerAttachmentWarningSection(model: model, attachment: attachment)
-        if model.canTagPeople(attachment.id) {
-          ComposerAttachmentTagSection(model: model, attachmentID: attachment.id) {
-            tagging = true
+        // What can be done with the attachment is one group of rows alike: titles in the label
+        // colour, symbols in one column.
+        Section {
+          Group {
+            ComposerAttachmentEditRows(
+              model: model, attachment: attachment,
+              edit: { mediaEditRequest = model.beginMediaEdit(attachment.id) })
+            ComposerAttachmentWarningRow(model: model, attachment: attachment)
+            if model.canTagPeople(attachment.id) {
+              ComposerAttachmentTagRows(model: model, attachmentID: attachment.id) {
+                tagging = true
+              }
+            }
+            if model.attachments.count > 1 { orderRows(attachment) }
+          }
+          .labelStyle(.iconColumn)
+        } footer: {
+          if attachment.edit != nil {
+            Text("Edited media · Original kept")
+              .accessibilityIdentifier("composer-edited-" + attachment.id.uuidString)
           }
         }
-        if model.attachments.count > 1 { orderSection(attachment) }
         Section {
           Button("Remove", role: .destructive) {
             model.removeAttachment(attachment.id)
@@ -310,14 +322,15 @@
       }
     }
 
-    private func orderSection(_ attachment: DraftAttachment) -> some View {
+    private func orderRows(_ attachment: DraftAttachment) -> some View {
       // Only the ways this attachment can go: the first has no "earlier", the last no "later".
-      Section {
+      Group {
         if model.canMoveAttachment(attachment.id, by: -1) {
           Button {
             model.moveAttachment(attachment.id, by: -1)
           } label: {
-            Label("Move attachment earlier", systemImage: "arrow.backward")
+            Label("Move attachment earlier", systemImage: "arrow.backward").foregroundStyle(
+              Color.primary)
           }
           .accessibilityIdentifier("composer-move-earlier-" + attachment.id.uuidString)
         }
@@ -325,7 +338,8 @@
           Button {
             model.moveAttachment(attachment.id, by: 1)
           } label: {
-            Label("Move attachment later", systemImage: "arrow.forward")
+            Label("Move attachment later", systemImage: "arrow.forward").foregroundStyle(
+              Color.primary)
           }
           .accessibilityIdentifier("composer-move-later-" + attachment.id.uuidString)
         }
@@ -345,19 +359,20 @@
 
   /// Crop a photo or trim a video, and go back to the original once edited; the note that the
   /// original is kept shows here only.
-  private struct ComposerAttachmentEditSection: View {
+  private struct ComposerAttachmentEditRows: View {
     let model: ComposerModel
     let attachment: DraftAttachment
     let edit: () -> Void
 
     var body: some View {
       if Self.editableTypes.contains(attachment.contentType ?? "") {
-        Section {
+        Group {
           Button(action: edit) {
             Label(
               attachment.contentType?.hasPrefix("video/") == true
                 ? String(localized: "Trim video") : String(localized: "Crop photo"),
-              systemImage: "crop")
+              systemImage: "crop"
+            ).foregroundStyle(Color.primary)
           }
           .disabled(!model.canEditAttachment(attachment.id))
           .accessibilityIdentifier("composer-edit-" + attachment.id.uuidString)
@@ -365,15 +380,11 @@
             Button {
               Task { await model.restoreOriginalAttachment(attachment.id) }
             } label: {
-              Label("Restore original", systemImage: "arrow.uturn.backward")
+              Label("Restore original", systemImage: "arrow.uturn.backward").foregroundStyle(
+                Color.primary)
             }
             .disabled(!model.canEditAttachment(attachment.id))
             .accessibilityIdentifier("composer-undo-edit-" + attachment.id.uuidString)
-          }
-        } footer: {
-          if attachment.edit != nil {
-            Text("Edited media · Original kept")
-              .accessibilityIdentifier("composer-edited-" + attachment.id.uuidString)
           }
         }
       }
@@ -385,13 +396,13 @@
   }
 
   /// The content warnings X lets an attachment carry, as a menu of choices.
-  private struct ComposerAttachmentWarningSection: View {
+  private struct ComposerAttachmentWarningRow: View {
     let model: ComposerModel
     let attachment: DraftAttachment
 
     var body: some View {
       if Self.warningMediaTypes.contains(attachment.contentType ?? "") {
-        Section {
+        Group {
           ReadingMenu {
             ForEach(MediaSensitiveWarning.allCases) { warning in
               Button {
@@ -417,6 +428,8 @@
             }
           }
           .disabled(model.postState == .posting || model.mediaIntentLocked)
+          // The label brings its own 44 pt; the row adds no more, as high as those around it.
+          .listRowInsets(.vertical, ReadingStyle.inlineGap)
           .accessibilityIdentifier("composer-warning-" + attachment.id.uuidString)
         }
       }
@@ -444,15 +457,16 @@
   }
 
   /// People tagged in a photo, each removable in place, and the way to tag more.
-  private struct ComposerAttachmentTagSection: View {
+  private struct ComposerAttachmentTagRows: View {
     let model: ComposerModel
     let attachmentID: UUID
     let tag: () -> Void
 
     var body: some View {
-      Section {
+      Group {
         Button(action: tag) {
-          Label("Tag people", systemImage: "person.crop.circle.badge.plus")
+          Label("Tag people", systemImage: "person.crop.circle.badge.plus").foregroundStyle(
+            Color.primary)
         }
         .accessibilityIdentifier("composer-tag-" + attachmentID.uuidString)
         ForEach(model.tags(for: attachmentID)) { person in

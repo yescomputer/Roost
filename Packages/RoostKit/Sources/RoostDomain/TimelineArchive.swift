@@ -513,6 +513,8 @@ public struct TimelineArchive: Sendable, Codable, Equatable {
       patch.following = record.following.map(FieldInput.value) ?? .missing
       patch.posts = record.posts.map(FieldInput.value) ?? .missing
       patch.visibility = record.visibility.map(FieldInput.value) ?? .missing
+      patch.verified = record.verified.map(FieldInput.value)
+      patch.workExperience = record.workExperience.map(FieldInput.value)
       delta.users.append(patch)
     }
     delta.relationships = (relationships ?? []).map {

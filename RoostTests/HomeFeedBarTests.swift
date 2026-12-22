@@ -229,7 +229,11 @@ struct HomeFeedBarTests {
     let popular = HomeTimelinePage.feedItems(
       pinned: [pinned], hidesForYou: false, choosesOrder: true, following: .popular)
     #expect(popular.map(\.id) == [.home(.ranked), .followingPopular, .pinned("pin-1")])
-    #expect(popular[1].title == Text("Following") && popular[1].identifier == "home-feed-latest")
+    #expect(popular[1].identifier == "home-feed-latest")
+    // Its name says the order when it is not by time.
+    #expect(popular[1].title == Text("Following · Popular"))
+    #expect(
+      popular[1].shownTitle(in: .navigationBar) == Text("Following · Popular (Home bar)"))
   }
 
   @Test func timelineOptionsOfferPostTypesOnlyForATimelineThatCanHideThem() {

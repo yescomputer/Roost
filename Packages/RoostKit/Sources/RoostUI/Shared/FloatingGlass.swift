@@ -22,6 +22,9 @@ enum FloatingGlass {
   case overMedia
   /// The dim under `.overMedia` glass, in SwiftUI and UIKit alike.
   nonisolated static let overMediaDim: CGFloat = 0.35
+  /// The page's colour under a card of text over the page's own text (a bottom notice, the
+  /// reading status), so the rows behind it do not read through its words.
+  nonisolated static let textBacking: CGFloat = 0.72
 }
 
 /// Names a floating glass shape that turns into another in the same `FloatingGlassGroup`, such
@@ -78,6 +81,11 @@ struct FloatingGlassGroup<Content: View>: View {
 }
 
 extension View {
+  /// Glass that carries text over the page's text; see `FloatingGlass.textBacking`.
+  func floatingTextGlass<S: Shape>(in shape: S) -> some View {
+    background(.background.opacity(FloatingGlass.textBacking), in: shape).floatingGlass(in: shape)
+  }
+
   func floatingGlass<S: Shape>(
     in shape: S, style: FloatingGlass = .regular, tint: Color? = nil, interactive: Bool = false,
     morph: FloatingGlassMorph? = nil

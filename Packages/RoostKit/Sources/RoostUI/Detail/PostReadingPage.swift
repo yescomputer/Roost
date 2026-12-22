@@ -49,23 +49,16 @@ struct PostReadingPage: View {
         && reading.preferences.translationDisplayMode != .original
       {
         ToolbarItem(placement: .primaryAction) {
-          ReadingMenu {
-            let enabled = replyOverride ?? reading.preferences.autoTranslateReplies
-            Button {
-              replyOverride = !enabled
-            } label: {
-              if enabled {
-                Label("Stop translating replies to this post", systemImage: "stop.circle")
-              } else {
-                Label("Translate replies to this post", systemImage: "translate")
-              }
-            }
-            .accessibilityIdentifier("post-translate-replies")
-          } label: {
-            Label("More", systemImage: "ellipsis")
-          }
+          // The page's one tool acts at once; a second "…" over the post's own would only open
+          // a menu of one item.
+          let enabled = replyOverride ?? reading.preferences.autoTranslateReplies
+          Toggle(
+            "Translate replies to this post", systemImage: "translate",
+            isOn: Binding(get: { enabled }, set: { replyOverride = $0 })
+          )
+          .toggleStyle(.button)
+          .accessibilityIdentifier("post-translate-replies")
           .secondaryToolbarTool()
-          .accessibilityIdentifier("post-reading-options")
         }
       }
     }

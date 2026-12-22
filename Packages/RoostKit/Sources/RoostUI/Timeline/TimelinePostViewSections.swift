@@ -23,6 +23,7 @@ extension TimelinePostView {
       Label("More post actions", systemImage: "ellipsis")
         .labelStyle(.iconOnly).font(.system(PostRowMetrics.headerMenuSymbolStyle))
         .frame(width: Self.headerMenuGlyph, height: Self.headerMenuGlyph, alignment: .trailing)
+        .padding(.trailing, PostRowMetrics.headerMenuOverhang)
         .frame(
           width: PostRowMetrics.headerMenuHitSize,
           height: PostRowMetrics.headerMenuHitSize,
@@ -30,6 +31,8 @@ extension TimelinePostView {
         )
         .contentShape(Rectangle())
     }.foregroundStyle(PostActionBar.iconColor)
+      // The target reaches into the page margin; the glyph stays on the column's edge.
+      .padding(.trailing, -PostRowMetrics.headerMenuOverhang)
       .accessibilityIdentifier(expanded ? "post-more-actions" : "feedback-menu")
   }
   var isOwnPost: Bool { post.author?.id.userID == post.owner.id.userID }

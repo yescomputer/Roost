@@ -19,6 +19,16 @@ nonisolated enum TimelineInitialRestorePolicy {
     case farRestore(TimelineVisualAnchor)
   }
 
+  /// Whether a page just opened starts at its top whatever place an earlier visit left. A
+  /// profile leads with who it is, and an own post or like just made is at the top of its list;
+  /// a feed, a bookmark list or a list is read on from where the reader stopped.
+  static func opensAtTop(_ query: QueryIdentity) -> Bool {
+    switch query.timeline {
+    case .user, .userName, .likes: true
+    default: false
+    }
+  }
+
   static func resolve(
     projected: ViewportAnchor?,
     firstRowEntryID: String?,

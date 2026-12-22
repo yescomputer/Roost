@@ -455,9 +455,13 @@
           id: .home(.ranked), title: Text("For You"), identifier: "home-feed-ranked",
           enabled: choosesOrder, barTitle: Text("For You (Home bar)")),
         .init(
-          id: .home(.latest, following: following), title: Text("Following"),
+          id: .home(.latest, following: following),
+          title: following == .popular ? Text("Following · Popular") : Text("Following"),
           identifier: "home-feed-latest",
-          enabled: choosesOrder, barTitle: Text("Following (Home bar)")),
+          enabled: choosesOrder,
+          // Out of time order, the row says so without the options being opened.
+          barTitle: following == .popular
+            ? Text("Following · Popular (Home bar)") : Text("Following (Home bar)")),
       ]
       return home.filter { !hidesForYou || $0.id != .home(.ranked) }
         + pinned.map {

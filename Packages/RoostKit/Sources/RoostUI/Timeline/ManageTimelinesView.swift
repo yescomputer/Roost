@@ -96,6 +96,8 @@
                 }
                 .contentShape(Rectangle())
               }
+              // A plain button's chevron is the neutral gray of every other row's, not the accent.
+              .buttonStyle(.plain)
               .disabled(!currentOwner || model.busy || !model.current || !model.complete)
               .accessibilityIdentifier("manage-timelines-edit")
             }

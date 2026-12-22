@@ -52,13 +52,14 @@ struct CommunityHeaderView: View {
     .onChange(of: community.id) { closeConfirmations() }
   }
 
-  /// The community's own banner, as a list's or a profile's: the same 3:1 picture at the top.
+  /// The community's own banner, as a list's or a profile's: at the shape X gives it.
   private var banner: EntityBanner? {
     guard let url = community.banner, let resource = try? ImageVariantResolver.resolve(url)
     else { return nil }
     return EntityBanner(
       resource: resource, owner: owner, images: images, environment: environment,
-      label: String(localized: "Community banner"), identifier: "community-banner-image")
+      label: String(localized: "Community banner"), identifier: "community-banner-image",
+      aspectRatio: EntityHeaderMetrics.communityBannerAspectRatio)
   }
 
   @ViewBuilder private var details: some View {
@@ -112,7 +113,7 @@ struct CommunityHeaderView: View {
         EntityActionIcon(title: "Post to community", systemImage: "square.and.pencil")
       }
       .disabled(membershipBusy)
-      .buttonStyle(.bordered)
+      .quietCapsuleAction()
       .accessibilityIdentifier("community-compose")
     }
   }

@@ -108,7 +108,7 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
           Picker("Communities", selection: $section) {
             Text("Joined").tag(Section.joined)
             Text("Posts").tag(Section.posts)
-            Text("Explore").tag(Section.explore)
+            Text("Discover").tag(Section.explore)
           }
           .categoryPickerStyle()
           .accessibilityIdentifier("communities-section")
@@ -136,7 +136,7 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
           Button {
             openRoute?.open(.communityDiscovery)
           } label: {
-            Label("Discover communities", systemImage: "person.3")
+            Label("Discover communities", systemImage: "sparkle.magnifyingglass")
           }
           .secondaryToolbarTool()
           .accessibilityIdentifier("communities-discover")

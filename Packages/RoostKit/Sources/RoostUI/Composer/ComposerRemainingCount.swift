@@ -60,6 +60,34 @@ nonisolated struct ComposerRemainingCountAccessibility {
   import RoostText
   import SwiftUI
 
+  /// The way to the account's posting limits that says so: the count's ring opens them too, but
+  /// a ring alone does not look like something to tap.
+  struct ComposerLimitsRow: View {
+    let owner: AccountRef
+    @Environment(\.readingServices.composeCapabilities) private var capabilities
+    @State private var shown = false
+    var body: some View {
+      if let capabilities,
+        ComposerRemainingCountAccessibility.opensLimits(owner: owner, capabilities: capabilities)
+      {
+        Button {
+          shown = true
+        } label: {
+          HStack(spacing: ReadingStyle.columnSpacing) {
+            Text("Account limits")
+            Spacer(minLength: ReadingStyle.columnSpacing)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+              .foregroundStyle(.tertiary).accessibilityHidden(true)
+          }
+          .frame(minHeight: ReadingStyle.minimumTap).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("composer-account-limits")
+        .sheet(isPresented: $shown) { ComposeCapabilitiesPanel(model: capabilities) }
+      }
+    }
+  }
+
   /// How much of a post's length is used, as one ring in an editor's tools: the ring fills as the
   /// text grows, in the secondary colour while there is room; within `warningThreshold` of the
   /// limit the number left shows beside it in orange, and past the limit the ring and the

@@ -7,7 +7,8 @@
 
   /// Account switching shows cached pictures without requesting another account's remote data.
   /// The current account passes the picture its tab already loaded, so the corner never stays
-  /// gray while that picture exists; other accounts keep the cached preview alone.
+  /// gray while that picture exists, or reads it (`current`); other accounts keep the cached
+  /// preview alone.
   package struct AccountPanelAvatar: View {
     let owner: AccountRef
     let url: URL?
@@ -18,11 +19,13 @@
     /// Shown in place of the generic placeholder while there is no picture, so two accounts
     /// without one can be told apart.
     var initial: String? = nil
+    /// The account in use: its own picture may be read when no copy is saved.
+    var current = false
     @Environment(\.displayScale) private var scale
     @State private var picture: CGImage?
     package init(
       owner: AccountRef, url: URL?, reading: ReadingServices?, diameter: CGFloat = 40,
-      loaded: CGImage? = nil, initial: String? = nil
+      loaded: CGImage? = nil, initial: String? = nil, current: Bool = false
     ) {
       self.owner = owner
       self.url = url
@@ -30,6 +33,7 @@
       self.diameter = diameter
       self.loaded = loaded
       self.initial = initial
+      self.current = current
     }
     private struct Input: Hashable {
       let owner: AccountRef
@@ -64,6 +68,10 @@
             environment: reading.network.environment, maximumDimension: pixels)
           if let preview = try? await reading.images.preview(request), !Task.isCancelled {
             picture = AccountAvatarModel.circle(preview.decoded.image, pixels: pixels)
+          } else if current, !Task.isCancelled,
+            let image = try? await reading.images.load(request), !Task.isCancelled
+          {
+            picture = AccountAvatarModel.circle(image.decoded.image, pixels: pixels)
           }
         }
     }

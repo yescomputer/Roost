@@ -10,10 +10,13 @@ struct IconColumnLabelStyle: LabelStyle {
   var spacing: CGFloat = ReadingStyle.cardInset
   /// The symbols' font where the row sets one apart from its title's (the drawer's places).
   var iconFont: Font? = nil
+  /// The font that sets the column's width, for a list whose rows differ in size (the drawer's
+  /// places over its smaller Settings): one column, so every title starts at one edge.
+  var columnFont: Font? = nil
 
   func makeBody(configuration: Configuration) -> some View {
     HStack(spacing: spacing) {
-      IconColumn(font: iconFont) { configuration.icon }
+      IconColumn(font: iconFont, columnFont: columnFont) { configuration.icon }
       configuration.title
         // In a list the separator starts under the title, as under the system's own labels.
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -24,11 +27,12 @@ struct IconColumnLabelStyle: LabelStyle {
 /// The symbol over a hidden `person.3` at the same font, so the column takes the wider of the two.
 private struct IconColumn<Icon: View>: View {
   let font: Font?
+  let columnFont: Font?
   @ViewBuilder let icon: Icon
   @Environment(\.font) private var inherited
   var body: some View {
     ZStack {
-      Image(systemName: IconColumnLabelStyle.widestSymbol).hidden()
+      Image(systemName: IconColumnLabelStyle.widestSymbol).font(columnFont).hidden()
       icon
     }
     .font(font ?? inherited)
@@ -37,9 +41,9 @@ private struct IconColumn<Icon: View>: View {
 
 extension LabelStyle where Self == IconColumnLabelStyle {
   static var iconColumn: IconColumnLabelStyle { IconColumnLabelStyle() }
-  static func iconColumn(spacing: CGFloat = ReadingStyle.cardInset, iconFont: Font? = nil)
-    -> IconColumnLabelStyle
-  {
-    IconColumnLabelStyle(spacing: spacing, iconFont: iconFont)
+  static func iconColumn(
+    spacing: CGFloat = ReadingStyle.cardInset, iconFont: Font? = nil, columnFont: Font? = nil
+  ) -> IconColumnLabelStyle {
+    IconColumnLabelStyle(spacing: spacing, iconFont: iconFont, columnFont: columnFont)
   }
 }

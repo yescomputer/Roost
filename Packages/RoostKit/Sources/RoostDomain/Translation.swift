@@ -45,18 +45,97 @@ public struct Translation: Sendable, Equatable, Codable {
     }
     let known = Set(entities.compactMap(\.rawURL))
     let fallback = (original?.entities ?? []).filter {
-      $0.kind == .url && $0.rawURL.map { !known.contains($0) } == true
+      [.url, .media, .quote].contains($0.kind) && $0.rawURL.map { !known.contains($0) } == true
     }.flatMap {
       Self.urlEntities(
         in: text, raw: $0.rawURL, expanded: $0.expandedURL, display: $0.display,
-        revision: revision)
+        revision: revision, associatedAttachment: $0.associatedAttachment)
     }
+    let tags = Self.originalHashtags(original)
     return TextRenderer.render(
       TextDocument(
         rawText: text, textRevision: revision, indexUnit: .utf16,
-        entities: entities + fallback)
+        entities: entities + fallback
+          + Self.hashtagEntities(in: text, known: tags, revision: revision))
     ).attributedString()
   }
+
+  /// The hashtags the original links, by lowercased name.
+  private static func originalHashtags(_ original: TextDocument?) -> [String: String] {
+    guard let original else { return [:] }
+    var tags: [String: String] = [:]
+    for entity in original.entities where entity.kind == .hashtag {
+      if let value = entity.value, !value.isEmpty { tags[value.lowercased()] = value }
+    }
+    guard original.rawText.contains(where: { $0 == "#" || $0 == "＃" }) else { return tags }
+    for run in TextRenderer.render(original).runs {
+      if case .hashtag(let tag) = run.target, !tag.isEmpty {
+        tags[tag.lowercased()] = tags[tag.lowercased()] ?? tag
+      }
+    }
+    return tags
+  }
+
+  /// Every "#tag" of the original kept in the translation. A Chinese or Japanese translation
+  /// often sets no space around it ("这款产品#Robot借助…"), where the general recognizer finds no
+  /// tag or takes the words after it for part of one; the original says where the tag ends.
+  static func hashtagEntities(
+    in text: String, known tags: [String: String], revision: String
+  ) -> [TextEntity] {
+    guard !tags.isEmpty else { return [] }
+    let names = tags.keys.sorted { $0.utf16.count > $1.utf16.count }
+      .map(NSRegularExpression.escapedPattern).joined(separator: "|")
+    // A Latin tag ends before the next Han or kana character; no tag ends inside a word of its
+    // own script, so "#AI" is not found in "#AIR".
+    guard
+      let regex = try? NSRegularExpression(
+        pattern: "(?<![A-Za-z0-9_&/])[#＃](\(names))(?![A-Za-z0-9_\\p{M}])",
+        options: .caseInsensitive)
+    else { return [] }
+    let source = text as NSString
+    return regex.matches(in: text, range: NSRange(location: 0, length: source.length))
+      .compactMap { match in
+        let token = source.substring(with: match.range(at: 1))
+        guard let tag = tags[token.lowercased()] else { return nil }
+        return TextEntity(
+          range: TextOffsets(match.range.location, NSMaxRange(match.range)), kind: .hashtag,
+          textRevision: revision, value: tag)
+      }
+  }
+
+  /// The translation as plain text for a place that keeps only the original's shown text, such
+  /// as the reading history: X's `t.co` addresses, which nobody can read, become the addresses
+  /// the original shows, in order, and those beyond them (a photo's or a quote's own link, which
+  /// the original does not show) go.
+  package func preview(shownOriginal: String) -> String {
+    let rendered = String(self.rendered(original: nil).characters)
+    guard let short = Self.shortLinkRegex, let address = Self.shownAddressRegex else {
+      return rendered
+    }
+    let source = rendered as NSString
+    let links = short.matches(in: rendered, range: NSRange(location: 0, length: source.length))
+    guard !links.isEmpty else { return rendered }
+    let shown = shownOriginal as NSString
+    var addresses = address.matches(
+      in: shownOriginal, range: NSRange(location: 0, length: shown.length)
+    ).map { shown.substring(with: $0.range) }[...]
+    var output = ""
+    var end = 0
+    for match in links {
+      output += source.substring(
+        with: NSRange(location: end, length: match.range.location - end))
+      output += addresses.popFirst() ?? ""
+      end = NSMaxRange(match.range)
+    }
+    output += source.substring(from: end)
+    return output.trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+  private static let shortLinkRegex = try? NSRegularExpression(
+    pattern: #"https?://t\.co/[A-Za-z0-9]+"#, options: .caseInsensitive)
+  /// An address as a post shows it: with or without its scheme ("papero.dev/a…").
+  private static let shownAddressRegex = try? NSRegularExpression(
+    pattern:
+      #"(?<![\w@./])(?:https?://)?(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?:/[\x21-\x7E…]*)?(?![\w@])"#)
 
   /// The revision the translated text is rendered under. The entities were made together with
   /// this text, so their shared revision is used as is; the text is hashed only when they
@@ -177,16 +256,8 @@ public struct Translation: Sendable, Equatable, Codable {
             targetID: allowed.targetID))
       }
     }
-    if !verifiedHashtags.isEmpty, let regex = Self.hashtagRegex {
-      for match in regex.matches(in: translatedText, range: fullRange) {
-        let token = translatedNSString.substring(with: match.range(at: 1))
-        guard let allowed = verifiedHashtags[token.lowercased()] else { continue }
-        result.append(
-          TextEntity(
-            range: TextOffsets(match.range.location, NSMaxRange(match.range)),
-            kind: .hashtag, textRevision: revision, value: allowed))
-      }
-    }
+    result += Self.hashtagEntities(
+      in: translatedText, known: verifiedHashtags, revision: revision)
     if !verifiedCashtags.isEmpty, let regex = Self.cashtagRegex {
       for match in regex.matches(in: translatedText, range: fullRange) {
         let token = translatedNSString.substring(with: match.range(at: 1))
@@ -202,8 +273,6 @@ public struct Translation: Sendable, Equatable, Codable {
 
   private static let mentionRegex = try? NSRegularExpression(
     pattern: #"(?<![\p{L}\p{N}_])[@＠]([A-Za-z0-9_]+)"#)
-  private static let hashtagRegex = try? NSRegularExpression(
-    pattern: #"(?<![\p{L}\p{N}_])[#＃]([\p{L}\p{M}\p{N}_]+)"#)
   private static let cashtagRegex = try? NSRegularExpression(
     pattern: #"(?<![\p{L}\p{N}_])[$＄]([A-Za-z][A-Za-z0-9_]{0,14})"#)
 
@@ -211,7 +280,7 @@ public struct Translation: Sendable, Equatable, Codable {
   /// continue a URL.
   static func urlEntities(
     in text: String, raw: String?, expanded: String?, display: String?,
-    revision: String
+    revision: String, associatedAttachment: Bool = false
   ) -> [TextEntity] {
     guard let raw, !raw.isEmpty else { return [] }
     let source = text as NSString
@@ -230,7 +299,8 @@ public struct Translation: Sendable, Equatable, Codable {
         result.append(
           TextEntity(
             range: TextOffsets(found.location, end), kind: .url, textRevision: revision,
-            rawURL: raw, expandedURL: expanded, display: display))
+            rawURL: raw, expandedURL: expanded, display: display,
+            associatedAttachment: associatedAttachment))
         location = end
       } else {
         location = found.location + 1

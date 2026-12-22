@@ -296,7 +296,6 @@
       isImage: Bool,
       environment: TimelineHostedEnvironment
     ) {
-      let presenter = topmostPresenter()
       var hostRef: UIHostingController<AnyView>?
       let sheet = MediaDescriptionSheetView(description: description, isImage: isImage) {
         hostRef?.dismiss(animated: true)
@@ -305,7 +304,8 @@
       .tint(environment.tint)
       let host = UIHostingController(rootView: AnyView(sheet))
       hostRef = host
-      presenter.present(host, animated: true)
+      // A description is a few lines; UIKit opens a hosted view at full height unless told.
+      presentLightSheet(host)
     }
 
     private func topmostPresenter() -> UIViewController {

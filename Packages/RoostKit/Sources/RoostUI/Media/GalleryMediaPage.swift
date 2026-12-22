@@ -183,10 +183,22 @@ struct GalleryMediaPage: View {
 /// so a short wait (a cached photo, a brief buffer) never flashes it.
 struct GalleryLoadingIndicator: View {
   let label: LocalizedStringKey
+  /// Says that a long wait is still going on, under the spinner.
+  var slowMessage: LocalizedStringKey? = nil
   var body: some View {
     ProgressView()
       .controlSize(.large)
+      // The canvas is black: white, as the controls over it.
+      .tint(.white)
       .loadingReveal(after: ReadingStyle.loadingDelay * 2)
+      .overlay(alignment: .top) {
+        if let slowMessage {
+          Text(slowMessage).font(.footnote).foregroundStyle(.white.opacity(0.85))
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            .frame(width: 260).offset(y: 56)
+            .loadingReveal(after: ReadingStyle.slowLoadingDelay)
+        }
+      }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .allowsHitTesting(false)
       .accessibilityLabel(Text(label))
@@ -264,6 +276,29 @@ private struct GalleryVideoCover: View {
     @State private var presentationBox = LazyStateBox<ImagePresentation>()
     @State private var retry: UInt64 = 0
     @State private var canvasSize: CGSize = .zero
+    /// X's small copy, shown while the photo asked for is still on its way (`readDraft`).
+    @State private var draft: LoadedImage?
+
+    /// The photo's small copy, read only for the photo on screen when nothing of it can be shown
+    /// yet: a few tens of kilobytes arrive long before the full size on a slow network.
+    private struct DraftKey: Hashable {
+      let resource: RoostMedia.ImageResource
+      let needed: Bool
+    }
+    private var draftRequest: ImageRequest {
+      ImageRequest(
+        resource: resource, access: .account(owner), preference: .explicit(.small),
+        environment: environment, maximumDimension: 720)
+    }
+    private func readDraft(_ needed: Bool) async {
+      guard needed, preference.resolved(environment: environment) > .small else { return }
+      // A cached photo is there before this; nothing extra is asked for then.
+      do { try await Task.sleep(for: ReadingStyle.loadingDelay * 2) } catch { return }
+      guard displayedImage == nil, let small = try? await loader.load(draftRequest),
+        !Task.isCancelled
+      else { return }
+      draft = small
+    }
 
     private var presentation: ImagePresentation { presentationBox.value }
     private var request: ImageRequest {
@@ -290,7 +325,9 @@ private struct GalleryVideoCover: View {
             // The gallery's black shows through while the photo loads, under the same spinner
             // as a loading video; a failure shows only the retry over it.
             if displayedImage == nil, phase == .loading {
-              GalleryLoadingIndicator(label: "Loading photo…")
+              GalleryLoadingIndicator(
+                label: "Loading photo…",
+                slowMessage: "This photo is taking a while. You can close it and come back.")
             }
             GalleryZoomScrollView(
               image: displayedImage,
@@ -306,8 +343,10 @@ private struct GalleryVideoCover: View {
               resetToken: resetToken,
               onZoomedChange: onZoomedChange,
               onSingleTap: onSingleTap)
-            if displayedImage == nil, let placeholder {
-              Image(uiImage: placeholder).resizable().scaledToFit()
+            if displayedImage == nil,
+              let shown = placeholder ?? draft.map({ UIImage(cgImage: $0.decoded.image) })
+            {
+              Image(uiImage: shown).resizable().scaledToFit()
                 .frame(width: size.width, height: size.height)
                 .allowsHitTesting(false).accessibilityHidden(true)
             }
@@ -343,6 +382,13 @@ private struct GalleryVideoCover: View {
           return
         }
         presentation.start(request, using: loader)
+      }
+      .task(
+        id: DraftKey(
+          resource: resource,
+          needed: isSelected && placeholder == nil && displayedImage == nil && draft == nil)
+      ) {
+        await readDraft(isSelected && placeholder == nil && displayedImage == nil && draft == nil)
       }
       .modifier(
         RemoteImageNetworkRetry {

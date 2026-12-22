@@ -657,6 +657,38 @@
         }
       }
     },
+    "A change could not be saved on this device.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A change could not be saved on this device."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法在本机保存一项改动。"
+          }
+        }
+      }
+    },
+    "A diagnostic record could not be saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A diagnostic record could not be saved."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存一条诊断记录。"
+          }
+        }
+      }
+    },
     "A light tap when you like, repost or bookmark. Results play only after X confirms them.": {
       "localizations": {
         "en": {
@@ -737,6 +769,22 @@
         }
       }
     },
+    "A post could not be published.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A post could not be published."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法发布一条帖子。"
+          }
+        }
+      }
+    },
     "A readable redacted report can still be included in the diagnostic export.": {
       "localizations": {
         "en": {
@@ -749,6 +797,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "可读取的脱敏报告仍可包含在诊断导出中。"
+          }
+        }
+      }
+    },
+    "A request did not finish.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A request did not finish."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有一次请求没有完成。"
           }
         }
       }
@@ -1965,6 +2029,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "较早的版本已发布。你编辑后的草稿已保留；如需发布，请将其复制到新草稿。"
+          }
+        }
+      }
+    },
+    "An update to the sign-in could not be saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An update to the sign-in could not be saved."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法保存登录状态的更新。"
           }
         }
       }
@@ -3377,6 +3457,22 @@
         }
       }
     },
+    "Cached content could not be read or saved. It can be read from X again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cached content could not be read or saved. It can be read from X again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读写缓存内容，可以重新从 X 读取。"
+          }
+        }
+      }
+    },
     "Cached media": {
       "localizations": {
         "en": {
@@ -4397,22 +4493,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "清除设备端文章译文"
-          }
-        }
-      }
-    },
-    "Clear published records": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clear published records"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "清空已发布记录"
           }
         }
       }
@@ -9833,6 +9913,22 @@
         }
       }
     },
+    "Hide published posts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide published posts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏已发布的帖子"
+          }
+        }
+      }
+    },
     "Hide replies whose text or visible quotes contain a keyword in post details and hidden replies, ignoring case. The main post and its context stay visible. Up to %lld keywords, %lld characters each.": {
       "localizations": {
         "en": {
@@ -10133,6 +10229,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "身份已验证"
+          }
+        }
+      }
+    },
+    "If the sign-in page stays empty or shows an error, reload it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the sign-in page stays empty or shows an error, reload it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果登录页一直空白或显示错误，请重新载入。"
           }
         }
       }
@@ -11653,6 +11765,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "载入更多"
+          }
+        }
+      }
+    },
+    "Load more articles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load more articles"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "载入更多文章"
           }
         }
       }
@@ -14961,6 +15089,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "注释可能发生变化。刷新帖子可读取最新可用说明。"
+          }
+        }
+      }
+    },
+    "Nothing found so far": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing found so far"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前还没有找到内容"
           }
         }
       }
@@ -18322,6 +18466,22 @@
         }
       }
     },
+    "Private messages could not be unlocked or verified.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Private messages could not be unlocked or verified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法解锁或验证私信。"
+          }
+        }
+      }
+    },
     "Pro (api.deepl.com)": {
       "localizations": {
         "en": {
@@ -19410,6 +19570,22 @@
         }
       }
     },
+    "Reload page": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload page"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新载入"
+          }
+        }
+      }
+    },
     "Reload profile": {
       "localizations": {
         "en": {
@@ -19438,6 +19614,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新载入连续帖"
+          }
+        }
+      }
+    },
+    "Reload the sign-in page?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload the sign-in page?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新载入登录页？"
           }
         }
       }
@@ -21282,6 +21474,22 @@
         }
       }
     },
+    "Roost began checking the saved sign-in.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost began checking the saved sign-in."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始检查已保存的登录状态。"
+          }
+        }
+      }
+    },
     "Roost can show this timeline": {
       "localizations": {
         "en": {
@@ -21394,6 +21602,22 @@
         }
       }
     },
+    "Roost started.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost started."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost 已启动。"
+          }
+        }
+      }
+    },
     "Roost tab": {
       "localizations": {
         "en": {
@@ -21438,6 +21662,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Roost 当前发布上限"
+          }
+        }
+      }
+    },
+    "Routine: a performance report was saved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routine: a performance report was saved."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例行记录：已保存一份性能报告。"
+          }
+        }
+      }
+    },
+    "Routine: a sample of video playback was recorded.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routine: a sample of video playback was recorded."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例行记录：已采样一次视频播放情况。"
+          }
+        }
+      }
+    },
+    "Routine: old cached data was cleaned up.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routine: old cached data was cleaned up."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例行记录：已清理过期的缓存。"
           }
         }
       }
@@ -23902,6 +24174,22 @@
         }
       }
     },
+    "Sign-in starts over, and what you've typed on the page is cleared.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign-in starts over, and what you've typed on the page is cleared."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录会从头开始，已在页面上输入的内容会清除。"
+          }
+        }
+      }
+    },
     "Signed in again": {
       "localizations": {
         "en": {
@@ -23914,6 +24202,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已重新登录"
+          }
+        }
+      }
+    },
+    "Single posts are listed until Roost closes. They stay on your profile.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Single posts are listed until Roost closes. They stay on your profile."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "单条帖子只在这里保留到 Roost 退出为止，帖子本身仍在你的个人资料里。"
           }
         }
       }
@@ -24170,6 +24474,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "部分通知设置未知"
+          }
+        }
+      }
+    },
+    "Some old data on this device could not be cleaned up.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some old data on this device could not be cleaned up."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法清理本机的部分旧数据。"
           }
         }
       }
@@ -24586,6 +24906,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "更改已生效。下次打开此页时，请联网刷新。"
+          }
+        }
+      }
+    },
+    "Still loading. The first read can take longer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still loading. The first read can take longer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仍在载入，首次读取可能需要多等一会儿。"
           }
         }
       }
@@ -26318,6 +26654,22 @@
         }
       }
     },
+    "The saved sign-in could not be used.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved sign-in could not be used."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法使用已保存的登录状态。"
+          }
+        }
+      }
+    },
     "The saved sign-in is damaged. Sign in again.": {
       "localizations": {
         "en": {
@@ -26346,6 +26698,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "保存的登录信息不完整，请重新登录"
+          }
+        }
+      }
+    },
+    "The saved sign-in works again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved sign-in works again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存的登录状态恢复可用。"
           }
         }
       }
@@ -26538,6 +26906,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "开始日期必须早于结束日期。"
+          }
+        }
+      }
+    },
+    "The state of an earlier post could not be read.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The state of an earlier post could not be read."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取此前一条帖子的发布状态。"
           }
         }
       }
@@ -27642,6 +28026,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法处理这张照片，请选择静态照片后重试。"
+          }
+        }
+      }
+    },
+    "This photo is taking a while. You can close it and come back.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This photo is taking a while. You can close it and come back."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这张照片载入较慢，你可以先关闭，稍后再看。"
           }
         }
       }
@@ -31374,6 +31774,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "X 也会把它从主页取消置顶。"
+          }
+        }
+      }
+    },
+    "X asked for a verification.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X asked for a verification."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X 要求进行验证。"
           }
         }
       }

@@ -64,6 +64,8 @@ struct PostAppearancePreview: View {
 /// A fixed reference while editing on roomy screens; the same preview scrolls at large sizes.
 struct AppearanceSettingsForm<Content: View>: View {
   let preferences: PreferencesModel
+  /// The sample post goes under the choices where the page is short.
+  var previewLast = false
   @ViewBuilder let content: Content
   @Environment(\.dynamicTypeSize) private var typeSize
   var body: some View {
@@ -72,21 +74,11 @@ struct AppearanceSettingsForm<Content: View>: View {
         geometry.size.height >= 650 && !typeSize.isAccessibilitySize
         && preferences.textSize == .standard
       ReadingForm {
-        if !pinned {
-          // The post starts where the settings rows' text starts; its own row padding is the
-          // only space above and below it.
-          Section("Preview") {
-            PostAppearancePreview(preferences: preferences)
-              .listRowInsets(
-                EdgeInsets(
-                  top: 0, leading: ReadingStyle.pageInset, bottom: 0,
-                  trailing: ReadingStyle.pageInset)
-              )
-              .listRowBackground(Color.clear)
-          }
-        }
+        if !pinned, !previewLast { sample }
         content
+        if !pinned, previewLast { sample }
       }
+      .closeSections(previewLast)
       // The pinned preview is a bar the settings scroll under, in the column of the page's other
       // bars; a hard edge keeps their text from showing through the post.
       .pageStatusBars(edge: .top) {
@@ -96,5 +88,29 @@ struct AppearanceSettingsForm<Content: View>: View {
       }
       .topBarScrollEdge(pinned)
     }
+  }
+
+  /// The post starts where the settings rows' text starts; its own row padding is the only
+  /// space above and below it.
+  private var sample: some View {
+    Section("Preview") {
+      PostAppearancePreview(preferences: preferences)
+        .listRowInsets(
+          EdgeInsets(
+            top: 0, leading: ReadingStyle.pageInset, bottom: 0, trailing: ReadingStyle.pageInset)
+        )
+        .listRowBackground(Color.clear)
+    }
+  }
+}
+
+extension View {
+  /// A short page keeps its groups close, so the first two clear the floating tab bar.
+  @ViewBuilder fileprivate func closeSections(_ close: Bool) -> some View {
+    #if os(iOS)
+      listSectionSpacing(close ? .compact : .default)
+    #else
+      self
+    #endif
   }
 }

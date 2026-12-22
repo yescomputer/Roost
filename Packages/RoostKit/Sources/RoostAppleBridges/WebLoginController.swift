@@ -26,6 +26,10 @@
     public var notice: WebLoginNotice?
     public var failure: WebLoginFailure?
     public var canRetry = false
+    /// The document arrived but shows no field to fill in yet: its scripts are still loading.
+    public var isRendering = false
+    /// It has shown none for a while; the reader is told that reloading may help.
+    public var isStalled = false
     public init() {}
   }
 
@@ -47,6 +51,9 @@
     private var profile: BrowserProfile?
     private var startup: Task<Void, Never>?
     private var capture: Task<Void, Never>?
+    private var formWait: Task<Void, Never>?
+    /// How long a loaded document may show no field before the page is called stalled.
+    nonisolated static let stallDelay: Duration = .seconds(10)
     private var active = true
     private var navigationStamp = UUID()
     private var cookieStamp = UUID()
@@ -128,6 +135,11 @@
       }
       cookieStore = configuration.websiteDataStore.httpCookieStore
       cookieStore?.add(self)
+      start()
+    }
+
+    private func start() {
+      startup?.cancel()
       startup = Task { [weak self] in await self?.prepareAndLoad() }
     }
 
@@ -171,16 +183,62 @@
     }
 
     public func retry() {
-      guard active, let webView = rootWebView, let profile else { return }
+      guard active, let webView = rootWebView else { return }
       let url = initialLoginURL()
       state.failure = nil
       state.notice = nil
       state.isLanding = false
       state.phase = .browsing
       state.canRetry = false
+      stopWaitingForForm()
+      guard let profile else {
+        // Preparing the page itself failed, so there is nothing to load again yet.
+        state.isLoading = true
+        start()
+        return
+      }
       var request = URLRequest(url: url)
       request.setValue(profile.acceptLanguage, forHTTPHeaderField: "Accept-Language")
       webView.load(request)
+    }
+
+    /// The document's scripts draw X's form after it has loaded. Until a field is there the page
+    /// still counts as loading, and after `stallDelay` as stalled. Only whether a field exists is
+    /// asked, never what it holds.
+    private func waitForForm(in webView: WKWebView) {
+      stopWaitingForForm()
+      state.isRendering = true
+      formWait = Task { [weak self, weak webView] in
+        let began = ContinuousClock.now
+        while !Task.isCancelled {
+          guard let self, self.active, let webView, webView === self.rootWebView else { return }
+          let shown = await Self.showsForm(webView)
+          guard !Task.isCancelled else { return }
+          if shown {
+            self.stopWaitingForForm()
+            return
+          }
+          if ContinuousClock.now - began >= Self.stallDelay {
+            self.state.isRendering = false
+            self.state.isStalled = true
+          }
+          do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+        }
+      }
+    }
+
+    static func showsForm(_ webView: WKWebView) async -> Bool {
+      let shown = try? await webView.callAsyncJavaScript(
+        "return document.querySelector('input:not([type=hidden])') !== null",
+        contentWorld: .defaultClient)
+      return shown as? Bool == true
+    }
+
+    private func stopWaitingForForm() {
+      formWait?.cancel()
+      formWait = nil
+      state.isRendering = false
+      state.isStalled = false
     }
 
     public func stop() {
@@ -190,6 +248,7 @@
       capture?.cancel()
       startup = nil
       capture = nil
+      stopWaitingForForm()
       releaseViews()
     }
 
@@ -234,6 +293,7 @@
       // A certificate failure is terminal: the page is never shown or submitted.
       state.canRetry = rootWebView != nil && reason != .tls
       state.isLoading = false
+      stopWaitingForForm()
     }
 
     public nonisolated func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
@@ -276,6 +336,7 @@
       do {
         let candidate = try WebIdentity.candidate(cookies: records, profile: profile, at: url)
         active = false
+        stopWaitingForForm()
         releaseViews()
         state.phase = .saving
         state.isLoading = false
@@ -297,6 +358,7 @@
       lastDocumentURL = nil
       state.isLanding = false
       state.isLoading = true
+      stopWaitingForForm()
     }
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -306,6 +368,7 @@
         lastDocumentURL = webView.url
         state.host = webView.url?.host ?? "x.com"
         state.isLoading = false
+        waitForForm(in: webView)
       } else if let index = popups.firstIndex(where: { $0 === webView }) {
         popupControllers[index].title = webView.url?.host
       }

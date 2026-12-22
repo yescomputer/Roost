@@ -146,8 +146,9 @@ package struct BrandHeader: View {
           Text(verbatim: detail).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
             .accessibilityIdentifier("about-version")
         }
+        // On a page with little else the tagline is read, not glanced at: darker than secondary.
         Text("Open-source, free, native, ad-free").font(.subheadline)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(Color.primary.opacity(0.75))
           .accessibilityIdentifier("brand-tagline")
       }
       .multilineTextAlignment(.center)

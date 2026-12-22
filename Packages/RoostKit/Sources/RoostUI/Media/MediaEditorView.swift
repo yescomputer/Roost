@@ -422,6 +422,8 @@ enum VideoTrimBounds {
     let attachment: DraftAttachment
     let owner: AccountRef
     let attachments: any AttachmentStoring
+    /// The whole picture at its own shape instead of a square of its middle.
+    var whole = false
     @State private var image: UIImage?
     @State private var duration: Double?
     @State private var loadToken: UInt64 = 0
@@ -431,10 +433,17 @@ enum VideoTrimBounds {
       ComposerAttachmentThumbnailIdentity(owner: owner, attachment: attachment)
     }
 
+    private var shownAspect: CGFloat {
+      guard whole, let size = image?.size, size.width > 0, size.height > 0 else { return 1 }
+      return size.width / size.height
+    }
+    /// The longest side to decode, in pixels.
+    private var detail: Double { whole ? 720 : 256 }
+
     var body: some View {
       // The thumbnail made from the file fades in over its placeholder, as a remote picture
       // does, instead of replacing it in one frame.
-      MediaPreviewTile(aspectRatio: 1) {
+      MediaPreviewTile(aspectRatio: shownAspect) {
         ZStack {
           Image(systemName: attachment.contentType?.hasPrefix("video/") == true ? "video" : "photo")
             .font(.system(ReadingStyle.placeholderSymbolStyle)).foregroundStyle(.secondary)
@@ -452,6 +461,7 @@ enum VideoTrimBounds {
         }
         .animation(ReadingStyle.fade, value: image != nil)
       }
+      .aspectRatio(shownAspect, contentMode: .fit)
       .overlay(alignment: .bottomTrailing) {
         if let duration {
           Text(Duration.seconds(duration).formatted(.time(pattern: .minuteSecond)))
@@ -480,7 +490,7 @@ enum VideoTrimBounds {
           let asset = AVURLAsset(url: file)
           let generator = AVAssetImageGenerator(asset: asset)
           generator.appliesPreferredTrackTransform = true
-          generator.maximumSize = CGSize(width: 256, height: 256)
+          generator.maximumSize = CGSize(width: detail, height: detail)
           let start: Double
           let resolvedDuration: Double?
           if let edit = attachment.edit, case .videoTrim(let trim) = edit.operation {
@@ -507,7 +517,7 @@ enum VideoTrimBounds {
           crop = value
         }
         let fraction = crop.map { min($0.width, $0.height) } ?? 1
-        let size = Int(min(1024, (256 / max(fraction, 0.01)).rounded(.up)))
+        let size = Int(min(whole ? 2048 : 1024, (detail / max(fraction, 0.01)).rounded(.up)))
         guard let pixels = try? await MediaBackgroundWork.thumbnail(file, maximumDimension: size),
           !Task.isCancelled, loadToken == token
         else { return }

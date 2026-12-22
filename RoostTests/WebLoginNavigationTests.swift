@@ -1,9 +1,10 @@
 import Foundation
 import Observation
-import RoostAppleBridges
 import RoostIdentity
 import Testing
 import WebKit
+
+@testable import RoostAppleBridges
 
 @Suite(.serialized) struct WebLoginNavigationTests {
   @Test @MainActor
@@ -59,6 +60,20 @@ import WebKit
     #expect(probe.policy == .allow)
     #expect(probe.controller.state.failure == nil)
     #expect(!probe.controller.isViewLoaded)
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  @MainActor func aLoadedPageCountsAsReadyOnlyOnceItShowsAField() async throws {
+    let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+    func load(_ body: String) async throws {
+      webView.loadHTMLString("<html><body>\(body)</body></html>", baseURL: nil)
+      while webView.isLoading { try await Task.sleep(for: .milliseconds(20)) }
+    }
+    // X's logo, or its error with only a way home.
+    try await load("<button>Home</button><input type=hidden name=token>")
+    #expect(await !WebLoginController.showsForm(webView))
+    try await load("<input name=text autocomplete=username>")
+    #expect(await WebLoginController.showsForm(webView))
   }
 
   @MainActor @Observable

@@ -130,6 +130,7 @@
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let presentation: LoginPresentation
     var retry: () -> Void = {}
+    @State private var confirmingReload = false
 
     var body: some View {
       NavigationStack {
@@ -207,10 +208,27 @@
         // The page's host, the account and any notice sit over the web page as status bars.
         .pageStatusBars(edge: .top) {
           VStack(spacing: 0) {
-            PageStatusBar(systemImage: "lock.shield", Text(verbatim: hostLine)) {
-              if presentation.webState.isLoading { ProgressView().controlSize(.small) }
+            // The host is what a person checks before typing a password: the label colour, not
+            // the quiet one other status bars take.
+            PageStatusBar(
+              systemImage: "lock.shield",
+              Text(verbatim: hostLine).foregroundStyle(.primary).fontWeight(.medium)
+            ) {
+              if presentation.webState.isLoading || presentation.webState.isRendering {
+                ProgressView().controlSize(.small)
+              }
+              PageStatusBarButton("Reload page", identifier: "login-reload") {
+                confirmingReload = true
+              }
             }
             .lineLimit(1)
+            if presentation.webState.isStalled {
+              PageStatusBar(
+                tone: .unknown,
+                Text("If the sign-in page stays empty or shows an error, reload it.")
+              )
+              .accessibilityIdentifier("login-stalled")
+            }
             if presentation.webState.notice == .passkeyUnavailable {
               PageStatusBar(
                 systemImage: "key.slash",
@@ -240,7 +258,16 @@
             value: [
               presentation.webState.notice == .passkeyUnavailable,
               presentation.webState.failure != nil,
+              presentation.webState.isStalled,
             ])
+        }
+        // Reloading is the person's own choice: it never happens on a timer, and nothing they
+        // typed is sent again.
+        .alert("Reload the sign-in page?", isPresented: $confirmingReload) {
+          Button("Reload page") { presentation.controller?.retry() }
+          Button("Cancel", role: .cancel) {}
+        } message: {
+          Text("Sign-in starts over, and what you've typed on the page is cleared.")
         }
       }
     }

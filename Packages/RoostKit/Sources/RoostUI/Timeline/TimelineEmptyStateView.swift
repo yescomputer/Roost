@@ -536,6 +536,16 @@ struct TimelineSkeleton: View {
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text("Loading…"))
     .accessibilityIdentifier("timeline-skeleton")
+    // A first read on a slow network says that it is still going on, over the still rows.
+    .overlay(alignment: .top) {
+      Text("Still loading. The first read can take longer.")
+        .font(.footnote).foregroundStyle(.primary)
+        .padding(.horizontal, ReadingStyle.cardInset).padding(.vertical, ReadingStyle.inlineGap)
+        .floatingTextGlass(in: Capsule())
+        .padding(.top, ReadingStyle.columnSpacing)
+        .loadingReveal(after: ReadingStyle.slowLoadingDelay)
+        .accessibilityIdentifier("timeline-slow-loading")
+    }
   }
   /// Laid out as a post row is (D26): the author's line at the name size, the text at the
   /// reader's post size and line spacing, then the actions' height, so the rows that replace

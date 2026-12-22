@@ -234,6 +234,8 @@ package enum ReadingStyle {
   /// launch page and the gallery's buffering spinner wait twice as long, since a cached launch
   /// or a brief stall in a video is common.
   package static let loadingDelay: Duration = .milliseconds(200)
+  /// How long before a load that is still going on says so in words.
+  package static let slowLoadingDelay: Duration = .seconds(5)
 }
 
 /// A symbol beside short text in a post row (a warning, an unavailable post, a disclosure): the

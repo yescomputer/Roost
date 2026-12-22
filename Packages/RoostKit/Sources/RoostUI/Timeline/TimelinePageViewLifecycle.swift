@@ -429,19 +429,27 @@ extension TimelinePageView {
     if Self.isPeopleContinuation(query) {
       return "Load more people"
     }
-    if query.timeline == .userLists || query.timeline == .lists
-      || query.timeline == .listDiscovery
-    {
+    if Self.isListContinuation(query) {
       return "Load more lists"
     }
     if query.timeline == .communities || query.timeline == .communityDiscovery {
       return "Load more communities"
+    }
+    if query.child == ProfileSection.articles.rawValue,
+      [.user, .userName].contains(query.timeline)
+    {
+      return "Load more articles"
     }
     // Explore's sections list trends, stories and posts by X's own order, not by age.
     if query.timeline == .explore || query.timeline == .exploreSegment {
       return "Load more"
     }
     return "Load older posts"
+  }
+
+  private nonisolated static func isListContinuation(_ query: QueryIdentity) -> Bool {
+    query.timeline == .userLists || query.timeline == .lists || query.timeline == .listDiscovery
+      || (query.timeline == .search && query.child == "list")
   }
 
   private nonisolated static func isPeopleContinuation(_ query: QueryIdentity) -> Bool {
@@ -468,6 +476,8 @@ extension TimelinePageView {
   }
 
   var emptySectionTitle: LocalizedStringKey {
+    // X may answer with an empty page and a next one: nothing is known to be missing yet.
+    if hasRemoteContinuation { return "Nothing found so far" }
     if query.child == ProfileSection.media.rawValue { return "No media yet" }
     if query.child == ProfileSection.replies.rawValue { return "No replies yet" }
     if query.child == ProfileSection.reposts.rawValue { return "No reposts yet" }
@@ -478,6 +488,7 @@ extension TimelinePageView {
   }
 
   var emptySectionTitleSignatureKey: String {
+    if hasRemoteContinuation { return "more" }
     if query.child == ProfileSection.media.rawValue { return "media" }
     if query.child == ProfileSection.replies.rawValue { return "replies" }
     if query.child == ProfileSection.reposts.rawValue { return "reposts" }

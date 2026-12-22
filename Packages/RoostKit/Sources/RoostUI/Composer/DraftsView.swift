@@ -93,16 +93,24 @@
           $0.publication != nil && $0.draft.unsent?.auxiliary != true
         }
         if !posted.isEmpty || !published.isEmpty {
-          Section("Post activity") {
+          Section {
             activityRows(published)
             if let openThread { ForEach(posted) { threadRow($0, open: openThread) } }
+          } header: {
+            Text("Post activity")
+          } footer: {
+            if list.hasCompletedActivity {
+              Text("Single posts are listed until Roost closes. They stay on your profile.")
+            }
           }
         }
         if list.hasCompletedActivity {
-          Button("Clear published records", role: .destructive) {
+          // Only this list forgets them, which it does by itself when Roost closes: not a
+          // deletion, so not red.
+          Button("Hide published posts") {
             Task { await list.clearCompletedActivity() }
           }
-          // The list's own row style: one line's height and the system's red, across the row.
+          // The list's own row style: one line's height, across the row.
           .buttonStyle(.automatic)
           .accessibilityIdentifier("draft-clear-published")
         }
@@ -247,7 +255,8 @@
 
     private func activityRows(_ activities: [DraftActivity]) -> some View {
       ForEach(activities) { activity in
-        Group {
+        // One view per row keeps the list on SwiftUI's fast path; a bare condition did not.
+        VStack(spacing: 0) {
           if activity.canOpen {
             Button {
               open(activity.draft)

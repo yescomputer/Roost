@@ -266,8 +266,13 @@ struct PreferencesStatus: View {
 private struct AppearanceSettingsView: View {
   let preferences: PreferencesModel
   @Environment(\.dynamicTypeSize) private var dynamicType
+  @Environment(\.verticalSizeClass) private var verticalSizeClass
   var body: some View {
-    AppearanceSettingsForm(preferences: preferences) {
+    // On a landscape phone the sample would push the theme cards under the floating tab bar;
+    // the page itself shows a chosen theme there.
+    AppearanceSettingsForm(
+      preferences: preferences, previewLast: verticalSizeClass == .compact
+    ) {
       if dynamicType.isAccessibilitySize {
         Section {
           AppearanceMenus(preferences: preferences)

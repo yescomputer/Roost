@@ -61,6 +61,7 @@ struct DiagnosticReportsView: View {
             VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
               Text(verbatim: title(entry))
                 .font(.subheadline.monospaced())
+              Text(DiagnosticEventCopy.explanation(entry.event)).font(.footnote)
               ReadingDate(
                 date: Date(timeIntervalSince1970: entry.timestamp), exact: true,
                 includesTime: true
@@ -185,6 +186,48 @@ struct DiagnosticReportsView: View {
     case .legacy: "Redacted report without a numeric summary"
     case .unsupportedSummary: "Numeric summary could not be read"
     case .unreadable: "Report unavailable"
+    }
+  }
+}
+
+/// What a controlled event means, under its untranslated name: routine records say they are
+/// routine, so a reader does not take a sample for a fault.
+nonisolated enum DiagnosticEventCopy {
+  static func explanation(_ event: DiagnosticEvent) -> LocalizedStringResource {
+    switch event {
+    case .applicationStarted: "Roost started."
+    case .metricArchived: "Routine: a performance report was saved."
+    case .cacheCleaned: "Routine: old cached data was cleaned up."
+    case .videoPlaybackAccessSampled: "Routine: a sample of video playback was recorded."
+    case .sessionRecoveryStarted: "Roost began checking the saved sign-in."
+    case .sessionRecoverySucceeded: "The saved sign-in works again."
+    case .sessionRecoveryFailed, .sessionRestoreFailed:
+      "The saved sign-in could not be used."
+    case .requestFailed: "A request did not finish."
+    case .requestChallenged: "X asked for a verification."
+    case .cookieRotationConflict, .cookieCommitFailed:
+      "An update to the sign-in could not be saved."
+    case .cacheCleanupFailed, .mediaCacheAccessFlushFailed, .historyRetentionFailed,
+      .customTimelineRetentionFailed, .pageRetentionFailed, .mediaRetentionFailed,
+      .seenRetentionFailed, .draftRetentionFailed, .attachmentRetentionFailed,
+      .publicationCleanupFailed, .uploadReceiptCleanupFailed:
+      "Some old data on this device could not be cleaned up."
+    case .cacheReadFailed, .cacheWriteFailed, .cacheOverlayCommitFailed, .mediaCacheStoreFailed,
+      .mediaCacheReadFailed, .mediaLayoutLockFailed:
+      "Cached content could not be read or saved. It can be read from X again."
+    case .pollVoteJournalSynchronizationFailed, .listCreationJournalSynchronizationFailed,
+      .listDeletionJournalSynchronizationFailed, .listBannerJournalSynchronizationFailed,
+      .mutedKeywordJournalSynchronizationFailed, .profileEditJournalSynchronizationFailed,
+      .chatOutboxJournalSynchronizationFailed, .persistenceCommitFailed,
+      .persistenceTransactionFailed:
+      "A change could not be saved on this device."
+    case .publicationFailed, .threadPublicationFailed: "A post could not be published."
+    case .publicationReceiptReadFailed, .publicationRestoreFailed, .threadRecoveryReadFailed:
+      "The state of an earlier post could not be read."
+    case .chatKeyringFailed, .chatSignatureInvalid, .chatPINClearFailed:
+      "Private messages could not be unlocked or verified."
+    case .metricArchiveFailed, .diagnosticCopyFailed, .runtimeEvidenceFailed:
+      "A diagnostic record could not be saved."
     }
   }
 }

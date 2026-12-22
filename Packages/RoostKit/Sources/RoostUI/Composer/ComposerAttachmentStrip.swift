@@ -297,10 +297,10 @@
       return Section {
         VStack(spacing: ReadingStyle.columnSpacing) {
           ComposerAttachmentThumbnail(
-            attachment: attachment, owner: model.owner, attachments: model.store
+            attachment: attachment, owner: model.owner, attachments: model.store, whole: true
           )
-          .frame(width: Self.previewSide, height: Self.previewSide)
           .clipShape(shape).hairline(in: shape)
+          .frame(height: Self.previewHeight)
           if let status = ComposerAttachmentThumbnailStatusOverlay.statusText(for: state) {
             uploadStatus(state, Text(verbatim: status))
               .accessibilityIdentifier(
@@ -346,8 +346,9 @@
       }
     }
 
-    /// The preview's side: room for the picture without pushing the fields below the fold.
-    private static var previewSide: CGFloat { 160 }
+    /// The preview's height: room for the picture without pushing the fields below the fold. It
+    /// shows the whole picture as it will be posted, so a crop and a description can be checked.
+    private static var previewHeight: CGFloat { 180 }
 
     static func title(_ attachment: DraftAttachment) -> Text {
       if attachment.contentType == "image/gif" { return Text("GIF") }

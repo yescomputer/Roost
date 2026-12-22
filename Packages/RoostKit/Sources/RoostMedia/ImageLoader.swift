@@ -212,6 +212,7 @@ public actor ImageLoader: ImageLoading {
   private var cacheEpoch = UUID()
   private var scopeEpochs: [MediaCacheScope: UUID] = [:]
   private var pendingWriteBytes = 0
+  private let prefetchGate = ImagePrefetchGate()
 
   public init(
     transport: any HTTPTransport, cache: any MediaByteCaching,
@@ -257,6 +258,22 @@ public actor ImageLoader: ImageLoading {
       return cached
     }
     if request.cachePolicy == .cacheOnly { throw ImageLoadError.cacheMiss }
+    let prefetching = request.priority == .background
+    if prefetching {
+      try await prefetchGate.enterPrefetch()
+    } else {
+      prefetchGate.enterOnScreen()
+    }
+    defer {
+      if prefetching { prefetchGate.leavePrefetch() } else { prefetchGate.leaveOnScreen() }
+    }
+    // The row may have come on screen and read the picture itself during the wait.
+    if prefetching, request.cachePolicy != .reload,
+      let cached = try await cached(
+        request, minimum: candidate.quality, allowStale: false, searchDisk: false)
+    {
+      return cached
+    }
     let key = Self.key(request, candidate)
     beginKeyActivity(for: key)
     defer { endKeyActivity(for: key) }

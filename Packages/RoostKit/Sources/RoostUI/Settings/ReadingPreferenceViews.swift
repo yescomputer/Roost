@@ -246,7 +246,7 @@ struct PostActionBarSettingsView: View {
           }
           .disabled(!writable || (arrangement.isVisible(action) && !arrangement.canHide(action)))
           .accessibilityIdentifier("post-action-toggle-" + action.rawValue)
-          .contextMenu {
+          .readingContextMenu {
             if writable { moveActions(action, index: index) }
           }
           .accessibilityActions {

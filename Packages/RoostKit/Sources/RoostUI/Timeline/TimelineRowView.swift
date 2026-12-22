@@ -184,7 +184,7 @@ struct TimelineRowView: View, Equatable {
           if case .gap = row.children[index - 1].content { true } else { false }
         }()
       VStack(alignment: .leading, spacing: layout.moduleSpacing) {
-        if row.dividesAccount(before: index) {
+        if row.dividesRow(before: index) {
           // Accounts in one module are rows of their own, divided by the row hairline.
           UserRowDivider().padding(.horizontal, -ReadingStyle.pageInset)
             .padding(.top, layout.rowBottom - layout.moduleSpacing)
@@ -500,7 +500,7 @@ struct TimelineRowView: View, Equatable {
     if others.count == 1, let actor = others.first {
       notificationAvatar(actor, diameter: Self.participantAvatar)
     } else if others.count > 1 {
-      Menu {
+      ReadingMenu {
         ForEach(others, id: \.id) { actor in
           Button(actor.name) {
             guard ownsPage else { return }

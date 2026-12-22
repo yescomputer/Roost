@@ -35,6 +35,57 @@ public nonisolated struct SearchRefinement: Sendable, Equatable {
   }
   public init(term: String = "") { self.term = term }
 
+  /// The form for what is already in the search box: a quoted phrase there, such as a trend
+  /// with a space in its name, belongs in "This exact phrase" rather than among the words.
+  public init(typed: String) {
+    self.init(term: typed)
+    guard typed.count(where: { $0 == "\"" }) == 2,
+      let start = typed.firstIndex(of: "\""), let end = typed.lastIndex(of: "\""),
+      start == typed.startIndex || typed[typed.index(before: start)].isWhitespace,
+      typed.index(after: end) == typed.endIndex || typed[typed.index(after: end)].isWhitespace
+    else { return }
+    let phrase = typed[typed.index(after: start)..<end]
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !phrase.isEmpty else { return }
+    exactPhrase = phrase
+    term = (typed[..<start] + typed[typed.index(after: end)...])
+      .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+  }
+
+  /// The free-text fields, so a refusal can say which one it is about.
+  public enum Field: CaseIterable, Sendable {
+    case term, exactPhrase, anyWords, excludedWords, hashtags
+    case author, recipient, mentioning, minimumReplies, minimumLikes, minimumReposts
+
+    var path: WritableKeyPath<SearchRefinement, String> {
+      switch self {
+      case .term: \.term
+      case .exactPhrase: \.exactPhrase
+      case .anyWords: \.anyWords
+      case .excludedWords: \.excludedWords
+      case .hashtags: \.hashtags
+      case .author: \.author
+      case .recipient: \.recipient
+      case .mentioning: \.mentioning
+      case .minimumReplies: \.minimumReplies
+      case .minimumLikes: \.minimumLikes
+      case .minimumReposts: \.minimumReposts
+      }
+    }
+  }
+  /// The first field that fails with `failure` on its own.
+  public func field(of failure: Validation) -> Field? {
+    guard failure != .empty else { return nil }
+    return Field.allCases.first { field in
+      var alone = SearchRefinement()
+      alone[keyPath: field.path] = self[keyPath: field.path]
+      do {
+        _ = try alone.query()
+        return false
+      } catch { return (error as? Validation) == failure }
+    }
+  }
+
   public func query(availableLanguages: Set<String> = []) throws -> String {
     let inputs = [
       term, exactPhrase, anyWords, excludedWords, hashtags, author, recipient, mentioning,

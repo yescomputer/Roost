@@ -205,7 +205,7 @@ extension ComposerModel {
     var body: some View {
       // Only a scheduled time goes stale, so only then does the button tick.
       TimelineView(ScheduleCheckTimeline(active: model.scheduleDate != nil)) { _ in
-        Button(role: .confirm) {
+        ModalConfirmButton {
           switch model.primaryAction {
           case .post: requestPost()
           case .schedule(let date):

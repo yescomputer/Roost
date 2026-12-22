@@ -21,7 +21,7 @@ struct MediaContextMenu: ViewModifier {
     post.mediaAccess(settings: settings?.settings(for: post.owner), revealed: false)
   }
   func body(content: Content) -> some View {
-    content.contextMenu {
+    content.readingContextMenu {
       if owns, !post.readOnlyHistory, access.canView(media) {
         Button("Open media", systemImage: "arrow.up.left.and.arrow.down.right") { open() }
           .accessibilityIdentifier("media-context-open")
@@ -32,7 +32,7 @@ struct MediaContextMenu: ViewModifier {
           Button("Save to Photos", systemImage: "square.and.arrow.down") { save(.best) }
             .accessibilityIdentifier("media-context-save")
           if [.video, .animatedGIF].contains(media.kind) {
-            Menu("Save current media at quality") {
+            ReadingMenu("Save current media at quality") {
               VideoSaveOptions(media: media, access: access, save: save)
             }.accessibilityIdentifier("media-context-quality")
           }

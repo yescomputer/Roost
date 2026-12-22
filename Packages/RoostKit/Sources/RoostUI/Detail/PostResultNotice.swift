@@ -20,10 +20,18 @@ nonisolated struct PostResultNotice: Equatable {
   let kind: Kind
   let post: PostIdentity?
 
-  init(owner: AccountRef, tab: AppTab, target: DraftTarget, post: PostIdentity) {
+  /// `shown` is the page the reader comes back to. Under the post just answered that page
+  /// links to the reply itself, so the notice only confirms it.
+  init(
+    owner: AccountRef, tab: AppTab, target: DraftTarget, post: PostIdentity, shown: AppRoute? = nil
+  ) {
     self.owner = owner
     self.tab = tab
-    self.post = post
+    var linked: PostIdentity? = post
+    if case .reply(let parent) = target, case .post(let page, _)? = shown, page == parent {
+      linked = nil
+    }
+    self.post = linked
     switch target {
     case .reply: kind = .reply
     case .quote: kind = .quote
@@ -60,6 +68,9 @@ nonisolated struct PostResultNotice: Equatable {
     }
     self.init(owner: owner, tab: tab, kind: kind)
   }
+  /// The same news again, for the page a confirmed post leads to: opening that page is the
+  /// post's own doing and must not take its confirmation away.
+  func reissued() -> Self { Self(owner: owner, tab: tab, kind: kind, post: post) }
   func visible(owner: AccountRef, tab: AppTab) -> Bool { self.owner == owner && self.tab == tab }
 
   /// Returns how long the notice stays visible before auto-dismissing, or `nil` when it remains

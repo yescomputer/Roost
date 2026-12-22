@@ -10,9 +10,12 @@ public enum ExploreTarget: Sendable, Hashable, Codable {
   }
 
   public static func parse(_ text: String?) -> Self? {
-    guard let text, text.utf8.count <= 16_384, let url = URLComponents(string: text),
+    guard let text, text.utf8.count <= 16_384, var url = URLComponents(string: text),
       url.user == nil, url.password == nil, url.port == nil, url.fragment == nil
     else { return nil }
+    // X writes a space in these queries as "+", which `URLComponents` keeps; a real plus sign
+    // arrives as %2B.
+    url.percentEncodedQuery = url.percentEncodedQuery?.replacing("+", with: "%20")
     let native = url.scheme == "twitter"
     guard native || (url.scheme == "https" && ["x.com", "twitter.com"].contains(url.host))
     else { return nil }

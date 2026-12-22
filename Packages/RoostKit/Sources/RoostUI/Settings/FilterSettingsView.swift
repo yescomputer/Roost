@@ -78,10 +78,9 @@ struct FilterSettingsView: View {
     .toolbar {
       #if os(iOS)
         ToolbarItem(placement: .primaryAction) {
-          EditButton().disabled(
+          SecondaryEditButton().disabled(
             (filters.local.isEmpty && filters.bundles.isEmpty) || filters.saving
           )
-          .secondaryToolbarTool()
           .accessibilityIdentifier("edit-local-filters")
         }
         // Edit and Add are separate actions, each in its own glass.
@@ -259,7 +258,7 @@ struct FilterSettingsView: View {
       }
       ForEach(filters.bundles, id: \.manifest.source.id) { bundle in
         RuleListRow(filters: filters, bundle: bundle)
-          .contextMenu {
+          .readingContextMenu {
             Button("Remove rule list", systemImage: "trash", role: .destructive) {
               removingRuleLists = [bundle.manifest.source.id]
             }
@@ -413,8 +412,8 @@ private struct FilterRuleEditor: View {
           }.disabled(saving)
         }
         ToolbarItem(placement: .confirmationAction) {
-          Button(
-            rule == nil ? String(localized: "Add") : String(localized: "Save"), role: .confirm
+          ModalConfirmButton(
+            verbatim: rule == nil ? String(localized: "Add") : String(localized: "Save")
           ) {
             saving = true
             Task {

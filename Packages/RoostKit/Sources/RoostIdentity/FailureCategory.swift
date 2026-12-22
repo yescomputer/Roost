@@ -7,6 +7,14 @@ public enum FailureCategory: String, Sendable, Codable, Equatable {
   case storage, decoding, preparation, authentication, challenged, rateLimited, busy
   case responseEffects, commit, serviceRejection, uncertain, unconfirmed, unknown
 
+  /// X was not reached or did not answer, as opposed to an answer that refuses.
+  public var isConnection: Bool {
+    switch self {
+    case .timeout, .tls, .tlsClosed, .offline, .nameResolution, .connection: true
+    default: false
+    }
+  }
+
   public static func classify(_ error: any Error) -> Self {
     if error is CancellationError { return .cancelled }
     if error is OwnershipError { return .superseded }

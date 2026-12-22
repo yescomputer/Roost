@@ -162,7 +162,7 @@ struct ArticleReadingPageToolbar: ViewModifier {
         preferences.canWrite(.textSize)
       {
         ToolbarItem(placement: .primaryAction) {
-          Menu {
+          ReadingMenu {
             if preferences.automaticTranslation && preferences.translationDisplayMode != .original {
               PreferenceToggle(
                 title: Text("Automatically translate articles"), key: .autoTranslateArticles,
@@ -198,7 +198,7 @@ struct ArticleReadingPageToolbar: ViewModifier {
               navigation.scroll(makeAnchor(.beginning(article: article.id)))
             }.secondaryToolbarTool().accessibilityIdentifier("article-beginning")
           } else {
-            Menu {
+            ReadingMenu {
               Button("Article beginning") {
                 navigation.scroll(makeAnchor(.beginning(article: article.id)))
               }.accessibilityIdentifier("article-beginning")

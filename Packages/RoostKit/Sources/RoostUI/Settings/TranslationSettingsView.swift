@@ -193,7 +193,7 @@ struct TranslationSettingsView: View {
       .buttonStyle(.plain)
       .accessibilityIdentifier("translation-service-" + service.id.uuidString)
 
-      Menu {
+      ReadingMenu {
         Button("Edit", systemImage: "pencil") {
           editingService = TranslationEditorPresentation(service: service)
         }

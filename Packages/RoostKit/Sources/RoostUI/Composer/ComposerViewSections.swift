@@ -329,7 +329,7 @@
     @ViewBuilder private var choices: some View {
       switch model.replyAudienceAvailability {
       case .available:
-        Menu {
+        ReadingMenu {
           ForEach(model.replyAudienceChoices) { policy in
             Button {
               model.setReplyAudience(policy)

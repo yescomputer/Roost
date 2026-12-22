@@ -57,8 +57,39 @@ nonisolated struct ReadingProjection {
       }
       rows.append(row)
     }
-    self.rows = rows
+    let shown = Self.mergingNeighbours(rows) { aliases[$0] = $1 }
+    // An earlier duplicate may have been merged into a row that has now gone too.
+    if shown.count != rows.count, options.deduplicate {
+      for (entry, target) in aliases { if let next = aliases[target] { aliases[entry] = next } }
+    }
+    self.rows = shown
     self.aliases = aliases
+  }
+  /// After an own reply the feed sends the original post again, as part of the conversation
+  /// right beside its plain row. The conversation says everything the plain row did, so the
+  /// plain row goes; appearances further apart follow the duplicate setting above.
+  private static func mergingNeighbours(
+    _ rows: [TimelineEntryRow], alias: (_ entry: String, _ target: String) -> Void
+  ) -> [TimelineEntryRow] {
+    func conversation(_ index: Int, contains id: PostIdentity) -> Bool {
+      guard rows.indices.contains(index), rows[index].children.count > 1 else { return false }
+      return rows[index].children.contains {
+        if case .post(let post) = $0.content { return post.available && post.id == id }
+        return false
+      }
+    }
+    var hidden: IndexSet = []
+    for (index, row) in rows.enumerated() {
+      guard !row.preservesContext, !row.pinned, row.windowGaps.isEmpty, row.children.count == 1,
+        case .post(let post) = row.children[0].content, post.available, let id = post.id
+      else { continue }
+      let neighbour = [index - 1, index + 1].first { conversation($0, contains: id) }
+      guard let neighbour else { continue }
+      hidden.insert(index)
+      alias(row.id.entryID, rows[neighbour].id.entryID)
+    }
+    guard !hidden.isEmpty else { return rows }
+    return rows.enumerated().filter { !hidden.contains($0.offset) }.map(\.element)
   }
   private static func filter(_ row: TimelineEntryRow, options: ReadingProjectionOptions)
     -> TimelineEntryRow?

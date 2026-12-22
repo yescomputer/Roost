@@ -75,7 +75,7 @@ struct ProfileCopyActions: View {
     if fields.count == 1, let field = fields.first {
       copyButton(field)
     } else if !fields.isEmpty {
-      Menu {
+      ReadingMenu {
         ForEach(fields) { field in
           copyButton(field)
         }

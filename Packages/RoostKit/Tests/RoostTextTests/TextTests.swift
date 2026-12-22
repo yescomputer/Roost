@@ -203,4 +203,9 @@ struct TextTests {
     #expect(
       TextRenderer.render(document).text == "Site https://www.example.com/roost/ and @alice")
   }
+
+  @Test func plainTextDecodesItsCharacterReferencesOnce() {
+    #expect(SourceHTML.decodeEntitiesOnce("R&amp;D &lt;3 &#39;ok&#39;") == "R&D <3 'ok'")
+    #expect(SourceHTML.decodeEntitiesOnce("&amp;lt; & a &b;") == "&lt; & a &b;")
+  }
 }

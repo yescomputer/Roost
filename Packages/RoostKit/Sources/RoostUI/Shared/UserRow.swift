@@ -12,6 +12,7 @@ import SwiftUI
 /// target. At accessibility sizes the text goes under the avatar, and the action under the text.
 struct UserRow<Detail: View, Trailing: View>: View {
   let name: String
+  var verified = false
   let username: String?
   let avatar: URL?
   let owner: AccountRef
@@ -70,7 +71,10 @@ struct UserRow<Detail: View, Trailing: View>: View {
           .hairline(in: Circle())
       }
       VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
-        Text(verbatim: name).font(typography.name).lineLimit(1)
+        HStack(alignment: .firstTextBaseline, spacing: PostRowMetrics.headerNameBadgeSpacing) {
+          Text(verbatim: name).font(typography.name).lineLimit(1)
+          VerifiedBadge(verified: verified, font: typography.caption)
+        }
         if let username {
           Text("@\(username)").font(typography.metadata).foregroundStyle(.secondary)
             .lineLimit(1)
@@ -84,6 +88,23 @@ struct UserRow<Detail: View, Trailing: View>: View {
   }
 }
 
+/// X's verified mark after an account's name, wherever the name heads something: a post, a row
+/// of accounts, a profile. It follows the reader's badge setting.
+struct VerifiedBadge: View {
+  let verified: Bool
+  let font: Font
+  @Environment(\.readingServices.preferences) private var preferences
+  var body: some View {
+    if verified, preferences?.showVerificationBadge != false {
+      Text(Image(systemName: "checkmark.seal.fill")).font(font)
+        .foregroundStyle(ReadingStyle.verifiedBadge)
+        .fixedSize()
+        .accessibilityLabel(Text("Verified"))
+        .accessibilityIdentifier("author-verified-badge")
+    }
+  }
+}
+
 /// The hairline under every row of a list of accounts, the one a timeline row ends with: the
 /// full reading column, so recommendations, search results, followers and list members divide
 /// alike whether each account is a row of its own or one of a module's accounts.
@@ -94,14 +115,15 @@ struct UserRowDivider: View {
 }
 
 extension TimelineEntryRow {
-  /// Whether a hairline goes above the child at `index`: between two accounts of one module
-  /// (Who to follow, Discover people), which read as separate rows.
-  nonisolated func dividesAccount(before index: Int) -> Bool {
+  /// Whether a hairline goes above the child at `index`: between two accounts, lists,
+  /// communities or trends of one module (Who to follow, list search results, Trending), which
+  /// read as separate rows.
+  nonisolated func dividesRow(before index: Int) -> Bool {
     guard index > 0, index < children.count else { return false }
-    guard case .user = children[index].content, case .user = children[index - 1].content else {
-      return false
+    switch (children[index - 1].content, children[index].content) {
+    case (.user, .user), (.list, .list), (.community, .community), (.trend, .trend): return true
+    default: return false
     }
-    return true
   }
 }
 
@@ -122,7 +144,8 @@ extension UserRow where Detail == UserRowBio {
     @ViewBuilder trailing: () -> Trailing
   ) {
     self.init(
-      name: user.name, username: user.username, avatar: user.avatar, owner: owner,
+      name: user.name, verified: user.verified == true, username: user.username,
+      avatar: user.avatar, owner: owner,
       images: images, environment: environment, route: route, identifier: identifier,
       detail: { UserRowBio(bio: user.bio) }, trailing: trailing)
   }

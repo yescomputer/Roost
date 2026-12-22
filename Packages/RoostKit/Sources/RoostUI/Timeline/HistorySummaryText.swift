@@ -75,8 +75,17 @@ struct HistorySummaryText: View {
     }
   }
 
-  private func summary(_ text: String) -> some View {
-    Text(verbatim: text).font(typography.body)
+  /// Blank lines say nothing in a four-line preview, and trailing ones only made some rows
+  /// taller than others.
+  nonisolated static func preview(_ text: String) -> String {
+    text.split(whereSeparator: \.isNewline)
+      .filter { !$0.allSatisfy(\.isWhitespace) }
+      .joined(separator: "\n")
+  }
+
+  private func summary(_ body: String) -> some View {
+    let text = Self.preview(body)
+    return Text(verbatim: text).font(typography.body)
       .readingLineSpacing(text, size: typography.bodySize).lineLimit(4)
   }
 }

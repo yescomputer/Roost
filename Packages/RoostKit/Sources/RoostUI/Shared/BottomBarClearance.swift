@@ -11,6 +11,9 @@ import SwiftUI
 @MainActor @Observable
 final class BottomBarClearance {
   private(set) var height: CGFloat = 0
+  /// Whether the host's card is up; a page's own floating capsule waits until it has gone, so
+  /// the two glass shapes never lie over each other.
+  var showsNotice = false
   @ObservationIgnored private var owner: UUID?
 
   func claim(_ owner: UUID, height: CGFloat) {

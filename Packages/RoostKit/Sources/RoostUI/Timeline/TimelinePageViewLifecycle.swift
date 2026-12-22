@@ -17,7 +17,12 @@ extension TimelinePageView {
           exposureEnabled: exposureEnabled, exposureIsActive: exposureIsActive,
           keyboardDepth: keyboardDepth, reduceMotion: reduceMotion
         ) {
+          // Reading far down drops the page's beginning; the list then starts at a window gap,
+          // and its top is not the newest post.
+          let missesBeginning =
+            offersWindowNavigationFallback || model.rows.first?.windowGaps.isEmpty == false
           guard model.consumeNewPosts(renderingID: renderingID) else { return }
+          if missesBeginning { model.load(.refresh, showLatest: true) }
           resetReadingChrome()
           enqueueScrollRequest(.top(animated: !reduceMotion))
         }
@@ -622,9 +627,11 @@ private struct TimelineNewPostsOverlay: View {
   let reduceMotion: Bool
   let jumpToNewPosts: () -> Void
   @Environment(\.readingServices.preferences) private var preferences
+  @Environment(\.postContext.bottomBarClearance) private var clearance
 
   private var showsNewPostsNotice: Bool {
-    guard model.hasNewPosts, onScreen, exposureEnabled, keyboardDepth == 0,
+    guard clearance?.showsNotice != true, model.hasNewPosts, onScreen, exposureEnabled,
+      keyboardDepth == 0,
       query.timeline != .post, !model.isSearchingLoadedPosts
     else { return false }
     let titleHidden =

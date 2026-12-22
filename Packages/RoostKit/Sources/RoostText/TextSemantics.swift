@@ -52,7 +52,8 @@ public enum SourceHTML {
     return decodeEntitiesOnce(output).trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
-  private static func decodeEntitiesOnce(_ text: String) -> String {
+  /// Plain text whose only markup is its character references, such as "R&amp;D".
+  public static func decodeEntitiesOnce(_ text: String) -> String {
     let named = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " "]
     let chars = Array(text)
     var output = ""

@@ -344,9 +344,9 @@ private struct CommunityRulesSheet: View {
         ToolbarItem(placement: .confirmationAction) {
           Group {
             if isApprovalRequest {
-              Button("Request", role: .confirm) { submit() }
+              ModalConfirmButton("Request") { submit() }
             } else {
-              Button("Agree and join", role: .confirm) { submit() }
+              ModalConfirmButton("Agree and join") { submit() }
             }
           }
           .disabled(!canSubmit)

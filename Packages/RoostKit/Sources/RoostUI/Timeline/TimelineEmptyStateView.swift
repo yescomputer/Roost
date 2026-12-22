@@ -483,13 +483,15 @@ struct StackedTimelineNavigationModifier: ViewModifier {
       .navigationSubtitle(showsSavedSubtitle ? Text("Showing cached content") : Text(verbatim: ""))
     if let query, TimelineContentFilters.supports(query) {
       withSubtitle.toolbarTitleMenu {
-        TimelineTypeFilterMenuContent(query: query, account: account)
-        if let titleMenuAction {
-          Divider()
-          Button(
-            titleMenuAction.title, systemImage: titleMenuAction.systemImage,
-            action: titleMenuAction.perform)
-        }
+        Group {
+          TimelineTypeFilterMenuContent(query: query, account: account)
+          if let titleMenuAction {
+            Divider()
+            Button(
+              titleMenuAction.title, systemImage: titleMenuAction.systemImage,
+              action: titleMenuAction.perform)
+          }
+        }.menuItemColors()
       }
     } else {
       withSubtitle

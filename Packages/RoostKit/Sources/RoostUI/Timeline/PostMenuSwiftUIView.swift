@@ -165,7 +165,7 @@ struct TimelinePostMenuContent: View, Equatable {
       renderItem(item)
     case .submenu(let title, let image, let identifier, let disabled, let children):
       if let identifier {
-        Menu {
+        ReadingMenu {
           ForEach(Array(children.enumerated()), id: \.offset) { _, child in
             renderSubmenuNode(child)
           }
@@ -179,7 +179,7 @@ struct TimelinePostMenuContent: View, Equatable {
         .disabled(disabled)
         .accessibilityIdentifier(identifier)
       } else {
-        Menu {
+        ReadingMenu {
           ForEach(Array(children.enumerated()), id: \.offset) { _, child in
             renderSubmenuNode(child)
           }
@@ -215,7 +215,7 @@ struct TimelinePostMenuContent: View, Equatable {
       renderItem(item)
     case .submenu(let title, let image, let identifier, let disabled, let children):
       if let identifier {
-        Menu {
+        ReadingMenu {
           ForEach(Array(children.enumerated()), id: \.offset) { _, child in
             renderLeafNode(child)
           }
@@ -229,7 +229,7 @@ struct TimelinePostMenuContent: View, Equatable {
         .disabled(disabled)
         .accessibilityIdentifier(identifier)
       } else {
-        Menu {
+        ReadingMenu {
           ForEach(Array(children.enumerated()), id: \.offset) { _, child in
             renderLeafNode(child)
           }

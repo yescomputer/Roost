@@ -31,7 +31,7 @@
                   .transition(ReadingStyle.insertion(reduced: reduceMotion))
               }
               if model.canAddAttachment {
-                Menu {
+                ReadingMenu {
                   addMenu.labelStyle(.titleAndIcon)
                 } label: {
                   Label("Add attachments", systemImage: "plus")
@@ -68,11 +68,11 @@
     }
 
     /// The red mark on a thumbnail says which attachment failed; this row says so in words, with
-    /// the symbol, and retries.
+    /// the symbol. Trying again sends the whole post, not just the upload, and says so.
     private var retryButton: some View {
       StatusRow(
         tone: .failure, Text("An attachment couldn't be uploaded."),
-        retry: RetryAction(title: "Retry upload", identifier: "composer-attachment-retry") {
+        retry: RetryAction(title: "Retry and post", identifier: "composer-attachment-retry") {
           retryUpload?()
         })
     }
@@ -311,21 +311,24 @@
     }
 
     private func orderSection(_ attachment: DraftAttachment) -> some View {
+      // Only the ways this attachment can go: the first has no "earlier", the last no "later".
       Section {
-        Button {
-          model.moveAttachment(attachment.id, by: -1)
-        } label: {
-          Label("Move attachment earlier", systemImage: "arrow.backward")
+        if model.canMoveAttachment(attachment.id, by: -1) {
+          Button {
+            model.moveAttachment(attachment.id, by: -1)
+          } label: {
+            Label("Move attachment earlier", systemImage: "arrow.backward")
+          }
+          .accessibilityIdentifier("composer-move-earlier-" + attachment.id.uuidString)
         }
-        .disabled(!model.canMoveAttachment(attachment.id, by: -1))
-        .accessibilityIdentifier("composer-move-earlier-" + attachment.id.uuidString)
-        Button {
-          model.moveAttachment(attachment.id, by: 1)
-        } label: {
-          Label("Move attachment later", systemImage: "arrow.forward")
+        if model.canMoveAttachment(attachment.id, by: 1) {
+          Button {
+            model.moveAttachment(attachment.id, by: 1)
+          } label: {
+            Label("Move attachment later", systemImage: "arrow.forward")
+          }
+          .accessibilityIdentifier("composer-move-later-" + attachment.id.uuidString)
         }
-        .disabled(!model.canMoveAttachment(attachment.id, by: 1))
-        .accessibilityIdentifier("composer-move-later-" + attachment.id.uuidString)
       }
     }
 
@@ -389,7 +392,7 @@
     var body: some View {
       if Self.warningMediaTypes.contains(attachment.contentType ?? "") {
         Section {
-          Menu {
+          ReadingMenu {
             ForEach(MediaSensitiveWarning.allCases) { warning in
               Button {
                 var selected = attachment.sensitiveWarnings

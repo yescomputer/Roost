@@ -9,7 +9,7 @@ struct TimelineWindowGapView: View {
   var body: some View {
     // Centred, as the list's other paging and retry controls are.
     VStack(spacing: ReadingStyle.columnSpacing) {
-      Text("Earlier results are outside this window.")
+      Text("Newer posts above were put away to keep scrolling smooth.")
         .font(.footnote).foregroundStyle(.secondary)
         .multilineTextAlignment(.center)
       Button(action: load) {

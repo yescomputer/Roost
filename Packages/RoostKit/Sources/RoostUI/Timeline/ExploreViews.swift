@@ -172,7 +172,7 @@ private struct ExploreSegmentControl: View {
   let select: @MainActor (String) -> Void
   var body: some View {
     if segments.count > 1 {
-      Menu {
+      ReadingMenu {
         Picker("Explore segment", selection: Binding(get: { selected.id }, set: select)) {
           ForEach(segments) { segment in
             Text(verbatim: ExploreSegmentLabel.shown(segment, initialID: initialID)).tag(segment.id)

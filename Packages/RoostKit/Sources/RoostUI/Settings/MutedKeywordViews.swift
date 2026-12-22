@@ -93,11 +93,17 @@ struct MutedKeywordsView: View {
           Button {
             editor = Editor(word: word)
           } label: {
-            VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
-              Text(verbatim: word.keyword)
-              MutedKeywordExpiry(word: word).font(.footnote).foregroundStyle(.secondary)
-            }.frame(maxWidth: .infinity, minHeight: ReadingStyle.minimumTap, alignment: .leading)
-              .contentShape(Rectangle())
+            HStack(spacing: ReadingStyle.columnSpacing) {
+              VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+                Text(verbatim: word.keyword)
+                MutedKeywordExpiry(word: word).font(.footnote).foregroundStyle(.secondary)
+              }
+              .frame(maxWidth: .infinity, alignment: .leading)
+              Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary).accessibilityHidden(true)
+            }
+            .frame(minHeight: ReadingStyle.minimumTap)
+            .contentShape(Rectangle())
           }.buttonStyle(.plain).disabled(!model.writable || !word.writable)
             .accessibilityIdentifier("x-keyword-" + word.id)
         }
@@ -231,6 +237,7 @@ struct MutedKeywordEditor: View {
       Section {
         TextField("Word or phrase", text: $keyword).disabled(target != nil || !model.writable)
           .accessibilityIdentifier("x-keyword-text")
+      } footer: {
         if model.discouraged.contains(keyword.trimmingCharacters(in: .whitespacesAndNewlines)) {
           Text("X recommends choosing a more specific word.").accessibilityIdentifier(
             "x-keyword-discouraged")
@@ -262,6 +269,7 @@ struct MutedKeywordEditor: View {
             Text(value.title(extending: target?.validUntil != nil)).tag(Optional(value))
           }
         }.accessibilityIdentifier("x-keyword-duration")
+      } footer: {
         if target?.validUntil != nil {
           Text("Additional time is added to the current expiration.")
         } else if target != nil {
@@ -290,7 +298,7 @@ struct MutedKeywordEditor: View {
           .accessibilityIdentifier("x-keyword-cancel")
       }
       ToolbarItem(placement: .confirmationAction) {
-        Button(role: .confirm) {
+        ModalConfirmButton {
           Task {
             await model.change(target == nil ? .create : .update, intent: intent, target: target)
             if case .confirmed = model.result?.outcome { dismiss() }

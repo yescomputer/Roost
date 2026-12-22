@@ -63,20 +63,25 @@
   @MainActor
   final class TimelineHostedSupplementaryView: UICollectionReusableView {
     private var hostedView: (any UIView & UIContentView)?
-    /// While pinned, the controls are the list's top edge: the scroll edge effect reaches down
-    /// to them (and over the status bar when the navigation bar is hidden), and they stand on
-    /// the page color, so rows passing under controls without a surface of their own (Explore's
-    /// section menu is plain text) never show through them. Scrolled with the rows they stay
-    /// clear.
-    private let edgeInteraction = UIScrollEdgeElementContainerInteraction()
+    /// The page colour above the pinned controls, up to the screen's top: rows leaving under
+    /// them would otherwise show again behind the status bar once the navigation bar has gone.
+    private let backdrop = UIView()
+    private static let backdropHeight: CGFloat = 400
     var configuredEnvironmentGeneration: UInt64 = 0
     var configuredToken: AnyHashable?
 
     override init(frame: CGRect) {
       super.init(frame: frame)
       clipsToBounds = false
-      edgeInteraction.edge = .top
-      addInteraction(edgeInteraction)
+      backdrop.isHidden = true
+      backdrop.isUserInteractionEnabled = false
+      addSubview(backdrop)
+    }
+
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      backdrop.frame = CGRect(
+        x: 0, y: -Self.backdropHeight, width: bounds.width, height: Self.backdropHeight)
     }
 
     @available(*, unavailable)
@@ -84,13 +89,16 @@
       fatalError("init(coder:) has not been implemented")
     }
 
-    /// Joins the list's top edge effect while pinned; scrolled with the posts it stays apart.
-    /// `page` is the page color the pinned controls stand on (nil: the system background).
-    func setPinned(_ pinned: Bool, in scrollView: UIScrollView?, page: UIColor? = nil) {
-      let target = pinned ? scrollView : nil
-      if edgeInteraction.scrollView !== target { edgeInteraction.scrollView = target }
+    /// Pinned, the controls stand on the page color, so rows passing under controls without a
+    /// surface of their own (Explore's section menu is plain text) never show through them;
+    /// scrolled with the posts they stay clear. They live inside the list, so they must not join
+    /// its scroll edge effect: the effect is drawn over the list's content and blurred them.
+    /// `page` is that color (nil: the system background).
+    func setPinned(_ pinned: Bool, page: UIColor? = nil) {
       let fill: UIColor = pinned ? (page ?? .systemBackground) : .clear
       if backgroundColor != fill { backgroundColor = fill }
+      if backdrop.backgroundColor != fill { backdrop.backgroundColor = fill }
+      if backdrop.isHidden == pinned { backdrop.isHidden = !pinned }
     }
 
     func apply(configuration: any UIContentConfiguration) {
@@ -125,7 +133,7 @@
       super.prepareForReuse()
       configuredEnvironmentGeneration = 0
       configuredToken = nil
-      setPinned(false, in: nil)
+      setPinned(false)
     }
 
     override func preferredLayoutAttributesFitting(

@@ -323,10 +323,9 @@ struct MediaGalleryView: View {
   @ToolbarContentBuilder private var controls: some ToolbarContent {
     // Chrome over black media is white, as the bottom capsules are, not the accent.
     ToolbarItem(placement: .cancellationAction) {
-      ModalCloseButton {
+      ModalCloseButton(overMedia: true) {
         closeForDismissal()
       }
-      .tint(.white)
     }
     // Resetting a zoomed photo sits in the bar's other corner, on the same row and glass as
     // closing.
@@ -340,7 +339,7 @@ struct MediaGalleryView: View {
     }
     if item.collection.count > 1 {
       ToolbarItem(placement: .principal) {
-        Menu {
+        ReadingMenu {
           Button("Previous media", systemImage: "chevron.left") { item.move(by: -1) }
             .disabled(item.index == 0).accessibilityIdentifier("gallery-previous")
           Button("Next media", systemImage: "chevron.right") { item.move(by: 1) }
@@ -485,7 +484,7 @@ struct MediaGalleryView: View {
       .accessibilityShowsLargeContentViewer()
     }
     if owns, item.media.kind == .video {
-      Menu {
+      ReadingMenu {
         Picker(
           "Video playback quality",
           selection: Binding(
@@ -549,13 +548,13 @@ struct MediaGalleryView: View {
       .accessibilityShowsLargeContentViewer()
       .accessibilityIdentifier("media-save")
     } else {
-      Menu {
+      ReadingMenu {
         Button("Save to Photos", systemImage: "square.and.arrow.down") {
           batch?.save([item.media.id], using: saver)
         }.disabled(isSaved(item.media.id) || !canSave)
           .accessibilityIdentifier("media-save-current")
         if [.video, .animatedGIF].contains(item.media.kind), let batch {
-          Menu {
+          ReadingMenu {
             VideoSaveOptions(media: item.media, access: access) { choice in
               batch.select(choice, for: item.media.id)
               batch.save([item.media.id], using: saver)

@@ -42,7 +42,7 @@
             .contentShape(Rectangle())
           }.accessibilityIdentifier(feed.identifier)
         } else {
-          Menu {
+          ReadingMenu {
             Picker("Home timeline", selection: $selection) {
               ForEach(feeds) { feed in feed.title.tag(feed.id) }
             }
@@ -87,7 +87,7 @@
   struct HomeTimelineOptionsMenu: View {
     let options: HomeTimelineOptions
     var body: some View {
-      Menu {
+      ReadingMenu {
         if let query = options.query, options.showsPostTypes {
           TimelineTypeFilterMenuContent(query: query, account: options.account)
         }

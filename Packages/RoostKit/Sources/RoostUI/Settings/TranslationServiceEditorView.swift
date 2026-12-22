@@ -113,7 +113,7 @@ struct TranslationServiceEditorView: View {
           .accessibilityIdentifier("translation-service-cancel")
         }
         ToolbarItem(placement: .confirmationAction) {
-          Button("Save", role: .confirm) {
+          ModalConfirmButton("Save") {
             Task {
               let saved = await translation.saveService(
                 draftService,

@@ -362,13 +362,15 @@ public struct TimelinePageView: View {
       }
       if ownsNavigationChrome {
         inset.toolbarTitleMenu {
-          TimelineTypeFilterMenuContent(query: query, account: account)
-          if let titleMenuActionItem {
-            Divider()
-            Button(
-              titleMenuActionItem.title, systemImage: titleMenuActionItem.systemImage,
-              action: titleMenuActionItem.perform)
-          }
+          Group {
+            TimelineTypeFilterMenuContent(query: query, account: account)
+            if let titleMenuActionItem {
+              Divider()
+              Button(
+                titleMenuActionItem.title, systemImage: titleMenuActionItem.systemImage,
+                action: titleMenuActionItem.perform)
+            }
+          }.menuItemColors()
         }
       } else {
         inset

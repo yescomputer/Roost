@@ -173,7 +173,7 @@ struct SearchPage: View {
             var draft =
               lastRefinedText == text
               ? refinement
-              : SearchRefinement(term: text.isEmpty ? model.selection?.keywords ?? "" : text)
+              : SearchRefinement(typed: text.isEmpty ? model.selection?.keywords ?? "" : text)
             // The author moves into the form's own field, where it can be changed like the rest.
             if let author = model.author { draft.author = author.username }
             searchFocused = false
@@ -277,10 +277,6 @@ struct SearchPage: View {
                 Text(entry.filter.title).font(.caption).foregroundStyle(.secondary)
               }
             }.foregroundStyle(.primary)
-          }
-          if !history.entries.isEmpty {
-            Button("Clear search history", role: .destructive) { confirmingClear = true }
-              .accessibilityIdentifier("clear-search-history-suggestions")
           }
         }
       }

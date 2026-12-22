@@ -103,6 +103,8 @@
       let webView = WKWebView(frame: .zero, configuration: configuration)
       webView.navigationDelegate = self
       webView.uiDelegate = self
+      // Past the page's ends the sheet's own colour shows, not white in the dark appearances.
+      webView.underPageBackgroundColor = .systemBackground
       configureWebViewInspection(webView)
       webView.translatesAutoresizingMaskIntoConstraints = false
       view.addSubview(webView)

@@ -145,7 +145,7 @@ struct TrendFeedbackControls: View {
   @ViewBuilder private var menuButton: some View {
     if let position {
       if let choices = menu?.choices ?? model.states[identity]?.menu.choices {
-        Menu {
+        ReadingMenu {
           Section("Trend feedback") {
             ForEach(choices) { action in
               Button {
@@ -208,6 +208,8 @@ struct TrendFeedbackNotice: View {
 
 nonisolated enum TrendContextFormat {
   static func string(_ context: String, locale: Locale) -> String {
+    // X starts some with a space (" 时尚・美容 趋势").
+    let context = context.trimmingCharacters(in: .whitespacesAndNewlines)
     guard locale.language.languageCode?.identifier == "zh",
       let separator = context.range(of: #"\s+(?:的)?趋势$"#, options: .regularExpression)
     else { return context }

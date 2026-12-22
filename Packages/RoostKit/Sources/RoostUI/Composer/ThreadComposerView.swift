@@ -118,7 +118,7 @@
             }
             ToolbarItem(placement: .confirmationAction) {
               if case .uncertain? = model.publication?.phase {
-                Button("Check post", role: .confirm) {
+                ModalConfirmButton("Check post") {
                   if let post = recoveryPost,
                     case .uncertain(let attempt) = model.publication?.phase
                   {
@@ -233,6 +233,7 @@
             )
           }
           .task { await model.observe() }
+          .task { await focusContinuation() }
           .onDisappear {
             scrollTask?.cancel()
             scrollTask = nil
@@ -407,7 +408,7 @@
         // A thread with nothing saved (or an unconfirmed post continuation) is discarded on
         // close; there is nothing in Drafts to delete yet.
         if !model.savedIsEmpty && !model.hasUnsavedContinuation {
-          Menu {
+          ReadingMenu {
             Button("Delete local thread draft", systemImage: "trash", role: .destructive) {
               confirmingDelete = true
             }
@@ -460,6 +461,22 @@
       addingPart = true
       await model.add()
       addingPart = false
+    }
+
+    /// A post continued as a thread opens with the keyboard in its new, empty part. Its parts
+    /// can be edited only once the thread is saved, and its editor reaches the window with the
+    /// sheet, so the request repeats until it is answered.
+    private func focusContinuation() async {
+      guard model.hasUnsavedContinuation,
+        let part = model.group.items.first(where: {
+          $0.allAttachments.isEmpty && model.text(for: $0.id).isEmpty
+        })
+      else { return }
+      for _ in 0..<50 {
+        guard !Task.isCancelled, focusedPart == nil, editing == nil else { return }
+        if model.canEdit { focusRequest.request(part.id) }
+        try? await Task.sleep(for: .milliseconds(100))
+      }
     }
 
     /// A part just added (from "Add to thread…" or elsewhere) comes into view with the keyboard

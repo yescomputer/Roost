@@ -109,12 +109,14 @@ struct EntityHeader<Picture: View, Actions: View, Identity: View, Details: View>
 /// private list's lock).
 struct EntityName: View {
   let name: String
+  var verified = false
   var symbol: String? = nil
   var identifier: String? = nil
   var body: some View {
     HStack(alignment: .firstTextBaseline, spacing: ReadingStyle.inlineGap) {
       Text(verbatim: name).font(.title3.weight(.bold))
         .accessibilityIdentifier(identifier ?? "entity-name")
+      VerifiedBadge(verified: verified, font: .subheadline)
       if let symbol {
         Image(systemName: symbol).font(.subheadline).foregroundStyle(.secondary)
       }
@@ -322,7 +324,7 @@ struct EntityMoreMenu<Content: View>: View {
   let identifier: String
   @ViewBuilder let content: Content
   var body: some View {
-    Menu {
+    ReadingMenu {
       content
     } label: {
       Button {

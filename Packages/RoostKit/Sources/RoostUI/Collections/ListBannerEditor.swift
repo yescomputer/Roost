@@ -596,7 +596,7 @@ nonisolated enum ListBannerEditorWork {
               .accessibilityIdentifier("list-banner-photo-cancel")
           }
           ToolbarItem(placement: .confirmationAction) {
-            Button("Save", role: .confirm) { save() }
+            ModalConfirmButton("Save") { save() }
               .disabled(
                 session.crop == nil || session.preparing || session.saving
                   || !model.canBanner(listID)

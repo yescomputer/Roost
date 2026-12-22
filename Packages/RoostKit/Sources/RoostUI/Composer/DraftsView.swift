@@ -63,48 +63,38 @@
 
     private var draftsList: some View {
       ReadingList(selection: $selection) {
-        // Sections keep one order and say when they are empty; a list that could not be read
-        // says so instead of claiming there are no drafts.
+        // Sections keep one order. A kind without drafts says so only while nothing else is
+        // here, so what there is is not spread between empty cards; a list that could not be
+        // read says so instead of claiming there are no drafts.
         activitySection(
           "On-device drafts",
           activities: list.activities.filter {
             $0.publication == nil && $0.draft.unsent?.auxiliary != true
-          }, empty: "No on-device drafts yet")
-        if let openThread {
+          }, empty: hasRows ? nil : "No on-device drafts yet")
+        if let openThread, !hasRows || !list.openThreads.isEmpty {
           Section("Threads") {
-            if list.currentThreads.isEmpty && settled {
+            if list.openThreads.isEmpty && settled {
               InlineState(empty: Text("No threads yet"))
             }
-            ForEach(list.currentThreads) { thread in
-              Button {
-                openThread(thread)
-              } label: {
-                DraftRow(thread: thread) {
-                  if let snapshot = list.threadPublication(for: thread.id) {
-                    ThreadPublicationSummary(snapshot: snapshot) {
-                      Task { await list.stopThread(thread.id) }
-                    }.font(ReadingStyle.metadata).foregroundStyle(.secondary)
-                  }
-                }
-                .contentShape(Rectangle())
-              }
-              .buttonStyle(.plain)
-              .accessibilityIdentifier("draft-thread-" + thread.id.uuidString)
-              .deletable(list.canDelete(thread), id: thread.id) { list.stageDeletion(thread) }
-            }
+            ForEach(list.openThreads) { threadRow($0, open: openThread) }
           }
         }
         if let unsent = list.unsent {
           UnsentDraftSections(
             model: unsent, attachments: attachments, editing: editMode.isEditing,
-            presentation: unsentPresentation
+            hidesEmpty: hasRows, presentation: unsentPresentation
           ).disabled(unsent.busy)
         }
-        activitySection(
-          "Post activity",
-          activities: list.activities.filter {
-            $0.publication != nil && $0.draft.unsent?.auxiliary != true
-          })
+        let posted = openThread == nil ? [] : list.postedThreads
+        let published = list.activities.filter {
+          $0.publication != nil && $0.draft.unsent?.auxiliary != true
+        }
+        if !posted.isEmpty || !published.isEmpty {
+          Section("Post activity") {
+            activityRows(published)
+            if let openThread { ForEach(posted) { threadRow($0, open: openThread) } }
+          }
+        }
         if list.hasCompletedActivity {
           Button {
             Task { await list.clearCompletedActivity() }
@@ -134,8 +124,7 @@
       .toolbar {
         if list.unsent?.xDrafts.isEmpty == false {
           ToolbarItem(placement: .topBarTrailing) {
-            EditButton().environment(\.editMode, $editMode)
-              .secondaryToolbarTool()
+            SecondaryEditButton().environment(\.editMode, $editMode)
               .accessibilityIdentifier("x-drafts-select")
           }
         }
@@ -194,7 +183,7 @@
     /// a post and holding it offers the other kinds.
     @ViewBuilder private var newMenu: some View {
       if let newPost {
-        Menu {
+        ReadingMenu {
           otherNewItems
         } label: {
           Label("New post", systemImage: "square.and.pencil")
@@ -204,7 +193,7 @@
         .menuIndicator(.hidden)
         .accessibilityIdentifier("drafts-new")
       } else {
-        Menu {
+        ReadingMenu {
           otherNewItems
         } label: {
           Label("Create", systemImage: "plus")
@@ -230,6 +219,13 @@
         .disabled(unsent.busy).accessibilityIdentifier("scheduled-posts-new")
       }
     }
+    /// Whether any kind of draft or record is listed.
+    private var hasRows: Bool {
+      !list.activities.isEmpty || !list.currentThreads.isEmpty
+        || list.unsent.map {
+          !$0.xDrafts.isEmpty || !$0.scheduled.isEmpty || !$0.localCopies.isEmpty
+        } == true
+    }
     /// Loaded and readable, so an empty section really is empty.
     private var settled: Bool { !list.loading && !list.failed }
 
@@ -239,28 +235,53 @@
       if activities.isEmpty, let empty, settled {
         Section(title) { InlineState(empty: Text(empty)) }
       } else if !activities.isEmpty {
-        Section(title) {
-          ForEach(activities) { activity in
-            Group {
-              if activity.canOpen {
-                Button {
-                  open(activity.draft)
-                } label: {
-                  row(activity).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("draft-open-" + activity.id.uuidString)
-              } else {
-                row(activity)
-              }
+        Section(title) { activityRows(activities) }
+      }
+    }
+
+    private func activityRows(_ activities: [DraftActivity]) -> some View {
+      ForEach(activities) { activity in
+        Group {
+          if activity.canOpen {
+            Button {
+              open(activity.draft)
+            } label: {
+              row(activity).contentShape(Rectangle())
             }
-            // A deletion waits for Undo in the scene's notice, so it needs no confirmation.
-            .deletable(activity.canDelete, id: activity.id) {
-              list.stageDeletion(activity.draft)
-            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("draft-open-" + activity.id.uuidString)
+          } else {
+            row(activity)
           }
         }
+        // A deletion waits for Undo in the scene's notice, so it needs no confirmation.
+        .deletable(activity.canDelete, id: activity.id) {
+          list.stageDeletion(activity.draft)
+        }
       }
+    }
+
+    private func threadRow(_ thread: ThreadDraft, open: @escaping (ThreadDraft?) -> Void)
+      -> some View
+    {
+      Button {
+        open(thread)
+      } label: {
+        DraftRow(thread: thread) {
+          if let snapshot = list.threadPublication(for: thread.id) {
+            ThreadPublicationSummary(snapshot: snapshot) {
+              Task { await list.stopThread(thread.id) }
+            }
+            .font(ReadingStyle.metadata).foregroundStyle(.secondary)
+            // Under the thread's text, as a post's status is.
+            .labelStyle(.readingInline)
+          }
+        }
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("draft-thread-" + thread.id.uuidString)
+      .deletable(list.canDelete(thread), id: thread.id) { list.stageDeletion(thread) }
     }
 
     /// The post, then its status with the time it was saved: "✓ Posted · 5m".
@@ -301,7 +322,7 @@
               .accessibilityIdentifier("draft-swipe-delete-" + id.uuidString)
           }
         }
-        .contextMenu {
+        .readingContextMenu {
           if allowed {
             Button("Delete draft", systemImage: "trash", role: .destructive, action: animatedDelete)
               .accessibilityIdentifier("draft-delete-action-" + id.uuidString)

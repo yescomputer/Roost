@@ -96,6 +96,15 @@ struct PostBodyTextView: View {
       explicitLinkColor: explicitLinkColor)
   }
 
+  /// Set after `init`, by a row whose tap opens the post.
+  var onTap: (() -> Void)? = nil
+
+  func onTextTap(_ action: (() -> Void)?) -> Self {
+    var view = self
+    view.onTap = action
+    return view
+  }
+
   var body: some View {
     let resolvedInk = resolvedPlatformInkColor
     let resolvedLink = resolvedPlatformLinkColor
@@ -136,6 +145,7 @@ struct PostBodyTextView: View {
       .accessibilityLabel(Text(verbatim: layout.plainText))
       .accessibilityIdentifier(accessibilityIdentifier)
       .modifier(PostTextLinkAccessibilityActions(links: layout.links, openURL: openURL))
+      .modifier(PostTextTap(action: interactive ? onTap : nil))
       .overlay(alignment: .topLeading) {
         #if canImport(UIKit)
           if interactive && !layout.links.isEmpty {
@@ -202,6 +212,19 @@ struct PostTextCanvas: View {
       context.withCGContext { cgContext in
         layout.draw(in: cgContext, inkColor: inkColor, linkColor: linkColor)
       }
+    }
+  }
+}
+
+/// A tap on the words does what the row's own tap does. The system reaches out for a small
+/// button near a touch, and the author's name right above took taps on a post's first line.
+private struct PostTextTap: ViewModifier {
+  let action: (() -> Void)?
+  func body(content: Content) -> some View {
+    if let action {
+      content.contentShape(Rectangle()).onTapGesture(perform: action)
+    } else {
+      content
     }
   }
 }

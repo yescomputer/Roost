@@ -296,7 +296,7 @@ struct PreferenceBackupView: View {
         .toolbar {
           ToolbarItem(placement: .cancellationAction) { ModalCloseButton { target.preview = nil } }
           ToolbarItem(placement: .confirmationAction) {
-            Button("Apply", role: .confirm) { Task { await target.apply() } }
+            ModalConfirmButton("Apply") { Task { await target.apply() } }
               .disabled(preview.values.isEmpty || preferences.transferring)
           }
         }

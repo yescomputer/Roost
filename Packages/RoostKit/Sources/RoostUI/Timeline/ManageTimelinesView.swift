@@ -242,7 +242,7 @@
           Text("Custom sources")
         } footer: {
           Text(
-            "Browse X in an isolated view to turn any read-only timeline request into a native Roost feed."
+            "Open a timeline on X, and Roost can add it here as a feed of its own."
           )
         }
       }
@@ -304,7 +304,7 @@
         .tint(readingAccent)
         .accessibilityIdentifier("custom-source-rename-" + source.id.uuidString)
       }
-      .contextMenu {
+      .readingContextMenu {
         Button {
           openCustomSource?(source)
           dismiss()

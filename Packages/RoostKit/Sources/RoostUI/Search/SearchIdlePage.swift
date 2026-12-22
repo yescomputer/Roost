@@ -326,7 +326,7 @@ private struct RecentSearchesSection: View {
           .swipeActions {
             Button("Remove", role: .destructive) { remove(entry) }
           }
-          .contextMenu {
+          .readingContextMenu {
             Button("Remove", systemImage: "trash", role: .destructive) { remove(entry) }
           }
       }

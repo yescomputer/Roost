@@ -42,7 +42,7 @@
       view.configuredEnvironmentGeneration = environmentGeneration
       view.configuredToken = input.sectionControlsToken
       view.setPinned(
-        layout.isStickyPinned(), in: collectionView, page: stickyPageColor(input))
+        layout.isStickyPinned(), page: stickyPageColor(input))
     }
 
     func syncLiveStickySectionControlsViewIfNeeded(
@@ -88,6 +88,22 @@
       }
     }
 
+    /// Measures the section controls before the first rows are positioned. Restoring a row
+    /// against the estimated height left the page scrolled by the difference once the real height
+    /// arrived, so a page left at its top opened with its controls pinned and its first row cut.
+    func measureStickySectionControlsIfNeeded() {
+      let width = collectionView.bounds.width
+      guard layout.hasStickySectionControls, layout.stickyMeasuredHeight == nil, width > 0 else {
+        return
+      }
+      let sizing = TimelineHostedSupplementaryView(
+        frame: CGRect(x: 0, y: 0, width: width, height: layout.plannedStickyHeight))
+      configureStickySectionControlsView(sizing)
+      if let height = sizing.measureHeight(forWidth: width) {
+        layout.seedStickyHeight(height)
+      }
+    }
+
     func syncStickyPositionForTopInsetChangeIfNeeded() {
       guard isViewLoaded, layout.hasStickySectionControls, collectionView.numberOfSections > 0
       else { return }
@@ -109,7 +125,7 @@
           at: TimelineCollectionLayout.sectionControlsIndexPath)
           as? TimelineHostedSupplementaryView
       {
-        supplementary.setPinned(pinned, in: collectionView, page: stickyPageColor(input))
+        supplementary.setPinned(pinned, page: stickyPageColor(input))
       }
     }
 

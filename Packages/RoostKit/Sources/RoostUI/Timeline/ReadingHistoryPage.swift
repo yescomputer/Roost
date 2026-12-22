@@ -89,7 +89,7 @@ struct ReadingHistoryView: View {
             }
           }
           // The same removal without swiping, for VoiceOver, pointers and keyboards.
-          .contextMenu {
+          .readingContextMenu {
             Button("Remove from history", systemImage: "trash", role: .destructive) {
               Task { await model.erase(entry.id) }
             }
@@ -126,7 +126,7 @@ struct ReadingHistoryView: View {
     // reach, and the bottom rows sat under the tab bar.
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
-        Menu {
+        ReadingMenu {
           Picker(
             "Keep reading history", systemImage: "clock",
             selection: Binding(
@@ -210,7 +210,7 @@ struct ReadingHistoryView: View {
   private func filter<Value: Hashable, Options: View>(
     _ title: Text, value: Text, selection: Binding<Value>, @ViewBuilder options: () -> Options
   ) -> some View {
-    Menu {
+    ReadingMenu {
       Picker(selection: selection) {
         options()
       } label: {

@@ -93,7 +93,7 @@
     let movedToX: () -> Void
 
     var body: some View {
-      Menu {
+      ReadingMenu {
         // Inside a menu section the items lose their identifiers; a divider groups them.
         Button {
           Task { await model.save() }
@@ -301,6 +301,9 @@
       self.gifImages = gifImages
       self.mediaEnvironment = mediaEnvironment
       _editingSavedDraft = State(initialValue: model.draft.revision != nil)
+      // Text already there is written on from its end, not from its start.
+      let end = model.text.utf16.count
+      _selection = State(initialValue: TextOffsets(end, end))
       self.onConfirmed = onConfirmed
       self.onDraftSelected = onDraftSelected
       self.onReviewProfile = onReviewProfile
@@ -603,7 +606,7 @@
 
     var compactTools: some View {
       HStack(spacing: ReadingStyle.columnSpacing) {
-        Menu {
+        ReadingMenu {
           attachmentControls.labelStyle(.titleAndIcon)
           if showsPollTool {
             Button("Add poll", systemImage: "chart.bar.xaxis", action: addPoll)

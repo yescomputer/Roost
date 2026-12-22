@@ -86,7 +86,14 @@ public struct TabBarConfiguration: Sendable, Hashable, Codable {
 
   public var canAddMore: Bool { tabs.count < Self.maximumCount }
   public var canRemove: Bool { tabs.count > Self.minimumCount }
-  public var isDefault: Bool { tabs == Self.defaultTabs }
+  public var isDefault: Bool { displayOrder.tabs == Self.defaultValue.displayOrder.tabs }
+
+  /// The tabs as the bar shows them: the system keeps the Search tab apart at the bar's end,
+  /// wherever the saved order has it.
+  public var displayOrder: Self {
+    guard tabs.contains(.search) else { return self }
+    return Self(unchecked: tabs.filter { $0 != .search } + [.search])
+  }
 
   public func availableToAdd(canReadOwnLikes: Bool = true, canUseChat: Bool = true) -> [AppTab] {
     let current = Set(tabs)

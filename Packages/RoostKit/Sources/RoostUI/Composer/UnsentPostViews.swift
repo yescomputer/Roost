@@ -74,6 +74,8 @@
     var attachments: (any AttachmentStoring)? = nil
     /// Drafts' Edit is on: X drafts are selected (by the list) instead of opened.
     var editing = false
+    /// A kind without posts is left out, because the page has others to show.
+    var hidesEmpty = false
     @State private var removingCopy: Draft?
     @Bindable var presentation: UnsentDraftPresentation
     /// What a copy without text carries.
@@ -82,20 +84,24 @@
         ? Text("Empty copy") : Text("Attachments: \(draft.attachments.count)")
     }
     var body: some View {
-      Section("X drafts") {
-        // New X drafts start from the Drafts "New" menu.
-        ForEach(model.xDrafts) { post in row(post) }
-        if model.loading {
-          InlineState(loading: Text("Loading…")).accessibilityIdentifier("unsent-loading")
-        } else if model.loaded && model.xDrafts.isEmpty && !model.failed {
-          InlineState(empty: Text("No X drafts yet"))
+      if model.loading || !hidesEmpty || !model.xDrafts.isEmpty {
+        Section("X drafts") {
+          // New X drafts start from the Drafts "New" menu.
+          ForEach(model.xDrafts) { post in row(post) }
+          if model.loading {
+            InlineState(loading: Text("Loading…")).accessibilityIdentifier("unsent-loading")
+          } else if model.loaded && model.xDrafts.isEmpty && !model.failed {
+            InlineState(empty: Text("No X drafts yet"))
+          }
         }
       }
-      Section("Scheduled posts") {
-        // Only X drafts are deleted together.
-        ForEach(model.scheduled) { post in row(post).selectionDisabled() }
-        if model.loaded && model.scheduled.isEmpty && !model.loading && !model.failed {
-          InlineState(empty: Text("No scheduled posts yet"))
+      if !hidesEmpty || !model.scheduled.isEmpty {
+        Section("Scheduled posts") {
+          // Only X drafts are deleted together.
+          ForEach(model.scheduled) { post in row(post).selectionDisabled() }
+          if model.loaded && model.scheduled.isEmpty && !model.loading && !model.failed {
+            InlineState(empty: Text("No scheduled posts yet"))
+          }
         }
       }
       if !model.localCopies.isEmpty {
@@ -122,7 +128,7 @@
                 Button("Delete", role: .destructive) { removingCopy = draft }
               }
             }
-            .contextMenu {
+            .readingContextMenu {
               if attachments != nil {
                 Button("Delete local copy", systemImage: "trash", role: .destructive) {
                   removingCopy = draft
@@ -199,7 +205,7 @@
           .accessibilityIdentifier("unsent-swipe-delete-" + post.id)
         }
       }
-      .contextMenu {
+      .readingContextMenu {
         Button("Save a local copy", systemImage: "square.and.arrow.down") {
           Task {
             _ = await model.saveLocalCopy(
@@ -507,7 +513,7 @@
             identifier: "unsent-remaining", owner: model.owner
           )
         }
-        Menu {
+        ReadingMenu {
           Button("Save a local copy", systemImage: "square.and.arrow.down", action: saveLocalCopy)
             .disabled(locked).accessibilityIdentifier("unsent-save-local")
           if let post {

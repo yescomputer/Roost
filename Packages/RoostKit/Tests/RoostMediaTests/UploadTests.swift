@@ -37,13 +37,15 @@ actor ScriptedUpload: MediaUploadCommands {
   private let appendError: any Error
   private let mediaID: String
   private let emitsProgress: Bool
+  private var initializeErrors: [any Error]
   private var lastProgress: (@Sendable (Int) -> Void)?
 
   init(
     states: [ProcessingState], blockAppend: Int? = nil, failAppend: Int? = nil,
     appendError: any Error = URLError(.badServerResponse), mediaID: String = "media-7",
-    emitsProgress: Bool = false
+    emitsProgress: Bool = false, initializeErrors: [any Error] = []
   ) {
+    self.initializeErrors = initializeErrors
     self.states = states
     self.blockAppend = blockAppend
     self.failAppend = failAppend
@@ -52,9 +54,10 @@ actor ScriptedUpload: MediaUploadCommands {
     self.emitsProgress = emitsProgress
   }
   func initialize(totalBytes: Int, mediaType: String, category: String, owner: AccountRef)
-    -> String
+    throws -> String
   {
     calls.append(.initialize(totalBytes))
+    if !initializeErrors.isEmpty { throw initializeErrors.removeFirst() }
     return mediaID
   }
   func append(
@@ -307,6 +310,49 @@ struct UploadTests {
           owner: owner, purpose: .post, file: source, mediaType: "image/jpeg",
           category: "tweet_image"))
     }
+  }
+
+  /// The peer closed the handshake (errSSLClosedNoNotify), so no request left the device.
+  private static let handshakeClosed = URLError(
+    .secureConnectionFailed,
+    userInfo: ["_kCFStreamErrorDomainKey": 3, "_kCFStreamErrorCodeKey": -9816])
+
+  @Test func onlyAClosedHandshakeRepeatsTheFirstStepOnce() async throws {
+    let (root, source) = try file(bytes: 10)
+    defer { try? FileManager.default.removeItem(at: root) }
+    func upload(_ commands: ScriptedUpload) async throws {
+      _ = try await MediaUploader(
+        commands: commands, policy: try ProcessingWaitPolicy(),
+        scratch: root.appendingPathComponent("scratch"), clock: VirtualClock()
+      ).upload(
+        UploadRequest(
+          owner: owner, purpose: .post, file: source, mediaType: "image/jpeg",
+          category: "tweet_image"))
+    }
+    let closed = Self.handshakeClosed
+    #expect(FailureCategory.isTLSHandshakeClosed(closed))
+    let recovers = ScriptedUpload(states: [.succeeded], initializeErrors: [closed])
+    try await upload(recovers)
+    #expect(await recovers.calls.filter { $0 == .initialize(10) }.count == 2)
+
+    let gone = ScriptedUpload(states: [], initializeErrors: [closed, closed, closed])
+    await #expect(throws: UploadFailure(stage: .initializing, reason: .connection(.tlsClosed))) {
+      try await upload(gone)
+    }
+    #expect(await gone.calls == [.initialize(10), .initialize(10)])
+
+    // Offline is a network problem to report, not one to repeat; later steps never repeat.
+    let offline = ScriptedUpload(
+      states: [], initializeErrors: [URLError(.notConnectedToInternet)])
+    await #expect(throws: UploadFailure(stage: .initializing, reason: .connection(.offline))) {
+      try await upload(offline)
+    }
+    #expect(await offline.calls == [.initialize(10)])
+    let appending = ScriptedUpload(states: [], failAppend: 0, appendError: closed)
+    await #expect(throws: UploadFailure(stage: .appending, reason: .connection(.tlsClosed))) {
+      try await upload(appending)
+    }
+    #expect(await appending.calls.count == 2)
   }
 
   @Test func anEmptyInitializeMediaIDNeverReachesAppendOrFinalize() async throws {

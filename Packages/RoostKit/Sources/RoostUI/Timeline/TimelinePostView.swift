@@ -463,7 +463,9 @@ struct TimelinePostView: View {
       onExpand: limit != nil ? { toggleFullText() } : nil,
       selectable: expanded || post.readOnlyHistory,
       interactive: !previewOnly,
-      accessibilityIdentifier: expanded ? "post-detail" : "timeline-post")
+      accessibilityIdentifier: expanded ? "post-detail" : "timeline-post"
+    )
+    .onTextTap(expanded || post.readOnlyHistory ? nil : { openPost() })
     if bodyLayout.canCollapse, showingFullText, layout.lines.count > bodyLayout.lines {
       // Under the whole text the link has a row; its target takes up the spacing above it, and
       // the action bar takes up the spacing below.
@@ -553,7 +555,7 @@ struct TimelinePostView: View {
       content
       // The preview is the whole post as it reads, media and quote included, on the page's
       // own color, rather than a partial text-only copy or a see-through lifted row.
-      .contextMenu {
+      .readingContextMenu {
         if !post.readOnlyHistory, !previewOnly { postMenuContent(translationSnapshot) }
       } preview: {
         TimelinePostView(

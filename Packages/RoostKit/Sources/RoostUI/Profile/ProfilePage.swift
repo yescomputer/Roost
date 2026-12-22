@@ -12,6 +12,8 @@ struct ProfilePage: View {
   @State private var selection = ProfileSection.posts
   @State private var postSort = ProfileTimelineSort.latest
   @State private var mediaGrid = true
+  /// X keeps an account's photos and its videos in two timelines.
+  @State private var mediaKind = UserMediaFilter.photos
   @State private var visited: Set<ProfileSection> = [.posts]
   @State private var keyboardSelection = ReadingKeyboardSelection()
   @State private var postsModel = TimelinePageModel()
@@ -34,12 +36,15 @@ struct ProfilePage: View {
       visited.insert(selection)
       keyboardSelection.select(query(selection), owner: account)
     }
+    .onChange(of: mediaKind) { keyboardSelection.select(query(selection), owner: account) }
     .onChange(of: account) {
       postSort = .latest
+      mediaKind = .photos
       keyboardSelection.select(query(selection), owner: account)
     }
     .onChange(of: user) {
       postSort = .latest
+      mediaKind = .photos
       keyboardSelection.select(query(selection), owner: account)
     }
   }
@@ -49,6 +54,7 @@ struct ProfilePage: View {
     let selection: ProfileSection
     let postSort: ProfileTimelineSort
     let mediaGrid: Bool
+    let mediaKind: UserMediaFilter
     let isAccessibilitySize: Bool
     let canReadReposts: Bool
     let canReadArticles: Bool
@@ -68,6 +74,7 @@ struct ProfilePage: View {
     .sectionControls(
       id: ControlsToken(
         feed: feed, selection: selection, postSort: postSort, mediaGrid: mediaGrid,
+        mediaKind: mediaKind,
         isAccessibilitySize: dynamicType.isAccessibilitySize,
         canReadReposts: reading.availability.canReadProfileReposts,
         canReadArticles: reading.availability.canReadProfileArticles)
@@ -94,14 +101,18 @@ struct ProfilePage: View {
     if dynamicType.isAccessibilitySize {
       VStack(alignment: .leading, spacing: 8) {
         picker.categoryPickerStyle().accessibilityIdentifier("profile-sections")
-        if feed == .posts { sortMenu }
+        switch feed {
+        case .posts: sortMenu
+        case .media: mediaMenu
+        default: EmptyView()
+        }
       }
     } else {
       HStack(alignment: .center, spacing: 12) {
         picker.categoryPickerStyle().accessibilityIdentifier("profile-sections")
         switch feed {
         case .posts: sortMenu
-        case .media: mediaLayoutToggle
+        case .media: mediaMenu
         default: EmptyView()
         }
       }
@@ -112,7 +123,7 @@ struct ProfilePage: View {
   /// drawn like Explore's segment menu. The value is what a tap changes, so it takes the
   /// accent; a secondary style inside a menu label is a faded tint that reads as disabled.
   private var sortMenu: some View {
-    Menu {
+    ReadingMenu {
       Picker("Sort posts", selection: $postSort) {
         Text("Latest").tag(ProfileTimelineSort.latest)
         Text("Popular").tag(ProfileTimelineSort.popular)
@@ -126,19 +137,29 @@ struct ProfilePage: View {
     .accessibilityIdentifier("profile-post-sort")
   }
 
-  private var mediaLayoutToggle: some View {
-    Button {
-      mediaGrid.toggle()
+  /// Which of the account's media shows, then how: one menu, as the posts' order is, whose
+  /// label is the kind shown.
+  private var mediaMenu: some View {
+    ReadingMenu {
+      Picker("Media kind", selection: $mediaKind) {
+        Label("Photos", systemImage: "photo").tag(UserMediaFilter.photos)
+        Label("Videos", systemImage: "video").tag(UserMediaFilter.videos)
+      }
+      // Accessibility sizes always read as posts.
+      if !dynamicType.isAccessibilitySize {
+        Divider()
+        Picker("Media layout", selection: $mediaGrid) {
+          Label("Media grid", systemImage: "square.grid.3x3").tag(true)
+          Label("Show posts", systemImage: "list.bullet").tag(false)
+        }
+      }
     } label: {
-      Label(
-        mediaGrid ? "Show posts" : "Media grid",
-        systemImage: mediaGrid ? "list.bullet" : "square.grid.3x3"
-      )
-      .labelStyle(.iconOnly)
-      // The grid and list symbols replace each other as the layout changes.
-      .symbolSwap(mediaGrid)
-      .minimumTapTarget()
-    }.accessibilityIdentifier("profile-media-layout")
+      MenuValueLabel { Text(mediaKind == .photos ? "Photos" : "Videos") }.font(.subheadline)
+    }
+    .fixedSize()
+    .accessibilityLabel(Text("Media kind"))
+    .accessibilityValue(Text(mediaKind == .photos ? "Photos" : "Videos"))
+    .accessibilityIdentifier("profile-media-kind")
   }
 
   private var picker: some View {
@@ -164,8 +185,7 @@ struct ProfilePage: View {
     }
     return QueryIdentity(
       account: account.id, timeline: name, owner: owner, child: section.queryChild,
-      // The catalog's photos key reads UserMedia, which also returns videos and GIFs.
-      filter: section == .media ? "photos" : "")
+      filter: section == .media ? mediaKind.rawValue : "")
   }
 }
 

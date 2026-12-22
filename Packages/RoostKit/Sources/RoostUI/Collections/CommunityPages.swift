@@ -113,7 +113,7 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
           .categoryPickerStyle()
           .accessibilityIdentifier("communities-section")
           if section == .posts {
-            Menu {
+            ReadingMenu {
               Picker("Sort posts", selection: $feedSort) {
                 Text("Latest").tag("recent")
                 Text("Trending").tag("trending")
@@ -276,7 +276,7 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
               text = ""
               focused = true
             })
-          Menu {
+          ReadingMenu {
             Picker("Sort", selection: $sort) {
               Text("Top").tag("top")
               Text("Latest").tag("latest")

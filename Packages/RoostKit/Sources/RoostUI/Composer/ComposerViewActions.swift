@@ -411,7 +411,12 @@
         case .failed(.uploading):
           StatusRow(
             tone: .failure,
-            Text("An attachment couldn't be uploaded, so nothing was posted. Your draft is kept.")
+            model.publication?.failureCause?.isConnection == true
+              ? Text(
+                "X couldn't be reached to upload an attachment, so nothing was posted. Your draft is kept."
+              )
+              : Text(
+                "An attachment couldn't be uploaded, so nothing was posted. Your draft is kept.")
           )
           .accessibilityIdentifier("composer-post-failed")
         case .failed(.metadata):

@@ -123,7 +123,7 @@ enum VideoTrimBounds {
               }.accessibilityIdentifier("media-edit-cancel")
             }
             ToolbarItem(placement: .confirmationAction) {
-              Button("Apply", role: .confirm) { apply() }
+              ModalConfirmButton("Apply") { apply() }
                 .disabled(source == nil || applying || selection == nil)
                 .accessibilityIdentifier("media-edit-apply")
             }
@@ -150,7 +150,7 @@ enum VideoTrimBounds {
         ).disabled(applying)
       }
       VStack(alignment: .leading, spacing: ReadingStyle.columnSpacing) {
-        Menu {
+        ReadingMenu {
           Picker(
             "Aspect ratio",
             selection: Binding(
@@ -425,6 +425,7 @@ enum VideoTrimBounds {
     @State private var image: UIImage?
     @State private var duration: Double?
     @State private var loadToken: UInt64 = 0
+    @Environment(\.readingServices.gifImages) private var gifImages
 
     private var identity: ComposerAttachmentThumbnailIdentity {
       ComposerAttachmentThumbnailIdentity(owner: owner, attachment: attachment)
@@ -441,6 +442,12 @@ enum VideoTrimBounds {
             .background(ReadingStyle.placeholderFill)
           if let image {
             Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
+          } else if let gif = attachment.remoteGif, let gifImages {
+            // A GIF from the picker has no file here; its picture is the one the picker showed.
+            GiphyPreview(
+              url: gif.thumbnailURL ?? gif.previewURL, images: gifImages,
+              environment: MediaEnvironment(
+                isExpensive: false, isConstrained: false, isLowPower: false))
           }
         }
         .animation(ReadingStyle.fade, value: image != nil)

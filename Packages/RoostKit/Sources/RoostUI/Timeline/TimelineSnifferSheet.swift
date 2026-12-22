@@ -386,7 +386,7 @@
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .confirmationAction) {
-          Button("Save", role: .confirm) {
+          ModalConfirmButton("Save") {
             Task { await saveSource() }
           }
           .disabled(!canSave)

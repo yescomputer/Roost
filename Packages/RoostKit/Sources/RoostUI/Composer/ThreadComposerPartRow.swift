@@ -105,7 +105,7 @@
     }
 
     private var menu: some View {
-      Menu {
+      ReadingMenu {
         Button("Attachments and details", systemImage: "photo.on.rectangle", action: onEditDetails)
           .accessibilityIdentifier("thread-edit-part-" + item.id.uuidString)
         Button("Move up", systemImage: "arrow.up") { onMove(true) }
@@ -118,8 +118,11 @@
         Button("Delete part", systemImage: "trash", role: .destructive, action: onRemove)
           .accessibilityIdentifier("thread-delete-part-" + item.id.uuidString)
       } label: {
+        // `ComposerThreadTitle` keeps the line's height, so a full target adds none to it. A
+        // hierarchical style would only fade the accent here.
         Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
-          .foregroundStyle(.secondary).overhangingTarget(alignment: .trailing)
+          .foregroundStyle(Color.secondary)
+          .minimumTapTarget(alignment: .trailing)
       }
       .disabled(!canEdit)
       .accessibilityIdentifier("thread-part-actions-" + item.id.uuidString)
@@ -271,6 +274,11 @@
     @State private var selection = TextOffsets(0, 0)
     @State private var isComposing = false
     @State private var replacement: ComposerEditorReplacement?
+    /// The text the editor itself holds. The part can also change outside it (its details
+    /// editor, a restored draft); that text has to be put into the native editor, or the next
+    /// key would write the editor's old text over it.
+    private final class EditorText { var value: String? }
+    @State private var editorText = EditorText()
     @State private var mentions: ComposerMentionsModel
     @Environment(\.readingDisplay.typography) private var typography
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -290,11 +298,15 @@
     }
 
     var body: some View {
-      @Bindable var bindable = model
       let text = model.text(for: itemID)
       VStack(alignment: .leading, spacing: ReadingStyle.componentSpacing) {
         ComposerTextEditor(
-          text: $bindable[partText: itemID], selection: $selection, isComposing: $isComposing,
+          text: Binding(
+            get: { model.text(for: itemID) },
+            set: {
+              editorText.value = $0
+              model[partText: itemID] = $0
+            }), selection: $selection, isComposing: $isComposing,
           replacement: replacement, focusChanged: focusChanged, tracksCaret: false,
           maximumHeight: ComposerTextEditor.maximumHeight(bodySize: typography.bodySize),
           focusesOnAppear: false, focusRequest: focusRequest,
@@ -314,10 +326,24 @@
         }
       }
       .animation(ReadingStyle.motion(reduced: reduceMotion), value: mentions.candidates.isEmpty)
-      .onChange(of: text) { update() }
+      .onAppear {
+        if editorText.value == nil { editorText.value = text } else { adoptOutsideText(text) }
+      }
+      .onChange(of: text) {
+        adoptOutsideText(text)
+        update()
+      }
       .onChange(of: selection) { update() }
       .onChange(of: isComposing) { update() }
       .onDisappear { mentions.cancel() }
+    }
+
+    private func adoptOutsideText(_ text: String) {
+      guard text != editorText.value else { return }
+      editorText.value = text
+      let end = text.utf16.count
+      selection = TextOffsets(end, end)
+      replacement = ComposerEditorReplacement(text: text, selection: selection)
     }
 
     private func update() {
@@ -338,6 +364,7 @@
         edit = ComposerText.completing(query, topic: topic, in: current, selection: selection)
       }
       guard let edit else { return }
+      editorText.value = edit.text
       model[partText: itemID] = edit.text
       selection = edit.selection
       replacement = ComposerEditorReplacement(

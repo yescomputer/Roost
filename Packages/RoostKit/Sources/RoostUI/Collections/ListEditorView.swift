@@ -232,7 +232,7 @@ nonisolated struct ListEditorValidation: Equatable, Sendable {
             }.disabled(working)
           }
           ToolbarItem(placement: .confirmationAction) {
-            Button("Save", role: .confirm) { Task { await save() } }
+            ModalConfirmButton("Save") { Task { await save() } }
               .disabled(
                 !ready || !details.isValid || working || manager.cooldown.waiting
                   || manager.error == .uncertainCreation

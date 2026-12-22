@@ -51,6 +51,9 @@ public final class DraftListModel: Identifiable {
       refreshCurrentThreads()
     }
   }
+  /// Threads still to finish; one posted in full belongs with the post activity.
+  public var openThreads: [ThreadDraft] { currentThreads.filter { !$0.isComplete } }
+  public var postedThreads: [ThreadDraft] { currentThreads.filter(\.isComplete) }
   public private(set) var committingDeletions = false
   private enum PendingDeletion {
     case post(Draft)

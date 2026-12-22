@@ -150,7 +150,7 @@
     let action: () -> Void
 
     var body: some View {
-      Button(role: .confirm, action: action) {
+      ModalConfirmButton(action: action) {
         ComposerPrimaryActionLabel(title: title)
       }
       .disabled(!model.canPublish || model.sendDelay.locksEditing)

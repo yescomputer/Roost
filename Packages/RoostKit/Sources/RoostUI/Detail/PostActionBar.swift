@@ -210,7 +210,7 @@ struct PostActionBar: View {
         )
         .contentShape(Rectangle())
     }.buttonStyle(.plain)
-      .contextMenu {
+      .readingContextMenu {
         if mode == .interactive {
           ShareLink(item: url) { Label("Share via…", systemImage: "square.and.arrow.up") }
           Button("Copy link", systemImage: "link") { ReadingClipboard.copy(url.absoluteString) }
@@ -398,7 +398,7 @@ struct PostActionBar: View {
         .opacity(pending ? 0.6 : 1)
         if action == .repost {
           let choices = repostChoices
-          Menu {
+          ReadingMenu {
             ForEach(choices.indices, id: \.self) { index in
               let item = choices[index]
               Button(item.title, systemImage: item.image, action: item.perform)

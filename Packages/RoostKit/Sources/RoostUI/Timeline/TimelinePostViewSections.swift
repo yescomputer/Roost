@@ -17,7 +17,7 @@ extension TimelinePostView {
   /// The glyph sits at the trailing edge, on the name's line in a timeline row and centred on
   /// the avatar on the focused post; its target stays 44 pt.
   func headerPostMenu(_ translationSnapshot: PostTranslationSnapshot) -> some View {
-    Menu {
+    ReadingMenu {
       postMenuContent(translationSnapshot)
     } label: {
       Label("More post actions", systemImage: "ellipsis")

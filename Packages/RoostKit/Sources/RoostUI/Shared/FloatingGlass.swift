@@ -11,8 +11,8 @@ import SwiftUI
 ///   as in the gallery, takes `.overMedia` too (its `glass:`).
 /// - No material at all: bars fixed over a page's top or bottom edge. They are `PageStatusBar`s in
 ///   `pageStatusBars`, a `safeAreaBar` whose content scrolls under them behind the system's scroll
-///   edge effect; the UIKit lists get the same edge through their additional safe area and
-///   `UIScrollEdgeElementContainerInteraction` (pinned section controls).
+///   edge effect; the UIKit lists get the same edge through their additional safe area. Section
+///   controls pinned inside such a list stand on the page's own colour up to the screen's top.
 /// - Plain: rows, cards and passive badges that scroll with the content. A video's length, "1/4"
 ///   and "+2" keep the dark `mediaBadgeLabel()`; only what acts when tapped turns to glass.
 enum FloatingGlass {

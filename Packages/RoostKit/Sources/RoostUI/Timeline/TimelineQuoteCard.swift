@@ -185,14 +185,11 @@ struct TimelineQuoteCard: View {
         HStack(alignment: .top, spacing: Self.sideThumbnailSpacing) {
           textColumn.frame(maxWidth: .infinity, alignment: .leading)
           quoteMediaPreview(media, count: quote.media.count, hasSideThumbnail: true)
-            .frame(width: TimelinePostView.quoteThumbnail, height: TimelinePostView.quoteThumbnail)
         }
       } else {
         textColumn
         if let media = previewMedia {
           quoteMediaPreview(media, count: quote.media.count, hasSideThumbnail: false)
-            .frame(maxWidth: .infinity)
-            .frame(height: PostQuoteGeometry.fullWidthMediaHeight(availableWidth: availableWidth))
         }
       }
     }
@@ -325,7 +322,7 @@ struct TimelineQuoteCard: View {
               quoteTranslation.toggle(askedQuoteTranslationInput())
             }
           }
-          .contextMenu {
+          .readingContextMenu {
             Button("Retranslate", systemImage: "arrow.clockwise") {
               quoteTranslation.retranslate(askedQuoteTranslationInput())
             }
@@ -438,34 +435,43 @@ struct TimelineQuoteCard: View {
   @ViewBuilder private func quoteMediaPreview(
     _ media: Media, count: Int, hasSideThumbnail: Bool
   ) -> some View {
-    Group {
-      if let request = TimelineImageRequestPlanner.quoteMediaRequest(
-        media: media, hasSideThumbnail: hasSideThumbnail, columnWidth: availableWidth,
-        owner: owner, imageQuality: imageQuality, environment: environment, scale: scale)
-      {
-        RemoteImage(
-          request: request,
-          loader: images, contentMode: .fill, showsRetryControl: false)
-      } else {
-        Rectangle().fill(ReadingStyle.placeholderFill)
+    // The preview's own size comes first: the still fills it, so a wide or tall picture is cut
+    // at this frame and its corners instead of reaching out of the card.
+    Color.clear
+      .frame(
+        width: hasSideThumbnail ? TimelinePostView.quoteThumbnail : nil,
+        height: hasSideThumbnail
+          ? TimelinePostView.quoteThumbnail
+          : PostQuoteGeometry.fullWidthMediaHeight(availableWidth: availableWidth)
+      )
+      .overlay {
+        if let request = TimelineImageRequestPlanner.quoteMediaRequest(
+          media: media, hasSideThumbnail: hasSideThumbnail, columnWidth: availableWidth,
+          owner: owner, imageQuality: imageQuality, environment: environment, scale: scale)
+        {
+          RemoteImage(
+            request: request,
+            loader: images, contentMode: .fill, showsRetryControl: false)
+        } else {
+          Rectangle().fill(ReadingStyle.placeholderFill)
+        }
       }
-    }
-    .overlay {
-      if media.kind == .video || media.kind == .animatedGIF {
-        Image(systemName: "play.fill").font(.caption.weight(.semibold))
-          .padding(MediaBadgeMetrics.symbolPadding).mediaBadge(in: Circle())
+      .overlay {
+        if media.kind == .video || media.kind == .animatedGIF {
+          Image(systemName: "play.fill").font(.caption.weight(.semibold))
+            .padding(MediaBadgeMetrics.symbolPadding).mediaBadge(in: Circle())
+        }
       }
-    }
-    .overlay(alignment: .bottomTrailing) {
-      if count > 1 {
-        Text(verbatim: "+\(count - 1)").mediaBadgeLabel().padding(MediaBadgeMetrics.inset)
+      .overlay(alignment: .bottomTrailing) {
+        if count > 1 {
+          Text(verbatim: "+\(count - 1)").mediaBadgeLabel().padding(MediaBadgeMetrics.inset)
+        }
       }
-    }
-    // Inside the quote card, so its corner follows the card's.
-    .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.concentric()))
-    .hairline(cornerRadius: ReadingStyle.concentric())
-    .accessibilityElement()
-    .accessibilityLabel(media.alt ?? String(localized: "Post media"))
-    .accessibilityIdentifier("quote-media-preview")
+      // Inside the quote card, so its corner follows the card's.
+      .clipShape(RoundedRectangle(cornerRadius: ReadingStyle.concentric()))
+      .hairline(cornerRadius: ReadingStyle.concentric())
+      .accessibilityElement()
+      .accessibilityLabel(media.alt ?? String(localized: "Post media"))
+      .accessibilityIdentifier("quote-media-preview")
   }
 }

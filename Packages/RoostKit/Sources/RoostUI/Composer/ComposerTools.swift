@@ -97,9 +97,24 @@
   extension View {
     /// A text field in an editor's content: a posted poll choice's fill, inset and corner, so a
     /// choice reads as it will be posted, and the other fields (a GIF's description) match it.
-    func composerField() -> some View {
+    /// A tap on the fill around the text calls `focus`, so the whole field takes a tap.
+    func composerField(focus: @escaping () -> Void) -> some View {
       padding(PollChoiceCard.padding)
-        .background(.quaternary.opacity(PollChoiceCard.fill), in: PollChoiceCard.shape)
+        .background {
+          PollChoiceCard.shape.fill(.quaternary.opacity(PollChoiceCard.fill))
+            .contentShape(PollChoiceCard.shape)
+            .onTapGesture(perform: focus)
+            .accessibilityHidden(true)
+        }
+    }
+    /// The same field where nothing else follows its focus.
+    func composerField() -> some View { modifier(SelfFocusingComposerField()) }
+  }
+
+  private struct SelfFocusingComposerField: ViewModifier {
+    @FocusState private var focused: Bool
+    func body(content: Content) -> some View {
+      content.focused($focused).composerField { focused = true }
     }
   }
 #endif

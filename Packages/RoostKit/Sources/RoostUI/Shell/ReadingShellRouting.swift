@@ -33,7 +33,7 @@
               tab, hideHomeComposer: features.settings.preferences.hideHomeComposer)
             {
               ToolbarItem(placement: .primaryAction) {
-                Menu {
+                ReadingMenu {
                   Button("New thread", systemImage: "bubble.left.and.bubble.right") {
                     openThread(nil)
                   }
@@ -264,7 +264,10 @@
         openDrafts: { closeDrawer { showDrafts() } },
         countDrafts: { [store = features.drafts.store, account] in
           guard let batch = try? await store.drafts(owner: account) else { return nil }
-          return batch.drafts.count + batch.threads.count
+          // A thread already posted in full, or the local copy of an X draft's or scheduled
+          // post's change, is a record, not a draft left to finish.
+          return batch.drafts.count { $0.unsent?.auxiliary != true }
+            + batch.threads.count { !$0.isComplete }
         },
         browsingDrafts: router.browsingDrafts != nil,
         shortcuts: DrawerAccountShortcut.shortcuts(
@@ -438,7 +441,7 @@
           .navigationBarTitleDisplayMode(.inline)
           .toolbar {
             ToolbarItem(placement: .primaryAction) {
-              Menu {
+              ReadingMenu {
                 NavigationLink(value: AppRoute.communitySearch(id, query: nil)) {
                   Label("Search this community", systemImage: "magnifyingglass")
                 }.accessibilityIdentifier("community-search-open")

@@ -367,7 +367,8 @@ struct TabBarSettingsView: View {
 
   private var configuration: TabBarConfiguration {
     preferences.tabBarConfiguration.normalizedConfiguration(
-      canReadOwnLikes: canReadOwnLikes, canUseChat: canUseChat)
+      canReadOwnLikes: canReadOwnLikes, canUseChat: canUseChat
+    ).displayOrder
   }
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   private var writable: Bool { preferences.canWrite(.tabBarTabs) }
@@ -391,19 +392,20 @@ struct TabBarSettingsView: View {
           Label(appTabTitleString(tab), systemImage: appTabSystemImage(tab))
             .labelStyle(.iconColumn)
             .foregroundStyle(.primary)
-            .contextMenu {
+            .readingContextMenu {
               if writable { tabActions(tab, index: index) }
             }
             .accessibilityActions {
               if writable { tabActions(tab, index: index) }
             }
             .deleteDisabled(!writable || !configuration.canRemove)
-            .moveDisabled(!writable)
+            .moveDisabled(!writable || tab == .search)
             .accessibilityIdentifier("tab-bar-active-" + tab.rawValue)
         }
         .onMove { source, destination in
           guard writable,
-            let next = configuration.moving(fromOffsets: source, toOffset: destination)
+            let next = configuration.moving(fromOffsets: source, toOffset: destination)?
+              .displayOrder
           else { return }
           // The dragged row is already where it was dropped.
           preferences.setTabBarConfiguration(next)
@@ -421,7 +423,7 @@ struct TabBarSettingsView: View {
         Text("Shown in tab bar")
       } footer: {
         Text(
-          "Keep between 2 and 5 tabs in the bottom bar."
+          "Keep between 2 and 5 tabs in the bottom bar. Search always sits at its trailing end."
         )
       }
 
@@ -477,7 +479,7 @@ struct TabBarSettingsView: View {
   }
 
   @ViewBuilder private func tabActions(_ tab: AppTab, index: Int) -> some View {
-    if index > 0 {
+    if tab != .search, index > 0 {
       Button("Move up", systemImage: "chevron.up") {
         if let next = configuration.moving(tab, by: -1) {
           apply(next)
@@ -485,7 +487,7 @@ struct TabBarSettingsView: View {
       }
       .accessibilityIdentifier("tab-bar-move-up-" + tab.rawValue)
     }
-    if index < configuration.tabs.count - 1 {
+    if tab != .search, index < configuration.tabs.count(where: { $0 != .search }) - 1 {
       Button("Move down", systemImage: "chevron.down") {
         if let next = configuration.moving(tab, by: 1) {
           apply(next)

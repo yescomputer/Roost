@@ -35,7 +35,7 @@ struct LoadedPostFilterMenu: View {
   @Binding var media: LoadedPostMedia
 
   var body: some View {
-    Menu {
+    ReadingMenu {
       Picker(selection: $media) {
         ForEach(LoadedPostMedia.allCases, id: \.self) { kind in
           Label(kind.title, systemImage: kind.systemImage).tag(kind)

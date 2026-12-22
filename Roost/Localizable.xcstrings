@@ -3313,22 +3313,6 @@
         }
       }
     },
-    "Browse X in an isolated view to turn any read-only timeline request into a native Roost feed.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Browse X in an isolated view to turn any read-only timeline request into a native Roost feed."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在账号隔离视图中浏览 X，将任意只读时间线请求转为原生 Roost 时间线。"
-          }
-        }
-      }
-    },
     "Browser session unavailable": {
       "localizations": {
         "en": {
@@ -5548,7 +5532,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拷贝描述"
+            "value": "复制描述"
           }
         }
       }
@@ -6428,7 +6412,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "自定义订阅源"
+            "value": "自定义源"
           }
         }
       }
@@ -7749,22 +7733,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "上一个版本已发布，你的新修改仍保留为草稿。"
-          }
-        }
-      }
-    },
-    "Earlier results are outside this window.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Earlier results are outside this window."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "较早的结果已移出当前阅读窗口。"
           }
         }
       }
@@ -10180,7 +10148,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "照片质量"
+            "value": "照片画质"
           }
         }
       }
@@ -10505,18 +10473,18 @@
         }
       }
     },
-    "Keep between 2 and 5 tabs in the bottom bar.": {
+    "Keep between 2 and 5 tabs in the bottom bar. Search always sits at its trailing end.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep between 2 and 5 tabs in the bottom bar."
+            "value": "Keep between 2 and 5 tabs in the bottom bar. Search always sits at its trailing end."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "底栏保留 2 至 5 个标签。"
+            "value": "底栏保留 2 至 5 个标签，“搜索”始终在最右侧。"
           }
         }
       }
@@ -12505,6 +12473,38 @@
         }
       }
     },
+    "Media kind": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Media kind"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "媒体类型"
+          }
+        }
+      }
+    },
+    "Media layout": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Media layout"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "媒体布局"
+          }
+        }
+      }
+    },
     "Media size": {
       "localizations": {
         "en": {
@@ -13537,6 +13537,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "先展开较新的帖子"
+          }
+        }
+      }
+    },
+    "Newer posts above were put away to keep scrolling smooth.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Newer posts above were put away to keep scrolling smooth."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为保持滚动流畅，上方较新的帖子已收起。"
           }
         }
       }
@@ -15585,6 +15601,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "在上方打开列表、话题、社区或搜索，页面读取的时间线会显示在这里。"
+          }
+        }
+      }
+    },
+    "Open a timeline on X, and Roost can add it here as a feed of its own.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open a timeline on X, and Roost can add it here as a feed of its own."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 X 网页上打开一条时间线，Roost 就能把它加到这里。"
           }
         }
       }
@@ -20914,6 +20946,22 @@
         }
       }
     },
+    "Retry and post": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retry and post"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试并发布"
+          }
+        }
+      }
+    },
     "Retry failed items": {
       "localizations": {
         "en": {
@@ -21054,22 +21102,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "重试取消静音会话"
-          }
-        }
-      }
-    },
-    "Retry upload": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Retry upload"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重试上传"
           }
         }
       }
@@ -30338,6 +30370,22 @@
         }
       }
     },
+    "Verified": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verified"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已认证"
+          }
+        }
+      }
+    },
     "Verified account": {
       "localizations": {
         "en": {
@@ -31358,6 +31406,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法通过 X 确认此账号的访问权限，请检查账号后继续。"
+          }
+        }
+      }
+    },
+    "X couldn't be reached to upload an attachment, so nothing was posted. Your draft is kept.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "X couldn't be reached to upload an attachment, so nothing was posted. Your draft is kept."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接 X 上传附件，帖子没有发布。草稿已保留。"
           }
         }
       }

@@ -84,6 +84,13 @@
       stickyMeasuredHeight = nil
     }
 
+    /// The height measured before the rows are laid out; the coming rebuild places them by it.
+    func seedStickyHeight(_ height: CGFloat) {
+      guard hasStickySectionControls, height.isFinite, height > 0 else { return }
+      stickyMeasuredHeight = ceil(height)
+      needsFullRebuild = true
+    }
+
     @discardableResult
     func applyMeasuredStickyHeight(_ height: CGFloat) -> CGFloat {
       guard hasStickySectionControls, height.isFinite, height > 0 else { return 0 }

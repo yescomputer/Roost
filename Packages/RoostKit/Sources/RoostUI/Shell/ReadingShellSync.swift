@@ -150,10 +150,13 @@
     let pinned: TimelinePageModel
     let collections: CollectionServices
     let navigation: SceneNavigation
+    private var settled: Bool {
+      snapshot.failure == nil && pinned.phase == .ready && !pinned.hasActiveLoad
+    }
     func body(content: Content) -> some View {
       content
         .onChange(of: snapshot, initial: true) {
-          navigation.syncPinned((snapshot.items + customItems).map(\.id))
+          navigation.syncPinned((snapshot.items + customItems).map(\.id), settled: settled)
           if snapshot.failure == .localThrottle {
             collections.pinning.cooldown.adopt(pinned.cooldown)
           }
@@ -162,7 +165,7 @@
             failure: snapshot.failure)
         }
         .onChange(of: customItems, initial: true) {
-          navigation.syncPinned((snapshot.items + customItems).map(\.id))
+          navigation.syncPinned((snapshot.items + customItems).map(\.id), settled: settled)
         }
         // The pinning model already holds the confirmed set; Home's tabs read X's entries in
         // the background, after the write.
@@ -279,6 +282,7 @@
                 value: NoticeState(key: key, busy: noticeBusy))
             }
             .animation(ReadingStyle.motion(reduced: reduceMotion), value: lift)
+            .onChange(of: key != nil, initial: true) { clearance.showsNotice = key != nil }
           }
         }
         // A pin confirmation is a passing notice: it leaves after a few seconds.

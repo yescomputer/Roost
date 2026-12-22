@@ -483,9 +483,11 @@
         color = tint
         tintColor = UIColor(tint)
       }
+      // The colour itself, not `tintColor`: under a sheet UIKit dims that to gray, and a title
+      // set then would stay gray after the sheet closed.
       let titleTint =
         contentStyle == .reading || tintsTitle
-        ? tintColor : symbol == nil ? UIColor(tint) : Self.actionTitleColor
+          || symbol == nil ? UIColor(tint) : Self.actionTitleColor
       if titleColor(for: .normal) != titleTint { setTitleColor(titleTint, for: .normal) }
     }
     /// UIButton measures its title and symbol from scratch on every request, and SwiftUI asks

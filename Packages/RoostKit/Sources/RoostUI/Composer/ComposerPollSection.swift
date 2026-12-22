@@ -200,7 +200,7 @@
             set: { model.setPollChoice($0, for: choice.id) }), axis: .vertical
         )
         .autocorrectionDisabled()
-        .composerField()
+        .composerField { focusedChoice.wrappedValue = choice.id }
         .focused(focusedChoice, equals: choice.id)
         .reportComposerFrame("composer-poll-choice-\(index + 1)")
         .accessibilityIdentifier("composer-poll-choice-\(index + 1)")
@@ -240,7 +240,7 @@
         .buttonStyle(.plain)
         .accessibilityIdentifier("composer-poll-image-preview-\(index + 1)")
       }
-      Menu {
+      ReadingMenu {
         Button("Choose from Photos", systemImage: "photo") {
           chooseImage(choice.id, .photos)
         }

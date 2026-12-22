@@ -156,7 +156,8 @@
         readingChromeCoordinator: chrome,
         notificationAttention: notificationAttention,
         actionConfirmation: actionConfirmation,
-        composeCapabilities: features.reading.composeCapabilities)
+        composeCapabilities: features.reading.composeCapabilities,
+        gifImages: features.reading.gifImages)
       let interactionDirectories = Set(
         (features.availability.canReadPostQuotes ? [PostInteractionDirectory.quotes] : [])
           + (features.availability.canReadPostReposts ? [.reposts] : [])
@@ -416,8 +417,9 @@
               return
             }
             features.actions.updates.published(post, target: target, owner: account)
+            let shown = navigation.stack(navigation.selectedTab).path.last
             notices.resultNotice = PostResultNotice(
-              owner: account, tab: navigation.selectedTab, target: target, post: post)
+              owner: account, tab: navigation.selectedTab, target: target, post: post, shown: shown)
             let barrier = ContinuousClock.now
             router.ownProfileReadAfter = barrier
             ownProfile.reload(notBefore: barrier)
@@ -551,9 +553,12 @@
       guard let destination = router.postedCommunity else { return }
       router.postedCommunity = nil
       guard destination.owner == account, navigation.account == account else { return }
-      features.settings.preferences.set(
-        .communitySort, value: CommunityTimelineSort.latest.rawValue, owner: account)
       navigation.showPostedCommunity(destination.id, owner: account)
+      if let notice = notices.resultNotice, notice.owner == account,
+        notice.tab == navigation.selectedTab
+      {
+        notices.resultNotice = notice.reissued()
+      }
     }
 
     /// The source chosen in Timelines opens after the sheet has slid away, so the page being

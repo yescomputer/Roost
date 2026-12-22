@@ -379,7 +379,7 @@ nonisolated enum ProfilePhotoEditorWork {
               .accessibilityIdentifier("profile-photo-cancel")
           }
           ToolbarItem(placement: .confirmationAction) {
-            Button("Save", role: .confirm) { save() }
+            ModalConfirmButton("Save") { save() }
               .disabled(
                 crop == nil || session.preparing || session.saving || !model.canEditImages(slot)
               )

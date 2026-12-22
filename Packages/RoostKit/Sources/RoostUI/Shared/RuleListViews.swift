@@ -193,7 +193,7 @@ struct AddRuleListView: View {
     .navigationTitle("Add rule list")
     .toolbar {
       ToolbarItem(placement: .confirmationAction) {
-        Button("Add", role: .confirm, action: add)
+        ModalConfirmButton("Add", action: add)
           .disabled(file == nil || checking || filters.owner != owner)
           .accessibilityIdentifier("add-rule-list")
       }

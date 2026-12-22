@@ -29,6 +29,7 @@ public final class ListManagementModel {
   public private(set) var cacheFailed = false
   private var directoryReadAfter: ContinuousClock.Instant?
   private var memberDirectoryReadAfter: [String: ContinuousClock.Instant] = [:]
+  private var listPostsReadAfter: [String: ContinuousClock.Instant] = [:]
   private(set) var pinningReadAfter: ContinuousClock.Instant?
   private(set) var pinningNeedsCheck: ContinuousClock.Instant?
   private enum Change { case creation, details }
@@ -37,12 +38,14 @@ public final class ListManagementModel {
 
   /// Metadata is already projected by confirmList, and removals are filtered from loaded rows.
   /// Creation refreshes owned list directories; confirmed member additions schedule one
-  /// confirmation read of that list's member directory once visible.
+  /// confirmation read of that list's member directory once visible. The list's own timeline
+  /// reads again after any member change, since its posts follow from who is on the list.
   func readBarrier(for query: QueryIdentity) -> ContinuousClock.Instant? {
     guard query.account == owner?.id else { return nil }
     switch query.timeline {
     case .lists: return directoryReadAfter
     case .userLists: return query.owner == owner?.id.userID ? directoryReadAfter : nil
+    case .list: return query.owner.flatMap { listPostsReadAfter[$0] }
     case .listMembers: return query.owner.flatMap { memberDirectoryReadAfter[$0] }
     default: return nil
     }
@@ -72,6 +75,7 @@ public final class ListManagementModel {
     cacheFailed = false
     directoryReadAfter = nil
     memberDirectoryReadAfter = [:]
+    listPostsReadAfter = [:]
     pinningReadAfter = nil
     pinningNeedsCheck = nil
   }
@@ -155,6 +159,7 @@ public final class ListManagementModel {
       let result = try await manager.setMember(desired, user: user, list: list, owner: owner)
       guard current(owner, token) else { return }
       busyMembers.remove(key)
+      listPostsReadAfter[list] = .now
       if desired {
         if let profile, profile.id == user {
           var listAdded = addedMembers[list] ?? []

@@ -109,7 +109,7 @@ struct ConversationMuteMenu: View {
       let state = model.muteState(conversation)
       let known = model.muteValue(post)
       let unknown = state?.result?.outcome == .unknown
-      Menu {
+      ReadingMenu {
         if known == nil {
           Text("Conversation mute status unknown").accessibilityIdentifier(
             "conversation-mute-unknown")

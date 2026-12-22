@@ -128,6 +128,7 @@ public nonisolated struct PublishFailure: Error, Sendable, Equatable {
       case .processingFailed: .invalidResponse
       case .timedOut: .timeout
       case .processingUnavailable: .unavailable
+      case .connection(let category): category
       }
     }
     if let error = error as? DraftError {

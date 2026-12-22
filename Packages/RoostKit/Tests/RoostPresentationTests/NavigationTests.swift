@@ -527,4 +527,24 @@ struct NavigationTests {
         for: LinkResolver.resolve(customChat), originalURL: customChat,
         canUseChat: true, canListenSpaces: true) == nil)
   }
+
+  @Test @MainActor func aPinnedTimelineStaysWhilePinsAreBeingRead() {
+    let scene = SceneNavigation()
+    scene.bind(account)
+    scene.syncPinned(["list-1"])
+    scene.showPinned("list-1")
+    scene.syncPinned([], settled: false)
+    #expect(scene.homePinned == "list-1")
+    scene.syncPinned([])
+    #expect(scene.homePinned == nil)
+  }
+
+  @Test func searchIsListedWhereTheBarShowsIt() throws {
+    let saved = try #require(TabBarConfiguration([.search, .home, .bookmarks]))
+    #expect(saved.displayOrder.tabs == [.home, .bookmarks, .search])
+    #expect(TabBarConfiguration.defaultValue.displayOrder.isDefault)
+    #expect(TabBarConfiguration.defaultValue.isDefault && !saved.isDefault)
+    let without = try #require(TabBarConfiguration([.bookmarks, .home]))
+    #expect(without.displayOrder == without)
+  }
 }

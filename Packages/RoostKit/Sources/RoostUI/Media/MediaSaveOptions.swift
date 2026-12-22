@@ -218,7 +218,7 @@ struct MediaSaveResultsView: View {
         #if canImport(UIKit)
           .navigationBarTitleDisplayMode(.inline)
         #endif
-        .toolbar { ToolbarItem(placement: .confirmationAction) { ModalDoneButton { dismiss() } } }
+        .toolbar { ToolbarItem(placement: .cancellationAction) { ModalCloseButton { dismiss() } } }
     }
     .presentationDetents([.medium, .large])
     .onChange(of: operations?.owner) {

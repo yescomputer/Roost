@@ -73,6 +73,8 @@ nonisolated struct ReadingServicesScope: Equatable {
   var notificationAttention: NotificationAttention? = nil
   var actionConfirmation: ActionConfirmation? = nil
   var composeCapabilities: ComposeCapabilitiesModel? = nil
+  /// Loads GIPHY pictures without any X credential.
+  var gifImages: (any ImageLoading)? = nil
 
   static func == (lhs: Self, rhs: Self) -> Bool {
     lhs.preferences === rhs.preferences && lhs.translationSettings === rhs.translationSettings
@@ -92,6 +94,7 @@ nonisolated struct ReadingServicesScope: Equatable {
       && lhs.notificationAttention === rhs.notificationAttention
       && lhs.actionConfirmation === rhs.actionConfirmation
       && lhs.composeCapabilities === rhs.composeCapabilities
+      && ScopeIdentity.same(lhs.gifImages, rhs.gifImages)
   }
 }
 

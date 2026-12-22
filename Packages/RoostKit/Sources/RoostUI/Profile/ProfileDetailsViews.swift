@@ -94,8 +94,8 @@ struct AccountAboutView: View {
         .navigationBarTitleDisplayMode(.inline)
       #endif
       .toolbar {
-        ToolbarItem(placement: .confirmationAction) {
-          ModalDoneButton { dismiss() }.accessibilityIdentifier("profile-about-done")
+        ToolbarItem(placement: .cancellationAction) {
+          ModalCloseButton { dismiss() }.accessibilityIdentifier("profile-about-done")
         }
       }
       .task { await model.load() }.onDisappear { model.stop() }

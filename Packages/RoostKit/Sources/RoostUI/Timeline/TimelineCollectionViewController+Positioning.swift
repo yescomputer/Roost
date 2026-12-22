@@ -177,7 +177,17 @@
           if let fallback = maybeAnchor,
             let target = resolveVisualAnchor(for: fallback, input: input)
           {
-            return .farRestore(anchor: target, useFraction: false)
+            // The row stands in for one that went away, with no offset of its own: it shows
+            // below the section controls, not under them, and the first row means the top.
+            switch TimelineStickySectionPolicy.placement(
+              of: target,
+              stickyHeight: layout.hasStickySectionControls
+                ? layout.plannedStickyHeight : 0,
+              isFirstRow: newItems.first { !$0.isDecorativeOnly } == target.itemID)
+            {
+            case .top: return .scrollToTop(animated: false)
+            case .anchor(let anchor): return .farRestore(anchor: anchor, useFraction: false)
+            }
           }
           return .scrollToTop(animated: false)
         case .none:

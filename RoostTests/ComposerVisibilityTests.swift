@@ -238,6 +238,78 @@ private actor ToggleFailThreadStore: ThreadDraftStoring {
     #expect(model.group.items.count == ThreadDraft.maximumItems)
   }
 
+  /// A continued post opens with the keyboard in its empty part. A part changed in its details
+  /// editor shows that text in the list, and the next key adds to it instead of writing the
+  /// list editor's old text over it.
+  @Test(.timeLimit(.minutes(1))) @MainActor
+  func aContinuedThreadFocusesItsEmptyPartAndKeepsTextChangedOutside() async throws {
+    let owner = AccountRef(id: AccountID(userID: "thread-text-test"), sessionGeneration: 1)
+    let database = try await PersistenceActor.open(inMemory: true)
+    let context = UUID()
+    try await database.beginLogin(account: owner.id, contextID: context)
+    try await database.installLogin(
+      AccountMetadata(
+        registration: AccountRegistration(id: owner.id, loginContextID: context),
+        credential: CredentialRef(account: owner, audience: .xWeb, mode: .cookie, revision: 1),
+        vaultVersion: CredentialVersion(incarnation: UUID(), revision: 1)))
+    try await database.commitLogin(contextID: context)
+    try await database.finishLoginCleanup(contextID: context)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let drafts = DraftStore(persistence: database)
+    let threads = ThreadDraftStore(persistence: database)
+    let attachments = AttachmentStore(root: root)
+    let publisher = StubPublisher()
+    let publishing = PublishCoordinator(
+      drafts: drafts, attachments: attachments,
+      uploader: MediaUploader(
+        commands: StubUploadCommands(), policy: try ProcessingWaitPolicy(),
+        scratch: root.appendingPathComponent("segments")),
+      publisher: publisher,
+      category: { _, _ in "tweet_image" }, threadDrafts: threads, threadMediaPolicy: .ordinary)
+    let parts = ["First part", ""].map { Draft(owner: owner.id, target: .newPost, text: $0) }
+    let model = ThreadComposerModel(
+      owner: owner, group: ThreadDraft(owner: owner.id, items: parts), threads: threads,
+      drafts: drafts, attachments: attachments,
+      coordinator: ThreadPublishCoordinator(
+        threads: threads, drafts: drafts, publishing: publishing, verifier: publisher,
+        mediaPolicy: .ordinary), publishingAvailable: true)
+
+    let scene = try #require(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let previous = scene.keyWindow
+    let window = UIWindow(windowScene: scene)
+    window.rootViewController = UIHostingController(
+      rootView: ThreadHostView(model: model, onFrames: { _ in }))
+    window.makeKeyAndVisible()
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+      previous?.makeKey()
+    }
+    func editor(_ id: UUID, in view: UIView? = nil) -> UITextView? {
+      let view = view ?? window
+      if let text = view as? UITextView, text.accessibilityIdentifier == "thread-text-\(id)" {
+        return text
+      }
+      return view.subviews.lazy.compactMap { editor(id, in: $0) }.first
+    }
+
+    try await waitForNativeFrame { editor(parts[1].id)?.isFirstResponder == true }
+    let first = try #require(editor(parts[0].id))
+    #expect(first.text == "First part")
+
+    model[partText: parts[0].id] = "Rewritten in the details editor"
+    try await waitForNativeFrame { first.text == "Rewritten in the details editor" }
+    #expect(first.becomeFirstResponder())
+    first.insertText("!")
+    try await waitForNativeFrame {
+      model.text(for: parts[0].id) == "Rewritten in the details editor!"
+    }
+    #expect(first.text == "Rewritten in the details editor!")
+  }
+
   @Test(.timeLimit(.minutes(1))) @MainActor
   func pollAddChoiceStaysAboveBottomToolsInKeyboardViewport() async throws {
     let owner = AccountRef(id: AccountID(userID: "poll-vis-test"), sessionGeneration: 1)

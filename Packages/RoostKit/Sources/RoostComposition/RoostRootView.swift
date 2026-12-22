@@ -607,7 +607,7 @@
                     .buttonStyle(.plain).foregroundStyle(.primary)
                     .accessibilityAddTraits(snapshot.activeAccount == account.id ? .isSelected : [])
                     .accessibilityIdentifier("select-account-\(account.id.userID)")
-                    Menu {
+                    ReadingMenu {
                       Button("Sign in again") { beginLogin(target: account.id) }
                       Button("Remove from this device", role: .destructive) { removing = account }
                     } label: {

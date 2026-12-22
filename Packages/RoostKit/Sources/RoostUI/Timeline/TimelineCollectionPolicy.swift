@@ -266,6 +266,22 @@ nonisolated enum TimelineStickySectionPolicy {
     return max(base, visibleTop)
   }
 
+  enum FallbackPlacement: Equatable, Sendable {
+    case top
+    case anchor(TimelineVisualAnchor)
+  }
+
+  /// Where a row that replaces a lost anchor goes. It carries no offset, and placed at the
+  /// visible top it would sit under the pinned section controls.
+  static func placement(
+    of target: TimelineVisualAnchor, stickyHeight: CGFloat, isFirstRow: Bool
+  ) -> FallbackPlacement {
+    guard stickyHeight > 0, abs(target.intraRowOffset) <= 0.5 else { return .anchor(target) }
+    if isFirstRow { return .top }
+    return .anchor(
+      TimelineVisualAnchor(itemID: target.itemID, intraRowOffset: -stickyHeight))
+  }
+
   /// Portion of the visible top occupied by the pinned section controls (0 when unpinned).
   static func pinnedOverlayHeight(
     naturalY: CGFloat, stickyHeight: CGFloat, visibleTop: CGFloat

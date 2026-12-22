@@ -148,7 +148,7 @@ struct SearchRefinementView: View {
       .environment(\.timeZone, TimeZone(secondsFromGMT: 0)!)
       .pageStatusBars(edge: .top) {
         if case .failure(let failure) = result, failure != .empty {
-          PageStatusBar(tone: .failure, Text(message(failure)))
+          PageStatusBar(tone: .failure, status(failure))
             .accessibilityIdentifier("search-refinement-error")
         }
       }
@@ -163,7 +163,7 @@ struct SearchRefinementView: View {
             .accessibilityIdentifier("search-refinement-cancel")
         }
         ToolbarItem(placement: .confirmationAction) {
-          Button("Search", role: .confirm) {
+          ModalConfirmButton("Search") {
             if case .success(let query) = result {
               apply(draft, query)
               dismiss()
@@ -179,6 +179,28 @@ struct SearchRefinementView: View {
       }
       .task(id: owner) { await languages.loadIfNeeded(owner: owner, source: source) }
       .onDisappear { languages.stop() }
+    }
+  }
+  /// The reason, after the name of the field it is about: the field may be scrolled away.
+  private func status(_ failure: SearchRefinement.Validation) -> Text {
+    guard let field = draft.field(of: failure) else { return Text(message(failure)) }
+    let name = Text(title(field))
+    let reason = Text(message(failure))
+    return Text("\(name)\(DatedText.separator)\(reason)")
+  }
+  private func title(_ field: SearchRefinement.Field) -> LocalizedStringKey {
+    switch field {
+    case .term: "All of these words"
+    case .exactPhrase: "This exact phrase"
+    case .anyWords: "Any of these words"
+    case .excludedWords: "None of these words"
+    case .hashtags: "These hashtags"
+    case .author: "From these accounts"
+    case .recipient: "To these accounts"
+    case .mentioning: "Mentioning these accounts"
+    case .minimumReplies: "Minimum replies"
+    case .minimumLikes: "Minimum likes"
+    case .minimumReposts: "Minimum reposts"
     }
   }
   private func message(_ failure: SearchRefinement.Validation) -> LocalizedStringKey {

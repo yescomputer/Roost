@@ -330,7 +330,7 @@ import RoostText
 
     var body: some View {
       if showsPublishAction {
-        Button(role: .confirm, action: publishSavedDraft) {
+        ModalConfirmButton(action: publishSavedDraft) {
           ComposerPrimaryActionLabel(title: "Publish")
         }
         .disabled(
@@ -343,7 +343,7 @@ import RoostText
       } else {
         // Only a scheduled post's time goes stale, so only then does the button tick.
         TimelineView(ScheduleCheckTimeline(active: scheduled)) { context in
-          Button(role: .confirm, action: saveToX) {
+          ModalConfirmButton(action: saveToX) {
             ComposerPrimaryActionLabel(title: saveTitle)
           }
           .disabled(

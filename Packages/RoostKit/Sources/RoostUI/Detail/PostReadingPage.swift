@@ -49,7 +49,7 @@ struct PostReadingPage: View {
         && reading.preferences.translationDisplayMode != .original
       {
         ToolbarItem(placement: .primaryAction) {
-          Menu {
+          ReadingMenu {
             let enabled = replyOverride ?? reading.preferences.autoTranslateReplies
             Button {
               replyOverride = !enabled
@@ -64,6 +64,7 @@ struct PostReadingPage: View {
           } label: {
             Label("More", systemImage: "ellipsis")
           }
+          .secondaryToolbarTool()
           .accessibilityIdentifier("post-reading-options")
         }
       }
@@ -80,7 +81,7 @@ struct PostReadingPage: View {
         Text("Some saved settings require a newer version of Roost.")
           .font(ReadingStyle.metadata).foregroundStyle(.secondary)
       }
-      Menu {
+      ReadingMenu {
         Picker(
           "Reply order",
           selection: Binding(

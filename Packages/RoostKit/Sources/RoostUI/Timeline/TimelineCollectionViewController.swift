@@ -641,6 +641,7 @@
         modes: input.itemModes,
         hasStickySectionControls: input.sectionControlsContent != nil,
         stickyAfterItemID: input.stickyAfterItemID)
+      measureStickySectionControlsIfNeeded()
       if layoutKeyInvalidated || envLayoutChanged || layoutStructureChanged {
         layout.markNeedsFullRebuild()
       }

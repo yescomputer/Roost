@@ -23,11 +23,25 @@ struct UniformElementTests {
       id: EntryIdentity(query: query, entryID: "who-to-follow"), pinned: false,
       children: [Self.user("a"), Self.user("b"), .init(id: "more", content: .label("More"))],
       occurrences: [])
-    #expect(!row.dividesAccount(before: 0))
-    #expect(row.dividesAccount(before: 1))
+    #expect(!row.dividesRow(before: 0))
+    #expect(row.dividesRow(before: 1))
     // Only between two accounts; anything else in the module keeps the module's spacing.
-    #expect(!row.dividesAccount(before: 2))
-    #expect(!row.dividesAccount(before: 3))
+    #expect(!row.dividesRow(before: 2))
+    #expect(!row.dividesRow(before: 3))
+  }
+
+  @Test func trendsInOneModuleAreDividedLikeRows() {
+    let owner = AccountRef(id: AccountID(userID: "SYNTHETIC-owner"), sessionGeneration: 1)
+    let query = QueryIdentity(account: owner.id, timeline: .explore)
+    let trends = ["One", "Two"].map {
+      TimelineChildRow(
+        id: $0,
+        content: .trend(ExploreTrend(name: $0, context: nil, postCount: nil, target: nil)))
+    }
+    let row = TimelineEntryRow(
+      id: EntryIdentity(query: query, entryID: "trends"), pinned: false,
+      children: trends + [Self.user("a")], occurrences: [])
+    #expect(row.dividesRow(before: 1) && !row.dividesRow(before: 2))
   }
 
   @Test func everyTimelineRootHasNewPostInItsBar() {

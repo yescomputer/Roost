@@ -627,8 +627,10 @@ struct ReadingAvatar: View {
         url: url, diameter: diameter, owner: owner, environment: environment, scale: scale)
       {
         RemoteImage(
-          request: request, loader: images,
-          contentMode: .fill, avatarDiameter: diameter)
+          request: request, loader: images, contentMode: .fill,
+          // A picture that cannot be read is the same person symbol as a missing one, as in the
+          // timeline; it loads again when the network returns or the row reappears.
+          showsRetryControl: false, avatarDiameter: diameter)
       } else {
         Image(systemName: "person.crop.circle.fill").resizable().scaledToFit()
           .foregroundStyle(.secondary)
@@ -806,6 +808,8 @@ private struct OverhangingTarget: ViewModifier {
     // layout keeps only the text, so wrapped lines never overlap their neighbours.
     let inset: CGFloat = dynamicType.isAccessibilitySize ? 0 : 13
     content.frame(minWidth: ReadingStyle.minimumTap, alignment: alignment)
-      .padding(.vertical, inset).contentShape(Rectangle()).padding(.vertical, -inset)
+      .padding(.vertical, inset)
+      .contentShape([.interaction, .accessibility], Rectangle())
+      .padding(.vertical, -inset)
   }
 }

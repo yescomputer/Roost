@@ -184,6 +184,8 @@ public struct UploadFailure: Error, Sendable, Equatable {
   public enum Reason: Sendable, Equatable {
     case invalidRequest, unreadableSource, localStorage, rejected, processingFailed, timedOut
     case processingUnavailable
+    /// The step got no answer from X: the network category that stopped it.
+    case connection(FailureCategory)
   }
   public let stage: UploadStage
   public let reason: Reason
@@ -364,9 +366,7 @@ public struct MediaUploader: Sendable {
       progress?(
         UploadProgress(
           stage: .initializing, transferredBytes: 0, confirmedBytes: 0, totalBytes: totalBytes))
-      let mediaID = try await step(.initializing) {
-        try await commands.initialize(source: facts, owner: request.owner)
-      }
+      let mediaID = try await initialized(facts, owner: request.owner)
       guard !mediaID.isEmpty else {
         throw UploadFailure(stage: .initializing, reason: .rejected)
       }
@@ -558,6 +558,21 @@ public struct MediaUploader: Sendable {
     }
   }
 
+  /// INIT, once more when the peer closed the TLS handshake: the first request then never left
+  /// this device, and a media ID nothing refers to has no effect. No later step is repeated.
+  private func initialized(_ source: MediaUploadSource, owner: AccountRef) async throws -> String {
+    do {
+      return try await step(.initializing) {
+        try await commands.initialize(source: source, owner: owner)
+      }
+    } catch let failure as UploadFailure where failure.reason == .connection(.tlsClosed) {
+      try await clock.sleep(for: .milliseconds(500))
+      return try await step(.initializing) {
+        try await commands.initialize(source: source, owner: owner)
+      }
+    }
+  }
+
   /// Keeps cancellation separate from failures and records the stage an error happened in.
   private func step<Value>(_ stage: UploadStage, _ work: () async throws -> Value) async throws
     -> Value
@@ -576,7 +591,9 @@ public struct MediaUploader: Sendable {
       guard stage != .initializing else { throw UploadFailure(stage: stage, reason: .rejected) }
       throw RefusedMediaID(failure: UploadFailure(stage: stage, reason: .rejected))
     } catch {
-      throw UploadFailure(stage: stage, reason: .rejected)
+      let category = RequestFailure.category(for: error)
+      guard category.isConnection else { throw UploadFailure(stage: stage, reason: .rejected) }
+      throw UploadFailure(stage: stage, reason: .connection(category))
     }
   }
 

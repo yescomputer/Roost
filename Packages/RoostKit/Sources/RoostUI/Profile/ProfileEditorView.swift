@@ -167,7 +167,9 @@ struct ProfileEditorView: View {
       }
       .accessibilityIdentifier("profile-edit-form")
       .scrollDismissesKeyboard(.interactively)
-      .pageStatusBars(edge: .bottom) {
+      // Over the top edge, as other editors' refusals: at the bottom the form's rows showed
+      // through the text.
+      .pageStatusBars(edge: .top) {
         VStack(spacing: 0) {
           if showsStatus {
             PageStatusBarStack {
@@ -191,8 +193,15 @@ struct ProfileEditorView: View {
             .disabled(model.phase == .saving).accessibilityIdentifier("profile-edit-cancel")
         }
         ToolbarItem(placement: .confirmationAction) {
-          Button("Save", role: .confirm) { Task { await model.save() } }
-            .disabled(!model.canSave).accessibilityIdentifier("profile-edit-save")
+          ModalConfirmButton("Save") {
+            Task {
+              await model.save()
+              // Confirmed and stored: the profile behind the sheet already shows it. Anything
+              // still to read or do keeps the sheet open.
+              if model.phase == .saved, model.cacheSaved, !model.hasUnsavedChanges { dismiss() }
+            }
+          }
+          .disabled(!model.canSave).accessibilityIdentifier("profile-edit-save")
         }
       }
       .interactiveDismissDisabled(model.phase == .saving || model.hasUnsavedChanges)

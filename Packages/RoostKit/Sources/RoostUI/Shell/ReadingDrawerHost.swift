@@ -19,6 +19,17 @@ nonisolated package enum ReadingDrawerLayout {
     return width > 0 && offset >= width / 2
   }
 
+  /// How far the drawer is moved while `offset` points of its `width` show. It is laid out
+  /// inside the leading safe area (a phone in landscape), so closed it moves that much further
+  /// to leave the screen.
+  package static func drawerShift(offset: CGFloat, width: CGFloat, leadingInset: CGFloat)
+    -> CGFloat
+  {
+    let inset = max(0, leadingInset)
+    guard width > 0 else { return -inset }
+    return offset - width - inset * (1 - min(1, max(0, offset / width)))
+  }
+
   /// The speed a released drawer carries into its settling spring, as a fraction of the
   /// distance left per second (`ReadingStyle.motion(reduced:velocity:)`): the finger's speed
   /// toward where the drawer settles, none when it was moving away, capped so a release right
@@ -47,6 +58,7 @@ nonisolated package enum ReadingDrawerLayout {
     let content: Content
     let drawer: Drawer
     @State private var containerWidth: CGFloat = 0
+    @State private var leadingInset: CGFloat = 0
     /// How far a finger has moved the drawer from where it rests; nil while none does.
     @State private var drag: CGFloat?
     /// Where the drawer rests. It follows `navigation.drawerPresented` with the motion whoever
@@ -74,6 +86,8 @@ nonisolated package enum ReadingDrawerLayout {
       let offset = min(max((open ? width : 0) + (drag ?? 0), 0), width)
       let progress = width > 0 ? offset / width : 0
       // With Reduce Motion nothing slides: the drawer fades in over the dimmed tabs.
+      let shift = ReadingDrawerLayout.drawerShift(
+        offset: offset, width: width, leadingInset: leadingInset)
       let slide = reduceMotion ? 0 : offset
       ZStack(alignment: .topLeading) {
         content
@@ -121,7 +135,7 @@ nonisolated package enum ReadingDrawerLayout {
                 .frame(width: 1 / max(1, displayScale))
                 .ignoresSafeArea(edges: .vertical)
             }
-            .offset(x: reduceMotion ? 0 : offset - width)
+            .offset(x: reduceMotion ? 0 : shift)
             .opacity(reduceMotion ? progress : 1)
             .simultaneousGesture(closingDrag)
             .allowsHitTesting(presented)
@@ -140,6 +154,11 @@ nonisolated package enum ReadingDrawerLayout {
         $0.size.width
       } action: {
         containerWidth = $0
+      }
+      .onGeometryChange(for: CGFloat.self) {
+        $0.safeAreaInsets.leading
+      } action: {
+        leadingInset = $0
       }
       .task {
         try? await Task.sleep(for: .seconds(1))

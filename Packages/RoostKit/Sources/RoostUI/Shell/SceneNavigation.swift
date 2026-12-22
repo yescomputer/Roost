@@ -127,9 +127,11 @@ public final class SceneNavigation {
 
   /// Follows the pinned timelines currently offered; when the one Home shows is unpinned
   /// elsewhere, Home returns to the home timeline.
-  public func syncPinned(_ ids: [String]) {
+  /// While the pinned timelines are being read they can be missing for a moment; only a
+  /// `settled` answer takes the one shown away.
+  public func syncPinned(_ ids: [String], settled: Bool = true) {
     pinned = Set(ids)
-    if let homePinned, !pinned.contains(homePinned) { self.homePinned = nil }
+    if settled, let homePinned, !pinned.contains(homePinned) { self.homePinned = nil }
   }
 
   public func bind(_ account: AccountRef?) {

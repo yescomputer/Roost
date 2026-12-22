@@ -609,7 +609,9 @@ struct PostTranslationSnapshot: Equatable {
     allowPendingDetection: Bool
   ) -> AutomaticResolution {
     guard displayMode != .original,
-      preferences?.automaticTranslation == true
+      preferences?.automaticTranslation == true,
+      // The account's own posts are in words it chose; Translate stays there for them.
+      post.author?.id.userID != post.owner.id.userID
     else { return .disabled }
     let isReplyScene = post.isTranslationReply(in: focalTranslation)
     let sceneEnabled =

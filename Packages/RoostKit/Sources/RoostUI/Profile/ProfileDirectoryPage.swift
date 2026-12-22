@@ -52,7 +52,7 @@ struct ProfileDirectoryPage: View {
         Text("Following").tag(UserDirectory.following)
         Text("Verified followers").tag(UserDirectory.verified)
         Text("Followers you know").tag(UserDirectory.known)
-      }
+      }.menuItemColors()
     }
   }
   private func query(_ directory: UserDirectory) -> QueryIdentity {

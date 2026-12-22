@@ -59,4 +59,25 @@ struct PostResultNoticeTests {
     let deleted = PostResultNotice(owner: account, tab: .home, kind: .deleted)
     #expect(!deleted.shouldDismissOnNavigation(from: origin, to: pushedOther))
   }
+
+  @Test func aReplyUnderItsPostIsOnlyConfirmed() {
+    let parent = PostIdentity(postID: "parent")
+    func notice(_ target: DraftTarget, shown: AppRoute?) -> PostResultNotice {
+      PostResultNotice(owner: account, tab: .home, target: target, post: post, shown: shown)
+    }
+    // The page of the answered post links to the reply itself.
+    let under = notice(.reply(parent), shown: .post(parent))
+    #expect(under.kind == .reply && under.post == nil)
+    #expect(under.autoDismissDelay(draftsVisible: false, voiceOverRunning: false) == .seconds(5))
+    #expect(notice(.reply(parent), shown: nil).post == post)
+    #expect(notice(.reply(parent), shown: .post(post)).post == post)
+    #expect(notice(.newPost, shown: .post(parent)).post == post)
+  }
+
+  @Test func aReissuedNoticeSaysTheSameAsANewOne() {
+    let first = PostResultNotice(owner: account, tab: .home, kind: .post, post: post)
+    let again = first.reissued()
+    #expect(again.id != first.id)
+    #expect(again.kind == first.kind && again.post == first.post && again.tab == first.tab)
+  }
 }

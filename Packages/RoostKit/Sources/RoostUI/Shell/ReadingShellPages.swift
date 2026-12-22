@@ -11,7 +11,6 @@
     private enum Segment: String, Hashable, CaseIterable { case latest, top, media }
     private struct SectionsToken: Hashable {
       let selected: Segment
-      let canWrite: Bool
     }
     private struct BorrowedHeaderToken: Hashable {
       let account: AccountRef
@@ -23,7 +22,9 @@
     let reading: ReadingServices
     @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.timelinePageVisible) private var active
-    @State private var showingMedia = false
+    /// The segment chosen on this page. Until one is, the account's default order shows; the
+    /// choice stays here, so looking at one community's Top changes no other community.
+    @State private var chosen: Segment?
     @State private var visited: Set<Segment> = []
     @State private var latestModel = TimelinePageModel()
     @State private var topModel = TimelinePageModel()
@@ -35,11 +36,9 @@
     }
 
     private var selectedSegment: Segment {
-      if showingMedia { return .media }
+      if let chosen { return chosen }
       return reading.preferences.communitySort(for: account) == .top ? .top : .latest
     }
-
-    private static let media = "media"
 
     var body: some View {
       Group {
@@ -61,10 +60,12 @@
             keyboardSelection.select(query(for: selectedSegment), owner: account)
           }
           .onChange(of: account) {
+            chosen = nil
             visited = [selectedSegment]
             keyboardSelection.select(query(for: selectedSegment), owner: account)
           }
           .onChange(of: community) {
+            chosen = nil
             visited = [selectedSegment]
             keyboardSelection.select(query(for: selectedSegment), owner: account)
           }
@@ -76,9 +77,7 @@
       // profile's and a list's do, and switches to the community name once the header scrolls out.
       .entityNavigationTitle("Community")
       .onChange(of: reading.communityUpdates.version(community: community, owner: account)) {
-        showingMedia = false
-        reading.preferences.set(
-          .communitySort, value: CommunityTimelineSort.latest.rawValue, owner: account)
+        chosen = .latest
       }
     }
 
@@ -90,7 +89,6 @@
       case .media: model = mediaModel
       }
       let fallbackTitleModel = latestModel.facts.entityTitle != nil ? latestModel : topModel
-      let canWrite = reading.preferences.canWrite(.communitySort, owner: account)
       return TimelinePageView(
         query: query(for: segment), account: account, reader: reading.reader,
         images: reading.images, environment: reading.network.environment, seen: reading.seen,
@@ -102,7 +100,7 @@
           images: reading.images, environment: reading.network.environment)
       }
       .fallbackEntityTitle(from: fallbackTitleModel)
-      .sectionControls(id: SectionsToken(selected: selectedSegment, canWrite: canWrite)) {
+      .sectionControls(id: SectionsToken(selected: selectedSegment)) {
         sections
       }
       .profileMediaGrid(segment == .media && !dynamicType.isAccessibilitySize)
@@ -126,23 +124,13 @@
     private var sections: some View {
       Picker(
         "Sort",
-        selection: Binding(
-          get: {
-            showingMedia ? Self.media : reading.preferences.communitySort(for: account).rawValue
-          },
-          set: { value in
-            showingMedia = value == Self.media
-            if value != Self.media {
-              reading.preferences.set(.communitySort, value: value, owner: account)
-            }
-          })
+        selection: Binding(get: { selectedSegment }, set: { chosen = $0 })
       ) {
-        Text("Latest").tag(CommunityTimelineSort.latest.rawValue)
-        Text("Top").tag(CommunityTimelineSort.top.rawValue)
-        Text("Media").tag(Self.media)
+        Text("Latest").tag(Segment.latest)
+        Text("Top").tag(Segment.top)
+        Text("Media").tag(Segment.media)
       }
       .categoryPickerStyle()
-      .disabled(!reading.preferences.canWrite(.communitySort, owner: account))
       .accessibilityIdentifier("community-sections")
     }
   }

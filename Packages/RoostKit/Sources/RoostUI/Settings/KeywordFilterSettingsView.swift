@@ -69,7 +69,7 @@ struct KeywordFilterSettingsView: View {
     .savingStatus(saving)
     .toolbar {
       ToolbarItem(placement: .confirmationAction) {
-        Button("Save", role: .confirm) {
+        ModalConfirmButton("Save") {
           saving = true
           let draft = text
           Task { @MainActor in

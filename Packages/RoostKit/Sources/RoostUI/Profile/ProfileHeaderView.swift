@@ -221,7 +221,8 @@ struct ProfileHeaderView: View {
 
   private var identity: some View {
     VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
-      EntityName(name: user.name, identifier: "profile-name")
+      EntityName(
+        name: user.name, verified: user.verified == true, identifier: "profile-name")
       if let username = user.username {
         Text("@\(username)").font(.subheadline).foregroundStyle(.secondary)
       }

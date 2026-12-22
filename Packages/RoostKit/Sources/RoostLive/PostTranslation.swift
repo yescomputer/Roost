@@ -174,7 +174,7 @@ public struct LivePostTranslator: PostTranslating {
         guard envelope.error.transportStatus == 200, envelope.error.serviceErrors.isEmpty,
           let data = envelope.data?.objectValue,
           data["id_str"]?.stringValue == request.post.postID,
-          let text = data["translation"]?.stringValue,
+          let text = data["translation"]?.stringValue.map(SourceHTML.decodeEntitiesOnce),
           !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { throw TranslationDecodeError.unreadable }
         characters.withLock { $0 = text.count }

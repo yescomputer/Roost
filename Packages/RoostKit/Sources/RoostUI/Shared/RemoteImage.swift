@@ -67,7 +67,10 @@ public struct RemoteImage: View {
       } else {
         Rectangle().fill(ReadingStyle.placeholderFill)
           .overlay {
-            if phase == .failed {
+            if phase == .failed, avatarDiameter != nil {
+              Image(systemName: "person.crop.circle.fill").resizable().scaledToFit()
+                .foregroundStyle(.secondary)
+            } else if phase == .failed {
               Image(systemName: "photo").font(.system(ReadingStyle.placeholderSymbolStyle))
                 .foregroundStyle(.secondary)
             }

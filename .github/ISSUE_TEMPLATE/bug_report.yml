@@ -35,7 +35,7 @@ body:
     id: version
     attributes:
       label: Roost version & install method / 版本与安装方式
-      placeholder: e.g. V1.0.0 (1) via SideStore / Xcode build
+      placeholder: e.g. 1.6.0 (11) via SideStore / Xcode build
     validations:
       required: true
   - type: input
@@ -45,6 +45,24 @@ body:
       placeholder: e.g. iOS 26.2, iPhone 16 Pro
     validations:
       required: true
+  - type: textarea
+    id: crash_log
+    attributes:
+      label: Crash log, if Roost quit unexpectedly / 崩溃日志（闪退时）
+      description: |
+        In iOS Settings, open Privacy & Security › Analytics & Improvements › Analytics Data, choose the latest entry that starts with `Roost`, and save it to Files. GitHub does not accept `.ips` files: touch and hold the log in Files, choose Compress, and drop the `.zip` here. Crash logs are not redacted by Roost and include your device model; check them first.
+        在系统“设置 › 隐私与安全性 › 分析与改进 › 分析数据”中选择以 `Roost` 开头的最新一项，存储到“文件”。GitHub 不接受 `.ips` 文件：请在“文件”中长按日志，选择“压缩”，再把 `.zip` 拖到这里。崩溃日志未经 Roost 脱敏，含设备型号，请先检查。
+    validations:
+      required: false
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics, for any other problem / 诊断文件（其他问题）
+      description: |
+        In Roost, open Settings › Diagnostics soon after the problem and before quitting Roost, tap the export button, read what it contains, then share it to Files and drop the `.zip` here. It is redacted and leaves out accounts and post content.
+        问题出现后，先不要退出 Roost，尽快打开 Roost 的“设置 › 诊断”，点按导出按钮，查看内容后存储到“文件”，再把 `.zip` 拖到这里。文件已脱敏，不含账号与帖子内容。
+    validations:
+      required: false
   - type: checkboxes
     id: safety
     attributes:

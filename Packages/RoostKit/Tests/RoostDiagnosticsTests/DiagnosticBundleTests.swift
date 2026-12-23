@@ -116,6 +116,14 @@ struct DiagnosticBundleTests {
     #expect(!FileManager.default.fileExists(atPath: root.path))
   }
 
+  @Test func aLongEntryIsCutAtAWholeLineForReading() {
+    let data = Data("first\n第二行\nthird".utf8)
+    let cut = DiagnosticExportEntry(name: .metrics, data: data, limit: 9)
+    #expect(cut.lines == ["first"] && cut.truncated && cut.byteCount == data.count)
+    let whole = DiagnosticExportEntry(name: .metrics, data: data, limit: data.count)
+    #expect(whole.lines == ["first", "第二行", "third"] && !whole.truncated)
+  }
+
   @Test(arguments: [false, true])
   func nativeZIPContainsTheRedactedBundleAndActiveSharesKeepTheirFiles(hasMetrics: Bool)
     async throws
@@ -154,6 +162,11 @@ struct DiagnosticBundleTests {
       for file in files {
         let data = try Data(contentsOf: file)
         let text = String(decoding: data, as: UTF8.self)
+        // What the review page shows is what the archive holds.
+        let entry = try #require(
+          first.entries.first { $0.name.rawValue == file.lastPathComponent })
+        #expect(entry.lines.joined(separator: "\n") == text)
+        #expect(entry.byteCount == data.count && !entry.truncated)
         #expect(!text.contains("PRIVATE-BODY") && !text.contains("12345"))
         let value = try JSONDecoder().decode(JSONValue.self, from: data)
         if file.lastPathComponent == "events.json" {

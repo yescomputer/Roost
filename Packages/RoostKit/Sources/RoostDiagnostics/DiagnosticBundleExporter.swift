@@ -54,9 +54,37 @@ public struct DiagnosticSystemInfo: Codable, Sendable {
   }
 }
 
+/// One file of the archive as it was written, for reading before the archive is shared.
+public struct DiagnosticExportEntry: Identifiable, Sendable {
+  public enum Name: String, CaseIterable, Sendable {
+    case system = "system.json"
+    case events = "events.json"
+    case metrics = "metrics.json"
+  }
+  /// A long report is cut for reading only; the archive always holds the whole file.
+  package static let readableLimit = 256 * 1_024
+  public let name: Name
+  public let byteCount: Int
+  public let lines: [String]
+  public let truncated: Bool
+  public var id: Name { name }
+
+  package init(name: Name, data: Data, limit: Int = DiagnosticExportEntry.readableLimit) {
+    self.name = name
+    byteCount = data.count
+    truncated = data.count > limit
+    var readable = data.prefix(limit)
+    // End on a whole line, so the cut never splits a value or a character.
+    if truncated, let end = readable.lastIndex(of: 0x0A) { readable = readable[..<end] }
+    lines = String(decoding: readable, as: UTF8.self)
+      .split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+  }
+}
+
 public struct DiagnosticExportFile: Identifiable, Sendable {
   public let id: UUID
   public let url: URL
+  public let entries: [DiagnosticExportEntry]
   public let omittedReports: Int
   public let logsAvailable: Bool
 }
@@ -105,11 +133,17 @@ public actor DiagnosticBundleExporter {
     do {
       let encoder = JSONEncoder()
       encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
-      try write(encoder.encode(info), to: staging.appendingPathComponent("system.json"))
-      try write(encoder.encode(logReport), to: staging.appendingPathComponent("events.json"))
-      try write(
-        metrics?.data ?? Data(#"{"formatVersion":1,"reports":[],"omittedReports":0}"#.utf8),
-        to: staging.appendingPathComponent("metrics.json"))
+      let contents: [(name: DiagnosticExportEntry.Name, data: Data)] = [
+        (.system, try encoder.encode(info)),
+        (.events, try encoder.encode(logReport)),
+        (
+          .metrics,
+          metrics?.data ?? Data(#"{"formatVersion":1,"reports":[],"omittedReports":0}"#.utf8)
+        ),
+      ]
+      for (name, data) in contents {
+        try write(data, to: staging.appendingPathComponent(name.rawValue))
+      }
       let coordinator = NSFileCoordinator(filePresenter: nil)
       var coordinationError: NSError?
       let result = ZipCopyResult()
@@ -134,7 +168,9 @@ public actor DiagnosticBundleExporter {
       try Task.checkCancellation()
       active.insert(id)
       return DiagnosticExportFile(
-        id: id, url: output, omittedReports: metrics?.omittedCount ?? 0,
+        id: id, url: output,
+        entries: contents.map { DiagnosticExportEntry(name: $0.name, data: $0.data) },
+        omittedReports: metrics?.omittedCount ?? 0,
         logsAvailable: logReport.available)
     } catch {
       try? manager.removeItem(at: output)

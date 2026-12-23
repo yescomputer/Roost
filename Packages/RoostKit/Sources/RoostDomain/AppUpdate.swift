@@ -122,7 +122,15 @@ public nonisolated enum AppUpdateMetadata {
   public static let repositoryOwner = "yescomputer"
   public static let repositoryName = "Roost"
   public static let repositoryURL = URL(string: "https://github.com/yescomputer/Roost")!
-  public static let issuesURL = URL(string: "https://github.com/yescomputer/Roost/issues")!
+  /// The bug form with its `version` and `os` fields filled in; the names are the field ids in
+  /// `.github/ISSUE_TEMPLATE/bug_report.yml`.
+  public static func bugReportURL(version: String, system: String) -> URL {
+    repositoryURL.appending(path: "issues/new").appending(queryItems: [
+      URLQueryItem(name: "template", value: "bug_report.yml"),
+      URLQueryItem(name: "version", value: version),
+      URLQueryItem(name: "os", value: system),
+    ])
+  }
 
   public static func currentVersion(from bundle: Bundle = .main) -> String {
     let raw = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String

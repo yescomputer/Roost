@@ -2577,6 +2577,22 @@
         }
       }
     },
+    "Attach the crash log too. In the system’s Settings, open Privacy & Security › Analytics & Improvements › Analytics Data, choose the latest entry that starts with “Roost”, and save it to Files.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attach the crash log too. In the system’s Settings, open Privacy & Security › Analytics & Improvements › Analytics Data, choose the latest entry that starts with “Roost”, and save it to Files."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请一并附上崩溃日志：在系统“设置”中打开“隐私与安全性 › 分析与改进 › 分析数据”，选择以“Roost”开头的最新一项，存储到“文件”。"
+          }
+        }
+      }
+    },
     "Attachment": {
       "localizations": {
         "en": {
@@ -5473,6 +5489,22 @@
         }
       }
     },
+    "Continue on GitHub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue on GitHub"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前往 GitHub 继续"
+          }
+        }
+      }
+    },
     "Conversation": {
       "localizations": {
         "en": {
@@ -7213,6 +7245,22 @@
         }
       }
     },
+    "Device and version": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Device and version"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备与版本"
+          }
+        }
+      }
+    },
     "Device authentication is required to export diagnostics.": {
       "localizations": {
         "en": {
@@ -8505,6 +8553,22 @@
         }
       }
     },
+    "Export diagnostics first, save the file, then attach it to the form.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export diagnostics first, save the file, then attach it to the form."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先导出诊断并存储文件，再附到表单中。"
+          }
+        }
+      }
+    },
     "Export settings": {
       "localizations": {
         "en": {
@@ -9577,6 +9641,22 @@
         }
       }
     },
+    "GitHub doesn’t accept .ips files. In Files, touch and hold the log, choose Compress, and attach the .zip file.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub doesn’t accept .ips files. In Files, touch and hold the log, choose Compress, and attach the .zip file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub 不接受 .ips 文件。请在“文件”中长按这份日志，选择“压缩”，再附上 .zip 文件。"
+          }
+        }
+      }
+    },
     "GitHub is limiting requests right now. Try again later.": {
       "localizations": {
         "en": {
@@ -10265,6 +10345,22 @@
         }
       }
     },
+    "If Roost quit unexpectedly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If Roost quit unexpectedly"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "如果 Roost 闪退"
+          }
+        }
+      }
+    },
     "If the sign-in page stays empty or shows an error, reload it.": {
       "localizations": {
         "en": {
@@ -10469,6 +10565,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "推理区域（可选）"
+          }
+        }
+      }
+    },
+    "Issues are public. Crash logs aren’t redacted by Roost, so check them before you attach them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issues are public. Crash logs aren’t redacted by Roost, so check them before you attach them."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Issue 是公开的。崩溃日志未经 Roost 脱敏，附上前请先检查。"
           }
         }
       }
@@ -15605,6 +15717,22 @@
         }
       }
     },
+    "Only the beginning is shown here. The export includes the whole file.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the beginning is shown here. The export includes the whole file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这里只显示开头部分，导出包包含完整文件。"
+          }
+        }
+      }
+    },
     "Only the copy on this device is removed. Nothing changes on X.": {
       "localizations": {
         "en": {
@@ -19554,6 +19682,22 @@
         }
       }
     },
+    "Redacted system reports": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redacted system reports"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "脱敏后的系统报告"
+          }
+        }
+      }
+    },
     "Refresh": {
       "localizations": {
         "en": {
@@ -21410,6 +21554,22 @@
         }
       }
     },
+    "Review diagnostics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review diagnostics"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看诊断内容"
+          }
+        }
+      }
+    },
     "Review settings changes": {
       "localizations": {
         "en": {
@@ -21586,6 +21746,22 @@
         }
       }
     },
+    "Roost fills these in on GitHub’s form. You can change them before you submit.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost fills these in on GitHub’s form. You can change them before you submit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost 会把这些信息填入 GitHub 表单，提交前你可以修改。"
+          }
+        }
+      }
+    },
     "Roost isn't allowed to add to Photos. You can allow it in Settings.": {
       "localizations": {
         "en": {
@@ -21694,6 +21870,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "最多提前翻译下方 5 条帖子或回复及其引用帖，或 3 段文章正文。即使你没有读到这些内容，云端服务也可能收费。"
+          }
+        }
+      }
+    },
+    "Roost version": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost version"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roost 版本"
           }
         }
       }
@@ -25358,6 +25550,22 @@
         }
       }
     },
+    "System and device": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System and device"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统与设备"
+          }
+        }
+      }
+    },
     "Tag people": {
       "localizations": {
         "en": {
@@ -27850,6 +28058,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法添加这张照片。请选择单张 PNG、JPEG、HEIC 或 HEIF 静态照片，不支持动图。"
+          }
+        }
+      }
+    },
+    "This is everything in the export. Nothing leaves this device until you share it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is everything in the export. Nothing leaves this device until you share it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "以上就是导出的全部内容。在你分享之前，内容不会离开这台设备。"
           }
         }
       }
@@ -32862,6 +33086,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "是"
+          }
+        }
+      }
+    },
+    "You can read everything in the export before you share it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can read everything in the export before you share it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享前可以查看导出的全部内容。"
           }
         }
       }

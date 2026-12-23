@@ -52,7 +52,8 @@ Roost 默认按账号在本机保存最近搜索。你可以在“设置 → 时
 ## 4. Diagnostics & MetricKit / 本机诊断数据
 
 - Roost subscribes to Apple's on-device `MetricKit` summaries and local structured logs (`OSLog`) strictly on your device to help debug performance or crash issues.
-- **Nothing is uploaded automatically.** Exporting a diagnostic bundle requires explicit user action and device authentication (Face ID / Touch ID / passcode), and automatically strips account identifiers, device names, and credentials.
+- **Nothing is uploaded automatically.** Exporting a diagnostic bundle requires explicit user action and device authentication (Face ID / Touch ID / passcode), and automatically strips account identifiers, device names, and credentials. You can read everything in the bundle before you share it.
+- **Reporting an issue** opens GitHub's form in your browser with Roost's version, the system version and the device model (such as `iPhone17,1`) in the link. Nothing else is filled in, and nothing is posted until you submit the form.
 
 ## 5. Questions / 反馈
 

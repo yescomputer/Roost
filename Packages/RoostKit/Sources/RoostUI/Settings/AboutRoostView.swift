@@ -22,15 +22,22 @@ struct AboutRoostView: View {
         readingPreferenceToggle(key: .checkUpdatesOnLaunch, preferences: preferences)
       }
       Section {
-        linkRow("Source code", url: updates.sourceCodeURL, identifier: "about-source-code")
-        linkRow("Report an issue", url: updates.issuesURL, identifier: "about-report-issue")
+        ExternalLinkRow(title: "Source code", url: updates.sourceCodeURL)
+          .accessibilityIdentifier("about-source-code")
+        NavigationLink {
+          ReportIssueView(updates: updates)
+        } label: {
+          Text("Report an issue").foregroundStyle(.primary)
+        }
+        .accessibilityIdentifier("about-report-issue")
         NavigationLink {
           OpenSourceLicensesView()
         } label: {
           Text("Open-source licenses").foregroundStyle(.primary)
         }
         .accessibilityIdentifier("about-open-source-licenses")
-        // Diagnostics has its one entry on the Settings page, beside About Roost.
+        // Diagnostics stays on the Settings page, beside About Roost; reporting an issue also
+        // leads there, since that is when an export is needed.
       }
     }
     .navigationTitle("About Roost")
@@ -85,21 +92,6 @@ struct AboutRoostView: View {
     }
   }
 
-  private func linkRow(_ title: LocalizedStringKey, url: URL, identifier: String) -> some View {
-    Button {
-      openURL(url)
-    } label: {
-      HStack(spacing: ReadingStyle.columnSpacing) {
-        Text(title).foregroundStyle(.primary)
-        Spacer(minLength: ReadingStyle.columnSpacing)
-        Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold))
-          .foregroundStyle(.secondary)
-      }
-      .contentShape(Rectangle())
-    }
-    .accessibilityIdentifier(identifier)
-  }
-
   /// A finished check names how it went; a release or its absence is news, not a status.
   private var updateTone: NoticeTone? {
     switch updates.lastOutcome {
@@ -124,6 +116,26 @@ struct AboutRoostView: View {
       return "Could not check for updates. Try again later."
     case .failed(.cancelled):
       return nil
+    }
+  }
+}
+
+/// A settings row that leaves Roost for a web page.
+struct ExternalLinkRow: View {
+  let title: LocalizedStringKey
+  let url: URL
+  @Environment(\.openURL) private var openURL
+  var body: some View {
+    Button {
+      openURL(url)
+    } label: {
+      HStack(spacing: ReadingStyle.columnSpacing) {
+        Text(title).foregroundStyle(.primary)
+        Spacer(minLength: ReadingStyle.columnSpacing)
+        Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold))
+          .foregroundStyle(.secondary)
+      }
+      .contentShape(Rectangle())
     }
   }
 }

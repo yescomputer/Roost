@@ -12,7 +12,7 @@ struct DiagnosticReportsView: View {
   @State private var loadFailed = false
   @State private var exportFailed = false
   @State private var exportRequest: UUID?
-  @State private var sharing: DiagnosticExportFile?
+  @State private var reviewing: DiagnosticExportFile?
   @State private var prepared: DiagnosticExportFile?
   @State private var authenticationFailed = false
   @State private var omittedReports = 0
@@ -91,9 +91,12 @@ struct DiagnosticReportsView: View {
             StatusRow(tone: .failure, Text("Diagnostics could not be exported. Please try again."))
           }
         } footer: {
-          Text(
-            "Exports include redacted metrics, controlled app events, and device and version information. Unreadable or oversized reports are omitted."
-          )
+          SettingsFooterLines {
+            Text(
+              "Exports include redacted metrics, controlled app events, and device and version information. Unreadable or oversized reports are omitted."
+            )
+            Text("You can read everything in the export before you share it.")
+          }
         }
       }
       // The page's own state, last.
@@ -140,15 +143,15 @@ struct DiagnosticReportsView: View {
         logsUnavailable = !file.logsAvailable
         exportFailed = false
         authenticationFailed = false
-        sharing = file
+        reviewing = file
       } catch DiagnosticExportFailure.cancelled {
         // Cancelling authentication does not create or share a bundle.
       } catch DiagnosticExportFailure.authenticationUnavailable {
         if !Task.isCancelled { authenticationFailed = true }
       } catch { if !Task.isCancelled { exportFailed = true } }
     }
-    .sheet(item: $sharing, onDismiss: discardExport) { file in
-      DiagnosticShareSheet(url: file.url) { sharing = nil }
+    .sheet(item: $reviewing, onDismiss: discardExport) { file in
+      DiagnosticExportReview(file: file) { reviewing = nil }
     }
     .onDisappear { exportRequest = nil }
     .onChange(of: scenePhase) { if scenePhase == .background { exportRequest = nil } }
@@ -322,30 +325,79 @@ private struct DiagnosticSummaryList: View {
   }
 }
 
-#if canImport(UIKit)
-  import UIKit
-
-  private struct DiagnosticShareSheet: UIViewControllerRepresentable {
-    let url: URL
-    let finished: @MainActor @Sendable () -> Void
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-      let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-      controller.completionWithItemsHandler = { _, _, _, _ in
-        Task { @MainActor in finished() }
+/// Everything the exported archive holds, readable before it goes anywhere.
+private struct DiagnosticExportReview: View {
+  let file: DiagnosticExportFile
+  let close: () -> Void
+  var body: some View {
+    NavigationStack {
+      ReadingList {
+        Section {
+          ForEach(file.entries) { entry in
+            NavigationLink {
+              DiagnosticEntryText(entry: entry)
+            } label: {
+              VStack(alignment: .leading, spacing: ReadingStyle.lineGap) {
+                Text(summary(entry.name))
+                Text(
+                  verbatim: entry.name.rawValue + " · "
+                    + Int64(entry.byteCount).formatted(.byteCount(style: .file))
+                )
+                .font(.footnote).foregroundStyle(.secondary)
+              }
+            }
+            .accessibilityIdentifier("diagnostic-export-" + entry.name.rawValue)
+          }
+        } footer: {
+          Text("This is everything in the export. Nothing leaves this device until you share it.")
+        }
       }
-      return controller
+      .navigationTitle("Review diagnostics")
+      #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+      #endif
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { ModalCloseButton(action: close) }
+        ToolbarItem(placement: .primaryAction) {
+          ShareLink("Share diagnostics", item: file.url)
+            .secondaryToolbarTool()
+            .accessibilityIdentifier("share-diagnostics")
+        }
+      }
     }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+    .accessibilityIdentifier("diagnostic-export-review")
   }
-#else
-  private struct DiagnosticShareSheet: View {
-    let url: URL
-    let finished: @MainActor @Sendable () -> Void
-    var body: some View {
-      VStack {
-        ShareLink("Share diagnostics", item: url)
-        Button("Done", action: finished)
-      }.padding(ReadingStyle.pageInset)
+  private func summary(_ name: DiagnosticExportEntry.Name) -> LocalizedStringKey {
+    switch name {
+    case .system: "Device and version"
+    case .events: "Recent app events"
+    case .metrics: "Redacted system reports"
     }
   }
-#endif
+}
+
+private struct DiagnosticEntryText: View {
+  let entry: DiagnosticExportEntry
+  var body: some View {
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: 0) {
+        ForEach(entry.lines.enumerated(), id: \.offset) { _, line in
+          Text(verbatim: line).font(.caption.monospaced())
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        if entry.truncated {
+          Text("Only the beginning is shown here. The export includes the whole file.")
+            .font(.footnote).foregroundStyle(.secondary)
+            .padding(.top, ReadingStyle.columnSpacing)
+        }
+      }
+      .padding(ReadingStyle.pageInset)
+    }
+    .modifier(ReadingPageBackground())
+    .navigationTitle(Text(verbatim: entry.name.rawValue))
+    #if os(iOS)
+      .navigationBarTitleDisplayMode(.inline)
+    #endif
+    .accessibilityIdentifier("diagnostic-export-text")
+  }
+}

@@ -62,6 +62,27 @@ struct DetailPolishTests {
     #expect(model.versionDescription == "Version 1.2.2 (6)")
     let unbuilt = AppUpdateModel(checker: NoUpdates(), currentVersion: "1.2.2", buildNumber: nil)
     #expect(unbuilt.versionDescription == "Version 1.2.2")
+    #expect(model.reportedVersion == "1.2.2 (6)" && unbuilt.reportedVersion == "1.2.2")
+  }
+
+  /// The prefilled fields only reach the form while their names match its field ids.
+  @Test func aBugReportOpensTheFormWithItsOwnFieldsFilledIn() throws {
+    let url = AppUpdateMetadata.bugReportURL(version: "1.2.2 (6)", system: "iOS 26.2, iPhone17,1")
+    let parts = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+    #expect(parts.host == "github.com" && parts.path == "/yescomputer/Roost/issues/new")
+    let items = Dictionary(
+      uniqueKeysWithValues: (parts.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+    #expect(
+      items == [
+        "template": "bug_report.yml", "version": "1.2.2 (6)", "os": "iOS 26.2, iPhone17,1",
+      ])
+    #if os(macOS)
+      var root = URL(filePath: #filePath)
+      for _ in 0..<5 { root.deleteLastPathComponent() }
+      let form = try String(
+        contentsOf: root.appending(path: ".github/ISSUE_TEMPLATE/bug_report.yml"), encoding: .utf8)
+      for field in ["version", "os"] { #expect(form.contains("    id: \(field)\n")) }
+    #endif
   }
 
   @Test func listsAndCommunitiesAreRoundedSquares() {

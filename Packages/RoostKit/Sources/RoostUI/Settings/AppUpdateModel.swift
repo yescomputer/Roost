@@ -12,7 +12,6 @@ public final class AppUpdateModel {
   public let currentVersion: String
   public let buildNumber: String?
   public let sourceCodeURL: URL
-  public let issuesURL: URL
 
   @ObservationIgnored private let checker: any AppUpdateChecking
 
@@ -20,14 +19,19 @@ public final class AppUpdateModel {
     checker: any AppUpdateChecking,
     currentVersion: String = AppUpdateMetadata.currentVersion(),
     buildNumber: String? = AppUpdateMetadata.currentBuild(),
-    sourceCodeURL: URL = AppUpdateMetadata.repositoryURL,
-    issuesURL: URL = AppUpdateMetadata.issuesURL
+    sourceCodeURL: URL = AppUpdateMetadata.repositoryURL
   ) {
     self.checker = checker
     self.currentVersion = currentVersion
     self.buildNumber = buildNumber
     self.sourceCodeURL = sourceCodeURL
-    self.issuesURL = issuesURL
+  }
+
+  /// "1.2.2 (6)", the same in every language, for a bug report.
+  public var reportedVersion: String {
+    let version = AppVersion(currentVersion)?.raw ?? currentVersion
+    guard let buildNumber, !buildNumber.isEmpty else { return version }
+    return "\(version) (\(buildNumber))"
   }
 
   /// "Version 1.2.2 (6)", as iOS writes an app's version and build in Settings and the App Store.

@@ -101,6 +101,7 @@
           itemID: itemID,
           allowsAutoplay: autoplayAllowed,
           isCarouselCurrent: isCarouselCurrent,
+          isLooping: cfg.media.kind == .animatedGIF,
           isPaused: model.isPausedByUser)
         return
       }
@@ -122,6 +123,7 @@
         itemID: itemID,
         allowsAutoplay: autoplayAllowed,
         isCarouselCurrent: isCarouselCurrent,
+        isLooping: cfg.media.kind == .animatedGIF,
         isManual: model.isManualRequest,
         manualSequence: 0,
         isPaused: model.isPausedByUser,
@@ -159,6 +161,7 @@
         itemID: cfg.itemID,
         allowsAutoplay: allowsAutoplay(for: cfg),
         isCarouselCurrent: cfg.isCarouselCurrent,
+        isLooping: cfg.media.kind == .animatedGIF,
         isPaused: model.isPausedByUser)
     }
 

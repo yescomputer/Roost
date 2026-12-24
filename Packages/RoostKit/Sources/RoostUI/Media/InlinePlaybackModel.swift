@@ -6,8 +6,8 @@ import RoostDomain
 import RoostIdentity
 import RoostMedia
 
-/// One inline player per scene. A newly claimed tile stops and releases the previous one;
-/// selection is driven by the active reading list controller rather than per-tile nomination.
+/// One video per scene, with the silent GIFs on screen beside it. A newly claimed video stops and
+/// releases the previous one, and a player that covers the page also stops the GIFs; selection is driven by the active reading list controller rather than per-tile nomination.
 @MainActor @Observable final class InlinePlaybackPool {
   #if DEBUG
     @ObservationIgnored var debugProbeSink = DebugProbeSink()
@@ -43,8 +43,27 @@ import RoostMedia
     }
   }
 
+  enum Claim {
+    /// The gallery or a Space: stops everything else.
+    case exclusive
+    /// An inline video: stops the previous video or exclusive player, not the GIFs.
+    case video
+    /// An inline GIF: silent, so it stops nothing.
+    case looping
+  }
+
   private var current: (id: UUID, stop: @MainActor () -> Void)?
-  func claim(_ id: UUID, stop: @escaping @MainActor () -> Void) {
+  private var looping: [UUID: @MainActor () -> Void] = [:]
+  func claim(_ id: UUID, as claim: Claim = .exclusive, stop: @escaping @MainActor () -> Void) {
+    if claim == .looping {
+      looping[id] = stop
+      return
+    }
+    if claim == .exclusive {
+      let previous = looping
+      looping = [:]
+      for (loopingID, stop) in previous where loopingID != id { stop() }
+    }
     if current?.id != id {
       let previous = current
       current = nil
@@ -52,7 +71,10 @@ import RoostMedia
     }
     current = (id, stop)
   }
-  func release(_ id: UUID) { if current?.id == id { current = nil } }
+  func release(_ id: UUID) {
+    looping[id] = nil
+    if current?.id == id { current = nil }
+  }
 }
 
 @MainActor protocol InlinePlaybackSession: AnyObject {
@@ -409,7 +431,7 @@ extension InlinePlaybackSession {
         return
       }
       self.pool = pool
-      pool.claim(id) { [weak self] in
+      pool.claim(id, as: media.kind == .animatedGIF ? .looping : .video) { [weak self] in
         self?.onPoolEvicted?()
         self?.stop()
       }

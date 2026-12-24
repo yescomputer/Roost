@@ -129,7 +129,8 @@ struct InlineMediaTile<Preview: View>: View {
               model: playback,
               itemID: hostedItemID,
               allowsAutoplay: allowsAutoplay,
-              isCarouselCurrent: isCarouselCurrent)
+              isCarouselCurrent: isCarouselCurrent,
+              isLooping: media.kind == .animatedGIF)
           }
         }
       #endif
@@ -243,6 +244,7 @@ struct InlineMediaTile<Preview: View>: View {
     let itemID: TimelineListItemID?
     let allowsAutoplay: Bool
     let isCarouselCurrent: Bool
+    let isLooping: Bool
 
     func makeCoordinator() -> Registration { Registration() }
 
@@ -257,7 +259,8 @@ struct InlineMediaTile<Preview: View>: View {
         model: model,
         itemID: itemID,
         allowsAutoplay: allowsAutoplay,
-        isCarouselCurrent: isCarouselCurrent)
+        isCarouselCurrent: isCarouselCurrent,
+        isLooping: isLooping)
       return view
     }
 
@@ -268,7 +271,8 @@ struct InlineMediaTile<Preview: View>: View {
         model: model,
         itemID: itemID,
         allowsAutoplay: allowsAutoplay,
-        isCarouselCurrent: isCarouselCurrent)
+        isCarouselCurrent: isCarouselCurrent,
+        isLooping: isLooping)
     }
 
     static func dismantleUIView(_ view: AnchorView, coordinator: Registration) {
@@ -287,7 +291,8 @@ struct InlineMediaTile<Preview: View>: View {
         model: InlinePlaybackModel,
         itemID: TimelineListItemID?,
         allowsAutoplay: Bool,
-        isCarouselCurrent: Bool
+        isCarouselCurrent: Bool,
+        isLooping: Bool
       ) {
         detach()
         activeCoordinator = coordinator
@@ -306,6 +311,7 @@ struct InlineMediaTile<Preview: View>: View {
           itemID: itemID,
           allowsAutoplay: allowsAutoplay,
           isCarouselCurrent: isCarouselCurrent,
+          isLooping: isLooping,
           isManual: model.isManualRequest,
           manualSequence: 0,
           isPaused: model.isPausedByUser,
@@ -341,7 +347,8 @@ struct InlineMediaTile<Preview: View>: View {
         model: InlinePlaybackModel,
         itemID: TimelineListItemID?,
         allowsAutoplay: Bool,
-        isCarouselCurrent: Bool
+        isCarouselCurrent: Bool,
+        isLooping: Bool
       ) {
         if activeCoordinator !== coordinator || registeredID != model.id
           || !coordinator.isRegistered(id: model.id)
@@ -352,7 +359,8 @@ struct InlineMediaTile<Preview: View>: View {
             model: model,
             itemID: itemID,
             allowsAutoplay: allowsAutoplay,
-            isCarouselCurrent: isCarouselCurrent)
+            isCarouselCurrent: isCarouselCurrent,
+            isLooping: isLooping)
           return
         }
         coordinator.updateMetadata(
@@ -360,6 +368,7 @@ struct InlineMediaTile<Preview: View>: View {
           itemID: itemID,
           allowsAutoplay: allowsAutoplay,
           isCarouselCurrent: isCarouselCurrent,
+          isLooping: isLooping,
           isPaused: model.isPausedByUser)
       }
 

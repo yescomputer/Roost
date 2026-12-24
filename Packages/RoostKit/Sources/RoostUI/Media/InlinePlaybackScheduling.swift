@@ -21,6 +21,9 @@ nonisolated struct InlinePlaybackCandidate: Equatable, Sendable {
   let allowsAutoplay: Bool
   /// True when this tile is the active item in its carousel (always true outside a carousel).
   let isCarouselCurrent: Bool
+  /// True for an animated GIF: silent and looping, it plays beside other media instead of
+  /// competing for the scene's one video.
+  let isLooping: Bool
 
   init(
     id: UUID,
@@ -30,7 +33,8 @@ nonisolated struct InlinePlaybackCandidate: Equatable, Sendable {
     manualSequence: UInt64 = 0,
     isPaused: Bool = false,
     allowsAutoplay: Bool = true,
-    isCarouselCurrent: Bool = true
+    isCarouselCurrent: Bool = true,
+    isLooping: Bool = false
   ) {
     self.id = id
     self.frame = frame
@@ -40,31 +44,41 @@ nonisolated struct InlinePlaybackCandidate: Equatable, Sendable {
     self.isPaused = isPaused
     self.allowsAutoplay = allowsAutoplay
     self.isCarouselCurrent = isCarouselCurrent
+    self.isLooping = isLooping
   }
 }
 
 /// Result of evaluating all registered media tiles against the current viewport.
 nonisolated struct InlinePlaybackSelectionResult: Equatable, Sendable {
-  /// Tile IDs meeting the visibility threshold (`>= 50%` visible and carousel-current).
+  /// Tile IDs meeting the visibility threshold (`>= 50%` visible; videos also carousel-current).
   let visibleIDs: Set<UUID>
   /// Selected tile to play, if any.
   let selectedID: UUID?
   /// True when `selectedID` was chosen due to an explicit manual play request.
   let isManualSelection: Bool
+  /// Further visible GIFs that play beside `selectedID`.
+  var loopingIDs: Set<UUID> = []
+  /// Every tile that plays.
+  var playingIDs: Set<UUID> { selectedID.map { loopingIDs.union([$0]) } ?? loopingIDs }
 }
 
 /// Pure UIKit-free media-block selector for inline playback.
 ///
 /// Rules:
-/// 1. Only tiles that are carousel-current and meet the 50% visible-fraction threshold qualify.
+/// 1. Only tiles that meet the 50% visible-fraction threshold qualify; a video must also be its
+///    carousel's current item, while every GIF a carousel shows qualifies.
 /// 2. An active manual play request overrides automatic selection while that tile remains visible.
 /// 3. Manually paused tiles (and finite videos that played to completion) are never auto-selected.
 /// 4. Among autoplay-eligible visible tiles, the tile whose center is closest to the viewport's
 ///    vertical center wins. Ties (within 0.5 pt) break deterministically: higher (`minY` smaller),
 ///    then leading (`minX` smaller), then input order.
+/// 5. Other autoplay-eligible visible GIFs play beside it in the same order, up to
+///    `maximumPlaying` players in all.
 nonisolated enum InlinePlaybackSelector {
   static let visibilityThreshold: Double = 0.5
   static let tieTolerance: CGFloat = 0.5
+  /// Players at once: enough for the GIFs a carousel shows, bounded for the hardware decoders.
+  static let maximumPlaying = 4
 
   static func visibleFraction(
     frame: CGRect,
@@ -112,10 +126,11 @@ nonisolated enum InlinePlaybackSelector {
     var visibleIDs: Set<UUID> = []
     var bestManual: (candidate: InlinePlaybackCandidate, index: Int)?
     var bestAuto: (candidate: InlinePlaybackCandidate, distance: CGFloat, index: Int)?
+    var looping: [(candidate: InlinePlaybackCandidate, distance: CGFloat, index: Int)] = []
     let viewportCenterY = viewport.midY
 
     for (index, candidate) in candidates.enumerated() {
-      guard candidate.isCarouselCurrent else { continue }
+      guard candidate.isCarouselCurrent || candidate.isLooping else { continue }
       let fraction = visibleFraction(
         frame: candidate.frame, viewport: viewport, clipRect: candidate.clipRect)
       guard fraction >= visibilityThreshold else { continue }
@@ -134,6 +149,7 @@ nonisolated enum InlinePlaybackSelector {
 
       guard !candidate.isPaused, candidate.allowsAutoplay else { continue }
       let distance = abs(candidate.frame.midY - viewportCenterY)
+      if candidate.isLooping { looping.append((candidate, distance, index)) }
       if let current = bestAuto {
         if isPreferredAutomatic(
           candidate: candidate, distance: distance, index: index,
@@ -146,16 +162,19 @@ nonisolated enum InlinePlaybackSelector {
       }
     }
 
-    if let bestManual {
-      return InlinePlaybackSelectionResult(
-        visibleIDs: visibleIDs,
-        selectedID: bestManual.candidate.id,
-        isManualSelection: true)
-    }
+    let selectedID = bestManual?.candidate.id ?? bestAuto?.candidate.id
+    let companions = looping.filter { $0.candidate.id != selectedID }
+      .sorted {
+        isPreferredAutomatic(
+          candidate: $0.candidate, distance: $0.distance, index: $0.index,
+          over: $1.candidate, currentDistance: $1.distance, currentIndex: $1.index)
+      }
+      .prefix(selectedID == nil ? maximumPlaying : maximumPlaying - 1)
     return InlinePlaybackSelectionResult(
       visibleIDs: visibleIDs,
-      selectedID: bestAuto?.candidate.id,
-      isManualSelection: false)
+      selectedID: selectedID,
+      isManualSelection: bestManual != nil,
+      loopingIDs: Set(companions.map(\.candidate.id)))
   }
 
   private static func isPreferredAutomatic(
@@ -305,6 +324,7 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
     var itemID: TimelineListItemID?
     var allowsAutoplay: Bool
     var isCarouselCurrent: Bool
+    var isLooping = false
     var isManual: Bool
     var manualSequence: UInt64
     var isPaused: Bool
@@ -323,7 +343,10 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
   private var gate = InlinePlaybackScrollGate()
   private var manualSequenceCounter: UInt64 = 0
   private var selectedID: UUID?
-  private var pendingDeferredID: UUID?
+  /// Every tile told to play: `selectedID` and the GIFs beside it.
+  private var playingIDs: Set<UUID> = []
+  /// Tiles waiting for scrolling to slow down before they start.
+  private var pendingDeferredIDs: Set<UUID> = []
   private var visibleIDs: Set<UUID> = []
   private(set) var isSuspended = false
   private var isPageVisible = true
@@ -362,6 +385,7 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
     itemID: TimelineListItemID?,
     allowsAutoplay: Bool,
     isCarouselCurrent: Bool,
+    isLooping: Bool,
     isPaused: Bool
   ) {
     guard var record = records[id] else { return }
@@ -369,13 +393,15 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
       record.itemID != itemID
       || record.allowsAutoplay != allowsAutoplay
       || record.isCarouselCurrent != isCarouselCurrent
+      || record.isLooping != isLooping
       || record.isPaused != isPaused
     guard changed else { return }
     record.itemID = itemID
     record.allowsAutoplay = allowsAutoplay
     record.isCarouselCurrent = isCarouselCurrent
+    record.isLooping = isLooping
     record.isPaused = isPaused
-    if !isCarouselCurrent {
+    if !isCarouselCurrent, !isLooping {
       record.isManual = false
     }
     records[id] = record
@@ -385,17 +411,24 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
   func unregister(id: UUID) {
     records.removeValue(forKey: id)
     insertionOrder.removeAll { $0 == id }
+    if forget(id) { requestDeferredEvaluation() }
+  }
+
+  /// Drops a tile from the visible, waiting and playing sets; true when it was playing.
+  @discardableResult private func forget(_ id: UUID) -> Bool {
     visibleIDs.remove(id)
-    if pendingDeferredID == id {
-      pendingDeferredID = nil
-      dwellTask?.cancel()
-      dwellTask = nil
-    }
+    if pendingDeferredIDs.contains(id) { cancelDwell() }
     if selectedID == id {
       selectedID = nil
       pool?.setSelected(nil, owner: ownerID)
-      requestDeferredEvaluation()
     }
+    return playingIDs.remove(id) != nil
+  }
+
+  private func cancelDwell() {
+    dwellTask?.cancel()
+    dwellTask = nil
+    pendingDeferredIDs = []
   }
 
   func requestManualPlay(id: UUID) {
@@ -412,9 +445,7 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
     target.manualSequence = manualSequenceCounter
     target.isPaused = false
     records[id] = target
-    dwellTask?.cancel()
-    dwellTask = nil
-    pendingDeferredID = nil
+    cancelDwell()
     evaluateNow(forceImmediate: true)
   }
 
@@ -429,40 +460,27 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
   /// Clears coordinator tracking for a tile whose local state was reset offscreen without
   /// unregistering its anchor, so the next evaluation restores visibility and selection.
   func tileDidReset(id: UUID) {
-    visibleIDs.remove(id)
     if var record = records[id] {
       record.isManual = false
       record.isPaused = false
       records[id] = record
     }
-    if pendingDeferredID == id {
-      pendingDeferredID = nil
-      dwellTask?.cancel()
-      dwellTask = nil
-    }
-    if selectedID == id {
-      selectedID = nil
-      pool?.setSelected(nil, owner: ownerID)
-    }
+    forget(id)
   }
 
   func tileWasEvictedByPool(id: UUID) {
     guard var target = records[id] else { return }
     target.isManual = false
     records[id] = target
-    if selectedID == id {
-      selectedID = nil
-      target.applySelected(false)
-    }
+    if selectedID == id { selectedID = nil }
+    if playingIDs.remove(id) != nil { target.applySelected(false) }
   }
 
   func scrollPhaseChanged(to phase: ScrollPhase) {
     let now = clock()
     gate.scrollPhaseChanged(to: phase, now: now)
     if phase == .idle {
-      dwellTask?.cancel()
-      dwellTask = nil
-      pendingDeferredID = nil
+      cancelDwell()
       evaluateNow(forceImmediate: true)
     } else {
       evaluateNow(forceImmediate: false)
@@ -478,9 +496,7 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
 
   func didSettleScroll() {
     gate.didSettle()
-    dwellTask?.cancel()
-    dwellTask = nil
-    pendingDeferredID = nil
+    cancelDwell()
     evaluateNow(forceImmediate: true)
   }
 
@@ -496,14 +512,12 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
     }
 
     if playbackSuspended != wasSuspended {
-      dwellTask?.cancel()
-      dwellTask = nil
-      pendingDeferredID = nil
+      cancelDwell()
       for id in insertionOrder {
         records[id]?.applySuspended(playbackSuspended)
       }
       if !playbackSuspended {
-        requestDeferredEvaluation(forceImmediate: selectedID != nil)
+        requestDeferredEvaluation(forceImmediate: !playingIDs.isEmpty)
       }
     } else if !wasVisible, visible {
       requestDeferredEvaluation(forceImmediate: false)
@@ -518,16 +532,7 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
       record.isManual = false
       record.isPaused = false
       records[id] = record
-      visibleIDs.remove(id)
-      if pendingDeferredID == id {
-        pendingDeferredID = nil
-        dwellTask?.cancel()
-        dwellTask = nil
-      }
-      if selectedID == id {
-        selectedID = nil
-        pool?.setSelected(nil, owner: ownerID)
-      }
+      forget(id)
       record.applyOffscreen()
     }
     if affected, isPageVisible, !isSuspended {
@@ -536,14 +541,12 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
   }
 
   func stopAll() {
-    dwellTask?.cancel()
-    dwellTask = nil
+    cancelDwell()
     deferredEvaluationTask?.cancel()
     deferredEvaluationTask = nil
-    pendingDeferredID = nil
     gate.reset()
-    let previousSelected = selectedID
     selectedID = nil
+    playingIDs.removeAll()
     visibleIDs.removeAll()
     for id in insertionOrder {
       guard var record = records[id] else { continue }
@@ -552,11 +555,7 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
       records[id] = record
       record.applyOffscreen()
     }
-    if previousSelected != nil {
-      pool?.clearOwner(ownerID)
-    } else {
-      pool?.clearOwner(ownerID)
-    }
+    pool?.clearOwner(ownerID)
   }
 
   func requestDeferredEvaluation(forceImmediate: Bool = false) {
@@ -589,7 +588,8 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
           manualSequence: record.manualSequence,
           isPaused: record.isPaused,
           allowsAutoplay: record.allowsAutoplay,
-          isCarouselCurrent: record.isCarouselCurrent))
+          isCarouselCurrent: record.isCarouselCurrent,
+          isLooping: record.isLooping))
     }
 
     let result = InlinePlaybackSelector.select(from: candidates, viewport: viewport)
@@ -611,65 +611,48 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
     }
     visibleIDs = result.visibleIDs
 
-    // 2. If the previously selected tile is no longer eligible, deselect it immediately.
-    if let current = selectedID, !result.visibleIDs.contains(current) {
-      applySelection(nil)
-    }
-
-    guard let desiredID = result.selectedID else {
-      dwellTask?.cancel()
-      dwellTask = nil
-      pendingDeferredID = nil
-      applySelection(nil)
+    // 2. Tiles that no longer play stop at once; one replaced by another tile keeps playing
+    // until its successor may start.
+    let desired = result.playingIDs
+    let starting = desired.subtracting(playingIDs)
+    guard !starting.isEmpty else {
+      cancelDwell()
+      applySelection(result.selectedID, playing: desired)
       return
     }
+    applySelection(selectedID, playing: playingIDs.intersection(result.visibleIDs))
 
-    // Already selected: nothing to change and no dwell needed; re-assert selection in case the
-    // tile reset its local flag independently (the setter guards on equality).
-    if selectedID == desiredID {
-      dwellTask?.cancel()
-      dwellTask = nil
-      pendingDeferredID = nil
-      pool?.setSelected(desiredID, owner: ownerID)
-      records[desiredID]?.applySelected(true)
-      return
-    }
-
-    let resumingLive = records[desiredID]?.hasLiveSession() == true
+    let resumingLive = starting.allSatisfy { records[$0]?.hasLiveSession() == true }
     let decision =
       forceImmediate
       ? InlinePlaybackScrollGate.Decision.startNow
       : gate.decision(
-        isManual: result.isManualSelection,
+        isManual: result.isManualSelection && result.selectedID.map(starting.contains) == true,
         isResumingLiveSession: resumingLive,
         now: clock())
 
     switch decision {
     case .startNow:
-      dwellTask?.cancel()
-      dwellTask = nil
-      pendingDeferredID = nil
-      applySelection(desiredID)
+      cancelDwell()
+      applySelection(result.selectedID, playing: desired)
 
     case .dwell(let delay):
-      if pendingDeferredID == desiredID, dwellTask != nil {
+      if pendingDeferredIDs == starting, dwellTask != nil {
         return
       }
-      scheduleDwell(for: desiredID, delay: delay, settleGateOnFire: true)
+      scheduleDwell(for: starting, delay: delay, settleGateOnFire: true)
 
     case .deferWhileFast(let delay):
       // Switching to a different candidate during fast scroll clears the outgoing selection so
       // an old video does not keep playing while a newer one waits for scrolling to slow down.
-      if let current = selectedID, current != desiredID {
-        applySelection(nil)
-      }
-      scheduleDwell(for: desiredID, delay: delay, settleGateOnFire: true)
+      applySelection(selectedID, playing: playingIDs.intersection(desired))
+      scheduleDwell(for: starting, delay: delay, settleGateOnFire: true)
     }
   }
 
-  private func scheduleDwell(for targetID: UUID, delay: Duration, settleGateOnFire: Bool) {
+  private func scheduleDwell(for targetIDs: Set<UUID>, delay: Duration, settleGateOnFire: Bool) {
     dwellTask?.cancel()
-    pendingDeferredID = targetID
+    pendingDeferredIDs = targetIDs
     dwellTask = Task { @MainActor [weak self] in
       do {
         try await Task.sleep(for: delay)
@@ -678,7 +661,7 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
       }
       guard let self, !Task.isCancelled else { return }
       self.dwellTask = nil
-      self.pendingDeferredID = nil
+      self.pendingDeferredIDs = []
       if settleGateOnFire {
         self.gate.didSettle()
       }
@@ -689,19 +672,17 @@ nonisolated struct InlinePlaybackScrollGate: Equatable, Sendable {
     }
   }
 
-  private func applySelection(_ next: UUID?) {
-    let previous = selectedID
-    if previous == next {
-      pool?.setSelected(next, owner: ownerID)
-      return
-    }
-    selectedID = next
-    pool?.setSelected(next, owner: ownerID)
-    if let previous {
-      records[previous]?.applySelected(false)
-    }
-    if let next {
-      records[next]?.applySelected(true)
-    }
+  /// Tells only the tiles whose state changes to stop or play. A `selected` tile that does not
+  /// play is no selection.
+  private func applySelection(_ selected: UUID?, playing next: Set<UUID>) {
+    let selected = selected.flatMap { next.contains($0) ? $0 : nil }
+    let stopping = playingIDs.subtracting(next)
+    selectedID = selected
+    playingIDs = next
+    pool?.setSelected(selected, owner: ownerID)
+    for id in stopping { records[id]?.applySelected(false) }
+    // Re-asserted for tiles that already play, in case one reset its local flag independently
+    // (the setter guards on equality).
+    for id in insertionOrder where next.contains(id) { records[id]?.applySelected(true) }
   }
 }

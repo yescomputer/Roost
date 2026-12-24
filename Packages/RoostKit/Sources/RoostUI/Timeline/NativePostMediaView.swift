@@ -513,39 +513,30 @@
       guard mediaItems.count > 1, !itemLeadingOffsets.isEmpty else { return }
       let index = target.flatMap { id in mediaItems.firstIndex { $0.id == id } } ?? 0
       guard index < itemLeadingOffsets.count else { return }
-      let maxOffsetX = max(0, scrollView.contentSize.width - scrollView.bounds.width)
-      let targetX: CGFloat
-      if isRTL {
-        let tileFrame = tilePool[index].frame
-        targetX = min(maxOffsetX, max(0, tileFrame.maxX - scrollView.bounds.width))
-      } else {
-        targetX = min(maxOffsetX, max(0, itemLeadingOffsets[index]))
-      }
+      let targetX = snapOffset(index)
       if abs(scrollView.contentOffset.x - targetX) > 1 {
         scrollView.setContentOffset(CGPoint(x: targetX, y: 0), animated: animated)
       }
     }
 
-    private func nearestIndex(forOffsetX offsetX: CGFloat) -> Int {
-      guard activeTileCount > 1 else { return 0 }
-      var bestIdx = 0
-      var bestDist = CGFloat.greatestFiniteMagnitude
-      for idx in 0..<activeTileCount {
-        let candidateX: CGFloat
-        if isRTL {
-          candidateX = max(0, tilePool[idx].frame.maxX - scrollView.bounds.width)
-        } else if idx < itemLeadingOffsets.count {
-          candidateX = itemLeadingOffsets[idx]
-        } else {
-          candidateX = 0
-        }
-        let dist = abs(candidateX - offsetX)
-        if dist < bestDist {
-          bestDist = dist
-          bestIdx = idx
-        }
-      }
-      return bestIdx
+    /// Where the carousel rests with this item current: at its leading edge, or as far as the
+    /// content scrolls, which the last items do not reach.
+    private func snapOffset(_ index: Int) -> CGFloat {
+      let maxOffsetX = max(0, scrollView.contentSize.width - scrollView.bounds.width)
+      let x =
+        isRTL ? tilePool[index].frame.maxX - scrollView.bounds.width : itemLeadingOffsets[index]
+      return min(maxOffsetX, max(0, x))
+    }
+
+    private var snapOffsets: [CGFloat] {
+      (0..<min(activeTileCount, itemLeadingOffsets.count)).map(snapOffset)
+    }
+
+    private var currentIndex: Int { mediaItems.firstIndex { $0.id == selectedMediaID } ?? 0 }
+
+    private func settledIndex(forOffsetX offsetX: CGFloat) -> Int {
+      PostMediaGeometry.carouselSettledIndex(
+        snaps: snapOffsets, offset: offsetX, current: currentIndex)
     }
 
     private func commitSelectedIndex(_ index: Int) {
@@ -573,38 +564,32 @@
       targetContentOffset: UnsafeMutablePointer<CGPoint>
     ) {
       guard activeTileCount > 1, scrollView.bounds.width > 0 else { return }
-      let currentIdx = mediaItems.firstIndex { $0.id == selectedMediaID } ?? 0
+      let snaps = snapOffsets
+      guard !snaps.isEmpty else { return }
+      let currentIdx = currentIndex
       let step: Int
       if abs(velocity.x) > 0.2 {
         let forward = isRTL ? (velocity.x < 0) : (velocity.x > 0)
         step = forward ? 1 : -1
       } else {
         let projectedX = unsafe targetContentOffset.pointee.x
-        let nearest = nearestIndex(forOffsetX: projectedX)
+        let nearest = settledIndex(forOffsetX: projectedX)
         step = max(-1, min(1, nearest - currentIdx))
       }
-      let targetIdx = max(0, min(activeTileCount - 1, currentIdx + step))
-      let maxOffsetX = max(0, scrollView.contentSize.width - scrollView.bounds.width)
-      let snappedX: CGFloat
-      if isRTL {
-        snappedX = min(maxOffsetX, max(0, tilePool[targetIdx].frame.maxX - scrollView.bounds.width))
-      } else if targetIdx < itemLeadingOffsets.count {
-        snappedX = min(maxOffsetX, max(0, itemLeadingOffsets[targetIdx]))
-      } else {
-        snappedX = 0
-      }
-      unsafe targetContentOffset.pointee.x = snappedX
+      let targetIdx = PostMediaGeometry.carouselTargetIndex(
+        snaps: snaps, current: currentIdx, step: step)
+      unsafe targetContentOffset.pointee.x = snaps[targetIdx]
       commitSelectedIndex(targetIdx)
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-      commitSelectedIndex(nearestIndex(forOffsetX: scrollView.contentOffset.x))
+      commitSelectedIndex(settledIndex(forOffsetX: scrollView.contentOffset.x))
       playbackCoordinator?.requestDeferredEvaluation()
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
       if !decelerate {
-        commitSelectedIndex(nearestIndex(forOffsetX: scrollView.contentOffset.x))
+        commitSelectedIndex(settledIndex(forOffsetX: scrollView.contentOffset.x))
         playbackCoordinator?.requestDeferredEvaluation()
       }
     }

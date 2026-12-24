@@ -199,6 +199,24 @@ nonisolated enum PostMediaGeometry {
       columnWidth: columnWidth, carouselHeight: carouselHeight, itemRatio: ratio) / ratio
   }
 
+  /// The carousel item at rest at `offset`. `snaps` are the offsets the items can rest at, clamped
+  /// to the scrollable range: the last items may share one, and then `current` stays.
+  static func carouselSettledIndex(snaps: [CGFloat], offset: CGFloat, current: Int) -> Int {
+    guard let nearest = snaps.indices.min(by: { abs(snaps[$0] - offset) < abs(snaps[$1] - offset) })
+    else { return 0 }
+    return snaps.indices.contains(current) && abs(snaps[current] - snaps[nearest]) <= 1
+      ? current : nearest
+  }
+
+  /// The item one swipe away. Going back passes over items that rest where `current` does, so
+  /// the swipe always moves the carousel.
+  static func carouselTargetIndex(snaps: [CGFloat], current: Int, step: Int) -> Int {
+    guard step < 0, snaps.indices.contains(current) else {
+      return max(0, min(snaps.count - 1, current + step))
+    }
+    return snaps[..<current].lastIndex { abs($0 - snaps[current]) > 1 } ?? 0
+  }
+
   static func tileSize(width: CGFloat, aspectRatio: CGFloat, maximumHeight: CGFloat?) -> CGSize {
     let safeWidth = width.isFinite ? max(0, width) : PostRowMetrics.fallbackContentWidth
     let ratio = aspectRatio.isFinite && aspectRatio > 0 ? aspectRatio : 1

@@ -133,13 +133,11 @@ public nonisolated struct RetainedPages<Key: Hashable & Sendable>: Sendable, Equ
       .stackedTimelineNavigation(query: nil, account: account)
       .toolbar {
         ToolbarItem(placement: .primaryAction) {
-          Button {
-            openRoute?.open(.communityDiscovery)
-          } label: {
-            Label("Discover communities", systemImage: "sparkle.magnifyingglass")
-          }
-          .secondaryToolbarTool()
-          .accessibilityIdentifier("communities-discover")
+          // A word, not Search's magnifying glass; "Discover" is already a section below.
+          Button("Suggested") { openRoute?.open(.communityDiscovery) }
+            .secondaryToolbarTool()
+            .accessibilityLabel(Text("Discover communities"))
+            .accessibilityIdentifier("communities-discover")
         }
       }
       .onChange(of: selected, initial: true) { visited.visit(selected) }

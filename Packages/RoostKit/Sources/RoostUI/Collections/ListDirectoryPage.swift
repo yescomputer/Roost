@@ -39,13 +39,11 @@ import SwiftUI
       .navigationTitle("Lists")
       .toolbar {
         ToolbarItem(placement: .primaryAction) {
-          Button {
-            openRoute?.open(.listDiscovery)
-          } label: {
-            Label("Discover lists", systemImage: "sparkle.magnifyingglass")
-          }
-          .secondaryToolbarTool()
-          .accessibilityIdentifier("lists-discover")
+          // A word, not a magnifying glass: Search has that symbol in the tab bar below.
+          Button("Discover") { openRoute?.open(.listDiscovery) }
+            .secondaryToolbarTool()
+            .accessibilityLabel(Text("Discover lists"))
+            .accessibilityIdentifier("lists-discover")
         }
         if collections.listManagement.available {
           ToolbarItem(placement: .primaryAction) {

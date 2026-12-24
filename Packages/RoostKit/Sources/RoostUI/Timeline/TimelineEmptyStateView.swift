@@ -11,6 +11,7 @@ struct TimelineStage<Content: View>: View {
 }
 struct TimelineEmptyStateView: View {
   @Environment(\.readingAccount.sessionRecovery) private var sessionRecovery
+  @Environment(\.openRoute) private var openRoute
   let query: QueryIdentity
   let pagePhase: TimelinePagePhase
   var postDeleted = false
@@ -133,10 +134,15 @@ struct TimelineEmptyStateView: View {
       } description: {
         Text("Lists you create or follow appear here.")
       } actions: {
-        if let createList {
-          // An empty state's one forward action, as "Add members" on an empty list is.
-          Button("Create list", action: createList)
+        // Following a suggested list is the way forward here; the bar's + also creates one.
+        if let openRoute {
+          Button("Discover lists") { openRoute.open(.listDiscovery) }
             .emptyStateAction()
+            .accessibilityIdentifier("empty-list-discover")
+        }
+        if let createList {
+          Button("Create list", action: createList)
+            .quietCapsuleAction().controlSize(.large)
             .disabled(listCreationDisabled).accessibilityIdentifier("empty-list-create")
         }
       }

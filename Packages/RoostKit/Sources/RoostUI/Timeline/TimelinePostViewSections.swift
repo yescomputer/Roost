@@ -59,92 +59,46 @@ extension TimelinePostView {
       content: .media(media.id))
   }
 
-  /// Time and views, then the counts of reposts, quotes, likes and bookmarks on a line of their
-  /// own, then the actions as symbols alone spread across the width: every count is said once,
-  /// apart from the targets, so a first like or repost never moves the bar under the finger. The
-  /// more menu is in the header; the reply order follows the bar, and the row's one full-width
-  /// hairline closes the post above the replies.
+  /// The time and the quotes, then the same bar as a timeline row spread across the width: every
+  /// count sits beside its action and is said once. Quotes have no action of their own, so their
+  /// count follows the time. The more menu is in the header; the reply order follows the bar, and
+  /// the row's one full-width hairline closes the post above the replies.
   var detailFooter: some View {
     VStack(alignment: .leading, spacing: 0) {
-      let stats = focalStats
-      let hasTime = post.createdAt != nil || detailViews != nil
-      detailMetadata(hasStats: !stats.isEmpty)
-      if !stats.isEmpty {
-        // The counts' 44 pt line reaches up behind the time, which takes no taps, so the two
-        // read as one block and the footer grows by about one line of metadata.
-        FocalPostStatsLine(stats: stats) { directory in
-          if let id = post.id { openRoute?.open(.postInteractions(id, directory)) }
-        }
-        .padding(
-          .top,
-          hasTime && !dynamicType.isAccessibilitySize
-            ? -ReadingLayout(density).componentSpacing : 0)
-      }
-      PostActionBar(post: post, focal: true)
+      detailMetadata
+      PostActionBar(post: post, spreads: true)
     }
   }
 
-  /// "9:55 PM · 12/17/2026 · 34K Views" (`timeAndViews`). Over the bar's targets
-  /// alone the line is a target tall, as the line of counts is when it follows instead; above
-  /// the counts it keeps the room it has on its own.
-  @ViewBuilder func detailMetadata(hasStats: Bool) -> some View {
-    let views = detailViews
-    if post.createdAt != nil || views != nil {
-      timeAndViews(views)
-        .font(typography.metadata).foregroundStyle(.secondary)
-        .textSelection(.disabled)
-        .padding(.top, hasStats ? ReadingLayout(density).columnSpacing : 0)
-        .frame(
-          minHeight: hasStats ? nil : PostRowMetrics.headerMenuHitSize, alignment: .leading)
-    }
-  }
-
-  var detailViews: Int? { post.counts[.views].flatMap { $0 > 0 ? $0 : nil } }
-
-  /// Accessibility sizes give the time and the views a line each.
-  @ViewBuilder func timeAndViews(_ views: Int?) -> some View {
-    if post.createdAt != nil || views != nil {
+  /// "9:55 PM · 12/17/2026 · 86 Quotes". The line is a target tall, so the quotes' list opens
+  /// without reaching into the bar's targets. Accessibility sizes give each a line of its own.
+  @ViewBuilder var detailMetadata: some View {
+    let quotes = post.visibleQuoteCount
+    if post.createdAt != nil || quotes != nil {
       let layout =
         dynamicType.isAccessibilitySize
         ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
         : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 4))
       layout {
         if let date = post.createdAt { ReadingTimeAndDate(date: date) }
-        if let views {
+        if let quotes {
           if post.createdAt != nil, !dynamicType.isAccessibilitySize { separatorDot }
-          countLabel(
-            views,
-            title: views == 1
-              ? String(localized: "View (count)") : String(localized: "Views (count)"))
+          CountLink(
+            value: quotes,
+            noun: quotes == 1 ? Text("Quote (count)") : Text("Quotes"),
+            action: quotesAction, identifier: "post-quote-count", font: typography.metadata)
         }
       }
+      .font(typography.metadata).foregroundStyle(.secondary)
+      .textSelection(.disabled)
+      .frame(minHeight: PostRowMetrics.headerMenuHitSize, alignment: .leading)
     }
+  }
+  private var quotesAction: (() -> Void)? {
+    guard let id = post.id, postInteractionDirectories.contains(.quotes) else { return nil }
+    return { openRoute?.open(.postInteractions(id, .quotes)) }
   }
 
-  /// The focused post's counts as they stand, a like or repost waiting for X included, so the
-  /// line rolls with the reader's own change as the bar's counts did.
-  var focalStats: [FocalPostStat] {
-    guard post.id != nil else { return [] }
-    func live(_ action: PostAction) -> Int? {
-      interactions?.count(action, of: post) ?? post.counts[action.count]
-    }
-    return FocalPostStat.resolve(
-      counts: [
-        .reposts: live(.repost), .quotes: post.visibleQuoteCount, .likes: live(.like),
-        .bookmarks: live(.bookmark),
-      ].compactMapValues { $0 },
-      isOwnPost: isOwnPost, directories: postInteractionDirectories)
-  }
-
-  /// The number reads in the primary colour and the noun stays quiet, as on X. The detail shows
-  /// one post, so a like or repost of it rolls its count as the action bar's does.
-  func countLabel(_ value: Int, title: String) -> some View {
-    HStack(spacing: PostRowMetrics.metadataCountSpacing) {
-      ReadingCount(value: value).fontWeight(.semibold).foregroundStyle(.primary)
-        .rollingCount(value)
-      Text(verbatim: title)
-    }
-  }
   func resolveTranslationSnapshot() -> PostTranslationSnapshot {
     PostTranslationSnapshot.resolve(
       post: post, expanded: expanded, previewOnly: previewOnly,

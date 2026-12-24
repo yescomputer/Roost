@@ -3217,22 +3217,6 @@
         }
       }
     },
-    "Bookmark (count)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bookmark"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "书签"
-          }
-        }
-      }
-    },
     "Bookmark removed. Refresh to update this list.": {
       "localizations": {
         "en": {
@@ -4401,18 +4385,18 @@
         }
       }
     },
-    "Choose which buttons appear below posts in timelines and their order. At least one action stays visible.": {
+    "Choose which actions appear below posts and their order. At least one action stays visible.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose which buttons appear below posts in timelines and their order. At least one action stays visible."
+            "value": "Choose which actions appear below posts and their order. At least one action stays visible."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择时间线帖子下方显示的按钮与顺序，至少保留 1 项可见。"
+            "value": "选择帖子下方显示的操作与顺序，至少保留 1 项可见。"
           }
         }
       }
@@ -11306,22 +11290,6 @@
       }
     },
     "Like": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Like"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "赞"
-          }
-        }
-      }
-    },
-    "Like (count)": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -20883,22 +20851,6 @@
       }
     },
     "Repost": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Repost"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "转帖"
-          }
-        }
-      }
-    },
-    "Repost (count)": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -31458,22 +31410,6 @@
         }
       }
     },
-    "View (count)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "View"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "次查看"
-          }
-        }
-      }
-    },
     "View current results": {
       "localizations": {
         "en": {
@@ -31646,22 +31582,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "浏览量"
-          }
-        }
-      }
-    },
-    "Views (count)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Views"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "次查看"
           }
         }
       }

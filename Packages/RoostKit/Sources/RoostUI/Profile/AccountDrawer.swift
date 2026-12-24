@@ -7,9 +7,9 @@
 
   /// The account drawer a tab root's account picture opens: the account at the top with the
   /// counts its profile states, the other accounts and the account panel, then its profile and every
-  /// place the bottom bar leaves out, then Settings and About. A drawer has no navigation stack
-  /// of its own, so every row is a button: the shell closes the drawer and pushes the page on
-  /// the current tab, and Drafts opens as a sheet.
+  /// place the bottom bar leaves out, then Settings. A drawer has no navigation stack of its own,
+  /// so every row is a button: the shell closes the drawer and pushes the page on the current
+  /// tab, and Drafts opens as a sheet.
   struct AccountDrawer: View {
     let account: AccountRef
     /// The account's profile as last saved or read; nil until one is known.
@@ -63,8 +63,6 @@
           Divider().padding(.vertical, ReadingStyle.rowTop)
           secondaryRow("Settings", systemImage: "gearshape") { open(.settings) }
             .accessibilityIdentifier("me-settings")
-          secondaryRow("About Roost", systemImage: "info.circle") { open(.setting(.about)) }
-            .accessibilityIdentifier("open-about")
         }
         .padding(.horizontal, ReadingStyle.pageInset)
         .padding(.vertical, ReadingStyle.rowTop)
@@ -318,7 +316,7 @@
       row(Text(title), systemImage: systemImage, primary: false, action: action) { EmptyView() }
     }
 
-    /// Main rows read large, as the places they open; Settings and About are smaller.
+    /// Main rows read large, as the places they open; Settings is smaller.
     private func row<Trailing: View>(
       _ title: Text, systemImage: String, primary: Bool, action: @escaping () -> Void,
       @ViewBuilder trailing: () -> Trailing
@@ -357,7 +355,7 @@
     }
   }
 
-  /// The drawer's own sizes: its place rows read larger than Settings and About below them.
+  /// The drawer's own sizes: its place rows read larger than Settings below them.
   private nonisolated enum DrawerMetrics {
     /// Between the symbol column, as wide as Communities' symbol, and the title.
     static let iconSpacing = ReadingStyle.cardInset

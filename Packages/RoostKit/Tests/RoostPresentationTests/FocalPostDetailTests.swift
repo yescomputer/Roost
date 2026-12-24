@@ -5,74 +5,50 @@ import Testing
 
 @testable import RoostUI
 
-/// The focused post says each count once, on its own line, over a bar of symbols; a post page
-/// keeps a reply bar for the post it is about.
+/// Every count sits beside its action, on the focused post as in a timeline row; a post page keeps
+/// a reply bar for the post it is about.
 struct FocalPostDetailTests {
   private static let owner = AccountRef(
     id: AccountID(userID: "SYNTHETIC-owner"), sessionGeneration: 1)
-  private static let all: Set<PostInteractionDirectory> = [.reposts, .quotes, .likes]
 
-  @Test func aPostNobodyTouchedHasNoStatsLine() {
-    let none = FocalPostStat.resolve(
-      counts: [.reposts: 0, .quotes: 0, .likes: 0, .bookmarks: 0], isOwnPost: true,
-      directories: Self.all)
-    #expect(none.isEmpty)
-    #expect(FocalPostStat.resolve(counts: [:], isOwnPost: false, directories: Self.all).isEmpty)
-  }
-
-  @Test func zeroCountsAreLeftOutAndTheOrderNeverChanges() {
-    let stats = FocalPostStat.resolve(
-      counts: [.bookmarks: 2, .likes: 9, .quotes: 0, .reposts: 3], isOwnPost: false,
-      directories: Self.all)
-    #expect(stats.map(\.kind) == [.reposts, .likes, .bookmarks])
-    #expect(stats.map(\.value) == [3, 9, 2])
-    // The identifier the repost count always had.
-    #expect(stats.first?.id == "post-repost-count")
-  }
-
-  @Test func onlyTheAuthorCanOpenWhoLikedAndNobodyWhoBookmarked() {
-    let counts: [FocalPostStat.Kind: Int] = [.reposts: 1, .quotes: 1, .likes: 1, .bookmarks: 1]
-    let someoneElses = FocalPostStat.resolve(
-      counts: counts, isOwnPost: false, directories: Self.all)
-    #expect(someoneElses.map(\.opensList) == [true, true, false, false])
-    let own = FocalPostStat.resolve(counts: counts, isOwnPost: true, directories: Self.all)
-    #expect(own.map(\.opensList) == [true, true, true, false])
-    // Lists X does not offer stay plain text; the counts still show.
-    let closed = FocalPostStat.resolve(counts: counts, isOwnPost: true, directories: [])
-    #expect(closed.count == 4 && closed.allSatisfy { !$0.opensList })
-  }
-
-  @Test func theFocusedBarKeepsWhatATapActsOn() {
+  @Test func theDefaultBarCountsEveryActionBesideItsSymbol() {
+    let post = Self.post(counts: [
+      .replies: 4, .reposts: 3, .quotes: 2, .likes: 9, .bookmarks: 5, .views: 12_000,
+    ])
+    func actions(canInteract: Bool) -> [PostActionBar.ResolvedAction] {
+      PostActionBar.resolveActions(
+        for: post, arrangement: .defaultValue, canCompose: true, canInteract: canInteract,
+        countForAction: { post.counts[$0.count] })
+    }
     let id = PostIdentity(postID: "SYNTHETIC-post")
-    let actions: [PostActionBar.ResolvedAction] = [
-      .replyInteractive(id: id, count: 4), .interactive(.repost, count: 3),
-      .countOnly(.like, count: 9), .interactive(.bookmark, count: nil), .views(12_000),
-      .share(URL(string: "https://example.invalid/p")!),
-    ]
     #expect(
-      PostActionBar.focalActions(actions).map(\.id) == [.reply, .repost, .bookmark, .share])
-    #expect(PostActionBar.focalActions([.replyCount(2), .views(5)]).isEmpty)
+      actions(canInteract: true) == [
+        .replyInteractive(id: id, count: 4), .interactive(.repost, count: 3),
+        .interactive(.like, count: 9), .interactive(.bookmark, count: 5), .views(12_000),
+      ])
+    // Without an interaction queue the counts stay, bookmark's included.
+    #expect(actions(canInteract: false).contains(.countOnly(.bookmark, count: 5)))
   }
 
-  @Test func focusedActionsSpreadFromEdgeToEdge() {
-    let centers = PostActionBarGeometry.focalCenters(count: 5, width: 400, glyphWidth: 20)
-    #expect(centers.first == 10 && centers.last == 390)
-    let steps = zip(centers.dropFirst(), centers).map { $0 - $1 }
-    #expect(steps.allSatisfy { abs($0 - 95) < 0.001 })
-    #expect(PostActionBarGeometry.focalCenters(count: 1, width: 400, glyphWidth: 20) == [10])
-    #expect(PostActionBarGeometry.focalCenters(count: 0, width: 400, glyphWidth: 20).isEmpty)
+  @Test func theFocusedBarSharesOutTheWidth() throws {
+    let pitch = PostActionBarGeometry.spreadPitch(count: 5, width: 400)
+    let xs = try #require(
+      PostActionBarGeometry.positions(
+        [44, 60, 56, 66, 55], trailing: [false, false, false, false, true], width: 400,
+        pitch: pitch))
+    #expect(xs == [0, 80, 160, 240, 345])
   }
 
   private static func post(
     author: String? = "Reuters", available: Bool = true, deleted: Bool = false,
-    history: Bool = false
+    history: Bool = false, counts: [PostCount: Int] = [:]
   ) -> PostRowModel {
     PostRowModel(
       id: PostIdentity(postID: "SYNTHETIC-post"), owner: owner, revision: 1,
       author: UserRowModel(
         id: UserIdentity(userID: "SYNTHETIC-author"), name: "Reuters", username: author,
         avatar: nil, bio: nil, followers: nil, following: nil, available: true),
-      text: AttributedString("A post"), createdAt: .now, counts: [:], media: [], quote: nil,
+      text: AttributedString("A post"), createdAt: .now, counts: counts, media: [], quote: nil,
       repostedBy: nil, article: nil, available: available, readOnlyHistory: history,
       deletedByYou: deleted)
   }

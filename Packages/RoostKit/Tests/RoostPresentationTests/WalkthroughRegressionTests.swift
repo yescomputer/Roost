@@ -173,11 +173,6 @@ struct WalkthroughRegressionTests {
     #expect(exported.text == "试试 papero.dev/a")
   }
 
-  @Test func theBookmarkButtonNeverCarriesACount() {
-    #expect(!PostActionBar.showsCount(.bookmark))
-    #expect(PostActionBar.showsCount(.like) && PostActionBar.showsCount(.repost))
-  }
-
   @Test func chineseTimesAndUnitsKeepASpaceAfterTheNumber() {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let zh = ReadingDateFormat.narrowRelative(

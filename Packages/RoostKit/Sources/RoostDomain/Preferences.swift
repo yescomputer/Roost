@@ -202,7 +202,7 @@ public enum PreferenceKey: String, Sendable, CaseIterable, Codable {
     case .showShare:
       Preference(self, domain: .device, default: ReadingSwitch.off).erased
     case .showViews:
-      Preference(self, domain: .device, default: ReadingSwitch.off).erased
+      Preference(self, domain: .device, default: ReadingSwitch.on).erased
     case .hideHomeComposer:
       Preference(self, domain: .device, default: ReadingSwitch.off).erased
     case .previewTranslation:

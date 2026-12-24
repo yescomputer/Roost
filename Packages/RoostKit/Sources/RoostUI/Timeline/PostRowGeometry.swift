@@ -302,6 +302,8 @@ nonisolated enum PostCardGeometry {
 /// action bar: symbol size and weight, the counted actions' pitch and the item positions.
 nonisolated enum PostActionBarGeometry {
   static let minimumGap: CGFloat = 8
+  /// Five counted actions of a widely read post close up to this before a count is shortened.
+  static let tightGap: CGFloat = 4
   static let fallbackHorizontalSpacing: CGFloat = 12
   static let fallbackVerticalSpacing: CGFloat = 4
   /// SwiftUI rounds both edges of a representable to screen pixels. A native control keeps one
@@ -328,29 +330,35 @@ nonisolated enum PostActionBarGeometry {
   /// The step between counted actions' starts (reply, repost, like, views): fixed, so the bar
   /// does not stretch with the row's width and a column lines up from row to row.
   static func pitch(metadataSize: CGFloat) -> CGFloat { (metadataSize * 4.6).rounded() }
-  /// Centres of the focused post's symbol-only actions: the first symbol starts at the text's
-  /// leading edge, the last ends at its trailing edge, and the steps between are equal.
-  /// `glyphWidth` is the symbols' width (their point size); one action sits at the start.
-  static func focalCenters(count: Int, width: CGFloat, glyphWidth: CGFloat) -> [CGFloat] {
-    guard count > 0 else { return [] }
-    let first = glyphWidth / 2
-    guard count > 1 else { return [first] }
-    let step = max(0, width - glyphWidth) / CGFloat(count - 1)
-    return (0..<count).map { first + step * CGFloat($0) }
+  /// The focused post's step: its row is the page's own, with nothing to line up with, so the
+  /// actions share the whole width instead of keeping the timeline's columns.
+  static func spreadPitch(count: Int, width: CGFloat) -> CGFloat {
+    width / CGFloat(max(1, count))
   }
 
-  /// Actions without a count (bookmark, share) end the row at its trailing edge; the counted
-  /// ones start at its leading edge, in the reader's order within each group.
+  /// Bookmark and share end the row at its trailing edge; the others start at its leading edge,
+  /// in the reader's order within each group.
   static func trails(_ action: TimelinePostAction) -> Bool {
     action == .bookmark || action == .share
+  }
+  /// A counted action's symbol starts its target, bookmark's included, so a first count does not
+  /// move the symbol under the finger. Share has no count and ends on the row's edge.
+  static func alignment(_ action: TimelinePostAction) -> PostActionAlignment {
+    action == .share ? .trailing : .leading
   }
 
   /// Leading x of each action: counted actions on columns `pitch` apart (a count wider than its
   /// column pushes the next one along rather than overlapping it), the others packed against
-  /// the trailing edge. A row too narrow for that pitch narrows it; nil when the actions do not
-  /// fit at their natural widths at all.
+  /// the trailing edge. A row too narrow for that pitch narrows it, then the gaps; nil when the
+  /// actions do not fit at their natural widths at all.
   static func positions(
     _ widths: [CGFloat], trailing: [Bool], width: CGFloat, pitch: CGFloat
+  ) -> [CGFloat]? {
+    positions(widths, trailing: trailing, width: width, pitch: pitch, gap: minimumGap)
+      ?? positions(widths, trailing: trailing, width: width, pitch: pitch, gap: tightGap)
+  }
+  private static func positions(
+    _ widths: [CGFloat], trailing: [Bool], width: CGFloat, pitch: CGFloat, gap: CGFloat
   ) -> [CGFloat]? {
     guard !widths.isEmpty else { return [] }
     var xs = [CGFloat](repeating: 0, count: widths.count)
@@ -360,11 +368,11 @@ nonisolated enum PostActionBarGeometry {
       xs[index] = cursor
     }
     let leading = widths.indices.filter { !trailing[$0] }
-    let room = leading.count < widths.count ? cursor - minimumGap : width
+    let room = leading.count < widths.count ? cursor - gap : width
     func place(_ step: CGFloat) -> CGFloat {
-      var end: CGFloat = -minimumGap
+      var end: CGFloat = -gap
       for (column, index) in leading.enumerated() {
-        let x = max(step * CGFloat(column), end + minimumGap)
+        let x = max(step * CGFloat(column), end + gap)
         xs[index] = x
         end = x + widths[index]
       }
@@ -392,13 +400,9 @@ nonisolated enum PostActionBarGeometry {
   {
     guard !sizes.isEmpty else { return ([], 0, false, 0) }
     let widths = sizes.map(\.width)
-    let naturalWidth =
-      widths.reduce(0, +) + minimumGap * CGFloat(max(0, sizes.count - 1))
     let rowHeight = sizes.reduce(CGFloat.zero) { max($0, $1.height) }
 
-    if availableWidth >= naturalWidth,
-      let xs = positions(widths, trailing: trailing, width: availableWidth, pitch: pitch)
-    {
+    if let xs = positions(widths, trailing: trailing, width: availableWidth, pitch: pitch) {
       let frames: [CGRect] = zip(xs, sizes).map { x, size in
         let y = (rowHeight - size.height) / 2
         return PostRowMetrics.mirroredRect(

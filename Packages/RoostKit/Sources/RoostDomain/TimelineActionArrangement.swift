@@ -11,7 +11,7 @@ public struct TimelineActionArrangement: Sendable, Hashable, Codable {
   public static let defaultOrder: [TimelinePostAction] = [
     .reply, .repost, .like, .bookmark, .views, .share,
   ]
-  public static let defaultHidden: Set<TimelinePostAction> = [.views, .share]
+  public static let defaultHidden: Set<TimelinePostAction> = [.share]
   public static let defaultValue = TimelineActionArrangement(
     uncheckedOrder: defaultOrder, hidden: defaultHidden)
 

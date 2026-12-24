@@ -114,4 +114,35 @@ struct PostActionBarPositionTests {
     #expect(
       PostActionBarGeometry.positions(widths, trailing: trailing, width: 280, pitch: 60) == nil)
   }
+
+  /// A widely read post on a 402 pt phone: 348, 1.2万, 12万, 128万 and 1.2万 beside their symbols
+  /// in a 314 pt row, where the usual 8 pt gaps would scroll the bookmark out of sight.
+  @Test func fiveCountsCloseUpBeforeTheyOverflow() throws {
+    let widths: [CGFloat] = [49, 62, 54, 66, 55]
+    let trailing = [false, false, false, false, true]
+    let xs = try #require(
+      PostActionBarGeometry.positions(widths, trailing: trailing, width: 314, pitch: 60))
+    for index in 0..<4 { #expect(xs[index] + widths[index] + 4 <= xs[index + 1] + 0.001) }
+    #expect(xs[4] == CGFloat(259))
+    #expect(
+      PostActionBarGeometry.positions(widths, trailing: trailing, width: 287, pitch: 60) == nil)
+  }
+
+  @Test func shortCountsDropTheDecimalAndNeverShortenFullNumbers() {
+    let zh = Locale(identifier: "zh-Hans")
+    let en = Locale(identifier: "en")
+    #expect(ReadingCountFormat.string(12_300, style: .compact, locale: zh) == "1.2万")
+    #expect(ReadingCountFormat.short(12_300, style: .compact, locale: zh) == "1万")
+    #expect(ReadingCountFormat.short(1_240, style: .compact, locale: en) == "1K")
+    #expect(ReadingCountFormat.short(348, style: .compact, locale: en) == "348")
+    #expect(ReadingCountFormat.short(12_300, style: .full, locale: en) == "12,300")
+  }
+
+  @Test func viewsShowByDefaultAndShareStaysHidden() {
+    #expect(
+      TimelineActionArrangement.defaultValue.visibleActions == [
+        .reply, .repost, .like, .bookmark, .views,
+      ])
+    #expect(PreferenceKey.showViews.descriptor.defaultValue == "on")
+  }
 }

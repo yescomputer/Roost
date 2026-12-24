@@ -93,8 +93,7 @@
       setNeedsLayout()
     }
 
-    func updateCount(visibleCount: String?, spokenCount: String?) {
-      accessibilityValue = spokenCount
+    func showCount(_ visibleCount: String?) {
       if countLabel.text != visibleCount {
         countLabel.text = visibleCount
         countLabel.isHidden = visibleCount == nil
@@ -193,6 +192,7 @@
     private let bookmarkControl = BoundedPostControl()
     private let repostCountOnlyItem = NativePlainActionItem()
     private let likeCountOnlyItem = NativePlainActionItem()
+    private let bookmarkCountOnlyItem = NativePlainActionItem()
     private let viewsItem = NativePlainActionItem()
     private let shareItem = NativePlainActionItem()
 
@@ -200,6 +200,13 @@
     private var overflowsHorizontally = false
     private var resolvedActions: [PostActionBar.ResolvedAction] = []
     private var countSize = ReadingTypography().metadataSize
+    private var countStyle = CountDisplay.compact
+    private var countLocale = Locale.current
+    /// Each action's count, in `resolvedActions` order.
+    private var counts: [Int?] = []
+    /// The row does not fit its counts in their usual form, so they show whole units
+    /// (`ReadingCountFormat.short`). `fit(width:)` decides; VoiceOver keeps the usual form.
+    private var showsShortCounts = false
     private(set) var lastMeasurements: [PostRowLayout.ActionMeasurement] = []
 
     override init(frame: CGRect) {
@@ -227,8 +234,83 @@
     private var allPooledControls: [UIView] {
       [
         replyItem, repostControl, likeControl, bookmarkControl,
-        repostCountOnlyItem, likeCountOnlyItem, viewsItem, shareItem,
+        repostCountOnlyItem, likeCountOnlyItem, bookmarkCountOnlyItem, viewsItem, shareItem,
       ]
+    }
+    private func countOnlyItem(for action: PostAction) -> NativePlainActionItem {
+      switch action {
+      case .repost: repostCountOnlyItem
+      case .like: likeCountOnlyItem
+      case .bookmark: bookmarkCountOnlyItem
+      }
+    }
+    private func visibleCount(_ count: Int?, short: Bool) -> String? {
+      guard let count, count != 0 else { return nil }
+      return short
+        ? ReadingCountFormat.short(count, style: countStyle, locale: countLocale)
+        : spokenCount(count)
+    }
+    private func spokenCount(_ count: Int) -> String {
+      ReadingCountFormat.string(count, style: countStyle, locale: countLocale)
+    }
+
+    /// Settles whether the counts keep their usual form in a row `width` wide, and returns the
+    /// measurements for the form shown.
+    func fit(width: CGFloat) -> [PostRowLayout.ActionMeasurement] {
+      guard lastMeasurements.count == resolvedActions.count,
+        counts.count == resolvedActions.count
+      else { return lastMeasurements }
+      func fits(_ widths: [CGFloat]) -> Bool {
+        PostActionBarGeometry.positions(
+          widths, trailing: resolvedActions.map { PostActionBarGeometry.trails($0.id) },
+          width: width, pitch: PostActionBarGeometry.pitch(metadataSize: countSize)) != nil
+      }
+      let widths = lastMeasurements.map(\.size.width)
+      if showsShortCounts {
+        // What the usual form adds, at most: a target wider than its content absorbs some of it.
+        let usual = zip(widths, counts).map { $0 + shortenedBy($1) }
+        if fits(usual) { showCounts(short: false) }
+      } else if !fits(widths), counts.contains(where: { shortenedBy($0) > 0 }) {
+        showCounts(short: true)
+      }
+      return lastMeasurements
+    }
+    private func shortenedBy(_ count: Int?) -> CGFloat {
+      guard let usual = visibleCount(count, short: false),
+        let short = visibleCount(count, short: true), usual != short
+      else { return 0 }
+      let font = UIFont.monospacedDigitSystemFont(ofSize: countSize, weight: .regular)
+      func width(_ text: String) -> CGFloat {
+        (text as NSString).size(withAttributes: [.font: font]).width
+      }
+      return max(0, ceil(width(usual) - width(short)) + 1)
+    }
+    private func showCounts(short: Bool) {
+      showsShortCounts = short
+      for (index, resolved) in resolvedActions.enumerated() {
+        let title = visibleCount(counts[index], short: short)
+        let size: CGSize
+        if case .interactive(let action, _) = resolved {
+          let control = boundedControl(for: action)
+          if control.setCount(title) { control.invalidateIntrinsicContentSize() }
+          size = control.intrinsicContentSize
+        } else {
+          let item = plainItem(for: resolved)
+          item.showCount(title)
+          size = item.measuredSize()
+        }
+        let last = lastMeasurements[index]
+        lastMeasurements[index] = PostRowLayout.ActionMeasurement(
+          action: last.action, size: size, usesBoundedControl: last.usesBoundedControl)
+      }
+    }
+    private func plainItem(for resolved: PostActionBar.ResolvedAction) -> NativePlainActionItem {
+      switch resolved {
+      case .replyInteractive, .replyCount: replyItem
+      case .interactive(let action, _), .countOnly(let action, _): countOnlyItem(for: action)
+      case .views: viewsItem
+      case .share: shareItem
+      }
     }
 
     /// Configures all visible action controls from shared `PostActionBar` definitions and returns
@@ -247,7 +329,10 @@
       callbacks: Callbacks
     ) -> [PostRowLayout.ActionMeasurement] {
       self.countSize = countSize
-      for item in [replyItem, repostCountOnlyItem, likeCountOnlyItem, viewsItem, shareItem] {
+      for item in [
+        replyItem, repostCountOnlyItem, likeCountOnlyItem, bookmarkCountOnlyItem, viewsItem,
+        shareItem,
+      ] {
         item.countSize = countSize
       }
       let arrangement =
@@ -264,10 +349,11 @@
         })
       resolvedActions = actions
 
-      let countStyle = preferences?.countDisplay ?? .compact
-      func formatCount(_ count: Int) -> String {
-        ReadingCountFormat.string(count, style: countStyle, locale: locale)
-      }
+      countStyle = preferences?.countDisplay ?? .compact
+      countLocale = locale
+      // Measured in their usual form; the layout shortens them once it knows the row's width.
+      showsShortCounts = false
+      counts = []
 
       let allSet = Set(allPooledControls.map(ObjectIdentifier.init))
       var usedSet: Set<ObjectIdentifier> = []
@@ -277,20 +363,19 @@
       measurements.reserveCapacity(actions.count)
 
       for resolved in actions {
-        let alignment: PostActionAlignment =
-          PostActionBarGeometry.trails(resolved.id) ? .trailing : .leading
+        let alignment = PostActionBarGeometry.alignment(resolved.id)
         let view: UIView
         let size: CGSize
         let usesBounded: Bool
 
         switch resolved {
         case .replyInteractive(let id, let count):
-          let visibleCount = count.flatMap { $0 == 0 ? nil : formatCount($0) }
+          counts.append(count)
           let context = ComposeContext(post)
           replyItem.configure(
             symbol: "bubble.left",
-            visibleCount: visibleCount,
-            spokenCount: count.map(formatCount) ?? "",
+            visibleCount: visibleCount(count, short: false),
+            spokenCount: count.map(spokenCount) ?? "",
             tint: UIColor(PostActionBar.iconColor),
             alignment: alignment,
             identifier: "reply",
@@ -303,10 +388,11 @@
           usesBounded = false
 
         case .replyCount(let count):
+          counts.append(count)
           replyItem.configure(
             symbol: "bubble.left",
-            visibleCount: count == 0 ? nil : formatCount(count),
-            spokenCount: formatCount(count),
+            visibleCount: visibleCount(count, short: false),
+            spokenCount: spokenCount(count),
             tint: UIColor(PostActionBar.iconColor),
             alignment: alignment,
             identifier: nil,
@@ -319,6 +405,7 @@
           usesBounded = false
 
         case .interactive(let action, let count):
+          counts.append(count)
           let control = boundedControl(for: action)
           configureBoundedControl(
             control,
@@ -329,18 +416,18 @@
             preferences: preferences,
             interactions: interactions,
             confirmation: confirmation,
-            compose: compose,
-            formatCount: formatCount)
+            compose: compose)
           view = control
           size = control.intrinsicContentSize
           usesBounded = true
 
         case .countOnly(let action, let count):
-          let item = action == .repost ? repostCountOnlyItem : likeCountOnlyItem
+          counts.append(count)
+          let item = countOnlyItem(for: action)
           item.configure(
             symbol: PostActionBar.systemImage(for: action),
-            visibleCount: count == 0 ? nil : formatCount(count),
-            spokenCount: formatCount(count),
+            visibleCount: visibleCount(count, short: false),
+            spokenCount: spokenCount(count),
             tint: UIColor(PostActionBar.iconColor),
             alignment: alignment,
             identifier: nil,
@@ -353,14 +440,15 @@
           usesBounded = false
 
         case .views(let count):
+          counts.append(count)
           viewsItem.configure(
             symbol: "chart.bar",
-            visibleCount: count == 0 ? nil : formatCount(count),
-            spokenCount: formatCount(count),
+            visibleCount: visibleCount(count, short: false),
+            spokenCount: spokenCount(count),
             tint: UIColor(PostActionBar.iconColor),
             alignment: alignment,
             identifier: "post-views",
-            accessibilityLabel: nil,
+            accessibilityLabel: timelinePostActionTitle(.views),
             interactive: false,
             isRTL: isRTL,
             onTap: nil)
@@ -369,6 +457,7 @@
           usesBounded = false
 
         case .share(let url):
+          counts.append(nil)
           shareItem.configure(
             symbol: "square.and.arrow.up",
             visibleCount: nil,
@@ -447,21 +536,17 @@
       compose: ComposeOpener?,
       locale: Locale
     ) -> Bool {
-      let countStyle = preferences?.countDisplay ?? .compact
-      func formatCount(_ count: Int) -> String {
-        ReadingCountFormat.string(count, style: countStyle, locale: locale)
-      }
+      countStyle = preferences?.countDisplay ?? .compact
+      countLocale = locale
       var sizeChanged = false
       for (idx, resolved) in resolvedActions.enumerated() {
-        let alignment: PostActionAlignment =
-          PostActionBarGeometry.trails(resolved.id) ? .trailing : .leading
+        let alignment = PostActionBarGeometry.alignment(resolved.id)
         switch resolved {
         case .interactive(let action, _):
           let control = boundedControl(for: action)
           let oldSize = control.intrinsicContentSize
-          let count =
-            PostActionBar.showsCount(action)
-            ? interactions?.count(action, of: post) ?? post.counts[action.count] : nil
+          let count = interactions?.count(action, of: post) ?? post.counts[action.count]
+          counts[idx] = count
           configureBoundedControl(
             control,
             action: action,
@@ -471,8 +556,7 @@
             preferences: preferences,
             interactions: interactions,
             confirmation: confirmation,
-            compose: compose,
-            formatCount: formatCount)
+            compose: compose)
           let newSize = control.intrinsicContentSize
           if abs(newSize.width - oldSize.width) > 0.5 || abs(newSize.height - oldSize.height) > 0.5
           {
@@ -484,38 +568,33 @@
           }
         case .replyInteractive:
           let count = post.counts[.replies]
-          let visibleCount = count.flatMap { $0 == 0 ? nil : formatCount($0) }
           if updatePlainCount(
-            replyItem, visibleCount: visibleCount, spokenCount: count.map(formatCount) ?? "",
-            at: idx, action: resolved.id)
+            replyItem, count: count, spokenCount: count.map(spokenCount) ?? "", at: idx,
+            action: resolved.id)
           {
             sizeChanged = true
           }
         case .replyCount:
           let count = post.counts[.replies] ?? 0
-          let visibleCount = count == 0 ? nil : formatCount(count)
           if updatePlainCount(
-            replyItem, visibleCount: visibleCount, spokenCount: formatCount(count),
-            at: idx, action: resolved.id)
+            replyItem, count: count, spokenCount: spokenCount(count), at: idx,
+            action: resolved.id)
           {
             sizeChanged = true
           }
         case .countOnly(let action, _):
-          let item = action == .repost ? repostCountOnlyItem : likeCountOnlyItem
           let count = interactions?.count(action, of: post) ?? post.counts[action.count] ?? 0
-          let visibleCount = count == 0 ? nil : formatCount(count)
           if updatePlainCount(
-            item, visibleCount: visibleCount, spokenCount: formatCount(count),
-            at: idx, action: resolved.id)
+            countOnlyItem(for: action), count: count, spokenCount: spokenCount(count), at: idx,
+            action: resolved.id)
           {
             sizeChanged = true
           }
         case .views:
           let count = post.counts[.views] ?? 0
-          let visibleCount = count == 0 ? nil : formatCount(count)
           if updatePlainCount(
-            viewsItem, visibleCount: visibleCount, spokenCount: formatCount(count),
-            at: idx, action: resolved.id)
+            viewsItem, count: count, spokenCount: spokenCount(count), at: idx,
+            action: resolved.id)
           {
             sizeChanged = true
           }
@@ -528,13 +607,15 @@
 
     private func updatePlainCount(
       _ item: NativePlainActionItem,
-      visibleCount: String?,
+      count: Int?,
       spokenCount: String?,
       at idx: Int,
       action: TimelinePostAction
     ) -> Bool {
+      counts[idx] = count
       let oldSize = item.measuredSize()
-      item.updateCount(visibleCount: visibleCount, spokenCount: spokenCount)
+      item.showCount(visibleCount(count, short: showsShortCounts))
+      item.accessibilityValue = spokenCount
       let newSize = item.measuredSize()
       if abs(newSize.width - oldSize.width) > 0.5 || abs(newSize.height - oldSize.height) > 0.5 {
         if idx < lastMeasurements.count {
@@ -570,6 +651,8 @@
 
     func prepareForReuse() {
       resolvedActions = []
+      counts = []
+      showsShortCounts = false
       lastMeasurements = []
       activeViews = []
       overflowsHorizontally = false
@@ -581,6 +664,7 @@
       replyItem.prepareForReuse()
       repostCountOnlyItem.prepareForReuse()
       likeCountOnlyItem.prepareForReuse()
+      bookmarkCountOnlyItem.prepareForReuse()
       viewsItem.prepareForReuse()
       shareItem.prepareForReuse()
       for view in allPooledControls {
@@ -605,8 +689,7 @@
       preferences: PreferencesModel?,
       interactions: PostInteractionsModel?,
       confirmation: ActionConfirmation?,
-      compose: ComposeOpener?,
-      formatCount: (Int) -> String
+      compose: ComposeOpener?
     ) {
       let pending = interactions?.isPending(action, of: post) == true
       let unknown = interactions?.isUnknown(action, of: post) == true
@@ -620,8 +703,6 @@
         unknown
         ? PostActionBar.unknownTint
         : selected ? PostActionBar.tint(for: action) : PostActionBar.iconColor
-      let visibleCount = count.flatMap { $0 == 0 ? nil : formatCount($0) }
-      let spokenCount = count.map(formatCount)
       let name = PostActionBar.actionName(action, selected: selected)
 
       control.contentStyle = .action
@@ -645,14 +726,14 @@
       let symbolChanged = control.setSymbol(
         selected ? PostActionBar.onImage(for: action) : PostActionBar.systemImage(for: action),
         emphasized: selected)
-      let titleChanged = control.setCount(visibleCount)
+      let titleChanged = control.setCount(visibleCount(count, short: showsShortCounts))
       if symbolChanged || titleChanged { control.invalidateIntrinsicContentSize() }
       control.setTint(tintShown)
       control.setPending(pending || checking)
       control.setBadge(unknown ? "questionmark.circle.fill" : nil)
       control.accessibilityIdentifier = "post-" + action.rawValue
       control.accessibilityLabel = name
-      let spoken = [visibleCount ?? spokenCount, status].compactMap { $0 }
+      let spoken = [count.map(spokenCount), status].compactMap { $0 }
       control.accessibilityValue = spoken.isEmpty ? nil : spoken.joined(separator: ", ")
     }
   }

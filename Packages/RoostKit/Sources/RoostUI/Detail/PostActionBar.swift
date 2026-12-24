@@ -12,10 +12,8 @@ struct PostActionBar: View {
   var mode = Mode.interactive
   /// A preview shows its controls dimmed as disabled unless it stands in for the real post.
   var dimsPreview = true
-  /// The focused post's bar: its counts are on the stats line above, so the bar shows the
-  /// actions as symbols alone, spread evenly across the width (`FocalActionBarLayout`). What
-  /// can only be counted (views, or an action without an interaction queue) is not repeated.
-  var focal = false
+  /// The focused post's bar spreads the same actions and counts across the page's width.
+  var spreads = false
   @Environment(\.readingServices.actionConfirmation) private var confirmation
   @Environment(\.locale) private var locale
   @Environment(\.readingServices.preferences) private var preferences
@@ -24,9 +22,11 @@ struct PostActionBar: View {
   @Environment(\.postActions.exportPostImage) private var exportPostImage
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.readingDisplay.typography) private var typography
-  private func displayCount(_ count: Int) -> String {
-    ReadingCountFormat.string(
-      count, style: preferences?.countDisplay ?? .compact, locale: locale)
+  private func displayCount(_ count: Int, short: Bool = false) -> String {
+    let style = preferences?.countDisplay ?? .compact
+    return short
+      ? ReadingCountFormat.short(count, style: style, locale: locale)
+      : ReadingCountFormat.string(count, style: style, locale: locale)
   }
   nonisolated enum ResolvedAction: Identifiable, Equatable, Sendable {
     case replyInteractive(id: PostIdentity, count: Int?)
@@ -86,7 +86,12 @@ struct PostActionBar: View {
           actions.append(.countOnly(.like, count: count))
         }
       case .bookmark:
-        if canInteract { actions.append(.interactive(.bookmark, count: nil)) }
+        let count = countForAction(.bookmark)
+        if canInteract {
+          actions.append(.interactive(.bookmark, count: count))
+        } else if let count {
+          actions.append(.countOnly(.bookmark, count: count))
+        }
       case .views:
         if let count = post.counts[.views] { actions.append(.views(count)) }
       case .share:
@@ -100,7 +105,7 @@ struct PostActionBar: View {
     let arrangement =
       preferences?.effectiveTimelineActionArrangement ?? TimelineActionArrangement.defaultValue
     let canInteract = post.id != nil && (mode == .preview || interactions?.available == true)
-    let actions = Self.resolveActions(
+    return Self.resolveActions(
       for: post,
       arrangement: arrangement,
       showsReply: showsReply,
@@ -109,32 +114,13 @@ struct PostActionBar: View {
       countForAction: { action in
         interactions?.count(action, of: post) ?? post.counts[action.count]
       })
-    return focal ? Self.focalActions(actions) : actions
-  }
-  /// Whether the timeline bar writes the action's count beside its symbol. A bookmark ends the
-  /// row without one (`PostActionBarGeometry.trails`), in a first pass and an update alike.
-  nonisolated static func showsCount(_ action: PostAction) -> Bool { action != .bookmark }
-  /// The focused post's bar keeps only what a tap does something with.
-  nonisolated static func focalActions(_ actions: [ResolvedAction]) -> [ResolvedAction] {
-    actions.filter {
-      switch $0 {
-      case .replyInteractive, .interactive, .share: true
-      case .replyCount, .countOnly, .views: false
-      }
-    }
   }
   /// Reply, repost, like, bookmark, views and share in the user's configured order.
   /// Without an interaction queue the counts are only shown.
   var body: some View {
     let actions = resolvedActions
     Group {
-      if focal {
-        FocalActionBarLayout(
-          glyphWidth: PostActionBarGeometry.iconSize(metadataSize: typography.metadataSize)
-        ) {
-          ForEach(actions) { action in actionView(for: action) }
-        }
-      } else if preferences?.countDisplay == .full {
+      if preferences?.countDisplay == .full {
         ViewThatFits(in: .horizontal) {
           actionLine(actions)
           VStack(alignment: .leading, spacing: 4) {
@@ -146,10 +132,11 @@ struct PostActionBar: View {
       } else {
         ViewThatFits(in: .horizontal) {
           actionLine(actions)
+          actionLine(actions, short: true)
           ScrollView(.horizontal) {
-            HStack(spacing: 12) {
+            HStack(spacing: PostActionBarGeometry.fallbackHorizontalSpacing) {
               ForEach(actions) { action in
-                actionView(for: action)
+                actionView(for: action, short: true)
               }
             }
           }.scrollIndicators(.hidden)
@@ -232,35 +219,43 @@ struct PostActionBar: View {
       size: PostActionBarGeometry.iconSize(metadataSize: typography.metadataSize),
       weight: PostActionBarGeometry.iconWeight)
   }
-  /// Counted actions start on columns a fixed pitch apart from the text's leading edge; bookmark
-  /// and share end on its trailing edge (`PostActionBarGeometry.positions`). A count that grows
-  /// extends into its own column, so it never moves its neighbours.
-  private func actionLine(_ actions: [ResolvedAction]) -> some View {
-    PostActionBarLayout(pitch: PostActionBarGeometry.pitch(metadataSize: typography.metadataSize)) {
+  /// Actions start on columns a pitch apart from the text's leading edge; bookmark and share end
+  /// on its trailing edge (`PostActionBarGeometry.positions`). A count that grows extends into
+  /// its own column, so it never moves its neighbours. `short` writes the counts in whole units.
+  private func actionLine(_ actions: [ResolvedAction], short: Bool = false) -> some View {
+    PostActionBarLayout(
+      pitch: spreads ? nil : PostActionBarGeometry.pitch(metadataSize: typography.metadataSize)
+    ) {
       ForEach(actions) { action in
-        let trails = PostActionBarGeometry.trails(action.id)
-        actionView(for: action, alignment: trails ? .trailing : .leading)
-          .layoutValue(key: PostActionBarTrailingKey.self, value: trails)
+        actionView(
+          for: action, alignment: PostActionBarGeometry.alignment(action.id), short: short
+        )
+        .layoutValue(
+          key: PostActionBarTrailingKey.self, value: PostActionBarGeometry.trails(action.id))
       }
     }
   }
   /// Wraps each resolved action in a concrete container so `ForEach` always sees one static
   /// child view per element across the primary and fallback layouts.
   private func actionView(
-    for action: ResolvedAction, alignment: PostActionAlignment = .center
+    for action: ResolvedAction, alignment: PostActionAlignment = .center, short: Bool = false
   ) -> some View {
     ZStack(alignment: alignment.frameAlignment) {
       switch action {
       case .replyInteractive(let id, let count):
-        replyButton(id: id, count: count, alignment: alignment)
+        replyButton(id: id, count: count, alignment: alignment, short: short)
       case .replyCount(let count):
-        actionLabel(count, systemImage: "bubble.left", alignment: alignment)
+        actionLabel(count, systemImage: "bubble.left", alignment: alignment, short: short)
       case .interactive(let postAction, let count):
-        interactiveActionButton(postAction, count: count, alignment: alignment)
+        interactiveActionButton(postAction, count: count, alignment: alignment, short: short)
       case .countOnly(let postAction, let count):
-        actionLabel(count, systemImage: Self.systemImage(for: postAction), alignment: alignment)
+        actionLabel(
+          count, systemImage: Self.systemImage(for: postAction), alignment: alignment, short: short)
       case .views(let count):
-        actionLabel(count, systemImage: "chart.bar", alignment: alignment)
+        actionLabel(count, systemImage: "chart.bar", alignment: alignment, short: short)
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Text(verbatim: timelinePostActionTitle(.views)))
+          .accessibilityValue(displayCount(count))
           .accessibilityIdentifier(identifierPrefix + "post-views")
       case .share(let url):
         shareAction(url: url, alignment: alignment)
@@ -268,7 +263,7 @@ struct PostActionBar: View {
     }
   }
   private func replyButton(
-    id: PostIdentity, count: Int?, alignment: PostActionAlignment
+    id: PostIdentity, count: Int?, alignment: PostActionAlignment, short: Bool
   ) -> some View {
     Button {
       guard mode == .interactive else { return }
@@ -276,11 +271,11 @@ struct PostActionBar: View {
         .reply(id),
         ComposeContext(post))
     } label: {
-      actionLabel(focal ? nil : count, systemImage: "bubble.left", alignment: alignment)
+      actionLabel(count, systemImage: "bubble.left", alignment: alignment, short: short)
     }
     .buttonStyle(.plain).accessibilityIdentifier("reply")
     .accessibilityLabel(Text("Reply"))
-    .accessibilityValue(count.map(displayCount) ?? "")
+    .accessibilityValue(count.map { displayCount($0) } ?? "")
   }
   nonisolated static func systemImage(for action: PostAction) -> String {
     switch action {
@@ -318,14 +313,14 @@ struct PostActionBar: View {
   /// A known zero is left out of sight; VoiceOver still reads it.
   private func actionLabel(
     _ count: Int?, systemImage: String, tint: Color? = nil,
-    alignment: PostActionAlignment = .leading
+    alignment: PostActionAlignment = .leading, short: Bool = false
   ) -> some View {
     HStack(spacing: 4) {
       Image(systemName: systemImage).font(iconFont)
         .foregroundStyle(tint ?? Self.iconColor)
         .accessibilityHidden(true)
       if let count, count != 0 {
-        Text(displayCount(count)).monospacedDigit()
+        Text(displayCount(count, short: short)).monospacedDigit()
           .contentTransition(.numericText(value: Double(count)))
       }
     }
@@ -341,7 +336,7 @@ struct PostActionBar: View {
   /// not confirmed it yet); a refusal returns both to what X last confirmed. A selection differs
   /// in weight or fill as well as color, and a slow wait adds a mark to the symbol.
   private func interactiveActionButton(
-    _ action: PostAction, count: Int?, alignment: PostActionAlignment
+    _ action: PostAction, count: Int?, alignment: PostActionAlignment, short: Bool
   ) -> some View {
     let systemImage = Self.systemImage(for: action)
     let onImage = Self.onImage(for: action)
@@ -358,8 +353,7 @@ struct PostActionBar: View {
     return Group {
       #if canImport(UIKit)
         BoundedPostButton(
-          // The focused post says its counts on the stats line; VoiceOver still hears them.
-          count: focal ? nil : count.flatMap { $0 == 0 ? nil : displayCount($0) },
+          count: count.flatMap { $0 == 0 ? nil : displayCount($0, short: short) },
           image: selected ? onImage : systemImage,
           tint: tintShown,
           pending: pending || checking,
@@ -368,7 +362,7 @@ struct PostActionBar: View {
           name: actionName(action, selected: selected),
           contentAlignment: alignment,
           titleSize: typography.metadataSize,
-          spokenCount: count.map(displayCount),
+          spokenCount: count.map { displayCount($0) },
           status: status,
           // A repost taps when its choice is made and a confirmed like waits for the answer;
           // neither taps before the reader has decided.
@@ -387,8 +381,8 @@ struct PostActionBar: View {
         .fixedSize().frame(minHeight: ReadingStyle.minimumTap)
       #else
         let label = actionLabel(
-          focal ? nil : count, systemImage: selected ? onImage : systemImage,
-          tint: tintShown == Self.iconColor ? nil : tintShown, alignment: alignment
+          count, systemImage: selected ? onImage : systemImage,
+          tint: tintShown == Self.iconColor ? nil : tintShown, alignment: alignment, short: short
         )
         .fontWeight(selected ? .bold : nil)
         .overlay(alignment: .topLeading) {
@@ -414,7 +408,7 @@ struct PostActionBar: View {
           .menuStyle(.button).buttonStyle(.plain)
           .accessibilityLabel(actionName(action, selected: selected))
           .accessibilityValue(
-            [count.map(displayCount), status].compactMap { $0 }.joined(separator: ", ")
+            [count.map { displayCount($0) }, status].compactMap { $0 }.joined(separator: ", ")
           )
           .accessibilityAddTraits(selected ? .isSelected : [])
           .disabled(pending || checking)
@@ -430,7 +424,7 @@ struct PostActionBar: View {
           .buttonStyle(.plain)
           .accessibilityLabel(actionName(action, selected: selected))
           .accessibilityValue(
-            [count.map(displayCount), status].compactMap { $0 }.joined(separator: ", ")
+            [count.map { displayCount($0) }, status].compactMap { $0 }.joined(separator: ", ")
           )
           .accessibilityAddTraits(selected ? .isSelected : [])
           .disabled(pending || checking)
@@ -485,18 +479,18 @@ nonisolated struct PostActionBarTrailingKey: LayoutValueKey {
   static let defaultValue = false
 }
 
-/// Places the bar's actions as the native bar does (`PostActionBarGeometry.positions`): counted
-/// actions a fixed pitch apart from the leading edge, bookmark and share at the trailing edge. A
-/// row too narrow for the actions at their natural widths reports that width, so the bar's
-/// fallback layouts take over.
+/// Places the bar's actions as the native bar does (`PostActionBarGeometry.positions`): a pitch
+/// apart from the leading edge (nil shares the width out), bookmark and share at the trailing
+/// edge. A row too narrow for the actions at their natural widths reports that width, so the
+/// bar's fallback layouts take over.
 struct PostActionBarLayout: Layout {
-  let pitch: CGFloat
+  let pitch: CGFloat?
   struct Cache {
     /// Each action's natural size. Actions are measured unproposed, so one measurement serves
     /// every proposal until SwiftUI reports a change to the subviews.
     var sizes: [CGSize]?
   }
-  nonisolated static let minimumGap: CGFloat = PostActionBarGeometry.minimumGap
+  nonisolated static let minimumGap: CGFloat = PostActionBarGeometry.tightGap
   func makeCache(subviews: Subviews) -> Cache { Cache() }
   func updateCache(_ cache: inout Cache, subviews: Subviews) { cache.sizes = nil }
   private func sizes(_ subviews: Subviews, cache: inout Cache) -> [CGSize] {
@@ -523,7 +517,9 @@ struct PostActionBarLayout: Layout {
     let xs =
       PostActionBarGeometry.positions(
         widths, trailing: subviews.map { $0[PostActionBarTrailingKey.self] },
-        width: bounds.width, pitch: pitch)
+        width: bounds.width,
+        pitch: pitch
+          ?? PostActionBarGeometry.spreadPitch(count: subviews.count, width: bounds.width))
       ?? Self.packed(widths)
     for (index, subview) in subviews.enumerated() {
       subview.place(
@@ -538,33 +534,6 @@ struct PostActionBarLayout: Layout {
     return widths.map { width in
       defer { x += width + minimumGap }
       return x
-    }
-  }
-}
-
-/// The focused post's actions as symbols alone, their centres evenly spaced from the text's
-/// leading edge to its trailing edge (`PostActionBarGeometry.focalCenters`). Each 44 pt target
-/// is centred on its symbol, so the first and last reach a little into the page's margins.
-struct FocalActionBarLayout: Layout {
-  let glyphWidth: CGFloat
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-    let height = sizes.reduce(CGFloat.zero) { max($0, $1.height) }
-    let natural = sizes.reduce(CGFloat.zero) { $0 + $1.width }
-    guard let width = proposal.width, width.isFinite else {
-      return CGSize(width: natural, height: height)
-    }
-    return CGSize(width: width, height: height)
-  }
-  func placeSubviews(
-    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
-  ) {
-    let centers = PostActionBarGeometry.focalCenters(
-      count: subviews.count, width: bounds.width, glyphWidth: glyphWidth)
-    for (index, subview) in subviews.enumerated() {
-      subview.place(
-        at: CGPoint(x: bounds.minX + centers[index], y: bounds.midY), anchor: .center,
-        proposal: .unspecified)
     }
   }
 }

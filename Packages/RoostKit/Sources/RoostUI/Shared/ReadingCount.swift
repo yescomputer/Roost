@@ -10,6 +10,16 @@ nonisolated enum ReadingCountFormat {
     case .full: value.formatted(.number.locale(locale))
     }
   }
+  /// A compact count in whole units ("12K" for 12.3K), for a row the usual form does not fit.
+  /// The full style is never shortened.
+  static func short(_ value: Int, style: CountDisplay, locale: Locale) -> String {
+    switch style {
+    case .compact:
+      value.formatted(
+        .number.notation(.compactName).precision(.fractionLength(0)).locale(locale))
+    case .full: string(value, style: style, locale: locale)
+    }
+  }
 }
 
 struct ReadingCount: View {

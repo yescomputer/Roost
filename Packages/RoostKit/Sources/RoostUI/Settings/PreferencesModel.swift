@@ -78,7 +78,7 @@ public final class PreferencesModel {
   private(set) var saveSearchHistory = false
   private var ownInAppBrowser = false
   private var ownShowShare = false
-  private var ownShowViews = false
+  private var ownShowViews = true
   public private(set) var hideForYou = false
   private var ownHideHomeComposer = false
   private var ownPreviewTranslation = true

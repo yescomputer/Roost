@@ -17,7 +17,9 @@ nonisolated enum PostAppearancePreviewData {
         String(
           localized: "Appearance preview text",
           defaultValue: "A quiet afternoon with a good book.\n读几页书，享受一段安静的时间。")), createdAt: nil,
-      counts: [.replies: 123, .reposts: 4567, .likes: 12345, .views: 1_234_567],
+      counts: [
+        .replies: 123, .reposts: 4567, .likes: 12345, .bookmarks: 890, .views: 1_234_567,
+      ],
       media: [], quote: nil, repostedBy: nil, article: nil, available: true,
       translatable: true)
   }

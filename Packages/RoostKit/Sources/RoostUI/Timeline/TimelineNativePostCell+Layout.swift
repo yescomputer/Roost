@@ -84,6 +84,8 @@
           nil
         }
 
+      lastActionMeasurements = actionBarView.fit(width: contentW)
+
       let input = PostRowLayoutInput(
         post: post,
         containerWidth: width,

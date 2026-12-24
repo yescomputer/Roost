@@ -79,7 +79,7 @@
       view.setBadge(badge)
       view.accessibilityIdentifier = identifier
       view.accessibilityLabel = name
-      let spoken = [count ?? spokenCount, status].compactMap { $0 }
+      let spoken = [spokenCount ?? count, status].compactMap { $0 }
       view.accessibilityValue =
         name == nil || spoken.isEmpty ? nil : spoken.joined(separator: ", ")
     }

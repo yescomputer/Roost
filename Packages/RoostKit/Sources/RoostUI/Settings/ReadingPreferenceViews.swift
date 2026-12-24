@@ -265,7 +265,7 @@ struct PostActionBarSettingsView: View {
         Text("Visible actions and order")
       } footer: {
         Text(
-          "Choose which buttons appear below posts in timelines and their order. At least one action stays visible."
+          "Choose which actions appear below posts and their order. At least one action stays visible."
         )
       }
 

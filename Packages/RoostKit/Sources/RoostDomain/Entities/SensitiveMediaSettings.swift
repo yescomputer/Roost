@@ -11,14 +11,22 @@ public nonisolated struct SensitiveMediaSettings: Sendable, Hashable, Codable {
   public var adult: Policy?
   public var other: Policy?
   public var violent: Policy?
+  /// This device's own choice to show sensitive media, never a value read from X.
+  public var showsOnDevice: Bool
+  /// X does not let this account show sensitive media, or hides one of its categories.
+  /// Unknown values are not a refusal.
+  public var isRefusedByX: Bool {
+    canAllow == false || adult == .hide || other == .hide || violent == .hide
+  }
   public init(
     displaySensitiveMedia: Bool? = nil, canAllow: Bool? = nil, adult: Policy? = nil,
-    other: Policy? = nil, violent: Policy? = nil
+    other: Policy? = nil, violent: Policy? = nil, showsOnDevice: Bool = false
   ) {
     self.displaySensitiveMedia = displaySensitiveMedia
     self.canAllow = canAllow
     self.adult = adult
     self.other = other
     self.violent = violent
+    self.showsOnDevice = showsOnDevice
   }
 }

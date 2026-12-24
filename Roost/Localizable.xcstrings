@@ -23474,6 +23474,22 @@
         }
       }
     },
+    "Sensitive photos and videos show without a cover unless X restricts them for this account. Turn this off to follow your setting on X.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sensitive photos and videos show without a cover unless X restricts them for this account. Turn this off to follow your setting on X."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "敏感照片和视频会直接显示，除非 X 对此账号有限制。关闭后按你在 X 的设置处理。"
+          }
+        }
+      }
+    },
     "Separate words with spaces": {
       "localizations": {
         "en": {
@@ -24078,6 +24094,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "显示帖子"
+          }
+        }
+      }
+    },
+    "Show sensitive content": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show sensitive content"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示敏感内容"
           }
         }
       }

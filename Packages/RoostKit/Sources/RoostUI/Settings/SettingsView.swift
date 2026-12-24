@@ -182,12 +182,18 @@ private struct FilteringSettingsView: View {
         .accessibilityIdentifier("open-filters")
         NavigationLink("Hidden topics", value: AppRoute.setting(.hiddenTopics))
           .accessibilityIdentifier("account-hidden-topics")
+        readingPreferenceToggle(key: .showSensitiveMedia, preferences: settings.preferences)
       } header: {
         Text("Only on this device")
       } footer: {
-        Text(
-          "To hide post types in one timeline, use “…” on Home or the page title elsewhere."
-        )
+        SettingsFooterLines {
+          Text(
+            "To hide post types in one timeline, use “…” on Home or the page title elsewhere."
+          )
+          Text(
+            "Sensitive photos and videos show without a cover unless X restricts them for this account. Turn this off to follow your setting on X."
+          )
+        }
       }
       DisclosureFilterSection(preferences: settings.preferences, owner: owner)
       PreferencesStatus(preferences: settings.preferences)

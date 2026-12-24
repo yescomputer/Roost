@@ -19,15 +19,19 @@ public nonisolated struct MediaAccess: Sendable, Equatable {
     possiblySensitive: Bool? = nil, settings: SensitiveMediaSettings? = nil,
     downloads: [MediaIdentity: DownloadPermission] = [:], requiresMembership: Bool = false
   ) {
-    // The observed account Boolean does not override a wrapper or a media warning. Policy
-    // eligibility and known categories must also be present; unknown always warns.
+    // This device's choice shows media under either mark (a warning or the post's flag) unless X
+    // refuses it for the account. Without that choice X's setting decides: it does not override
+    // a warning, and its eligibility and categories must be known; unknown always warns.
+    let shown = settings?.showsOnDevice == true && settings?.isRefusedByX == false
     let allow =
       settings?.displaySensitiveMedia == true && settings?.canAllow == true
       && settings?.adult != nil && settings?.other != nil && settings?.violent != nil
       && settings?.adult != .hide && settings?.other != .hide && settings?.violent != .hide
     self.warning =
-      warning
-      ?? (possiblySensitive == true && !allow ? PostMediaWarning(title: nil, text: nil) : nil)
+      shown
+      ? nil
+      : warning
+        ?? (possiblySensitive == true && !allow ? PostMediaWarning(title: nil, text: nil) : nil)
     self.isRevealed = isRevealed
     self.available = available
     self.downloads = downloads

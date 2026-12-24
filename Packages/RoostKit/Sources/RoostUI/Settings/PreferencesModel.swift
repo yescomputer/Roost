@@ -109,6 +109,7 @@ public final class PreferencesModel {
   /// Taps and write results may play a haptic; never before X confirms a result.
   private var ownHaptics = true
   private var ownCheckUpdatesOnLaunch = false
+  private var ownShowSensitiveMedia = true
 
   public var appearance: AppAppearance { deviceOwner?.appearance ?? ownAppearance }
   public var textSize: ReadingTextSize { deviceOwner?.textSize ?? ownTextSize }
@@ -182,6 +183,7 @@ public final class PreferencesModel {
     deviceOwner?.showVerificationBadge ?? ownShowVerificationBadge
   }
   public var haptics: Bool { deviceOwner?.haptics ?? ownHaptics }
+  public var showSensitiveMedia: Bool { deviceOwner?.showSensitiveMedia ?? ownShowSensitiveMedia }
   public var checkUpdatesOnLaunch: Bool {
     deviceOwner?.checkUpdatesOnLaunch ?? ownCheckUpdatesOnLaunch
   }
@@ -595,6 +597,7 @@ public final class PreferencesModel {
       ownShowAuthorHandle = value(.showAuthorHandle) == "on"
       ownShowVerificationBadge = value(.showVerificationBadge) == "on"
       ownHaptics = value(.haptics) == "on"
+      ownShowSensitiveMedia = value(.showSensitiveMedia) == "on"
       ownCheckUpdatesOnLaunch = value(.checkUpdatesOnLaunch) == "on"
       ownAppearance = AppAppearance(rawValue: value(.appearance)) ?? .system
       ownTextSize = ReadingTextSize(rawValue: value(.textSize)) ?? .standard
@@ -707,6 +710,7 @@ public final class PreferencesModel {
     case .showAuthorHandle: showAuthorHandle
     case .showVerificationBadge: showVerificationBadge
     case .haptics: haptics
+    case .showSensitiveMedia: showSensitiveMedia
     case .checkUpdatesOnLaunch: checkUpdatesOnLaunch
     default: false
     }

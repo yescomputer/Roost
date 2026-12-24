@@ -12,6 +12,7 @@ public import RoostIdentity
   public private(set) var failed = false
   public private(set) var result: PostActionResult<SensitiveMediaSettings>?
   @ObservationIgnored private let source: (any SensitiveMediaSettingsChanging)?
+  @ObservationIgnored private let preferences: PreferencesModel
   @ObservationIgnored private var generation = UUID()
   @ObservationIgnored private var automaticRead: (id: UUID, task: Task<Void, Never>)?
   @ObservationIgnored private var confirmedValue: SensitiveMediaSettings?
@@ -26,8 +27,12 @@ public import RoostIdentity
       && confirmedValue?.violent != nil
       && result?.outcome != .unknown && !loading && !failed
   }
-  public init(source: (any SensitiveMediaSettingsChanging)?, owner: AccountRef? = nil) {
+  public init(
+    source: (any SensitiveMediaSettingsChanging)?, owner: AccountRef? = nil,
+    preferences: PreferencesModel
+  ) {
     self.source = source
+    self.preferences = preferences
     self.owner = owner
   }
   public func invalidate() {
@@ -45,8 +50,12 @@ public import RoostIdentity
     busy = false
     failed = false
   }
+  /// What every media decision uses: X's values, unknown until read, with this device's choice.
   public func settings(for owner: AccountRef) -> SensitiveMediaSettings? {
-    !isInvalidated && self.owner == owner ? value : nil
+    guard !isInvalidated, self.owner == owner else { return nil }
+    var settings = value ?? SensitiveMediaSettings()
+    settings.showsOnDevice = preferences.showSensitiveMedia
+    return settings
   }
   /// Display reads survive view reconstruction; explicit reloads remain fresh.
   public func loadIfNeeded() async {

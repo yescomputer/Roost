@@ -343,6 +343,7 @@ func preferenceTitle(_ key: RoostDomain.PreferenceKey) -> String {
   case .showAuthorHandle: String(localized: "Show @username")
   case .showVerificationBadge: String(localized: "Show verification badges")
   case .haptics: String(localized: "Haptic feedback")
+  case .showSensitiveMedia: String(localized: "Show sensitive content")
   case .lineHeight: String(localized: "Line spacing")
   case .accentColor: String(localized: "Accent color")
   case .mediaSize: String(localized: "Media size")

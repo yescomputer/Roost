@@ -63,7 +63,8 @@ import RoostUI
         keywords: MutedKeywordsModel(source: keywordSource, owner: owner),
         settings: NotificationFiltersModel(source: notificationSource, owner: owner),
         communities: CommunityNotificationsModel(source: notificationSource, owner: owner)),
-      sensitiveMedia: SensitiveMediaSettingsModel(source: sensitiveMediaSource, owner: owner),
+      sensitiveMedia: SensitiveMediaSettingsModel(
+        source: sensitiveMediaSource, owner: owner, preferences: scopedPreferences ?? preferences),
       updates: updates)
   }
 }

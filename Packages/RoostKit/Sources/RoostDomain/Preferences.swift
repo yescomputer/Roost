@@ -184,6 +184,7 @@ public enum PreferenceKey: String, Sendable, CaseIterable, Codable {
   case tabBarTabs
   case timelineActionArrangement, showAuthorHandle, showVerificationBadge
   case haptics, lineHeight, accentColor, mediaSize
+  case showSensitiveMedia
   case checkUpdatesOnLaunch
 
   /// Single exhaustive table for scope, default value, and wire-value validation.
@@ -291,6 +292,8 @@ public enum PreferenceKey: String, Sendable, CaseIterable, Codable {
       Preference(self, domain: .device, default: AccentChoice.system).erased
     case .mediaSize:
       Preference(self, domain: .device, default: MediaSize.standard).erased
+    case .showSensitiveMedia:
+      Preference(self, domain: .device, default: ReadingSwitch.on).erased
     case .checkUpdatesOnLaunch:
       Preference(self, domain: .device, default: ReadingSwitch.off).erased
     case .homeSort:

@@ -19,6 +19,7 @@ public enum PreferenceGroup: String, CaseIterable, Sendable {
         .textSize, .countDisplay, .showShare, .showViews,
         .readingDensity, .lineHeight, .mediaSize, .collapseLongPosts, .postLineLimit,
         .timelineActionArrangement, .showAuthorHandle, .showVerificationBadge,
+        .showSensitiveMedia,
       ]
     case .translation:
       [

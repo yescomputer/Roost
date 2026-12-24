@@ -7,57 +7,25 @@ struct ReadingHistoryView: View {
   @State private var model: ReadingHistoryModel
   @State private var text = ""
   @State private var kind: ReadingHistoryKind?
-  @State private var period = 0
+  @State private var period = ReadingHistoryPeriod.any
   @State private var confirmingClear = false
   @State private var pendingDays: Int?
   @State private var confirmingRetention = false
   @State private var initialized = false
-  @Environment(\.dynamicTypeSize) private var typeSize
-  @State private var width: CGFloat = 0
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   init(account: AccountRef, store: any ReadingHistoryStoring) {
     self.account = account
     model = ReadingHistoryModel(store: store, owner: account)
   }
   private var query: ReadingHistoryQuery {
-    ReadingHistoryQuery(
-      text: text, kind: kind,
-      since: period == 0 ? nil : Date().addingTimeInterval(-Double(period) * 86_400))
+    ReadingHistoryQuery(text: text, kind: kind, since: period.since(Date()))
   }
-  private var searchKey: String { text + "\n" + (kind?.rawValue ?? "") + "\n" + String(period) }
+  private var searchKey: String {
+    text + "\n" + (kind?.rawValue ?? "") + "\n" + String(period.rawValue)
+  }
   var body: some View {
     ReadingList {
-      // The filters take one compact row at regular sizes, so the first screen is mostly
-      // history; at accessibility sizes each keeps its own labelled row. Either way a filter is
-      // a menu that shows its value in the accent (colour rule 3).
-      Section {
-        if typeSize.isAccessibilitySize {
-          filter(
-            Text("Content type"), value: Text(kind?.historyTitle ?? "All types"),
-            selection: $kind
-          ) { typeOptions }
-          .accessibilityIdentifier("history-type")
-          filter(Text("Read during"), value: Text(periodTitle), selection: $period) {
-            periodOptions
-          }
-          .accessibilityIdentifier("history-period")
-        } else {
-          HStack(spacing: ReadingStyle.groupGap) {
-            filter(
-              Text("Content type"), value: Text(kind?.historyTitle ?? "All types"),
-              selection: $kind
-            ) { typeOptions }
-            .accessibilityIdentifier("history-type")
-            filter(Text("Read during"), value: Text(periodTitle), selection: $period) {
-              periodOptions
-            }
-            .accessibilityIdentifier("history-period")
-            Spacer(minLength: 0)
-          }
-          // Lines up with the rows' text below it; the row itself takes no background.
-          .listRowBackground(Color.clear)
-        }
-      }
       if model.failed {
         Section {
           StatusRow(
@@ -69,7 +37,6 @@ struct ReadingHistoryView: View {
         StatusRow(tone: .unknown, Text("Some saved history could not be read."))
       }
       if model.entries.isEmpty && !model.loading && !model.failed {
-        // An empty history is the page's state, not a row under the "Most recently read" header.
         Section {
           PageState(
             empty: Text(emptyTitle), systemImage: "clock",
@@ -102,8 +69,6 @@ struct ReadingHistoryView: View {
             .disabled(model.loading || model.changing)
             .accessibilityIdentifier("history-older")
         }
-      } header: {
-        if !model.entries.isEmpty { Text("Most recently read") }
       }
       Section {
       } footer: {
@@ -115,16 +80,23 @@ struct ReadingHistoryView: View {
         )
       }
     }
-    // On a wide screen the list keeps the timeline's reading width, so opening a post from it
-    // does not change the column's width.
-    .contentMargins(
-      .horizontal, max(0, (width - ReadingStyle.readingWidth) / 2), for: .scrollContent
-    )
-    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+    .groupedReadingColumn()
+    // The filters sit in the bar, as on bookmarks and liked posts, so the list starts right under
+    // the search field; this says which are on.
+    .pageStatusBars(edge: .top) {
+      ReadingHistoryFilterStatusBar(kind: $kind, period: $period)
+        .animation(ReadingStyle.motion(reduced: reduceMotion), value: kind)
+        .animation(ReadingStyle.motion(reduced: reduceMotion), value: period)
+    }
     .navigationTitle("Reading history")
     // Retention and clearing sit in the bar: at the end of up to 10,000 rows they were hard to
     // reach, and the bottom rows sat under the tab bar.
     .toolbar {
+      ToolbarItem(placement: .primaryAction) {
+        ReadingHistoryFilterMenu(kind: $kind, period: $period)
+      }
+      // Filtering what is shown and managing what is kept are separate, each in its own glass.
+      ToolbarSpacer(.fixed, placement: .primaryAction)
       ToolbarItem(placement: .primaryAction) {
         ReadingMenu {
           Picker(
@@ -187,55 +159,10 @@ struct ReadingHistoryView: View {
 
   }
   private var emptyTitle: LocalizedStringKey {
-    if text.isEmpty && kind == nil && period == 0 {
+    if text.isEmpty && kind == nil && period == .any {
       "No reading history"
     } else {
       "No matching history"
-    }
-  }
-  @ViewBuilder private var typeOptions: some View {
-    Text("All types").tag(Optional<ReadingHistoryKind>.none)
-    ForEach(ReadingHistoryKind.allCases, id: \.self) { value in
-      Text(value.historyTitle).tag(Optional(value))
-    }
-  }
-  @ViewBuilder private var periodOptions: some View {
-    Text("Any time").tag(0)
-    Text("Last 24 hours").tag(1)
-    Text("Last 7 days").tag(7)
-    Text("Last 30 days").tag(30)
-  }
-  /// A filter as a menu of its choices. In the compact row it shows only its value; at
-  /// accessibility sizes its own row names it, as a settings picker does.
-  private func filter<Value: Hashable, Options: View>(
-    _ title: Text, value: Text, selection: Binding<Value>, @ViewBuilder options: () -> Options
-  ) -> some View {
-    ReadingMenu {
-      Picker(selection: selection) {
-        options()
-      } label: {
-        title
-      }
-    } label: {
-      if typeSize.isAccessibilitySize {
-        MenuPickerLabel {
-          title
-        } value: {
-          value
-        }
-      } else {
-        MenuValueLabel { value.lineLimit(1) }
-      }
-    }
-    .accessibilityLabel(title)
-    .accessibilityValue(value)
-  }
-  private var periodTitle: LocalizedStringKey {
-    switch period {
-    case 1: "Last 24 hours"
-    case 7: "Last 7 days"
-    case 30: "Last 30 days"
-    default: "Any time"
     }
   }
 }
@@ -312,18 +239,5 @@ nonisolated extension ReadingHistoryContent {
     if kinds.contains(.gif) { return "GIF" }
     if kinds.contains(.photo) { return "Photo" }
     return "Post without text"
-  }
-}
-
-extension ReadingHistoryKind {
-  var historyTitle: LocalizedStringKey {
-    switch self {
-    case .text: "Text posts"
-    case .photo: "Photos"
-    case .gif: "GIFs"
-    case .video: "Videos"
-    case .article: "Articles"
-    case .unknown: "Unknown type"
-    }
   }
 }

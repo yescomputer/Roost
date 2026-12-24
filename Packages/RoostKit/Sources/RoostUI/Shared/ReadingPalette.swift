@@ -79,6 +79,31 @@ extension ReadingList where SelectionValue == Never {
   }
 }
 
+extension View {
+  /// On a wide screen a grouped list keeps its cards in the column of the bars above them and of
+  /// timelines (`readingColumn()`) instead of stretching across the page; narrower, it keeps the
+  /// system's own margins: a margin of zero there squares the cards off against the edges.
+  func groupedReadingColumn() -> some View { modifier(GroupedReadingColumn()) }
+}
+
+private struct GroupedReadingColumn: ViewModifier {
+  @State private var width: CGFloat = 0
+  func body(content: Content) -> some View {
+    content
+      .contentMargins(.horizontal, wideMargin, for: .scrollContent)
+      // The margins count from the list's edge, under any landscape safe area, so the width does
+      // too.
+      .onGeometryChange(
+        for: CGFloat.self,
+        of: { $0.size.width + $0.safeAreaInsets.leading + $0.safeAreaInsets.trailing },
+        action: { width = $0 })
+  }
+  private var wideMargin: CGFloat? {
+    width > ReadingStyle.readingWidth
+      ? (width - ReadingStyle.readingWidth) / 2 + ReadingStyle.pageInset : nil
+  }
+}
+
 /// Rows of a grouped form or list; rows that set their own background keep it. The system
 /// appearances get the system's grouped cell colour as a colour too: a row whose background went
 /// from none to a theme's surface stopped following later changes (on the appearance page,

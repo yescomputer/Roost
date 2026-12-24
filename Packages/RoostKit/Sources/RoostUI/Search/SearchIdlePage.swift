@@ -21,7 +21,6 @@ struct SearchIdlePage: View {
   /// Asks before clearing; the page owns the confirmation.
   let clear: @MainActor () -> Void
   @Environment(\.dynamicTypeSize) private var dynamicType
-  @State private var width: CGFloat = 0
 
   var body: some View {
     ReadingList {
@@ -36,20 +35,8 @@ struct SearchIdlePage: View {
           remove: remove, clear: clear)
       }
     }
-    // On a wide screen the cards keep the column of the result types above them and of the
-    // results (`readingColumn()`) instead of stretching across the page; narrower, the grouped
-    // list keeps its own margins.
-    .contentMargins(.horizontal, wideMargin, for: .scrollContent)
-    // The margins count from the list's edge, under any landscape safe area, so the width does too.
-    .onGeometryChange(
-      for: CGFloat.self,
-      of: { $0.size.width + $0.safeAreaInsets.leading + $0.safeAreaInsets.trailing }
-    ) { width = $0 }
+    .groupedReadingColumn()
     .accessibilityIdentifier("search-idle")
-  }
-  private var wideMargin: CGFloat? {
-    width > ReadingStyle.readingWidth
-      ? (width - ReadingStyle.readingWidth) / 2 + ReadingStyle.pageInset : nil
   }
 }
 

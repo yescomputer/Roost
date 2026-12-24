@@ -13305,22 +13305,6 @@
         }
       }
     },
-    "Most recently read": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Most recently read"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最近阅读"
-          }
-        }
-      }
-    },
     "Most relevant": {
       "localizations": {
         "en": {

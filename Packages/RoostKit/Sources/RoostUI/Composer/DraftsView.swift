@@ -128,6 +128,7 @@
             tone: .failure, Text("The draft couldn't be deleted. Reopen it and try again."))
         }
       }
+      .groupedReadingColumn()
       .environment(\.editMode, $editMode)
       .buttonStyle(.borderless)
       .accessibilityIdentifier("local-drafts-list")

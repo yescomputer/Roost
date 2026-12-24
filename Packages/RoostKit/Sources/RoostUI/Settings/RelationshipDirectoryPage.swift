@@ -61,8 +61,6 @@
               .readingLinkTint()
               .accessibilityIdentifier("relationship-directory-more")
           }
-        } header: {
-          Text(blocked ? "Blocked accounts" : "Muted accounts")
         } footer: {
           SettingsFooterLines {
             blocked

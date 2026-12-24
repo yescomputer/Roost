@@ -77,7 +77,7 @@ struct ChatInboxView: View {
         }
         if !model.requests.isEmpty { requests }
         if !model.conversations.isEmpty {
-          Section("Conversations") {
+          Section {
             ForEach(model.conversations) { conversation in
               NavigationLink(value: AppRoute.conversation(conversation.id)) {
                 ChatConversationRow(
@@ -86,10 +86,14 @@ struct ChatInboxView: View {
               }
               .accessibilityIdentifier("chat-conversation-" + conversation.id)
             }
+          } header: {
+            // Alone on the page, the conversations need no name beyond its title.
+            if namesConversations { Text("Conversations") }
           }
         }
       }
     }
+    .groupedReadingColumn()
     .overlay {
       // With nothing else to show, the inbox's state is the page; loading fades into empty.
       let shown =
@@ -124,6 +128,12 @@ struct ChatInboxView: View {
       }
     }
     .refreshable { await model.loadInbox() }
+  }
+
+  /// Whether another section stands above the conversations.
+  private var namesConversations: Bool {
+    if case .recoveryRequired = model.keyringState { return true }
+    return !model.requests.isEmpty || model.error != nil
   }
 
   /// One row opens the requests in place, so they do not push the conversations down the page.

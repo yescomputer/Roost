@@ -108,7 +108,8 @@ struct MutedKeywordsView: View {
             .accessibilityIdentifier("x-keyword-" + word.id)
         }
       } header: {
-        Text("X muted words")
+        // The page's title says it, unless an unresolved change sits above the words.
+        if model.receipt != nil { Text("X muted words") }
       } footer: {
         Text(
           "X settings affect notifications and other X clients. Local filters stay on this device."

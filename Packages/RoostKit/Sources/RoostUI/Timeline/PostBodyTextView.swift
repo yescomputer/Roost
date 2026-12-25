@@ -418,7 +418,7 @@ private struct PostTextLinkAccessibilityActions: ViewModifier {
     func makeCoordinator() -> Coordinator { Coordinator(onOpenURL: onOpenURL) }
 
     func makeUIView(context: Context) -> UITextView {
-      let view = UITextView(usingTextLayoutManager: false)
+      let view = ReadingBodyTextView(usingTextLayoutManager: false)
       view.isEditable = false
       view.isSelectable = true
       view.isScrollEnabled = false
@@ -475,6 +475,10 @@ private struct PostTextLinkAccessibilityActions: ViewModifier {
       }
       view.accessibilityIdentifier = accessibilityIdentifier
       view.accessibilityLabel = layout.plainText
+      if let body = view as? ReadingBodyTextView {
+        body.readingLayout = layout
+        body.registerInRow()
+      }
     }
 
     static func dismantleUIView(_ view: UITextView, coordinator: Coordinator) {

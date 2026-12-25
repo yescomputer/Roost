@@ -24,6 +24,7 @@ public nonisolated struct ReadingProjectionOptions: Sendable, Equatable {
   public var hideRecommendedFollows: Bool
   public var deduplicate: Bool
   var disclosures = DisclosureFilters()
+  var recommendations = HiddenRecommendations()
   public var hiddenPostTypes: Set<TimelinePostType>
   public init(
     hideRecommendedFollows: Bool = true, deduplicate: Bool = false,
@@ -34,6 +35,49 @@ public nonisolated struct ReadingProjectionOptions: Sendable, Equatable {
     self.hiddenPostTypes = hiddenPostTypes
   }
 }
+/// Keep the original row's feedback controls. After a refresh the retained controls carry
+/// the original action and undo, while a fresh appearance of that post stays hidden.
+nonisolated struct HiddenRecommendations: Sendable, Equatable {
+  private struct Origin: Hashable, Sendable {
+    let entry: String
+    let child: String?
+  }
+  private var origins: [PostIdentity: Set<Origin>] = [:]
+  private let query: QueryIdentity?
+  private let owner: AccountRef?
+  var isEmpty: Bool { origins.isEmpty }
+  init() {
+    query = nil
+    owner = nil
+  }
+  init(
+    states: [FeedbackPosition: FeedbackState], query: QueryIdentity, owner: AccountRef,
+    generation: UInt64?
+  ) {
+    self.owner = owner
+    self.query = query
+    guard query.timeline == .home, query.sort == "ranked", query.account == owner.id else { return }
+    for (position, state) in states {
+      // The service pushes only acknowledged choices and pops only acknowledged undos.
+      guard position.binding.account == owner, position.binding.query == query,
+        let root = state.stack.first, let type = state.tree.actions[root]?.type,
+        ["DontLike", "SeeFewer", "NotRelevant"].contains(type), let id = state.subject
+      else { continue }
+      if origins[id] == nil { origins[id] = [] }
+      if position.generation == generation {
+        origins[id]?.insert(Origin(entry: position.entryID, child: position.childID))
+      }
+    }
+  }
+  func hides(_ post: PostRowModel, entry: EntryIdentity, child: String) -> Bool {
+    guard entry.query == query, post.owner == owner, let id = post.id, let controls = origins[id]
+    else { return false }
+    return !controls.contains {
+      $0.entry == entry.entryID && ($0.child == nil || $0.child == child)
+    }
+  }
+}
+
 nonisolated struct ReadingProjection {
   let rows: [TimelineEntryRow]
   let aliases: [String: String]
@@ -95,11 +139,15 @@ nonisolated struct ReadingProjection {
     -> TimelineEntryRow?
   {
     let hidden = options.hiddenPostTypes
-    guard !hidden.isEmpty || options.disclosures.hideAI || options.disclosures.hidePaid else {
+    guard
+      !hidden.isEmpty || options.disclosures.hideAI || options.disclosures.hidePaid
+        || !options.recommendations.isEmpty
+    else {
       return row
     }
     let children = row.children.filter { child in
       guard case .post(let post) = child.content, post.available else { return true }
+      if options.recommendations.hides(post, entry: row.id, child: child.id) { return false }
       if options.disclosures.hides(post) { return false }
       if hidden.contains(.reposts), post.isRepost { return false }
       if hidden.contains(.replies), post.replyTo != nil || post.replyAuthor != nil { return false }

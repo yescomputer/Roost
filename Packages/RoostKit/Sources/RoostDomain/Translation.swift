@@ -11,6 +11,8 @@ public struct Translation: Sendable, Equatable, Codable {
   /// Human-readable name of the provider that produced this translation (nil for built-in X).
   public let providerDisplayName: String?
   public let entities: [TextEntity]
+  /// An advisory only. A localized number or unit conversion can be legitimate.
+  public var needsNumberReview: Bool?
 
   public init(
     sourceRevision: String,

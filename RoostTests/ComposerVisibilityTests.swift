@@ -104,6 +104,38 @@ private actor ToggleFailThreadStore: ThreadDraftStoring {
     #expect(ComposerPollRequirement.primary(text: "Question", poll: imagePoll) == nil)
   }
 
+  @Test @MainActor func markedTextBlocksPostingDelayAndScheduling() async throws {
+    let owner = AccountRef(id: AccountID(userID: "composing"), sessionGeneration: 1)
+    let drafts = DraftStore(persistence: try await PersistenceActor.open(inMemory: true))
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let files = AttachmentStore(root: root)
+    let publishing = PublishCoordinator(
+      drafts: drafts, attachments: files,
+      uploader: MediaUploader(
+        commands: StubUploadCommands(), policy: try ProcessingWaitPolicy(), scratch: root),
+      publisher: StubPublisher(), category: { _, _ in "tweet_image" })
+    let model = ComposerModel(
+      owner: owner, drafts: drafts, attachments: files, publishing: publishing)
+    model.text = "pin"
+    #expect(model.canPost)
+    model.hasMarkedText = true
+    #expect(!model.canPost)
+    #expect(!model.displayCanPost)
+    model.requestPost(after: .five) { Issue.record("Submitted marked text") }
+    #expect(!model.sendDelay.locksEditing)
+    #expect(await model.post() == false)
+    model.setScheduling(true)
+    #expect(!model.canSchedule())
+    model.text = "拼"
+    model.hasMarkedText = false
+    #expect(model.canSchedule())
+    model.setScheduling(false)
+    #expect(model.canPost)
+    #expect(!model.sendDelay.locksEditing)
+    #expect(await publishing.tasks(owner: owner).isEmpty)
+  }
+
   @Test func threadPostAddFocusTargetRespectsEditableState() {
     let p1 = UUID()
     let p2 = UUID()
@@ -219,6 +251,15 @@ private actor ToggleFailThreadStore: ThreadDraftStoring {
       threads: store, drafts: drafts, attachments: attachments,
       coordinator: coordinator, publishingAvailable: true)
     await model.reload()
+
+    #expect(model.canPublish)
+    model.setComposing(true, part: initial[1].id)
+    #expect(!model.canPublish)
+    model.requestStart(after: .five)
+    #expect(!model.sendDelay.locksEditing)
+    model.setComposing(false, part: initial[1].id)
+    #expect(model.canPublish)
+    #expect(!model.sendDelay.locksEditing)
 
     // Conflict returns nil and rolls back the optimistic item.
     await store.setFailSave(true)

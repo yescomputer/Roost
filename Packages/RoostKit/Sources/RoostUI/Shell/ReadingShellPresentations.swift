@@ -56,7 +56,7 @@
       return ShellActions.Handlers(
         compose: { target, context in
           let publishing = features.availability.canPublish ? features.publishing.coordinator : nil
-          router.composing = ComposerPresentation(
+          let presentation = ComposerPresentation(
             model: ComposerModel(
               owner: account, draft: Draft(owner: account.id, target: target, text: ""),
               context: context, drafts: features.drafts.store,
@@ -68,6 +68,8 @@
               communityReader: features.reading.reader,
               threadMediaPolicy: features.availability.threadMediaPolicy,
               uploads: features.availability.uploads))
+          if case .reply = target { presentation.choosingReply = true }
+          router.composing = presentation
         },
         composeVideo: { source, context in
           let publishing = features.availability.canPublish ? features.publishing.coordinator : nil
@@ -367,8 +369,20 @@
     }
 
     func composerEditor(_ presentation: ComposerPresentation) -> some View {
-      Group {
-        if let post = presentation.remote,
+      @Bindable var presentation = presentation
+      return Group {
+        if presentation.choosingReply {
+          ReplyDraftChoice(model: presentation.model) { draft in
+            guard router.composing === presentation, navigation.account == account,
+              presentation.model.owner == account
+            else { return }
+            if let draft {
+              presentation.model = makeComposer(
+                draft, owner: account, context: presentation.model.context)
+            }
+            presentation.choosingReply = false
+          }
+        } else if let post = presentation.remote,
           let unsent = features.publishing.unsentModel(owner: account),
           unsent.owner == presentation.model.owner
         {
@@ -398,6 +412,10 @@
                 navigation.account == account, !presentation.model.edited,
                 presentation.model.canReviewPublication
               else { return }
+              if presentation.model.isReplyTarget {
+                presentation.reviewingReply = true
+                return
+              }
               router.publicationReview = (account, navigation.selectedTab)
               router.composing = nil
             },
@@ -429,6 +447,13 @@
             else { return }
             router.postedCommunity = (community.id, account)
           }.id(presentation.model.draft.id)
+            .sheet(isPresented: $presentation.reviewingReply) {
+              if case .reply(let parent) = presentation.model.target,
+                presentation.model.owner == account
+              {
+                ReplyReviewPage(parent: parent, account: account, reading: features.reading)
+              }
+            }
         }
       }
     }
@@ -589,9 +614,11 @@
       }
     }
 
-    func makeComposer(_ draft: Draft, owner: AccountRef) -> ComposerModel {
+    func makeComposer(_ draft: Draft, owner: AccountRef, context: ComposeContext? = nil)
+      -> ComposerModel
+    {
       ComposerModel(
-        owner: owner, draft: draft, drafts: features.drafts.store,
+        owner: owner, draft: draft, context: context, drafts: features.drafts.store,
         attachments: features.drafts.attachments, publishing: publishing,
         mentionSource: features.reading.reader, typeaheadSource: features.reading.typeahead,
         gifSource: features.reading.gifs, communitySource: features.publishing.community,

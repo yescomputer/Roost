@@ -287,6 +287,9 @@ extension TimelinePostView {
       return "Translated by X"
     }
     let provider = result.providerDisplayName ?? result.provider
+    if result.needsNumberReview == true {
+      return "Check numbers against the original · \(provider)"
+    }
     if let language { return "Translated from \(language) by \(provider)" }
     return "Translated by \(provider)"
   }

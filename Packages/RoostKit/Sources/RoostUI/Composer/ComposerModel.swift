@@ -59,6 +59,7 @@ public enum ComposerPrimaryAction: Sendable, Equatable {
 @MainActor @Observable
 public final class ComposerModel {
   var sendDelay: SendDelayController
+  var hasMarkedText = false
   public enum SaveState: Sendable, Equatable { case idle, saving, saved, conflict, failed }
   public enum PostState: Sendable, Equatable {
     case idle, posting
@@ -493,7 +494,7 @@ public final class ComposerModel {
     if case .posted = postState { return false }
     if case .confirmedEarlier = postState { return false }
     if case .needsVerification = postState { return false }
-    return scheduleDate == nil && publishingAvailable && communityCanPost
+    return !hasMarkedText && scheduleDate == nil && publishingAvailable && communityCanPost
       && postState != .posting && !mediaIntentLocked && !handedOffToThread
       && !outcomeIsUnknown
       && !checkingPublication && saveState != .saving && !importing && !selectingAttachments
@@ -540,7 +541,8 @@ public final class ComposerModel {
   }
 
   func canSchedule(now: Date, remainingCharacters: @autoclosure () -> Int?) -> Bool {
-    guard let scheduleDate, canSave, postState != .posting, let remaining = remainingCharacters(),
+    guard !hasMarkedText, let scheduleDate, canSave, postState != .posting,
+      let remaining = remainingCharacters(),
       remaining >= 0,
       !sendDelay.locksEditing,
       UnsentEligibility.local(unsentCandidate, scheduled: true) == .supported,
@@ -560,10 +562,10 @@ public final class ComposerModel {
     edited = false
   }
   public func moveToX(using model: UnsentPostsModel, at date: Date?) async -> Bool {
-    guard model.owner == owner, !movingToX,
+    guard !hasMarkedText, model.owner == owner, !movingToX,
       date.map({ (try? ScheduleTime.seconds($0, now: .now)) != nil }) ?? true,
       UnsentEligibility.local(unsentCandidate, scheduled: date != nil) == .supported,
-      await save(), !edited
+      await save(), !edited, !hasMarkedText
     else { return false }
     movingToX = true
     defer { movingToX = false }
@@ -583,7 +585,7 @@ public final class ComposerModel {
       postState = .failed(.preparing)
       return false
     }
-    guard scheduleDate == nil else { return false }
+    guard !hasMarkedText, scheduleDate == nil else { return false }
     if let existing = restored {
       applyPublication(existing)
       if case .completed = existing.phase { return true }
@@ -597,7 +599,7 @@ public final class ComposerModel {
       if existing.phase.isRunning { return await waitForPublication() }
     }
     postState = .posting
-    guard await save() else {
+    guard await save(), !hasMarkedText else {
       postState = .failed(.preparing)
       return false
     }
@@ -752,6 +754,22 @@ public final class ComposerModel {
       try Task.checkCancellation()
       return canReviewPublication && !edited && publication?.publicationAttempt == attempt
     } catch { return false }
+  }
+
+  func finishReviewedReply(attempt: UUID) async -> Bool {
+    guard isReplyTarget, canReviewPublication, publication?.publicationAttempt == attempt,
+      let publishing, await prepareForPublicationReview(),
+      publication?.publicationAttempt == attempt, let revision = draft.revision
+    else { return false }
+    checkingPublication = true
+    defer { checkingPublication = false }
+    do {
+      try await publishing.finishReviewedReply(
+        draft.id, owner: owner, revision: revision, attempt: attempt)
+      return true
+    } catch {
+      return false
+    }
   }
 
   /// An explicit person-checked boundary, never invoked automatically by retry or reopening.

@@ -11,6 +11,8 @@
   /// without relying on index paths that may have shifted after a diffable snapshot update.
   @MainActor
   final class TimelineHostedCollectionCell: UICollectionViewCell {
+    weak var detailBody: ReadingBodyTextView?
+    weak var detailTranslation: ReadingBodyTextView?
     var hostedItemID: TimelineListItemID?
     var hostedVisibility: TimelineHostedCellVisibility?
     var configuredEnvironmentGeneration: UInt64 = 0
@@ -33,6 +35,8 @@
       }
       hostedVisibility = nil
       hostedItemID = nil
+      detailBody = nil
+      detailTranslation = nil
       onPrepareForReuseItem = nil
       feedbackRestoreObserver = nil
       configuredEnvironmentGeneration = 0

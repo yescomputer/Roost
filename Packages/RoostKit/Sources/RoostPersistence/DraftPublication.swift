@@ -539,6 +539,25 @@ extension PersistenceActor {
       unsent: body.unsent)
   }
 
+  /// The author saw their reply on the service. Never manufacture a remote post ID.
+  /// A later edit remains a local draft. Never erase a newer editor's revision.
+  package func finishReviewedReply(
+    _ id: UUID, attempt: UUID, revision: UUID, owner: AccountRef
+  ) throws -> [DraftAttachment] {
+    try validateDraftOwner(owner)
+    let row = try publicationRow(id, owner: owner)
+    let body = try draftPayload(row)
+    guard case .reply = body.target, body.threadID == nil, body.unsent == nil,
+      row.revision == revision, let receipt = body.publication,
+      receipt.attempt == attempt, receipt.post == nil
+    else { throw DraftError.changed }
+    if try body.publicationFingerprint() != receipt.fingerprint {
+      _ = try acknowledgeDraftPublication(id, attempt: attempt, owner: owner)
+      return []
+    }
+    return try removePublishedDraft(row, body: body, owner: owner)
+  }
+
   func completeDraftPublication(_ receipt: DraftPublicationReceipt, owner: AccountRef) throws
     -> [DraftAttachment]
   {
@@ -558,6 +577,12 @@ extension PersistenceActor {
     guard row.revision == stored.revision,
       try body.publicationFingerprint() == stored.fingerprint
     else { throw DraftError.changed }
+    return try removePublishedDraft(row, body: body, owner: owner)
+  }
+
+  private func removePublishedDraft(_ row: DraftRecord, body: DraftPayload, owner: AccountRef)
+    throws -> [DraftAttachment]
+  {
     let unreferenced = try unreferencedAttachments(of: row)
     let files = body.allAttachments.filter { unreferenced.contains($0.id) }
     do {

@@ -310,6 +310,7 @@ extension PersistenceActor {
     var threads: [ThreadDraft] = []
     var unreadable: [UnreadableDraft] = []
     var receiptDraftIDs: Set<UUID> = []
+    var confirmedReplyIDs: Set<UUID> = []
     for row in rows {
       try Task.checkCancellation()
       let rowOwner = AccountID(storageKey: row.accountKey)
@@ -339,6 +340,9 @@ extension PersistenceActor {
         }
         continue
       }
+      if case .reply = body.target, body.publication?.post != nil {
+        confirmedReplyIDs.insert(row.draftID)
+      }
       if body.publication != nil {
         receiptDraftIDs.insert(row.draftID)
       }
@@ -358,7 +362,8 @@ extension PersistenceActor {
       unreadable: unreadable.sorted { $0.id.uuidString < $1.id.uuidString },
       threads: threads.sorted { $0.updatedAt > $1.updatedAt },
       publicationSnapshot: DraftBatchPublicationSnapshot(
-        storeID: ObjectIdentifier(self), owner: owner, receiptDraftIDs: receiptDraftIDs))
+        storeID: ObjectIdentifier(self), owner: owner, receiptDraftIDs: receiptDraftIDs,
+        confirmedReplyIDs: confirmedReplyIDs))
   }
 
   func readDrafts(owner: AccountRef) throws -> DraftBatch {

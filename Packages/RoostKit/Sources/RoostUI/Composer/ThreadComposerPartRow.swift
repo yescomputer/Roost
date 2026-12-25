@@ -306,7 +306,13 @@
             set: {
               editorText.value = $0
               model[partText: itemID] = $0
-            }), selection: $selection, isComposing: $isComposing,
+            }), selection: $selection,
+          isComposing: Binding(
+            get: { isComposing },
+            set: { value in
+              isComposing = value
+              model.setComposing(value, part: itemID)
+            }),
           replacement: replacement, focusChanged: focusChanged, tracksCaret: false,
           maximumHeight: ComposerTextEditor.maximumHeight(bodySize: typography.bodySize),
           focusesOnAppear: false, focusRequest: focusRequest,
@@ -335,7 +341,13 @@
       }
       .onChange(of: selection) { update() }
       .onChange(of: isComposing) { update() }
-      .onDisappear { mentions.cancel() }
+      .onDisappear {
+        mentions.cancel()
+        if isComposing {
+          isComposing = false
+          model.setComposing(false, part: itemID)
+        }
+      }
     }
 
     private func adoptOutsideText(_ text: String) {

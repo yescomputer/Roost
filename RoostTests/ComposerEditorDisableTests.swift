@@ -73,6 +73,16 @@ struct ComposerEditorDisableTests {
     #expect(editor.becomeFirstResponder())
     try await waitForNativeFrame { box.focusEvents == [true] }
 
+    let originalText = box.text
+    editor.selectedRange = NSRange(location: originalText.utf16.count, length: 0)
+    editor.setMarkedText("pin", selectedRange: NSRange(location: 3, length: 0))
+    #expect(box.isComposing)
+    editor.setMarkedText("拼", selectedRange: NSRange(location: 1, length: 0))
+    editor.unmarkText()
+    #expect(!box.isComposing)
+    #expect(box.text == originalText + "拼")
+    editor.text = originalText
+    coordinator.textViewDidChange(editor)
     box.enabled = false
     host.view.setNeedsLayout()
     host.view.layoutIfNeeded()

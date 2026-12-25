@@ -37,6 +37,21 @@ import Testing
     #expect(Self.control(.unavailable)?.failed == true)
   }
 
+  @Test func numberReviewKeepsTheWarningVisibleEvenInWideRows() throws {
+    var shown = RoostDomain.Translation(
+      sourceRevision: "r", text: "9", detectedSource: "en", provider: "cloud")
+    shown.needsNumberReview = true
+    for quote in [false, true] {
+      let control = try #require(
+        PostHeaderTranslation.resolve(
+          displayState: .translated(shown), failureReason: nil, shownTranslation: shown,
+          canTranslate: true, isUsingCloudTranslation: true, locale: Locale(identifier: "en"),
+          quote: quote))
+      #expect(!control.fitsInHeader(lineWidth: 900, showsMenu: false, typography: .init()))
+      #expect(control.action == .toggle)
+    }
+  }
+
   @Test func theControlFitsAPhoneRowButNotAnAccessibilityOrNarrowOne() throws {
     let control = try #require(Self.control(.translated(Self.shown)))
     let typography = ReadingTypography()

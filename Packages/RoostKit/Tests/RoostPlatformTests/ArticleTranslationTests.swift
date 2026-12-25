@@ -164,6 +164,55 @@ struct ArticleTranslationTests {
     #expect(wire.contains("one") && wire.contains("two") && wire.contains("JSON array"))
   }
 
+  @Test func postRejectsMissingFinalParagraphAndRetriesWithoutCachingPartialText() async throws {
+    let service = service()
+    let stub = StubHTTPTransport()
+    let translator = reader(service, stub)
+    let url = try #require(service.resolvedEndpointURL)
+    var post = request("First\r\n\r\n  Not 35 kg", service)
+    post.isArticle = false
+    for lines in [["首段"], ["首段", "不是 ３５ 千克"]] {
+      let rows = lines.map { ["text": $0, "detected_source_language": "EN"] }
+      await stub.append(
+        .init(url: url, status: 200, body: try JSONEncoder().encode(["translations": rows])))
+    }
+    let input = post
+    await #expect(throws: PostTranslationError.invalidOutput) {
+      try await translator.translate(input)
+    }
+    let complete = try await translator.translate(input)
+    #expect(complete.text == "首段\r\n\r\n  不是 ３５ 千克")
+    #expect(complete.needsNumberReview != true)
+    #expect(complete.detectedSource == "en")
+    #expect(await stub.sent.count == 2)
+  }
+
+  @Test func postChecksStructuredOutputEvenWithNormalFinish() async throws {
+    let service = service(.openAICompatible)
+    let stub = StubHTTPTransport()
+    let client = CloudPostTranslator(transport: stub, keyStore: Keys())
+    var post = request("Cost 90 USD\nDo not pay.", service)
+    post.isArticle = false
+    let input = post
+    for text in [
+      #"[{"id":0,"text":"九十美元"}]"#, #"[{"id":1,"text":"不要支付。"},{"id":0,"text":"费用 9 美元"}]"#,
+    ] {
+      let body: [String: Any] = [
+        "choices": [["finish_reason": "stop", "message": ["content": text]]]
+      ]
+      await stub.append(
+        .init(
+          url: try #require(service.resolvedEndpointURL), status: 200,
+          body: try JSONSerialization.data(withJSONObject: body)))
+    }
+    await #expect(throws: PostTranslationError.invalidOutput) {
+      try await client.translatePost(input, service: service)
+    }
+    let result = try await client.translatePost(input, service: service)
+    #expect(result.text == "费用 9 美元\n不要支付。")
+    #expect(result.needsNumberReview == true)
+  }
+
   @Test func cancellingLastReaderStopsRemainingBatches() async throws {
     let service = service()
     let (started, signal) = AsyncStream.makeStream(of: Void.self)

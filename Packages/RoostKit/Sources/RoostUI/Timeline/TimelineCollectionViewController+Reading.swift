@@ -519,8 +519,10 @@
           restoreStateMachine.markCompleted(token: token)
           return
         }
-        let resolvedIntra = anchor.resolvedOffset(
-          forItemHeight: frame.height, useFraction: useFraction)
+        let resolvedIntra =
+          useFraction
+          ? reflowOffset(anchor, height: frame.height)
+          : anchor.resolvedOffset(forItemHeight: frame.height, useFraction: false)
         let targetY = clampedContentOffsetY(forVisibleTop: frame.minY + resolvedIntra)
         let error = abs(collectionView.contentOffset.y - targetY)
         switch restoreStateMachine.evaluatePass(token: token, error: error, targetY: targetY) {

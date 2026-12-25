@@ -593,6 +593,13 @@
       }
 
       if layoutAffectingStateChanged || actionSizeChanged {
+        let line: ReadingLineAnchor? = {
+          guard allowHeightInvalidation, let controller, controller.scrollPhase == .idle,
+            !controller.restoreStateMachine.isUserInteracting
+          else { return nil }
+          let list = controller.collectionView
+          return readingLine(at: list.contentOffset.y + list.adjustedContentInset.top - frame.minY)
+        }()
         let oldHeight = cachedLayout?.totalHeight
         cachedLayout = nil
         cachedLayoutWidth = 0
@@ -603,6 +610,9 @@
           if let oldHeight, abs(nextLayout.totalHeight - oldHeight) > 0.5, let itemID = boundItemID
           {
             controller?.applyRowHeightChange(for: itemID)
+          }
+          if let itemID = boundItemID {
+            controller?.preserveLineAfterChange(line, in: itemID)
           }
         }
       }

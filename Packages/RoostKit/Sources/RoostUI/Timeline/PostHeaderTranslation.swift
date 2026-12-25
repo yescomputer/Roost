@@ -25,6 +25,8 @@ nonisolated struct PostHeaderTranslation: Equatable {
   let action: Action?
   /// Kept from the separate line so tests and VoiceOver find the same control.
   let identifier: String
+  /// The compact header omits the source line that carries this warning.
+  var needsNumberReview = false
 
   static let translateSymbol = "translate"
 
@@ -73,7 +75,8 @@ nonisolated struct PostHeaderTranslation: Equatable {
             localized: "Post translation original", defaultValue: "Original",
             comment: "Shows a translated post's original text; not an image's original size."),
           accessibilityLabel: String(localized: "\(source). Show original"),
-          accessibilityValue: nil, action: .toggle, identifier: toggle)
+          accessibilityValue: nil, action: .toggle, identifier: toggle,
+          needsNumberReview: shownTranslation.needsNumberReview == true)
       }
       guard canTranslate else { return nil }
       return Self(
@@ -123,7 +126,7 @@ nonisolated struct PostHeaderTranslation: Equatable {
     lineWidth: CGFloat, showsMenu: Bool, typography: ReadingTypography,
     accessibilitySize: Bool = false
   ) -> Bool {
-    guard !accessibilitySize else { return false }
+    guard !accessibilitySize, !needsNumberReview else { return false }
     let gap = PostRowMetrics.headerNameBadgeSpacing
     let usable =
       lineWidth - PostRowMetrics.headerMenuTrailingReservation(showsHeaderMenu: showsMenu)

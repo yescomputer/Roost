@@ -17,6 +17,21 @@ struct ProfilePage: View {
   @State private var visited: Set<ProfileSection> = [.posts]
   @State private var keyboardSelection = ReadingKeyboardSelection()
   @State private var postsModel = TimelinePageModel()
+  private let reviewReplies: Bool
+
+  init(
+    account: AccountRef, user: UserRoute, reading: ReadingServices,
+    reviewReplies: Bool = false
+  ) {
+    self.account = account
+    self.user = user
+    self.reading = reading
+    self.reviewReplies = reviewReplies
+    if reviewReplies {
+      _selection = State(initialValue: .replies)
+      _visited = State(initialValue: [.posts, .replies])
+    }
+  }
   var body: some View {
     VStack(spacing: 0) {
       ZStack {
@@ -71,6 +86,7 @@ struct ProfilePage: View {
       images: reading.images, environment: reading.network.environment, seen: reading.seen,
       model: feed == .posts ? postsModel : nil
     )
+    .readsOnOpen(reviewReplies && feed == .replies)
     .sectionControls(
       id: ControlsToken(
         feed: feed, selection: selection, postSort: postSort, mediaGrid: mediaGrid,

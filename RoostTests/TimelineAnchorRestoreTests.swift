@@ -3,6 +3,7 @@ import Foundation
 import RoostDomain
 import RoostIdentity
 import Testing
+import UIKit
 
 @testable import RoostUI
 
@@ -11,6 +12,36 @@ struct TimelineAnchorRestoreTests {
   private let account = AccountRef(id: AccountID(userID: "anchor-test"), sessionGeneration: 1)
   private var query: QueryIdentity {
     QueryIdentity(account: account.id, timeline: .home, sort: "latest")
+  }
+
+  @Test @MainActor func focalPostKeepsSentenceWhenTranslationMovesBody() throws {
+    let query = QueryIdentity(account: account.id, timeline: .post, owner: "detail")
+    let cell = TimelineHostedCollectionCell(frame: CGRect(x: 0, y: 0, width: 320, height: 1600))
+    cell.hostedItemID = .row(.focal(query, account))
+    let view = ReadingBodyTextView(usingTextLayoutManager: false)
+    view.accessibilityIdentifier = "post-detail"
+    let text = String(repeating: "原文和 emoji 🦉 ", count: 36)
+    func layout(_ width: CGFloat) -> PostTextLayout {
+      PostTextLayout(
+        key: .init(
+          plainText: text, runs: [], width: width, fontSize: 18, lineSpacing: 2, lineLimit: nil,
+          defaultRightToLeft: false, tailMetrics: nil))
+    }
+    let original = layout(230)
+    view.frame = CGRect(x: 0, y: 40, width: 230, height: original.height)
+    view.readingLayout = original
+    cell.contentView.addSubview(view)
+    view.registerInRow()
+    let top = original.lines[5].rect.minY + 40
+    let line = try #require(cell.readingLine(at: top))
+    view.frame.origin.y += 180
+    let moved = try #require(cell.readingOffset(line))
+    #expect(abs(moved - top - 180) < 0.5)
+    view.readingLayout = layout(160)
+    let narrow = try #require(cell.readingOffset(line))
+    #expect(narrow > moved)
+    view.removeFromSuperview()
+    #expect(cell.readingOffset(line) == nil)
   }
 
   private func rowItem(_ id: String) -> TimelineListItemID {

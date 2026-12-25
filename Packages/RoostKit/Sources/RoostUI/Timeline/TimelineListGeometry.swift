@@ -235,6 +235,7 @@ nonisolated struct TimelineVisualAnchor: Equatable, Sendable {
   let intraRowOffset: CGFloat
   /// Clamped `0...1` fraction scrolled through `itemFrame.height` when captured.
   let intraRowFraction: CGFloat
+  var readingLine: ReadingLineAnchor?
 
   init(itemID: TimelineListItemID, intraRowOffset: CGFloat, intraRowFraction: CGFloat = 0) {
     self.itemID = itemID

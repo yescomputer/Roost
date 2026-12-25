@@ -187,6 +187,19 @@ public actor PublishCoordinator {
     }
   }
 
+  public func finishReviewedReply(_ id: UUID, owner: AccountRef, revision: UUID, attempt: UUID)
+    async throws
+  {
+    guard jobs[id]?.snapshot.phase.isRunning != true else { throw DraftError.changed }
+    let files = try await drafts.persistence.finishReviewedReply(
+      id, attempt: attempt, revision: revision, owner: owner)
+    if jobs[id]?.snapshot.publicationAttempt == attempt {
+      jobs[id] = nil
+      changed()
+    }
+    for file in files where !file.isRemote { try? attachments.remove(file, owner: owner.id) }
+  }
+
   /// The UI requires the person to check their profile before enabling a new explicit attempt.
   public func acknowledgeUncertainPost(_ id: UUID, owner: AccountRef, attempt: UUID)
     async throws -> Draft?

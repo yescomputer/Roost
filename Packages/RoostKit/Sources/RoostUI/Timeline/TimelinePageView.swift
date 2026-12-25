@@ -323,6 +323,10 @@ public struct TimelinePageView: View {
     var options =
       readingPreferences?.readingProjection(for: account, home: homeRoot, query: query)
       ?? ReadingProjectionOptions()
+    if query.timeline == .home, query.sort == "ranked", let feedback, !feedback.states.isEmpty {
+      options.recommendations = HiddenRecommendations(
+        states: feedback.states, query: query, owner: account, generation: pageState?.generation)
+    }
     options.hiddenPostTypes = hiddenPostTypes
     return options
   }

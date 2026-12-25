@@ -8,6 +8,15 @@
 
   private final class ComposerNativeTextView: UITextView {
     var attached: ((UITextView) -> Void)?
+    var compositionChanged: ((UITextView) -> Void)?
+    override func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
+      super.setMarkedText(markedText, selectedRange: selectedRange)
+      compositionChanged?(self)
+    }
+    override func unmarkText() {
+      super.unmarkText()
+      compositionChanged?(self)
+    }
     var layoutUpdated: ((UITextView) -> Void)?
     private var previousSize = CGSize.zero
     override func didMoveToWindow() {
@@ -68,6 +77,9 @@
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeUIView(context: Context) -> UITextView {
       let view = ComposerNativeTextView()
+      view.compositionChanged = { [weak coordinator = context.coordinator] view in
+        coordinator?.textViewDidChange(view)
+      }
       view.attached = { [weak coordinator = context.coordinator] view in
         coordinator?.focusFirstPresentation(view)
       }

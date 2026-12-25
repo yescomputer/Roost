@@ -374,6 +374,40 @@ private actor PublicationFlow: MediaUploadCommands, PostCreating, PhotoMetadataW
     #expect(await flow.created == 2)
   }
 
+  @Test(arguments: [false, true])
+  func authorFindsReplyWithoutCreatingAnotherPost(edited: Bool) async throws {
+    let fixture = try await setup(count: 0)
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    let owner = fixture.owner
+    let flow = PublicationFlow(stop: .none, pause: PublicationPause())
+    var reply = fixture.draft
+    reply.target = .reply(PostIdentity(postID: "parent"))
+    reply = try await fixture.drafts.save(reply, owner: owner)
+    let receipt = try await fixture.drafts.beginPublication(reply, owner: owner)
+    let coordinator = try fixture.coordinator(flow, host: PublicationHost())
+    _ = try await coordinator.restore(reply, owner: owner)
+    let oldRevision = try #require(reply.revision)
+    await #expect(throws: DraftError.changed) {
+      try await coordinator.finishReviewedReply(
+        receipt.draftID, owner: owner, revision: oldRevision, attempt: UUID())
+    }
+    if edited {
+      reply.text = "Keep this newer version"
+      reply = try await fixture.drafts.save(reply, owner: owner)
+      await #expect(throws: DraftError.changed) {
+        try await coordinator.finishReviewedReply(
+          receipt.draftID, owner: owner, revision: oldRevision, attempt: receipt.attempt)
+      }
+    }
+    try await coordinator.finishReviewedReply(
+      reply.id, owner: owner, revision: try #require(reply.revision), attempt: receipt.attempt)
+    let current = try await fixture.drafts.draft(reply.id, owner: owner)
+    #expect(current?.text == (edited ? reply.text : nil))
+    #expect(try await fixture.drafts.publication(for: reply.id, owner: owner) == nil)
+    #expect(await coordinator.tasks(owner: owner).isEmpty)
+    #expect(await flow.created == 0)
+  }
+
   @Test func confirmedReceiptPreventsCreateWhenConcurrentEditDefeatsDraftCleanup() async throws {
     let fixture = try await setup(count: 0)
     defer { try? FileManager.default.removeItem(at: fixture.root) }

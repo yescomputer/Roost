@@ -184,7 +184,13 @@ public final class ThreadComposerModel {
       return Self.isBlankText(text) && item.allAttachments.isEmpty && item.poll == nil
     }
   }
+  private var composingParts: Set<UUID> = []
+  func setComposing(_ composing: Bool, part: UUID) {
+    if composing { composingParts.insert(part) } else { composingParts.remove(part) }
+    refreshDerivedState()
+  }
   private func computeCanPublish() -> Bool {
+    guard !group.items.contains(where: { composingParts.contains($0.id) }) else { return false }
     guard publishingAvailable, !busy, !isRunning, !group.isComplete, group.revision != nil
     else { return false }
     if case .uncertain? = publication?.phase { return false }

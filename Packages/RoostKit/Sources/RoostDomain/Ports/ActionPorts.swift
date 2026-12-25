@@ -105,6 +105,8 @@ public struct FeedbackState: Sendable, Equatable {
   public var uncertain = false
   public var restored: Bool? = nil
   public var lastConfirmation: String? = nil
+  /// The post the confirmed feedback belongs to, independent of this page's entry IDs.
+  public var subject: PostIdentity? = nil
   public init(
     position: FeedbackPosition, tree: TimelineFeedback, stack: [String] = [],
     result: PostActionResult<Bool>? = nil

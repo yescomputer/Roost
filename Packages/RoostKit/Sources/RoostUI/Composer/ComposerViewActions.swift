@@ -249,6 +249,7 @@
     }
 
     func requestPost() {
+      guard !model.hasMarkedText else { return }
       let text = model.text
       let target = model.target
       let attachments = model.attachments
@@ -389,7 +390,7 @@
           StatusRow(tone: .unknown, Text("The result is unconfirmed."))
             .accessibilityIdentifier("composer-post-failed")
           if let onReviewProfile {
-            Button("View my profile") {
+            Button {
               guard !reviewingProfile else { return }
               UIApplication.shared.sendAction(
                 #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -398,9 +399,18 @@
                 defer { reviewingProfile = false }
                 if await model.prepareForPublicationReview(), visible { onReviewProfile() }
               }
+            } label: {
+              if model.isReplyTarget { Text("View my replies") } else { Text("View my profile") }
             }
             .disabled(!model.canReviewPublication || reviewingProfile)
             .accessibilityIdentifier("composer-review-profile")
+          }
+          if model.isReplyTarget && model.canReviewPublication {
+            Button("I found my reply. Finish review") {
+              reviewedAttempt = model.publication?.publicationAttempt
+              confirmingSent = true
+            }
+            .accessibilityIdentifier("composer-confirm-sent")
           }
           Button("I checked my profile; the post is absent") {
             reviewedAttempt = model.publication?.publicationAttempt

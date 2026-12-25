@@ -295,13 +295,19 @@
         let pending = pendingFractionalSelfSizeAnchor, pending.itemID == itemID
       {
         pendingFractionalSelfSizeAnchor = nil
-        let targetVisibleTop =
-          newFrame.minY + pending.resolvedOffset(forItemHeight: newFrame.height, useFraction: true)
+        let targetVisibleTop = newFrame.minY + reflowOffset(pending, height: newFrame.height)
         let targetY = clampedContentOffsetY(forVisibleTop: targetVisibleTop)
         if abs(collectionView.contentOffset.y - targetY) > 0.5 {
           collectionView.setContentOffset(CGPoint(x: 0, y: targetY), animated: false)
         }
         recordStableVisualAnchorIfReady()
+      } else if !layout.suppressesAboveTopCompensation, case .row(.focal) = itemID,
+        let stable = lastStableVisualAnchor, stable.itemID == itemID,
+        abs(
+          oldFrame.minY + stable.intraRowOffset - collectionView.contentOffset.y
+            - collectionView.adjustedContentInset.top) <= 1
+      {
+        preserveLineAfterChange(stable.readingLine, in: itemID)
       }
       if !layout.suppressesAboveTopCompensation {
         updateShortThreadTrailingInsetIfNeeded()
@@ -469,6 +475,7 @@
         restoreStateMachine.userDidEndInteracting()
         transitionScrollPhase(to: .idle)
         inlinePlaybackCoordinator.scrollPhaseChanged(to: .idle)
+        recordStableVisualAnchorIfReady()
         settleViewportAndSave()
       }
     }
@@ -478,6 +485,7 @@
       restoreStateMachine.userDidEndInteracting()
       transitionScrollPhase(to: .idle)
       inlinePlaybackCoordinator.scrollPhaseChanged(to: .idle)
+      recordStableVisualAnchorIfReady()
       settleViewportAndSave()
     }
 
@@ -782,12 +790,17 @@
       }
       let visibleTop = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
       let viewportHeight = visibleViewportHeight()
-      return TimelineAnchorCalculator.captureAnchor(
+      var anchor = TimelineAnchorCalculator.captureAnchor(
         items: appliedItems,
         frames: layout.engine.frames,
         visibleTop: visibleTop,
         viewportHeight: viewportHeight > 0 ? viewportHeight : nil,
         preferRowsOnly: true)
+      if let current = anchor, current.intraRowOffset > 0, scrollPhase == .idle {
+        anchor?.readingLine = visiblePostCell(current.itemID)?.readingLine(
+          at: current.intraRowOffset)
+      }
+      return anchor
     }
 
     func currentViewportAnchor(for renderingID: UUID) -> ViewportAnchor? {

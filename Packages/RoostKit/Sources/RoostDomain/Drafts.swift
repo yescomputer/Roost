@@ -337,11 +337,16 @@ package struct DraftBatchPublicationSnapshot: Sendable, Equatable {
   package let storeID: ObjectIdentifier
   package let owner: AccountRef
   package let receiptDraftIDs: Set<UUID>
+  package let confirmedReplyIDs: Set<UUID>
 
-  package init(storeID: ObjectIdentifier, owner: AccountRef, receiptDraftIDs: Set<UUID>) {
+  package init(
+    storeID: ObjectIdentifier, owner: AccountRef, receiptDraftIDs: Set<UUID>,
+    confirmedReplyIDs: Set<UUID> = []
+  ) {
     self.storeID = storeID
     self.owner = owner
     self.receiptDraftIDs = receiptDraftIDs
+    self.confirmedReplyIDs = confirmedReplyIDs
   }
 }
 

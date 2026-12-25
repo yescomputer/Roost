@@ -113,6 +113,68 @@ struct ReadingPrivacyTests {
       disclosure: ai || paid ? ContentDisclosure(paidPromotion: paid, aiGeneratedMedia: ai) : nil)
   }
 
+  @Test func confirmedFeedbackSurvivesNewEntryAndRefreshUntilRootUndo() async throws {
+    let query = QueryIdentity(account: owner.id, timeline: .home, sort: "ranked")
+    let store = TimelineStore()
+    let binding = try await store.bind(slotID: UUID(), query: query, account: owner)
+    let position = FeedbackPosition(binding: binding, generation: 1, entryID: "before")
+    let action = TimelineFeedback.Action(
+      id: "hide", type: "DontLike", prompt: "", confirmation: "", childKeys: [], hasUndo: true,
+      encodedFeedbackRequest: nil, percentEncodedQuery: "")
+    var state = FeedbackState(
+      position: position, tree: .init(roots: ["hide"], actions: ["hide": action]))
+    let target = post("hidden")
+    state.subject = target.id
+    func visible(_ entry: String, _ generation: UInt64, in feed: QueryIdentity) -> [String] {
+      var options = ReadingProjectionOptions()
+      options.recommendations = HiddenRecommendations(
+        states: [position: state], query: feed, owner: owner, generation: generation)
+      let row = TimelineEntryRow(
+        id: .init(query: feed, entryID: entry), pinned: false,
+        children: [
+          TimelineChildRow(id: "one", content: .post(target)),
+          TimelineChildRow(id: "two", content: .post(post("kept"))),
+        ], occurrences: [])
+      return ReadingProjection([row], options: options).rows.flatMap { $0.children.map(\.id) }
+    }
+    state.uncertain = true
+    #expect(visible("after", 2, in: query) == ["one", "two"])
+    struct AcknowledgedAfterRefresh: TimelineFeedbackServing {
+      let initial: FeedbackState
+      func state(_ position: FeedbackPosition) async -> FeedbackState? { initial }
+      func perform(_ position: FeedbackPosition, key: String?, undo: Bool, retryUnknown: Bool)
+        async -> FeedbackState?
+      {
+        var ack = initial
+        ack.stack = undo ? [] : ["hide"]
+        ack.result = .init(outcome: .confirmed(.ack), dispatched: true, value: !undo)
+        unsafe withUnsafeCurrentTask { unsafe $0?.cancel() }
+        return ack
+      }
+    }
+    state.uncertain = false
+    let feedback = TimelineFeedbackModel(
+      source: AcknowledgedAfterRefresh(initial: state), owner: owner)
+    await Task { await feedback.perform(position, key: "hide") }.value
+    state = try #require(feedback.states[position])
+    #expect(visible("after", 2, in: query) == ["two"])
+    await Task { await feedback.perform(position, undo: true) }.value
+    state = try #require(feedback.states[position])
+    #expect(visible("after", 2, in: query) == ["one", "two"])
+    state.stack = ["hide", "reason"]
+    #expect(visible("before", 1, in: query) == ["one", "two"])
+    #expect(visible("before", 2, in: query) == ["two"])
+    #expect(visible("after", 2, in: query) == ["two"])
+    #expect(
+      visible("after", 2, in: .init(account: owner.id, timeline: .home, sort: "latest")) == [
+        "one", "two",
+      ])
+    state.stack.removeLast()
+    #expect(visible("after", 2, in: query) == ["two"])
+    state.stack.removeLast()
+    #expect(visible("after", 2, in: query) == ["one", "two"])
+  }
+
   @Test func filtersAreIndependentAndPreserveVisibleModuleIdentities() async throws {
     let prefs = PreferencesModel(store: PrivacyPreferencesStore())
     prefs.select(owner)

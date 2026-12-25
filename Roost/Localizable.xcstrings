@@ -2945,6 +2945,22 @@
         }
       }
     },
+    "Back to draft": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to draft"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回草稿"
+          }
+        }
+      }
+    },
     "Backup and reset": {
       "localizations": {
         "en": {
@@ -3805,6 +3821,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新检查隐藏状态"
+          }
+        }
+      }
+    },
+    "Check last reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check last reply"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "核对上次回复"
+          }
+        }
+      }
+    },
+    "Check numbers against the original · %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check numbers against the original · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请对照原文核对数字 · %@"
           }
         }
       }
@@ -5489,6 +5537,22 @@
         }
       }
     },
+    "Continue reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue reply"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续回复"
+          }
+        }
+      }
+    },
     "Conversation": {
       "localizations": {
         "en": {
@@ -6221,6 +6285,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "无法切换草稿。请返回编辑器后重试。"
+          }
+        }
+      }
+    },
+    "Couldn’t finish checking. Reopen the draft and try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t finish checking. Reopen the draft and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法结束核对，请重新打开草稿再试。"
           }
         }
       }
@@ -8825,6 +8905,38 @@
         }
       }
     },
+    "Finish checking this reply?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish checking this reply?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结束核对这条回复？"
+          }
+        }
+      }
+    },
+    "Finish review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finish review"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结束核对"
+          }
+        }
+      }
+    },
     "Finish this local action after checking your profile?": {
       "localizations": {
         "en": {
@@ -10309,6 +10421,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "已核对，没有发布"
+          }
+        }
+      }
+    },
+    "I found my reply. Finish review": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I found my reply. Finish review"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已找到回复，结束核对"
           }
         }
       }
@@ -13561,6 +13689,22 @@
         }
       }
     },
+    "My replies": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My replies"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我的回复"
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "en": {
@@ -15557,6 +15701,22 @@
         }
       }
     },
+    "Only finish if you found your reply. The local draft will close. Later edits stay in Drafts. Nothing will be sent.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only finish if you found your reply. The local draft will close. Later edits stay in Drafts. Nothing will be sent."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仅在找到已发回复后结束核对。将关闭本机草稿，发送后的修改仍会保存在草稿箱中。不会再次发送。"
+          }
+        }
+      }
+    },
     "Only interactions you can view appear here.": {
       "localizations": {
         "en": {
@@ -16289,6 +16449,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "仅原文"
+          }
+        }
+      }
+    },
+    "Original post": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original post"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原帖"
           }
         }
       }
@@ -20478,6 +20654,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "回复"
+          }
+        }
+      }
+    },
+    "Reply drafts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reply drafts"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回复草稿"
           }
         }
       }
@@ -31506,6 +31698,22 @@
         }
       }
     },
+    "View my replies": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View my replies"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看我的回复"
+          }
+        }
+      }
+    },
     "View on GitHub": {
       "localizations": {
         "en": {
@@ -31934,6 +32142,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "词语"
+          }
+        }
+      }
+    },
+    "Write another reply": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write another reply"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另写一条回复"
           }
         }
       }

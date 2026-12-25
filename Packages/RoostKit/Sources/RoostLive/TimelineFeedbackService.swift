@@ -91,6 +91,12 @@ public actor LiveTimelineFeedback: TimelineFeedbackServing {
     }
     guard let tree else { throw PostManagementError.unavailable }
     var state = FeedbackState(position: position, tree: tree, stack: [], result: nil)
+    let content: TimelineItemContent?
+    switch entry.content {
+    case .item(let item): content = item
+    case .module(let children): content = children.first { $0.id == position.childID }?.content
+    }
+    if case .post(.present(let id), _) = content { state.subject = id }
     let shared = saved.first { sameAppearance($0.key, position) && $0.value.state.tree == tree }?
       .value
     if let shared {

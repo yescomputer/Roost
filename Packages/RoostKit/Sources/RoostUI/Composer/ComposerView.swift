@@ -52,6 +52,8 @@
     let id = UUID()
     var model: ComposerModel
     var remote: UnsentPost?
+    var reviewingReply = false
+    var choosingReply = false
     /// The tab whose New post button opened the editor, which it grows out of.
     let composeButton: AppTab?
     init(model: ComposerModel, composeButton: AppTab? = nil) {
@@ -250,10 +252,14 @@
     let zoomsFromButton: Bool
     @State var confirmingStopSend = false
     @State var confirmingNotSent = false
+    @State var confirmingSent = false
     @State var reviewedAttempt: UUID?
     @State var reviewingProfile = false
     @State var selection = TextOffsets(0, 0)
-    @State var isComposing = false
+    var isComposing: Bool { model.hasMarkedText }
+    var composition: Binding<Bool> {
+      Binding(get: { model.hasMarkedText }, set: { model.hasMarkedText = $0 })
+    }
     @State var editorFocused = false
     @State var editorReplacement: ComposerEditorReplacement?
     /// Where the caret and the editor are; read only to place suggestions.
@@ -374,7 +380,7 @@
       caretTrackingToken: UInt64
     ) -> some View {
       ComposerTextSection(
-        model: model, mentions: mentions, selection: $selection, isComposing: $isComposing,
+        model: model, mentions: mentions, selection: $selection, isComposing: composition,
         replacement: $editorReplacement,
         placeholder: Self.placeholder(for: model.target),
         spokenLabel: ComposerAccount.spokenLabel(account, owner: model.owner),
@@ -688,7 +694,7 @@
           .background { ComposerPublicationPlanObserver(model: model) }
           .modifier(
             ComposerMentionSync(
-              model: model, selection: $selection, isComposing: $isComposing,
+              model: model, selection: $selection, isComposing: composition,
               update: { updateMentions() })
           )
           .onChange(of: model.postState) { dismissConfirmedPost() }
@@ -736,22 +742,10 @@
               model: model, isPresented: $confirmingClose, onDraftSaved: onDraftSaved,
               dismiss: { dismiss() })
           )
-          .alert("Confirm this post was not sent?", isPresented: $confirmingNotSent) {
-            Button("I checked: not sent") {
-              let attempt = reviewedAttempt
-              Task {
-                guard let attempt, model.publication?.publicationAttempt == attempt,
-                  model.outcomeIsUnknown
-                else { return }
-                await model.acknowledgePostReview()
-              }
-            }.accessibilityIdentifier("composer-confirm-unsent-accept")
-            Button("Keep checking", role: .cancel) {}
-          } message: {
-            Text(
-              "Check your profile first. Sending again after a mistaken confirmation can create a duplicate."
-            )
-          }
+          .modifier(
+            ReplyReviewAlerts(
+              model: model, confirmingSent: $confirmingSent, confirmingNotSent: $confirmingNotSent,
+              reviewedAttempt: reviewedAttempt))
       }
     }
 

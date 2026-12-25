@@ -432,8 +432,15 @@ public import RoostIdentity
       owner == position.binding.account
     else { return }
     if Task.isCancelled {
-      if let result, result.result?.outcome == .unknown { states[position] = result }
-      return
+      // A refresh can remove the initiating row before its hide or undo is acknowledged.
+      // The account, model lifetime and attempt checks above still apply.
+      switch result?.result?.outcome {
+      case .confirmed: break
+      case .unknown:
+        states[position] = result
+        return
+      default: return
+      }
     }
     states[position] = result
     if let result {
